@@ -219,7 +219,7 @@ export async function noteOfDocument(tx: OrgTx, actor: { userId: string }, docum
     join knowledge_files f on f.org_id = d.org_id and f.document_id = d.id and f.status <> 'deleted'
     -- KNW-3: a page that only its person sees has the address of the project that their area belongs to
     left join spec_projects area on area.org_id = f.org_id and area.id = f.project_id and area.kind = 'private'
-    left join spec_projects p on p.org_id = f.org_id and p.id = coalesce(area.private_of, f.project_id)
+    left join spec_projects p on p.org_id = f.org_id and p.id = case when area.private_of is null then f.project_id else area.private_of end
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.kind = 'knowledge' and d.deleted_at is null`
   const row = rows[0]
   if (!row) return null

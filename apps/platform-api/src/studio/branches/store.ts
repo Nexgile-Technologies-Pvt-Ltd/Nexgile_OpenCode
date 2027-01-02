@@ -122,7 +122,7 @@ export interface OwnBranch {
 export async function ownBranch(tx: OrgTx, projectId: string): Promise<OwnBranch | null> {
   const [row] = await tx.named('studio.branches.own')<OwnBranch>`
     select ${NAME(tx)} as name, coalesce(p.branch_of, p.id) as "mainId", p.branch_of is null as "isMain", ${IS_PROTECTED(tx)} as "isProtected", coalesce(${MAY_RELEASE(tx)}, false) as "mayRelease",
-      (select count(*)::int from studio_projects o where o.org_id = p.org_id and (o.branch_of = coalesce(p.branch_of, p.id) or o.id = coalesce(p.branch_of, p.id)) and o.deleted_at is null) as count
+      (select count(*)::int from studio_projects o where o.org_id = p.org_id and (o.branch_of = coalesce(p.branch_of, p.id) or o.id = case when p.branch_of is null then p.id else p.branch_of end) and o.deleted_at is null) as count
     from studio_projects p left join studio_branches b on b.org_id = p.org_id and b.project_id = p.id cross join lateral (select ${STEP(tx)} as step) w
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and (p.branch_of is not null or b.project_id is not null)`
   return row ?? null

@@ -58,13 +58,14 @@ export async function mayChoose(tx: OrgTx, userId: string, picks: readonly Compa
 }
 
 const SHOWN = 30
+const PLACES_SHOWN = 8
 const LOOKED_AT = 400
 /** Folders and sources with at least one file that this person may open, and files, by their names. `id`: only this one. */
 export async function paperChoices(tx: OrgTx, userId: string, search: string): Promise<CompanyMapDraftPaperChoice[]> {
   const words = search
   const [sources, folders, files] = [await choices(tx, userId, { kind: 'source', words }), await choices(tx, userId, { kind: 'folder', words }), await filesBy(tx, userId, words)]
   // some of each, so that a company with a thousand folders still sees its files
-  const few = [...sources.slice(0, 8), ...folders.slice(0, 8)]
+  const few = [...sources, ...folders]
   return [...few, ...files.slice(0, SHOWN - few.length)]
 }
 
@@ -80,12 +81,22 @@ async function choices(tx: OrgTx, userId: string, { kind, id = null, words = '' 
   const open = await readableKnowledgeFiles(tx, userId, rows.flatMap(({ files }) => files))
   // a name can say as much as a file: whoever may read nothing in a place is not told of it, and of some places nobody is who may not open its page
   const own = rows.map((row) => ({ ...row, files: row.files.filter((file) => open.has(file)).length })).filter(({ files }) => files > 0)
-  const closed = new Set<string>()
-  await tx.readFilesAs({ userId }, async () => {
-    if (!isFolder) for (const source of await closedSources(tx)) closed.add(source)
-    else for (const projectId of new Set(own.map((row) => row.projectId))) for (const folder of (await hiddenFolders(tx, projectId)).keys()) closed.add(folder)
+  const shown = await tx.readFilesAs({ userId }, async () => {
+    if (!isFolder) {
+      const closed = await closedSources(tx)
+      return own.filter((row) => !closed.has(row.id))
+    }
+    // the folders of one project are looked at together, and no more projects than it takes to fill the list
+    const closed = new Map<string | null, ReadonlySet<string>>()
+    const seen: typeof own = []
+    for (const row of own) {
+      if (seen.length === PLACES_SHOWN) break
+      if (!closed.has(row.projectId)) closed.set(row.projectId, new Set((await hiddenFolders(tx, row.projectId)).keys()))
+      if (!closed.get(row.projectId)!.has(row.id)) seen.push(row)
+    }
+    return seen
   })
-  return own.filter((row) => !closed.has(row.id)).map(({ id: place, name, files }) => ({ kind, id: place, name, from: null, files }))
+  return shown.slice(0, PLACES_SHOWN).map(({ id: place, name, files }) => ({ kind, id: place, name, from: null, files }))
 }
 
 async function filesBy(tx: OrgTx, userId: string, words: string): Promise<CompanyMapDraftPaperChoice[]> {

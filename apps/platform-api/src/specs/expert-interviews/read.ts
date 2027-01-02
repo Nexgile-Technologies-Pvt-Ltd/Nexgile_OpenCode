@@ -20,11 +20,11 @@ interface Named {
 
 async function namesOf(tx: OrgTx, documentIds: readonly string[], ruleIds: readonly string[]): Promise<Named> {
   const features = documentIds.length === 0 ? [] : await tx.named('specs.expert_interviews.feature_names')<{ id: string; name: string; title: string }>`
-    select id, coalesce(name, '') as name, title from spec_documents where org_id = ${tx.orgId} and id in ${uuids(tx, documentIds)} and deleted_at is null`
+    select id, coalesce(name, '') as name, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuids(tx, documentIds)}) and deleted_at is null`
   const rules = ruleIds.length === 0 ? [] : await tx.named('specs.expert_interviews.rule_texts')<{ id: string; ref: string | null; text: string; read: boolean; confirmed: boolean }>`
     select r.id, r.ref, left(r.text, ${FEATURE_RULE_LIMITS.ruleChars}::int) as text, coalesce(r.confirmed_key = r.text_key, false) as confirmed,
            exists (select 1 from requirement_sources s where s.org_id = r.org_id and s.document_id = r.document_id and s.anchor = r.ref and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and coalesce(s.wording_key, r.text_key) = r.text_key) as read
-    from feature_rules r where r.org_id = ${tx.orgId} and r.id in ${uuids(tx, ruleIds)}`
+    from feature_rules r where r.org_id = ${tx.orgId} and r.id = any(${uuids(tx, ruleIds)})`
   return { features: new Map(features.map((f) => [f.id, f])), rules: new Map(rules.map((r) => [r.id, r])) }
 }
 

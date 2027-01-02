@@ -56,6 +56,8 @@ export const MembersQuery = z.strictObject({
   q: z.string().max(200).optional(),
   /** Only members with this role. */
   role: OrgRoleSchema.optional(),
+  /** Only this person: an organisation can have thousands of members. */
+  userId: Id.optional(),
 })
 
 export const MembersPage = Page(MemberItem)

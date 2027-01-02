@@ -164,7 +164,7 @@ export async function noteChanged(tx: OrgTx, of: { repositoryId: string; numbers
     where r.org_id = ${tx.orgId} and r.id = ${of.repositoryId} and r.removed_at is null
       and w.org_id = r.org_id and w.repo = lower(r.full_name) and w.kind = 'pull_request' and w.number = any(${`{${of.numbers.join(',')}}`}::int[])
       and ws.org_id = w.org_id and ws.id = w.workspace_id and ws.desired_state = 'running' and ws.state <> 'deleted'
-      and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = coalesce(ws.thread_of, ws.id) and wr.repository_id = r.id)
+      and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = case when ws.thread_of is null then ws.id else ws.thread_of end and wr.repository_id = r.id)
     returning 1 as one`
   return rows.length
 }
@@ -223,7 +223,7 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
       join workspaces ws on ws.org_id = w.org_id and ws.id = w.workspace_id
       where r.org_id = ${tx.orgId} and r.id = ${e.repositoryId} and r.removed_at is null
         and ws.desired_state = 'stopped' and ws.state <> 'deleted'
-        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = coalesce(ws.thread_of, ws.id) and wr.repository_id = r.id)`,
+        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = case when ws.thread_of is null then ws.id else ws.thread_of end and wr.repository_id = r.id)`,
     { name: 'runners.watches_match' },
   )
   if (rows.length === 0) return []

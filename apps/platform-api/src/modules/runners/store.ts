@@ -10,6 +10,7 @@ import { type CoworkRight, isAgentWorkspace, type MachineKind, type MachineSyste
 import type { Who } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
+import { hasMachine } from './has-machine.ts'
 import { isOwnerPlace, ownerIsThereRow } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
 import { revokeInstanceCredentials } from './credentials.ts'
@@ -215,8 +216,8 @@ export async function countWorkspaces(tx: OrgTx): Promise<number> {
 /** Workspaces of the organisation that run or are about to (the concurrent-runner limit; lifecycle.countsAsRunning). */
 export async function countRunning(tx: OrgTx, exceptId: string | null): Promise<number> {
   const rows = await tx.named('runners.running_count')<{ n: number }>`
-    select count(*)::int as n from workspaces
-    where org_id = ${tx.orgId} and (${exceptId}::uuid is null or id <> ${exceptId}::uuid) and desired_state <> 'deleted'
+    select count(*)::int as n from workspaces w
+    where org_id = ${tx.orgId} and ${hasMachine(tx)} and (${exceptId}::uuid is null or id <> ${exceptId}::uuid) and desired_state <> 'deleted'
       and (state = 'stopping' or (desired_state = 'running' and state not in ('failed', 'deleting', 'deleted')))`
   return rows[0]?.n ?? 0
 }
@@ -796,7 +797,7 @@ export async function orphanFacts(db: Db, instanceIds: readonly string[], worksp
         const rows = await tx.named('runners.orphan_workspaces')<{ id: string; org_id: string; own_machine_id: string | null; state: WorkspaceState; provider_ref: string | null; active: boolean; last_stopped_at: Date | null }>`
           select w.id, w.org_id, w.own_machine_id, w.state, w.provider_ref,
             exists (select 1 from runner_instances i where i.workspace_id = w.id and i.stopped_at is null) as active,
-            (select max(i.stopped_at) from runner_instances i where i.workspace_id = w.id) as last_stopped_at
+            (select max(i.stopped_at) from runner_instances i where i.org_id = w.org_id and i.workspace_id = w.id) as last_stopped_at
           from workspaces w where w.id in ${tx.sql(ws)}`
         for (const r of rows) facts.workspaces.set(r.id, { orgId: r.org_id, ownMachineId: r.own_machine_id, state: r.state, providerRef: r.provider_ref, activeInstance: r.active, lastStoppedAt: r.last_stopped_at })
       }

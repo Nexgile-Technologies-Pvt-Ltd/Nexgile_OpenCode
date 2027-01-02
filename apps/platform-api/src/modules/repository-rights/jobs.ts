@@ -69,7 +69,7 @@ export function registerRepositoryRightsJobs(registry: JobRegistry, rights: Repo
         'git.repository_rights',
         (tx) => tx.named('repository_rights.organisations')<{ id: string }>`
           select o.id from organizations o where o.deleted_at is null
-            and (exists (select 1 from org_git_settings s where s.org_id = o.id and s.repositories_by = 'person') or exists (select 1 from workspace_access_held h where h.org_id = o.id)) order by o.id`,
+            and o.id in (select s.org_id from org_git_settings s where s.repositories_by = 'person' union select h.org_id from workspace_access_held h) order by o.id`,
         { name: 'repository_rights.organisations' },
       )
       const total = { asked: 0, held: 0, back: 0 }

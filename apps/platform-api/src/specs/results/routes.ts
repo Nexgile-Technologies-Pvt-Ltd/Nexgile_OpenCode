@@ -12,7 +12,6 @@
 import { RESULT_FILE_TYPE, RESULT_LIMITS, type ResultsQuery, type SPECS_RESULT_ROUTES } from '@nexgile/platform-client'
 import { fileTitle } from '@nexgile/spec-model/spec-names'
 import type { Handlers } from '../../http/bind-routes.ts'
-import { pagesOf } from '../../doc-files/pdf-finish.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -55,13 +54,11 @@ export function resultHandlers(deps: AppDeps): Handlers<typeof SPECS_RESULT_ROUT
     const [year, month] = from.split('-')
     const time = kind === 'year' ? year! : kind === 'quarter' ? `${year}-Q${Math.ceil(Number(month) / 3)}` : `${year}-${month}`
     const fileName = `${fileTitle(of.project ?? of.org ?? '') || (of.project === null ? 'projects' : 'project')}-results-${time}.pdf`
-    for (let projects = Math.min(of.projects?.length ?? 0, PROJECTS_ON_PAGE); ; projects -= Math.ceil(projects / 6)) {
-      const file = resultsFile(of, query.paper, { t: translator(), locale: 'en' }, projects)
-      assertNoSecrets([{ path: fileName, content: file.words, documentId: null, specId: null, revision: null }])
-      const body = await pdfOf(file)
-      // it is one page: with names that take many lines, fewer projects stand on it
-      if (projects === 0 || pagesOf(body) === 1) return { body, fileName, contentType: RESULT_FILE_TYPE }
-    }
+    // it is one page: with names that take many lines, fewer projects stand on it
+    const most = Math.min(of.projects?.length ?? 0, PROJECTS_ON_PAGE)
+    const [file, ...shorter] = Array.from({ length: most + 1 }, (_, fewer) => resultsFile(of, query.paper, { t: translator(), locale: 'en' }, most - fewer))
+    assertNoSecrets([{ path: fileName, content: file!.words, documentId: null, specId: null, revision: null }])
+    return { body: await pdfOf(file!, shorter.map((f) => f.document)), fileName, contentType: RESULT_FILE_TYPE }
   }
 
   return {

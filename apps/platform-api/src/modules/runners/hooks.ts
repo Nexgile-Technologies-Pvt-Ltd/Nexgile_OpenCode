@@ -149,7 +149,7 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
       event.orgId,
       async (tx) => {
         const rows = await tx.named('runners.workspaces_using_repositories')<{ id: string }>`
-          select distinct w.id from workspaces w join workspace_repositories wr on wr.workspace_id = coalesce(w.thread_of, w.id)
+          select distinct w.id from workspaces w join workspace_repositories wr on wr.workspace_id = case when w.thread_of is null then w.id else w.thread_of end
           where w.org_id = ${tx.orgId} and wr.repository_id in ${tx.sql([...event.repositoryIds])} and w.desired_state = 'running' and w.state <> 'deleted'
           order by w.id`
         const changed: string[] = []

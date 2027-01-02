@@ -4,7 +4,7 @@
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_WAY_LIMITS as L, type StudioPerson, type StudioWayStep, type StudioStepBranch, type StudioStepPlace } from '@nexgile/platform-client'
-import { standingOfRow } from '../../authz/own-roles.ts'
+import { standingOfEveryRow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { uuidList } from '../lists.ts'
 import { findBranch } from '../branches/store.ts'
@@ -162,7 +162,7 @@ export async function releasesOf(tx: OrgTx, branches: readonly string[]): Promis
 /** Members who may release the organisation's projects, as far as no project says something else about them. */
 export async function whoMayRelease(tx: OrgTx, most: number): Promise<StudioPerson[]> {
   const rows = await tx.named('studio.ways.may_release')<{ id: string; name: string | null; who: Standing }>`
-    select m.user_id as id, u.display_name as name, ${standingOfRow(tx)} as who from memberships m join users u on u.id = m.user_id
+    select m.user_id as id, u.display_name as name, ${standingOfEveryRow(tx)} as who from memberships m join users u on u.id = m.user_id
     where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) order by lower(coalesce(u.display_name, '')), u.id`
   return rows.filter(({ who }) => memberAllows(who, 'studio.release.approve')).slice(0, most).map(({ id, name }) => person(id, name)!)
 }

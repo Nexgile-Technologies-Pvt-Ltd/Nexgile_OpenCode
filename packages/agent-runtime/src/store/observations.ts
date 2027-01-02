@@ -102,7 +102,7 @@ export async function runsThatRead(tx: AreaTx, runId: string, observationIds: re
       where area_id = ${tx.area} and id = any(array(
         select ${runId}::text
         union all select run_id from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb)))))
-      union all select up.run, r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+      union all select up.run, r.id, r.parent_run_id, r.repeats_run_id, r.case_id, r.workflow from runs r join up on r.id = case when up.parent_run_id is null then up.repeats_run_id else up.parent_run_id end where r.area_id = ${tx.area}
     ), first as (select run, case when workflow like 'chat:%' then 'case ' || case_id else id end as id from up where parent_run_id is null and repeats_run_id is null)
     select run from first where id = (select id from first where run = ${runId}) order by run`
   return rows.map(({ run }) => run)

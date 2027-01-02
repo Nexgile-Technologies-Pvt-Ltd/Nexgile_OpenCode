@@ -29,11 +29,17 @@ export interface PdfResult {
 }
 
 const require = createRequire(import.meta.url)
-let ready: Promise<unknown> | null = null
+let ready: ReturnType<typeof withFonts> | null = null
 
-/** Typst with the fonts, and which characters they have. */
+/** Typst with the fonts, and which characters they have: reading them takes longer than a short file, so they are read once. */
 async function typst() {
-  await (ready ??= Bun.file(require.resolve('@myriaddreamin/typst-ts-web-compiler/wasm')).bytes().then((bytes) => init({ module_or_path: bytes })))
+  const made = await (ready ??= withFonts())
+  made.compiler.reset_shadow()
+  return made
+}
+
+async function withFonts() {
+  await init({ module_or_path: await Bun.file(require.resolve('@myriaddreamin/typst-ts-web-compiler/wasm')).bytes() })
   const builder = new TypstCompilerBuilder()
   // no files but the ones added below, and no packages from the network
   builder.set_dummy_access_model()
@@ -63,7 +69,15 @@ function shown(source: string, fonts: Uint8Array): string {
   })
 }
 
-export async function makePdf(head: DocFileHead, items: readonly FileItem[], template: Uint8Array | null = null): Promise<PdfResult> {
+let turn: Promise<unknown> = Promise.resolve()
+/** One file at a time, because they are made with the same compiler. */
+export function makePdf(head: DocFileHead, items: readonly FileItem[], template: Uint8Array | null = null): Promise<PdfResult> {
+  const made = turn.then(() => madePdf(head, items, template))
+  turn = made.catch(() => null)
+  return made
+}
+
+async function madePdf(head: DocFileHead, items: readonly FileItem[], template: Uint8Array | null): Promise<PdfResult> {
   const { compiler, fonts } = await typst()
   const pictures = new Map<string, string>()
   const picture = (bytes: Uint8Array, extension: 'png' | 'jpeg') => {

@@ -148,6 +148,8 @@ export interface DocFileJob {
   items: DocFileItem[]
   /** The name of the organisation's template in the folder (`word-template.ts` cleaned it when it was uploaded). */
   template: string | null
+  /** For a PDF of one document that has to be one page: the files of the same document with less and less in it, tried in turn until one is. */
+  shorter?: string[]
 }
 
 /** The words above a page that is published (SRC-17): sentences, and the link back. */

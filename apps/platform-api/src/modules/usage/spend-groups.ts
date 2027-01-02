@@ -69,11 +69,12 @@ export async function placeOf(tx: OrgTx, userId: string | null, budgets: readonl
   return { groups: rows, counts: countsIn(rows, budgets, rows[0]?.chosen ?? null) }
 }
 
-/** The same for everybody who is in a group. */
-export async function placesOfAll(tx: OrgTx, budgets: readonly GroupBudgetRow[]): Promise<Map<string, Place>> {
+/** The same for everybody who is in a group, or for these of them. */
+export async function placesOfAll(tx: OrgTx, budgets: readonly GroupBudgetRow[], userIds: readonly string[] | null = null): Promise<Map<string, Place>> {
+  const these = userIds ? tx.fragment`where g.user_id = any(${`{${userIds.join(',')}}`}::uuid[])` : tx.fragment``
   const rows = await tx.named('budgets.groups_of_all')<GroupOf & { userId: string; chosen: string | null }>`
     select g.user_id::text as "userId", g.group_id::text as id, g.name, g.from_directory as "fromDirectory", g.created_at as "createdAt", coalesce(c.group_id, c.directory_group_id)::text as chosen
-    from (${membershipsOf(tx, null)}) g left join spend_group_choices c on c.org_id = ${tx.orgId} and c.user_id = g.user_id`
+    from (${membershipsOf(tx, null)}) g left join spend_group_choices c on c.org_id = ${tx.orgId} and c.user_id = g.user_id ${these}`
   const each = new Map<string, Array<GroupOf & { chosen: string | null }>>()
   for (const { userId, ...group } of rows) each.set(userId, [...(each.get(userId) ?? []), group])
   return new Map([...each].map(([userId, groups]) => [userId, { groups, counts: countsIn(groups, budgets, groups[0]!.chosen) }]))

@@ -157,7 +157,7 @@ export async function placesOf(tx: OrgTx, userId: string, most: number): Promise
       select project_id, null::timestamptz as at from studio_project_people where org_id = ${tx.orgId} and user_id = ${userId}
       union all select project_id, max(created_at) from studio_versions where org_id = ${tx.orgId} and created_by = ${userId} group by project_id) x
     join studio_projects p on p.org_id = ${tx.orgId} and p.id = x.project_id and p.deleted_at is null
-    join studio_projects t on t.org_id = p.org_id and t.id = coalesce(p.branch_of, p.id) and t.deleted_at is null
+    join studio_projects t on t.org_id = p.org_id and t.id = case when p.branch_of is null then p.id else p.branch_of end and t.deleted_at is null
     group by t.id, t.title order by max(x.at) desc nulls last, lower(t.title), t.id limit ${most}`
   const agents = await tx.named('orgs.person_agents')<{ projectId: string | null; project: string | null; name: string }>`
     select * from (

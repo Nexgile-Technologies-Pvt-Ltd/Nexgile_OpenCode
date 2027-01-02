@@ -65,7 +65,7 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
     'job',
     (ids) => tx.named('runners.line_what_jobs')<{ id: string; title: string | null; projectId: string }>`
       select j.id, left(coalesce(nullif(d.title, ''), s.title), ${TITLE}) as title, j.project_id as "projectId"
-      from agent_jobs j left join spec_documents d on d.org_id = j.org_id and d.id = j.document_id left join specs s on s.org_id = j.org_id and s.id = coalesce(j.spec_id, d.spec_id)
+      from agent_jobs j left join spec_documents d on d.org_id = j.org_id and d.id = j.document_id left join specs s on s.org_id = j.org_id and s.id = case when j.spec_id is null then d.spec_id else j.spec_id end
       where j.org_id = ${tx.orgId} and j.id = any(${ids}::uuid[])`,
     (r) => ({ type: 'job', projectId: r.projectId, jobId: r.id }),
   )
@@ -107,7 +107,7 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
     'workspace',
     (ids) => tx.named('runners.line_what_workspaces')<{ id: string; title: string | null; homeId: string }>`
       select w.id, left(home.name, ${TITLE}) as title, home.id as "homeId"
-      from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+      from workspaces w join workspaces home on home.org_id = w.org_id and home.id = case when w.thread_of is null then w.id else w.thread_of end
       where w.org_id = ${tx.orgId} and w.id = any(${ids}::uuid[])`,
     (r) => (r.homeId === r.id ? { type: 'workspace', workspaceId: r.id } : { type: 'thread_machine', workspaceId: r.homeId, machineId: r.id }),
   )

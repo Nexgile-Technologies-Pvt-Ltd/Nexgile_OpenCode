@@ -11,6 +11,7 @@ import { createBuildMachine } from '../../runners/build-machine.ts'
 import { createWorkspace } from '../../runners/create.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
 import { getWorkspace } from '../../runners/store.ts'
+import { placedWorkspaces } from '../pools.ts'
 import { machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
 
 setDefaultTimeout(30_000)
@@ -695,6 +696,24 @@ describe('no way around a rule', () => {
     expect(await row(id)).toMatchObject({ desired_state: 'stopped', desired_reason: 'only_on_machines', provider_ref: null })
     expect(cloud.runnersOf(id)).toEqual([])
     await drop(id)
+  })
+
+  test('all workspaces at once say the same as each by itself, a machine of a thread with the repositories of its workspace', async () => {
+    const { editor } = members()
+    const ws = await made(editor, { repositoryIds: [strict] })
+    const bare = await made(editor)
+    const thread = Bun.randomUUIDv7()
+    const columns = (await m.w.t.admin`select quote_ident(column_name) as c from information_schema.columns where table_name = 'workspaces' and is_generated = 'NEVER' and column_name not in ('id', 'kind', 'thread_of')`) as Array<{ c: string }>
+    const names = columns.map(({ c }) => c).join(', ')
+    await m.w.t.admin.unsafe(`insert into workspaces (id, kind, thread_of, ${names}) select '${thread}', 'thread', id, ${names} from workspaces where id = $1`, [bare.id])
+    await m.w.t.admin`update workspaces set thread_of = ${ws.id} where id = ${thread}`
+    const all = await m.w.t.db.withOrg(A(), (tx) => placedWorkspaces(tx), { name: 'test.placed' })
+    const each = await m.w.t.db.withOrg(A(), async (tx) => (await Promise.all(all.map(({ id }) => placedWorkspaces(tx, [id])))).flat(), { name: 'test.placed' })
+    const sorted = (list: typeof all) => list.map((x) => ({ ...x, repositoryIds: [...x.repositoryIds].sort() }))
+    expect(sorted(all)).toEqual(sorted(each))
+    expect([ws.id, thread, bare.id].map((id) => all.find((x) => x.id === id)?.repositoryIds)).toEqual([[strict], [strict], [plain]])
+    await m.w.t.admin`delete from workspaces where id = ${thread}`
+    for (const one of [ws, bare]) await drop(one.id)
   })
 
   test('a waiting one cannot be told to run before it has a machine, not even by the release before', async () => {

@@ -87,7 +87,7 @@ export async function notCheckedSince(tx: OrgTx, fileIds: readonly string[]): Pr
   const rows = await tx.named('knowledge.connections.not_checked_since')<{ id: string; since: Date }>`
     select f.id, ${endedAt(tx)} as since from knowledge_files f
       left join knowledge_files m on m.org_id = f.org_id and m.id = f.attached_to and f.source_id is null
-      join knowledge_sources s on s.org_id = f.org_id and s.id = coalesce(f.source_id, m.source_id)
+      join knowledge_sources s on s.org_id = f.org_id and s.id = case when f.source_id is null then m.source_id else f.source_id end
       join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id
     where f.org_id = ${tx.orgId} and f.id = any(${textArray([...new Set(fileIds)])}::uuid[]) and f.access_state = 'mirrored' and ${endedAt(tx)} is not null`
   return new Map(rows.map((r) => [r.id, r.since]))
