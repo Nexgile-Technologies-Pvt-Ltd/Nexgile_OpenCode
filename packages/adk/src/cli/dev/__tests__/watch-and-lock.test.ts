@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { runToEnd, startChild } from '../child.ts'
 import { hold } from '../lock.ts'
 import { watchFolder } from '../watch.ts'
@@ -13,6 +13,13 @@ beforeAll(() => {
 })
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 const windows = process.platform === 'win32'
+const isAlive = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
 
 describe('the watch', () => {
   test('tells of each way in which a file is saved, once, and of nothing that is no part of the package', async () => {
@@ -136,9 +143,40 @@ describe('a program that dev starts', () => {
     await deaf.stop(10)
   }, 20_000)
 
+  test('a script of the system starts by its name as a program does, and gets each argument as it was written', async () => {
+    const tools = join(folder, 'my tools')
+    mkdirSync(tools)
+    const says = join(tools, 'says.mjs')
+    writeFileSync(says, "process.stdin.on('end', () => console.log(JSON.stringify(process.argv.slice(2)))).resume()")
+    // what npm writes for a program of a package: one for each kind of shell
+    writeFileSync(join(tools, 'made-up-npx'), `#!/bin/sh\nexec "${process.execPath}" "${says}" "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(tools, 'made-up-npx.cmd'), `@ECHO off\r\n"${process.execPath}" "${says}" %*\r\n`)
+    const path = Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH')!
+    const args = ['-y', '@made/up@1.2.3', 'two words', './papers', 'a&b|c>d', '100%', '%PATH%', 'C:\\data\\', 'say "yes"', 'grün', '^', '(x)', '']
+    const file = log()
+    const script = startChild('made-up-npx', args, { env: { ...process.env, [path]: `${tools}${delimiter}${process.env[path]}` }, cwd: folder, log: file })
+    await script.stop(15_000)
+    expect({ said: (await Bun.file(file).text()).trim(), notBegun: script.notBegun() }).toEqual({ said: JSON.stringify(args), notBegun: null })
+  }, 20_000)
+
+  test('a program that it has started ends with it', async () => {
+    const file = log()
+    const parent = startChild('bun', ['-e', `
+      const child = Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1000)'])
+      console.log(child.pid)
+      setInterval(() => {}, 1000)`], { env: process.env, log: file })
+    let pid = 0
+    while (pid === 0) pid = Number(await Bun.sleep(50).then(() => Bun.file(file).text()))
+    expect(isAlive(pid)).toBe(true)
+    await parent.stop(200)
+    for (let n = 0; n < 50 && isAlive(pid); n++) await Bun.sleep(100)
+    expect(isAlive(pid)).toBe(false)
+  }, 20_000)
+
   test('one that is not there', async () => {
     const child = startChild('no-such-program', [], { env: process.env, log: log() })
     expect(await child.ended).toBe(null)
+    expect(child.notBegun()).toBe('there is no program "no-such-program"')
     await child.stop(10)
     expect(await runToEnd('no-such-program', [], process.env)).toMatchObject({ exit: null, isMissing: true })
     expect(existsSync('no-such-program')).toBe(false)
