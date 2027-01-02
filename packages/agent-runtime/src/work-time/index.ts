@@ -5,10 +5,10 @@
  *
  * The holidays are the ones that schedules leave out: rules of this program for every year, so no service has to answer.
  */
+import { holidayOn, isHolidayPlace } from '@nexgile/agent-spec/holidays'
 import type { AnswerClock } from '@nexgile/agent-spec/schema'
 import { type AnswerTimes, answerTimes, hoursOf, USUAL_WEEK, WEEKDAYS, type WorkWeek } from '@nexgile/agent-spec/work-times'
 import { z } from 'zod'
-import { holidayOn, isHolidayPlace } from '../schedules/holidays.ts'
 
 export { ALL_TIME, type AnswerTimes, USUAL_WEEK, type Weekday, WEEKDAYS, type WorkWeek } from '@nexgile/agent-spec/work-times'
 export type { AnswerClock } from '@nexgile/agent-spec/schema'

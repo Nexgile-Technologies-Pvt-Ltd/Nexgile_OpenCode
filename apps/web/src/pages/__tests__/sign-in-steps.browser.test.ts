@@ -94,6 +94,39 @@ describe.skipIf(typeof browser === 'string')('the steps of the sign-in page', ()
     })
   }, 60_000)
 
+  test('loaded again while the code is on its way, as a phone does on the way back from the mail app: it still asks for that code', async () => {
+    await inPage(async (page, asked) => {
+      const isAt = async (step: 'email' | 'code') => {
+        await page.reload()
+        await page.locator(`[data-sign-in-${step}]`).waitFor()
+      }
+      await email(page).fill('ada@lovelace.example')
+      // what was only typed was sent nowhere
+      await isAt('email')
+      await email(page).fill('ada@lovelace.example')
+      await button(page, en['web.signIn.email.continue']).click()
+      await page.locator('[data-sign-in-code]').waitFor()
+      await isAt('code')
+      expect(await heading(page)).toBe(en['web.entry.verify'])
+      expect(await page.locator('.auth-description').textContent()).toBe('We sent a code of 8 digits to ada@lovelace.example')
+      expect(await page.locator('[data-sign-in-code] input').evaluate(field => field === document.activeElement)).toBe(true)
+      expect(asksForCode(asked)).toBe(1)
+      // the page for another sign-in begins at its beginning, and the first one goes on
+      await page.goto(`${WEB}/sign-in?returnTo=%2Fo%2Fother`)
+      await page.locator('[data-sign-in-email]').waitFor()
+      await page.goto(`${WEB}/sign-in`)
+      await page.locator('[data-sign-in-code]').waitFor()
+      // another address was asked for, or the code is over
+      await button(page, en['web.signIn.code.changeEmail']).click()
+      await isAt('email')
+      await email(page).fill('ada@lovelace.example')
+      await button(page, en['web.signIn.email.continue']).click()
+      await page.locator('[data-sign-in-code]').waitFor()
+      await page.clock.install({ time: Date.now() + 600_000 })
+      await isAt('email')
+    })
+  }, 60_000)
+
   test('a browser that keeps no cookies: the page says so before the first try, and not that the sign-in began in another browser', async () => {
     const query = '?error=binding_mismatch'
     const words = en['web.signIn.noCookies'].replace('{{host}}', 'web.test')

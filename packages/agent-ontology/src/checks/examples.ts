@@ -3,7 +3,7 @@
  * An example that fails here is told to no agent, so its owner writes a new query or takes it out.
  */
 import { askableOf, checkQuestion, type Askable } from '@nexgile/agent-spec/asked'
-import { ExampleSchema, LinkSchema, MapThingSchema, MatchSchema, NumberSchema, ObjectSchema, type PackageExample } from '@nexgile/agent-spec/schema'
+import { ExampleSchema, LinkSchema, MapThingSchema, MapWordSchema, MatchSchema, NumberSchema, ObjectSchema, type MapWord, type PackageExample } from '@nexgile/agent-spec/schema'
 import type { EntryContent, MapEntry } from '../entry/entry.ts'
 import { failed, passed, whatIsWrong, withoutPapers, type Checked } from './look.ts'
 
@@ -20,10 +20,19 @@ export function askableMap(entries: readonly MapEntry[]): Askable {
   const numbers = read('number', (content) => NumberSchema.safeParse(content))
   const things = read('thing', (content) => MapThingSchema.safeParse(content))
   const matches = read('match', (content) => MatchSchema.safeParse(content))
+  const words = Object.fromEntries(Object.entries(wordsOfDays(entries)).filter(([, { state }]) => state !== 'outdated'))
   // an example can go over several sources. Whoever may ask only one of them is not told about it
   const connections = [...new Set(Object.values(objects).flatMap(({ questions }) => (questions ? [questions.connection] : [])))]
-  return askableOf({ objects, links, numbers, things, matches, examples: {} }, Object.keys(objects), () => true, undefined, { things: Object.keys(things), connections })
+  return askableOf({ objects, links, numbers, things, matches, words, examples: {} }, Object.keys(objects), () => true, undefined, { things: Object.keys(things), connections })
 }
+
+/** The words that change what a query counts: when the business year begins, and which days are working days. */
+export const wordsOfDays = (entries: readonly Pick<MapEntry, 'kind' | 'content' | 'state'>[]): Record<string, MapWord> =>
+  Object.fromEntries(entries.flatMap(({ kind, content, state }) => {
+    if (kind !== 'word' || (content.business_year === undefined && content.working_days === undefined)) return []
+    const found = MapWordSchema.safeParse(withoutPapers(content))
+    return found.success ? [[content.id, { ...found.data, state }] as const] : []
+  }))
 
 export function checkExampleEntry(content: EntryContent, askable: Askable, today: string): Checked[] {
   const example = ExampleSchema.safeParse(withoutPapers(content))

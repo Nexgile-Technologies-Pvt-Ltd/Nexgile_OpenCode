@@ -82,6 +82,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 
 | Code | It says |
 | --- | --- |
+| `action.in_turns` | [Two agents or workflows do not agree](changed-by-hand.md#two-agents-that-do-not-agree): they set the same in turns, each of them to something else. It names both, and their last runs |
 | `case.came_too_often` | More than 100 other things [came for one case](came-again.md), and what comes now is not kept |
 | `channel.button_changed` | Somebody has changed a button in a chat program by hand |
 | `channel.file_not_read`, `channel.thread_not_read` | A file, or the messages before a question, could not be read |
@@ -97,6 +98,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 | `release.refused`, `release.taken_back` | A release was not installed, or was taken back in Studio |
 | `schedule.same_case` | A schedule gave the same case twice |
 | `start.in_circles` | A workflow starts again because of its own work, and its next run waits for an operator |
+| `start.one_sender` | [One sender](starts.md#one-sender-with-very-many) has begun more runs in an hour than the package allows, and what came after that waits for you |
 | `start.refused` | A run could not be started |
 
 ## For developers

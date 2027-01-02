@@ -89,7 +89,7 @@ const LINK = 'font-medium underline-offset-2 hover:text-accent hover:underline w
 function Row({ item, pathOf }: { item: MayGo; pathOf(name: string): string }) {
   const { t } = useTranslation()
   return (
-    <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 py-1.5 pointer-coarse:py-3" data-may-go-row={item.name}>
+    <li className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-2 py-1.5 pointer-coarse:py-3" data-may-go-row={item.name}>
       <span className="min-w-0">
         <ShellLink href={pathOf(item.name)} className={LINK}><span {...nameProps(item.title, 200)} /></ShellLink>
         {item.other && (

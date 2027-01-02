@@ -43,7 +43,7 @@ async function tell(deps: PeopleDeps, areaId: string, kind: InboxKind, id: strin
       return false
     }
   }
-  await deps.store.inArea(areaId, tx => endSignal(tx, kind, id), 'inbox.signal')
+  await deps.store.inArea(areaId, tx => endSignal(tx, kind, id, signal.state), 'inbox.signal')
   return true
 }
 

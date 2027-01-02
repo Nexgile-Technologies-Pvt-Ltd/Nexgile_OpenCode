@@ -3,6 +3,7 @@
  * (#2481). A number of the company says itself which rows count. So here is by which words a query takes some of them only, or leaves some out, and the question does not say them. Codes such as "B" are
  * looked at in codes-chosen.ts.
  */
+import type { Expr } from '../expr/tree.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import { isFormOf, isWordFor, wasDone, wordsOf } from './words.ts'
@@ -62,4 +63,34 @@ export function wordsChosen(asking: string, text: string, question: CheckedQuest
     }
   }
   return [...found.values()]
+}
+
+/**
+ * Of these, the ones of which no row counts, whatever else stands in it. `region <> 'North' OR amount > 100` lets some of the North in, and so does a CASE that only gives it another name: then "what is in
+ * the North does not count here" would be wrong.
+ */
+export function surelyOut(words: readonly WordChosen[], { tables, where, chosen = [] }: CheckedQuestion, askable: Askable): WordChosen[] {
+  const out = new Set<string>()
+  const add = (expr: Expr | null, known: CheckedQuestion['tables'], isMet: boolean): void => {
+    for (const [path, value] of expr === null ? [] : valuesWith(expr, isMet)) {
+      const dot = path.indexOf('.')
+      const id = known.find(({ as }) => as === path.slice(0, dot))?.id
+      const name = askable.tables.find((table) => table.id === id)?.name
+      if (name !== undefined) out.add(JSON.stringify([name, path.slice(dot + 1), value]))
+    }
+  }
+  add(where, tables, false)
+  for (const one of chosen) add(one.where, [...one.tables, ...tables], one.isNot)
+  return words.flatMap((word) => {
+    const values = word.values.filter((value) => out.has(JSON.stringify([word.table, word.column, value])))
+    return values.length === 0 ? [] : [{ ...word, values }]
+  })
+}
+/** The columns and values with which a condition is met for certain, or is not. */
+function valuesWith(expr: Expr, isMet: boolean): Array<readonly [string, string]> {
+  if (expr.kind === 'not') return valuesWith(expr.of, !isMet)
+  if (expr.kind === 'logic') return (expr.op === 'or') === isMet ? [...valuesWith(expr.left, isMet), ...valuesWith(expr.right, isMet)] : []
+  if (expr.kind !== 'compare' || expr.op !== (isMet ? '==' : '!=')) return []
+  const [column, value] = expr.left.kind === 'literal' ? [expr.right, expr.left] : [expr.left, expr.right]
+  return column.kind === 'reference' && column.reference.root === 'row' && value.kind === 'literal' && value.type === 'text' ? [[column.reference.path.join('.'), value.value]] : []
 }

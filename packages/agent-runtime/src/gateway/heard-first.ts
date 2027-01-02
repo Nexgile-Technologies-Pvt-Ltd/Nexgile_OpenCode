@@ -7,7 +7,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json, JsonObject, Problem, Refusal, ToldFirst } from '../contracts/index.ts'
 import { Refused } from './refused.ts'
 
-export const HEARD_FIRST: ReadonlySet<string> = new Set(['address_not_read', 'mixed_papers', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'strangers'] satisfies Refusal[])
+export const HEARD_FIRST: ReadonlySet<string> = new Set(['address_not_read', 'another_day', 'confirms_promise', 'for_colleagues', 'mixed_papers', 'odd_phone', 'odd_time', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'strangers'] satisfies Refusal[])
 
 /** What of this action its agent hears first, each by itself. What is no such thing ends the action as before. */
 export class HeardFirst {
@@ -59,4 +59,4 @@ const besideOf = (details: Json | undefined): JsonObject[] => {
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** What the record keeps of each time that this was said in a refusal, also beside other things. Empty: this refusal says nothing of it. */
-export const saidOf = ({ code, details }: Pick<Problem, 'code' | 'details'>, wanted: Refusal): Array<Json | undefined> => [...(code === wanted ? [details] : []), ...besideOf(details).flatMap((one) => (one.code === wanted ? [one.details] : []))]
+export const saidOf = ({ code, details }: Pick<Problem, 'code' | 'details'>, wanted: string): Array<Json | undefined> => [...(code === wanted ? [details] : []), ...besideOf(details).flatMap((one) => (one.code === wanted ? [one.details] : []))]

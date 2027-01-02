@@ -78,7 +78,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
         </div>
       </div>
       {p.documents.length > 0 && (
-        <ul aria-label={t('specs.publishing.spec.pages')} className="flex min-w-0 flex-col gap-1 ps-6">
+        <ul aria-label={t('specs.publishing.spec.pages')} className="flex min-w-0 flex-col gap-1.5 ps-6">
           {p.url && (
             <li><OutsideLink href={p.url} data-publication-link="spec">{t('specs.publishing.spec.openPage')}</OutsideLink></li>
           )}

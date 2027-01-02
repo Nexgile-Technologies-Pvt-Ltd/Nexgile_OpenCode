@@ -30,7 +30,7 @@ function TodoRow({ todo, className, style }: { todo: TodoItem; className?: strin
       <span className={ROW_ICON_SLOT}>
         <TodoStatusIcon status={todo.status} />
       </span>
-      <span className={cn('min-w-0 flex-1 truncate', isDone && 'text-tertiary line-through')}>{displayText}</span>
+      <span dir="auto" className={cn('min-w-0 flex-1 truncate', isDone && 'text-tertiary line-through')}>{displayText}</span>
     </div>
   )
 }

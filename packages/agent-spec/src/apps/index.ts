@@ -110,6 +110,9 @@ export const actionOf = (app: AppFacts | undefined, { action, version }: Pick<Ap
 /** What has to happen for a start of the kind `app`, in its version. */
 export const startOf = (app: AppFacts | undefined, { start, version }: Pick<AppTrigger, 'start' | 'version'>): AppStartFacts | undefined => own(app?.starts, start)?.find((one) => one.version === version)
 
+/** What has happened is an email when it has both of them, and then `from` is the address of whoever has sent it. In other systems `from` can be a list or a state. */
+export const OF_A_MAIL = ['mail', 'from'] as const
+
 /**
  * The input of a run that such a start begins: what `input` of the start says, and each field of the workflow that has the same name as one of
  * what has happened. The check of a package and the Runtime both ask here.

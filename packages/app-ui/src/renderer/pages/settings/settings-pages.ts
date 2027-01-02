@@ -13,6 +13,7 @@
 
 import { createElement, Suspense, type ComponentType } from 'react'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { PartLoading } from '@/components/ui/part-loading'
 import type { SettingsSubpage } from '../../../shared/settings-registry'
 
 /**
@@ -22,7 +23,7 @@ import type { SettingsSubpage } from '../../../shared/settings-registry'
 function lazyPage(load: () => Promise<{ default: ComponentType }>): ComponentType {
   const Page = lazyPart(load)
   function LazySettingsPage() {
-    return createElement(Suspense, { fallback: createElement('div', { className: 'flex-1', 'data-settings-page-loading': '' }) }, createElement(Page))
+    return createElement(Suspense, { fallback: createElement(PartLoading, { 'data-settings-page-loading': '' }) }, createElement(Page))
   }
   return LazySettingsPage
 }

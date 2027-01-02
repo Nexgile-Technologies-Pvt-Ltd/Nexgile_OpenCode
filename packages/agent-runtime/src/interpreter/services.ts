@@ -1,10 +1,12 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { Telephones } from '../telephones/index.ts'
+import type { LettersInFiles } from '../letter-files/index.ts'
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -407,8 +409,14 @@ export interface InterpreterServices {
   bases?: BaseDesk
   /** The files of a case with their bytes, for whoever takes them out of it. Left out: no step puts a file into a knowledge base. */
   filesToSend?: FilesToSend
+  /** Looks for what people of the company have to know in the letters that came as files, when an agent reads them (`../letter-files`). Left out: nobody looks. */
+  letters?: Pick<LettersInFiles, 'look'>
   /** Out of which papers of a scan the values of an agent's answer are. Left out: nobody looks. */
   papers?: PapersOfValues
+  /** Whether an agent's answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
+  confirmed?: ConfirmedPromises
+  /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
+  telephones?: Pick<Telephones, 'homeOf'>
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */

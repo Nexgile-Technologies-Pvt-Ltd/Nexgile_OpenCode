@@ -410,6 +410,8 @@ export class Runs {
         return `nobody knows whether it happened${why()}. The Console lets somebody say what they found`
       case 'approval.asked':
         return `waits for a yes of ${roleText(event.role)}: ${event.title}`
+      case 'approval.taken_back':
+        return `${people[event.person as string] ?? event.person} took their ${event.said} back`
       case 'approval.said':
         // the word that ends it is told by the next event
         if (event.moreNeeded === 0 && event.goesAt) return `${people[event.person as string] ?? event.person} said yes, for ${event.goesAt}`

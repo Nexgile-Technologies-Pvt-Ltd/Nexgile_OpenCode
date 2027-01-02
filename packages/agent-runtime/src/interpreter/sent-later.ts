@@ -1,6 +1,6 @@
 /**
  * The answer of an agent that a later step of the workflow sends as it stands. Nobody writes it anew there, so the agent hears now when whoever gets it writes in
- * another language (docs/agents/their-language.md). Who that is, and what else the action gets, this looks up as the later step would do it.
+ * another language (docs/agents/their-language.md), or when something in it is for colleagues (docs/agents/for-colleagues.md). Who that is, and what else the action gets, this looks up as the later step would do it.
  */
 import { type ActionStep, listsInside, type Step } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest } from '../agent-step/index.ts'
@@ -20,14 +20,14 @@ function actionsWith(steps: readonly Step[], id: string): ActionStep[] {
 /** Nothing: no step sends it, or nobody here can tell. What a later step needs beside it and does not have yet, such as an item of a list, nobody can look up now. */
 export function sentLater(run: WorkflowRun, { step, frame }: Pick<Work, 'step' | 'frame'>, { scope, agent }: Pick<AgentStepRequest, 'scope' | 'agent'>): Pick<AgentStepRequest, 'sentLater'> {
   const { gateway } = run.services
-  const actions = gateway.inOtherLanguage ? actionsWith(run.checked.workflow.steps, step.id).slice(0, MOST_ACTIONS) : []
+  const actions = gateway.wrongForReader ? actionsWith(run.checked.workflow.steps, step.id).slice(0, MOST_ACTIONS) : []
   if (actions.length === 0) return {}
   return {
     sentLater: async (answer, observationIds) => {
       const found: UnfinishedText[] = []
       for (const action of actions) {
         const input = run.inputWith(action, frame, step.id, answer)
-        if (input) found.push(...(await gateway.inOtherLanguage!({ scope, tool: { kind: 'action', id: action.action }, input: input.value, observationIds: [...new Set([...input.rests, ...observationIds])], agentId: agent.id })))
+        if (input) found.push(...(await gateway.wrongForReader!({ scope, tool: { kind: 'action', id: action.action }, input: input.value, observationIds: [...new Set([...input.rests, ...observationIds])], agentId: agent.id })))
       }
       return found
     },

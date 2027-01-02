@@ -19,6 +19,7 @@ import { withRestoreInQuery } from '../privacy/restore-target'
 import { keepHash } from './kept-hash'
 import { currentReturnTo } from './return-to'
 import { requireSignedIn, useSession } from './session'
+import { useShellTitle } from './titles'
 
 /** OPS-14's acceptance screen (its own chunk: most sessions never see it). */
 export const AcceptScreen = lazy(() => import('../legal/AcceptScreen'))
@@ -39,10 +40,12 @@ export function SignedInRoute({ children }: { children: ReactNode }) {
 
 /**
  * `GET /api/v1/me` failed (network, 5xx): `web.shell.connectionFailed` and Retry. A development
- * build adds a link to the development runner, which needs no platform-api.
+ * build adds a link to the development runner, which needs no platform-api. The tab says so too: with the title of the page before, it
+ * would name that page's organisation beside the address of this one.
  */
 export function SessionErrorScreen({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const { t } = useTranslation()
+  useShellTitle('web.titles.noAnswer')
   const requestId = requestIdOf(error)
   return (
     <ErrorScreen

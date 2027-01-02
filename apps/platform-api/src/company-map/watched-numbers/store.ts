@@ -37,6 +37,8 @@ export interface WatchRow {
   nextAt: Date | null
   version: number
   createdAt: Date
+  /** When somebody changed it last, or let it go on, or it stopped. */
+  updatedAt: Date
   /** What a look found before was judged by another rule. Null: it has always had this one. */
   ruleAt: Date | null
 }
@@ -71,7 +73,7 @@ const columns = (tx: Tx): SqlFragment => tx.fragment`
   w.id, w.person_id as "personId", w.number_id as "numberId", w.days, w.rule as "is", w.rule_limit as "limit", w.least_rows as "leastRows", w.twice, w.quiet_days as "quietDays", w.hourly, to_jsonb(w.week_days) as "weekDays",
   w.month_day as "monthDay", w.minute, w.time_zone as "timeZone", w.tells_me as me, w.meaning, w.in_a_row as "inARow", w.is_told as "isTold", w.last_value as "lastValue", w.told_due as "toldDue", w.told_at as "toldAt",
   w.answered_at as "answeredAt", w.blind_at as "blindAt", w.paused, w.next_at as "nextAt", w.version, w.created_at as "createdAt",
-  w.rule_at as "ruleAt"`
+  w.updated_at as "updatedAt", w.rule_at as "ruleAt"`
 
 export async function watchById(tx: OrgTx, id: string, { lock = false } = {}): Promise<WatchRow | null> {
   const [row] = await tx.named('company_map.watched_number')<WatchRow>`

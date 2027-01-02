@@ -51,6 +51,7 @@ import type { SessionStatusId } from '@/config/session-status-config'
 import ChatPage from '@/pages/ChatPage'
 import SourceInfoPage from '@/pages/SourceInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
+import { PartLoading } from '@/components/ui/part-loading'
 import { SettingsPageScope } from '@/components/settings/OwnerOnlySettings'
 import { shownSettingsPage, UnavailableSettingsPageNotice } from '@/components/settings/UnavailableSettingsPage'
 import { useHostCapabilities } from '@/host'
@@ -76,7 +77,7 @@ const SpecInfoPage = lazyPart(() => import('@/pages/SpecInfoPage'))
 const SteeringInfoPage = lazyPart(() => import('@/pages/SteeringInfoPage'))
 const ProjectInfoPage = lazyPart(() => import('@/pages/ProjectInfoPage'))
 const ProjectsHome = lazyPart(() => import('@/components/projects/ProjectsHome').then(m => ({ default: m.ProjectsHome })))
-const lazyFallback = <div className="flex-1" data-panel-loading="" />
+const lazyFallback = <PartLoading data-panel-loading="" />
 
 export interface MainContentPanelProps {
   /** Whether both sidebar and navigator are hidden (focus mode / CMD+.) */

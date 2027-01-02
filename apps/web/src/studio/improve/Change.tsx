@@ -145,7 +145,7 @@ export function Change(props: ChangeProps) {
           </p>
           {decision.reason && <blockquote dir="auto" className="border-s-2 border-border ps-3 whitespace-pre-line wrap-anywhere">{written(decision.reason)}</blockquote>}
           {decision.version !== null && (hasIt !== null || decision.branch?.arrivedIn != null) && (
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
+            <p className="flex flex-wrap gap-x-4 gap-y-2">
               {hasIt !== null && <ShellLink href={studioProjectPath(orgSlug, hasIt, 'versions', { from: String(decision.version - 1), to: String(decision.version) })} className={LINK} data-to-version="">{t('studio.improve.toVersion')}</ShellLink>}
               {isWaiting && hasIt !== null ? <ShellLink href={bringPath(orgSlug, hasIt, { into: projectId })} className={LINK} data-to-bring="">{t('studio.improve.into.toBring')}</ShellLink> : <ShellLink href={studioProjectPath(orgSlug, projectId, 'releases')} className={LINK} data-to-release="">{t('studio.improve.toRelease')}</ShellLink>}
             </p>

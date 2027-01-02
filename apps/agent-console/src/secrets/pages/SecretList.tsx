@@ -53,7 +53,7 @@ export function SecretList({ secrets, open, timeZone, isShort, pathOf }: SecretL
                   {one.place && liesWhere(t, { place: one.place, purposes: one.purposes })} {one.from === 'file' && <Pill>{t('secrets.fixed')}</Pill>}
                 </Cell>
               )}
-              <Cell of="uses">{one.purposes !== null ? t('secrets.uses.steps') : one.uses.length === 0 ? <Pill>{t('secrets.uses.nobody')}</Pill> : countWords(t, one.uses)}</Cell>
+              <Cell of="uses">{one.purposes !== null ? t(one.purposes.includes('files') ? 'secrets.uses.files' : 'secrets.uses.steps') : one.uses.length === 0 ? <Pill>{t('secrets.uses.nobody')}</Pill> : countWords(t, one.uses)}</Cell>
               {/* one that came to its place without the Runtime: nobody here knows when */}
               <Cell of="changed">{one.value ? dateIn(language, Date.parse(one.value.at), timeZone) : '–'}</Cell>
               <Cell of="until">

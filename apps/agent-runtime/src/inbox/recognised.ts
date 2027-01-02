@@ -1,6 +1,7 @@
 /** How much was read of some files, for a list: of the scans and photos among them (FIL-2), and what is in the others (FIL-3). The words themselves are in `file-pages.ts`. */
 import { containerOf, formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
-import { type AreaTx, countPagePieces, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
+import { papersLeft } from '@nexgile/agent-runtime/gateway'
+import { type AreaTx, countPagePieces, countReadPages, type FileRow, readingsOf, type ReadPageRow, usedPapersOf } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { FileDesk } from '../files-part.ts'
 
@@ -57,22 +58,27 @@ export const SeenInList = {
   recognised: Recognised.nullable(),
   /** Its pages can be shown as pictures (`files.page_picture`). */
   hasPictures: z.boolean(),
+  /** Several papers lie in it, and actions of the case took their values out of some of them: the pages of the others. Null: of none so far. */
+  papersLeft: z.array(z.object({ from: z.int(), to: z.int() })).nullable(),
 }
-export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, 'read' | 'recognised' | 'hasPictures'>
+export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, keyof typeof SeenInList>
 
-type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'> & Partial<Pick<FileRow, 'hasPassword'>>
+type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'> & Partial<Pick<FileRow, 'hasPassword' | 'unlocked'>>
 /** Files of Word and PowerPoint are printed for whoever looks at them, where somebody prints them. */
 export type Shows = Pick<FileDesk, 'printed'>
 
-export const isPrinted = ({ printed }: Shows, file: Looked): boolean => file.told === null && file.hasPassword !== true && printed.typeOf(file) !== null
+export const isPrinted = ({ printed }: Shows, file: Looked): boolean => file.told === null && (file.unlocked?.isPartly ?? file.hasPassword) !== true && printed.typeOf(file) !== null
 
-/** The same for several files, with three questions to the database. */
+/** The same for several files, with three questions to the database, and one more when an agent has found several papers in one of them. */
 export async function seenInList(tx: AreaTx, shows: Shows, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {
   const [recognised, readings] = await Promise.all([recognisedIn(tx, files.map(({ id }) => id)), readingsOf(tx, files)])
+  const piles = files.filter(({ id }) => readings.get(id)?.holds.some(({ what }) => what === 'documents'))
+  const used = piles.length === 0 ? null : await usedPapersOf(tx, piles)
   return (file) => {
     const reading = readings.get(file.id)
     const read = recognised.get(file.id) ?? null
+    const papers = used?.get(file.id)
     // whether an archive has a photo in it is known when an agent has got it
-    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || isPrinted(shows, file) || (read !== null && containerOf(file) !== null) }
+    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || isPrinted(shows, file) || (read !== null && containerOf(file) !== null), papersLeft: papers ? papersLeft(papers.all, papers.used) : null }
   }
 }

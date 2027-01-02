@@ -203,7 +203,7 @@ function CommentCard({ comment, version, isSlides, isChosen, busy, onShow, onDon
       <div className="min-w-0 wrap-anywhere"><CommentMarkdown body={comment.body} mentionLabel={(name) => name} /></div>
       {isDone && <p className="text-label-sm text-foreground/70">{t('specs.drawings.comments.doneBy', { person: comment.doneBy?.name ?? t('specs.drawings.nobody'), when: dateTime(comment.doneAt!) })}</p>}
       {(onDone || onDelete) && (
-        <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
           {onDone && <button type="button" className={`${SPECS_LINK_ACTION} text-label-sm pointer-coarse:min-h-11`} disabled={busy} aria-label={t(isDone ? 'specs.drawings.comments.openAgainOf' : 'specs.drawings.comments.markDoneOf', { number })} onClick={() => onDone(!isDone)} data-drawing-comment-mark="">{t(isDone ? 'specs.drawings.comments.openAgain' : 'specs.drawings.comments.markDone')}</button>}
           {onDelete && <button type="button" className={`${SPECS_LINK_ACTION} text-label-sm pointer-coarse:min-h-11`} disabled={busy} aria-label={t('specs.drawings.comments.deleteOf', { number })} onClick={onDelete} data-drawing-comment-delete="">{t('specs.drawings.comments.delete')}</button>}
         </div>

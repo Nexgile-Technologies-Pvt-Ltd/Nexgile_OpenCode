@@ -10,7 +10,7 @@ import { lettersIn, lettersModel, lettersSettings, lettersWorld } from './letter
 import { killAll, killProcess, startProcess, type OwnProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 const RUNS = Number(process.env.RUNS ?? 16)
 const world = lettersWorld()

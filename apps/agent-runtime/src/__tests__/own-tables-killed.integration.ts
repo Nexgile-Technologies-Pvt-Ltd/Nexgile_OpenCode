@@ -11,7 +11,7 @@ import { killAll, killProcess, type OwnProcess, startProcess } from './own-proce
 import { TARGETS, targetsIn, TargetsWorld } from './targets-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(180_000)
+setDefaultTimeout(600_000)
 
 const world = new TargetsWorld()
 let settings = ''

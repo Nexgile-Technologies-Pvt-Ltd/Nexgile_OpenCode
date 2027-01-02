@@ -14,7 +14,7 @@
  * each other.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type MessagesSent, type MessagesUse, type PartsBefore, type PartUse, type PlaceUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LeftUse, type LimitUse, type MessagesSent, type MessagesUse, type PartsBefore, type PartUse, type PlaceUse, type Problem, type SameLeft, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
   addDoneThings,
@@ -64,7 +64,9 @@ import { inputDigest, isUsableKey, keyDigest, sentKey, spelled } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
 import { addMessages, tooManyBefore } from './messages.ts'
+import { Left } from './left-there.ts'
 import { isTooMuch, Parts, type RequestOf } from './parts.ts'
+import { TakenHours } from './hours.ts'
 import { type Elsewhere, Places } from './places.ts'
 import { canBeOne, readDigests } from './reads-alike.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
@@ -125,6 +127,9 @@ const inputDigests = (same: SameInput): InputDigests => ({
 /** At most so often a claim looks who has the key: the holder can fail between two statements. */
 const CLAIM_TRIES = 5
 
+/** Who has a key, or one that reads alike. */
+type Found = Extract<ClaimResult, { kind: 'exists' | 'key_reused' | 'reads_alike' }>
+
 export class PostgresLedger implements Ledger {
   private readonly store: Store
   private readonly now: () => Date
@@ -134,6 +139,8 @@ export class PostgresLedger implements Ledger {
   private readonly parts: Parts
   private readonly readAs: ReturnType<typeof readDigests>
   private readonly places: Places
+  private readonly hours: TakenHours
+  readonly left: Left
   readonly inputs: InputDigests
 
   constructor(options: LedgerOptions) {
@@ -146,6 +153,8 @@ export class PostgresLedger implements Ledger {
     this.parts = new Parts(options.keys)
     this.readAs = readDigests(options.keys)
     this.places = new Places(options.keys)
+    this.hours = new TakenHours(options.keys)
+    this.left = new Left(options.keys)
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
@@ -174,7 +183,9 @@ export class PostgresLedger implements Ledger {
     const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, readsAs, undoes: options.undoes ?? null, makesUpFor: options.makesUpFor ?? null, note: options.note ?? {}, at })
     // a failure that happened after all keeps the key: another attempt would be the second booking
     // so does one whose case was forgotten since. If that happens in this moment, the row above waited for it
-    const [other, alike] = mine ? await Promise.all([this.findOver(tx, claim.actionId, digests.key), this.alikeIn(tx, claim)]) : [await findAttempt(tx, claim.actionId, digests.key), null]
+    const { leaves } = claim
+    const own = { runId, requestKey: claim.requestKey }
+    const [other, alike, left] = mine ? await Promise.all([this.findOver(tx, claim.actionId, digests.key), this.alikeIn(tx, claim), leaves && !leaves.isSeen ? this.left.before(tx, leaves, own, at) : null]) : [await findAttempt(tx, claim.actionId, digests.key), null, null]
     if (other) throw new Without({ kind: this.inputs.isSame(other.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: other })
     if (!mine) {
       const undo = options.undoes === undefined ? null : await findUndoOf(tx, options.undoes)
@@ -182,10 +193,11 @@ export class PostgresLedger implements Ledger {
       return null
     }
     if (alike && alike.id !== claim.readsAlike!.agreed) throw new Without({ kind: 'reads_alike', attempt: alike })
+    if (left) throw new Without({ kind: 'left_before', before: left })
 
     const hasMemory = await endLooksAtFailures(tx, claim.actionId, digests.key)
     const attempt = (hasMemory ? await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0])) : null) ?? mine
-    await this.onChange(tx, { what: 'claimed', attempt })
+    await Promise.all([this.onChange(tx, { what: 'claimed', attempt }), leaves && this.left.add(tx, mine.id, leaves, at)])
     await options.also?.(tx, mine.id)
     // the counters last (see the head of this file). Without its amounts nothing of this attempt stays
     for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
@@ -201,8 +213,12 @@ export class PostgresLedger implements Ledger {
       const found = await this.places.go(tx, mine.id, claim.place, at, claim.place.isAgreed === true)
       if (found) throw new Without({ kind: 'elsewhere', found })
     }
+    if (claim.hours) {
+      const before = await this.hours.take(tx, mine.id, claim.hours, at, own)
+      if (before.length > 0) throw new Without({ kind: 'hour_taken', before })
+    }
     if (claim.messages) {
-      const before = await addMessages(tx, mine.id, claim.messages, at, { runId, requestKey: claim.requestKey })
+      const before = await addMessages(tx, mine.id, claim.messages, at, own)
       if (before) throw new Without({ kind: 'many_messages', before })
     }
     return attempt
@@ -219,22 +235,31 @@ export class PostgresLedger implements Ledger {
     return this.store.inArea(areaId, (tx) => this.places.elsewhere(tx, place, this.now(), own), 'ledger.places_before')
   }
 
+  /** A person has said no: what stands there now stays, as long as it is this. `now`: whatever tells it from something else. */
+  async keepAsItIs(areaId: string, attemptId: string, leaves: LeftUse, { approvalId, now }: { approvalId: string; now: string }): Promise<void> {
+    await this.store.inArea(areaId, (tx) => this.left.keep(tx, attemptId, leaves, { at: this.now(), approvalId, now }), 'ledger.keep_as_it_is')
+  }
+
   /** What somebody who gets this one has had before, when that is as much as the rule lets go out. Null: it can go out. It is no promise: `claim` looks again. */
   async hadMessages(areaId: string, messages: MessagesUse, own: RequestOf): Promise<MessagesSent | null> {
     return this.store.inArea(areaId, (tx) => tooManyBefore(tx, messages, this.now(), own), 'ledger.had_messages')
   }
 
   /** Who has this key now, without taking it: what `claim` would answer when it is not free, or when another one reads like it. Null: it is free. */
-  async find(claim: Pick<Claim, 'scope' | 'actionId' | 'key' | 'input' | 'readsAlike'>): Promise<Extract<ClaimResult, { kind: 'exists' | 'key_reused' | 'reads_alike' }> | null> {
-    const { areaId } = claim.scope
+  async find(claim: Pick<Claim, 'scope' | 'actionId' | 'key' | 'input' | 'readsAlike'>): Promise<Found | null> {
+    return (await this.findAndLeft(claim, null)).found
+  }
+
+  /** The same, and whether the last action has left the same at the same record as this request would (`own`). Both are one question to the database. Nobody has looked yet whether it still stands there. */
+  async findAndLeft(claim: Pick<Claim, 'scope' | 'actionId' | 'key' | 'input' | 'readsAlike'>, own: { leaves: LeftUse; requestKey: string } | null): Promise<{ found: Found | null; left: SameLeft | null }> {
+    const { areaId, runId } = claim.scope
     const key = keyDigest(areaId, claim.actionId, claim.key)
-    const found = await this.store.inArea(areaId, async (tx) => {
-      const [holder, alike] = await Promise.all([findAttempt(tx, claim.actionId, key), this.alikeIn(tx, claim)])
+    const { held, left } = await this.store.inArea(areaId, async (tx) => {
+      const [holder, alike, left] = await Promise.all([findAttempt(tx, claim.actionId, key), this.alikeIn(tx, claim), own && this.left.before(tx, own.leaves, { runId, requestKey: own.requestKey }, this.now())])
       const row = holder ?? (await this.findOver(tx, claim.actionId, key))
-      if (row) return { row, isAlike: false }
-      return alike && { row: alike, isAlike: true }
+      return { left, held: row ? { row, isAlike: false } : alike && { row: alike, isAlike: true } }
     }, 'ledger.find')
-    return found && { kind: found.isAlike ? 'reads_alike' : this.inputs.isSame(found.row.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, found.row) }
+    return { left, found: held && { kind: held.isAlike ? 'reads_alike' : this.inputs.isSame(held.row.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, held.row) } }
   }
 
   /** The newest attempt with a key that reads like this one and is another one: done, on its way, or nobody knows. Null: there is none. */

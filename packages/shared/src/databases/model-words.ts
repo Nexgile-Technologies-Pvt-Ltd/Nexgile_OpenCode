@@ -4,7 +4,7 @@
  * something up must not have it printed beside a checked number. What does not pass is left out, and never corrected.
  */
 
-import { languageOf, timeAsAsked } from './asked-in.ts'
+import { languageOf, monthsIn, timeAsAsked, timesIn } from './asked-in.ts'
 import { GivenNumbers, plainDigits } from './given-numbers.ts'
 
 export { otherTimeIn, thisOneIn, timeIn, timesIn, saidAsToday } from './asked-in.ts'
@@ -146,8 +146,22 @@ const A_SHARE = new RegExp([
   ].join('|')})(?!\p{L})`,
   'パーセント|割合|比率|何割|(?:返品|成約|受注|不良|遅延|達成|解約|粗利|利益|構成|成長)率', '百分比|百分之|百分率|占比|比例|(?:退[货貨]|成交|延[迟遲]|达成|達成|毛利|增[长長]|[转轉]化|合格|不良)率', '비율|비중|퍼센트|백분율', 'प्रतिशत|फ़?ीसदी|फ़ीसदी|हिस्स[ाे]|अनुपात', 'نسبة|النسبة|النسب |بالم[ائ]ة|بالمائة|(?:في|ب)ال?م(?:ئ|ائ)ة|في الم(?:ئ|ائ)ة',
 ].join('|'), 'iu')
-/** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
-export const asksForShare = (question: string): boolean => A_SHARE.test(question.normalize('NFC'))
+/** "Of a hundred euros" is an amount, and 100,000 another number. */
+const NO_HUNDRED = String.raw`(?!\p{L}|[.,]?\d| \d{3}| ?(?:€|\$|%|eur|usd|dollar|dólar|franken|days|tage|jours|días|dias|giorni|dagen|thousand|million|tausend|mille?(?!\p{L})|mila))`
+/** "How many of a hundred orders left on time?" asks for a share, and "how many" stands in it too. */
+const OF_A_HUNDRED = new RegExp([
+  String.raw`(?<![\p{L}\p{N}])(?:${[
+    '(?:(?:out )?of|in|from|for|per) (?:a|one|every|each) (?:hundred|100)|(?:out of|per) (?:hundred|100)', '(?:von|auf|pro|je) (?:je |jeweils )?(?:ein)?hundert|(?:von je|von jeweils|auf|pro|je) 100', 'sur (?:chaque )?(?:cent|100)', '(?:de|por) cada (?:cien|100)', '(?:su|ogni) (?:cento|100)',
+    '(?:de|em|por|a) cada (?:cem|100)', 'van (?:de |elke )?(?:honderd|100)',
+  ].join('|')})${NO_HUNDRED}`,
+  '(?<!\\d)(?:100|百)\\s?[件個人社点台本回枚]?(?:(?:の[^、。？?\\s]{1,16})?のうち|中|あたり|当たり|につき)', '每\\s?(?:100|一?百)(?!\\d)', '(?<!\\d)(?:100|백)\\s?[건개명곳회]?\\s?[중당](?!\\p{L})', String.raw`(?:हर|प्रति)\s(?:100|सौ)(?![\p{L}\p{M}\d])|(?<!\d)(?:100|सौ)\s[\p{L}\p{M}\s]{0,24}में से`,
+  String.raw`(?<!\p{L})(?:من|في|لكل|بين)\s(?:كل\s)?(?:مئة|مائة|100|١٠٠)(?![\p{L}\d٠-٩٬,.])`,
+].join('|'), 'iu')
+/** Whether a question asks for a part of a hundred: "what share of", "by how many percent", "how many of a hundred". An amount is no answer to it. */
+export const asksForShare = (question: string): boolean => { const plain = question.normalize('NFC'); return A_SHARE.test(plain) || OF_A_HUNDRED.test(plain) }
+const PART_OF = /(?<!\p{L})(?:how much of|wie ?viel (?:vo[nm]|des)|combien (?:du|de la|de notre)|cu[aá]nto del?|quanto d(?:e|i|o|a|el|al|ella)|hoeveel van)(?!\p{L})|(?<!\p{L})(?:combien de l|quanto dell)['’]/iu
+/** "How much of the target did we reach?" is answered with a part of a hundred, when the company has such a number, and with an amount. */
+export const asksForPartOf = (question: string): boolean => PART_OF.test(question)
 
 const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|by|von|mit|um|de|en|di|em)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
 /** In these languages the word for it stands wherever its noun does. */
@@ -182,6 +196,14 @@ const COMPARES = new RegExp([
 ].join('|'), 'iu')
 /** Whether a question holds one number against another one: "is that more than the target?". One of the two alone is no answer to it. */
 export const asksWhichIsMore = (question: string): boolean => COMPARES.test(question.normalize('NFC'))
+
+const THAN = /(?<!\p{L})(?:(?:than|als|que|che|di|dan)|qu['’]|dell['’])(?: ?(?<!\p{L})(?:in|at|on|the|end|beginning|start|of|im|am|zum|zu|ende|anfang|von|en|a|al|el|final|finales|de|fin|du|nel|alla|fine|di|em|no|na|au|à|la|het|einde|van))* ?$|比$/iu
+const THAN_BEHIND = /^(?:の?(?:時点|末))?(?:より|と比べ)|^(?:\s?(?:말|시점))?보다/u
+/** "Do we have more open claims than three months ago?": the time behind "than" is held against now, which nobody has to say. One number of the two is no answer. */
+export function asksMoreThanAt(question: string): boolean {
+  const plain = plainDigits(question).normalize('NFC').replace(/\s+/g, ' ')
+  return asksWhichIsMore(plain) && [...timesIn(plain), ...monthsIn(plain).map(({ said }) => said)].some((time) => { const at = plain.indexOf(time); return at >= 0 && (THAN.test(plain.slice(0, at)) || THAN_BEHIND.test(plain.slice(at + time.length))) })
+}
 
 const ONE_NUMBER = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:${[
   '(?:(?:for|with|in) )?(?:how (?:many|much)|what (?:is|was|were|are|did|do|does))', '(?:für |mit |in )?(?:wie ?viele?n?|wie hoch|was)', '(?:(?:pour|avec|dans|de) )?(?:combien|quel(?:le)? (?:est|était|a été|fut))', '(?:(?:para|con|en|de|a) )?(?:cu[áa]nt[oa]s?|cu[áa]l (?:es|fue|era))',

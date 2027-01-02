@@ -1183,6 +1183,8 @@ export type ThreadMachineChoice = 'workspace' | 'small' | 'medium' | 'large';
 
 export interface StartThreadToolInput {
   title: string;
+  /** A few English words for the name of its branch, when the title is in other letters than Latin ones. */
+  branch_words?: string;
   task: string;
   /** The person's message it was started for (its `entry` id): its card sits under it. */
   message_id?: string;
@@ -1290,6 +1292,7 @@ export interface FolderToolInput {
 export interface CardThreadToolInput {
   key: string;
   title: string;
+  branch_words?: string;
   task: string;
   /** Keys of threads on the same card it waits for (a plan only). */
   waits_for?: string[];

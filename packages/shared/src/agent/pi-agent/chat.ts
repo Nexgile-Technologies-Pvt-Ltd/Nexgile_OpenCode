@@ -111,7 +111,7 @@ export async function* chatImpl(
         this.clearSessionForRecovery();
         this.clearPinnedPromptSnapshot();
 
-        const recoveryContext = this.buildRecoveryContext();
+        const recoveryContext = await this.buildRecoveryContext();
         if (recoveryContext) {
           message = recoveryContext + message;
           this.debug('Injected recovery context into message');

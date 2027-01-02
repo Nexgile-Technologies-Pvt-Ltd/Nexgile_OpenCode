@@ -132,6 +132,28 @@ test('a word that says when the business year begins is one of them, when a ques
   }
 })
 
+test('so is the word that says which days are working days, when a question counts them from one system to another (#2215)', async () => {
+  const before = w.package
+  const at = '2026-12-12T09:41:00.000Z'
+  w.package = { ...before, words: { ...before.words, day: { id: 'day', title: 'Working day', description: 'The days on which our warehouse sends parcels.', working_days: { days_off: ['2026-12-24'] }, company_map: at, state: 'approved', source: { kind: 'person', ref: 'The head of logistics' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } } } as never
+  w.restart()
+  try {
+    const restsOn = async (query: string) => {
+      const { result, scope } = await w.ask('olivia', query)
+      expect([query, result.kind]).toEqual([query, 'done'])
+      return (await w.together(scope)).flatMap((one) => (one.v === 1 ? [] : one.map)).filter(({ entry }) => entry.startsWith('word/'))
+    }
+    const counted = (name: string) => BY_SEGMENT.replace(/select /i, `select avg(${name}(o.order_day, o.shipped_day)), `)
+    expect(await restsOn(counted('working_days_between'))).toEqual([{ entry: 'word/day', title: 'Working day', from: at }])
+    expect(await restsOn(counted('days_between'))).toEqual([])
+    // how much there is of something per working day, where the program that joins the two systems counts them
+    expect(await restsOn(BY_SEGMENT.replace('turnover', 'turnover / working_days() as per_day').replace('group by', "where during(o.order_day, '2026') group by"))).toEqual([{ entry: 'word/day', title: 'Working day', from: at }])
+  } finally {
+    w.package = before
+    w.restart()
+  }
+})
+
 test('a question that cannot be planned over several systems is refused, and the record says that somebody wanted to know it', async () => {
   const before = w.package
   const HEAD = { state: 'approved', source: { kind: 'person', ref: 'The head of sales' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } }

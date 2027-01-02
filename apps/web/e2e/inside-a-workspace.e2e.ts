@@ -31,7 +31,7 @@ const ANSWER = [
 
 const PLACES = [
   'allSessions', 'projects', 'workflows', 'automations', 'hooks', 'steering', 'skills', 'sources', 'specs', 'work-items', 'artifacts',
-  'settings/app', 'settings/labels', 'settings/modes', 'settings/mcp', 'settings/memory',
+  'settings/app', 'settings/labels', 'settings/modes', 'settings/mcp', 'settings/memory', 'settings/plugins', 'settings/appearance', 'settings/directory', 'settings/skills-marketplace',
 ]
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -41,12 +41,12 @@ test.afterEach(async ({ page, org }) => {
   await deleteWorkspaces(org)
 })
 
-/** What does not fit, but for an example in a field and a word that is longer than a narrow column, a path or an address. */
+/** What does not fit, but for an example in a field, a word that is longer than a narrow column, a path or an address, and the head of a table that goes along when its rows are pushed aside. */
 async function doesNotFit(page: Page): Promise<string[]> {
   const found = await layoutProblems(page, '[role="textbox"] + div')
   return found.flatMap(({ kind, text, where }) => {
     const [word = '', all = ''] = text.split(' in ', 2)
-    return kind === 'cut hint' || (kind === 'broken word' && (word.length > 12 || /[_/@-]/.test(all))) ? [] : [`${kind}: ${text} (${where})`]
+    return kind === 'cut hint' || (kind === 'outside' && where.startsWith('th>')) || (kind === 'broken word' && (word.length > 12 || /[_/@-]/.test(all))) ? [] : [`${kind}: ${text} (${where})`]
   })
 }
 
@@ -67,6 +67,7 @@ test('each page of an open workspace fits a phone, a low window and large letter
     await test.step(place, async () => {
       const look = async (at: string, [width, height]: readonly [number, number], ways: readonly ((page: Page) => Promise<readonly string[]>)[]) => {
         await page.setViewportSize({ width, height })
+        await hasLoaded(page)
         await standsStill(page)
         for (const way of ways) lost.push(...(await way(page)).map((one) => `${place}, ${at}: ${one}`))
       }
@@ -77,6 +78,8 @@ test('each page of an open workspace fits a phone, a low window and large letter
       await look('at a desk', [1440, 900], [doesNotFit, sideways, async () => (await lostInHighContrast(page)).filter((one) => !(place === 'settings/labels' && one.startsWith('a sign cannot be seen: circle')))])
       await look('on paper', [1440, 900], [lostOnPaper])
       await look('on a phone', [390, 844], [doesNotFit, sideways])
+      // at a desk the settings are a dialog, and it was gone when the window got narrow: this test looked at the chat behind it
+      if (place.startsWith('settings/')) expect(new URL(page.url()).searchParams.get('route')).toBe(place)
       for (const size of [[640, 360], [320, 256]] as const) await look(`at ${size.join(' x ')}`, size, [lostInLowWindow, sideways, () => littleRoom(page, 0.3, '#main :is(h1, h2):not([role="alert"] *)')])
       await setLetters(page, 32)
       for (const size of [[1280, 900], [390, 844]] as const) await look(`with letters of twice the size at ${size[0]}`, size, [doesNotFit, lostInLowWindow, sideways])

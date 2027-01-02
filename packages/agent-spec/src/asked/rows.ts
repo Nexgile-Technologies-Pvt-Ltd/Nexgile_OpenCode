@@ -5,15 +5,17 @@
 import { startOf } from '../cut/index.ts'
 import { changedBy, rateOfMath, type RateType, sayWrongRate } from '../expr/rates.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
-import { allOf, isOpenUnit, looksLikeRate, openUnit, rateOf, rightsOf, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith } from '../meanings/index.ts'
+import { allOf, isOpenUnit, looksLikeRate, openUnit, rateOf, rightsOf, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith, WORKING_DAYS, workingDaysOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
+import { DAYS_OF_LINE, daysCounted, ONLY_BEHIND_SELECT, type SaidDays, whyNoWorkingDays, writeWorkingDays } from '../working-days/index.ts'
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
 import { dayIn, unitIn } from './days.ts'
 import { AS_THEY_STAND, type AskedExpr, type CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { whyNoYear, yearOf } from './business-year.ts'
 import { type Days, isOfBusinessYear, PERIOD_HELP, periodOf, type PeriodUnit, unitAround } from './periods.ts'
+import { neverThere } from './on-another-day.ts'
 import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
 import { howToChoose } from './units.ts'
 
@@ -63,6 +65,9 @@ const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestamp
 /** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
 /** What makes another text out of one. */
 const MAKES_TEXT = new Set(['replace', 'regexp_replace', 'translate', 'lpad', 'rpad', 'left', 'right', 'substring', 'substr', 'mid', 'concat', 'split_part', 'format', 'to_char'])
+/** As spreadsheets and other databases call it. They count the first day too, or only leave out the weekends. */
+/** What other programs call it. */
+export const LIKE_WORKING_DAYS: ReadonlySet<string> = new Set(['networkdays', 'networkdays_intl', 'workdays_between', 'business_days_between', 'businessdays_between', 'weekdays_between', 'workday_diff', 'business_days', 'workdays', 'bus_days', 'working_day_of'])
 const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
 const isMinute = (expr: AskedExpr | undefined): boolean => (expr?.kind === 'text' ? /^(?:mi|minutes?)$/i.test(expr.value) : expr?.kind === 'name' && expr.table === null && /^(?:mi|minutes?)$/i.test(expr.name))
 const TREE_OP: Readonly<Record<CompareSign, CompareOp>> = { '=': '==', '<>': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
@@ -75,7 +80,13 @@ export const call = (name: string, args: Expr[], { from, to }: Spot): Expr => ({
 export const both = (parts: readonly Expr[]): Expr | null => (parts.length === 0 ? null : parts.reduce((left, right) => ({ kind: 'logic', op: 'and', left, right, from: left.from, to: right.to })))
 export const not = (of: Expr): Expr => ({ kind: 'not', of, from: of.from, to: of.to })
 export const compare = (op: CompareOp, left: Expr, right: Expr, { from, to }: Spot): Expr => ({ kind: 'compare', op, left, right, from, to })
-const either = (parts: readonly Expr[]): Expr => parts.reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }))
+/** In halves, and not one around the other: of 45 names in a list the last one stood inside of 44 brackets, and the reader of the statement gave up at the number 40 or so, while 200 are allowed (#2481). */
+const either = (parts: readonly Expr[]): Expr => {
+  if (parts.length === 1) return parts[0]!
+  const half = Math.ceil(parts.length / 2)
+  const [left, right] = [either(parts.slice(0, half)), either(parts.slice(half))]
+  return { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }
+}
 
 type HasHolders = Pick<Scope, 'used' | 'joins' | 'askable'>
 /**
@@ -124,14 +135,23 @@ export function countOf({ askable, used }: Scope): { name: string; table: string
 
 const BY_YEAR = "Lines cannot be split by the business year. Ask for each one as a column of its own: turnover FILTER (WHERE during('this business year')) AS this_year, turnover FILTER (WHERE during('last business year')) AS last_year. Or choose one and split it by month: WHERE during('this business year') GROUP BY date_trunc('month', order_day)."
 
-/** The words of the map on which its days rest, when a question asks for a business year. */
-export const wordsUsed = (...of: ReadonlyArray<{ words: ReadonlySet<string> }>): { words?: string[] } => { const words = [...new Set(of.flatMap(({ words }) => [...words]))]; return words.length > 0 ? { words } : {} }
+/** The words of the map on which its days rest, when a question asks for a business year, and those by which it counts working days. */
+export function wordsUsed(of: ReadonlyArray<Pick<Rows, 'words' | 'workingDays'>>, numbers: Iterable<{ days?: ReadonlyArray<SaidDays | null> }>): { words?: string[]; days?: Array<SaidDays | null> } {
+  const words = [...new Set(of.flatMap((one) => [...one.words]))]
+  const days = new Map([...of.flatMap(({ workingDays }) => [...workingDays]), ...[...numbers].flatMap((one) => one.days ?? [])].map((one) => [one?.id, one]))
+  return { ...(words.length > 0 && { words }), ...(days.size > 0 && { days: [...days.values()] }) }
+}
+
+/** The ids of all words of the map on which a question rests, for the record. */
+export const wordsBehind = ({ words = [], days = [] }: { words?: readonly string[]; days?: ReadonlyArray<SaidDays | null> }): string[] => [...new Set([...words, ...days.flatMap((one) => one?.id ?? [])])]
 
 export class Rows {
   /** The days that words stand for, so that an answer can name them. */
   readonly periods: PeriodUsed[] = []
   /** The words of the map that say when the business year begins, as far as days rest on them. */
   readonly words = new Set<string>()
+  /** The words of the map that say which days are working days, as far as something is counted by them. Null: nobody has said it. */
+  readonly workingDays = new Set<SaidDays | null>()
 
   readonly scope: Scope
   private readonly today: () => string
@@ -151,7 +171,11 @@ export class Rows {
   condition(expr: AskedExpr): Expr {
     const { from, to } = expr
     switch (expr.kind) {
-      case 'logic': return { kind: 'logic', op: expr.op, left: this.condition(expr.left), right: this.condition(expr.right), from, to }
+      case 'logic': {
+        const never = expr.op === 'and' ? neverThere(expr) : null
+        if (never !== null) this.fail('not_allowed', never, expr)
+        return { kind: 'logic', op: expr.op, left: this.condition(expr.left), right: this.condition(expr.right), from, to }
+      }
       case 'not': return not(this.condition(expr.of))
       case 'flag': return { kind: 'literal', type: 'boolean', value: expr.value, from, to }
       case 'compare': return this.compared(expr.op, expr.left, expr.right, expr)
@@ -456,6 +480,7 @@ export class Rows {
       case 'text': return this.fail('wrong_type', 'A text stands here where a column is needed.', expr)
       case 'all': return this.fail('unexpected', 'Name the columns that you need, and not all of them.', expr)
       case 'case': return this.fail('not_allowed', 'CASE can stand for a group, or inside of sum and count. In a condition write AND and OR.', expr)
+      case 'level': return this.fail('not_allowed', `level() says which group a line stands for, in SELECT and GROUP BY. For a condition write inside(${expr.of[0]!.kind === 'name' ? [expr.of[0].table, expr.of[0].name].filter(Boolean).join('.') : 'group.title'}, 'X'): it is true for X and everything below it.`, expr)
       default: return this.fail('wrong_type', 'The name of a column has to stand here.', expr)
     }
   }
@@ -497,6 +522,19 @@ export class Rows {
   private isZero(expr: AskedExpr): boolean {
     return expr.kind === 'number' && Number(expr.value) === 0
   }
+  /** `working_days_between(ordered_on, shipped_on)`, and behind them the title of a word where the map has more than one kind of working days. */
+  private inWorkingDays(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
+    const [first, last, kind, more] = expr.args
+    if (!first || !last || more || (kind && kind.kind !== 'text')) return this.fail('wrong_arguments', "Write working_days_between(first_day, last_day). Only where the map has more than one kind of working days, the name of one stands behind them in quotes.", expr)
+    this.notItself(first, last, expr)
+    const days = [first, last].map((arg) => this.dayValue(arg, true) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg)) as [Expr, Expr]
+    const { workingDays = [] } = this.scope.askable
+    const named = kind?.kind === 'text' ? kind.value : null
+    const counted = daysCounted(workingDays, named)
+    if (counted === null) return this.fail('wrong_arguments', whyNoWorkingDays(named, workingDays), kind ?? expr)
+    this.workingDays.add(counted.of)
+    return workingDaysOf(days, writeWorkingDays(counted.days), expr)
+  }
   /** A day of each row or a fixed one, or null when it is something else. */
   private dayValue(expr: AskedExpr, /** A text can only be a day here. */ isWanted = false): Expr | null {
     const fixed = dayIn(expr, this.today(), isWanted)
@@ -537,6 +575,9 @@ export class Rows {
       if (name !== 'hours_between') return whole(minutes)
       return { type: { is: 'number', isWhole: false, money: null, tax: null, measure: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
     }
+    if (name === WORKING_DAYS) return whole(this.inWorkingDays(expr))
+    if (name === DAYS_OF_LINE) return this.fail('not_allowed', ONLY_BEHIND_SELECT, expr)
+    if (LIKE_WORKING_DAYS.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Write working_days_between(first_day, last_day): from Friday to Monday it is 1. The first day does not count, so add 1 where both of them do. How many there are in the time of each line, such as a month, says working_days().`, expr)
     if (DIFFERENCES.has(name)) {
       const unit = args.length === 3 ? (unitIn(args[0]) ?? unitIn(args[2])) : 'day'
       if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
@@ -553,7 +594,7 @@ export class Rows {
     // `EXISTS (SELECT 1 FROM product p WHERE turnover FILTER (WHERE during('2026-12')) > 0)`
     const own = this.scope.numberInPlace(null, name, expr)
     if (own !== null) return this.fail('not_allowed', `"${own.name}" is a number of the company: it is worked out over many rows, and in WHERE and EXISTS stands a value of one of them. To choose lines by it, write GROUP BY … HAVING ${own.name} > 0. Who or what has none in a time is found by its rows: NOT EXISTS (SELECT 1 FROM … WHERE …), with the table of these rows and with their own day in during(…).`, expr)
-    return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
+    return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, working_days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
   }
 }
 

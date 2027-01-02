@@ -169,6 +169,33 @@ describe('Suggested threads (Start threads = Propose first)', () => {
     expect(index!.waitsFor).toEqual([fares!.id])
   })
 
+  it('keeps the English words for a branch through a card that a person edits, and with a thread that starts at once', async () => {
+    const project = newProject('propose')
+    let cardId = ''
+    sessions.script = async (tools) => {
+      cardId = (await tools.planThreads!({ operation: 'post', threads: [
+        { key: '1', title: '商品案内ページを作る', branch_words: '  Add product\n page ', task: 'a' },
+        { key: '2', title: '値段を直す', branch_words: 'null', task: 'b' },
+      ] })).cardId!
+      return '計画ができました。'
+    }
+    coordinator.postMessage('ws', project.slug, '商品案内ページを作って、それから値段を直してください')
+    await coordinator.idle('ws', project.id)
+    const card = ofKind(project.slug, 'plan_card').find(one => one.id === cardId)!
+    expect(card.threads.map(one => one.branchWords)).toEqual(['Add product page', undefined])
+    coordinator.cardAction('ws', project.slug, cardId, { action: 'start_plan', threads: [{ ...card.threads[0]!, title: '商品の案内' }, card.threads[1]!] })
+    expect(threadsOf(project.slug).map(({ title, branchWords }) => [title, branchWords])).toEqual([['商品の案内', 'Add product page'], ['値段を直す', undefined]])
+
+    const direct = newProject('start')
+    sessions.script = async (tools) => {
+      await tools.startThread({ title: 'إضافة ساعات العمل', branch_words: 'add opening hours', task: 'c' })
+      return 'بدأت.'
+    }
+    coordinator.postMessage('ws', direct.slug, 'أضف ساعات العمل')
+    await coordinator.idle('ws', direct.id)
+    expect(threadsOf(direct.slug)[0]).toMatchObject({ title: 'إضافة ساعات العمل', branchWords: 'add opening hours' })
+  })
+
   it('starts the suggestions the person named in their own words, after the card', async () => {
     const project = newProject('propose')
     let cardId = ''

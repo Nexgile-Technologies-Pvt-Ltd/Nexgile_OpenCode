@@ -14,6 +14,7 @@ import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { NoLastTime, numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { checkNumber, type CheckedNumber } from '@nexgile/agent-spec/meanings'
 import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
+import type { SaidDays } from '@nexgile/agent-spec/working-days'
 import { DATA_LIMITS, type CompanyMapNoValue, type DataReason } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
@@ -38,6 +39,8 @@ export interface NumberTexts {
   number: EntryContent | null
   /** The object that the number names. One over a thing names none, and is asked as a question over several sources (versions/side.ts). */
   object: EntryContent | null
+  /** What the words of the map say of working days (days.ts). */
+  days?: readonly SaidDays[]
 }
 /** The first and the last day, by the clock of the object. */
 export interface NumberDays {
@@ -76,7 +79,7 @@ export interface ReadNumber {
 const first = (problems: readonly { path: readonly PropertyKey[]; message: string }[]): string => problems.slice(0, 2).map(({ message }) => message).join(' ')
 
 /** Throws `NoNumber` where something is missing in the texts. Nothing is asked. */
-export function readNumber({ number: content, object: table }: NumberTexts): ReadNumber {
+export function readNumber({ number: content, object: table, days = [] }: NumberTexts): ReadNumber {
   if (content === null) throw new NoNumber('not_there', NOT_THERE)
   const number = NumberSchema.safeParse(withoutPapers(content))
   if (!number.success) throw new NoNumber('not_complete', `Something is missing in this number. ${first(number.error.issues)}`)
@@ -85,7 +88,7 @@ export function readNumber({ number: content, object: table }: NumberTexts): Rea
   if (!object.success) throw new NoNumber('not_complete', `Something is missing in the object "${titleOf(table)}", over whose rows it is counted. ${first(object.error.issues)}`)
   const { table: name, questions } = object.data
   if (!questions || name === undefined) throw new NoNumber('not_complete', `The object "${titleOf(table)}" does not say in which table of which source its rows lie.`)
-  const checked = checkNumber(number.data, { fields: object.data.fields })
+  const checked = checkNumber(number.data, { fields: object.data.fields }, days)
   const errors = checked.problems.filter(({ severity }) => severity === 'error')
   if (errors.length > 0) throw new NoNumber('not_complete', `The formula does not fit the object "${titleOf(table)}". ${first(errors)}`)
   return { title: titleOf(content), number: number.data, object: object.data, lies: { table: name, source: questions.connection }, checked, timeZone: questions.time_zone ?? 'UTC' }

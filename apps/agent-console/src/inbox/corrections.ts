@@ -9,7 +9,7 @@ import type { Approval } from './words.ts'
 
 /** One thing, and what can stand in its place. `written`: what the request has there. */
 export interface Correction {
-  kind: 'reading' | 'address' | 'record'
+  kind: 'reading' | 'address' | 'phone' | 'record'
   written: string
   ways: Array<{ value: string; name: string; wanted: Record<string, unknown> }>
 }

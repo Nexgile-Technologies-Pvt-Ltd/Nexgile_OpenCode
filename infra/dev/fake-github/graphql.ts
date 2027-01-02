@@ -250,6 +250,7 @@ export async function handleGraphql(
   }
   const mustWrite = (p: Pull) => {
     if (!state.canWrite(actor, p.repo, 'pull_requests')) throw new FakeGitHubError(403, 'Resource not accessible by integration')
+    if (state.repo(p.repo)?.archived) throw new FakeGitHubError(403, 'Repository was archived so is read-only.')
   }
   /** PRQ-1. An App's token needs Contents: write for this besides Pull requests: write, as at GitHub. */
   const setResolved = (input: Args, resolved: boolean) => {
@@ -275,8 +276,9 @@ export async function handleGraphql(
 
   const repoByNodeId = (id: unknown) => state.fixtures.repositories.find(r => `R_fake${r.id}` === id)
   const root = {
-    repository: ({ owner, name }: Args) => {
-      const r = state.repo(`${owner}/${name}`)
+    repository: ({ owner, name, followRenames }: Args) => {
+      // as on GitHub, a name of before leads to the repository, unless the question says that it must not
+      const r = state.repo(`${owner}/${name}`) ?? (followRenames === false ? undefined : state.repoBefore(`${owner}/${name}`))
       if (!r || !state.canRead(actor, r.fullName)) throw new FakeGitHubError(404, `Could not resolve to a Repository with the name '${owner}/${name}'.`)
       return repoNode(r)
     },
@@ -293,6 +295,7 @@ export async function handleGraphql(
       const repo = repoByNodeId(input.repositoryId)
       if (!repo || !state.canRead(actor, repo.fullName)) throw new FakeGitHubError(404, `Could not resolve to a node with the global id of '${String(input.repositoryId)}'`)
       if (!state.canWrite(actor, repo.fullName, 'pull_requests')) throw new FakeGitHubError(403, 'Resource not accessible by integration')
+      if (repo.archived) throw new FakeGitHubError(403, 'Repository was archived so is read-only.')
       try {
         const p = state.createPull(repo.fullName, { title: String(input.title ?? ''), body: input.body as string | undefined, head: String(input.headRefName ?? ''), base: input.baseRefName as string | undefined, draft: !!input.draft, author: viewerLogin })
         return payload(input, p)

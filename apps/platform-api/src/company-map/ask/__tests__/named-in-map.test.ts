@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsRows, countsTheSame, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber, saysWhoCounts } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -151,11 +151,38 @@ test('sees that whoever a number of the company counts is left out, though the q
   // "Open claims" says itself what it counts, and nothing of whom
   expect(of('Open claims of active customers', STARS, TOLD)).toBeNull()
 })
+
+test('sees that what is looked for only says who counts at all, by the name in the question or as the line of the number writes it', () => {
+  const condition = "EXISTS (SELECT 1 FROM order counted WHERE counted.customer = customer.no AND counted.state != 'X' AND during(counted.ordered_on, 'last 90 days to date'))"
+  const text = `- active_customers: Active customers. It counts over the 90 days up to the day that you ask for, by itself. ${WHOM} ${condition}.`
+  const query = (inside: string) => `SELECT c.no FROM customer c JOIN claim ON claim.customer = c.no WHERE EXISTS (SELECT 1 FROM order o WHERE o.customer = c.no AND ${inside}) GROUP BY c.no HAVING avg(stars) < 3`
+  const own = query("during(o.ordered_on, 'last 90 days to date') AND o.state<>'X'")
+  const of = (question: string, query: string, looked = 'order', told = text) => saysWhoCounts(told, question, query, ['sale', looked])
+  for (const [question, asked] of [['How many active customers gave us less than three stars?', query("o.ordered_on >= '2026-10-03'")], ['Wie viele aktive Kunden gaben uns weniger als drei Sterne?', own]] as const) expect([question, of(question, asked)]).toEqual([question, true])
+  // one of its conditions is missing, these are other rows, it says nothing of whom, or nothing but how the two are held together
+  const asking = 'Claims of customers with an order of more than 1,000 euros'
+  expect([of(asking, query("during(o.ordered_on, 'last 90 days to date') AND o.net > 1000")), of(asking, query('o.net > 1000')), of('How many active customers?', own, 'contract'), of('How many active customers?', own, 'order', TOLD)]).toEqual([false, false, false, false])
+  expect(of(asking, query('o.net > 1000'), 'order', text.replace(" AND counted.state != 'X' AND during(counted.ordered_on, 'last 90 days to date')", ''))).toBe(false)
+})
 test('sees that claims are counted where the model says customers', () => {
   expect(countsOthers(TABLES, 'customers', 'claims')).toEqual({ said: 'customers', wanted: 'customer', counted: 'claims' })
   // the thing, and not one of its tables
   expect(countsOthers([...TABLES].reverse(), 'customers', 'orders')?.wanted).toBe('customer')
   for (const [said, counted] of [['customers', 'customers'], ['customers', 'clients'], ['client', 'Customers'], ['customers', null], [null, 'claims'], ['customers', 'EUR'], ['%', 'claims'], ['active customers', 'claims'], ['', ''], ['people', 'claims']] as const) expect([said, counted, countsOthers(TABLES, said, counted)]).toEqual([said, counted, null])
+})
+test('sees that the rows of the claims are counted and called customers', () => {
+  const of = (query: string, unit: string | null = 'customers') => countsRows(TABLES, unit, query)
+  for (const query of [
+    "SELECT count(*) FROM claim c JOIN customer cu ON cu.id = c.client_id WHERE c.state = 'open' AND NOT EXISTS (SELECT 1 FROM order o WHERE o.customer_no = cu.no GROUP BY o.no)", 'select COUNT( 1 ) as how_many from "claim"', 'SELECT count(*) "n" FROM support.claim',
+  ]) expect([query, of(query)]).toEqual([query, { said: 'customers', wanted: 'customer', counted: 'Claim' }])
+  for (const [query, unit] of [
+    // these are its rows, of the thing or of one of its tables
+    ['SELECT count(*) FROM claim', 'claims'], ['SELECT count(*) FROM customer WHERE EXISTS (SELECT 1 FROM claim WHERE claim.client_id = customer.id)', 'customers'], ['SELECT count(*) FROM client', 'customers'],
+    // each customer once, or other lines than rows
+    ['SELECT count(DISTINCT client_id) FROM claim', 'customers'], ['SELECT count(*) FROM claim GROUP BY client_id', 'customers'], ['SELECT count(*) FROM (SELECT client_id FROM claim GROUP BY client_id)', 'customers'], ['SELECT open_claims FROM claim', 'customers'],
+    // no table of the map is called so
+    ['SELECT count(*) FROM claim', 'people'], ['SELECT count(*) FROM claim', 'active customers'], ['SELECT count(*) FROM claim', null], ['SELECT count(*) FROM parcel', 'customers'], ['', 'customers'],
+  ] as const) expect([query, unit, of(query, unit)]).toEqual([query, unit, null])
 })
 test('sees which word of the question the company has explained, and the query does not say', () => {
   const word = (term: string, more: object = {}) => ({ term, note: `What ${term} means.`, entry: `word/${term.toLowerCase().replaceAll(' ', '-')}`, ...more })
@@ -238,4 +265,7 @@ test('the numbers of the company in a query, with what the map says of them', ()
   expect(numbersIn(told, 'SELECT turnover_north FROM order').map(({ name }) => name)).toEqual(['turnover_north'])
   expect(numbersIn(told, 'SELECT turnover / turnover_north FROM order')).toEqual([{ name: 'turnover', title: 'Turnover', line: '- turnover: Turnover. sum of the amounts.' }, { name: 'turnover_north', title: 'Turnover of the North', line: '- turnover_north: Turnover of the North. Only there.' }])
   expect(numbersIn(told, 'SELECT count(*) FROM order')).toEqual([])
+  // the same number, or rows of the same table
+  for (const [one, other, is] of [['SELECT turnover FROM order', 'SELECT region, turnover FROM customer GROUP BY region', true], ['SELECT count(*) FROM job', 'SELECT jobs FROM "job"', true], ['SELECT count(*) FROM customer', 'SELECT turnover FROM order', false], ['SELECT turnover_north FROM customer', 'SELECT turnover FROM order', false]] as const)
+    expect([one, other, countsTheSame(told, [one, other])]).toEqual([one, other, is])
 })

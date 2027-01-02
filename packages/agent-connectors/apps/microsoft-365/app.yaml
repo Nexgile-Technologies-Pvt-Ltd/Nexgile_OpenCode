@@ -31,6 +31,11 @@ settings:
     example: mx.gateway.example
     pattern: '^[A-Za-z0-9]([A-Za-z0-9._-]{0,250}[A-Za-z0-9])?$'
     optional: true
+  many_at_once:
+    title: { en: "Calendars in which several appointments may stand at the same time, such as that of a whole team: their addresses, with a comma between them. \"own\" is the one of the account itself", de: "Kalender, in denen mehrere Termine zur selben Zeit stehen dürfen, etwa der eines ganzen Teams: ihre Adressen, mit einem Komma dazwischen. \"own\" ist der des Kontos selbst" }
+    example: own, team@example.com
+    pattern: '^(own|[^\s@,]+@[^\s@,]+\.[^\s@,]+)(, ?(own|[^\s@,]+@[^\s@,]+\.[^\s@,]+)){0,49}$'
+    optional: true
 own_tokens:
   sites:
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/sharepoint-admin-apis-authentication-and-authorization
@@ -998,6 +1003,7 @@ actions:
       required: [title, from, until]
     output: *event
     bounds: { guests: { of: mail_domains }, rooms: { of: mail_domains } }
+    appointment: new-time
     code: make-event
 
   change-event:
@@ -1036,6 +1042,7 @@ actions:
       required: [event]
     output: *event
     bounds: { addGuests: { of: mail_domains }, rooms: { of: mail_domains } }
+    appointment: moved-time
     code: change-event
 
   cancel-event:

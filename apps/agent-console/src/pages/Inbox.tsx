@@ -8,16 +8,17 @@ import type { Client } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
 import { pace, TOO_FAST } from '../inbox/pace.ts'
 import { EVERYTHING, filterOf, queryOf, searchOf, type Filter } from '../inbox/filter.ts'
-import { ApprovalPage } from '../inbox/pages/ApprovalPage.tsx'
-import { InboxList } from '../inbox/pages/InboxList.tsx'
 import type { InboxPlace } from '../inbox/pages/parts.tsx'
-import { QuestionPage } from '../inbox/pages/QuestionPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
 import { useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Said } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
+
+/** Most people begin with the list, and who comes out of an email begins with one request. Neither waits for the code of the other, and both are there soon after. */
+const LIST = { path: 'inbox/list', load: async () => (await withLateTexts(import('../inbox/pages/InboxList.tsx'), 'away', 'content.kind', 'elsewhere', 'inbox.list', 'inbox.when')).InboxList }
+const ONE = { path: 'inbox/one', load: async () => (await withLateTexts(import('../inbox/pages/One.tsx'), 'content.kind', 'files', 'inbox.agent', 'inbox.ask', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.lost', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'inbox.values', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.head', 'unsure')).One }
 
 /** Loaded when somebody opens it: the inbox itself shows only the way there. */
 const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'files', 'inbox.files', 'inbox.lost', 'inbox.unknown', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
@@ -26,6 +27,9 @@ const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(
 const OFTEN = { path: 'inbox/asked-often', load: async () => (await withLateTexts(import('../inbox/pages/AskedOften.tsx'), 'content.kind', 'inbox.often', 'inbox.why')).AskedOften }
 
 const CLASSES = { path: 'inbox/classes', load: async () => (await withLateTexts(import('../classes/ClassQuestions.tsx'), 'classes', 'shell.nobodyElse')).ClassQuestions }
+
+/** The code of the other one too, when nobody waits for it any more: a request opens at a press, also when the line is gone by then. */
+const otherToo = (): void => void setTimeout(() => void Promise.allSettled([LIST.load(), ONE.load()]), 1_000)
 
 export function Inbox({ area, me, rest }: ConsolePageProps) {
   const { t } = useTexts()
@@ -62,24 +66,18 @@ export function Inbox({ area, me, rest }: ConsolePageProps) {
         )}
       </Said>
       {first === undefined ? (
-        <InboxList place={place} />
+        <OpenPage page={LIST} place={place} onShown={otherToo} />
       ) : first === 'classes' ? (
         <OpenPage page={CLASSES} area={area} />
       ) : first === 'asked-often' ? (
         <OpenPage page={OFTEN} place={place} />
       ) : first !== 'unknown' ? (
-        <One key={first} place={place} id={first} />
+        <OpenPage key={first} page={ONE} place={place} id={first} onShown={otherToo} />
       ) : (
         <OpenPage page={UNKNOWN} place={place} id={second ?? null} />
       )}
     </>
   )
-}
-
-/** An approval, or a question: an email says only the number. */
-function One({ place, id }: { place: InboxPlace; id: string }) {
-  const [isQuestion, setQuestion] = useState(false)
-  return isQuestion ? <QuestionPage place={place} id={id} /> : <ApprovalPage place={place} id={id} onNone={() => setQuestion(true)} />
 }
 
 /** The first one that this person can do something about, also of those that the filter leaves out when it has no more. */

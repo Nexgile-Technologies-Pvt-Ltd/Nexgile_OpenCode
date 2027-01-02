@@ -9,9 +9,8 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProgramWork, SpecActivityEntry } from '@nexgile/platform-client'
-import { ArrowUp, CalendarDays, History } from 'lucide-react'
+import { CalendarDays, History } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
-import { formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -26,6 +25,7 @@ import { useAnswerOrder } from '../hooks/answer-order'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { dayOf } from './history-model'
+import { NewAbove, NewAboveSaid } from './NewAbove'
 import { useVersionTimes } from './parts'
 import { doneWords, piecesOf } from './program-work-model'
 import type { VersionsClient } from './store'
@@ -73,7 +73,6 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
   const [newest, setNewest] = useState<{ of: string; page: PageAnswer<SpecActivityEntry> } | null>(null)
   const fresh = newest?.of === search && list.status === 'ready' ? newerThan(newest.page, list.items) : null
   const freshLines = fresh ? activityRows(fresh.entries, lookup, words, keyOf).length : 0
-  const freshCount = `${formatNumber(freshLines)}${fresh?.isAll ? '' : '+'}`
   const order = useAnswerOrder()
   const top = useRef<HTMLHeadingElement>(null)
   useProjectEvents(orgId, projectId, () => {
@@ -104,7 +103,7 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
           <p className="text-label-sm text-muted-foreground">{t(search ? 'specs.versions.done.none' : 'specs.project.activity.empty')}</p>
         </ProjectEmpty>
       )}
-      <p role="status" className="sr-only">{freshLines > 0 && t('specs.versions.done.hasNew')}</p>
+      <NewAboveSaid count={freshLines} />
       {byDay(list.items).map((group, nth) => (
         <section key={group.day} className={SPECS_PANEL} aria-labelledby={`${id}-${group.day}`} data-history-day={group.day}>
           <div className="flex items-center justify-between gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-2.5 text-label-sm sm:px-5">
@@ -112,19 +111,7 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
               <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-accent" />
               <time dateTime={group.day}>{day(group.day)}</time>
             </h3>
-            {/* taller than the line, and takes no more room than it: nothing below moves when it comes. For a finger it fills the head, so without an edge */}
-            {nth === 0 && freshLines > 0 && (
-              <SecondaryButton
-                className="-my-2 h-7 shrink-0 gap-1 px-2 text-label-sm pointer-coarse:-my-3.5 pointer-coarse:min-h-11 pointer-coarse:border-transparent pointer-coarse:bg-transparent pointer-coarse:text-accent"
-                aria-label={t('specs.versions.done.showNew', { count: freshLines, number: freshCount })}
-                // the button goes with them: the keyboard then stands above the first one
-                onClick={() => void pages.refresh().then(() => pages.getSnapshot().error === null && top.current?.focus())}
-                data-history-new={freshLines}
-              >
-                <ArrowUp aria-hidden="true" className="size-3.5 shrink-0" />
-                {t('specs.versions.done.new', { count: freshLines, number: freshCount })}
-              </SecondaryButton>
-            )}
+            {nth === 0 && <NewAbove count={freshLines} isAll={fresh?.isAll ?? true} onShow={() => void pages.refresh().then(() => pages.getSnapshot().error === null && top.current?.focus())} />}
           </div>
           <ul role="list" className="divide-y divide-border">
             {activityRows(group.entries, lookup, words, keyOf).map(({ entry, words: said, changes, count }) => {

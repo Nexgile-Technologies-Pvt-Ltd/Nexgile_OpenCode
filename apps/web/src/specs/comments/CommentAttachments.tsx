@@ -69,7 +69,7 @@ export function CommentAttachmentList({ attachments }: { attachments: readonly A
         </ul>
       )}
       {files.length > 0 && (
-        <ul className="flex flex-col gap-0.5" aria-label={t('specs.comments.attachments.files')}>
+        <ul className="flex flex-col gap-1.5" aria-label={t('specs.comments.attachments.files')}>
           {files.map((a) => (
             <li key={a.id} className="text-label-sm">
               <a href={a.url} className="underline-offset-2 hover:underline" aria-label={t('specs.comments.attachments.download', { name: a.name })} data-comment-attachment={a.id}>

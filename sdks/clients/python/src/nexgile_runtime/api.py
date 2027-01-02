@@ -324,6 +324,7 @@ files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
+files.open POST /api/v1/areas/{area}/files/{file}/open
 files.content GET /api/v1/areas/{area}/files/{file}/content
 runs.files GET /api/v1/areas/{area}/runs/{run}/files
 files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -367,6 +368,7 @@ runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+runs.brought GET /api/v1/areas/{area}/runs/{run}/brought
 runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
@@ -428,7 +430,7 @@ class MeAreasAbsence(TypedDict):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "translations", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "start_lists", "tours", "translations", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
     isForTests: Any
@@ -707,12 +709,21 @@ class StartInfoLimit(TypedDict):
 
     atOnce: int | None
     perHour: int | None
+    perSender: int | None
 
 
 class StartInfoLine(TypedDict):
     """Of `starts.list`."""
 
     waiting: int
+    since: str
+
+
+class StartInfoHeld(TypedDict):
+    """Of `starts.list`."""
+
+    runId: str
+    runs: int
     since: str
 
 
@@ -789,6 +800,7 @@ class StartInfo(TypedDict):
     isForYou: bool
     limit: StartInfoLimit
     line: StartInfoLine | None
+    held: list[StartInfoHeld]
     event: StartInfoEvent | None
     schedule: StartInfoSchedule | None
     app: StartInfoApp | None
@@ -1054,6 +1066,15 @@ class FileInfoProblem(TypedDict):
     message: str
 
 
+class FileInfoLock(TypedDict):
+    """Of `files.get`."""
+
+    state: Literal["closed", "partly", "open"] | str
+    how: Literal["own", "typed", "read"] | str | None
+    openedAt: str | None
+    mayOpen: bool
+
+
 class FileInfoLinked(TypedDict):
     """Of `files.get`."""
 
@@ -1110,6 +1131,9 @@ class FileInfoRecognised(TypedDict):
     unread: int
 
 
+FileInfoPapersLeft = TypedDict("FileInfoPapersLeft", {"from": "int", "to": "int"})
+
+
 class FileInfoBaseDocument(TypedDict):
     """Of `files.get`."""
 
@@ -1143,6 +1167,7 @@ class FileInfo(TypedDict):
     digest: str | None
     problem: FileInfoProblem | None
     hasPassword: bool
+    lock: FileInfoLock | None
     lookedBy: str | None
     until: str | None
     linked: FileInfoLinked | None
@@ -1152,6 +1177,7 @@ class FileInfo(TypedDict):
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
+    papersLeft: list[FileInfoPapersLeft] | None
     base: FileInfoBase | None
 
 
@@ -1177,6 +1203,15 @@ class RunFileProblem(TypedDict):
 
     code: str
     message: str
+
+
+class RunFileLock(TypedDict):
+    """Of `runs.files`."""
+
+    state: Literal["closed", "partly", "open"] | str
+    how: Literal["own", "typed", "read"] | str | None
+    openedAt: str | None
+    mayOpen: bool
 
 
 class RunFileLinked(TypedDict):
@@ -1235,6 +1270,9 @@ class RunFileRecognised(TypedDict):
     unread: int
 
 
+RunFilePapersLeft = TypedDict("RunFilePapersLeft", {"from": "int", "to": "int"})
+
+
 class RunFile(TypedDict):
     """Of `runs.files`."""
 
@@ -1251,6 +1289,7 @@ class RunFile(TypedDict):
     digest: str | None
     problem: RunFileProblem | None
     hasPassword: bool
+    lock: RunFileLock | None
     lookedBy: str | None
     until: str | None
     linked: RunFileLinked | None
@@ -1260,6 +1299,7 @@ class RunFile(TypedDict):
     read: RunFileRead | None
     recognised: RunFileRecognised | None
     hasPictures: bool
+    papersLeft: list[RunFilePapersLeft] | None
 
 
 class RunFiles(TypedDict):
@@ -1686,6 +1726,7 @@ class _RunInfo(TypedDict, total=False):
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None
+    heldAt: str
 
 
 class RunInfo(_RunInfo):

@@ -12,7 +12,7 @@ export const LONGEST_REASON = 2_000
 /** Every way in which a person or the gateway hears no. A page has words of its own for each, in the language of the person. */
 export const INBOX_REFUSALS = [
   'not_found', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted', 'kept_out',
-  'reason_missing', 'question_missing', 'too_long', 'bad_character', 'wanted_with_yes', 'wanted_unusable', 'said_before', 'too_many_questions', 'no_stand_in',
+  'reason_missing', 'question_missing', 'too_long', 'bad_character', 'wanted_with_yes', 'wanted_unusable', 'said_before', 'not_said', 'too_many_questions', 'no_stand_in',
   'no_later', 'time_wrong', 'time_over', 'time_too_late',
   'answer_refused', 'content_refused', 'unknown_field', 'unknown_group', 'file_empty', 'file_too_large', 'file_kind', 'file_name', 'file_refused', 'file_not_looked_at',
   'came_again', 'changed', 'used_before', 'said_no', 'nobody_answered', 'withdrawn',

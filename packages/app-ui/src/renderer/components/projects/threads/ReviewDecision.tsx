@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { threadPrButtonKeys, threadPrButtons, threadPrStatusKeys } from '@nexgile/shared/threads/pull-requests'
+import { laterWork } from '@nexgile/shared/threads/ended-requests'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { Button } from '@/components/ui/button'
@@ -17,7 +18,7 @@ export function ReviewDecision({ thread, onAction, onAskForChange }: { thread: T
   const [busy, setBusy] = useState(false)
   const allows = useRoleCheck()
   const { pr } = thread
-  const may = threadPrButtons({ state: threadState(thread), pr, branch: thread.branch, pushed: thread.pushed })
+  const may = threadPrButtons({ state: threadState(thread), pr, branch: thread.branch, pushed: thread.pushed, later: laterWork(thread) })
   const action = (['create_pr', 'merge_it'] as const).find(one => may.includes(one) && allows('threads:prAction', [undefined, undefined, thread.id, one]))
   const mayAsk = allows('threads:sendToThread')
   if (!pr && !action && !mayAsk) return null

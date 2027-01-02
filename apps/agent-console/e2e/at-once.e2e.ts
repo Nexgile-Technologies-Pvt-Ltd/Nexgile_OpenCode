@@ -5,7 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
-const AREA = 'peril'
+const AREA = 'jeopardy'
 const ENGLISH = { locale: 'en-GB', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' } as const
 const main = (page: Page): Locator => page.getByRole('main')
 const picture = async (page: Page, name: string): Promise<void> => {

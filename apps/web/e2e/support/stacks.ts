@@ -112,7 +112,7 @@ export const hasStacks = (page: Page, route: string): Promise<boolean> =>
 /** What the page's own connection to the runner knows of the workstream's threads. */
 export function threadsOf(page: Page, route: string) {
   return page.evaluate(async (slug) => {
-    const { electronAPI: api } = window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { getProject(workspaceId: string, slug: string): Promise<{ threads: Array<{ id: string; title: string; folder: string; branch?: string; pr?: { number: number; state: string; mergeWhenReady?: boolean }; stack?: unknown; resolvedAt?: string }> }> } } }
+    const { electronAPI: api } = window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { getProject(workspaceId: string, slug: string): Promise<{ threads: Array<{ id: string; title: string; folder: string; branch?: string; base?: string; pr?: { number: number; repo: string; state: string; mergeWhenReady?: boolean }; stack?: unknown; resolvedAt?: string }> }> } } }
     const [workspace] = await api.getWorkspaces()
     return (await api.threads.getProject(workspace!.id, slug)).threads
   }, route.split('/').at(-1)!)

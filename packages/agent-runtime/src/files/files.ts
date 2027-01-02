@@ -7,7 +7,7 @@
  * - Loss of the line: the bytes that came through stay, and the sender goes on behind them.
  */
 import type { InformationClass } from '@nexgile/agent-spec/classes'
-import { kindOfFile, type Readable } from '@nexgile/agent-spec/file-kinds'
+import { kindOfFile, type Readable, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
 import { zipSync } from 'fflate'
 import { AtOnce } from '../clock/index.ts'
@@ -98,11 +98,18 @@ export interface FilesOptions {
    * give it.
    */
   classOf?(areaId: string, file: FileToClass, signal: AbortSignal): Promise<ClassSaid | null>
+  /** Whether somebody has to type in a password before such a file opens. Left out: what its first bytes say counts. Most PDFs with a lock open without one: it only keeps people from changing them. */
+  needsPassword?(type: string, bytes: GivenBytes, signal: AbortSignal): Promise<boolean>
+  /** A file has come that nobody can open without a password. Whoever waits for the look waits for this too. Left out: it stays closed until somebody opens it. */
+  whenLocked?(areaId: string, id: string): Promise<void>
   /** Left out: nobody hands in a link. */
   links?: LinksOfAreas
   /** A look that broke for a reason that is none of the file. */
   onError(error: unknown, file: { areaId: string; id: string }): void
 }
+
+/** Whether it needs a password stands further in. */
+const SAYS_IT_LATER: ReadonlySet<string> = new Set([TYPES.zip, TYPES.doc, TYPES.xls, TYPES.ppt])
 
 /** So long a system may take to say what a file is that somebody hands in as a link. */
 const PATIENCE_WITH_A_LINK_MS = 15_000
@@ -349,12 +356,19 @@ export class Files {
     const { scanner } = rulesOf(areaId)
     const end = await looking.turn()
     try {
-      const found = await lookInto({ ...file, said: null }, scanner, () => clock.now(), this.stopped.signal).then((one) => this.withClass(areaId, { id: file.id, name: file.name, size: file.places.size, link: null, stated: null }, one, file.places, this.stopped.signal))
+      const found = await lookInto({ ...file, said: null }, scanner, () => clock.now(), this.stopped.signal).then((one) => this.withLock(one, file.places, this.stopped.signal)).then((one) => this.withClass(areaId, { id: file.id, name: file.name, size: file.places.size, link: null, stated: null }, one, file.places, this.stopped.signal))
       if (isVirus(found)) await store.inArea(areaId, (tx) => tellOfVirus(tx, clock, { id: file.id, by, scanner: scanner!.name }, found), 'files.look')
       return found
     } finally {
       end()
     }
+  }
+
+  /** A file can have a lock that keeps nobody from reading it. In an archive that opens, a file can have one, and the first bytes of a file from before 2007 do not say it. */
+  private async withLock(found: FileFound, bytes: GivenBytes, signal: AbortSignal): Promise<FileFound> {
+    const { needsPassword } = this.options
+    if (found.state !== 'ready' || !needsPassword || !(found.hasPassword || SAYS_IT_LATER.has(found.type))) return found
+    return { ...found, hasPassword: await needsPassword(found.type, bytes, signal) }
   }
 
   /** Before anybody works with it. A file of which nobody can say it counts as one that nobody can read. */
@@ -401,7 +415,10 @@ export class Files {
     const going = this.looks.get(key)
     if (going) return going
     // whoever hands it in may not see what the look says of it
-    const look = asRuntime(() => this.lookOnce(areaId, id, link ? gettingLinks : looking))
+    const look = asRuntime(async () => {
+      // after its turn: whoever opens it looks at what was in it, and waits for a turn of their own
+      if (await this.lookOnce(areaId, id, link ? gettingLinks : looking)) await this.options.whenLocked?.(areaId, id)
+    })
       .catch((error: unknown) => {
         if (!this.stopped.signal.aborted) this.options.onError(error, { areaId, id })
       })
@@ -410,13 +427,14 @@ export class Files {
     return look
   }
 
-  private async lookOnce(areaId: string, id: string, places: AtOnce): Promise<void> {
+  /** Whether nobody can open it without a password. */
+  private async lookOnce(areaId: string, id: string, places: AtOnce): Promise<boolean> {
     const end = await places.turn()
     try {
       const { store, clock, rulesOf } = this.options
       const lease = () => new Date(clock.now().getTime() + LEASE_MS)
       const file = await store.inArea(areaId, (tx) => takeLook(tx, id, clock.now(), lease()), 'files.look')
-      if (file === null) return
+      if (file === null) return false
       const { scanner, whenAway } = rulesOf(areaId)
       const lost = new AbortController()
       const holding = setInterval(() => {
@@ -431,6 +449,7 @@ export class Files {
           if (done !== null && isVirus(found)) await tellOfVirus(tx, clock, { id, by: file.givenBy, scanner: scanner!.name }, found)
         }, 'files.look')
         if (found.state === 'refused') await store.objects.deleteUnder(folderOfFile(areaId, id))
+        return found.state === 'ready' && found.hasPassword
       } catch (error) {
         if (error instanceof LinkedRefused && error.why !== 'away') {
           await store.inArea(areaId, (tx) => endLook(tx, id, notGiven(file, error.why, clock.now())), 'files.look')
@@ -448,6 +467,7 @@ export class Files {
           await store.inArea(areaId, (tx) => letGoOfLook(tx, id), 'files.look')
           throw error
         }
+        return false
       } finally {
         clearInterval(holding)
       }
@@ -465,14 +485,14 @@ export class Files {
       const found = { digest: null, type, hasPassword, lookedBy: given.link.looksItself ? given.link.title : null, at: clock.now() }
       if (also !== null) return { ...found, state: 'refused', why: 'two_kinds', finding: also }
       if (given.size > mostOfLinked(type)) return { ...found, state: 'refused', why: 'too_large', finding: null }
-      const ready = await this.withClass(areaId, given, { ...found, state: 'ready' }, bytes, signal)
+      const ready = await this.withClass(areaId, given, await this.withLock({ ...found, state: 'ready' }, bytes, signal), bytes, signal)
       await bytes.settled()
       return ready
     }
     const file = given.link ? await this.fetched(areaId, { ...given, link: given.link }, signal) : given
     const places = this.parts.readable(areaId, file)
     const found = await lookInto({ id: file.id, name: file.name, said: file.digest, places, bytes: () => this.parts.read(areaId, file, signal), areCopies: true }, scanner, () => clock.now(), signal)
-    return this.withClass(areaId, file, found, places, signal)
+    return this.withClass(areaId, file, await this.withLock(found, places, signal), places, signal)
   }
 
   private systems(): LinkedSystems {

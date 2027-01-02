@@ -21,8 +21,8 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/agent-spec/schema'
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
-import { figuresNotIn, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
-import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
+import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
+import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToldFirst, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -44,17 +44,17 @@ import { letterOf } from './letter.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
-import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
+import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, readKey, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitCode, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
-import { FILE, fileTool, openFile } from './file-step.ts'
+import { FILE, fileTool, hiding, lockedText, type LockHeard, NOTHING_HEARD, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
-import { answerOfSeveral } from './papers.ts'
+import { answerOfSeveral, hasList, leftAfterAction, leftInAnswer } from './papers.ts'
 import { saidOfNothing } from './nothing-found.ts'
 import { ABOUT_PROMISES, aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, withPeople, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
@@ -68,12 +68,16 @@ import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
 import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
-import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
+import { FILE_OVERDUE, stepWithFile } from './long-file.ts'
+import type { HeardInFile } from '../letter-files/look.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { type AlsoOdd, holdTextOfAction, refusal, told } from './text-of-action.ts'
+import { answerConfirms } from '../gateway/told-of-promises.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
+import { colleaguesInAnswer, TalkInside } from './for-colleagues.ts'
 import { languageInAnswer, TalkLanguage } from './language.ts'
-import { AddressesRead, inTexts, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
+import { AddressesRead, inActions, inTexts, type PhonesHere, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
 import { callTool, heardOf, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -255,6 +259,8 @@ class AgentStep {
   private system = ''
   /** So much of its beginning is the same for every question to this agent. */
   private shared = 0
+  /** How many signs at the end of the instructions are from the Runtime itself: how to answer somebody who was hurt, and what was promised. */
+  private ofRuntime = 0
   private readonly answersIn: ListForm
   /** Null: all lists are JSON. */
   private readonly shortLists: ShortLists | null
@@ -268,6 +274,8 @@ class AgentStep {
   private ending: Ending | null = null
   /** The text of the files that the input names. */
   private read: readonly SourceText[] = []
+  /** What the company has to do with the matter: of the request, and what stands in the letters that came as files. */
+  private toKnow: Pick<AgentStepRequest, 'danger' | 'ownData' | 'promised'>
   private wasAsked: Letter | null = null
   /** What a sentence of the answer can rest on (SAF-5). */
   private readonly things: ReadThing[] = []
@@ -286,7 +294,9 @@ class AgentStep {
   /** What it was told before its first word, with what it has answered before in the conversation. */
   private toldFirst: readonly string[] = []
   /** The addresses that it has read. What an action has answered to say that it was not done quotes the agent itself, and is not among it. What a person says with their no is. */
-  private readonly addresses = new AddressesRead(() => ({ instructions: this.system, texts: this.hasRead, isWhole: !this.hasUnseen }))
+  private readonly addresses = new AddressesRead(() => ({ instructions: this.system, texts: this.hasRead, isWhole: !this.hasUnseen }), () => this.phones)
+  /** Null: nothing of its package reaches a telephone, or it is a test of one, which comes out the same in every area. */
+  private phones: PhonesHere | null = null
   /** A file came of which no program could read all, and the model may see more in it. */
   private hasUnseen = false
   private readonly readByTools: string[] = []
@@ -318,6 +328,10 @@ class AgentStep {
   private escaped: { error: unknown } | null = null
   /** It has called a tool of its workbench, so there can be a box. */
   private usedBench = false
+  /** Of the tool that opens a file. Null: nothing that came needs it. */
+  private openName: string | null = null
+  /** What it has heard of the locks of files, by their numbers. */
+  private readonly locks = new Map<string, LockHeard>()
   /** Of the tool that runs one program for itself. */
   private calculateName: string | null = null
 
@@ -401,6 +415,7 @@ class AgentStep {
     this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
     this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor, thoughts: { content: services.content, about: this.about, ...this.forModels }, ...(services.callsAtWork && { atWork: services.callsAtWork }) })
     this.seen = new Set(request.observationIds)
+    this.toKnow = request
     this.allowed = [...(request.allowed ?? [])]
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
     this.sameQuestions = request.sameQuestions ?? (team ? new SameQuestions(services.ctx, key) : null)
@@ -436,7 +451,7 @@ class AgentStep {
       if (offered.name !== tool.name) renamed.push({ written: tool.name, name: offered.name })
       this.offer(offered)
     }
-    if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
+    if (agent.opensFiles) this.offerFileTool(true)
     const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0 || (agent.writes.data ?? []).length > 0) ? this.offerWriting(agent.writes) : undefined
     const beside = agent.sheets && chat?.sheets ? this.offerSheets(chat.sheets, agent.sheets) : undefined
     const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
@@ -481,6 +496,16 @@ class AgentStep {
     return messages
   }
 
+  /** Kept with the step: an administrator may say another country while it works, and after a restart it has to come to the same. */
+  private async findPhonesHome(): Promise<Pick<PromptParts, 'phonesAtHome'>> {
+    const { ctx, telephones } = this.services
+    const { key, scope: { areaId }, agent } = this.request
+    if (!agent.phones || !telephones) return {}
+    const home = await ctx.step(`${key}/telephones`, async () => telephones.homeOf(areaId), TOOL_OPTIONS)
+    this.phones = { home: home?.country ?? null }
+    return home?.isSaid ? { phonesAtHome: home.country } : {}
+  }
+
   async run(): Promise<AgentStepResult> {
     const serverPrompts = (await this.hasNoBench()) ? null : await this.readPrompts()
     const files = serverPrompts && (await this.readFiles())
@@ -491,10 +516,13 @@ class AgentStep {
       const draws = await this.offerPictures()
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
-      const { text, shared } = buildInstructions(parts)
-      const { chat, promised } = this.request
-      const people = withPeople(this.request)
-      this.system = [text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : []), ...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].join('\n\n')
+      const { text, shared } = buildInstructions({ ...parts, ...(await this.findPhonesHome()) })
+      const { chat } = this.request
+      const { promised } = this.toKnow
+      const people = withPeople(this.toKnow)
+      const own = [...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].map((one) => `\n\n${one}`).join('')
+      this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
+      this.ofRuntime = own.length
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
@@ -667,6 +695,15 @@ class AgentStep {
     return prompts
   }
 
+  /** What stands in an attached letter it hears as what stands in its mail. */
+  private hearOfLetters({ danger = [], ownData = [], promised }: HeardInFile): void {
+    const { danger: before = [], ownData: asked = [], promised: known } = this.toKnow
+    const isKnown = (one: PromisedInWork['promised'][number]): boolean => known?.promised.some(({ what, dueOn, fromThem }) => what === one.what && dueOn === one.dueOn && fromThem === one.fromThem) === true
+    const days = promised?.promised.filter((one) => !isKnown(one)) ?? []
+    const wanted = promised && days.length > 0 ? { today: promised.today, promised: [...(known?.promised ?? []), ...days] } : known
+    this.toKnow = { danger: [...new Set([...before, ...danger])], ownData: [...new Set([...asked, ...ownData])], ...(wanted && { promised: wanted }) }
+  }
+
   /** The files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
   private async readFiles(): Promise<ReadInput | null> {
     const { ctx, files, content, record, models, pictures } = this.services
@@ -683,22 +720,25 @@ class AgentStep {
       const kept = await stepWithFile(
         { ctx, files, scope, id: file.id, key: `${key}/file-${index + 1}`, until: this.request.until ?? null },
         async (kept, signal): Promise<Json> => {
+          const forChecks = { about: this.about, ...this.forModels }
+          const heard = kept && (await this.services.letters?.look({ scope, id: file.id, file: kept, hide: hiding(content, { scope, forChecks }, signal) }))
+          const ofLetters = heard && Object.keys(heard).length > 0 ? { heard } : {}
           const packed = this.request.onBench || this.request.agent.workbench ? onBench(file, kept) : null
-          if (packed) return packed as unknown as Json
-          if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
+          if (packed) return { ...packed, ...ofLetters } as unknown as Json
+          if (kept?.about) await record.append({ scope, eventKey: readKey(file.id, kept), actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, mostOf(kept, free))
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
           const seen = mayBeSeen ? picturesOf(withItsMessage(file), numberIn(chat, file) ?? index + 1, kept.pictures!) : []
           // a model that sees such a page can read an order in it that no program has read
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
-          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
+          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), ...forChecks }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(ofLetters as JsonObject), ...(found.unread && { unread: true }), ...(found.locked && { locked: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
         },
       )
-      if (kept === null) {
-        this.ending = { kind: 'failed', code: 'overdue', message: `The file ${placeOf(file)}: ${PAGES_OVERDUE}`, attemptId: null }
+      if ('overdue' in kept) {
+        this.ending = { kind: 'failed', code: 'overdue', message: `The file ${placeOf(file)}: ${FILE_OVERDUE[kept.overdue]}`, attemptId: null }
         return null
       }
       const read = kept.saved
@@ -706,7 +746,9 @@ class AgentStep {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
       }
-      const { pictures: seen = [], hasUnseen = false, isPile, ...text } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true }
+      const { pictures: seen = [], hasUnseen = false, isPile, heard, ...given } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true; heard?: HeardInFile }
+      if (heard) this.hearOfLetters(heard)
+      const text = given.locked ? this.lockedFile(file, given) : given
       this.hasUnseen ||= hasUnseen || text.unread === true
       if (isPile) this.piles.add(file.id)
       left -= text.text.length
@@ -1029,6 +1071,7 @@ class AgentStep {
       ...(reader && isAnswer && chat && !this.holdsBack && { watch: () => this.watch(reader) }),
       ...(isAnswer && this.request.onAsked && { onAsked: (given: ModelRequest) => this.request.onAsked!({ request: given, call: this.modelCalls }) }),
       ...(request.level === 'easy' && { goesElsewhere: true }),
+      ...(this.ofRuntime > 0 && request.instructions === this.system && { ofRuntime: this.ofRuntime }),
     })
     if (result.kind === 'failed' && request.level === 'easy' && !result.isShown) {
       const before = this.use.modelCalls
@@ -1041,7 +1084,7 @@ class AgentStep {
   }
 
   /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
-  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch' | 'waitsForModel' | 'waitsForRepair'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
+  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'ofRuntime' | 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch' | 'waitsForModel' | 'waitsForRepair'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets, room } = this.services
     const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], reader, ends } = this.request
     return callModel({
@@ -1270,8 +1313,8 @@ class AgentStep {
   private requestOf(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ActionRequest, 'answersQuestion' | 'nowhere'>): ActionRequest {
     const { agent, scope, forPerson, about, seenBy, pinned } = this.request
     const isAction = tool.kind === 'action'
-    const unread = isAction ? this.addresses.unreadIn(input) : []
-    const insists = isAction && this.addresses.hasHeard(tool.id, input)
+    const unread = isAction ? this.addresses.unreadIn(input, inActions) : []
+    const insists = isAction && this.addresses.hasHeard(tool.id, input, inActions)
     // the same values in another letter are the same mistake, and it has heard of it
     const heard = this.heardOfPapers.get(tool.id) ?? []
     const hearsPapers = isAction && heard.length < MOST_OF_PAPERS && !heard.some(({ paths, values }) => valuesAt(input, paths) === values)
@@ -1280,7 +1323,7 @@ class AgentStep {
 
   /** What the gateway cannot read in the record: that this agent has heard of it, and stays with what it has written when it asks for the same again. */
   private hearsOdd(id: string, input: JsonObject, { ofAddresses, ofPapers, ofLanguage }: ReturnType<typeof heardOf>): void {
-    if (ofAddresses) this.addresses.hears(id, input)
+    if (ofAddresses) this.addresses.hears(id, input, inActions)
     if (ofPapers) this.heardOfPapers.set(id, [...(this.heardOfPapers.get(id) ?? []), { paths: ofPapers, values: valuesAt(input, ofPapers) }])
     if (ofLanguage) this.heardLanguage.add(id)
   }
@@ -1360,13 +1403,20 @@ class AgentStep {
     }))
   }
   private talkLanguage: TalkLanguage | null = null
+  /** What in its answers is for colleagues. Null: whoever talks with it is one. */
+  private get inside(): TalkInside | null {
+    const { agent, chat } = this.request
+    if (!chat || !agent.isPublic) return null
+    return (this.talkInside ??= new TalkInside({ told: [agent.role, agent.instructions], said: [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text], read: this.toldByTools }))
+  }
+  private talkInside: TalkInside | null = null
 
   /** The same with its instructions, for what it may not write from memory. Null: it has seen something that no program can compare. */
   private get wasGiven(): Given | null {
     if (this.hasUnseen || this.messages.some((one) => 'pictures' in one && (one.pictures?.length ?? 0) > 0)) return null
     const now = this.readByTools.length
     if (this.readOfGiven?.at === now) return this.readOfGiven.given
-    const given = new Given([...this.toldFirst.slice(0, 1), ...this.hasRead])
+    const given = new Given([...this.toldFirst.slice(0, 1), this.request.agent.title ?? this.request.agent.id, ...this.hasRead], [...this.toldFirst.slice(1), ...this.readByTools])
     this.readOfGiven = { at: now, given }
     return given
   }
@@ -1462,13 +1512,33 @@ class AgentStep {
     }
   }
 
-  private fileTool(name: string): Omit<Offered, 'check'> {
+  /** `brings`: its tools bring files. Else one that came with its input needs a password. */
+  private offerFileTool(brings: boolean): string {
     const { ctx, files, content, record } = this.services
-    const { scope, chat } = this.request
-    return {
-      ref: null, name, ...fileTool(chat !== undefined), opensFiles: true,
-      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
-    }
+    const { key: step, scope, chat } = this.request
+    const isChat = chat !== undefined
+    const name = (this.openName = this.freeName('open-file', '-of-case'))
+    this.offer({
+      ref: null, name, ...fileTool({ isChat, brings, opens: files.openWith !== undefined }), opensFiles: true,
+      call: async (key, input) => {
+        const id = String(input.file)
+        const before = this.locks.get(id) ?? NOTHING_HEARD
+        return this.told(key, { kind: 'file', id }, FILE, async () => {
+          const { lock, ...outcome } = await openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels }, isChat, before, step, letters: this.services.letters })
+          if (lock) this.locks.set(id, { told: true, wrong: (this.locks.get(id) ?? before).wrong + (lock === 'wrong' ? 1 : 0) })
+          return outcome
+        })
+      },
+    })
+    return name
+  }
+
+  /** What the agent reads instead of a file that came with its input and needs a password. It gets the tool that opens it. */
+  private lockedFile({ id }: InputFile, text: SourceText): SourceText {
+    if (!this.services.files.openWith) return text
+    const tool = this.openName ?? this.offerFileTool(false)
+    this.locks.set(id, { told: true, wrong: 0 })
+    return { ...text, text: `[${lockedText({ given: { tool, id }, isChat: this.request.chat !== undefined })}]` }
   }
 
   private offerWriting({ kinds, templates, data = [] }: StepWrites): WritingTools {
@@ -1814,7 +1884,8 @@ class AgentStep {
     else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
     const others = outcome?.isNothing && asked !== null ? saidOfNothing(asked as JsonObject, this.otherWays) : null
     const aside = outcome?.aside ?? (others === null ? '' : `\n${others}`)
-    const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
+    const papers = outcome?.papers ? leftAfterAction(outcome.papers) : null
+    const text = outcome && !outcome.isError ? `${said}${aside}${papers === null ? '' : `\n${papers}`}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text: `${text}${this.isLater()}`, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
@@ -1948,8 +2019,9 @@ class AgentStep {
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
-    const other = reading.ok && !cut && this.mayHearOfOpen ? await this.inOtherLanguage(reading.value) : []
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), other.length > 0 ? languageInAnswer(other) : null].filter((one) => one !== null).join('\n\n') : ''
+    const other = reading.ok && !cut && this.mayHearOfOpen ? await this.wrongForReader(reading.value) : []
+    const [inside, ofLanguage] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind !== 'for_colleagues')]
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -1958,7 +2030,7 @@ class AgentStep {
     this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
   }
 
-  /** What it hears when the values of its answer are out of several papers of one scan. Null: they are out of one, or nothing of them stands in a scan. */
+  /** What it hears when the values of its answer are out of several papers of one scan, or when a list of it lacks some of these papers. Null: nothing is wrong, or nothing of it stands in a scan. */
   private async outOfPapers(value: Json): Promise<string | null> {
     const { ctx, content, papers } = this.services
     const { key, scope, agent } = this.request
@@ -1967,19 +2039,33 @@ class AgentStep {
     return ctx.step(`${key}/papers-${++this.lookedInPapers}`, async (): Promise<string | null> => {
       const { value: known } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value, kinds: KINDS_FOR_WORK })
       const found = await papers.look(scope, [...this.piles], output, known, this.receipts)
-      return found?.isMixed ? answerOfSeveral(found) : null
+      if (!found || found.isMixed) return found && answerOfSeveral(found)
+      const left = hasList(output) ? await papers.left(scope, found) : null
+      return left && left.left.length > 0 ? leftInAnswer(left) : null
     }, TOOL_OPTIONS)
   }
   private lookedInPapers = 0
 
   /** A letter in its answer that a later step sends. Whoever cannot be asked now is asked there. */
-  private async inOtherLanguage(answer: Json): Promise<UnfinishedText[]> {
+  private async wrongForReader(answer: Json): Promise<UnfinishedText[]> {
     try {
       return (await this.request.sentLater?.(answer, [...this.seen])) ?? []
     } catch {
       return []
     }
   }
+
+  /** What it hears when its answer says that we have promised something, and only whoever wants it says so. Null: it says nothing of the kind, or it is true. */
+  private async confirmsIn(texts: readonly WrittenText[]): Promise<string | null> {
+    const { ctx, confirmed } = this.services
+    const { key, scope } = this.request
+    if (!confirmed || confirmedIn(texts).length === 0) return null
+    return ctx.step(`${key}/promises-${++this.lookedForPromises}`, async (): Promise<string | null> => {
+      const found = await confirmed.unfounded(scope, texts, this.receipts)
+      return found.length === 0 ? null : answerConfirms(found)
+    }, TOOL_OPTIONS)
+  }
+  private lookedForPromises = 0
 
   private async takeAnswer(value: Json, given: Given | null): Promise<void> {
     const { agent } = this.request
@@ -1989,7 +2075,7 @@ class AgentStep {
       if (checked.why === null) {
         const { texts } = textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output)
         this.nowhere = given === null ? [] : [...nowhereIn(texts, given), ...strayIn(texts, given)].map(({ written }) => written)
-        this.salutations = given === null ? [] : salutationsOfTexts(texts, given).map(({ written, read }) => ({ written, ...(read !== undefined && { read }) }))
+        this.salutations = [...(given === null ? [] : salutationsOfTexts(texts, given)), ...signedOfTexts(texts, given)].map(({ kind, written, read }) => ({ ...(kind !== 'salutation' && { kind: kind as 'signed' | 'human' }), written, ...(read !== undefined && { read }) }))
         this.unread = this.addresses.unreadIn(checked.output)
         await this.settle(checked.output)
       } else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
@@ -2022,12 +2108,13 @@ class AgentStep {
       return this.askAgain(madeUp, 'answer_invalid', madeUp)
     }
     const takesIt = () => this.takeWords(answer)
-    const open = this.mayHearOfOpen ? { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today) } : null
-    const wrong = [open !== null && open.fromMemory.length + open.guessed.length + open.worked.length > 0 ? openInWords(open) : null, this.mayHearOfOpen ? this.language.wrongIn(answer.text) : null].filter((one) => one !== null)
-    if (wrong.length === 0) return takesIt()
+    if (!this.mayHearOfOpen) return takesIt()
+    const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today), known: this.knownIn(answer.text) }
+    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length + open.known.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
+    if (hears.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
-    this.tellOfOpen(wrong.join('\n\n'), takesIt)
+    this.tellOfOpen(hears.join('\n\n'), takesIt)
   }
 
   private async takeWords(answer: ChatAnswer): Promise<void> {
@@ -2049,25 +2136,34 @@ class AgentStep {
     })
   }
 
-  /** How it addresses the person, or somebody else, where nothing that it has read says so. */
+  /** How it addresses the person, or somebody else, where nothing that it has read says so, and as whom it signs. */
   private guessedIn(text: string): Unfinished[] {
     const given = this.wasGiven
-    return given === null ? [] : salutationsOfTexts([{ path: '', text }], given)
+    return [...(given === null ? [] : salutationsOfTexts([{ path: '', text }], given)), ...signedOfTexts([{ path: '', text }], given)]
   }
 
-  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, and a sum that is wrong. */
+  /** Where it asks the person for something that they have written already. */
+  private knownIn(text: string): Unfinished[] {
+    const given = this.wasGiven
+    return given === null ? [] : knownIn([{ path: '', text }], given)
+  }
+
+  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, a sum that is wrong, a promise that it confirms, and a question that the person has answered already. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
     const waits = this.language.waitsWith(text)
     if (waits !== false) return { at: 0, isForGood: waits === true }
     // "Herr Ki" is no name yet
-    const open = salutationBeginsAt(text)
-    const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written))
+    const [greets, signs] = [salutationBeginsAt(text), signedBeginsAt(text)]
+    const open = greets === null ? signs : signs === null ? greets : Math.min(greets, signs)
+    const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written.replace(/…$/u, '')))
     const [worked] = workedOutWrongly(text, this.today)
     const wrong = worked ? [worked.start] : []
     // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake
-    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(worked && text.includes('\n', worked.end) ? wrong : [])]
+    const inside = this.inside?.waitsFrom(text) ?? null
+    const [kept, notYet] = [inside?.isForGood === true ? [inside.at] : [], inside?.isForGood === false ? inside.at : null]
+    const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...asksAgain(text, this.wasGiven?.ofCase ?? []).map(({ start }) => start), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
     if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
-    const waiting = [contactBeginsAt(text), open, ...wrong].filter((at) => at !== null)
+    const waiting = [contactBeginsAt(text), open, notYet, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }
   }
   private get mayHearOfOpen(): boolean {

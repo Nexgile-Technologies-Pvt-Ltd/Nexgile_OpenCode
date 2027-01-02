@@ -5,7 +5,7 @@ import { type AnswerStep, type WayKey, wayText, type WayWords } from '../way'
 
 const SAID: Partial<Record<WayKey, string>> = {
   over: 'It goes over {table}.', overWith: 'It goes over {table}, each with its {others}.', other: '{table}', perhaps: '{table} where there is one', only: 'Only those count: {conditions}.', ofTable: '{field} of {table}', oneOf: '{field} is {either}',
-  within: '{field} is {either}', onDay: 'on {day}', span: 'from {from} to {to}', quoted: '“{text}”', conditions: '{count} more', lines: 'One line for each {by}.', oneLine: 'All come to one line.', first: 'Only {count}.', 'part.month': 'month of {field}', 'made.choice': 'a case',
+  within: '{field} is {either}', onDay: 'on {day}', span: 'from {from} to {to}', quoted: '“{text}”', conditions: '{count} more', lines: 'One line for each {by}.', oneLine: 'All come to one line.', first: 'Only {count}.', 'part.month': 'month of {field}', 'part.top': 'top level of {field}', 'part.level': 'level {level} of {field}', 'made.choice': 'a case',
 }
 const words: WayWords = {
   language: 'en', yes: 'yes', no: 'no', nothing: 'nothing', week: (week) => `week ${week}`, quarter: (quarter) => `Q${quarter}`, text: (value) => value.replaceAll('\u202e', '[turned]'),
@@ -22,6 +22,11 @@ test('the question of the plan, in the order in which people tell it', () => {
     { is: 'times', of: { field: 'order_day', table: 'Orders' }, spans: [day('2026-12-01', '2026-12-31')] }, { is: 'conditions', count: 2 }, { is: 'lines', by: [{ of: { field: 'sku', table: 'Order lines' } }, { of: { field: 'order_day', table: 'Orders' }, part: 'month' }] },
     { is: 'order', column: 1, isDescending: true }, { is: 'first', count: 3 },
   ])).toBe('It goes over Order lines, each with its Orders and Customers where there is one. Only those count: Country of Customers is.is “AT”, Order day of Orders is from Dec 1, 2026 to Dec 31, 2026, and 2 more. One line for each Sku of Order lines and month of Order day of Orders. Pieces order.largest Only 3.')
+})
+
+test('the groups of one level, where groups lie in groups', () => {
+  expect(say([{ is: 'lines', by: [{ of: { field: 'title', table: 'Product group' }, part: 'level_1' }, { of: { field: 'title', table: 'Product group' }, part: 'level_2' }] }]))
+    .toBe('One line for each top level of Title of Product group and level 2 of Title of Product group.')
 })
 
 test('each value as it is written, and each way to compare and to sort', () => {

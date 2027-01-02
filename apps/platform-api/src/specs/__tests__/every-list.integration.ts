@@ -166,7 +166,8 @@ test('the lists that are not turned here are turned in the files that are named 
   }
 })
 
-const said = (rows: readonly Json[]) => rows.map((row) => JSON.stringify(row))
+/** Without the last hour of an alarm: every five minutes it goes on by a part, also between two pages. */
+const said = (rows: readonly Json[]) => rows.map((row) => JSON.stringify(row, (key, value: unknown) => (key === 'lastHour' ? undefined : value)))
 
 describe('each row is there once, in the same order, and the last page has something on it', () => {
   test.each(HERE)('%s', async (id) => {

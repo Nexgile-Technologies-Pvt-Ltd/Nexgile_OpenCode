@@ -40,6 +40,11 @@
     scroll-padding-top: var(--kept-bar, 0);
   }
 
+  /* And for the bar with the last decisions, which lies above that one (shell/held-room.ts) */
+  html[data-has-held-bar]:not(:has([data-kept-bar] :focus, [data-held] :focus)) {
+    scroll-padding-bottom: calc(var(--kept-bar, 0px) + var(--held-bar, 0px));
+  }
+
   /* A thumb needs 24 pixels. A link that stands alone in a cell or below a list, and a line that opens, are only as high as their words: on a touch screen they take some room above and below, and no line of a text moves */
   @media (pointer: coarse) {
     :is(p, li, td, th, dd, dt, h2, h3, h4, span, bdi, label, div, header) > a[href],

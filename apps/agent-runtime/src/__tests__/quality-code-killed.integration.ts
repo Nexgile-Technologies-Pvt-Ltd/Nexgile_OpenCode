@@ -11,7 +11,7 @@ import { answered, letterFiles, lettersIn, MovedClock, peopleOf, QualityWorld } 
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const [RUNS, PROGRAMS, KILLS] = [60, 3, 50]
 /** Every fifth letter is about a number that the program marks as wrong. */

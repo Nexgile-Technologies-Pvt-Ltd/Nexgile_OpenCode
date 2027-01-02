@@ -11,7 +11,7 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionSettings as ModelConnection, problemOfKey } from '@nexgile/agent-runtime/models'
 import { addAreaEvent, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import {
-  type AreaSecrets, EVENT_SECRET, fitsPurposes, forgetNamedSecret, isAKey, type KeptKey, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, withoutSecret, writeSecret,
+  type AreaSecrets, EVENT_SECRET, fitsPurposes, forgetNamedSecret, isAKey, type KeptKey, isWritable, keyPurposesOf, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, opensFiles, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, withoutSecret, writeSecret,
 } from '@nexgile/agent-runtime/secrets'
 import { type AreaActor, type AreaTx, type ConnectionEventRow, getChannelSecret, getConnection, getSecret, listChannelSecrets, listNewestSettings, listSecretEvents, listSecrets, type Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
@@ -176,7 +176,7 @@ export class SecretDesk {
 
   async make(areaId: string, { newKey, ...given }: SecretToMake & { /** In place of a value: the Runtime makes a key, and nobody ever sees it. */ newKey?: KeyToMake | undefined }, actor: AreaActor): Promise<SecretMade> {
     if (!newKey) return this.makeWith(areaId, given, actor)
-    if (!given.setting.purposes) return no('wrong_value', 'Only a key for steps that encrypt and sign is made here. Say what it is for.', 'purposes')
+    if (keyPurposesOf(given.setting.purposes).length === 0) return no('wrong_value', 'Only a key for steps that encrypt and sign is made here. Say what it is for.', 'purposes')
     const made = await this.newKeyText(newKey)
     if (typeof made !== 'string') return made
     return this.makeWith(areaId, { ...given, value: made }, actor)
@@ -264,7 +264,7 @@ export class SecretDesk {
   async putNewKey(areaId: string, name: string, key: KeyToMake, about: { keepHours?: number | undefined; replaces: string | null }, actor: AreaActor): Promise<Awaited<ReturnType<SecretDesk['putNew']>>> {
     const setting = await this.lookUp(areaId, name)
     if (setting === null) return GONE
-    if (!setting.purposes) return no('wrong_value', 'This secret is no key for steps that encrypt and sign.', 'kind')
+    if (keyPurposesOf(setting.purposes).length === 0) return no('wrong_value', 'This secret is no key for steps that encrypt and sign.', 'kind')
     const made = await this.newKeyText(key)
     return typeof made === 'string' ? this.putNew(areaId, name, made, about, actor) : made
   }
@@ -281,7 +281,7 @@ export class SecretDesk {
   /** What is told of a key: which one it is and the half that a partner gets, of the one that holds and of the one that waits. Null: the secret is no key. */
   async keyOf(areaId: string, name: string): Promise<KeyToSee | null> {
     const { named, secrets, activeReleases } = this.options
-    if (!(await this.lookUp(areaId, name))?.purposes) return null
+    if (keyPurposesOf((await this.lookUp(areaId, name))?.purposes).length === 0) return null
     const told = async (read: () => Promise<string | null>): Promise<{ key: AboutKey | null; problem: string | null }> => {
       try {
         const value = await read()
@@ -359,7 +359,7 @@ export class SecretDesk {
     if ('kind' in found) return found
     const wanted = this.settingNow(areaId, secret)
     if (!wanted) return no('no_place', `The area has no secret "${secret}".`, 'secret')
-    if (wanted.purposes) return no('wrong_value', isAKey(secret), 'secret')
+    if (wanted.purposes) return no('wrong_value', isAKey(secret, opensFiles(wanted) ? 'files' : true), 'secret')
     let value: string
     try {
       value = (await secrets.lookAtNamedOne(areaId, secret)).value
@@ -386,7 +386,7 @@ export class SecretDesk {
     const { areaSettings, desk, isInFile, named } = this.options
     const name = this.nameFor(wanted, setting)
     if (typeof name !== 'string') return name
-    if (setting.purposes) return no('wrong_value', 'A key for steps that encrypt and sign is made for them alone. What a place signs in with is none.', 'purposes')
+    if (setting.purposes) return no('wrong_value', 'A key for steps that encrypt and sign is made for them alone, and a password of files for files. What a place signs in with is neither.', 'purposes')
     if (setting.place !== 'stored') return no('wrong_value', 'A secret that was given here stays here. It can move to another place later.', 'place')
     await areaSettings.look()
     const found = this.valueAt(areaId, place, name)

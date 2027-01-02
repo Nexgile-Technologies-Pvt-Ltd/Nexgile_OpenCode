@@ -1,5 +1,6 @@
 /** How the words of an element look, as far as it decides whether a person sees them, and whether they still count. */
 
+import { isSignFont } from './sign-fonts.ts'
 import { unescaped, withoutNotes } from './signs.ts'
 
 /** Red, green and blue, 0 to 255. */
@@ -24,8 +25,10 @@ export interface Look {
   /** Null: nobody can tell. */
   colour: Colour | 'none' | null
   behind: Colour | null
+  /** The font, where it holds signs in place of letters (`signsIn`). */
+  signs: string | null
 }
-export const PLAIN: Look = { isGone: false, isInvisible: false, isStruck: false, raised: null, isPre: false, points: 12, colour: BLACK, behind: WHITE }
+export const PLAIN: Look = { isGone: false, isInvisible: false, isStruck: false, raised: null, isPre: false, points: 12, colour: BLACK, behind: WHITE, signs: null }
 
 /** What an element says itself. */
 export type Own = { -readonly [Name in Exclude<keyof Look, 'points'>]?: Look[Name] } & { size?: string }
@@ -76,7 +79,7 @@ function isSameColour(a: Look['colour'], b: Colour | null): boolean {
 
 /** The properties of a style that matter here, by their names. */
 export type Style = Map<string, { value: string; isImportant: boolean }>
-const MATTERS = /^(?:display|visibility|opacity|overflow(?:-[xy])?|(?:max-)?(?:height|width)|text-indent|position|left|top|clip|clip-path|transform|text-decoration(?:-line)?|vertical-align|white-space|list-style(?:-type)?|font|font-size|color|background(?:-color|-image)?)$/
+const MATTERS = /^(?:display|visibility|opacity|overflow(?:-[xy])?|(?:max-)?(?:height|width)|text-indent|position|left|top|clip|clip-path|transform|text-decoration(?:-line)?|vertical-align|white-space|list-style(?:-type)?|font|font-size|font-family|color|background(?:-color|-image)?)$/
 /** Without its comments, and with the letters that it writes as numbers. So "d\\69splay: none" hides something too. */
 const plainOf = (css: string): string => unescaped(css.includes('/*') ? withoutNotes(css, ' ') : css)
 export function styleOf(text: string): Style {
@@ -98,6 +101,13 @@ const isNothing = (value: string | undefined): boolean => value !== undefined &&
 /** Far to the left or above, where no window shows it. */
 const isFar = (value: string | undefined): boolean => value !== undefined && /^-(?:\d{3,}(?:\.\d{1,4})?(?:px|pt|em|rem|%)|\d{2,}(?:\.\d{1,4})?(?:em|rem))$/.test(value)
 
+/** "bold 7.0pt 'Times New Roman'": the font stands behind its size. */
+function familyIn(font: string | undefined): string | undefined {
+  const parts = font?.split(/\s+/) ?? []
+  const at = parts.findLastIndex((part) => /^(?:\.?\d|(?:xx?-)?(?:small|large)|medium)/.test(part))
+  return at < 0 || at === parts.length - 1 ? undefined : parts.slice(at + 1).join(' ')
+}
+
 export function ownOf(style: Style): Own {
   const own: Own = {}
   const of = (name: string): string | undefined => style.get(name)?.value
@@ -117,6 +127,8 @@ export function ownOf(style: Style): Own {
   if (room !== undefined) own.isPre = /^(?:pre|break-spaces)/.test(room)
   const size = of('font-size') ?? of('font')
   if (size !== undefined) own.size = size
+  const font = of('font-family') ?? familyIn(of('font'))
+  if (font !== undefined && !/^(?:inherit|unset)/.test(font)) own.signs = isSignFont(font) ? font : null
   const colour = of('color')
   if (colour !== undefined && !/^(?:inherit|currentcolor|initial|unset)/.test(colour)) own.colour = colourOf(colour)
   const behind = of('background-color') ?? of('background')

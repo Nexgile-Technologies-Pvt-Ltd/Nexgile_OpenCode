@@ -10,8 +10,8 @@ import { WhoWrote } from '../messages-to-one/who-wrote.ts'
 import { type Day, todayIn } from '../person-requests/times.ts'
 import { encrypt, openCaseKey, type RuntimeKeys, unwrapUnlessLost } from '../record/index.ts'
 import { formsTyped, recipientsIn } from '../said-no/index.ts'
-import { addPromise, type AreaTx, getAttempt, listBarePromises, listDoneOfCase, listPromisedBefore, planPromises, type Store } from '../store/index.ts'
-import { holdsPromise, isLetter, textsOfLetter } from './fits.ts'
+import { addPromise, answerWanted, type AreaTx, getAttempt, listBarePromises, listDoneOfCase, listPromisedBefore, planPromises, type Store } from '../store/index.ts'
+import { holdsPromise, holdsWanted, isLetter, textsOfLetter } from './fits.ts'
 import type { PromisedInWork } from './told.ts'
 
 /** What is done so long after the letter was done for another reason than to send it. And what was done so short before may be what it speaks of. */
@@ -69,9 +69,11 @@ export class Promises {
     const found = isOne && to.length <= MOST_TO ? this.find(textsOfLetter(action, schema, shown), today) : []
     const done = found.length === 0 ? [] : await this.doneBefore(scope, now)
     const prints = found.length === 0 ? [] : this.printsOf(areaId, to.flat())
+    const promisedFor = this.daysOf(areaId, found, today)
     return async (tx, attemptId) => {
-      const bare = (await listBarePromises(tx, caseId)).filter((one) =>
-        holdsPromise({ action: action.id, input, isLetter: isOne, isLater: one.runId !== runId || now.getTime() - one.madeAt.getTime() >= BESIDE_MS }, one, today))
+      const bare = (await listBarePromises(tx, caseId)).filter(({ fromThem, what, dueOn, runId: of, madeAt }) =>
+        fromThem || what === 'offer' ? holdsWanted({ action: action.id, title: action.title, input, isLetter: isOne }, { what, dueOn }, { promisedFor, today })
+          : holdsPromise({ action: action.id, input, isLetter: isOne, isLater: of !== runId || now.getTime() - madeAt.getTime() >= BESIDE_MS }, { what, dueOn }, today))
       if (bare.length > 0) await planPromises(tx, bare.map(({ id }) => id), attemptId)
       await this.write(tx, scope, found, { now, today, attemptId, prints, done })
     }
@@ -84,9 +86,11 @@ export class Promises {
   async doneFor(scope: Scope, found: readonly FoundPromise[]): Promise<DoneBefore[]> {
     return found.length === 0 ? [] : this.doneBefore(scope, this.options.clock.now())
   }
-  /** In the transaction that keeps the answer. */
+  /** In the transaction that keeps the answer. Whoever wanted one by a day has it now, unless it puts them off until later. */
   async writeAnswer(tx: AreaTx, scope: Scope, found: readonly FoundPromise[], done: readonly DoneBefore[]): Promise<void> {
+    if (!this.options.isOn(scope.areaId)) return
     const now = this.options.clock.now()
+    await answerWanted(tx, { ...scope, putOffUntil: this.daysOf(scope.areaId, found, this.today(scope.areaId, now)).toSorted().at(-1) ?? null, at: now })
     await this.write(tx, scope, found, { now, today: this.today(scope.areaId, now), attemptId: null, prints: [], done })
   }
 
@@ -115,6 +119,9 @@ export class Promises {
 
   private today(areaId: string, now: Date): Day {
     return todayIn(this.options.timeZoneOf(areaId), now)
+  }
+  private daysOf(areaId: string, found: readonly FoundPromise[], today: Day): Day[] {
+    return found.map(({ by }) => dueOf(by, today, (day) => this.options.worksOn(areaId, day)))
   }
   private find(texts: readonly string[], today: Day): FoundPromise[] {
     return texts.flatMap((text) => promisesIn(text, today)).slice(0, MOST_PROMISES)

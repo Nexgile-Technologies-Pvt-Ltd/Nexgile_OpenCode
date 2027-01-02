@@ -123,7 +123,7 @@ export async function* recoverFromStaleBranchFork(
   if (summary) {
     retryMessage = `<branch_context_summary>\nThis is a branched conversation. The SDK-level fork is unavailable on this machine; here is a summary of the parent conversation:\n\n${summary}\n</branch_context_summary>\n\n${userMessage}`;
   } else {
-    const recoveryContext = this.buildRecoveryContext();
+    const recoveryContext = await this.buildRecoveryContext();
     if (recoveryContext) retryMessage = recoveryContext + userMessage;
   }
 
@@ -132,6 +132,20 @@ export async function* recoverFromStaleBranchFork(
     : 'Branch fork failed, restoring context from history...';
   yield { type: 'info', message: statusMessage };
   yield* this.chat(retryMessage, attachments, { isRetry: true });
+}
+
+/**
+ * The engine cannot go on with its record of this chat: the next query starts a new one. Returns the person's message with what was said before
+ * it (`buildRecoveryContext`). Only for a chat that is not a branch; a branch has more to forget (`recoverFromStaleBranchFork`).
+ */
+export async function beginAnew(this: ClaudeAgent, userMessage: string): Promise<string> {
+  this.sessionId = null;
+  this.clearSessionForRecovery();
+  this.pinnedPreferencesPrompt = null;
+  this.pinnedIncludeCoAuthoredBy = null;
+  this.pinnedProjectContext = null;
+  this.preferencesDriftNotified = false;
+  return `${(await this.buildRecoveryContext()) ?? ''}${userMessage}`;
 }
 
 /**

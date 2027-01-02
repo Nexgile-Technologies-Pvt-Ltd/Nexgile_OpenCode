@@ -16,8 +16,8 @@ export interface AskedHere {
   onlyName: boolean
 }
 
-/** `answer`: what somebody has filled in is the answer to a question. */
-export type AskAnswer = 'yes' | 'no' | 'answer'
+/** `answer`: what somebody has filled in is the answer to a question. `back`: they take back their yes or no. */
+export type AskAnswer = 'yes' | 'no' | 'answer' | 'back'
 
 export type AskNow =
   /** It does not wait for this person any more. `link`: it does, but the settings do not let them answer it there. */

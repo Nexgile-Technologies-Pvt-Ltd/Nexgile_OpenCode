@@ -36,9 +36,15 @@ const textAround = (at: EventTarget | null): Element | null => {
   return on && canBeWrittenIn(on) ? on : null
 }
 
-export function installStrayLetters(): () => void {
-  const over = new AbortController()
-  const onCapture = { capture: true, signal: over.signal }
+/** What `stray-letters-first.ts` gives on. */
+export interface LetterListeners {
+  keydown: (event: KeyboardEvent) => void
+  keyup: (event: KeyboardEvent) => void
+  pointerdown: (event: PointerEvent) => void
+  stop: () => void
+}
+
+export function strayLetters(): LetterListeners {
   let place: Element | null = null
   /** When the person last did something in it, or the page took it away. */
   let lastAt = -Infinity
@@ -81,14 +87,13 @@ export function installStrayLetters(): () => void {
     held.add(event.code)
     nobodyHears(event)
   }
-  window.addEventListener('keydown', onKeyDown, onCapture)
-  window.addEventListener('keyup', (event) => void (held.delete(event.code) && nobodyHears(event)), onCapture)
-  window.addEventListener('pointerdown', ({ target, timeStamp }) => {
-    const on = target instanceof Element && target.closest(PRESSED_IN) === null ? textAround(target) : null
-    goesOnIn(on, timeStamp)
-  }, onCapture)
-  return () => {
-    over.abort()
-    changes.disconnect()
+  return {
+    keydown: onKeyDown,
+    keyup: (event) => void (held.delete(event.code) && nobodyHears(event)),
+    pointerdown: ({ target, timeStamp }) => {
+      const on = target instanceof Element && target.closest(PRESSED_IN) === null ? textAround(target) : null
+      goesOnIn(on, timeStamp)
+    },
+    stop: () => changes.disconnect(),
   }
 }

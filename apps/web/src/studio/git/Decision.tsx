@@ -140,7 +140,7 @@ export function OutOfStep({ problem, connection, orgSlug, projectId, isMain = tr
         </ul>
       )}
       {(theirs || isAboutChanges || code === 'locked') && (
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
+        <p className="flex flex-wrap gap-x-4 gap-y-2">
           {code === 'locked' && <ShellLink href={studioProjectPath(orgSlug, projectId, 'members')} className={LINK} data-to-locks="">{t('studio.locks.toAll')}</ShellLink>}
           {isAboutChanges && <ShellLink href={comparisonPath(orgSlug, projectId, { from: connection.version, to: version })} className={LINK} data-changed-here="">{t('studio.git.problem.inStudio')}</ShellLink>}
           {theirs && commit && <a href={theirs} target="_blank" rel="noreferrer" className={LINK} data-changed-there="">{t('studio.git.problem.inGit', { commit: commit.slice(0, 8) })}</a>}

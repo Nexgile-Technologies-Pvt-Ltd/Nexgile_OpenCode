@@ -1,5 +1,6 @@
 /** What the tab Entries asks before its code is there (#2516): when it is asked, who gets the answer, and what makes it worth nothing. */
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
+import { streamWay } from '../../notifications/stream-way'
 import type { SessionSnapshot } from '../../shell/session'
 import { askEntriesAhead, type EntriesAheadDeps } from '../entries-ahead'
 import { takeAhead } from '../leads/use-leading'
@@ -8,7 +9,12 @@ import { offerOf } from '../number-ahead'
 import { ALL } from '../place'
 
 const before = globalThis.document
-beforeEach(() => { jest.useFakeTimers(); globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' }) as unknown as Document })
+beforeEach(() => {
+  // the streams of most tests here say nothing, so after some seconds the page thinks that none comes through
+  streamWay.free()
+  jest.useFakeTimers()
+  globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible' }) as unknown as Document
+})
 afterEach(() => {
   // the streams end with the time that an answer is worth something
   jest.advanceTimersByTime(AHEAD_MS)

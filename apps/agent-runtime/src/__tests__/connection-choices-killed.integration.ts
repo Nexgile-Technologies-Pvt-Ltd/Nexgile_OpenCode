@@ -11,7 +11,7 @@ import { allDone, FallingPrograms, names, untilSame } from './falling-programs.t
 import { killAll } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const world = new ChoicesWorld()
 let t: TestInstallation

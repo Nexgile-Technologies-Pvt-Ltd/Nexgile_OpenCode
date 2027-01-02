@@ -131,7 +131,7 @@ describe('a file of an office, and an email', () => {
     expect(mail.text).toMatch(/1 file in it is damaged[^.]*: \\"receipt\.pdf\\"\./)
     expect(mail.events).toMatchObject([{ why: null, holds: [{ what: 'files', count: 2 }], noticed: [{ code: 'files_damaged', count: 1 }] }])
     const locked = await toldOf(await handIn('prices.xlsx', fixture('locked/pricing.xlsx')))
-    expect(locked.text).toContain('It opens only with a password')
+    expect(locked.text).toContain('This file opens only with a password')
     expect(locked.events).toMatchObject([{ why: 'password', holds: [], noticed: [] }])
   }, 60_000)
 

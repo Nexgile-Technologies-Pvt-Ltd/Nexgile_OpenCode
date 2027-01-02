@@ -10,7 +10,7 @@ import { tryAgainSchema, type TryAgainSetting } from '@nexgile/agent-runtime/ser
 import { type AreaTx, getRun, listConnections, listRunWebhooks, listSecrets, type ProgramGrant, sha256 } from '@nexgile/agent-runtime/store'
 import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
-import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
+import { type EventFromSender, listStarts, MOST_CANCELED, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { parseJson } from '@nexgile/agent-spec/json-text'
@@ -20,7 +20,7 @@ import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
 import { MOST_OF_AN_EVENT, mostOfAnEvent } from '../http/event-size.ts'
 import { actorOf, type Caller, isProgramKey, keyCaller, notForThisKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, limitHeaders, overBudget } from '../http/errors.ts'
-import { BudgetStop, Id, Time } from '../http/fields.ts'
+import { BudgetStop, Id, reason, Time } from '../http/fields.ts'
 import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { hasFeature } from '../features.ts'
@@ -33,6 +33,8 @@ import { realSystems } from '../real-systems.ts'
 import { giverOf, refusedFile } from './files.ts'
 import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { classStated, NamedClass, namedClass } from './classes.ts'
+import { personOf } from './people.ts'
+import { isThere, noSuchRun } from './runs.ts'
 import { StoppedNow } from './stopped-now.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
@@ -95,7 +97,7 @@ const Webhook = z.strictObject({
 })
 
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
-function openFor(caller: Caller, area: string): readonly string[] | null {
+export function openFor(caller: Caller, area: string): readonly string[] | null {
   const roles = rolesOf(caller, area)
   if (isProgramKey(caller) || MAY_START.some((role) => roles.has(role))) return null
   if (caller.kind !== 'person') throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
@@ -312,9 +314,11 @@ const Start = z.object({
   /** The caller may use it: by hand as a person, through `runs.start` with an access key. */
   isForYou: z.boolean(),
   /** The most runs that are open at once, and that begin in an hour. Above it, runs wait in a line. */
-  limit: z.object({ atOnce: Limit, perHour: Limit }),
+  limit: z.object({ atOnce: Limit, perHour: Limit, /** The most in an hour from the same sender: those after them wait in `held`. */ perSender: Limit }),
   /** Null: no run waits, or the caller sees only the runs in their own name. */
   line: z.object({ waiting: z.int(), since: Time }).nullable(),
+  /** One entry for each sender from whom more came than `perSender`: what came after that waits until a person decides (`starts.sender_goes_on`, `starts.sender_cancel`). `runId`: the last one. Empty for a caller who sees only the runs in their own name. */
+  held: z.array(z.object({ runId: Id, runs: z.int(), since: Time })),
   /** `hasSecret`: false when it takes signatures and the settings name no secret, so that all of its events are refused. */
   event: z.object({ address: z.string(), proof: z.enum(['signature', 'access_key']), hasSecret: z.boolean(), /** How the other system signs, where the area can say it. Null: as Standard Webhooks has it, or with an access key. */ form: z.enum(SIGN_FORMS).nullable() }).nullable(),
   /** `nextAt` is over while a stop holds the schedule. */
@@ -395,6 +399,15 @@ async function appsToSee(runtime: Runtime, area: string, starts: readonly StartT
 /** `finance.to-do`: the area, and the name of its connection. */
 const CONNECTION_ADDRESS = /^([a-z0-9-]{1,63})\.([a-z][a-z0-9-]{0,62})$/
 
+const LOOKS_AFTER = { kind: 'roles', roles: ['operator'], people: true } as const
+/** What waits because one sender has sent so much: any run of them names them all. */
+const HELD = '/api/v1/areas/:area/starts/:start/held/:run'
+const HeldPath = z.object({ area: z.string(), /** As `starts.list` has it. */ start: z.string(), run: Id })
+/** Nothing waits: somebody else was faster, and that is no mistake. A run that is nowhere in this area is one. */
+async function hasToBeThere(runtime: Runtime, caller: Caller, area: string, run: string): Promise<void> {
+  if (!(await runtime.store.inArea(area, (tx) => isThere(tx, run, caller, area), 'starts.held'))) throw noSuchRun()
+}
+
 export const startRoutes = [
   route({
     id: 'starts.list',
@@ -414,10 +427,45 @@ export const startRoutes = [
       const isSetUpHere = hasFeature(runtime.settings, area, 'event_addresses') && starts.some(({ kind }) => kind === 'event')
       const addresses = new Map((isSetUpHere ? await runtime.eventAddresses.list(area) : []).map((one) => [one.id, one]))
       return {
-        starts: starts.map(({ proof, line, app, ...start }) => ({
-          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, app, ...start }), line: seesAll ? line : null, app: app && appOf(app), event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || (isSetUpHere ? addresses.get(start.id)?.state !== 'no_secret' : runtime.eventDoor.hasSecret(area, start.id)), form: addresses.get(start.id)?.value?.sign.form ?? null },
+        starts: starts.map(({ proof, line, held, app, ...start }) => ({
+          ...start, workflowTitle: titleOf(start.package, start.workflow), isForYou: isForYou({ proof, line, held, app, ...start }), line: seesAll ? line : null, held: seesAll ? held : [], app: app && appOf(app), event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || (isSetUpHere ? addresses.get(start.id)?.state !== 'no_secret' : runtime.eventDoor.hasSecret(area, start.id)), form: addresses.get(start.id)?.value?.sign.form ?? null },
         })),
       }
+    },
+  }),
+  route({
+    id: 'starts.sender_goes_on',
+    method: 'POST',
+    path: `${HELD}/go-on`,
+    who: LOOKS_AFTER,
+    summary: 'One sender has begun more runs within an hour than the package allows, and what came after them waits for a person. All of it goes on: it stands in the line with the others, and what else comes from this sender is counted anew.',
+    params: HeldPath,
+    body: z.strictObject({ reason: reason('say why they go on') }),
+    /** How many runs: 0 when nothing of this sender waits for a person any more. */
+    answer: z.object({ runs: z.int() }),
+    async handle({ runtime, area, caller, params: { start, run }, body: { reason } }) {
+      const by = personOf(caller).id
+      const runs = await runtime.senders.goOn(area, { triggerId: start, runId: run }, { by, reason })
+      if (runs > 0) runtime.log.info('sender_goes_on', { area, start, run, runs, by })
+      else await hasToBeThere(runtime, caller, area, run)
+      return { runs }
+    },
+  }),
+  route({
+    id: 'starts.sender_cancel',
+    method: 'POST',
+    path: `${HELD}/cancel`,
+    who: LOOKS_AFTER,
+    summary: `Everything that waits for a person because one sender has sent so much is canceled, and never begins. At most ${MOST_CANCELED} runs with one request. What else comes from this sender is held as before, for as long as it comes this fast.`,
+    params: HeldPath,
+    body: z.strictObject({ reason: reason('say why they are canceled') }),
+    answer: z.object({ ended: z.int(), /** So many more wait, and another request cancels them. */ left: z.int() }),
+    async handle({ runtime, area, caller, params: { start, run }, body: { reason } }) {
+      const by = personOf(caller).id
+      const done = await runtime.senders.cancel(area, { triggerId: start, runId: run }, { by, reason })
+      if (done.ended > 0) runtime.log.info('sender_canceled', { area, start, run, runs: done.ended, by })
+      else await hasToBeThere(runtime, caller, area, run)
+      return done
     },
   }),
   route({

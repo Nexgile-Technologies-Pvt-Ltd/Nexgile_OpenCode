@@ -317,6 +317,9 @@ export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]
   // ended a turn that began with somebody's question without a word (#2355).
   ["exactly as the person will read it:\n",
    "exactly as the person will read it:\n- In the language of the words that it answers, whatever language others wrote in before, unless they asked for one. About a report or an event: in the language of whoever asked for the work.\n"],
+  // Live, in the same kind of team, the task of an Arabic wish was written in German, so its thread worked and reported in German.
+  ["say its goal: \"Fix the date bug in reports\", \"Add CSV export\".\n",
+   "say its goal: \"Fix the date bug in reports\", \"Add CSV export\". Write its title, its task and its \"Done when\" lines in the language of the person's message that it comes from, whatever language others here write: the thread answers in the language of its task.\n"],
   [`is exactly ${COORDINATOR_NO_REPLY} and nothing is posted.`,
    `is exactly ${COORDINATOR_NO_REPLY} and nothing is posted. Never for a person's question or request: it always gets an answer, also when you found nothing.`],
 ]

@@ -4,6 +4,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { daysIn, type PromiseKind } from '@nexgile/agent-spec/promises'
+import type { WantedKind } from '@nexgile/agent-spec/set-days'
 import { textsOfInput, type ActionWithTexts } from '@nexgile/agent-spec/unfinished'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { recipientsIn } from '../said-no/index.ts'
@@ -38,6 +39,9 @@ const names = (input: Json, day: string, today: string): boolean => {
   return text.includes(day) || daysIn(text, today).some(({ by }) => typeof by === 'object' && 'day' in by && by.day === day)
 }
 
+/** It says that a letter has come, and answers nothing. */
+const RECEIVED = word('acknowledg\\p{L}*|receipt of|confirm(?:s|ation of)? receipt|auto ?repl(?:y|ies)|eingangsbestätigung\\p{L}*|empfangsbestätigung\\p{L}*')
+
 export interface DoneAction {
   /** Of the package. */
   action: string
@@ -55,4 +59,18 @@ export function holdsPromise({ action, input, isLetter: isOne, isLater }: DoneAc
   if (what === 'answer') return names(input, dueOn, today)
   if (what === 'money') return MONEY.test(name) || (input !== null && typeof input === 'object' && Object.keys(input).some((key) => MONEY.test(wordsOf(key))))
   return true
+}
+
+/**
+ * Whether what somebody wants by a day has happened with this, after their letter came. `promisedFor`: what the letter itself promises is for these days. What
+ * is promised for a later day than the one they have set leaves that one open, and what is promised before stands on the page for itself.
+ */
+export function holdsWanted({ action, title, input, isLetter: isOne }: Omit<DoneAction, 'isLater'> & { title: string }, { what, dueOn }: { what: WantedKind; dueOn: string }, { promisedFor, today }: { promisedFor: readonly string[]; today: string }): boolean {
+  const name = wordsOf(`${action} ${title}`)
+  const isMoney = MONEY.test(name) || (input !== null && typeof input === 'object' && Object.keys(input).some((key) => MONEY.test(wordsOf(key))))
+  // a label on a mail is no letter either
+  if (SORTS.test(wordsOf(action)) && !isMoney) return false
+  if (what === 'money') return !isOne && isMoney
+  if (isOne) return !RECEIVED.test(name) && promisedFor.every((day) => day <= dueOn)
+  return what !== 'answer' || names(input, dueOn, today)
 }

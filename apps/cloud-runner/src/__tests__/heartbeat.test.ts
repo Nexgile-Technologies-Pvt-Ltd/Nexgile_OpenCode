@@ -7,6 +7,7 @@ import { RunnerHeartbeat, type RunnerHeartbeatResponse } from '@nexgile/platform
 import { startHeartbeat, type HeartbeatOptions } from '../heartbeat.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformApiError, type PlatformApi, type PlatformRequest } from '../platform-api.ts'
+import { createWorkspacePeople } from '../workspace-people.ts'
 
 let restore = () => {}
 beforeAll(() => { restore = setLogWriters({ info: () => {}, warn: () => {}, error: () => {} }) })
@@ -98,6 +99,47 @@ describe('a workspace in which many small things begin and end (LST-4)', () => {
       expect('doneFor' in bodies[0]!).toBe(false)
       expect(bodies[1]!.doneFor).toEqual([MIA])
       expect(answered).toEqual([undefined, [MIA]])
+    } finally {
+      beat.stop()
+    }
+  })
+
+  it('beats without the question where the platform is older than it, and asks again once the platform can be asked', async () => {
+    const MIA = '01a00000-0000-7000-8000-000000000002'
+    const bodies: RunnerHeartbeat[] = []
+    let isOlder = true
+    let code = 'validation_failed'
+    const api: PlatformApi = {
+      baseUrl: 'http://platform.test',
+      async call<T>(request: PlatformRequest<T>): Promise<T> {
+        const body = request.body as RunnerHeartbeat
+        bodies.push(body)
+        if (isOlder && ('doneFor' in body || code === 'always')) throw new PlatformApiError('heartbeat', 400, code, 'refused')
+        return (isOlder ? ANSWER : { ...ANSWER, left: [] }) as T
+      },
+    }
+    const people = createWorkspacePeople({ hasPlatform: true })
+    const beat = start(api, { doneFor: () => people.doneFor(), onAnswer: (answer, sent) => people.onHeartbeat(answer, sent) })
+    const asked = async () => { bodies.length = 0; await beat.beat(); return bodies.map(body => body.doneFor) }
+    try {
+      isOlder = false
+      await beat.beat()
+      people.refusal([MIA], 'merge')
+      expect(await asked()).toEqual([[MIA]])
+      // the deploy is taken back: the same beat once more without it, and the next ones too
+      isOlder = true
+      expect(await asked()).toEqual([[MIA], undefined])
+      expect(beat.failures()).toBe(0)
+      expect(await asked()).toEqual([undefined])
+      // and the newer one is there again
+      isOlder = false
+      expect(await asked()).toEqual([undefined])
+      expect(await asked()).toEqual([[MIA]])
+      // a beat that is refused for another reason counts as before, and is not sent again and again
+      isOlder = true
+      code = 'always'
+      expect(await asked()).toEqual([[MIA], undefined])
+      expect(beat.failures()).toBe(1)
     } finally {
       beat.stop()
     }

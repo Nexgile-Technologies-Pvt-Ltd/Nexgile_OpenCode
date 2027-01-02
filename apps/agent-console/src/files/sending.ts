@@ -370,6 +370,11 @@ export class FilesOnTheirWay {
     this.change(key, { goOn: null })
   }
 
+  /** Somebody has typed its password in. */
+  opened(key: string, now: OnServer): void {
+    this.heard(key, now)
+  }
+
   /** `piece`: it is the answer to one. */
   private heard(key: string, { id, state: said, received, type, hasPassword, lookedBy, problem }: OnServer, piece?: { took: number; wentOnAt: number | null }): void {
     const file = this.files.get(key)

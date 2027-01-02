@@ -100,6 +100,8 @@ export interface Outside {
   /** The keys of the area. Left out: made-up ones for every step of the packages. */
   protectKeys?: ProtectKeys
   settledTo: NonNullable<ContentChecks['settledTo']>
+  /** What knows whether an answer confirms a promise of which only somebody else speaks. Left out: nobody looks. */
+  confirmed?: NonNullable<InterpreterServices['confirmed']>
   shownToPeople?: readonly ContentKind[]
   harm: HarmDesk
 }
@@ -223,11 +225,12 @@ export class RunsWorld {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, given: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
       protectedFiles: new StoredProtectedFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true }), protectKeys: { read: (...args) => (this.outside.protectKeys ?? this.madeUpKeys()).read(...args) },
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), papers: new ValuesOfPapers({ files: new StoredCaseFiles({ store, keys: KEYS }), observations: this.observations }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), papers: new ValuesOfPapers({ store, files: new StoredCaseFiles({ store, keys: KEYS }), observations: this.observations }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
-      gateway: { act: (...args) => this.outside.gateway.act(...args), inOtherLanguage: async (request) => (await this.outside.gateway.inOtherLanguage?.(request)) ?? [], heardFirst: async (request) => (await this.outside.gateway.heardFirst?.(request)) ?? [] },
+      gateway: { act: (...args) => this.outside.gateway.act(...args), wrongForReader: async (request) => (await this.outside.gateway.wrongForReader?.(request)) ?? [], heardFirst: async (request) => (await this.outside.gateway.heardFirst?.(request)) ?? [] },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
+      confirmed: { unfounded: async (...args) => (await this.outside.confirmed?.unfounded(...args)) ?? [] },
       bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), deeds: new StoredDeeds({ store }), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })

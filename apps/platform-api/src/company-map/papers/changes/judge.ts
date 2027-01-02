@@ -87,7 +87,7 @@ const isSaid = (said: readonly StillRight[], { place, is }: SourceChange): boole
 /** One entry. Null: somebody stopped it by hand, or another source did, and that is no matter of this document. */
 export function judgePaper(text: WatchedText, row: Watched | null, { fileId, now, isFirst, at, changesOf }: PaperLook): Judged | null {
   const isStopped = text.state === 'outdated'
-  if (isStopped && !row?.finding) return null
+  if (isStopped && (text.isStoppedByHand || !row?.finding)) return null
   const all = now.isOver ? [paperChange(now.isOver, WHOLE)] : changesOf(text)
   // somebody approved it after the change was seen: then it is right as it is
   const isKnown = row?.finding != null && !isStopped && text.approvedAt > row.finding.foundAt

@@ -20,6 +20,8 @@ export const DangerBehind = z.object({
   came: Day.nullable(),
   /** Null: whoever reads this may not see what stands there, or it is not there any more. */
   sentences: z.array(z.string()).nullable(),
+  /** The number of the attached file in which the letter stands. Null: the mail or the form itself says it, or it is not there any more. */
+  file: z.string().nullable(),
   /** As it stands now. Null: it is not there any more. */
   state: z.enum(DANGER_STATES).nullable(),
   /** This person has a role that reads it where it stands (`danger_reports.get`). */
@@ -34,9 +36,9 @@ export async function dangerView(runtime: Runtime, area: string, { danger = [] }
   return Promise.all(danger.map(async ({ id, what }) => {
     const one = kept.get(id)
     const mayOpen = one !== undefined && DANGER_READERS.some((role) => roles.includes(role))
-    if (!one) return { id, says: what, came: null, sentences: null, state: null, mayOpen }
+    if (!one) return { id, says: what, came: null, sentences: null, file: null, state: null, mayOpen }
     // what somebody has said in their own conversation is for them, also when somebody decides about what comes of it
     const isTheirs = !one.said || (await othersDataOf(runtime, area, one.runId, reader)).isThere
-    return { id, says: what, came: todayIn(zone, one.cameAt), sentences: isTheirs ? null : one.said!.sentences, state: one.state, mayOpen }
+    return { id, says: what, came: todayIn(zone, one.cameAt), sentences: isTheirs ? null : one.said!.sentences, file: one.file?.id ?? null, state: one.state, mayOpen }
   }))
 }

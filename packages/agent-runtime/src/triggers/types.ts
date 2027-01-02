@@ -13,6 +13,7 @@ import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { WantedDays } from '../promises/wanted.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
 import type { StoppedForNow } from '../stops/for-new.ts'
@@ -95,6 +96,16 @@ export interface StartForm {
   connections: ChoicesToSee[]
   /** Inputs that the tests of the package have for it, each with what the test is about. */
   examples: Array<{ id: string; title: string; input: Record<string, unknown> }>
+}
+
+/** What a start with one input would come to (`Starts.lookAt`). */
+export interface LookedAt {
+  /** What does not fit the workflow: `customer.country`, or an empty place when its case cannot be named for another reason. */
+  problems: Array<{ field: string; code: FieldCode }>
+  /** Of its case. Two inputs with the same one are one case. Null: it has problems. */
+  key: string | null
+  /** The case has its run already. */
+  isThere: boolean
 }
 
 export type StartResult =
@@ -232,6 +243,8 @@ export interface StartsOptions {
   ownData?: Pick<LetterAsks, 'find' | 'write'>
   /** And for what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'write'>
+  /** And for the day by which its writer wants something (`../promises/wanted.ts`). Left out: nobody does. */
+  wanted?: Pick<WantedDays, 'find' | 'write'>
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>

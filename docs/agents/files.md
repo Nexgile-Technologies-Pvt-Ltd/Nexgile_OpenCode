@@ -53,7 +53,8 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `state` | `coming`: not all of it is here. `waiting`: all of it is here, and nobody has looked into it yet. `ready`: a run can begin with it. `refused`: nobody gets it, and its bytes are deleted |
 | `type` | What it is, by its content |
 | `problem` | Why it was refused: `virus`, `two_kinds`, `changed` (another digest than you said), `not_looked_at`, `not_taken` (the program for viruses does not take it) or `lost`, each with a sentence |
-| `hasPassword` | A password is needed to open it. It is taken all the same; an agent cannot read it, and says so |
+| `hasPassword` | A password is needed to open it. It is taken all the same. [Somebody types the password in](locked-files.md), or nobody reads it |
+| `lock` | `null` for a file that came without a password. Else whether it is `closed`, `partly` or `open`, how it was opened, and whether you may open it ([locked-files.md](locked-files.md#for-programs)) |
 | `lookedBy` | The program that found no virus in it. Null: nobody has looked for viruses |
 | `until` | When it is deleted if no run begins with it. Null: a run has |
 
@@ -301,7 +302,7 @@ Without `viruses` nobody looks, and every page and every answer about a file say
 
 A file with a virus is refused, its bytes are deleted, and no agent and no person gets it. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.virus`, and the record of the area says who handed it in, its digest and what was found. While the program is away, the list has `files.scanner_away`.
 
-**What this cannot do.** Such a program finds what it knows. A new virus, and one inside a file with a password, passes. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
+**What this cannot do.** Such a program finds what it knows. A new virus passes, and so does one inside a file with a password, until [somebody opens it with the password](locked-files.md): then the program looks into it. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
 
 ## What an agent reads of a file
 
@@ -319,9 +320,9 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 | Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
 - **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file in it opens only with a password, and was not read: "secret.pdf"`, `These are missing: Sheet "Orders" from row 40,000 (120,000 cells)`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
-- **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
+- **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text. With the password it [is read like every other](locked-files.md).
 - **Each part of a long table has the names of its columns above its rows.** When they are long, they are shortened together, to 1,000 letters. A table with more columns than that has room for is cut between its columns, and every part begins with the first cells of its rows, which say what the row is about. A title above the table can have several cells, such as a day at the right: the names are in the row below it that is at least twice as full and stands over values.
-- **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read.
+- **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read, until [somebody types the password in](locked-files.md).
 - **Nothing in a file runs.** Macros are not started, links to other files and to the internet are not followed, and a cell that says `=1+1` as a text stays that text.
 - **A table can go to a step instead of an agent:** its rows become a list whose fields have their kinds, and no model takes part ([the rows of an Excel or CSV file](reshape-data.md#the-rows-of-an-excel-or-csv-file)).
 - **It goes the same way as every text from outside:** through the [content checks](content-checks.md) of the area, with the same limits for length, and never into the log.
@@ -366,24 +367,27 @@ A PDF can have files with it, such as the data of an electronic invoice (`factur
 
 - **Where a file is attached to a place on a page,** with a pin or a paper clip, stands `[attached file: prices.csv]` in the text of that page.
 - **The text of a file has the file's name in front,** such as `[factur-x.xml, Line 1]`, and the pages of the PDF stay `[Page 1]`.
-- **What is not read is named:** a file of a kind that nothing here reads, such as a drawing of a building, one with a password, one that is only a link to a place on somebody's computer, and one that becomes too large when it is unpacked. The text of the PDF and the other files are read all the same.
+- **What is not read is named:** a file of a kind that nothing here reads, such as a drawing of a building, one with [a password](locked-files.md), one that is only a link to a place on somebody's computer, and one that becomes too large when it is unpacked. The text of the PDF and the other files are read all the same.
 - **Photos, scans and PDFs among them** are [recognised](#scans-and-photos). In the Console, a person chooses in the tab Files whether they look at the PDF itself or at one of these.
 - **A file that the page does not show,** because its sign is hidden, is counted as hidden text and not read.
 - **In an area without `files` among its `features`,** the agent hears only the names.
 
 ### Archives, and emails with files
 
-An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
+An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it.
+
+**A screenshot that somebody has put into the text of an email** is one of its files. The agent reads in the text where it stands, `[Picture: image001.png, attached]`, and the words in it are [recognised](#scans-and-photos) like those of a photo. Small ones, such as the logo of a signature and the signs of its networks, are left out. Mails and tickets that an agent reads in a system say it [in the same way](old-mails.md#a-picture-that-somebody-has-pasted).
 
 What a mail program packs around an email is opened:
 
 - **A digital signature** (S/MIME or PGP). Many companies sign each email, and then a file `smime.p7m` can hold all of it. The agent gets the text and the files. Nobody checks here whether the signature is right.
-- **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it.
+- **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it, and the text with its tables where the email itself holds only the words.
+- **The text of Outlook.** An email that is saved from Outlook (`.msg`) keeps its page only in a packed form that no other program writes. It is opened, so the agent gets the tables, the links, the lists and what is struck out. A screenshot, an Excel sheet or a file that somebody has put between two lines is one of its files, and the text says where it stands. Where the packed form is damaged, the plain text counts.
 - **An invitation.** The agent hears the day, the time with its time zone, and the place.
 - **An encrypted email** cannot be opened here. The agent hears that it is encrypted.
 
 - **Photos and scans in it** are [recognised](#scans-and-photos) like others, and shown to a model that can see, where the area says so. In the Console a person chooses in the tab Files which file of the archive they look at, and corrects a word there.
-- **One file that cannot be read** is named with its reason, and all others are read: one with a password, one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
+- **One file that cannot be read** is named with its reason, and all others are read: one with a password that [nobody has typed in](locked-files.md), one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
 - **An archive in an archive** is opened. A third one in that is not, and then nothing of the whole archive is read.
 
 An archive is refused as a whole, in under a second and without unpacking it, when one of these is true. The agent hears which:
@@ -469,7 +473,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 Many papers come as a picture: a scan of a contract, a fax, a photo of a delivery note. In an area that has this part on, a program on your own machine recognises the text in them when an agent needs it. Nothing is sent to anybody for that.
 
 - **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC, also those with 48 million dots), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
-- **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
+- **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. The page lies as its text lies, whatever a stamp on it does: where the post room stamps "received" on an invoice, a little askew, the page is not turned with the frame of the stamp. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
 - **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Then it looks for ink that is in no word, such as a digit that is alone in the column of a table, and reads these places by themselves. The number of an account (IBAN) proves itself: when all its words fit its two check digits, they are sure, and the letter O that stands there for a zero is written as one, also where one zero was read as both (`DE0O2`). When two places could have been read so, a person is asked, because the wrong one of them can hide a wrong digit. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
 - **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
@@ -516,7 +520,7 @@ Somebody lays the post of a morning into the scanner, and one file comes out of 
 So a program looks where one document ends and the next one begins. No model is asked, and it is always on, also for a PDF that is no scan. It goes by what the pages say:
 
 - **how they count themselves**: "Page 1 of 2", "Seite 1 von 2", "Strona 1 z 2" and the same in about 25 languages, and "1/2" in a line of its own. When the count begins again, a new document does;
-- **the number of the document**: of an invoice, of a credit note, and in a pile without both of a delivery note. Another number is another document. `RE-2O27-O8I5` of a scan is `RE-2027-0815`.
+- **the number of the document**: of an invoice, of a credit note, and in a pile without both of a delivery note. Another number is another document. `RE-2O27-O8I5` of a scan is `RE-2027-0815`, a word for the kind of invoice may stand before it ("Faktura VAT nr", "Facture d'acompte n°", "Abschlagsrechnung Nr."), and a telephone number behind "Questions about this invoice:" is none. A pile that went through the scanner the other way round counts down, and is understood.
 
 Then the agent reads at the top of the file how many documents lie in it and on which pages each one stands, and in the text it reads at each first page that another document begins there. A page that a document counts and that is not in the file is named too: "page 2 of 3 is not in this file". In the list **Files** of the run it says "5 documents", and "Look" where a page is missing.
 
@@ -526,6 +530,10 @@ Then the agent reads at the top of the file how many documents lie in it and on 
 2. **What it asks for again all the same, a person decides**, and what a step of the workflow asks for, they decide at once. The page of the request says above the buttons which value stands on which pages, and so do the cards in Slack, Teams and an email. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 
 When all of it stands in one document and a person is asked anyway, the page says above the file on which page that is, so nobody looks for it.
+
+**When it forgets one of them**, nobody would notice: four invoices are booked, and the fifth lies in the scan. So the ledger keeps with each action out of which document its values are, and the agent hears behind the answer of each action what is left: "Nothing was done yet with 2 of them: page 3; pages 4 to 5". It goes on with those that belong to its task, and says in its answer which ones it leaves, and why. An agent that gives a list instead, with a row for each invoice, hears once which documents no row is from. Nobody stops it there, because a delivery note behind an invoice is left by right.
+
+Whoever checks the case reads the same in the tab **Files** of the run: "5 documents, one behind the other · nothing was done yet with 2 of them", and in the opened file the pages of those two, each with a button that leads there. An action that was taken back, and one that did not happen after all, count as not done. What an earlier run of the case has done counts. While no action has used any of them, nothing is said, and also for a file of more than 300 documents and for an archive with several piles in it.
 
 Nothing is asked about:
 

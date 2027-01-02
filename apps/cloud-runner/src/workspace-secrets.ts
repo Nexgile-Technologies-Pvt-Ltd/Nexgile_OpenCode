@@ -12,7 +12,8 @@
  *   skipped (`secrets.env_too_large`, once per version): Linux limits one `exec`'s environment and
  *   arguments together, usually to 2 MiB.
  * - A refetch (the heartbeat answer's `secretsVersion` changed) replaces the set for processes started
- *   afterwards; one already running keeps the environment it started with.
+ *   afterwards; one already running keeps the environment it started with. `onChange` hears of it: the next commands
+ *   of a chat's program that goes on get the new values another way (`own-secrets/changed.ts`).
  * - The answer's `platformEnv` (the platform's own OAuth client values, PLT-15 step 4) is kept apart from
  *   `env`: registered for redaction and offered to the engine through `platformEnv()` and `onPlatformEnv` (WEB-16:
  *   `setBuiltInOAuthClients`), never to commands, so no agent command can print the platform's values. A workspace
@@ -31,6 +32,8 @@ export interface WorkspaceSecretsOptions {
   maxBytes?: number
   /** Called with `platformEnv` after each fetch, and with `{}` by `clear()` (WEB-16: the engine's built-in OAuth clients). */
   onPlatformEnv?: (env: Readonly<Record<string, string>>) => void
+  /** Called after each fetch but the first that brought other variables for commands. */
+  onChange?: (before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>) => void
 }
 
 export interface WorkspaceSecrets {
@@ -77,12 +80,14 @@ export function createWorkspaceSecrets(opts: WorkspaceSecretsOptions): Workspace
         tooLargeLogged.add(answer.version)
         logEvent('secrets.env_too_large', { version: answer.version, maxBytes, kept: Object.keys(built.env).length, skipped: built.tooLarge }, 'warn')
       }
+      const before = env
       env = Object.freeze(built.env)
       platformEnv = Object.freeze({ ...answer.platformEnv })
       opts.onPlatformEnv?.(platformEnv)
       const previous = version
       version = answer.version
       logEvent('secrets.fetch', { result: 'ok', version, previous, names: Object.keys(env).length, platformNames: Object.keys(platformEnv).length })
+      if (previous !== null && [...new Set([...Object.keys(before), ...Object.keys(env)])].some(name => before[name] !== env[name])) opts.onChange?.(before, env)
     },
     commandEnv: () => env,
     platformEnv: () => platformEnv,

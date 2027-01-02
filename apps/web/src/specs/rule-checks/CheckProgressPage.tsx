@@ -226,7 +226,7 @@ export function CheckedRuleRow({ item, place, readOnly = false }: { item: Checke
   return (
     <li className="flex min-w-0 flex-col gap-2 p-4 text-label-sm" data-checked-rule={item.rule.ref ?? item.rule.id} data-checked-rule-confirmed={item.confirmed}>
       <p id={id} className="min-w-0 text-label wrap-anywhere" dir="auto">{item.rule.ref && <span className="font-medium">{item.rule.ref} </span>}{item.rule.text}</p>
-      <p className="flex min-w-0 flex-wrap gap-x-3 text-foreground/70">
+      <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-2 text-foreground/70">
         <span className={item.confirmed ? 'font-medium text-foreground' : ''}>{t(item.confirmed ? 'specs.ruleChecks.rules.confirmed' : item.needed > 1 ? 'specs.ruleChecks.rules.needsTwo' : 'specs.ruleChecks.rules.notConfirmed')}</span>
         <ShellLink href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{item.feature.title}</span></ShellLink>
         {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} aria-describedby={id} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t(item.pointDecided ? 'specs.ruleChecks.rules.decided' : codeDoubted(item) ? 'specs.ruleChecks.rules.codePoint' : 'specs.ruleChecks.rules.disagree')}</ShellLink>}

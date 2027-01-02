@@ -76,7 +76,7 @@ export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list
       {rules.reworded > 0 && (
         <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-old-check-reworded={rules.reworded}>
           <p className="max-w-3xl">{t(mayEdit ? 'specs.oldSystem.check.rules.rewordedHow' : 'specs.oldSystem.check.rules.rewordedWhy', { stillRight: t('specs.sources.code.stillRight') })}</p>
-          <ul role="list" className="flex min-w-0 flex-col gap-1">
+          <ul role="list" className="flex min-w-0 flex-col gap-1.5">
             {rules.rewordedFirst.map((r) => (
               <li key={`${r.name} ${r.anchor}`}>
                 <ShellLink href={ruleHref(r.name, r.anchor)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.check.rules.rewordedRule', { rule: writtenAnchorId(r.anchor).id, feature: r.title })}</ShellLink>
@@ -90,7 +90,7 @@ export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list
         <ShellLink href={list.href} onClick={list.onOpen} className={`w-fit text-label-sm ${SPECS_LINK_WRAP}`} data-old-check-list="">{t('specs.oldSystem.check.rules.list')}</ShellLink>
       )}
       {elsewhere.length > 0 && (
-        <ul className="flex min-w-0 flex-col gap-1 text-label-sm" data-old-check-waiting={elsewhere.length}>
+        <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-old-check-waiting={elsewhere.length}>
           {elsewhere.map((r) => (
             <li key={r.runId}>
               <ShellLink href={runHref(r.runId)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.check.rules.decide', { count: r.rules, number: formatNumber(r.rules) })}</ShellLink>

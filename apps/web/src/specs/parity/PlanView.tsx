@@ -86,7 +86,7 @@ export function AgentBar({ plan, mayAsk, onAsk, onShow }: { plan: Pick<ParityPla
       <div className="flex min-w-0 flex-col gap-1 text-label-sm">
         <p>{left === 0 ? t('specs.parity.agent.all', { count: all, formatted: formatNumber(all) }) : t('specs.parity.agent.looked', { count: all, formatted: formatNumber(all), looked: formatNumber(looked) })}</p>
         {(proposed > 0 || noPartner > 0) && (
-          <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+          <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-2">
             {proposed > 0 && <button type="button" className={link} onClick={() => onShow('feature', 'proposed')} data-parity-proposed={proposed}>{t(plan.mayDecide ? 'specs.parity.agent.proposed' : 'specs.parity.agent.proposedFor', { count: proposed, formatted: formatNumber(proposed) })}</button>}
             {noPartner > 0 && <button type="button" className={link} onClick={() => onShow('feature', 'no_partner')} data-parity-no-partner={noPartner}>{t('specs.parity.agent.noPartner', { count: noPartner, formatted: formatNumber(noPartner) })}</button>}
           </p>

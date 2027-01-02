@@ -9,7 +9,8 @@
 import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
-import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, moved, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
+import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, moved, RATE_IN_ROW, WORKING_DAY_IN_ROW } from '@nexgile/agent-spec/meanings'
+import { countedDays, numberOfWorkingDay } from '@nexgile/agent-spec/working-days'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, FAR, rulesOf, shiftAt, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
@@ -88,11 +89,13 @@ const later = (one: string, other: string): string => (one > other ? one : other
 const allOf = (expr: Expr): Expr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...allOf(expr.left), ...allOf(expr.right)] : [expr])
 /** So many of the times at which a clock changes stand beside each other in a statement. */
 const MOST_BESIDE = 6
+/** So many days stand in a statement as somebody reads them: those of a year, and some more. */
+const MOST_DAYS = 14
 
 /** Of a time as its source writes it. `shift`: so many minutes later is it by the clock of UTC. */
 interface MinuteParts { time: string; shift: string }
 /** What a function gives for each row is a number. */
-export const IS_NUMBER: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'minute_of', 'value_or'])
+export const IS_NUMBER: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'minute_of', 'value_or', WORKING_DAY_IN_ROW])
 
 interface Column {
   /** The field of the business object. */
@@ -659,13 +662,17 @@ export class RowsWriter {
       case 'quarter': return `floor((${months}) / 3)`
       case 'month': return `(${months})`
       // some systems throw away what is behind the point when both are whole numbers, and before that Monday this is the wrong way
-      case 'week': return `floor(${days} / 7.0)`
+      case 'week': return this.weeksIn(days)
       case 'day': return days
       case 'quarter_of_year': return `floor((${this.sql.part('month', day)} + 2) / 3)`
       case 'month_of_year': return this.sql.part('month', day)
-      case 'weekday': return `(${days} - 7 * floor(${days} / 7.0) + 1)`
+      case 'weekday': return `(${days} - 7 * ${this.weeksIn(days)} + 1)`
       default: return this.sql.part('day', day)
     }
+  }
+
+  private weeksIn(days: string): string {
+    return this.sql.weeksIn?.(days) ?? `floor(${days} / 7.0)`
   }
 
   /** The minutes since the first moment of that Monday, for a time that is shown. */
@@ -738,7 +745,7 @@ export class RowsWriter {
 
   /** A value of a key as the database gave it, to be compared with the same key. */
   valueOf(key: CheckedKey, cell: string): string {
-    if (key.kind === 'field' && this.isText(key.field)) return this.place(cell)
+    if ((key.kind === 'field' && this.isText(key.field)) || (key.kind === 'level' && this.isText(key.fields[0]!))) return this.place(cell)
     // some write a half as ".5"
     const number = exactOf(cell)
     if (!number) throw new NotWritten('The database gave no number where one was asked for.')
@@ -817,6 +824,7 @@ export class RowsWriter {
         if (expr.name === 'value_or') return { is: 'number', sql: `coalesce(${this.worked(expr.args[0]!).sql}, ${this.worked(expr.args[1]!).sql})`, isFixed: false }
         if (Object.hasOwn(PARTS, expr.name)) return { is: 'number', sql: this.part(this.nameOf(expr.args[0]!), PARTS[expr.name]!), isFixed: false }
         if (expr.name === RATE_IN_ROW) return { is: 'number', sql: this.rateInRow(expr.args), isFixed: false }
+        if (expr.name === WORKING_DAY_IN_ROW) return { is: 'number', sql: this.workingDayOf(expr.args), isFixed: false }
         if (expr.name === 'minute_of') return { is: 'number', sql: this.minuteOf(this.nameOf(expr.args[0]!)), isFixed: false }
         if (expr.name === 'minutes_between') return { is: 'number', sql: this.minutesBetween(this.nameOf(expr.args[0]!), this.nameOf(expr.args[1]!)), isFixed: false }
         if (expr.name !== 'days_between') throw new NotWritten(`"${expr.name}" gives no number in a database.`)
@@ -861,6 +869,39 @@ export class RowsWriter {
     if (columns.length === 0) return inDigits(own)
     const isSame = columns.length > 1 ? `${isThere} and ${this.sql.sameColumns(code(columns[0]!), code(columns[1]!))}` : `${code(columns[0]!)} in (${[known[0]!, known[0]!.toLowerCase()].map((one) => `'${one}'`).join(', ')})`
     return inDigits(`case when ${isSame} then 1 when (${isThere}) or ${sql} <> 0 then ${own} else 1 end`)
+  }
+
+  /**
+   * How many working days there are from that Monday up to the day of this row: those of the weeks that are over, those of its own week, and without the days on which nobody works.
+   */
+  private workingDayOf([of, days]: readonly Expr[]): string {
+    const counted = String((days as Extract<Expr, { kind: 'literal' }>).value)
+    const side = this.side(of!)
+    if (side.is === 'day') return `(${numberOfWorkingDay(counted, side.day)})`
+    if (side.is !== 'day column') throw new NotWritten('A working day is counted of a day.')
+    const { upTo, free } = countedDays(counted)
+    const name = this.nameOf(of!)
+    const all = upTo[6]!
+    const inWeek = upTo.flatMap((count, at) => (count === all ? [] : [`when ${at + 1} then ${count}`]))
+    const worked = `${all} * ${this.part(name, 'week')} + ${inWeek.length === 0 ? all : `case ${this.part(name, 'weekday')} ${inWeek.join(' ')} else ${all} end`}`
+    const before = this.daysBefore(name, free)
+    return `(${worked}${before === '0' ? '' : ` - ${before}`})`
+  }
+  /** How many of these days there are up to the day of a row, as far as the question asks for it. */
+  private daysBefore(name: string, days: readonly string[]): string {
+    const column = this.column(name)
+    const { first, last } = this.daysOf(column)
+    const known = days.filter((day) => day <= first).length
+    const open = days.filter((day) => day > first && day <= last)
+    if (open.length === 0) return String(known)
+    // those of a year stand there as somebody reads them, the newest first
+    if (open.length <= MOST_DAYS) return `(case ${open.map((day, at) => `when ${this.withDay(column, '>=', day)} then ${known + at + 1}`).reverse().join(' ')} else ${known} end)`
+    const isDayAlone = column.field.type === 'string' && column.field.format === 'date'
+    // a day by the clock of the company is a long list of years in some systems, and the first minute of one by the clock of the source is a number like all others
+    const own = isDayAlone ? null : this.minutesOfSource(name)
+    const since = (time: string): number => Math.round((Date.parse(`${time.replace(' ', 'T')}Z`) - Date.parse(`${FIRST_MONDAY}T00:00:00Z`)) / 60_000)
+    const counted = own === null ? this.sql.upTo(this.part(name, 'day'), open.map((day) => parseDay(day)! - parseDay(FIRST_MONDAY)!)) : this.sql.upTo(own.sql, open.map((day) => since(beginOf(day, this.clocksOf(column)))))
+    return known === 0 ? counted : `(${known} + ${counted})`
   }
 
   /** A column whose different values are counted. */

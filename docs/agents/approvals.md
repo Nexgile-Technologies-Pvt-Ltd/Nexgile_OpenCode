@@ -113,9 +113,21 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "The lamp has burnt my daughter's hand", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt, or can be](danger-in-a-letter.md).
 
+## A day that is another one by now
+
+"We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
+
+## A text that holds on other days
+
+The new terms hold from 1 January and say 14 days, and the order is of 28 December. The agent hears that beside the document and once more before it writes. When it stays with its "14 days", a person decides and reads both days above the buttons, also where the package asks nobody. How the Runtime knows on which days a document holds and of which day a case is, and what you can do so that nobody has to be asked, stands in [which day counts](which-day-counts.md).
+
 ## One of several
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).
+
+## Something for colleagues in a letter
+
+The agent has read the price that you pay yourself, or a note "do not tell customers", and it stands in its letter to a customer. It hears that before its letter goes out. What it sends again all the same, a person reads first, with where it stood. What is found, and what is not, stands in [something for colleagues in a letter to a customer](for-colleagues.md).
 
 ## Something of another customer in a letter
 
@@ -128,6 +140,18 @@ Five invoices lie in one scan, and the agent takes the amount of one and the acc
 ## Somebody writes that we have promised it
 
 "Your colleague promised me 200 euros back", and no system, no rule and no colleague has said 200 euros. The agent hears that before any money is gone, and can look whether it is so. When it asks for the same again, a person decides and reads the sentence, also where the package asks nobody. What counts as such a sentence, and who can say that an amount is right, stands in [somebody writes that we have promised it](said-to-be-promised.md).
+
+The other way round, an agent wants to write "as my colleague promised you", and only the customer has ever said so. It hears that before its letter goes out. When it writes it again, a person reads the letter first: [when the agent itself writes that it was promised](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised).
+
+## Somebody has changed it by hand
+
+The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).
+
+When it was not a person but another one of your agents, and the same field goes to and fro between the two, the page names both, and a yes holds for 30 days: [two agents that do not agree](changed-by-hand.md#two-agents-that-do-not-agree).
+
+## Several of them at once
+
+A letter that is wrong is seldom wrong in one way only. The agent hears all of it in one answer and writes its letter once more. Whoever decides reads all of it on one page, the gravest first, and one yes or one no is for all of it. **No, and put it right** gives the agent the right day, the right customer and the right address with one no. What comes in which order, and what it costs, stands in [one letter with several things wrong at once](several-reasons.md).
 
 ## What a system asks for by itself
 
@@ -262,6 +286,8 @@ Anybody can write any address into an email. When such a mail began the run, or 
 ## It goes to an address that the agent has read nowhere, or to people who do not know each other
 
 An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.
+
+A telephone number can have the wrong country in front, be one that costs some euros a minute, or belong to a country where you have no customers. [The right telephone, in the right country](telephone-numbers.md) says what the agent hears, and when a person decides. Below the values of each request that reaches a telephone stands in which country it is, and where its number is from.
 
 The same happens when the letter is in German and whoever gets it writes in Polish. The agent writes it again in their language. When it stays with it, a person reads which language it is, and says yes, or no with the language that they want. Nobody is asked about it a second time in this case. [The language of whoever reads it](their-language.md) says what counts.
 
@@ -461,11 +487,29 @@ For programs: `PUT /api/v1/me/absence` with `lastDay`, and `firstDay` when it is
 - **Whoever has said what they want instead does not say yes to it.** It is their own request then, and another person with the role decides, or the stand-in. The Runtime finds this out itself, in everything that was asked in the same case. A request is theirs when it says the same as what they wanted, or when a text that they wrote stands in it: also when the agent adds a hashtag, sends other pictures with it, or takes the same words for another network. So give a role that decides about texts to two people or name a stand-in, or nobody is left who can say yes. Whoever is asked [alone about something of their own](#who-may-decide) still decides it, also in their own words.
 - **A question back.** The person who started the run answers it; when a schedule or an event started the run, or that person has left, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
+- **"Take it back"**, for some seconds after a yes or a no, and for as long as nothing has come of a yes ([I have pressed the wrong one](#i-have-pressed-the-wrong-one)).
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
 
 How the page of the [Console](console.md#inbox) shows all this, and what it hides from whom, stands there. Yes and no can also be said [in a chat program](#in-a-chat-program).
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
+
+## I have pressed the wrong one
+
+Whoever decides the twentieth request of a morning presses Yes, and sees in the same moment that it was the wrong one. So a decision counts some seconds later, and until then whoever decided takes it back with one press. Then it is as if they had not decided: the request waits for everybody again, with its old deadline.
+
+- **Until it counts, nothing happens.** The approval stays open with the time (`countsAt`), no step goes on, and nobody gets an email. Whoever else may decide it reads who has decided, and can do nothing meanwhile. Whoever pressed the wrong one sees it over the page on which they stand by then, with **Take it back** and the seconds that are left. On a keyboard it is Ctrl+Z, or ⌘Z on a Mac.
+- **How long** an administrator says on the overview of the area: 5 seconds without that, at most 10 minutes, and 0 when a decision counts at once ([`takeBackSeconds`](area-settings.md)). Whoever listens to a page instead of seeing it needs 30 seconds or more. What follows from a yes waits as long, so an area in which people decide while a customer is on the telephone takes few.
+- **"Do not wait"** lets it count at once. It is there when the time is longer than 15 seconds.
+- **As long as nothing has come of a yes, it can be taken back without any time.** The first yes of two, until the other person has said theirs. A yes [for later](#a-yes-for-later), until its time. A yes whose action has not gone out, because the system does not answer, the work is paused, or [it is night there](night-rest.md). That one is not open any more, so the request ends, and the run asks anew when it comes to this place again.
+- **What is done is never done with a yes that was taken back.** The action goes out with the yes in one transaction with its key, and so is the way back: of two that come in the same moment, one wins. Whoever was too late reads that it counts already. Then the way is to [take the action back](gateway.md#taking-an-action-back), where the package can.
+- **Nobody takes back what somebody else has said.** When one of two has said yes and the other one no, a yes that is taken back in these seconds changes nothing in the no.
+- **Everywhere the same.** In the inbox of the Console and for several at once, in a conversation, on a [card in a chat program](#in-a-chat-program), and on the page of [somebody outside the company](outside-answers.md).
+- **Not for answers to questions.** An answer is the output of a step, and the run goes on with it at once.
+
+The [record](record.md) keeps both: that it was said (`approval.said`) and that it was taken back (`approval.taken_back`), each with its person and its time.
+
+For a program, `POST /api/v1/areas/{area}/approvals/{id}/decide` counts at once, as before, unless the body has `mayTakeBack: true`. Then the answer has `countsAt`. `POST …/approvals/{id}/take-back` takes back what the signed-in person has said: `taken`, `late` when something has come of it, or `refused` with `not_said` when nothing of theirs stands there. The same decision sent once more without `mayTakeBack` lets it count at once. With `sameAgain: true` as well it is no new answer: when the first one does not stand any more, because the person took it back in another window, it is refused (`not_said`) and nothing is decided. The yes of a tester who tries a draft, and the answers in a [test of a package](tests.md), always count at once. A yes never counts later than five seconds before the end of the request.
 
 The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
@@ -481,9 +525,11 @@ Where the page shows [what would come of it](#what-would-come-of-it), such as a 
 - **Whoever said yes must be allowed to decide at that time too.** When they have lost the role or their account is closed, somebody is asked anew.
 - **Not at night.** When the area lets [nothing go out at that hour](night-rest.md), it goes out in the morning after it, and the yes holds until then.
 - **An hour late is too late.** When no program ran at its time, or a stop held everything back, it still goes out within one hour. After that somebody is asked anew: a greeting for the morning is wrong in the evening.
+- **What the words say on that day.** The Console says beside the chosen time when a word such as "tomorrow" [means another day by then](days-that-move.md).
 - **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
 - **Where two people are needed**, each names a time or none, and it goes out at the later one.
 - In the inbox of the Console it leaves the list of what waits, and stands under **Goes out later**, in the order of its times. The overview counts it apart.
+- **Whoever said yes can take it back** until its time ([I have pressed the wrong one](#i-have-pressed-the-wrong-one)). Then the request waits for everybody again, and not as with a no, for nobody.
 - A card in a chat program has a yes for now alone. When somebody has put the approval off in the Console, their card says so.
 
 The [record](record.md) keeps each yes with its time (`approval.said`, `goesAt`), also when the same person names another one. `POST /api/v1/areas/{area}/approvals/{id}/decide` takes `goesAt` with a yes; the answers `time_wrong`, `time_over`, `time_too_late` and `no_later` say why a time was not taken.
@@ -516,6 +562,7 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 
 - **It is the same answer.** It goes through the same check of who may decide, the same limits, content checks and look at the data of now, and the first answer counts, wherever it was given. The record names the chat program beside the person, the time and the text that they saw, which is then the text of the card.
 - **Only yes and no**, with a reason, and the answer to a question. Asking back, giving it to the stand-in, wanting other values and saying yes to several at once stay in the Console.
+- **"Take it back" stands on the card** until the answer counts. That is at least 15 seconds there, because a chat program takes a moment until it shows a button. With `takeBackSeconds: 0` it counts at once there too.
 - **A card says which area it is from** to somebody who has a role in more than one: “finance lead is asked · Area Purchasing”.
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).

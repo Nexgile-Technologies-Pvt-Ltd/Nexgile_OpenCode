@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { FadingText } from '@/components/ui/fading-text'
+import { FileName } from '@/components/ui/file-path'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import type { LoadedSkill, LoadedSource, FileSearchResult } from '../../../shared/types'
@@ -120,7 +121,8 @@ export function InlineMentionMenu({
   filter = '',
   position,
   workspaceId,
-  maxWidth = 280,
+  // as wide as the menu of /: names that begin alike are told apart by their end
+  maxWidth = 380,
   className,
   withSpecs,
   withMap,
@@ -261,7 +263,7 @@ export function InlineMentionMenu({
               {(item.type === 'file' || item.type === 'folder') ? (
                 <>
                   {/* File/folder: filename then parent path fading out on overflow */}
-                  <span className="shrink-0">{item.label}</span>
+                  <span className="flex max-w-full shrink-0" title={item.file?.relativePath}><FileName name={item.label} /></span>
                   {item.file?.relativePath && getParentDir(item.file.relativePath) && (
                     <FadingText className="text-label-sm text-tertiary min-w-0" fadeWidth={20}>
                       {getParentDir(item.file.relativePath)}
@@ -272,7 +274,7 @@ export function InlineMentionMenu({
                 <>
                   {/* Skill/source: label with type badge */}
                   <div className={cn("flex-1 min-w-0", item.offer?.about && "py-1")}>
-                    <span className="truncate block">{item.label}</span>
+                    <span className="truncate block" title={item.label}>{item.label}</span>
                     {item.offer?.about && <span className="truncate block text-label-sm text-tertiary">{item.offer.about}</span>}
                   </div>
                   <span className={MENU_TYPE_BADGE}>

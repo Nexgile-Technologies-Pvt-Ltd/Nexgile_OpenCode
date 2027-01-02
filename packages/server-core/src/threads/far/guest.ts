@@ -19,6 +19,7 @@ import type { FileAttachment } from '@nexgile/shared/utils'
 import { readStoredAttachment } from '../../handlers/allowed-files'
 import { ThreadReviewGit } from '../review'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import { endsOfBoth } from '@nexgile/shared/threads/ended-requests'
 import type { ThreadRunnerSessions } from '../runner'
 import { ToldChats, type FarChats } from './chats'
 import { filesChanged, inside, stampsOf, type FilePlaces } from './files'
@@ -779,6 +780,12 @@ export class ThreadGuest {
       const target = thread as unknown as Record<string, unknown>
       for (const [key, value] of Object.entries(now.fields)) {
         if (key === 'pr' && !value) continue
+        if (key === 'endedPrs') {
+          // what follows from them is the workspace's; the branch is here
+          const ends = endsOfBoth(value as ThreadRecord['endedPrs'] ?? undefined, thread.endedPrs)
+          thread.endedPrs = ends?.map(({ resolves: _, ...one }) => one)
+          continue
+        }
         if (value === null) delete target[key]
         else target[key] = value
       }

@@ -17,9 +17,9 @@ const MOST_NAMED = 12
 const MOST_UNITS = 4_000
 const isUnit = (part: DayPart): part is PeriodUnit => (PERIOD_UNITS as readonly string[]).includes(part)
 
-type Ends = { from: string | null; to: string | null }
+export type Ends = { from: string | null; to: string | null }
 /** The days that are left of a time. Null: a condition takes some out of its middle, such as the weekends, so what has no line may only not have been asked for. */
-function endsOf({ where, across, today }: Asked, field: string): Ends | null {
+export function endsOf({ where, across, today }: Asked, field: string): Ends | null {
   const ends: Ends = { from: null, to: null }
   const cut = ({ from, to }: Partial<Ends>): void => {
     if (from && (ends.from === null || from > ends.from)) ends.from = from

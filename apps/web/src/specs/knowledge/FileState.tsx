@@ -77,13 +77,13 @@ export function FileState({ file, busy, onSet, findFiles }: FileStateProps) {
 
   return (
     <div className={rowLine(open || !!mark || !!reason || !!error)} data-knowledge-file-state={state.found ? `likely-${state.found.state}` : state.state}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex flex-wrap items-center gap-2">
         <p ref={said} id={`${id}-said`} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none empty:hidden">
           {mark && <StateBadge mark={mark} />}
           {reason && <span className="min-w-0 break-words text-foreground/70" data-knowledge-state-reason="">{t(reason.key, reason.values)}</span>}
         </p>
         {onSet && !open && state.found && (
-          <span role="group" aria-labelledby={`${id}-said`} className="flex flex-wrap gap-x-3 gap-y-1">
+          <span role="group" aria-labelledby={`${id}-said`} className="flex flex-wrap gap-x-3 gap-y-2">
             <button type="button" className={LINK} disabled={busy} onClick={() => answer({ state: state.found!.state })} data-knowledge-state-yes="">
               {t(state.found.state === 'draft' ? 'specs.knowledge.state.yesDraft' : 'specs.knowledge.state.yesReplaced')}
             </button>

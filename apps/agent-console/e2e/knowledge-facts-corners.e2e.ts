@@ -101,15 +101,18 @@ test('the Runtime makes a mistake, the line breaks, or it takes long: the questi
   // a second press while it is on its way asks nothing twice
   await expect(main(page)).not.toContainText('This is from')
   let count = 0
+  // it is on its way until the test has looked and pressed, also on a slow computer
+  const pressed = Promise.withResolvers<void>()
   await page.route(asked, async (route) => {
     count++
-    await new Promise((done) => setTimeout(done, 1_000))
+    await pressed.promise
     await route.fallback()
   })
   await button(page, 'Ask').click()
   await expect(main(page)).toContainText('A path is being looked for')
   await button(page, 'Ask').click()
   await main(page).getByLabel('Question to the facts').press('Enter')
+  pressed.resolve()
   await expect(answer(page)).toContainText('1 × Order: 4711')
   expect(count).toBe(1)
   await page.unrouteAll({ behavior: 'ignoreErrors' })

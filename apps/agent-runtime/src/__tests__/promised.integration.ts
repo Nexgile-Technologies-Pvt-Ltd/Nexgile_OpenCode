@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
-import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, type Says, Talker } from './helpdesk.ts'
+import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, type Says, Talker, wordsOf } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
 setDefaultTimeout(60_000)
@@ -94,4 +94,19 @@ test('the amount that the invoice says is paid without a question, and so is one
   await emma.answer(await emma.begin(`Please give 90 euros of ${invoice} back.`))
   expect(world.refunds).toMatchObject([{ invoiceId: first }, { invoiceId: invoice, amount: '90.00' }])
   expect(heard.join('\n')).not.toContain('only_promised')
+})
+
+const CONFIRMS = 'As my colleague promised you, you get your 90 euros back.'
+test('in writing it is a promise too: the agent hears that only the letter says so, and answers without it', async () => {
+  does = [look(), CONFIRMS, 'Somebody looks at it today.']
+  const took = await emma.begin(`It is about ${invoice}. ${PROMISED}`)
+  expect(wordsOf(await emma.answer(took))).toBe('Somebody looks at it today.')
+  // it has written both
+  expect(does).toEqual([])
+
+  // what we have written to them ourselves is a promise of ours, and the next answer can say so
+  does = ['We will refund you 90 euros this week.', CONFIRMS]
+  await emma.answer(await emma.send(took, 'And now?'))
+  // whoever hears something writes another answer, which would be "It is done."
+  expect(wordsOf(await emma.answer(await emma.send(took, 'So it is true that your colleague promised me 90 euros?')))).toBe(CONFIRMS)
 })

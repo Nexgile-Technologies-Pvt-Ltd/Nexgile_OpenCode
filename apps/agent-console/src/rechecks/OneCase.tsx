@@ -2,28 +2,28 @@
  * One case of a recheck, for whoever looks at it again: what the run began with, what came out, everything that was done in it with the way to take an action back, and
  * below that the buttons that say what came of it. As long as somebody has it open, nobody else gets it as their next one (docs/agents/rechecks.md).
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { type AreaOfMe, isHere, maySee, seesAllRuns } from '../pages/index.ts'
-import { hasFiles } from '../runs/has-files.ts'
+import { useEffect, useId, useRef, useState } from 'react'
+import { withLateTexts } from '../i18n/index.ts'
+import type { AreaOfMe } from '../pages/index.ts'
 import { mayRepeat } from '../runs/may-repeat.ts'
 import { caseInWords } from '../runs/name.ts'
-import { storyOf } from '../runs/story.ts'
-import { type Times, timesIn } from '../runs/times.ts'
-import { Judges, Values } from '../runs/pages/RunInShort.tsx'
-import { Story } from '../runs/pages/Story.tsx'
-import { useRunEvents } from '../runs/pages/useRunEvents.ts'
-import { useWords } from '../runs/pages/useWords.ts'
+import { timesIn } from '../runs/times.ts'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { CARD } from '../ui/card.ts'
 import { Link } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
-import { Failed, KnownPart, Waiting } from '../ui/Page.tsx'
+import { KnownPart } from '../ui/Page.tsx'
 import { Pill } from '../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { SayOne } from './SayOne.tsx'
+import type { DoneProps } from './WhatWasDone.tsx'
 import { isOutcome, nameIn, type Outcome, type RecheckPageOf, type RunInRecheck, WAY } from './words.ts'
+
+/** What was done needs the words of every event: the case stands there before they have come. */
+const DONE = { path: 'runs/recheck/done', load: async () => (await withLateTexts(import('./WhatWasDone.tsx'), 'files', 'inside', 'outside.why', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.sentences.source', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).WhatWasDone }
 
 /** While others look at the cases beside. */
 const EVERY_MS = 10_000
@@ -102,52 +102,11 @@ export function OneCase({ area, me, of: { recheck, timeZone }, run, closePath, r
                 {t('rechecks.repeat')} <Link to={areaPath(area.id, 'runs', row.repeat.run)} className="underline underline-offset-2">{t(`runs.state.${row.repeat.state}` as 'runs.state.done')}</Link>
               </p>
             )}
-            <What area={area} run={run} times={times} />
+            <OpenPage<DoneProps> page={DONE} area={area} run={run} times={times} />
             {row.state === 'working' ? <Notice>{t('rechecks.case.working')}</Notice> : mayLook && <SayOne key={run} area={area.id} recheck={recheck.id} row={row} known={known} refresh={refresh} onSaid={onSaid} onLater={onLater} isGoingOn={isGoingOn} mayRepeat={mayRepeat(area) && row.repeat === null} />}
           </>
         )}
       </KnownPart>
-    </section>
-  )
-}
-
-/** What was done in the run, as its own page tells it. */
-function What({ area, run, times }: { area: AreaOfMe; run: string; times: Times }) {
-  const { t } = useTexts()
-  const params = { area: area.id }
-  const known = useAnswer('runs.get', { params: { ...params, run } }, { every: 30_000 })
-  const conversation = useAnswer('runs.rows', { params, query: { search: run, limit: 1 } }, { every: 10 * 60_000 }).data?.rows.find((one) => one.run.id === run)?.conversation ?? null
-  const isDeleted = known.data?.recordDeleted ?? false
-  return (
-    <KnownPart known={known} isSecond>
-      {known.data && (isDeleted ? <Notice>{t('rechecks.case.deleted')}</Notice> : (
-        <div className="space-y-4 text-label">
-          <Values area={area.id} run={known.data} times={times} conversation={conversation} />
-          <Done area={area} run={known.data} times={times} />
-          {isHere({ feature: 'quality' }, area) && seesAllRuns(area.roles) && <Judges area={area.id} run={run} />}
-        </div>
-      ))}
-    </KnownPart>
-  )
-}
-
-function Done({ area, run, times }: { area: AreaOfMe; run: Parameters<typeof useWords>[1]; times: Times }) {
-  const { t } = useTexts()
-  const id = useId()
-  const [followed, ask] = useRunEvents(area.id, run.id)
-  const words = useWords(area.id, run, followed, times)
-  const story = useMemo(() => storyOf(followed.events, words), [followed.events, words])
-  const path = (...rest: string[]): string => areaPath(area.id, 'runs', run.id, ...rest)
-  return (
-    <section aria-labelledby={id}>
-      <h3 id={id} className="mb-1 font-semibold">{t('rechecks.case.done')}</h3>
-      {followed.error ? <Failed error={followed.error} refresh={ask} /> : !followed.isComplete ? <Waiting /> : (
-        <Story
-          items={story} times={times} isWhole={false} eventsPath={path('events')}
-          {...(hasFiles(area) && { filePath: (file: string) => path('files', file) })}
-          {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => path('actions', receipt) })}
-        />
-      )}
     </section>
   )
 }

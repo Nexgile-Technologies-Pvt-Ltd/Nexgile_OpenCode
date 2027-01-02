@@ -31,6 +31,26 @@ export interface AnsweredSince {
   oursAt?: Time
 }
 
+export interface TimeSpan {
+  from: Time
+  until: Time
+}
+/** When an appointment would be, and when those are busy who belong to it. Only times: what somebody does then is theirs. */
+export interface AppointmentTimes {
+  /** A series has several: those of its first weeks. */
+  dates: readonly TimeSpan[]
+  /** The clock by which people there read a time. */
+  zone: string
+  /** Somebody else gets an invitation. */
+  invites: boolean
+  /** From when until when the calendars were looked at. */
+  looked: TimeSpan
+  /** `of`: an address. Null: the calendar into which it goes, when nobody has named it. `calendar`: into which it goes. The appointment itself is never among them. */
+  calendars: ReadonlyArray<{ of: string | null; kind: 'calendar' | 'guest' | 'room'; busy: readonly TimeSpan[] }>
+  /** In whose calendar it takes a time of which there is only one. `of`: as in `calendars`. */
+  takes: ReadonlyArray<{ of: string | null; isGuest: boolean }>
+}
+
 /** The same with what people said, for the call that is sent once more. */
 export interface AnsweredBack extends AskedBack {
   responses: Record<string, JsonObject>
@@ -724,6 +744,21 @@ export interface ToolConnector {
    * - Cancel: ends the reads.
    */
   shows?(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> | null
+
+  /** For a write that makes or moves an appointment: two customers must not stand at the door at the same time. */
+  appointment?: {
+    /** Whether this action takes a time in a calendar, and its system can say who is busy then. */
+    isFor(operation: JsonObject): boolean
+    /**
+     * When it would be, and who is busy then (`AppointmentTimes`, as the output). Null as the output: it takes no time that it does not have already. `ours`: what this piece of work
+     * has written there itself, and is asked for only when a guest is busy. Only for an operation of `isFor`.
+     *
+     * - Repeat: only reads.
+     * - Restart: call again.
+     * - Cancel: ends the reads.
+     */
+    look(call: ToolCall, asked: { ours(): Promise<readonly OwnWrite[]> }, signal?: AbortSignal): Promise<ToolOutcome>
+  }
 
   /** For a write that answers a customer: an answer can wait a day for a yes, and meanwhile a colleague has written by hand. */
   answered?: {

@@ -10,13 +10,13 @@ import { isStillNeeded, type MailLanguage } from '@nexgile/agent-spec/mails'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { digitsIn } from '@nexgile/agent-spec/signs'
 import { pause } from '../../clock/index.ts'
-import type { AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
+import type { ApprovalRequest, AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
 import { isForTests } from '../../for-tests/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import {
   cameAgainOf, countOutsideTry, dropOutsideCode, getArea, getFile, getOutside, getQuestionFile, listCameAgain, listDecisions, listOutside, listOutsideWords, listQuestionFiles, noteOutsideCode, openOutside, outsideMailArrived, outsidePerson, packageBehind, renewOutside, sha256, addOutside, addOutsideMail, excludeFromApproval,
-  type AreaTx, type FileRow, type GivenOutside, type InboxKind, type OutsideRow, type QuestionFile,
+  type ApprovalRow, type AreaTx, type FileRow, type GivenOutside, type InboxKind, type OutsideRow, type QuestionFile,
 } from '../../store/index.ts'
 import type { PostgresApprovals } from '../approvals.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf, timesIn } from '../deps.ts'
@@ -30,6 +30,7 @@ import { mayDecideNow } from '../sight.ts'
 import { personIn } from '../testers.ts'
 import { withFacts } from '../asked-words.ts'
 import { addressOf, masked } from './address.ts'
+import { isDecided, votesOf } from '../change.ts'
 import { addressesOf, endOne, kindOf, newLink, lookWhetherEnough, noteAsked, outsideOf, personAt, standsOf, timesFor, type Known, type Waiting, whyNotAsked } from './invite.ts'
 import { askInstead, endUnlessAllowed, failOutside, type Held, hold, stepOutside, waitingFor } from './steps.ts'
 import { codeMail } from './words.ts'
@@ -104,6 +105,10 @@ export interface Page extends Omit<Door, 'address'> {
   /** So long this browser may show it. */
   openUntil: Date
   answered: { at: Date; answer: 'yes' | 'no' | null; reason: string | null } | null
+  /** They can take back their yes or no, because nothing has come of it. `until`: then it counts. Null: nobody knows when, such as while others have not answered. */
+  takeBack: { until: Date | null } | null
+  /** So many seconds after their yes or no to an approval it counts, and until then they can take it back. 0: at once. */
+  takeBackSeconds: number
 }
 
 type AnswerFile = NonNullable<Awaited<ReturnType<typeof getQuestionFile>>>
@@ -137,6 +142,13 @@ export function standingOf({ state, endsAt }: Pick<OutsideRow, 'state' | 'endsAt
   return state === 'not_delivered' || state === 'not_allowed' ? 'closed' : state
 }
 
+/** Whether somebody who has answered can take it back. A question ends with its answer, and an approval counts after some seconds, or waits for others. */
+function takesBack(row: Waiting, { endsAt }: Pick<OutsideRow, 'endsAt'>, now: Date): Page['takeBack'] {
+  if (kindOf(row) !== 'approval' || row.state !== 'open' || endsAt <= now) return null
+  const until = (row as ApprovalRow).countsAt ?? (row as ApprovalRow).goesAt
+  return until !== null && until <= now ? null : { until }
+}
+
 function pageDesign(used: DesignInUse | null, language: MailLanguage): PageDesign | null {
   if (used === null) return null
   const { design } = used
@@ -149,15 +161,15 @@ function pageDesign(used: DesignInUse | null, language: MailLanguage): PageDesig
 const mayDecline = ({ enough, yes, design }: AskedOutside, { no }: AskedOutside['people'][number]): boolean => yes === undefined && (enough !== undefined || design !== undefined || no !== undefined)
 
 /** Whether a new link would change anything. Where the first answer from outside counts, one is enough, also when people here have to say yes after it. */
-export function mayRenew(row: Pick<Waiting, 'state' | 'endsAt'> & { goesAt?: Date | null }, one: OutsideRow, all: readonly OutsideRow[], now: Date): boolean {
-  if (row.state !== 'open' || row.goesAt || row.endsAt <= now || one.state === 'not_needed' || one.state === 'answered' || all.some(({ insteadOf }) => insteadOf === one.id)) return false
+export function mayRenew(row: Pick<Waiting, 'state' | 'endsAt'> & { goesAt?: Date | null; countsAt?: Date | null }, one: OutsideRow, all: readonly OutsideRow[], now: Date): boolean {
+  if (row.state !== 'open' || isDecided(row) || row.endsAt <= now || one.state === 'not_needed' || one.state === 'answered' || all.some(({ insteadOf }) => insteadOf === one.id)) return false
   const stands = standsOf(all)
   return stands === null ? !all.some(({ state, said }) => state === 'answered' && said !== 'no') : isStillNeeded(stands.enough, one.group, stands.all)
 }
 
 export interface DeskParts {
   questions: Pick<PostgresQuestions, 'answerOutside' | 'addFile'>
-  approvals: Pick<PostgresApprovals, 'decideOutside'>
+  approvals: Pick<PostgresApprovals, 'decideOutside' | 'mayTakeBackFor' | 'takeBackOutside'>
   /** Null: the settings name no mail server. */
   mailer: Pick<Mailer, 'send'> | null
 }
@@ -242,7 +254,7 @@ export class OutsideDesk {
     const [given, files, decision, word, cameAgain] = await store.inArea(areaId, async (tx) => [
       one.about === 'question' && isOpen ? (await listQuestionFiles(tx, one.aboutId)).filter(({ personId }) => personId === who) : [],
       isOpen ? await this.filesOf(tx, row, asked) : [],
-      one.about === 'approval' && standing === 'answered' ? (await listDecisions(tx, one.aboutId)).find((one) => one.person === who) : undefined,
+      one.about === 'approval' && standing === 'answered' ? votesOf(await listDecisions(tx, one.aboutId)).find((one) => one.person === who) : undefined,
       one.said === null ? undefined : (await listOutsideWords(tx, one.about, one.aboutId, row.runId)).find((word) => word.id === id),
       one.about === 'approval' && isOpen ? await lastCame(tx, row.runId) : null,
     ] as const, 'outside.page')
@@ -254,6 +266,8 @@ export class OutsideDesk {
       yes: (isOpen && question && asked.yes) || null, mayDecline: isOpen && question !== null && mayDecline(asked, person), words: { yes: person.button ?? null, no: person.no ?? null },
       form: question && { form: question.form, details: question.details ?? {}, words: person.fields ?? {} }, files, given, cameAgain, openUntil: one.sessionUntil!,
       answered: standing === 'answered' ? { at: one.endedAt!, answer: (one.about === 'approval' ? (one.said ?? (decision?.answer as 'yes' | 'no' | undefined)) : own?.reason != null ? 'no' : null) ?? null, reason: own?.reason ?? decision?.reason ?? null } : null,
+      takeBack: standing === 'answered' ? takesBack(row, one, clock.now()) : null,
+      takeBackSeconds: isOpen && one.about === 'approval' ? Math.round(this.parts.approvals.mayTakeBackFor(areaId, (await store.load(areaId, row.request)) as unknown as ApprovalRequest, row as ApprovalRow, clock.now()) / 1000) : 0,
     }
   }
 
@@ -279,8 +293,15 @@ export class OutsideDesk {
     if (page === null) return { kind: 'signed_out' }
     const base = { areaId: session.areaId, outsideId: one.id, saw: sawOf(page) }
     if ('form' in given) return one.about === 'question' ? (await this.parts.questions.answerOutside({ ...base, questionId: one.aboutId, answer: given.form as Json })) : { kind: 'late' }
-    if (one.about === 'approval') return await this.parts.approvals.decideOutside({ ...base, approvalId: one.aboutId, answer: given.answer, reason: given.reason, cameAgain: given.cameAgain ?? 0 })
+    if (one.about === 'approval') return await this.parts.approvals.decideOutside({ ...base, approvalId: one.aboutId, answer: given.answer, reason: given.reason, cameAgain: given.cameAgain ?? 0, mayTakeBack: true })
     return given.answer === 'no' && page.mayDecline ? await this.parts.questions.answerOutside({ ...base, questionId: one.aboutId, declines: given.reason ?? '' }) : { kind: 'late' }
+  }
+
+  /** They take back their yes or no, as long as nothing has come of it. */
+  async takeBackAnswer({ areaId, id, session }: Session): Promise<OutsideAnswer> {
+    const found = await this.behind(areaId, id)
+    if (!found || !this.isOpen(found.one, session)) return { kind: 'signed_out' }
+    return found.one.about === 'approval' ? await this.parts.approvals.takeBackOutside({ areaId, approvalId: found.one.aboutId, outsideId: id }) : { kind: 'late' }
   }
 
   // --- What people of the area do ----------------------------------------------------------------------------------------------------
@@ -347,7 +368,7 @@ export class OutsideDesk {
       const groups = new Set(rows.flatMap((one) => one.group ?? []))
       if (group === null ? stands?.enough === 'each_group' : !groups.has(group)) return refused('unknown_group', 'Choose the group to which this person belongs.')
       const before = asks.insteadOf === null ? null : (rows.find((one) => one.id === asks.insteadOf) ?? null)
-      const isOver = held.state !== 'open' || ('goesAt' in held && held.goesAt !== null) || held.endsAt <= now || rows.length !== others.length || (stands === null ? rows.some(({ state, said }) => state === 'answered' && said !== 'no') : !isStillNeeded(stands.enough, group, [...stands.all, { group, is: 'open' }]))
+      const isOver = held.state !== 'open' || isDecided(held) || held.endsAt <= now || rows.length !== others.length || (stands === null ? rows.some(({ state, said }) => state === 'answered' && said !== 'no') : !isStillNeeded(stands.enough, group, [...stands.all, { group, is: 'open' }]))
       if (isOver || (asks.insteadOf !== null && (before === null || before.state === 'answered' || before.state === 'not_needed' || rows.some(({ insteadOf }) => insteadOf === before.id)))) return { kind: 'late' }
       if (before === null && rows.length - rows.filter(({ insteadOf }) => insteadOf !== null).length >= PACKAGE_LIMITS.outsidePeople) return { kind: 'many' }
       const isKnown = rows.some(({ state, id: other }, index) => addresses[index]!.to?.address.toLowerCase() === known.to!.address.toLowerCase() && (state === 'asked' || state === 'answered') && other !== before?.id)

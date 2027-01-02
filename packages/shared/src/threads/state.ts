@@ -80,6 +80,16 @@ export function waitsForBudget(thread: Partial<Pick<ThreadRecord, 'retry' | 'run
   return !!thread.running && !thread.resolvedAt && thread.retry?.kind === 'budget'
 }
 
+/** Whether a thread waits because its provider takes no request (#2305): it keeps its place, and the others of the project would fare no better. */
+export function waitsForProvider(thread: Partial<Pick<ThreadRecord, 'retry' | 'running' | 'resolvedAt'>>): boolean {
+  return !!thread.running && !thread.resolvedAt && thread.retry?.kind === 'provider_limit'
+}
+
+/** Whether somebody has to repair a key or an account before it goes on. */
+export function waitsForRepair(thread: Partial<Pick<ThreadRecord, 'retry' | 'running' | 'resolvedAt'>>): boolean {
+  return waitsForProvider(thread) && thread.retry?.trouble === 'account'
+}
+
 /** Whether a thread takes one of the project's places (Threads at once): working, not waiting on the person nor for money. */
 export function takesPlace(thread: Parameters<typeof threadState>[0] & Partial<Pick<ThreadRecord, 'retry' | 'machine'>>): boolean {
   const state = threadState(thread)

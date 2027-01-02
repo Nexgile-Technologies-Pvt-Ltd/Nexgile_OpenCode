@@ -1,6 +1,6 @@
 export { type HeldForMorning, JUST_WROTE_MS, type NightRestOfArea, NightRests, type NightRestsParts, type ReachingAction } from './look.ts'
 export { placeOfPhone } from './places.ts'
-export { type ActionNames, mayReach, type Reached, reachedBy } from './reaches.ts'
+export { type ActionNames, mayReach, phonesAt, type Reached, reachedBy, reachesPhones, sendsText } from './reaches.ts'
 export { clockThere, FREE_DAYS, type FreeDay, isNamedIn, NO_NIGHT_REST, type NightRest, nightRestSchema, type NotNowThere, USUAL_FREE, USUAL_HOURS, type WhyNotNow } from './rule.ts'
 export { type LetOut, MorningWaits } from './waits.ts'
 export { heldWords } from './words.ts'

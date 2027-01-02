@@ -19,4 +19,5 @@ export const isKeptRow = (row: string): boolean => row.startsWith(KEPT)
 export const idOfKept = (row: string): string => row.slice(row.lastIndexOf(':') + 1)
 
 /** Said wherever a place names a secret that is a key. */
-export const isAKey = (secret: string): string => `The secret "${secret}" is a key for steps that encrypt and sign. It never leaves the Runtime, so nothing signs in with it.`
+/** `isKey`: `files` of a password with which files open. */
+export const isAKey = (secret: string, isKey: boolean | 'files' = true): string => `The secret "${secret}" is ${isKey === 'files' ? 'a password of files' : 'a key for steps that encrypt and sign'}. It never leaves the Runtime, so nothing signs in with it.`

@@ -70,6 +70,24 @@
     background: color-mix(in srgb, var(--surface-navigator) 72%, transparent);
   }
 
+  /* Text that is cut is cut at its end, and the end of Arabic or Hebrew is on the left: without this a long name in the list lost
+     its first word, not its last. Where it stands does not change. */
+  .truncate,
+  .line-clamp-1,
+  .line-clamp-2,
+  .line-clamp-3 {
+    unicode-bidi: plaintext;
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+
+  /* and a word longer than its lines goes on in the next one: it was cut at the edge, without a sign */
+  .line-clamp-1,
+  .line-clamp-2,
+  .line-clamp-3 {
+    overflow-wrap: break-word;
+  }
+
   /* A word longer than its line, such as a long address in an answer, breaks: past the edge of a phone it could not be read */
   .markdown-content {
     overflow-wrap: break-word;

@@ -47,6 +47,13 @@ const STRETCHES: ReadonlyArray<readonly [words: RegExp, last: (from: string) => 
 const FROM = /(?<!\p{L})(?:from|since|starting|as of|ab|seit|à partir d[eu]|à compter d[eu]|depuis|desde|a partir d[eo]|dal|a partire dal?|vanaf|sinds|od)\s(?:(?:the|on|dem|le|el|il|de|o|dia|al?)\s)?$/iu
 const SOON = whole('(?:in|over|within) the (?:next|coming) (?:few )?days|(?:in )?the next few days|in a few days|in (?:den |die )?(?:nächsten|kommenden) tagen|in ein paar tagen|in wenigen tagen|dans les (?:prochains|tout prochains) jours|dans quelques jours|en los próximos días|en unos días|nei prossimi giorni|tra qualche giorno|(?:in )?de komende dagen|binnen enkele dagen|binnenkort|nos próximos dias|dentro de alguns dias|w najbliższych dniach|w ciągu kilku dni')
 
+/** The same sentence with each day as one word, at the same places: "on Friday, 8 January 2027" is no longer than "on Friday" for a pattern that counts the words in between. */
+export function daysAsOneWord(sentence: string, days: ReadonlyArray<Pick<DayInSentence, 'start' | 'end'>>): string {
+  let text = sentence
+  for (const { start, end } of days) text = text.slice(0, start) + text.slice(start, end).replace(/,?\s/gu, (gap) => '-'.repeat(gap.length)) + text.slice(end)
+  return text
+}
+
 /** In the order in which they stand there. `writtenOn`: the day of the letter, such as `2027-01-02`. */
 export function daysIn(text: string, writtenOn: string): DayInSentence[] {
   const found: DayInSentence[] = []

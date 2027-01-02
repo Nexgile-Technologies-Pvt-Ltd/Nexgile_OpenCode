@@ -222,7 +222,7 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
           )}
         </div>
       )}
-      <Uses area={area} uses={uses} looks={looks} isNew={next !== null} />
+      <Uses area={area} uses={uses} opensFiles={one.purposes?.includes('files') === true} looks={looks} isNew={next !== null} />
       {next && missing.length > 0 && next.tested && <p className="text-label">{t('secrets.next.stays')}</p>}
       {mayChange && !isTyping && (next !== null || (uses.length > 0 && one.hasValue)) && (
         <div className="flex flex-wrap items-center gap-2">
@@ -282,9 +282,9 @@ function Outcome({ state }: { state: State }) {
 }
 
 /** Every place that uses it, as a link to its page, and what it says to the value. */
-function Uses({ area, uses, looks, isNew }: { area: AreaOfMe; uses: readonly Use[]; looks: readonly Look[] | null; isNew: boolean }) {
+function Uses({ area, uses, opensFiles, looks, isNew }: { area: AreaOfMe; uses: readonly Use[]; /** A password, and no place names it. */ opensFiles: boolean; looks: readonly Look[] | null; isNew: boolean }) {
   const { t } = useTexts()
-  if (uses.length === 0) return <p className="text-label text-secondary">{t('secrets.uses.none')}</p>
+  if (uses.length === 0) return <p className="text-label text-secondary">{t(opensFiles ? 'secrets.for.files.hint' : 'secrets.uses.none')}</p>
   const said = new Map(looks?.map((look) => [look.id, look]))
   const hasLooks = looks !== null || isNew
   const columns = [{ id: 'place', name: t('secrets.uses') }, ...(hasLooks ? [{ id: 'look', name: t(isNew ? 'secrets.look.new' : 'secrets.look.holding'), className: 'w-[45%]' }] : [])]

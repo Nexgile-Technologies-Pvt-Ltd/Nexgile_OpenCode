@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative, sep } from 'node:path'
 import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
+import { latinSlug } from '@nexgile/shared/threads/worktrees'
 import { ownFolder, writeOver } from './contract-files'
 
 export const RUN_FILES_FOLDER = '.nexgile/run'
@@ -26,7 +27,7 @@ export interface RunFile {
   text: string
 }
 
-const fileName = (title: string): string => title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '')
+const fileName = (title: string): string => latinSlug(title).slice(0, 60).replace(/-+$/, '')
 const cut = (text: string): string => (text.length > RUN_FILE_MAX ? `${text.slice(0, RUN_FILE_MAX)}\n[… ${text.length - RUN_FILE_MAX} more characters are not here]` : text)
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 

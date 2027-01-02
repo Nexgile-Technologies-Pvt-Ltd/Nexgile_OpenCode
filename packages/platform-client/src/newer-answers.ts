@@ -40,13 +40,18 @@ function leaveOut(json: unknown, { path, key }: UnknownField): boolean {
   return holder !== null && typeof holder === 'object' && Object.hasOwn(holder, key) && Reflect.deleteProperty(holder, key)
 }
 
-/** Checks a parsed JSON answer; fields the schema does not know are taken out of `json` first. */
-export function parseAnswer<S extends z.ZodType>(schema: S, json: unknown): z.ZodSafeParseResult<z.output<S>> {
+/** Checks `json` once the fields that the schema does not know are taken out of it, and says which those were (`a.b.c`). */
+export function parseNewer<S extends z.ZodType>(schema: S, json: unknown): { result: z.ZodSafeParseResult<z.output<S>>; leftOut: string[] } {
+  const leftOut: string[] = []
   let result = schema.safeParse(json)
   for (let round = 0; !result.success && round < ROUNDS; round++) {
     const fields = unknownFields(result.error.issues)
     if (!fields?.length || !fields.every((field) => leaveOut(json, field))) break
+    leftOut.push(...fields.map(({ path, key }) => [...path, key].join('.')))
     result = schema.safeParse(json)
   }
-  return result
+  return { result, leftOut }
 }
+
+/** Checks a parsed JSON answer; fields the schema does not know are taken out of `json` first. */
+export const parseAnswer = <S extends z.ZodType>(schema: S, json: unknown): z.ZodSafeParseResult<z.output<S>> => parseNewer(schema, json).result

@@ -39,6 +39,7 @@ import { withLooksAtEnd } from '@nexgile/ui/looks-at-end'
 import { lowWindow, withLowWindow } from '@nexgile/ui/low-window'
 import { withOpeningAgain } from '@nexgile/ui/opens-again'
 import { withScrollBars } from '@nexgile/ui/scroll-bars'
+import { withCloseTargets } from '@nexgile/ui/close-targets'
 import { withWideText } from '@nexgile/ui/wide-text'
 import { withWritingOn } from '@nexgile/ui/writes-on'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
@@ -118,6 +119,12 @@ export interface FakeGithubHelpers {
   renameRepository(repo: string, fullName: string): Promise<void>
   /** The same address: another branch is the default one from now on, and its webhook is sent. */
   setDefaultBranch(repo: string, branch: string): Promise<void>
+  /** The same address: the default branch has another name from now on, and the earlier one is gone. */
+  renameDefaultBranch(repo: string, name: string): Promise<void>
+  /** The same address: the repository is put into the archive, so that it can only be read, or taken out of it. */
+  archiveRepository(repo: string, isArchived?: boolean): Promise<void>
+  /** The same address: the repository is gone. */
+  deleteRepository(repo: string): Promise<void>
   /** The same route: how it may be merged, and whether the branch of a merged pull request is deleted (PRQ-10). */
   setMerging(repo: string, how: { merge_methods?: Array<'merge' | 'squash' | 'rebase'>; delete_branch_on_merge?: boolean }): Promise<void>
   /** The id that GitHub gave the repository. */
@@ -387,6 +394,18 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default_branch: branch }) })
       await json(r, `POST /_dev/repos/${repo}/change`)
     },
+    async renameDefaultBranch(repo, name) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rename_default_branch: name }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async archiveRepository(repo, isArchived = true) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ archived: isArchived }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async deleteRepository(repo) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ deleted: true }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
     async setMerging(repo, how) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(how) })
       await json(r, `POST /_dev/repos/${repo}/change`)
@@ -538,7 +557,7 @@ export async function pageEnds(page: Page): Promise<void> {
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text). NEXGILE_E2E_JUMPS: what moves by itself (jumps). NEXGILE_E2E_SEEN_AFTER: what is different in the window after a press (seen-after.ts). NEXGILE_E2E_OPENED_ANEW: the page that was changed beside the same one opened anew (opened-anew.ts). NEXGILE_E2E_INPUT_METHOD: words come through an input method (composed-typing). NEXGILE_E2E_KEEP_FILES: each file that a page gives (keep-files). NEXGILE_E2E_WRITES_ON: somebody goes on writing while a page saves (writes-on). NEXGILE_E2E_OPENS_AGAIN: somebody opens a window again in which they saved (opens-again). NEXGILE_E2E_LOW_WINDOW: no window is higher than that (low-window). NEXGILE_E2E_SCROLL_BARS: a scroll bar takes room, and what goes wrong with it (scroll-bars)
-  browser: [async ({ browser }, use) => use(withOpenedAnew(withSeenAfter(withBarInReach(withScrollBars(withLowWindow(withOpeningAgain(withWritingOn(withKeptFiles(withLooksAtEnd(withComposedTyping(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), composedTyping()), () => base.info().title, isOnlyLookedAt), () => base.info().title))), lowWindow())))), () => base.info().title)), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withCloseTargets(withOpenedAnew(withSeenAfter(withBarInReach(withScrollBars(withLowWindow(withOpeningAgain(withWritingOn(withKeptFiles(withLooksAtEnd(withComposedTyping(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), composedTyping()), () => base.info().title, isOnlyLookedAt), () => base.info().title))), lowWindow())))), () => base.info().title))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {

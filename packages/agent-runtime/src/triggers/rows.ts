@@ -24,9 +24,9 @@ const roleName = (role: string): string => role.replace(/^role:/, '')
 
 /** What stands in the row of a trigger: what its package says, as far as a start needs it at once. */
 export function packageSettings(trigger: Trigger, zone: string, pkg: AgentPackage): JsonObject {
-  const { at_once: atOnce, per_hour: perHour, in_a_row: inARow } = (trigger.limit ?? {}) as NonNullable<AppTrigger['limit']>
+  const { at_once: atOnce, per_hour: perHour, in_a_row: inARow, per_sender: perSender } = (trigger.limit ?? {}) as NonNullable<AppTrigger['limit']>
   return {
-    ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }), ...(inARow !== undefined && { inARow }),
+    ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }), ...(inARow !== undefined && { inARow }), ...(perSender !== undefined && { perSender }),
     ...(trigger.kind === 'manual' && trigger.open_to && { openTo: trigger.open_to.map(roleName) }),
     ...(trigger.kind === 'event' && { proof: trigger.proof }),
     ...(trigger.kind === 'app' && { app: appIn(trigger, pkg) as unknown as JsonObject }),
@@ -59,6 +59,9 @@ export function limitOf({ settings, byArea }: WithLimit): LineLimit {
 
 /** The most runs in a row about the same thing, as the package says it. Null: it does not. */
 export const inARowOf = ({ settings: { inARow } }: Pick<TriggerRow, 'settings'>): number | null => (typeof inARow === 'number' ? inARow : null)
+
+/** The most starts in an hour from the same sender, before a person looks. Null: there is no limit. */
+export const perSenderOf = ({ settings: { perSender } }: Pick<TriggerRow, 'settings'>): number | null => (typeof perSender === 'number' ? perSender : null)
 
 /** The roles whose people may use this start beside the operators and the builders of the area. */
 export function openToOf({ settings: { openTo } }: Pick<TriggerRow, 'settings'>): string[] {

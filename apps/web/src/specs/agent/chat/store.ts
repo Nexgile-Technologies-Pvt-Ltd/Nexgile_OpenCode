@@ -79,7 +79,7 @@ import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { restUnseen, SIGHT_OF_TAB } from '../../../notifications/out-of-sight'
 import { readSse, type SseEvent } from '../../../notifications/sse'
-import { streamWay, type StreamWay } from '../../../notifications/stream-way'
+import { FULL_MS, isFull, StreamWay, streamWay } from '../../../notifications/stream-way'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { PhotoUnreadable, photoToSend, sentAs } from '../../../host/files/photos'
 import { flagsStore } from '../../../shell/flags'
@@ -492,6 +492,8 @@ function fileNotice(refused: FileRefusal, name: string): AgentProblem {
 
 export function createChatStore(o: ChatStoreOptions): ChatStore {
   const way = o.way ?? streamWay
+  /** The platform has no place for one more stream of this person. */
+  const full = new StreamWay({ againMs: FULL_MS })
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const newKey = o.newKey ?? createIdempotencyKey
@@ -839,7 +841,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     void (async () => {
       let gone = false
       try {
-        if (way.isHeld()) {
+        if (way.isHeld() || full.isHeld()) {
           await look(chatId, abort.signal)
           if (stream?.abort !== abort) return
           stream = null
@@ -865,6 +867,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         if (abort.signal.aborted) return
         way.free()
+        full.free()
+        if (isFull(error)) full.held()
         const problem = openProblem(error)
         // the chat (or access to it) is gone, or the session ended: nothing more to read
         gone = problem.key === 'specs.agent.chat.errors.chatGone' || problem.key === 'specs.agent.errors.forbidden' || problem.silent === true
@@ -878,11 +882,16 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         connected()
         return
       }
-      broken()
-      retry = setTimer(() => {
+      const next = () => {
         retry = null
         connect(chatId)
-      }, delay)
+      }
+      if (full.isHeld()) {
+        retry = setTimer(next, way.times.askEveryMs)
+        return
+      }
+      broken()
+      retry = setTimer(next, delay)
       delay = Math.min(delay * 2, RECONNECT_MAX_MS)
     })()
   }

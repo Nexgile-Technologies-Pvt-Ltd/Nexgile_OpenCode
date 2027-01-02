@@ -461,7 +461,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             {t('threads.tab.threads')}
           </button>
           <ChevronRight className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
-          <h2 id={titleId} className="min-w-0 truncate font-medium text-foreground" title={thread.title}>{thread.title}</h2>
+          <h2 id={titleId} dir="auto" className="min-w-0 truncate font-medium text-foreground" title={thread.title}>{thread.title}</h2>
         </nav>
         {/* A long state ("Stopped when Nexgile Code stopped") gives way before the title does */}
         <Info_Badge color={thread.machine?.line && state === 'queued' ? 'warning' : STATE_COLORS[state]} dot data-thread-state={state} className="min-w-16 shrink in-data-compact:mr-auto" title={t(threadStateLabelKey(thread), threadStateLabelValues(thread))}><span className="truncate">{t(threadStateLabelKey(thread), threadStateLabelValues(thread))}</span></Info_Badge>

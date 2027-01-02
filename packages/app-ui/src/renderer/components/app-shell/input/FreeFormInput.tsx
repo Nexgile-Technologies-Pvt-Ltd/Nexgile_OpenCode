@@ -2249,7 +2249,6 @@ export function FreeFormInput({
           filter={inlineMention.filter}
           position={inlineMention.position}
           workspaceId={workspaceId}
-          maxWidth={coworkSpecs.find || findInMap ? 360 : 280}
           isSearching={inlineMention.isSearching}
           withSpecs={!!coworkSpecs.find}
           withMap={!!findInMap}

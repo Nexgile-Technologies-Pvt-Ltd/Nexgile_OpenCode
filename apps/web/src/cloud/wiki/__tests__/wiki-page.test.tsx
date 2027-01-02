@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { PROBLEM_KEYS, wikiRefusal } from '../problems'
-import { WikiSide } from '../WikiSide'
+import { isDue, WikiSide } from '../WikiSide'
 import { WikiPart } from '../WikiText'
 import { amount } from '../../amount'
 import { dayBefore, holds, WIKI_LANGUAGES } from '../words'
@@ -101,6 +101,11 @@ describe('the card beside a page', () => {
     expect(words(side({ settings: { ...WIKI_DEFAULTS, isOn: false } }))).toContain('Does not keep itself up to date')
     expect(words(side({ settings: { ...WIKI_DEFAULTS, isOn: false } }))).not.toContain('After a push')
     expect(words(side({ lastUpdate: null }))).toContain('After a pushNone yet')
+  })
+  test('what is written at any moment is looked at often, not what waits for its day or cannot be written', () => {
+    const now = Date.parse(AT)
+    const at = (ms: number, over: Partial<Wiki> = {}) => isDue(wiki({ nextAt: new Date(now + ms).toISOString(), ...over }), now)
+    expect([isDue(wiki(), now), at(60_000), at(0), at(-60_000), at(-60_000, { problem: WIKI_PROBLEMS[0]! })]).toEqual([false, false, true, true, false])
   })
   test('files that were not read are named', () => {
     expect(words(side({ unread: { files: 1204, folders: ['generated/api'] } }))).toContain('1,204 files were not read')

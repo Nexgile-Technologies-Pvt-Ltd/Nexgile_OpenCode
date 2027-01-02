@@ -114,6 +114,8 @@ export interface ServicelyField {
   reference?: string
   /** The longest text. A longer one is cut without a word. */
   max?: number
+  /** Such as `scale=9`: how many digits a decimal keeps behind the point, where it is not two. */
+  attributes?: string
   /** The stored value of each choice and its text. */
   choices?: Readonly<Record<string, string>>
   /** Nobody writes it through the API: the system fills it. */
@@ -255,6 +257,7 @@ export const SERVICELY_TABLES: readonly ServicelyTable[] = [
       ref('internal_type', 'Type', 'sys_glide_object'),
       ref('reference', 'Reference', 'sys_db_object'),
       { name: 'max_length', label: 'Max length', type: 'integer' },
+      text('attributes', 'Attributes', 1000),
       flag('mandatory', 'Mandatory'),
       flag('read_only', 'Read only'),
       flag('choice', 'Has choices'),
@@ -1033,6 +1036,7 @@ export function createServicely(start?: unknown): Servicely {
           internal_type: field.type,
           reference: field.reference ?? '',
           max_length: String(field.max ?? 40),
+          attributes: field.attributes ?? '',
           mandatory: String(field.mandatory === true),
           read_only: String(field.readOnly === true),
           choice: String(field.choices !== undefined),

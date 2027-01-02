@@ -4083,6 +4083,93 @@
       },
       "private": null,
       "digest": "8bc13edfc466617484f66b784998360c80a57d4cca778abaa201dfd013f266c7"
+    },
+    {
+      "number": 145,
+      "key": "example-145",
+      "at": "2026-12-04T10:02:25.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.unlocked",
+      "v": 1,
+      "previousDigest": "8bc13edfc466617484f66b784998360c80a57d4cca778abaa201dfd013f266c7",
+      "details": {
+        "type": "file.unlocked",
+        "v": 1,
+        "file": "file-1",
+        "how": "own",
+        "named": "bank-statements",
+        "step": null,
+        "isPartly": false
+      },
+      "private": "AAFULzhBicU34AYzl8y6nlh7L1M4/H+Aajx15oVIY9JkToog+4snS6mxhN+6XcRNb5vWhQ30cS6+5z8gJ11cixIv9CqI",
+      "digest": "2874461c213a5341f6f80609e28f205300ffc6e59f5325df8da82aa0b4301b5b"
+    },
+    {
+      "number": 146,
+      "key": "example-146",
+      "at": "2026-12-04T10:02:26.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.taken_back",
+      "v": 1,
+      "previousDigest": "2874461c213a5341f6f80609e28f205300ffc6e59f5325df8da82aa0b4301b5b",
+      "details": {
+        "type": "approval.taken_back",
+        "v": 1,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "person": "person-3",
+        "said": "yes",
+        "channel": null
+      },
+      "private": null,
+      "digest": "cca16e83c6c2b2cb7c2d8f8312329251916abd8429bfd103b3f8f43386aefeb7"
+    },
+    {
+      "number": 147,
+      "key": "example-147",
+      "at": "2026-12-04T10:02:27.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 7,
+      "previousDigest": "cca16e83c6c2b2cb7c2d8f8312329251916abd8429bfd103b3f8f43386aefeb7",
+      "details": {
+        "type": "action.done",
+        "v": 7,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ],
+        "notes": [
+          "A rule of the system changed the field \"to\"."
+        ],
+        "used": {
+          "statedBytes": 1200000,
+          "readBytes": 900000,
+          "ms": 1400
+        },
+        "before": true,
+        "leaves": {
+          "system": "Example Maps",
+          "docs": "https://maps.example.test/terms",
+          "hours": 0,
+          "stays": [
+            "place"
+          ]
+        }
+      },
+      "private": "AAEORpxVXGACjE+EPJFon3jo0v9sByNBx6N+xxoxydzYuMQrbJ9e5pW9v8PfqwYRE10Icr4X1a5Z8SoI9MYZLePhw8rekJ/QR9D3HDwE4XKVXhM5qV4CULL1bRKakNZew6TWOXnyof7K2uFJoKVHuT7ZSm/JwVp3b4n/gFD/1p/byfIRy5RV7v0A1Fs2YlweGHTyDaz5f21nncCwZTfJv8F7WAo9DPOKis5n++7TFfIfqjjMD4lObuxRdT8zJympDPN+ug9K4+iIihp9UCc1My4+Yj69DhV/DRJA69a9s9IkPNJyYbB7ojbZr07m5lI4IcHl8D17AFDn3/p8LoIWoCACxSGjrSeR9W+C0d3I3VdrexLGGJRwxINZ2yxFwya6CK5tz/oPPspdiph91NzMYmSsK2x+flcWdXwfHN3+1/8fTGWkiINcL8pXfvh7cEjjp0ZjvcFZymNXYjyOk8KD5FkZpehM2BWxGVKPMjpP4k7xHgMpD9H9Z8ocaY2XseDZKJE3q7Ok7hz+Kvf9CWZLvd9jJeqk/KJ6U/4tGClKCd8q6zb5b/xF+YRK9paB++pBwCqBBd9hCpvsPJV8yXI5K9Q3NQxGR61LoL7i2fQQi23iPnfOvb66/CsOIFalZgVKbb6KcpYNQUOJMqrEh5rHuA==",
+      "digest": "c489389da965eafa8145bb2ebd462e6aedf7a79a72feab2d8a4b639229d933b9"
     }
   ]
 }

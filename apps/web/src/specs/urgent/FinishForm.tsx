@@ -77,7 +77,7 @@ export function FinishView({ orgSlug, projectKey, fix, values, cases, busy, onCh
       {waits === 'suggestions' && (
         <div className="flex min-w-0 flex-col gap-1 rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-urgent-waits="suggestions">
           <p>{t('specs.urgentFixes.finish.waitsForSuggestions', { count: fix.draft!.pending })}</p>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1.5">
             {suggestedFeatures(fix).map(f => (
               <li key={f.documentId}><ShellLink href={featurePath(orgSlug, projectKey, f.name)} className="underline underline-offset-2 wrap-anywhere" data-urgent-feature={f.name}><span {...nameProps(f.title, 200)} /></ShellLink></li>
             ))}

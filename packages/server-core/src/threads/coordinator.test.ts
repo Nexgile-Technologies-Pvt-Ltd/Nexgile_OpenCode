@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
-import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
+import { COORDINATOR_NO_REPLY, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, writeProjectChat } from '@nexgile/shared/threads'
+import { lineToRetry } from '@nexgile/shared/threads/chat-edits'
 import { normalFolder } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { setNewWorkGuard } from '@nexgile/shared/utils/new-work-guard'
@@ -20,7 +21,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ProjectCoordinator, START_THREAD_REPLY_NOTE, type CoordinatorSessions } from './coordinator'
 
 /** What the fake coordinator model does with one wake. */
-type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reason?: SessionCompletionEvent['reason']; refused?: boolean; errorText?: string }>
+type Script = (wake: string, sessionId: string) => Promise<{ text?: string; reason?: SessionCompletionEvent['reason']; refused?: boolean; errorText?: string; errorCode?: string }>
 
 class FakeSessions {
   readonly created: CreateSessionOptions[] = []
@@ -47,8 +48,8 @@ class FakeSessions {
     getSession: async (id: string) => (this.ids.has(id) ? ({ id, ...this.ids.get(id) } as never) : null),
     sendMessage: async (sessionId: string, message: string) => {
       this.wakes.push(message)
-      const { text, reason = 'complete', refused, errorText } = await this.script(message, sessionId)
-      for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText: text, ...(refused ? { refused } : {}), ...(errorText ? { errorText } : {}) })
+      const { text, reason = 'complete', refused, errorText, errorCode } = await this.script(message, sessionId)
+      for (const listener of [...this.complete]) listener({ sessionId, workspaceId: 'ws', reason, finalText: text, ...(refused ? { refused } : {}), ...(errorText ? { errorText } : {}), ...(errorCode ? { errorCode } : {}) })
     },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
@@ -383,6 +384,172 @@ describe('ProjectCoordinator', () => {
     coordinator.postMessage('ws', project.slug, 'Hello')
     await coordinator.idle('ws', project.id)
     expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ event: 'coordinator_failed', detail: 'Billing Error: Insufficient Balance' })
+  })
+
+  describe('the company that runs the model has a bad day (#2305)', () => {
+    const away = async () => ({ reason: 'error' as const, errorText: 'The AI service is temporarily unavailable.', errorCode: 'service_error' })
+    const COFFEE = { outcome: 'finished' as const, summary: 'Coffee is there.', asked: '', did: 'Wrote it.', assumed: [], couldNotReach: [], waitsOn: '', doneWhen: [] }
+    const unpaid = async () => ({ reason: 'error' as const, errorText: 'Your account has a billing issue.', errorCode: 'billing_error' })
+    const chatOf = (slug: string) => readProjectChat(root, slug)
+    const failed = (slug: string) => chatOf(slug).flatMap(e => (e.kind === 'event' && e.event === 'coordinator_failed' ? [e] : []))
+    const answers = (slug: string) => chatOf(slug).flatMap(e => (e.kind === 'coordinator_message' ? [e.text] : []))
+    const until = async (is: () => boolean) => {
+      for (let i = 0; i < 400 && !is(); i++) await Bun.sleep(5)
+      expect(is()).toBe(true)
+    }
+    const waits = (ms: number) => { (coordinator as unknown as { host: { retryDelays: unknown } }).host.retryDelays = { failed: () => ms, providerLimit: () => ms } }
+
+    it('it asks again by itself, says so once, and answers what came in meanwhile too', async () => {
+      waits(3)
+      const project = newProject()
+      let turns = 0
+      sessions.script = async () => (++turns <= 6 ? away() : { text: 'Three parts are left.' })
+      coordinator.postMessage('ws', project.slug, 'What is left?')
+      await until(() => answers(project.slug).length === 1)
+      expect(turns).toBe(7)
+      expect(sessions.wakes.at(-1)).toContain('What is left?')
+      const [asked, line, answer] = chatOf(project.slug)
+      expect(failed(project.slug)).toHaveLength(1)
+      expect(line).toMatchObject({ event: 'coordinator_failed', trouble: 'away', detail: 'The AI service is temporarily unavailable.', replyTo: asked!.id })
+      expect(answer).toMatchObject({ kind: 'coordinator_message', text: 'Three parts are left.', replyTo: asked!.id })
+      expect(readThreadsIndex(root, project.slug).coordinatorWaitsUntil).toBeUndefined()
+    })
+
+    it('while it waits, the record says until when; a new message asks at once and has a line of its own; Try now and a repaired connection ask at once too', async () => {
+      waits(60_000)
+      const project = newProject()
+      let turns = 0
+      sessions.script = async () => { turns++; return unpaid() }
+      coordinator.postMessage('ws', project.slug, 'First')
+      await coordinator.idle('ws', project.id)
+      expect(coordinator.isWorking(project.id)).toBe(false)
+      expect(Date.parse(readThreadsIndex(root, project.slug).coordinatorWaitsUntil!) - Date.now()).toBeGreaterThan(50_000)
+      coordinator.postMessage('ws', project.slug, 'Second')
+      await coordinator.idle('ws', project.id)
+      expect([turns, failed(project.slug).length]).toEqual([2, 2])
+      expect(sessions.wakes[1]).toContain('First')
+      coordinator.retry('ws', project.slug)
+      await coordinator.idle('ws', project.id)
+      coordinator.providerMayAnswer()
+      await coordinator.idle('ws', project.id)
+      expect([turns, failed(project.slug).length]).toEqual([4, 2])
+      expect(failed(project.slug).map(e => e.trouble)).toEqual(['account', 'account'])
+      sessions.script = async () => { turns++; return { text: 'Both are done.' } }
+      coordinator.providerMayAnswer()
+      await coordinator.idle('ws', project.id)
+      expect(answers(project.slug)).toEqual(['Both are done.'])
+      expect(sessions.wakes.at(-1)).toContain('Second')
+      // nothing waits any more
+      coordinator.providerMayAnswer()
+      await coordinator.idle('ws', project.id)
+      expect(turns).toBe(5)
+    })
+
+    it('after a restart meanwhile the message is answered, and the line does not come twice', async () => {
+      waits(60_000)
+      const project = newProject()
+      sessions.script = away
+      coordinator.postMessage('ws', project.slug, 'Hello')
+      await coordinator.idle('ws', project.id)
+      // as after a restart: what the process before had to answer is of a process that is gone
+      updateThreadsIndex(root, project.slug, index => { index.coordinatorOwes = { ...index.coordinatorOwes!, pid: 999_999_999 } })
+      const next = new ProjectCoordinator({ sessions: sessions.api, settings: () => settings, changed: () => {}, isFolderTrusted: () => true, retryDelays: { failed: () => 3 } }, (_ws, slug) => loadProject(root, slug) ?? loadProjectById(root, slug)!)
+      next.resume('ws', project.slug)
+      await next.idle('ws', project.id)
+      expect(failed(project.slug)).toHaveLength(1)
+      sessions.script = async () => ({ text: 'Here I am.' })
+      await until(() => answers(project.slug).length === 1)
+    })
+
+    it('a failure that is none of the provider is said, and waits for a person', async () => {
+      waits(3)
+      const project = newProject()
+      let turns = 0
+      sessions.script = async () => { turns++; return { reason: 'error' as const, errorText: 'The API rejected this request.', errorCode: 'invalid_request' } }
+      coordinator.postMessage('ws', project.slug, 'Hello')
+      await coordinator.idle('ws', project.id)
+      await Bun.sleep(20)
+      expect(turns).toBe(1)
+      expect(failed(project.slug)).toMatchObject([{ detail: 'The API rejected this request.' }])
+      expect(failed(project.slug)[0]!.trouble).toBeUndefined()
+      coordinator.retry('ws', project.slug)
+      await coordinator.idle('ws', project.id)
+      expect(turns).toBe(2)
+    })
+
+    it('a message and a report that both fail are said once, and Retry sends both', async () => {
+      const project = newProject()
+      const gone = async () => ({ reason: 'error' as const, errorText: 'The provider does not know this model.', errorCode: 'invalid_model' })
+      sessions.script = gone
+      coordinator.postMessage('ws', project.slug, 'And the cake.')
+      await coordinator.idle('ws', project.id)
+      coordinator.threadReported('ws', project.id, { id: 'thr_1', title: 'Coffee' }, COFFEE)
+      await coordinator.idle('ws', project.id)
+      expect(failed(project.slug)).toHaveLength(1)
+      // Retry fails too: that is said
+      coordinator.retry('ws', project.slug)
+      await coordinator.idle('ws', project.id)
+      expect(failed(project.slug)).toHaveLength(2)
+      sessions.script = async () => ({ text: 'Coffee is done, the cake is next.' })
+      coordinator.retry('ws', project.slug)
+      await coordinator.idle('ws', project.id)
+      const wake = sessions.wakes.at(-1)!
+      expect(wake).toContain('And the cake.')
+      expect(wake).toContain('Coffee is there.')
+      expect(answers(project.slug)).toEqual(['Coffee is done, the cake is next.'])
+    })
+
+    it('the report fails first and the message after it: one line, under the message', async () => {
+      const project = newProject()
+      sessions.script = async () => ({ reason: 'error' as const, errorText: 'The provider does not know this model.', errorCode: 'invalid_model' })
+      coordinator.threadReported('ws', project.id, { id: 'thr_1', title: 'Coffee' }, COFFEE)
+      await coordinator.idle('ws', project.id)
+      expect(failed(project.slug)).toHaveLength(1)
+      expect(failed(project.slug)[0]!.replyTo).toBeUndefined()
+      // the person wrote while that turn ran: their message stands before its line
+      const line = chatOf(project.slug).at(-1)!
+      coordinator.postMessage('ws', project.slug, 'And the cake.')
+      const [message] = chatOf(project.slug).filter(e => e.kind === 'user_message')
+      writeProjectChat(root, project.slug, [...chatOf(project.slug).filter(e => e !== line && e.id !== line.id), line])
+      await coordinator.idle('ws', project.id)
+      expect(failed(project.slug)).toMatchObject([{ replyTo: message!.id }])
+    })
+
+    it("the answer to a thread's report does not take the message with it that failed before: Retry still sends it", async () => {
+      const project = newProject()
+      sessions.script = async () => ({ reason: 'error' as const, errorText: 'The provider does not know this model.', errorCode: 'invalid_model' })
+      coordinator.postMessage('ws', project.slug, 'And the cake.')
+      await coordinator.idle('ws', project.id)
+      sessions.script = async () => ({ text: 'Coffee is there.' })
+      coordinator.threadReported('ws', project.id, { id: 'thr_1', title: 'Coffee' }, COFFEE)
+      await coordinator.idle('ws', project.id)
+      expect(answers(project.slug)).toEqual(['Coffee is there.'])
+      expect(lineToRetry(chatOf(project.slug))).toBe(failed(project.slug)[0]!.id)
+      sessions.script = async () => ({ text: 'The cake is next.' })
+      coordinator.retry('ws', project.slug)
+      await coordinator.idle('ws', project.id)
+      expect(sessions.wakes.at(-1)).toContain('And the cake.')
+      expect(chatOf(project.slug).at(-1)).toMatchObject({ text: 'The cake is next.', replyTo: failed(project.slug)[0]!.replyTo })
+      expect(lineToRetry(chatOf(project.slug))).toBeUndefined()
+    })
+
+    it('a project that is paused meanwhile asks nothing until Resume; one that is deleted, never', async () => {
+      waits(3)
+      const project = newProject()
+      let turns = 0
+      sessions.script = async () => { turns++; return away() }
+      coordinator.postMessage('ws', project.slug, 'Hello')
+      await until(() => turns >= 1)
+      updateThreadsIndex(root, project.slug, index => { index.paused = { at: new Date().toISOString() } })
+      await Bun.sleep(30)
+      const before = turns
+      await Bun.sleep(30)
+      expect(turns).toBe(before)
+      updateThreadsIndex(root, project.slug, index => { index.paused = undefined })
+      sessions.script = async () => ({ text: 'Yes?' })
+      coordinator.resume('ws', project.slug)
+      await until(() => answers(project.slug).length === 1)
+    })
   })
 
   it('on a full disk a turn ends, and the chat says what to do about it, as soon as it can', async () => {

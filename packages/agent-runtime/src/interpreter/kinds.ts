@@ -43,6 +43,7 @@ import { plan } from './plans.ts'
 import { protect } from './protecting.ts'
 import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
+import { fileIdsIn } from '../files/index.ts'
 import type { FileRow } from '../store/index.ts'
 import type { FileSource, FileWritten, NotWritten } from '../written-files/index.ts'
 import {
@@ -121,6 +122,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   const tooLong = isAction
     ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
     : { message: 'The read took too long.', again: true }
+  // the clock of the run goes on while it waits for a person, and the words of the input do not
+  const written = isAction && 'value' in input ? run.written.of(input.value, new Date(frame.from)) : null
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
@@ -133,7 +136,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, waitsForHour: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, waitsForHour: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value), ...(written && { written }) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -641,6 +644,7 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
   const checkedAt = (path: ResultPath) => run.checked.partOf('expression', step, ...path)!.checked
   const behind = behindResult(step)
   /** The results that hold something out of an opened text or a file, also those that use such a one. */
+  if (resultsOfFiles(step).length > 0 && (await waitsForPassword(run, work, values)) === 'overdue') return OVERDUE
   const fromOpened = new Set([...places.filter(path => opensText(checkedAt(path).expr)).map(([, name]) => name!), ...resultsOfFiles(step)].flatMap(name => [...behind(name)]))
   const done = await run.first(work, { value: null, rests }, async signal => {
     const files = new Map<string, OpenedMark>()
@@ -659,6 +663,25 @@ async function data(run: WorkflowRun, work: Work<DataStep>): Promise<Done> {
     return run.writeDone(work, await signOpened(run.services.content, run.scope, outcome.value, openedByValues({ step, type: run.checked.outputType(step.id), places, checkedAt, values, files }), output), rests)
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
+}
+
+/** A table can lie in a file that opens only with a password. Then the run waits for whoever types it in, before the step begins to calculate. */
+async function waitsForPassword(run: WorkflowRun, { name, frame }: Work<DataStep>, values: unknown): Promise<'overdue' | 'goes_on'> {
+  const { services: { files, journal }, ctx, scope } = run
+  const ids = files.askForPassword ? fileIdsIn(values) : []
+  if (ids.length === 0) return 'goes_on'
+  const asked = await run.durable(`${name.key}@password`, async () => {
+    const question = await files.askForPassword!(scope, ids)
+    if (question !== null) {
+      await journal.stepBegins(scope, { ...name, input: null })
+      await journal.stepWaits(scope, name)
+    }
+    return question
+  })
+  if (asked === null) return 'goes_on'
+  if ((await ctx.waitFor(questionSignal(asked), untilOf(frame.deadline))).kind === 'deadline') return 'overdue'
+  await run.durable(`${name.key}@opened`, async () => (await journal.stepWorks(scope, name), null))
+  return 'goes_on'
 }
 
 /** The rows of a file of this case. The record says that they were taken, and what they are is in what the step gives. */
@@ -967,7 +990,7 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
 function insideLoop({ id, steps }: EachStep | RepeatStep, frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
   const rests = new Map(frame.rests)
   if (item) rests.set(ITEM, item.rests)
-  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
+  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), endedAt: new Map(), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
 }
 
 async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {

@@ -379,9 +379,9 @@ export function ConnectionRow({ connection, isLastConnection, onRenameClick, onD
     <SettingsRow
       label={(
         <div className="flex flex-col gap-0.5 min-w-0">
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <ConnectionIcon connection={connection} size={14} />
-            <span>{connection.name}</span>
+            <span className="min-w-0">{connection.name}</span>
             {connection.isDefault && (
               <span className="inline-flex h-5 items-center rounded-xs bg-fill-hover px-1.5 text-label-sm font-medium text-secondary">
                 {t("common.default")}

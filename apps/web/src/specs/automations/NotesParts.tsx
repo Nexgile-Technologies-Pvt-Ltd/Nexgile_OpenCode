@@ -262,7 +262,7 @@ export function AutomationNotesView(p: AutomationNotesViewProps) {
                       ) : (
                         <>
                           <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{note.text}</p>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground/70">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-foreground/70">
                             <NoteSource orgSlug={p.orgSlug} projectKey={p.projectKey} source={note.source} now={p.now} locale={locale} />
                             {canChange && (
                               <>

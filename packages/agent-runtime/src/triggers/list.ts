@@ -1,8 +1,8 @@
 /** What starts runs in an area, for the people who look after it. */
 import type { AppStartWanted } from '../contracts/index.ts'
-import { type AppStartRow, type AreaTx, listAppStarts, listLines, listTriggers, type LineLimit, type Store, type TriggerKind, type TriggerRow } from '../store/index.ts'
+import { type AppStartRow, type AreaTx, type HeldSender, listAppStarts, listHeldSenders, listLines, listTriggers, type LineLimit, type Store, type TriggerKind, type TriggerRow } from '../store/index.ts'
 import { everyMsOf } from './app-asker.ts'
-import { appStartOf, areaPartOf, isOpenToOne, limitOf, nameInFile, openToOf, scheduleOf } from './rows.ts'
+import { appStartOf, areaPartOf, perSenderOf, isOpenToOne, limitOf, nameInFile, openToOf, scheduleOf } from './rows.ts'
 
 export interface StartToSee {
   /** The package, the workflow and the name of the start in it, as in the address of an event. */
@@ -15,9 +15,11 @@ export interface StartToSee {
   kind: TriggerKind
   /** The roles whose people may use it beside the operators and the builders. */
   openTo: string[]
-  limit: LineLimit
+  limit: LineLimit & { perSender: number | null }
   /** Its runs that wait until its limit allows them to begin. */
   line: { waiting: number; since: Date } | null
+  /** What came from one sender after the most that the package allows in an hour, one entry for each sender: it waits until a person has looked. `runId`: the last run. */
+  held: Array<Pick<HeldSender, 'runId' | 'runs' | 'since'>>
   /** How the sender of its events shows who it is. */
   proof: 'signature' | 'access_key' | null
   /** `nextAt` is over while a stop holds the schedule, or while no program is there to start it. Null while the schedule is paused. `cron` has several lines when the area has given it several times. */
@@ -28,11 +30,11 @@ export interface StartToSee {
 
 /** Those of the active releases, by their ids. */
 export async function listStarts(store: Store, areaId: string): Promise<StartToSee[]> {
-  const [rows, lines, asked] = await store.inArea(areaId, async (tx) => [await listTriggers(tx), await listLines(tx), await listAppStarts(tx)] as const, 'starts.list')
-  const lineOf = new Map(lines.map(({ triggerId, waiting, since }) => [triggerId, { waiting, since }]))
+  const [rows, lines, asked, held] = await store.inArea(areaId, async (tx) => [await listTriggers(tx), await listLines(tx), await listAppStarts(tx), await listHeldSenders(tx)] as const, 'starts.list')
+  const lineOf = new Map(lines.flatMap(({ triggerId, waiting, since }) => (waiting === 0 ? [] : [[triggerId, { waiting, since }] as const])))
   const askedOf = new Map(asked.map((one) => [one.triggerId, one]))
   return rows.map((row) => ({
-    id: row.id, package: row.package, workflow: row.workflow, name: nameInFile(row), title: titleOf(row), kind: row.kind, openTo: openToOf(row), limit: limitOf(row), line: lineOf.get(row.id) ?? null,
+    id: row.id, package: row.package, workflow: row.workflow, name: nameInFile(row), title: titleOf(row), kind: row.kind, openTo: openToOf(row), limit: { ...limitOf(row), perSender: perSenderOf(row) }, line: lineOf.get(row.id) ?? null, held: held.filter(({ triggerId }) => triggerId === row.id).map(({ runId, runs, since }) => ({ runId, runs, since })),
     proof: row.kind === 'event' ? (row.settings.proof === 'access_key' ? 'access_key' : 'signature') : null,
     schedule: row.kind === 'schedule' ? scheduleToSee(row) : null,
     app: appToSee(row, askedOf.get(row.id)),

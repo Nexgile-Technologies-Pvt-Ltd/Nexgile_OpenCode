@@ -75,6 +75,7 @@ export const ComposerTextarea = React.forwardRef<HTMLTextAreaElement, React.Text
       <textarea
         ref={setRef}
         rows={rows}
+        dir="auto"
         className={cn(
           'field-sizing-content block max-h-48 w-full resize-none bg-transparent px-1.5 py-3.5 text-copy text-foreground outline-none',
           'placeholder:text-tertiary disabled:cursor-not-allowed disabled:text-disabled',

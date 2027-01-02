@@ -248,7 +248,8 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     }
     case 'promise_due': {
       const today = dayOf(serverNow(), timeZone)
-      return t(about.due! < today ? 'alerts.found.promise_due.late' : 'alerts.found.promise_due.by', { count: number('promises'), day: nearDayIn(language, about.due!, today) })
+      const isLate = about.due! < today
+      return t(about.of === 'them' ? (isLate ? 'alerts.found.promise_due.wanted_late' : 'alerts.found.promise_due.wanted') : isLate ? 'alerts.found.promise_due.late' : 'alerts.found.promise_due.by', { count: number('promises'), day: nearDayIn(language, about.due!, today) })
     }
     case 'request_due': {
       const today = dayOf(serverNow(), timeZone)

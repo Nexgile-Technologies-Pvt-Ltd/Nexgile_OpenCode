@@ -33,7 +33,7 @@ export function Holes({ holes, hrefOf, busy = false, onRecheck }: { holes: reado
               </p>
             )}
             {findingId && (
-              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
                 <ShellLink href={hrefOf(findingId)} className={LINK} aria-label={t('web.attackTests.holes.openOf', { title })} data-finding={findingId}>{t('web.attackTests.holes.open')}</ShellLink>
                 {onRecheck && <button type="button" onClick={() => onRecheck(id)} disabled={busy} className={LINK} aria-label={t('web.attackTests.holes.recheckOf', { title })} data-recheck-one={id}>{t('web.attackTests.holes.recheck')}</button>}
               </p>

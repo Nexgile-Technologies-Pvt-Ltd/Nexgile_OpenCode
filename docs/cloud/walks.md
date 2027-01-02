@@ -12,6 +12,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | A careful company with a real model | `apps/web/e2e/walks/real-rules.nightly.e2e.ts` | [Below](#a-careful-company-with-a-real-model) |
 | Tasks of the night with a real model | `apps/web/e2e/walks/real-nights.nightly.e2e.ts` | [Below](#tasks-of-the-night-with-a-real-model) |
 | Work that is longer than what the model can hold | `apps/web/e2e/walks/real-long.nightly.e2e.ts` | [Below](#work-that-is-longer-than-what-the-model-can-hold) |
+| People who do not write English | `apps/web/e2e/walks/real-languages.nightly.e2e.ts` | [Below](#people-who-do-not-write-english) |
 | The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
@@ -182,6 +183,24 @@ What is there is read at the Git host, and what the organisation is counted is c
 
 ```sh
 (cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-long)
+```
+
+### People who do not write English
+
+Three people of one team write in German, Japanese and Arabic. Their repository is in English: its code, its commits and its guide. In `real-languages` each of them asks for a change, the one who
+writes Arabic wants to be asked something first, a scheduled task that was made in Japanese runs, and at the end somebody asks in German what has happened. The walk then reads:
+
+- **What a person reads is in their language:** the name of their thread, its report, its question, and each answer in the chat.
+- **What stays in the repository is in the repository's language:** commit messages, and the title and the text of each pull request.
+- **A branch says what it is for**, also when the thread's name has no Latin letter: the agent gives a few English words with it (`branch_words` of `start_thread`). Without them the branch is called
+  `task-` and eight characters of the thread.
+- **The work is right**, whatever language it was asked for in.
+
+A model of its own writes each of these texts, so one of them can be in the wrong language although the rules are right. `real-languages-said.txt` beside the page has every text, to judge by. Words
+that run from the right (Arabic, Hebrew) are laid out from the right; look at the last picture for that.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-languages)
 ```
 
 ## The first day of somebody new

@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { agentPackage, build, date, dateTime, decimal, number, object, optional, role, today, daysBetween, isMissing } from '@nexgile/adk'
+import { agentPackage, build, date, dateTime, decimal, number, object, optional, role, today, daysBetween, isMissing, workingDaysBetween } from '@nexgile/adk'
 import { describeChanges } from '@nexgile/agent-spec/changes'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
@@ -58,12 +58,15 @@ test('conditions and formulas in code become the texts of the format, with the b
     number('n2', { object: () => order, formula: ({ row, count }) => count(row.shipped.atMost(row.promised)).times(100).dividedBy(count()), ...FROM }),
     number('n3', { object: order, formula: ({ row, largest, smallest }) => largest(row.net).minus(smallest(row.net, row.region.is('DE'))), ...FROM }),
     number('n4', { object: order, formula: ({ row, countDifferent }) => countDifferent(row.rep), where: ({ row }) => row.net.above('0.5'), ...FROM }),
+    number('n5', { object: order, formula: ({ row, sum }) => sum(workingDaysBetween(row.ordered, row.shipped)), where: ({ row }) => workingDaysBetween(row.ordered, row.shipped, 'Day in "the shop"').above(2), ...FROM }),
   ]
   const { numbers } = modelOf(...formulas)
-  expect(['n1', 'n2', 'n3', 'n4'].map((id) => numbers[id]!.formula)).toEqual([
-    'average(days_between(ordered, shipped))', 'count(shipped <= promised) * 100 / count()', 'max(net) - min(net, region == "DE")', 'count_different(rep)',
+  expect(['n1', 'n2', 'n3', 'n4', 'n5'].map((id) => numbers[id]!.formula)).toEqual([
+    'average(days_between(ordered, shipped))', 'count(shipped <= promised) * 100 / count()', 'max(net) - min(net, region == "DE")', 'count_different(rep)', 'sum(working_days_between(ordered, shipped))',
   ])
   expect(numbers.n4!.where).toBe('net > 0.5')
+  // where the map has more than one kind of working days, a number names the word
+  expect(numbers.n5!.where).toBe('working_days_between(ordered, shipped, "Day in \\"the shop\\"") > 2')
 })
 
 test('what cannot be right is refused with a sentence', () => {

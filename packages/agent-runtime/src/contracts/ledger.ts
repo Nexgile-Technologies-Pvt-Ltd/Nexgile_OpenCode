@@ -105,6 +105,25 @@ export interface MessagesSent {
   from: Array<{ package: string; count: number }>
 }
 
+/** The time of an appointment, where there is only one of it (docs/agents/appointments.md). The calendar shows it only once it stands there, so the ledger holds it until then. */
+export interface HourUse {
+  /** In whose calendars. `name`: the same for everybody who writes there. Only a digest of it is kept. `isGuest`: this piece of work may invite them twice for the same time. */
+  of: ReadonlyArray<{ name: string; isGuest: boolean }>
+  dates: ReadonlyArray<{ from: Time; until: Time }>
+  /** When the calendars were asked. What was done long before that, they have shown. */
+  lookedAt: Date
+  /** Attempts that whoever decides here has heard of. */
+  known: readonly string[]
+}
+/** What another action takes of it in this moment. */
+export interface HourTaken {
+  attemptId: string
+  /** `name` of the one of them in whose calendar that is. */
+  name: string
+  from: Time
+  until: Time
+}
+
 export interface Claim {
   scope: RunScope
   requestKey: string
@@ -126,6 +145,50 @@ export interface Claim {
   place?: PlaceUse & { isAgreed?: boolean }
   /** To whom it goes, where a rule counts that over all agents. */
   messages?: MessagesUse
+  /** The time that it takes in a calendar. */
+  hours?: HourUse
+  /**
+   * What will stand there afterwards, so that a later one knows when it would change something back. `isSeen`: whoever claims has heard what the last one has left there.
+   * `agreedAt`: a person has said yes to this one although two of ours set it in turns (`InTurns`).
+   */
+  leaves?: LeftUse & { isSeen?: boolean; agreedAt?: Date | null }
+}
+
+/** What was left before at a record is what this one would leave. Nobody has looked yet what stands there now. */
+export interface SameLeft {
+  attemptId: string
+  runId: string
+  /** When it was known that it stands there. */
+  at: Date
+  /** What took it back: a person, with the undo. */
+  undoneBy: string | null
+  /** A person has said that what stood there then is to stay. `now`: a digest of it. */
+  kept: { at: Date; approvalId: string; now: string } | null
+  /** Another one of ours has set something else there since. Null: nothing of ours has, so it was somebody in the system. */
+  turns: InTurns | null
+}
+
+/** Two of ours that do not agree: one sets a field to this, the other one to something else, and the first one to this again. */
+export interface InTurns {
+  /** How often in `TURNS_MS` this stood there already, and the other one has set something else. */
+  times: number
+  /** Who has set the field, the newest first. `isSame`: to what this one would set it. `isAgreed`: after a person had said yes to it. */
+  by: Array<{ runId: string; at: Date; isSame: boolean; isAgreed: boolean; by: OneOfOurs }>
+  /** When a person has said that this one may set it, whatever the other one does. It holds for `AGREED_MS`. */
+  agreedAt: Date | null
+}
+/** Who does something here: an agent of a workflow, or with `agent: null` a step of it. */
+export interface OneOfOurs { package: string; workflow: string; agent: string | null; release: string }
+
+/** Where an action leaves something, and what. */
+export interface LeftUse {
+  /** Whatever says which record it is. */
+  record: readonly string[]
+  /** The fields of it, and what stands in each then. Null: nobody can say, as with something that is on a list. */
+  fields: ReadonlyArray<{ name: string; value: string | null }>
+  /** What tells this from anything else that the same action could leave there. */
+  value: readonly string[]
+  agent: string | null
 }
 
 export type ClaimResult =
@@ -145,6 +208,10 @@ export type ClaimResult =
   | { kind: 'elsewhere'; found: { kind: 'another'; before: PlacesBefore } | { kind: 'first'; before: null } }
   /** Nothing was claimed: somebody who gets it has had as many messages as the rule lets go out. */
   | { kind: 'many_messages'; before: MessagesSent }
+  /** Nothing was claimed: another action takes the same time in the same calendar in this moment. */
+  | { kind: 'hour_taken'; before: HourTaken[] }
+  /** Nothing was claimed: the last one has left the same there, and nobody has looked yet whether it still stands there. */
+  | { kind: 'left_before'; before: SameLeft }
   /** Nothing was claimed: an amount is not one, or has another currency than its counter. */
   | { kind: 'refused'; code: 'bad_amount' | 'other_currency'; message: string }
 

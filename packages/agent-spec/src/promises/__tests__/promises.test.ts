@@ -105,7 +105,10 @@ const PROMISES: ReadonlyArray<readonly [language: string, all: ReadonlyArray<rea
     ['Odezwiemy się najszybciej jak to możliwe.', 'answer soon'],
   ]],
 ]
+/** The same letter with the year behind the month: a day is one thing, however long it is written. */
+const withYears = (text: string): string => text.replace(/(\d{1,2}(?:\.|er|º)? (?:de |\p{L}+ )??(?:January|Januar|janvier|enero|gennaio|januari|janeiro|stycznia))(?! \d| de \d)/giu, (day) => `${day}${/ de /.test(day) ? ' de' : ''} 2027`)
 describe('what a letter promises, and by when', () => {
+  for (const [language, all] of PROMISES) for (const [text, wanted] of all) if (wanted !== '' && withYears(text) !== text) test(`${language}: ${withYears(text)}`, () => expect(found(withYears(text))).toBe(wanted))
   for (const [language, all] of PROMISES) for (const [text, wanted] of all) if (wanted !== '') test(`${language}: ${text}`, () => expect(found(text)).toBe(wanted))
 })
 

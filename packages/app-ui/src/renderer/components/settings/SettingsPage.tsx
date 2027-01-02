@@ -13,10 +13,10 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { OwnerOnlyNote } from './OwnerOnlySettings'
 
-/** Centred detail column: 680px max, 28px sides (16px in a compact panel). In the Settings modal it
- *  takes the pane's full width (`settings-detail-column`, index.css). */
+/** Centred detail column: 680px max at letters of the usual size, 28px sides (16px in a compact panel). In the Settings modal it
+ *  takes the pane's full width (`settings-detail-column`, index.css). A word that is longer than a line is parted. */
 export const DETAIL_COLUMN_CLASS =
-  'settings-detail-column mx-auto w-full max-w-[680px] px-7 pt-2 pb-12 @max-mobile/panel:px-4 @max-mobile/panel:pb-10'
+  'settings-detail-column mx-auto w-full max-w-[42.5rem] wrap-break-word px-7 pt-2 pb-12 @max-mobile/panel:px-4 @max-mobile/panel:pb-10'
 
 export interface SettingsPageProps {
   /** Page title (20/28 600), rendered at the top of the column */

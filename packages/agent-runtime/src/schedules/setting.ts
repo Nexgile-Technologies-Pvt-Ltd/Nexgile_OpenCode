@@ -2,12 +2,12 @@
  * What an area says about its schedules (FLW-1, #2062), as settings `schedules.<name>`. A schedule of a package keeps its workflow, its rights and its limits:
  * the area says when it starts, on which days it does not, and with what. An area can also make schedules of its own, for a workflow that a package has.
  */
+import { isHolidayPlace } from '@nexgile/agent-spec/holidays'
 import { cronProblem, FieldNameSchema, IdSchema, JsonSchema, TimeZoneSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { tryAgainSchema } from '../series/setting.ts'
 import { CALL_PACKAGE, CALL_WORKFLOW, callSchema, isCallKey } from './call.ts'
-import { isHolidayPlace } from './holidays.ts'
 import { TIME_VALUES, type TimeValue, valuesOfTime } from './time-values.ts'
 
 /** Lines of times: 24 different ones a day need as many. */

@@ -4,6 +4,7 @@
  */
 import type { AppEngine } from '../from-sql/describe.ts'
 import type { ColumnSort } from '../from-sql/plain.ts'
+import { countedInTexts } from './counted.ts'
 import type { QuestionSql } from './sql.ts'
 import { duckdbDay } from './written-day.ts'
 
@@ -37,6 +38,7 @@ export const duckdb: QuestionSql = {
   later: (time, minutes) => `(${time} + to_minutes(cast(${minutes} as bigint)))`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `(${to} - ${from})`,
+  upTo: (number, sorted) => countedInTexts(number, sorted, (text, from, length) => `cast(substr('${text}', cast(${from} as bigint), ${length}) as integer)`),
   written: (number) => `cast(${number} as varchar)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,

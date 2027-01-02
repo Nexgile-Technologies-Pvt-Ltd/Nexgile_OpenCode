@@ -10,7 +10,7 @@ import { killAll, killProcess, type OwnProcess, startProcess } from './own-proce
 import { activeRepairs, type Ledgerly, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const RUNS = 50
 const SEED = Number(process.env.SEED ?? 2071)

@@ -41,7 +41,7 @@ function Named({ title, pages, place, words, what, children }: { title: string; 
         <p id={id} className="min-w-0 text-label-sm font-medium wrap-anywhere">{title}</p>
         {children}
       </div>
-      <ul aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <ul aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5">
         {pages.slice(0, NAMED).map((page) => {
           const href = madePath(place.orgSlug, place.projectKey, page)
           return (

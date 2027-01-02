@@ -68,7 +68,7 @@ test('a change made while the page of a work item is still loading shows there w
     await start(key)
     await stream.open()
     await expect(status(page)).toHaveValue('in_progress', { timeout: TOLD_MS })
-    expect(stream.asked[0]).toMatch(/[?&]readMs=[0-9]+$/)
+    expect(stream.asked[0]).toMatch(/[?&]readMs=[0-9]+(&|$)/)
     await page.close()
   })
 

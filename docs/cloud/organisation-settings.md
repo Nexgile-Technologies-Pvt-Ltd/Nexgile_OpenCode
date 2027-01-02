@@ -279,8 +279,14 @@ Workspaces get secrets as environment variables for their agents' commands, term
 the browser or language servers.
 
 - A new, replaced or deleted secret reaches new commands within about 30 seconds, and every command after a workspace
-  starts. A command already running keeps the value it started with, and so does an open terminal until you press
-  **Restart terminal**.
+  starts. This holds for an agent that is working too: nobody has to stop it, and its next command has the new value. A
+  command already running keeps the value it started with, and so does an open terminal until you press
+  **Restart terminal**. On a [computer of your own](own-machines-windows-macos.md) with macOS or Windows, an agent that is
+  working gets it with your next message.
+- The MCP servers of a chat have the new value after the chat's next message: they start again then. While agents of the
+  chat still work in the background, that waits until they are done.
+- The old value stays hidden after you replaced or deleted it, because a program that still runs could print it. Revoke it
+  where you got it from all the same.
 - When a command prints a secret (`env`, a build that lists its settings), the agent, the chat and everyone who reads it
   get `[secret NAME]` in place of the value. The agent can still use the variable. The same holds for what a hook, a
   skill's command and a workstream's **Run** and **Run setup** print, and for the workstream's own secrets. Three things

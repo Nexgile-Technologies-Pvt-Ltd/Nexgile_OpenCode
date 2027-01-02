@@ -7,6 +7,7 @@ import { GroupTable } from '../../budgets/GroupsCard'
 import { RequestsCard } from '../../budgets/RequestsCard'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useLoaded } from '../../settings/components/use-loaded'
+import { useBeside } from '../../settings/components/use-beside'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 
@@ -17,10 +18,11 @@ export function LookedAfter({ orgId, onOpened }: { orgId: string; /** How many w
   const id = useId()
   const { state, refresh } = useLoaded<GroupsLookedAfter>(`looked-after:${orgId}`, () => platform.call('budgets.lookedAfter', { params: { orgId } }))
   usePeriodicRefresh(refresh, REFRESH_MS)
+  useBeside(`budgets:${orgId}`, refresh)
   const budgets = state.status === 'ready' ? state.data.budgets : []
   return (
     <>
-      <RequestsCard orgId={orgId} whenSome={budgets.length === 0} onAnswered={refresh} onOpened={onOpened} />
+      <RequestsCard orgId={orgId} whenSome={budgets.length === 0} onOpened={onOpened} />
       {budgets.length > 0 && (
         <SettingsCard id={`${id}-groups`} icon={UsersRound} title={t('web.budgets.lookedAfter.title')} subtitle={t('web.budgets.lookedAfter.subtitle')}>
           <div className="text-label-sm" data-looked-after={budgets.length}><GroupTable budgets={budgets} labelledBy={`${id}-groups`} onChange={null} onRemove={null} /></div>

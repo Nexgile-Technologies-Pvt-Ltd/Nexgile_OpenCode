@@ -224,7 +224,7 @@ function Cases({ answer, busy, orgSlug, projectKey, onDeprecate }: Pick<Retireme
   const retired = answer.plan?.state === 'retired'
   return (
     <Section name="cases" title={t('specs.retirement.cases.title')} intro={t(retired ? 'specs.retirement.cases.after' : 'specs.retirement.cases.before')}>
-      <ul className="flex min-w-0 flex-col gap-1">
+      <ul className="flex min-w-0 flex-col gap-1.5">
         {cases.map((c) => (
           <li key={c.id} className="min-w-0 wrap-anywhere" data-retirement-case={c.number}>
             <ShellLink href={testCasePath(orgSlug, projectKey, c.number)} className={LINK}>{c.title}</ShellLink>

@@ -1007,6 +1007,10 @@ export class ClaudeAgent extends BaseAgent {
     return miniAgent.recoverFromStaleBranchFork.call(this, userMessage, attachments, isPreSpawn)
   }
 
+  beginAnew(userMessage: string): Promise<string> {
+    return miniAgent.beginAnew.call(this, userMessage)
+  }
+
   generateBranchFallbackContext(): Promise<string | null> {
     return miniAgent.generateBranchFallbackContext.call(this)
   }

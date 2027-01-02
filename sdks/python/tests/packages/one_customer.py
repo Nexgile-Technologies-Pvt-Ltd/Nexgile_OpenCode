@@ -499,6 +499,17 @@ words = [
         owner=FINANCE,
         valid_from=SINCE,
     ),
+    things.word(
+        "working-day",
+        title="Working day",
+        description="A day on which our warehouse in Berlin sends goods out.",
+        also=["business day"],
+        days=things.working_days(week=["mon", "tue", "wed", "thu", "fri"], holidays="de-be", days_off=["2026-12-24", "2026-12-31"]),
+        state="approved",
+        source=source("person", "The head of finance"),
+        owner=FINANCE,
+        valid_from=SINCE,
+    ),
 ]
 
 ask_company = ask_tables(

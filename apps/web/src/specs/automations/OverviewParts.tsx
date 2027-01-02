@@ -270,7 +270,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
             else p.onSwitch(line.id, { on: !line.on })
           }}
         />
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-56">
             <p className="min-w-0 text-label font-semibold wrap-anywhere">
               {only ? (
@@ -334,7 +334,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
         </Note>
       )}
       {mine.length > 1 && (
-        <ul role="list" aria-label={t('specs.automations.lines.itsAutomations', { name })} className="flex min-w-0 flex-col gap-1 text-label-sm sm:ms-12" data-line-automations="">
+        <ul role="list" aria-label={t('specs.automations.lines.itsAutomations', { name })} className="flex min-w-0 flex-col gap-1.5 text-label-sm sm:ms-12" data-line-automations="">
           {mine.map((a) => (
             <li key={a.id} className="flex min-w-0 flex-wrap gap-x-2">
               <ShellLink href={automationPath(orgSlug, projectKey, a.id)} className={`min-w-0 wrap-anywhere ${SPECS_LINK}`}>{a.name}</ShellLink>

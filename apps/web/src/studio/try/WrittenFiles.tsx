@@ -22,7 +22,7 @@ export function WrittenFiles({ files, runsAt }: { files: Written | undefined; ru
   return (
     <div className="flex min-w-0 flex-col gap-0.5" data-step-written={files.length}>
       <p className="text-label-sm font-medium text-secondary">{label}</p>
-      <ul role="list" aria-label={label} className="flex min-w-0 flex-col gap-0.5">
+      <ul role="list" aria-label={label} className="flex min-w-0 flex-col gap-1.5">
         {files.map((one) => (
           <li key={one.file} className="min-w-0 wrap-anywhere">
             {runsAt === null ? <bdi>{one.name}</bdi> : (

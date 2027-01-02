@@ -33,7 +33,7 @@ export const REOPEN_AFTER_DROP_QUIET_MS = 250
 
 /** The terminal methods of the client API this uses (`window.electronAPI.terminal`). */
 export interface TerminalAttachmentApi {
-  open(terminalId: string, size: { cols: number; rows: number }): Promise<TerminalInfo>
+  open(terminalId: string, size: { cols: number; rows: number }, by?: string): Promise<TerminalInfo>
   restart(terminalId: string, size: { cols: number; rows: number }): Promise<TerminalInfo>
   onData(callback: (terminalId: string, data: string) => void): () => void
   onExit(callback: (terminalId: string, exitCode: number | null) => void): () => void
@@ -64,6 +64,8 @@ export interface TerminalAttachment {
 export function attachTerminal(options: {
   api: TerminalAttachmentApi
   terminalId: string
+  /** The name of this view, for what it types (`TypedPart`): the answer then says what the process got of it. */
+  by?: string
   screen: TerminalScreen
   events: TerminalAttachmentEvents
   /** `window.electronAPI.onReconnected`; without it the view never reattaches by itself. */
@@ -72,7 +74,7 @@ export function attachTerminal(options: {
   setTimer?: (callback: () => void, ms: number) => unknown
   clearTimer?: (timer: unknown) => void
 }): TerminalAttachment {
-  const { api, terminalId, screen, events } = options
+  const { api, terminalId, by, screen, events } = options
   const setTimer = options.setTimer ?? ((callback: () => void, ms: number) => setTimeout(callback, ms))
   const clearTimer = options.clearTimer ?? ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>))
   let disposed = false
@@ -109,7 +111,7 @@ export function attachTerminal(options: {
   const reopen = (reason: 'reconnect' | 'dropped-output') => {
     if (disposed) return
     workspaceBreadcrumb({ message: 'terminal_reattach', data: { reason } })
-    show(() => api.open(terminalId, screen.size()), true)
+    show(() => api.open(terminalId, screen.size(), by), true)
   }
 
   const offData = api.onData((id, data) => {
@@ -129,7 +131,7 @@ export function attachTerminal(options: {
   })
   const offReconnected = options.onReconnected?.(() => reopen('reconnect')) ?? (() => {})
 
-  show(() => api.open(terminalId, screen.size()), false)
+  show(() => api.open(terminalId, screen.size(), by), false)
 
   return {
     get attached() {

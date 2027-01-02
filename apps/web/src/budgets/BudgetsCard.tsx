@@ -27,6 +27,7 @@ import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { useLoaded } from '../settings/components/use-loaded'
 import { usePagedList } from '../settings/components/use-paged-list'
+import { useBeside } from '../settings/components/use-beside'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { nameProps } from '../shell/display'
@@ -72,13 +73,17 @@ function Loaded() {
   const list = useToldApartInOrg(org.orgId, state.status === 'ready' ? state.data : null, !org.personal && state.status === 'ready')
   const ofPeople = useToldApartInOrg(org.orgId, exceptions.items, !org.personal && exceptions.items.length > 0)
   const [open, setOpen] = useState<Open | null>(null)
-  // a budget of a group that was made in the dialog of all budgets
-  const [version, setVersion] = useState(0)
   const readAgain = () => {
     refresh()
     void people.refresh()
   }
   usePeriodicRefresh(readAgain, REFRESH_MS)
+  const tellOthers = useBeside(`budgets:${org.orgId}`, readAgain)
+  const changed = () => {
+    setOpen(null)
+    readAgain()
+    tellOthers()
+  }
   const add = () => setOpen({ kind: 'form', budget: null, start: org.personal ? { scope: 'organization', period: 'month' } : {} })
 
   return (
@@ -96,8 +101,8 @@ function Loaded() {
           list={list ?? state.data}
           each={org.personal ? null : <EachPerson orgId={org.orgId} />}
           report={<ReportCard orgId={org.orgId} timeZone={state.data.timeZone} isPersonal={org.personal} />}
-          groups={org.personal ? null : <GroupsCard orgId={org.orgId} mayManage={mayManage} version={version} onChanged={readAgain} />}
-          asks={org.personal ? null : <><RequestsCard orgId={org.orgId} onAnswered={() => { readAgain(); setVersion(v => v + 1) }} /><RuleCard orgId={org.orgId} mayManage={mayManage} /></>}
+          groups={org.personal ? null : <GroupsCard orgId={org.orgId} mayManage={mayManage} />}
+          asks={org.personal ? null : <><RequestsCard orgId={org.orgId} /><RuleCard orgId={org.orgId} mayManage={mayManage} /></>}
           exceptions={ofPeople}
           people={{ search, onSearch: setSearch, isLoading: exceptions.status === 'loading', failed: exceptions.status === 'error' ? () => void people.load() : null, more: exceptions.hasMore ? () => void people.loadMore() : null, isLoadingMore: exceptions.loadingMore }}
           onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null}
@@ -113,14 +118,14 @@ function Loaded() {
           budget={open.budget}
           start={newBudgetForm(open.start)}
           known={[...state.data.budgets, ...exceptions.items]}
-          onSaved={() => { setOpen(null); readAgain() }}
+          onSaved={changed}
           onChangeInstead={budget => setOpen({ kind: 'form', budget })}
           onGroup={typed => setOpen({ kind: 'group', start: { work: typed.work, period: typed.period, amount: typed.amount, warn: typed.warn } })}
           onClose={() => setOpen(null)}
         />
       )}
-      {open?.kind === 'group' && <NewGroupBudget orgId={org.orgId} start={open.start} onSaved={() => { setOpen(null); readAgain(); setVersion(v => v + 1) }} onClose={() => setOpen(null)} />}
-      {open?.kind === 'remove' && <RemoveDialog budget={open.budget} onDone={() => { setOpen(null); readAgain() }} onClose={() => setOpen(null)} />}
+      {open?.kind === 'group' && <NewGroupBudget orgId={org.orgId} start={open.start} onSaved={changed} onClose={() => setOpen(null)} />}
+      {open?.kind === 'remove' && <RemoveDialog budget={open.budget} onDone={changed} onClose={() => setOpen(null)} />}
     </SettingsCard>
   )
 }

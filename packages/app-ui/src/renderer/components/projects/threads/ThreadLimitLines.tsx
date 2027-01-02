@@ -8,6 +8,7 @@
 
 import * as React from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Ban, Clock, Hourglass, MessageSquareShare, Pause, Play, RefreshCw, Wallet } from 'lucide-react'
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { budgetEndWords } from '@nexgile/shared/budgets'
 import { idleDuration, THREAD_RETRY_ATTEMPTS } from '@nexgile/shared/threads/limits'
+import { builtInLine } from '@nexgile/shared/i18n/built-in'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { useMemberId } from '@/host'
 
@@ -67,6 +69,12 @@ function useBudgetEndWords(): (end: NonNullable<EventEntry['budgetEnd']>) => { t
   return (end) => budgetEndWords(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId, now: new Date(hostNow()) })
 }
 
+/** What is wrong with the provider, and that the thread goes on by itself (#2305). Who repairs a key or an account is what the error says. */
+function providerWaitWords(t: TFunction, { trouble, detail }: NonNullable<ThreadRecord['retry']>): string {
+  if (trouble === 'account') return [detail && builtInLine(detail, t), t('threads.limits.providerAccount')].filter(Boolean).join(' ')
+  return t(trouble === 'away' ? 'threads.limits.providerAway' : 'threads.limits.providerWait')
+}
+
 /** A thread's card while it tries a failed request again, waits for a provider limit, or Pause stopped it. */
 export function ThreadLimitLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
@@ -87,7 +95,7 @@ export function ThreadLimitLine({ thread }: { thread: ThreadRecord }) {
         {providerLimit ? <Hourglass className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> : <RefreshCw className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />}
         <span>
           {providerLimit
-            ? t('threads.limits.providerWait')
+            ? providerWaitWords(t, thread.retry)
             : t('threads.limits.retrying', { attempt: thread.retry.attempt, of: THREAD_RETRY_ATTEMPTS })}
         </span>
       </div>

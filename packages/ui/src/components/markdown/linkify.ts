@@ -20,15 +20,31 @@ const linkify = new LinkifyIt()
 // A Chinese sentence has its own marks around one: 见（src/main.ts），
 // A line after the path belongs to it (src/main.rs:49), so the link opens the file there
 // Extensions derived from file-classification.ts to stay in sync with preview support
-const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<${WIDE_MARKS}])((?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~]*|(?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*)\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?)(?=[\\s)\\]}\\.,:;!?>${WIDE_MARKS}]|$)`
-const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'gi')
-const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'i')
+//
+// Names have the letters of any language: docs/übersicht.md, отчёт.xlsx, site/商品案内.html. Chinese, Japanese and Thai put no
+// space between words, so there nothing tells where a bare name begins (次に商品案内.html). Their letters count behind a slash and
+// in marks (「商品案内.html」); otherwise they are the sentence around a name: 次にsite/index.htmlを開く
+const NO_SPACES = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}'
+/** The name until a slash. One class behind one look ahead: a letter that two branches take makes the search endless. */
+const NAME = `(?![${NO_SPACES}])[\\p{L}0-9_](?:(?![${NO_SPACES}])[\\w\\-.@%\\p{L}\\p{M}])*`
+/** What follows a slash. の, を and へ stand between words: src/components/のButton.tsx */
+const AFTER_SLASH = '/(?![のをへ])[\\w\\-.@%\\p{L}\\p{M}]*'
+// A name that begins in the middle of such a sentence has at most 30 folders: a long text without a space (商a/商a/…) begins one at each of them
+const FILE_PATH_REGEX_SOURCE = `(?:${[
+  `(?<=^|[\\s([\\{<${WIDE_MARKS}])(?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~\\p{L}\\p{M}]*|(?:~|\\.\\.?)?(?:${AFTER_SLASH})+|${NAME}(?:${AFTER_SLASH})*)`,
+  `(?<=[${NO_SPACES}])(?:(?:~|\\.\\.?)(?:${AFTER_SLASH}){1,30}|[A-Za-z0-9_][\\w\\-.@%]*(?:${AFTER_SLASH}){0,30})`,
+  `(?<=[(（「『【《〈“])\\p{L}[\\w\\-.@%\\p{L}\\p{M}]*(?:${AFTER_SLASH})*`,
+].join('|')})\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?(?=[\\s)\\]}\\.,:;!?>،؛؟।${WIDE_MARKS}${NO_SPACES}\\p{Script=Hangul}]|$)`
+const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'giu')
+/** Where the sentence goes on right behind a name: site/商品.htmlを開いて次にindex.html. Not in the pattern above: as a look ahead at each letter it made a long text take seconds. */
+const SENTENCE_GOES_ON = new RegExp(`\\.(?:${FILE_EXTENSIONS_PATTERN})(?=[${NO_SPACES}])`, 'iu')
+const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'iu')
 
 // File-path regex for markdown anchor targets (entire href/text value)
 // Used by Markdown.tsx click handler to route file links to onFileClick.
 const FILE_PATH_TARGET_REGEX = new RegExp(
-  `^(?!https?://|mailto:|ftp://|data:)(?:/|~/|\./|\.\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*\\.(?:${FILE_EXTENSIONS_PATTERN})$`,
-  'i'
+  `^(?!https?://|mailto:|ftp://|data:)(?:/|~/|\./|\.\./|[\\p{L}0-9_][\\w\\-./@%\\p{L}\\p{M}]*)[\\w\\-./@%\\p{L}\\p{M}]*\\.(?:${FILE_EXTENSIONS_PATTERN})$`,
+  'iu'
 )
 
 // Windows absolute paths as anchor targets: `C:\Users\me\spec.md`, `C:/Users/me/spec.md`,
@@ -191,13 +207,14 @@ export function detectLinks(text: string): DetectedLink[] {
   FILE_PATH_REGEX.lastIndex = 0
   let fileMatch
   while ((fileMatch = FILE_PATH_REGEX.exec(text)) !== null) {
-    const path = fileMatch[1]
-    if (!path || !isFileNameInText(splitFilePosition(path).path)) continue // No capture group, or `user.profile`
-
-    // Calculate actual start position (after any leading whitespace/punctuation)
-    const fullMatch = fileMatch[0]
-    const pathOffset = fullMatch.indexOf(path)
-    const start = fileMatch.index + pathOffset
+    let path = fileMatch[0]
+    const goesOn = SENTENCE_GOES_ON.exec(path)
+    if (goesOn) {
+      path = path.slice(0, goesOn.index + goesOn[0].length)
+      FILE_PATH_REGEX.lastIndex = fileMatch.index + path.length
+    }
+    if (!isFileNameInText(splitFilePosition(path).path)) continue // `user.profile`
+    const start = fileMatch.index
 
     // Check for overlaps with URL matches (URLs take precedence), except a
     // schemeless URL inside a Windows path (`C:\proj\README.md` holds `README.md`)

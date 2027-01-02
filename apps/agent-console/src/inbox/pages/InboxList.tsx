@@ -25,6 +25,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { nearDayIn } from '../../ui/time.ts'
 import { EVERYTHING, filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
 import { oftenIn } from '../often.ts'
 import { stillList } from '../still-list.ts'
@@ -32,6 +33,7 @@ import type { Entry } from '../words.ts'
 import { GoesOut } from './GoesOut.tsx'
 import { Others } from './Others.tsx'
 import { Until, type InboxPlace } from './parts.tsx'
+import { Counts } from './UntilItCounts.tsx'
 
 /** A deadline so near stands out. */
 const SOON_MS = 4 * 3_600_000
@@ -160,7 +162,9 @@ function Entries({ place, known, nothing, filter, after, go }: { place: Pick<Inb
         <ul className="divide-y divide-subtle rounded-lg border bg-paper">
           {entries.map(({ entry, isGone }) => (
             <Line key={entry.id} entry={entry} isGone={isGone} to={areaPath(place.area.id, 'inbox', entry.id) + search}>
-              {entry.goesAt ? (
+              {entry.countsAt ? (
+                <Counts at={entry.countsAt} />
+              ) : entry.goesAt ? (
                 <GoesOut at={entry.goesAt} times={times} now={now} />
               ) : (
                 <span className={Date.parse(entry.until) - now < SOON_MS ? 'font-semibold' : ''}>
@@ -182,17 +186,19 @@ function Entries({ place, known, nothing, filter, after, go }: { place: Pick<Inb
 
 function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; to: string; children: React.ReactNode }) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   const id = useId()
-  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, hasCameAgain, isTest } = entry
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, wanted, isTest } = entry
+  const isDecided = goesAt !== null || countsAt !== null
   const marks = [
     isGone && t('inbox.list.gone'),
+    wanted !== null && t(wanted.isOver ? 'inbox.list.wanted.over' : `inbox.list.wanted.${wanted.what}`, { day: nearDayIn(language, wanted.day) }),
     hasCameAgain && t('inbox.list.came'),
     mailSender !== null && t(`inbox.list.mail.${mailSender}`),
     isFarAbove && t('inbox.list.far'),
-    isOwn && !goesAt && t('inbox.list.own'),
-    hasSaidYes && t(goesAt ? 'inbox.list.yoursLater' : 'inbox.list.saidYes'),
-    standInAsked && !goesAt && t('inbox.list.standIn'),
+    isOwn && !isDecided && t('inbox.list.own'),
+    hasSaidYes && t(isDecided ? 'inbox.list.yoursLater' : 'inbox.list.saidYes'),
+    standInAsked && !isDecided && t('inbox.list.standIn'),
     isTest && t('runs.test'),
   ].filter((mark) => mark !== false)
   return (

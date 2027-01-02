@@ -196,7 +196,7 @@ export function ConditionField({ label, value, columns, disabled, withPerson = f
           </div>
         )
       })}
-      <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
         {likely && <button type="button" disabled={disabled} onClick={() => write([...parts, { column: likely.name, op: '==', value: startOf(likely) }])} className={TEXT_BUTTON} data-condition-add="">{t(parts.length === 0 ? 'studio.map.questions.condition.first' : 'studio.map.questions.condition.another')}</button>}
         <button type="button" disabled={disabled} onClick={() => setAsText(true)} className={TEXT_BUTTON}>{t('studio.map.questions.condition.asText')}</button>
       </div>

@@ -82,6 +82,10 @@ const Page = z.object({
   /** So long this browser may show it. */
   openUntil: Time,
   answered: z.object({ at: Time, answer: z.enum(['yes', 'no']).nullable(), reason: z.string().nullable() }).nullable(),
+  /** They can take back their yes or no, because nothing has come of it (`outside_page.take_back`). `until`: then it counts. Null: nobody knows when, such as while others have not answered. */
+  takeBack: z.object({ until: Time.nullable() }).nullable(),
+  /** So many seconds after their yes or no to an approval it counts, and until then they can take it back. 0: at once. */
+  takeBackSeconds: z.int(),
 })
 
 type Stranger = Pick<RouteContext<z.output<typeof PagePath>>, 'runtime' | 'request' | 'params'>
@@ -238,14 +242,18 @@ export const outsideRoutes = [
     params: PagePath,
     answer: Page,
     errors: ['not_signed_in'],
-    handle: pageOf,
+    async handle(ctx) {
+      // it says how long an answer can be taken back
+      await ctx.runtime.areaSettings.look()
+      return await pageOf(ctx)
+    },
   }),
   route({
     id: 'outside_page.answer',
     method: 'POST',
     path: `${PAGE}/answer`,
     who: STRANGER,
-    summary: 'Answers a question with its form, or an approval with yes, or no with a reason. A `no` to a question says that this person does not answer it, where `mayDecline` allows that. It counts once. `late`: somebody was first, or it is over.',
+    summary: 'Answers a question with its form, or an approval with yes, or no with a reason. A `no` to a question says that this person does not answer it, where `mayDecline` allows that. It counts once, and a yes or no for an approval after the seconds of the area (`takeBack` of the page). `late`: somebody was first, or it is over.',
     params: PagePath,
     body: z.union([z.strictObject({ form: z.record(z.string(), z.unknown()) }), z.strictObject({ answer: z.enum(['yes', 'no']), reason: z.string().nullable().default(null), /** With a yes: `cameAgain.came` of the page. Left out: nothing had come. */ cameAgain: z.int().min(0).max(1_000).optional() })]),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
@@ -255,6 +263,21 @@ export const outsideRoutes = [
       ownPage(ctx)
       const { runtime, body } = ctx
       const result = await runtime.outside.desk.answer(sessionOf(ctx), 'form' in body ? { form: body.form as JsonObject } : body)
+      return { ...answered(result), page: await pageOf(ctx) }
+    },
+  }),
+  route({
+    id: 'outside_page.take_back',
+    method: 'POST',
+    path: `${PAGE}/take-back`,
+    who: STRANGER,
+    summary: 'Takes back the yes or the no to an approval, as long as nothing has come of it: then the page asks again, with the same link and until the same time. `late`: it counts already. The answer to a question cannot be taken back.',
+    params: PagePath,
+    answer: Answered,
+    errors: ['not_signed_in', 'forbidden'],
+    async handle(ctx) {
+      ownPage(ctx)
+      const result = await ctx.runtime.outside.desk.takeBackAnswer(sessionOf(ctx))
       return { ...answered(result), page: await pageOf(ctx) }
     },
   }),

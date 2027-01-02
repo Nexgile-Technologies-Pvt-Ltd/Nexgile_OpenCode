@@ -59,7 +59,7 @@ export function appShop(system: DataApp, zone = 'Europe/Berlin'): ChanceShop {
         if (field === 'account_id') return { ...own, type: 'text', said: 'text', keepsCase: true, to: [{ table: 'Account', field: 'Id' }] }
         if (type === 'integer') return { ...own, type: 'whole', said: 'whole' }
         if (type === 'boolean') return { ...own, type: 'yes_no', said: 'yes_no' }
-        return format === 'decimal' ? { ...own, type: 'decimal', said: 'decimal', digits: [18, 2] } : format === 'date' ? { ...own, type: 'day', said: 'day' } : format === 'date-time' ? { ...own, type: 'moment', said: 'moment' } : { ...own, type: 'text', said: 'text' }
+        return format === 'decimal' ? { ...own, type: 'decimal', said: 'decimal', digits: /_(?:by|per)$/.test(field) ? [18, 9] : [18, 2] } : format === 'date' ? { ...own, type: 'day', said: 'day' } : format === 'date-time' ? { ...own, type: 'moment', said: 'moment' } : { ...own, type: 'text', said: 'text' }
       }
       const columns = Object.keys(fields).map(typeOf)
       const all = rows.map((row) => row.map((value, at) => (columns[at]!.type === 'moment' && value !== null ? `${value.replace(' ', 'T')}Z` : value)))

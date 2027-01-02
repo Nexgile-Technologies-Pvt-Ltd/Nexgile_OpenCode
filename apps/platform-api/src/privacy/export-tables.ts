@@ -824,7 +824,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // CTL-5: whose place there is closed, and whom an owner let in by name
     workspace_access_held: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at', 'held_at', 'why', 'provider', 'base_url'],
     workspace_repository_allowances: ['workspace_id', 'org_id', 'user_id', 'repository_id', 'allowed_by', 'allowed_at'],
-    workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
+    workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position', 'folder_name'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
     // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json, theme-answers.json and theme-lives.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)

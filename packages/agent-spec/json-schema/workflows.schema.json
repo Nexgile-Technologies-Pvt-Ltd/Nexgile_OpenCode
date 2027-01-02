@@ -427,6 +427,12 @@
                   "minimum": 1,
                   "maximum": 100000,
                   "description": "The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written."
+                },
+                "per_sender": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "The most starts in an hour from the same sender. Those after them are held until a person has looked. Without it, nobody is held because of this."
                 }
               },
               "additionalProperties": false,
@@ -437,6 +443,12 @@
               "minLength": 1,
               "maxLength": 2000,
               "description": "What a start is about, when something begins it again and again: the number of the order, \"${input.order}\". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself."
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Who has sent what begins the run: \"${input.email}\". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself."
             }
           },
           "required": [
@@ -490,6 +502,12 @@
                   "minimum": 1,
                   "maximum": 100000,
                   "description": "The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written."
+                },
+                "per_sender": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "The most starts in an hour from the same sender. Those after them are held until a person has looked. Without it, nobody is held because of this."
                 }
               },
               "additionalProperties": false,
@@ -500,6 +518,12 @@
               "minLength": 1,
               "maxLength": 2000,
               "description": "What a start is about, when something begins it again and again: the number of the order, \"${input.order}\". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself."
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Who has sent what begins the run: \"${input.email}\". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
@@ -565,6 +589,12 @@
                   "minimum": 1,
                   "maximum": 100000,
                   "description": "The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written."
+                },
+                "per_sender": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "The most starts in an hour from the same sender. Those after them are held until a person has looked. Without it, nobody is held because of this."
                 }
               },
               "additionalProperties": false,
@@ -575,6 +605,12 @@
               "minLength": 1,
               "maxLength": 2000,
               "description": "What a start is about, when something begins it again and again: the number of the order, \"${input.order}\". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself."
+            },
+            "from": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Who has sent what begins the run: \"${input.email}\". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"

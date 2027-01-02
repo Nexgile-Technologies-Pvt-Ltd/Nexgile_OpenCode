@@ -424,7 +424,7 @@ export default function AppearanceSettingsPage() {
                           </button>
                         }
                       />
-                      <span>{workspace.name}</span>
+                      <span className="min-w-0">{workspace.name}</span>
                     </div>
                   }
                 >

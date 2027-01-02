@@ -321,6 +321,25 @@ describe('a source that does not answer is no fall', () => {
     // each look ends before the next one begins
     expect(new Set((await m.one(one.id)).looks.slice(1).map(({ state }) => state))).toEqual(new Set(['left_out']))
   }, 60_000)
+  test('a break is no time without an answer: after it the day, and the week of a table that nobody fills, begin anew', async () => {
+    for (let day = -9; day <= 0; day++) await isWell(dayOf(YESTERDAY, day))
+    const [hourly, rows] = [await m.watch({ when: { each: 'hour' } }), await m.watch({ leastRows: 10 })]
+    await m.to(SEVEN)
+    expect((await m.work()).sort()).toEqual(['fine', 'fine'])
+    for (const { id } of [hourly, rows]) await m.changeWatch(id, { isPaused: true })
+    await m.to(SEVEN, 9 * DAY + 30 * 60_000)
+    for (const { id } of [hourly, rows]) await m.changeWatch(id, { isPaused: false })
+    // the source is away for an hour, and the table has had no row since the break began
+    const hour = async (hours: number) => { for (const minutes of [0, 5, 15, 35]) { await m.to(SEVEN, 9 * DAY + hours * HOUR + minutes * 60_000); await m.work(m.away()) } }
+    await hour(1)
+    expect((await m.one(hourly.id)).looks[0]!.state).toBe('left_out')
+    await m.to(SEVEN, 10 * DAY)
+    await m.work()
+    expect((await m.one(rows.id)).looks[0]).toMatchObject({ state: 'few', rows: 0 })
+    expect(await m.told()).toEqual([])
+    await m.changeWatch(hourly.id, { isPaused: true })
+    for (let day = 11; day <= 17; day++) { await m.to(SEVEN, day * DAY); await m.work(); expect([day, (await m.told()).map(({ payload }) => payload.why)]).toEqual([day, day < 17 ? [] : ['no_answer']]) }
+  }, 60_000)
   test('a question that the source refuses is no fall either, and the next time is asked again', async () => {
     const one = await m.watch()
     await isFall(YESTERDAY)

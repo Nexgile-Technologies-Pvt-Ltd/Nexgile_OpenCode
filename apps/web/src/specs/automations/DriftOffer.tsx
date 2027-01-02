@@ -89,7 +89,7 @@ function Done({ done, p }: { done: DriftOfferDone; p: DriftOfferProps }) {
     )
   }
   return (
-    <ul className="flex min-w-0 flex-col gap-1" data-drift-offer-on={done.turnedOn.length}>
+    <ul className="flex min-w-0 flex-col gap-1.5" data-drift-offer-on={done.turnedOn.length}>
       {done.turnedOn.map((r) => (
         <li key={r.repositoryId} className="min-w-0 wrap-anywhere text-label-sm" data-drift-offer-repository={r.fullName}>
           {t('specs.automations.driftOffer.on', { repository: r.fullName })}{' '}

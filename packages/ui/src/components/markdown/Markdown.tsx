@@ -4,6 +4,7 @@ import type { PluggableList } from 'unified'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import { rehypeRawHtmlPolicy } from './raw-html-policy'
+import { hasRtlLetters, rehypeDirection } from './rehypeDirection'
 import { createStreamFadeState, rehypeStreamFade, type StreamFadeState } from './rehypeStreamFade'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -356,17 +357,17 @@ function createComponents(
         <pre className="font-mono whitespace-pre-wrap my-2">{children}</pre>
       ),
       // Minimal paragraph spacing
-      p: ({ children }) => <p className="my-1">{children}</p>,
+      p: ({ children, dir }) => <p dir={dir} className="my-1">{children}</p>,
       // Simple lists
-      ul: ({ children }) => <ul className="list-disc list-inside my-1">{children}</ul>,
-      ol: ({ children, start }) => <ol start={start} className="list-decimal list-inside my-1">{children}</ol>,
+      ul: ({ children, dir }) => <ul dir={dir} className="list-disc list-inside my-1">{children}</ul>,
+      ol: ({ children, start, dir }) => <ol dir={dir} start={start} className="list-decimal list-inside my-1">{children}</ol>,
       li: ({ children }) => <li className="my-0.5">{children}</li>,
       // Plain tables
-      table: ({ children }) => (
-        <table className="my-2 font-mono text-sm">{children}</table>
+      table: ({ children, dir }) => (
+        <table dir={dir} className="my-2 font-mono text-sm">{children}</table>
       ),
-      th: ({ children }) => <th className="text-start pe-4">{children}</th>,
-      td: ({ children }) => <td className="pe-4">{children}</td>,
+      th: ({ children, dir }) => <th dir={dir} className="text-start pe-4">{children}</th>,
+      td: ({ children, dir }) => <td dir={dir} className="pe-4">{children}</td>,
     }
   }
 
@@ -471,10 +472,10 @@ function createComponents(
       },
       pre: ({ children }) => <>{children}</>,
       // Comfortable paragraph spacing
-      p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
+      p: ({ children, dir }) => <p dir={dir} className="my-2 leading-relaxed">{children}</p>,
       // Styled lists - ul uses tighter spacing, ol uses standard for number alignment
-      ul: ({ children, className }) => (
-        <ul
+      ul: ({ children, className, dir }) => (
+        <ul dir={dir}
           className={cn(
             'my-2 space-y-1 ps-[16px] pe-2 list-disc marker:text-[var(--md-bullets)]',
             className?.includes('contains-task-list') && 'list-none ps-0 marker:content-none',
@@ -483,8 +484,8 @@ function createComponents(
           {children}
         </ul>
       ),
-      ol: ({ children, className, start }) => (
-        <ol start={start} className={cn('my-2 space-y-1 ps-6 list-decimal', className)}>{children}</ol>
+      ol: ({ children, className, start, dir }) => (
+        <ol dir={dir} start={start} className={cn('my-2 space-y-1 ps-6 list-decimal', className)}>{children}</ol>
       ),
       li: ({ children, className }) => (
         <li className={cn(className?.includes('task-list-item') && 'list-none')}>{children}</li>
@@ -496,25 +497,25 @@ function createComponents(
         return <input type={type} />
       },
       // Clean tables
-      table: ({ children }) => (
+      table: ({ children, dir }) => (
         <WideTable className="my-3 overflow-x-auto">
-          <table className={cn('min-w-full text-label-lg', TABLE_WRAP)}>{children}</table>
+          <table dir={dir} className={cn('min-w-full text-label-lg', TABLE_WRAP)}>{children}</table>
         </WideTable>
       ),
       thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="border-b">{children}</thead>),
-      th: ({ children }) => (
-        <th className="text-start py-2 px-3 font-semibold text-secondary">{children}</th>
+      th: ({ children, dir }) => (
+        <th dir={dir} className="text-start py-2 px-3 font-semibold text-secondary">{children}</th>
       ),
-      td: ({ children }) => (
-        <td className="py-2 px-3 align-top border-b border-subtle">{children}</td>
+      td: ({ children, dir }) => (
+        <td dir={dir} className="py-2 px-3 align-top border-b border-subtle">{children}</td>
       ),
       // Headings - 16/24 (spec §7.4), differentiated by weight and spacing
-      h1: ({ children, id }) => <h1 id={id} className="font-sans text-copy-lg leading-6 font-bold mt-5 mb-3">{children}</h1>,
-      h2: ({ children, id }) => <h2 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-2">{children}</h2>,
-      h3: ({ children, id }) => <h3 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-1.5">{children}</h3>,
+      h1: ({ children, id, dir }) => <h1 dir={dir} id={id} className="font-sans text-copy-lg leading-6 font-bold mt-5 mb-3">{children}</h1>,
+      h2: ({ children, id, dir }) => <h2 dir={dir} id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-2">{children}</h2>,
+      h3: ({ children, id, dir }) => <h3 dir={dir} id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-4 mb-1.5">{children}</h3>,
       // Blockquotes
-      blockquote: ({ children }) => (
-        <blockquote className="border-s-2 border-strong ps-3 my-2 text-secondary italic">
+      blockquote: ({ children, dir }) => (
+        <blockquote dir={dir} className="border-s-2 border-strong ps-3 my-2 text-secondary italic">
           {children}
         </blockquote>
       ),
@@ -620,10 +621,10 @@ function createComponents(
     },
     pre: ({ children }) => <>{children}</>,
     // Rich paragraph spacing
-    p: ({ children }) => <p className="my-3 leading-relaxed">{children}</p>,
+    p: ({ children, dir }) => <p dir={dir} className="my-3 leading-relaxed">{children}</p>,
     // Styled lists - ul uses tighter spacing, ol uses standard for number alignment
-    ul: ({ children, className }) => (
-      <ul
+    ul: ({ children, className, dir }) => (
+      <ul dir={dir}
         className={cn(
           'my-3 space-y-1.5 ps-[16px] pe-2 list-disc marker:text-[var(--md-bullets)]',
           className?.includes('contains-task-list') && 'list-none ps-0 marker:content-none',
@@ -633,45 +634,45 @@ function createComponents(
       </ul>
     ),
     // A code block between two steps ends the list: the next step's list goes on with its own number
-    ol: ({ children, className, start }) => (
-      <ol start={start} className={cn('my-3 space-y-1.5 ps-6 list-decimal', className)}>{children}</ol>
+    ol: ({ children, className, start, dir }) => (
+      <ol dir={dir} start={start} className={cn('my-3 space-y-1.5 ps-6 list-decimal', className)}>{children}</ol>
     ),
     li: ({ children, className }) => (
       <li className={cn('leading-relaxed', className?.includes('task-list-item') && 'list-none')}>{children}</li>
     ),
     // Beautiful tables
-    table: ({ children }) => (
+    table: ({ children, dir }) => (
       <WideTable className="my-4 overflow-x-auto rounded-md border">
-        <table className={cn('min-w-full divide-y divide-border', TABLE_WRAP)}>{children}</table>
+        <table dir={dir} className={cn('min-w-full divide-y divide-border', TABLE_WRAP)}>{children}</table>
       </WideTable>
     ),
     thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="bg-fill-hover">{children}</thead>),
     tbody: ({ children }) => <tbody className="divide-y divide-border">{children}</tbody>,
-    th: ({ children }) => (
-      <th className="text-start py-3 px-4 font-semibold text-label-lg">{children}</th>
+    th: ({ children, dir }) => (
+      <th dir={dir} className="text-start py-3 px-4 font-semibold text-label-lg">{children}</th>
     ),
-    td: ({ children }) => (
-      <td className="py-3 px-4 align-top text-label-lg">{children}</td>
+    td: ({ children, dir }) => (
+      <td dir={dir} className="py-3 px-4 align-top text-label-lg">{children}</td>
     ),
     tr: ({ children }) => (
       <tr className="transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant">{children}</tr>
     ),
     // Rich headings - H1/H2 same size, differentiated by weight
-    h1: ({ children, id }) => (
-      <h1 id={id} className="font-sans text-copy-lg leading-6 font-bold mt-7 mb-4">{children}</h1>
+    h1: ({ children, id, dir }) => (
+      <h1 dir={dir} id={id} className="font-sans text-copy-lg leading-6 font-bold mt-7 mb-4">{children}</h1>
     ),
-    h2: ({ children, id }) => (
-      <h2 id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-6 mb-3">{children}</h2>
+    h2: ({ children, id, dir }) => (
+      <h2 dir={dir} id={id} className="font-sans text-copy-lg leading-6 font-semibold mt-6 mb-3">{children}</h2>
     ),
-    h3: ({ children, id }) => (
-      <h3 id={id} className="font-sans text-copy leading-6 font-semibold mt-5 mb-3">{children}</h3>
+    h3: ({ children, id, dir }) => (
+      <h3 dir={dir} id={id} className="font-sans text-copy leading-6 font-semibold mt-5 mb-3">{children}</h3>
     ),
-    h4: ({ children, id }) => (
-      <h4 id={id} className="text-label-lg font-semibold mt-3 mb-1">{children}</h4>
+    h4: ({ children, id, dir }) => (
+      <h4 dir={dir} id={id} className="text-label-lg font-semibold mt-3 mb-1">{children}</h4>
     ),
     // Styled blockquotes
-    blockquote: ({ children }) => (
-      <blockquote className="border-s-4 border-strong bg-fill-hover ps-4 pe-3 py-2 my-3 rounded-e-md">
+    blockquote: ({ children, dir }) => (
+      <blockquote dir={dir} className="border-s-4 border-strong bg-fill-hover ps-4 pe-3 py-2 my-3 rounded-e-md">
         {children}
       </blockquote>
     ),
@@ -776,9 +777,11 @@ export function Markdown({
   // Raw HTML becomes elements, then only the allowed ones stay (raw-html-policy.ts, WEB-10), then
   // KaTeX draws the formulas: its own output is never sanitised. Without `rawHtml`, react-markdown
   // turns the HTML into text
+  const runsFromRight = React.useMemo(() => hasRtlLetters(processedContent), [processedContent])
   const rehypePlugins: PluggableList = [
     ...(rawHtml ? [rehypeRaw, [rehypeRawHtmlPolicy, { headingIdPrefix }] as PluggableList[number]] : []),
     rehypeKatex,
+    ...(runsFromRight ? [rehypeDirection] : []),
     ...(streamFadeRef.current ? [[rehypeStreamFade, { state: streamFadeRef.current }] as PluggableList[number]] : []),
   ]
 

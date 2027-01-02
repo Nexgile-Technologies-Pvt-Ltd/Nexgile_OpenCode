@@ -558,6 +558,9 @@ Files of real code are larger than these on average, so fewer of them have room:
 - **A stopped workspace is never woken** for its index. platform-api keeps the newest pushed commit as pending and
   counts the pushes; at its next start the runner moves every index to `origin/<default>` by itself, and the first
   status after that clears the pending commit.
+- **It gives way to people.** From a message until the model has it, and while the folder of a thread is made, the index rests
+  (`packages/shared/src/utils/give-way.ts`): both share one processor in a small workspace, and bringing 100,000 files up to date
+  takes a minute and a half. It rests at most 15 seconds at a time, and works for as long as it rested before it rests again.
 - Pushes to other branches, tags and branch deletions change nothing.
 - **Rebuild index** (`POST /api/v1/orgs/:orgId/workspaces/:workspaceId/code-index/rebuild`, `{ repositoryId }`) reads
   every file of one repository again at the commit the index has. It needs the workspace's owner or an organisation

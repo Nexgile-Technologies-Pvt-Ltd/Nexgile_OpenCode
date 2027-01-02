@@ -246,7 +246,7 @@ export async function waitingByArea(tx: AdminTx, { personId, names, without = []
       from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
       where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} and r.area_id <> all(${arrayOf(part, without)}) group by r.area_id) as mine
     cross join lateral (select count(*) as asked from (
-      (select 1 from approvals a where a.area_id = mine.area and a.state = 'open' and a.goes_at is null and ${isApprovalFor(part, { personId, who, forThem: true })} limit ${most})
+      (select 1 from approvals a where a.area_id = mine.area and a.state = 'open' and a.goes_at is null and a.counts_at is null and ${isApprovalFor(part, { personId, who, forThem: true })} limit ${most})
       union all
       (select 1 from questions q where q.area_id = mine.area and q.state = 'open' and ${isQuestionFor(part, { personId, who })} limit ${most})) as found) as x
     cross join lateral (select count(*) as unknown from (

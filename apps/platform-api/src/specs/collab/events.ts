@@ -23,7 +23,11 @@
  * - A page reads what it shows while its stream is being opened, and the page may be the earlier one. So a new stream says how long ago the page
  *   began to read (`?readMs=`), and starts with the rows since then: at worst the page reads once more than it had to. What has no row (the
  *   hints, and what agents do) is remembered here for a minute (`ToldLately`).
- * - A heartbeat comment every 25 s; at most 5 open streams per person and project on an instance (the 6th answers
+ * - A sign of life (`SPECS_STREAM_ALIVE_EVENT`) at once and every 25 s, from which a page knows that the stream reaches it and is not dead.
+ * - A connection that died without a word (a train, another network, a computer that sleeps) stays open here until the system gives up on
+ *   it, after a quarter of an hour. So a page names itself (`?window=`), and its new stream ends the one that it had.
+ * - A page that no stream reaches asks what changed (`?once=`): the same events, then a sign of life, which says that this was all, and the end.
+ * - At most 5 open streams per person and project on an instance (the 6th answers
  *   429 `limit_reached`); the route answers 401 signed out and 404 for a project of another organisation or one the
  *   person cannot see (the route's `specs.document.read`, which every role that views a project has). KB-3: the
  *   organisation's knowledge project streams too, to every member (they all read its notes).
@@ -48,7 +52,7 @@
  *   What changed after the page read the project and before its stream was open is told at the opening: the page names the role it knows.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, SPECS_EVENTS_READ_MS_MAX, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, SPECS_EVENTS_READ_MS_MAX, SPECS_STREAM_ALIVE_EVENT, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
 import { VERBS_TOLD_IN_PROJECT } from '../../audit/project-feed.ts'
 import { ApiError } from '../../http/errors.ts'
 import { Turns } from '../../http/turns.ts'
@@ -61,6 +65,8 @@ import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '..
 export const AGENTS_AT_WORK_CHANNEL = 'agents_at_work'
 /** Named, so that a page that listens for the project's changes does not take it for one. */
 const agentsAtWorkMessage = (pages: number | undefined): string => `event: ${AGENTS_AT_WORK_EVENT}\ndata: ${JSON.stringify({ pages })}\n\n`
+/** A name and a line of data, because a browser tells its page of nothing else. Without the space that stands before data that says something. */
+const ALIVE = `event: ${SPECS_STREAM_ALIVE_EVENT}\ndata:1\n\n`
 
 export const EVENTS_POLL_MS = 5000
 /** In a crowd a stream lets up to so many of its own looks pass, less one. */
@@ -221,6 +227,8 @@ interface Stream {
   orgId: string
   projectId: string
   userId: string
+  /** The page that it belongs to, when the page named itself. */
+  window: string | undefined
   /** SGN-7: whether it was opened as one that a role on a part of the project is enough for. */
   areas: boolean
   /** What that part held at the last read (`partOf`); empty when it is not known, and for every other stream. */
@@ -350,19 +358,20 @@ export class ProjectEventStreams {
   /**
    * A new stream for `userId` (the route checked `specs.document.read`). `after` is `Last-Event-ID` or `?lastEventId=`;
    * without it the stream starts after the project's newest row, or with those of the last `readMs` milliseconds. `role`: the one that the page
-   * knows. Throws `TooManyEventStreams`.
+   * knows. `window`: the page, whose stream before this one is over. `once`: no stream, only what changed until now. Throws `TooManyEventStreams`.
    */
-  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole; readMs?: number }): Promise<ReadableStream<Uint8Array>> {
+  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole; readMs?: number; window?: string; once?: boolean }): Promise<ReadableStream<Uint8Array>> {
     if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
     const key = `${input.userId}:${input.projectId}`
     const max = this.deps.maxPerPerson ?? SPECS_EVENT_STREAMS_PER_PROJECT
-    if ((this.perPerson.get(key) ?? 0) >= max) throw new TooManyEventStreams()
+    this.endBefore(input)
+    if (!input.once && (this.perPerson.get(key) ?? 0) >= max) throw new TooManyEventStreams()
     // an open stream hears every notification from now on (a failed listen leaves the 5 s reads)
     await this.listen()
     // the rows of the last minute that are there now, without those that the page may not have read. A row below
     // them that is not there yet belongs to a change that has not committed, and is sent when it has
     const after = input.after !== null ? BigInt(input.after) : null
-    const readMs = after === null ? (input.readMs ?? 0) : 0
+    const readMs = after === null || input.once ? (input.readMs ?? 0) : 0
     const lateMs = this.deps.lateMs ?? EVENTS_LATE_MS
     const [there] = await tx.named('specs.events.newest')<{ floor: string; ids: string }>`
       select f.id::text as floor, coalesce((select string_agg(x.id::text, ',' order by x.id) from (
@@ -381,15 +390,15 @@ export class ProjectEventStreams {
     const areas = tx.areasOf === input.userId
     // a resumed stream does not know what the part held before, so its first read says that it changed
     const access = await accessTo(tx, input.projectId, input.userId)
-    const part = areas && input.after === null && !access?.wholeProject ? await partOf(tx, input.projectId, input.userId) : ''
+    const part = areas && input.after === null && !input.once && !access?.wholeProject ? await partOf(tx, input.projectId, input.userId) : ''
     const lately = this.newsOf(input.projectId, input.userId, readMs)
     const isKnown = input.role === undefined || input.role === access?.role
-    this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null
     const stream: Stream = {
       orgId: tx.orgId,
       projectId: input.projectId,
       userId: input.userId,
+      window: input.window,
       areas,
       part,
       allowed: isKnown ? access?.allowed ?? '' : '',
@@ -419,6 +428,20 @@ export class ProjectEventStreams {
         this.drop(stream)
       },
     }
+    const begins = `retry: ${retryMs([...this.byProject.values()].reduce((n, of) => n + of.size, input.once ? 0 : 1))}\n: connected\n\n`
+    if (input.once) {
+      return new ReadableStream<Uint8Array>({
+        start: (c) => {
+          controller = c
+          c.enqueue(utf8.encode(begins))
+          void this.readAll(stream)
+        },
+        cancel: () => this.drop(stream),
+      })
+    }
+    // the same page may have asked twice at the same moment
+    this.endBefore(input)
+    this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
     const set = this.byProject.get(input.projectId) ?? new Set<Stream>()
     set.add(stream)
     this.byProject.set(input.projectId, set)
@@ -430,16 +453,22 @@ export class ProjectEventStreams {
         void this.read(stream)
       }, this.deps.pollMs ?? EVENTS_POLL_MS),
     )
-    stream.timers.push(setInterval(() => stream.send(': heartbeat\n\n'), this.deps.heartbeatMs ?? EVENTS_HEARTBEAT_MS))
+    stream.timers.push(setInterval(() => stream.send(ALIVE), this.deps.heartbeatMs ?? EVENTS_HEARTBEAT_MS))
     return new ReadableStream<Uint8Array>({
       start: (c) => {
         controller = c
-        c.enqueue(utf8.encode(`retry: ${retryMs([...this.byProject.values()].reduce((n, of) => n + of.size, 0))}\n: connected\n\n`))
+        c.enqueue(utf8.encode(begins + ALIVE))
         // a resumed stream sends what it missed at once, and a page that knows another role hears that it is over
         if (input.after !== null || !isKnown || readMs > 0) void this.read(stream)
       },
       cancel: () => this.drop(stream),
     })
+  }
+
+  /** The stream that this page had: its connection has ended, or died without a word. */
+  private endBefore({ projectId, userId, window, once }: { projectId: string; userId: string; window?: string; once?: boolean }): void {
+    if (window === undefined || once) return
+    for (const stream of [...(this.byProject.get(projectId) ?? [])]) if (stream.userId === userId && stream.window === window) stream.end()
   }
 
   /** What came without a row in the last `readMs`; everything that may have come, when nobody listened for a part of that time. */
@@ -459,8 +488,9 @@ export class ProjectEventStreams {
     stream.closed = true
     for (const t of stream.timers) clearInterval(t)
     const set = this.byProject.get(stream.projectId)
-    set?.delete(stream)
-    if (set && set.size === 0) this.byProject.delete(stream.projectId)
+    // an answer that is no stream was never counted
+    if (!set?.delete(stream)) return
+    if (set.size === 0) this.byProject.delete(stream.projectId)
     const key = `${stream.userId}:${stream.projectId}`
     const n = (this.perPerson.get(key) ?? 1) - 1
     if (n <= 0) this.perPerson.delete(key)
@@ -559,6 +589,17 @@ export class ProjectEventStreams {
       }
     })()
     return stream.reading
+  }
+
+  /** For an answer that is no stream: all that there is, and then the end. Without the sign of life the page knows that it has not heard all. */
+  private async readAll(stream: Stream): Promise<void> {
+    try {
+      while (await this.turns.run(async () => !stream.closed && this.readOnce(stream)));
+      stream.send(ALIVE)
+    } catch (err) {
+      this.deps.logger.warn('What changed in a project could not be read (the page asks again)', { event: 'specs.events.read_failed', project_id: stream.projectId, err })
+    }
+    stream.end()
   }
 
   /** One batch; true when there may be more. */

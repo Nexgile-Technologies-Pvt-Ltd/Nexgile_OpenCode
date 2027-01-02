@@ -20,6 +20,8 @@ interface List {
   path: string
   /** What its address says of the place. */
   place: Record<string, string>
+  /** What else stands in its address. Where the charts of runs are on, the page shows them first. */
+  show?: string
   /** The field of the answer that has its entries. */
   of: string
   /** What stands there, when it is not `NOTHING`. */
@@ -36,7 +38,7 @@ const LISTS: readonly List[] = [
   { area: 'finance', path: 'access', place: { before: PLACE }, of: 'keys', back: 'The newest ones' },
   { area: 'finance', path: 'access/roles', place: { after: PLACE }, of: 'times', back: 'To the first' },
   { area: 'finance', path: 'inbox', place: { after: PLACE }, of: 'entries', back: 'To the first' },
-  { area: 'finance', path: 'runs', place: { before: PLACE }, of: 'runs', back: 'To the newest' },
+  { area: 'finance', path: 'runs', show: 'list', place: { before: PLACE }, of: 'runs', back: 'To the newest' },
   { area: 'vista', path: 'runs', place: { before: PLACE }, of: 'runs', back: 'To the newest' },
   { area: 'thaler', path: 'alerts/told', place: { after: PLACE }, of: 'entries', back: 'The newest ones' },
   { area: 'silo', path: 'files', place: { before: PLACE }, of: 'files', says: 'There are no older files.', back: 'To the newest' },
@@ -66,11 +68,11 @@ async function emptyBehindTheFirst(page: Page, of: string): Promise<void> {
   )
 }
 
-async function opened(bench: Bench, context: BrowserContext, { area, path, place, of }: List): Promise<Page> {
+async function opened(bench: Bench, context: BrowserContext, { area, path, show, place, of }: List): Promise<Page> {
   await bench.signInAs(context, 'Ada of the lists', { [area]: EVERY_ROLE })
   const page = await context.newPage()
   await emptyBehindTheFirst(page, of)
-  await page.goto(`${bench.address}/areas/${area}/${path}?${new URLSearchParams(place)}`)
+  await page.goto(`${bench.address}/areas/${area}/${path}?${new URLSearchParams({ ...(show && { show }), ...place })}`)
   return page
 }
 

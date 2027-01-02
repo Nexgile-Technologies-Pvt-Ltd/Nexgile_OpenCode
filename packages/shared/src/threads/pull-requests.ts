@@ -291,20 +291,22 @@ export interface ThreadPrButtonsInput {
   pr?: Pick<ThreadPr, 'state' | 'checks' | 'review' | 'mergeable'>
   branch?: string
   pushed?: boolean
+  /** Its request has ended, and work that came later is in no other one (`laterWork`). */
+  later?: 'pushed' | 'here'
 }
 
 /**
  * The buttons a thread's PR shows, in the order they are drawn (the reference's `threadPrButtons`):
  *
  * - No PR: **Create PR** for an idle thread whose branch is on its remote.
- * - A resolved thread, or a merged or closed PR: **Review PR** only.
+ * - A resolved thread, or a merged or closed PR: **Review PR** only. Before it **Create PR**, when an idle thread pushed more since.
  * - An open PR (draft or not): **Resolve conflicts** when it conflicts with its base, **Fix CI**
  *   when a check fails, **Address comments** when changes were requested, **Merge it** when it is
  *   open, not a draft and does not conflict; then **Review PR**.
  */
-export function threadPrButtons({ state, pr, branch, pushed }: ThreadPrButtonsInput): ThreadPrButton[] {
+export function threadPrButtons({ state, pr, branch, pushed, later }: ThreadPrButtonsInput): ThreadPrButton[] {
   if (!pr) return IDLE.has(state) && branch && pushed ? ['create_pr'] : []
-  if (state === 'resolved' || pr.state === 'merged' || pr.state === 'closed') return ['review_pr']
+  if (state === 'resolved' || pr.state === 'merged' || pr.state === 'closed') return IDLE.has(state) && later === 'pushed' ? ['create_pr', 'review_pr'] : ['review_pr']
   const buttons: ThreadPrButton[] = []
   const conflicting = pr.mergeable === 'conflicting'
   if (conflicting) buttons.push('resolve_conflicts')

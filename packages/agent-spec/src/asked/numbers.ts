@@ -7,10 +7,11 @@
  */
 import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, taxOf, checkAcross, type ChosenRows, columnsIn, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, placeId, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type AcrossNumber, type AskedNumber, taxOf, checkAcross, type ChosenRows, columnsIn, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, type LevelOf, mapColumns, mapOfOne, placeId, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings, queryName } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
+import { withTrees } from './inside.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partOfOwnDay, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { namesMoney } from '../names/index.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
@@ -51,7 +52,7 @@ interface Conditions { spans: DaySpan[] | null; only: Expr | null; chosen: Chose
 interface Ways extends Leads { ways: ReadonlyMap<string, Map<string, readonly Step[]>> }
 /** What leads where, for the rows that the question takes: of names in several languages only one for each thing, when it takes one language. */
 type Leads = Pick<OverThings, 'map' | 'reach'>
-type Key = { key: CheckedKey; of: 'own day' | (FieldAt & { title: string; by?: DaySplit }); spot: Spot }
+type Key = { key: CheckedKey; of: 'own day' | (FieldAt & { title: string; by?: DaySplit; level?: LevelOf }); spot: Spot }
 
 /** Without the places in the text. The days of a span and the two ends of a step are called `from` and `to` as well, and they count. */
 const bare = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => ((key === 'from' || key === 'to') && typeof inside === 'number' ? undefined : inside))
@@ -84,7 +85,7 @@ const isCountOfRows = ({ parts }: AcrossNumber): boolean => parts.length === 1 &
 
 class Numbers {
   private readonly text: string
-  private readonly query: AskedQuery
+  private query: AskedQuery
   private readonly options: QuestionOptions
   private readonly over: OverThings
   private readonly scope: Scope
@@ -106,6 +107,8 @@ class Numbers {
   private readonly ofFields = new Set<string>()
   /** What the last refusal of a split has with it. */
   private handed: ByItsLines | null = null
+  /** Of the groups above one (`inside.ts`): how many levels they lie above it. */
+  private readonly above = new Map<UsedTable, number>()
   /** Names behind AS that are looked up right now. */
   private readonly lookedUp = new Set<AskedExpr>()
 
@@ -252,7 +255,9 @@ class Numbers {
   private isClosed(object: string): boolean { return (this.objects.get(object) ?? { seen: null }).seen === null }
 
   run(): QuestionCheck {
-    const { query } = this
+    const query = this.attempt(() => withTrees(this.query, this.scope.askable))
+    if (query === null) return { ok: false, problems: this.problems }
+    this.query = query
     const { items, groupBy, having: asksHaving, orderBy, isDistinct } = query
     const extra = this.attempt(() => this.tables())
     if (extra === null) return { ok: false, problems: this.problems }
@@ -281,7 +286,7 @@ class Numbers {
     const question: CheckedQuestion = {
       tables: this.named(), where: both([...(where.only ? [where.only] : []), ...(where.spans ? [inSpans(where.spans)] : [])]), keys, isGrouped: true, columns: columns.filter((one) => one !== null), having, order: sorted, ...(this.chosen.size > 0 && { chosen: [...this.chosen.values()].map(({ asked }) => asked) }),
       limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) }, notes: [...this.notes, ...this.scope.unsaid], across,
+      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed([this.rows, this.choices], this.numbers.values()) }, notes: [...this.notes, ...this.scope.unsaid], across,
     }
     return { ok: true, question }
   }
@@ -315,6 +320,7 @@ class Numbers {
     }
     const by = this.linked(() => this.scope.link(table, join.on === null ? null : pairs, join))
     this.scope.joins.set(table, by)
+    if (join.isAbove) this.above.set(table, (this.above.get(by.other) ?? 0) + 1)
     if (join.isLeft && others.length > 0) this.fail('not_allowed', 'Behind ON of a LEFT JOIN a condition would take nothing out. Write it in WHERE.', others[0]!)
     return others
   }
@@ -352,13 +358,14 @@ class Numbers {
   private named(): CheckedTable[] {
     return this.scope.used.map((used) => {
       const by = this.scope.joins.get(used)
-      return { as: used.as, id: used.table.id, isOptional: used.isOptional, on: by ? { pairs: by.pairs.map(([mine, theirs]) => [`${used.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: null, ...(by.keys && { keys: by.keys }) } : null }
+      return { as: used.as, id: used.table.id, isOptional: used.isOptional, ...(this.above.has(used) && { isAbove: true as const }), on: by ? { pairs: by.pairs.map(([mine, theirs]) => [`${used.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: null, ...(by.keys && { keys: by.keys }) } : null }
     })
   }
   /** A table that no number leads to would say nothing, and whoever wrote the query believes that it does. */
   private tablesThatSayNothing(where: Expr | null): void {
     if (this.scope.used.length < 2) return
     for (const used of this.scope.used) {
+      if (this.above.has(used)) continue
       const inside = objectsIn(used.table)
       const all = this.entries.flatMap(({ number, only }) => { const leads = this.leadsFor(both([where, only].filter((one) => one !== null))); return number.parts.map((part) => ({ ...part, ...leads })) })
       if (all.some(({ object }) => inside.includes(object)) || this.scope.askable.overThings!.numbers.some(({ id, table }) => this.numbers.has(id) && table === used.table.id)) continue
@@ -523,6 +530,12 @@ class Numbers {
     }
     const part = dayPartOf(this.rows, expr)
     if (part) return ofDay(part.part, this.scope.mayByTime(part.column, expr))
+    if (expr.kind === 'level') {
+      const { of, column } = this.keyOf(expr.of[0]!)
+      if (of === 'own day' || (column.kind !== 'text' && column.kind !== 'whole')) return this.fail('wrong_type', 'A level is called by a text or a whole number of its row, such as its title.', expr)
+      const paths = (all: ReadonlyArray<typeof expr.of[number]>): string[] => all.map((one) => this.scope.column(one.table, one.name, expr).path)
+      return { key: { kind: 'level', level: expr.level, fields: paths(expr.of), keys: paths(expr.keys) }, of: { ...of, level: { level: expr.level, key: expr.keys[0]!.name } }, column }
+    }
     if (expr.kind !== 'name') return this.fail('not_allowed', expr.kind === 'case' ? 'Groups of your own are not possible beside a number of several sources. Group by the column itself.' : 'A line stands for a column here, or for a part of a day such as date_trunc(\'month\').', expr)
     const column = this.scope.may(this.scope.column(expr.table, expr.name, expr), 'group', expr)
     const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
@@ -683,11 +696,11 @@ class Numbers {
       const choices = [...new Set([...where.chosen, ...chosen])].map((one) => this.choice(number, one, known))
       const wanted: AskedNumber['wanted'] = {
         splits: splits.map(({ of, spot }) => {
-          const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
+          const { title, by, level, ...at } = of as Exclude<Key['of'], 'own day'>
           // (that a day may be split by its months was looked at with its rights, in mayByTime)
           const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted || by !== undefined)
           if (why !== null) this.fail('counted_twice', `${why}${this.splitHelp(number, at, title, known, expr)}`, spot)
-          return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
+          return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ...(level && { level }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),
         day: day ?? null, days, where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
       }
@@ -851,7 +864,7 @@ class Numbers {
     return { at, choice, ways: new Map(number.parts.map((part) => { this.mayChoose(part, at, title, spot, known); return [part.name, this.way(part, at, title, spot, known)] })) }
   }
   private onlyWhere(number: AcrossNumber, only: Expr, known: Ways): AskedNumber['wanted']['where'] {
-    const columns = new Map(columnsIn(only).map((path) => [path, this.fieldAt(this.columnAt(path))]))
+    const columns = new Map(columnsIn(only).map((path) => { const column = this.columnAt(path); return [path, { ...this.fieldAt(column), above: this.above.get(column.used) }] }))
     const spot = this.query.where ?? this.query.items[0]!
     const ways = new Map(number.parts.map((part) => {
       const own = new Map<string, readonly Step[]>()
@@ -861,7 +874,7 @@ class Numbers {
       }
       return [part.name, own] as const
     }))
-    return { expr: mapColumns(only, ([path]) => { const { object, field } = columns.get(path!)!; return [object, field] }), ways }
+    return { expr: mapColumns(only, ([path]) => { const { object, field, above } = columns.get(path!)!; return above === undefined ? [object, field] : [object, field, String(above)] }), ways }
   }
 
   /** From the rows of a sum to the table with a field. */

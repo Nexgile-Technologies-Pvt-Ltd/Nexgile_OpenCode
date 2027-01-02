@@ -123,6 +123,11 @@ export const TITLES = {
     en: { title: '{step}: a code for {site}', fields: HANDS.en },
     de: { title: '{step}: ein Code für {site}', fields: HANDS.de },
   },
+  /** A file that opens only with a password, and nobody has one yet (docs/agents/locked-files.md). */
+  file_password: {
+    en: { title: 'A file needs its password', fields: { answer: { title: 'If nobody has the password', options: { without: 'The work goes on without this file' } } } },
+    de: { title: 'Eine Datei braucht ihr Passwort', fields: { answer: { title: 'Wenn niemand das Passwort hat', options: { without: 'Die Arbeit geht ohne diese Datei weiter' } } } },
+  },
   /** What a business system asks before it does the work. The names of the fields are those of the system. */
   system: {
     en: { title: 'The system "{system}" asks something back', fields: {} },

@@ -231,6 +231,8 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['key_sent_as: { header: Idempotency-Key }', 'key_sent_as: none']], ['riskier action.key_sent_as changed'])
     says(ACTION, [["== 'booked'\"", "== 'booked' or ${output.status} == 'open'\", late: 1h"]], ['riskier check.expect changed', 'riskier check.late changed'])
     says(ACTION, [["== 'booked'\"", "== 'booked'\", times: \"1\""]], ['safer check.times added'])
+    says(ACTION, [["== 'booked'\"", "== 'booked'\", changed_since: { then: ask }"]], ['safer check.changed_since added'])
+    says(ACTION, [["== 'booked'\"", "== 'booked'\", changed_since: { then: do_it, reason: It changes all day. }"]], ['riskier check.changed_since added'])
     says(ACTION, [['state: approved', 'depends_on: [status]\nstate: draft']], ['riskier action.depends_on added', 'safer entry.state changed'])
     says(ACTION, [['valid: { from: 2027-01-01, until: null }', 'valid: { from: 2026-12-01, until: 2027-06-30 }']], ['riskier entry.valid.from changed', 'safer entry.valid.until changed'])
     says(ACTION, [['connection: ledgerly', 'connection: other-ledger'], ['path: /refunds', 'path: /payments']], ['unclear action.connection changed', 'unclear call.path changed'])
@@ -244,6 +246,8 @@ describe('more is riskier, less is safer', () => {
     // how often programs may answer each other before a person looks: 20 when nothing is written
     says(WORKFLOW, [['at_once: 10', 'at_once: 10, in_a_row: 50']], ['riskier trigger.limit.in_a_row changed from-mailbox'])
     expect(between(refund, edited(WORKFLOW, [['at_once: 10', 'at_once: 10, in_a_row: 20']])).changes).toEqual([])
+    // how often one sender may begin it in an hour before a person looks: no limit when nothing is written
+    says(WORKFLOW, [['limit: { at_once: 10 }', 'limit: { at_once: 10, per_sender: 30 }\n    from: ${input.invoiceNumber}']], ['safer trigger.limit.per_sender added from-mailbox', 'unclear trigger.from added from-mailbox'])
     // a start of another kind, and its limit is still a change of its own
     says(WORKFLOW, [['kind: api\n    limit: { at_once: 10 }', 'kind: manual\n    limit: { at_once: 20 }']], ['unclear trigger.kind changed from-mailbox', 'riskier trigger.limit.at_once changed from-mailbox'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 240h'], ['keep: 30d', 'keep: 7d']], ['riskier workflow.case.keep changed'])

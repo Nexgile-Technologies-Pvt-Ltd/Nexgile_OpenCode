@@ -24890,6 +24890,9 @@
                                 "isForbidden": {
                                   "type": "boolean"
                                 },
+                                "isLeft": {
+                                  "type": "boolean"
+                                },
                                 "partners": {
                                   "type": [
                                     "object",
@@ -25104,6 +25107,7 @@
                                 "fits",
                                 "isLikely",
                                 "isForbidden",
+                                "isLeft",
                                 "partners",
                                 "state",
                                 "until",

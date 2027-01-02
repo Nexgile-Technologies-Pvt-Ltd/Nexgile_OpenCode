@@ -10,6 +10,7 @@ import type { Clock, ContentChecks, ContentKind, Decimal, SeenThrough } from '..
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { WantedDays } from '../promises/wanted.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
@@ -260,6 +261,8 @@ export interface ApprovalPart extends AskedPart {
   state: ApprovalRowState
   /** Enough people have said yes for this time. It is `open` until then, and waits for nobody. */
   goesAt: Date | null
+  /** Everybody who has to has decided, and whoever did can take it back until then. It is `open` until then, and waits for nobody. */
+  countsAt: Date | null
   peopleNeeded: number
   /** Who has said yes or no. */
   decisions: Array<{ person: string; isMine: boolean; answer: 'yes' | 'no'; at: Date }>
@@ -458,6 +461,8 @@ export interface ConversationsOptions {
   ownData?: Pick<LetterAsks, 'find' | 'write'>
   /** And for what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'write'>
+  /** And for the day by which its writer wants something (`../promises/wanted.ts`). Left out: nobody does. */
+  wanted?: Pick<WantedDays, 'find' | 'write'>
   keys: RuntimeKeys
   clock: Clock
   /** Without it, no message brings a file. */

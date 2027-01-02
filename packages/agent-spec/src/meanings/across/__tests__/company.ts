@@ -21,7 +21,7 @@ export const thing = (id: string, parts: MapThing['in'], more: Partial<MapThing>
 
 const byId = <T extends { id: string }>(...all: T[]): Record<string, T> => Object.fromEntries(all.map((one) => [one.id, one]))
 
-export const company = (): { [K in Exclude<keyof MapForNumbers, 'matches'>]: Record<string, MapForNumbers[K][string]> } => ({
+export const company = (): { [K in Exclude<keyof MapForNumbers, 'matches' | 'words'>]: Record<string, MapForNumbers[K][string]> } => ({
   objects: byId(
     object('account', 'crm', ['account_no'], { account_no: text(), region: text(), country: text(), is_test: { type: 'boolean', agents_may: ['show', 'group'] }, since: day(), note: text({ agents_may: 'never' }) }),
     object('buyer', 'erp', ['buyer_no'], { buyer_no: text(), country: text(), credit: amount({ currency: 'EUR' }), changed_on: day({ nullable: true }) }),

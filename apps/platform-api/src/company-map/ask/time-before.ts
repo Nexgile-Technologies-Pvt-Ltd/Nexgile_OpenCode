@@ -10,7 +10,7 @@ const unitOf = ({ from, to }: Days): PeriodUnit | null => PERIOD_UNITS.find((uni
 const nameOf = (time: Days): string => { const unit = unitOf(time); return unit ? nameOfUnit(time.from, unit) : `${time.from} to ${time.to}` }
 
 /** The times in the facts of an answer, each once. */
-const timesOf = (days: string | undefined): Map<string, Days> =>
+export const timesOf = (days: string | undefined): Map<string, Days> =>
   new Map([...(days ?? '').matchAll(/" is (\d{4}-\d\d-\d\d)(?: to (\d{4}-\d\d-\d\d))?\./g)].map(([, from, to = from]) => [`${from} ${to}`, { from: from!, to: to! }]))
 
 /** Words that move a time or name one, in the languages of the app, and in Hindi, Arabic and Dutch: who says one of these means another time than the last one, or may. */
@@ -43,8 +43,18 @@ export const goesOn = (question: string): boolean => GOES_ON.test(question.trim(
 export function timeOfNobody(question: string, days: string | undefined, before: string | undefined): string | null {
   const [[was, other], now] = [[...timesOf(before)], [...timesOf(days).keys()]]
   if (was === undefined || other !== undefined || now.length === 0 || now.includes(was[0])) return null
-  return timeIn(question) !== null || monthsIn(question).length > 0 || MOVES.test(question) ? null : during(nameOf(was[1]))
+  return hasTime(question) ? null : during(nameOf(was[1]))
 }
+
+/**
+ * "Only repairs" after the jobs of December came as the repairs of all years, 638 in place of 37, and nothing was said (#2481). `days`: '' where the query chooses no time at all, and undefined where it
+ * could not be read. Whoever calls it knows that both count the same: "And how many customers do we have?" after a turnover of December asks for no month.
+ */
+export function timeDropped(question: string, days: string | undefined, before: string | undefined): string | null {
+  const [was, other] = [...timesOf(before).values()]
+  return days !== '' || was === undefined || other !== undefined || hasTime(question) ? null : during(nameOf(was))
+}
+const hasTime = (question: string): boolean => timeIn(question) !== null || monthsIn(question).length > 0 || MOVES.test(question)
 
 /**
  * "The same for November" after December 2026 came as November 2025, with a 0 that nothing was said about (#2481). A month without a year is the last one that there was, or the one of the year that the last

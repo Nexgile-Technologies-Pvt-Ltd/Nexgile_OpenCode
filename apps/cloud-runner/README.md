@@ -621,7 +621,10 @@ a checkout (`index.lock` and the like, `src/github/left-locks.ts`), so a commit 
 holding `x-access-token` or `ghs_` is deleted with the clone. The list is read at start, every 10 minutes, when the
 heartbeat answer's `repositoriesVersion` changes (`GET workspace`), and on `cloud-workspace:sync-repositories`; one sync
 runs at a time and a call during one gets its result. A repository no longer connected keeps its checkout and shows as
-`disconnected` (`<config>/cloud-repositories.json` remembers it; OPS-07 decides retention), and gets no token. `/ready`
+`disconnected` (`<config>/cloud-repositories.json` remembers it; OPS-07 decides retention), and gets no token. A repository
+that got another name or place keeps its checkout, whose remotes get the new address, and `src/github/renamed-repositories.ts`
+tells the threads, the chats and the code index of the new name
+([what follows a new name](../../docs/cloud/github-app.md#in-the-workspaces-that-have-the-repository)). `/ready`
 fails with `repositories` until every connected repository has been cloned or has failed with its error.
 
 **Workspace and projects** (`src/github/bootstrap-workspace.ts`). With a platform the runner's engine workspace is
@@ -715,6 +718,20 @@ has a folder under `/tmp/.nexgile-cloud/` (`src/cloud-sign-in/`; `/run/nexgile` 
 time, `env.json` with the variables that the clouds' tools read, and `identity.sock` for `nexgile identity` (`infra/runner/bin/nexgile`). A command sees its own folder alone
 and cannot write into it. Language servers, scripts that run in every permission mode, the engines and the runner's own Git get none. The folder goes an hour after
 the last command of its work. The guide is [cloud-sign-in.md](../../docs/cloud/cloud-sign-in.md).
+
+### A secret that changes while an agent works
+
+An agent's program keeps the environment that it began with, and a thread can work for hours in one turn. So each fetch that brings other workspace secrets
+(`workspace-secrets.ts`, `onChange`) does three things ([for people](../../docs/cloud/organisation-settings.md#when-a-workspace-gets-a-change)):
+
+- **The next commands of a program that works** read `env.sh` in a folder of their chat (`NEXGILE_CHANGED_SECRETS`, `src/own-secrets/changed.ts`), which every bash does first
+  (`infra/runner/etc/commands.sh`). It replaces a variable only while that still has the old value: what the project, a hook, a person's own secret or the command itself set under
+  the name stays. What the rules of the chat keep from it is not in the file, and a program that begins anew finds it empty. The folder lies below `/tmp/.nexgile-own/`, in memory,
+  and only the commands of its chat see it.
+- **The next message** of a chat whose program waits starts that again, with its MCP servers (`tryRefreshAgentRuntime`; `agentIsMidWork` says when it would cut something off).
+- **The old values stay hidden** in results (`noteReplacedSecrets`, and `known.json` for the agent's own process).
+
+A runner without that folder (macOS and Windows on a company's own machine) does the last two.
 
 ### The own secrets of people (CTL-8)
 
@@ -2351,7 +2368,9 @@ infra/runner/security/README.md, "Processes", has the rules and what a command c
 
 ## Disk
 
-Every 30 s the runner reads how full the volume (`NEXGILE_RUNNER_DATA_DIR`) and `/tmp` are (`src/disk-watch.ts`).
+Every 30 s the runner reads how full the volume (`NEXGILE_RUNNER_DATA_DIR`) and `/tmp` are (`src/disk-watch.ts`): the larger share of its bytes
+(`df`) and of its places for files (`df -i`). An ext4 volume has one place for each 16 KB, so 10 GB hold 655,360 files: a few threads of a large
+repository, or of a project with many packages, take them while most of the bytes are free.
 From 95% used on the volume, `sessions:create` and `sessions:import` answer
 `DISK_FULL` ("This cloud workspace is out of disk space. Delete files until less than 90% of it is used.", en.json `cloud.errors.diskFull` for clients), and so
 do thread starts; every client gets the push `cloud-workspace:status-changed` with `{ "diskFull": true }`
@@ -2359,6 +2378,16 @@ do thread starts; every client gets the push `cloud-workspace:status-changed` wi
 the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at
 info); in between nothing changes. Existing sessions keep working, so the agent or the person can delete files.
 The status heartbeat (with a platform) carries `diskFull` from the same watcher, and a change sends one at once.
+
+Before it comes to that the workspace makes room by itself (`src/disk-room.ts`, the log `runner.disk_room`): from 85% used on with less than
+8 GiB or 500,000 places for files free, and whenever it is full, until less than 80% is used (or 90% with 10 GiB and 700,000 places free). First the kept copies of search indexes go whose
+folders are gone. Then threads that nobody works in give their worktrees back: those of resolved threads, the longest idle first, then those of
+open threads that nobody has touched for a day and whose app does not run. Nothing is lost: the branch keeps the commits, a snapshot keeps what
+was not committed, and the next message to the thread brings the folder back. What Git ignores, such as installed packages, is made again by the
+setup command. Pinned threads, those with a merge in progress and those with more than 100 MB of new files keep theirs. Last, and only once the
+disk is full, what package managers keep of their downloads goes (`src/package-caches.ts`), except where something was written in the last half
+hour, and then the Claude engine's own records of chats that nobody used for 30 days (`removeOldRecords`), the oldest first. Such a chat goes on
+with what the app has of it: what was said, without the tools and their answers (`recoveryContextOf`). When nothing more may go, it is tried again after ten minutes.
 
 `/tmp` is a gigabyte of memory in the container, and every chat and thread of the workspace shares it. The engine writes the whole of a long
 command output there and tells the agent where; it never deletes such a file. So two things keep it small (LST-4):

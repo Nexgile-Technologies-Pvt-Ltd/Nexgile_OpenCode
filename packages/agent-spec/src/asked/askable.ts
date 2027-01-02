@@ -14,6 +14,7 @@ import type { Match } from '../schema/matches.ts'
 import type { MapThing } from '../schema/things.ts'
 import type { MapWord } from '../schema/words.ts'
 import { withMatches } from '../meanings/across/matched.ts'
+import { type SaidDays, workingDaysSaid } from '../working-days/index.ts'
 import { type SaidYear, yearsSaid } from './business-year.ts'
 import { type AskableThing, type CommonKey, partLinks, thingLinks, thingTable } from './things.ts'
 
@@ -59,6 +60,8 @@ export interface AskableNumber {
   /** In what it is counted, as its fields say. Null: none of them says it, or it is an amount of money. */
   measure: UnitOf | null
   day: string | null
+  /** The words that say by which working days it counts, when it counts them. Null among them: nobody has said it. */
+  days?: ReadonlyArray<SaidDays | null>
 }
 /**
  * A number that is made of several sources: one of a thing (#2462). It stands apart from the others, because nobody can write it as the sum of one table. A question with one of them
@@ -82,6 +85,8 @@ export interface AskableLink {
   to: { table: string; fields: readonly string[] }
   many: Link['many']
   when: { field: string; equals: string | number | boolean } | null
+  /** Each row of "from" lies in the row of the same table to which it leads: a group in a larger one (`inside.ts`). */
+  inside?: true
   missing?: Missing
   /** One of the sides is a thing: the two are the same when their common keys are, and not when their fields are equal. */
   keys?: { from: CommonKey; to: CommonKey }
@@ -105,6 +110,8 @@ export interface Askable {
   overThings?: OverThings
   /** The words that say when the business year of the company begins. None: nobody has said it. More than one can say the same. */
   businessYears?: readonly SaidYear[]
+  /** The words that say which days are working days. None: nobody has said it. */
+  workingDays?: readonly SaidDays[]
 }
 
 export interface MapEntries {
@@ -116,8 +123,8 @@ export interface MapEntries {
   things?: Readonly<Record<string, MapThing>>
   /** They say which rows of two parts of a thing are one. Without them only those are found that have a number of the others. */
   matches?: Readonly<Record<string, Match>>
-  /** Only those count that say when the business year begins. */
-  words?: Readonly<Record<string, Pick<MapWord, 'title' | 'business_year' | 'state' | 'valid'>>>
+  /** Only those count that say when the business year begins, or which days are working days. */
+  words?: Readonly<Record<string, Pick<MapWord, 'title' | 'business_year' | 'working_days' | 'state' | 'valid'>>>
 }
 
 /** Whether an entry can be used now, by the part and the id: `objects/order`. */
@@ -165,23 +172,24 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   const has = new Map(tables.map((table) => [table.id, table]))
   const plain = Object.entries(entries.links).flatMap(([id, link]): AskableLink[] =>
     isObjectLink(link) && has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
-      ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null, ...(link.missing && { missing: link.missing }) }]
+      ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null, ...(link.inside && { inside: true as const }), ...(link.missing && { missing: link.missing }) }]
       : [])
   const ofMap = Object.fromEntries([...new Set(across?.things)].flatMap((id) => { const thing = isIn(allThings, id); return thing && isInUse('things', id) ? [[id, thing]] : [] }))
   const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse, ofMap, plain)]
+  const workingDays = workingDaysSaid(entries.words ?? {}, (id) => isInUse('words', id))
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
     // one over a thing takes more than one source, and is no number of a single database: `overThings`
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
-    const { formula, where, currency, tax, measure } = checkNumber(number, entries.objects[number.object]!)
+    const { formula, where, currency, tax, measure, days } = checkNumber(number, entries.objects[number.object]!, workingDays)
     if (!formula || (number.where !== undefined && !where)) return []
     return [{
       id, name: queryName(id), title: number.title, description: number.description ?? null, also: number.also ?? [], table: number.object, formula, where,
-      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency ?? measure?.unit ?? null, currency, tax, measure, day: number.day ?? null,
+      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency ?? measure?.unit ?? null, currency, tax, measure, day: number.day ?? null, ...(days.length > 0 && { days }),
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
   const businessYears = yearsSaid(entries.words ?? {}, (id) => isInUse('words', id))
-  const said = businessYears.length > 0 ? { businessYears } : {}
+  const said = { ...(businessYears.length > 0 && { businessYears }), ...(workingDays.length > 0 && { workingDays }) }
   if (across === undefined) return { tables, links, numbers, examples, ...said }
   return { tables, links, numbers, examples, ...said, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf, (thing) => has.has(thing)) }
 }
@@ -196,9 +204,9 @@ function thingsOf({ things = {}, matches = {}, objects }: MapEntries, isInUse: I
 
 /** `ids`: the objects that a question can be about, and those that are parts of its things. No number goes over another one. */
 function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null, isTable: (thing: string) => boolean): OverThings {
-  const inUse = <T>(part: 'links' | 'numbers', all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => isInUse(part, id)))
+  const inUse = <T>(part: 'links' | 'numbers' | 'words', all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => isInUse(part, id)))
   const tables = new Map([...new Set(ids)].flatMap((id) => { const table = tableOf(id); return table && connections.includes(table.connection) ? [[id, table] as const] : [] }))
-  const map: MapForNumbers = { objects: Object.fromEntries([...tables.keys()].map((id) => [id, entries.objects[id]!])), things, links: inUse('links', entries.links), numbers: inUse('numbers', entries.numbers) }
+  const map: MapForNumbers = { objects: Object.fromEntries([...tables.keys()].map((id) => [id, entries.objects[id]!])), things, links: inUse('links', entries.links), numbers: inUse('numbers', entries.numbers), words: inUse('words', entries.words ?? {}) }
   const reach = new Reach(map)
   const numbers = Object.entries(map.numbers).flatMap(([id, one]): AskableAcross[] => {
     if (isObjectNumber(one)) return []

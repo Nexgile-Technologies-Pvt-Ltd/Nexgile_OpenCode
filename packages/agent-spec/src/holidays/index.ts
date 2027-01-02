@@ -1,9 +1,9 @@
 /**
- * The public holidays that a schedule can leave out (FLW-1, #2062). They come from rules and not from a service: the Runtime of a company may have no way
- * out, and a start must not depend on whether somebody else answers. docs/agents/schedules.md says where each country publishes them, and what is left out here:
- * days that only one town keeps, and days that a government names anew each year. For those, a schedule has days of its own.
+ * The public holidays that a schedule can leave out (FLW-1, #2062), and a question that counts working days (`working-days`). They come from rules and not from a service: the Runtime of a company may
+ * have no way out, and a start must not depend on whether somebody else answers. docs/agents/schedules.md says where each country publishes them, and what is left out here: days that only one town keeps,
+ * and days that a government names anew each year. For those, a schedule has days of its own.
  *
- * When a law changes, change the rule with `from` or `to`, so that the years before stay as they were.
+ * When a law changes, change the rule with `from` or `to`, so that the years before stay as they were: questions look back. From 2016 on the days are those that were kept in that year.
  */
 const DAY_MS = 86_400_000
 
@@ -38,6 +38,7 @@ const NAMES = {
   geneva_fast: ['Fast of Geneva', 'Genfer Bettag'],
   geneva_republic: ['Restoration of the Republic', 'Wiederherstellung der Republik'],
   good_friday: ['Good Friday', 'Karfreitag'],
+  great_prayer: ['Great Prayer Day', 'Großer Gebetstag'],
   hus: ['Jan Hus Day', 'Jan-Hus-Tag'],
   immaculate: ['Immaculate Conception', 'Mariä Empfängnis'],
   independence: ['Independence Day', 'Unabhängigkeitstag'],
@@ -120,6 +121,8 @@ const [NEW_YEAR, EPIPHANY, MAY, ASSUMPTION, ALL_SAINTS, IMMACULATE, CHRISTMAS, S
 /** 26 December is left out where it would be a third day of rest in a row. */
 const noThirdDay = (day: Date): boolean => ![2, 6].includes(weekdayOf(day))
 const isMonday = (day: Date): boolean => weekdayOf(day) === 1
+/** In this year the day was moved. */
+const isNotIn = (year: number) => (day: Date): boolean => day.getUTCFullYear() !== year
 /** Saint Brigid: the first Monday of February, except where the 1st is a Friday. */
 const isNoFirstFriday = (day: Date): boolean => new Date(Date.UTC(day.getUTCFullYear(), 1, 1)).getUTCDay() !== 5
 
@@ -128,7 +131,7 @@ const COUNTRIES = {
   be: { name: ['Belgium', 'Belgien'], rules: [NEW_YEAR, on('easter', 'easter+0'), EASTER.monday, MAY, EASTER.ascension, on('whit_sunday', 'easter+49'), EASTER.whitMonday, on('national', '07-21'), ASSUMPTION, ALL_SAINTS, on('armistice', '11-11'), CHRISTMAS] },
   ca: {
     name: ['Canada, federal', 'Kanada, Bund'], weekend: 'next',
-    rules: [NEW_YEAR, EASTER.goodFriday, on('victoria', 'mo<05-25'), on('national', '07-01'), on('labour', 'mo1/09'), on('reconciliation', '09-30'), on('thanksgiving', 'mo2/10'), on('remembrance', '11-11'), CHRISTMAS, SECOND_CHRISTMAS],
+    rules: [NEW_YEAR, EASTER.goodFriday, on('victoria', 'mo<05-25'), on('national', '07-01'), on('labour', 'mo1/09'), on('reconciliation', '09-30', { from: 2021 }), on('thanksgiving', 'mo2/10'), on('remembrance', '11-11'), CHRISTMAS, SECOND_CHRISTMAS],
   },
   ch: {
     name: ['Switzerland', 'Schweiz'],
@@ -159,11 +162,11 @@ const COUNTRIES = {
     rules: [
       NEW_YEAR, EASTER.goodFriday, EASTER.monday, MAY, EASTER.ascension, EASTER.whitMonday, on('national', '10-03'), CHRISTMAS, SECOND_CHRISTMAS,
       on('epiphany', '01-06', { in: 'bw by by-e st' }), on('womens_day', '03-08', { in: 'be', from: 2019 }), on('womens_day', '03-08', { in: 'mv', from: 2023 }), on('easter', 'easter+0', { in: 'bb' }), on('whit_sunday', 'easter+49', { in: 'bb' }),
-      on('corpus_christi', 'easter+60', { in: 'bw by by-e he nw rp sl' }), on('liberation', '05-08', { in: 'be', from: 2025, to: 2025 }), on('uprising', '06-17', { in: 'be', from: 2028, to: 2028 }), on('assumption', '08-15', { in: 'by sl' }), on('childrens_day', '09-20', { in: 'th', from: 2019 }),
-      on('reformation', '10-31', { in: 'bb hb hh mv ni sh sn st th' }), on('all_saints', '11-01', { in: 'bw by by-e nw rp sl' }), on('penance', 'we<11-23', { in: 'sn' }),
+      on('corpus_christi', 'easter+60', { in: 'bw by by-e he nw rp sl' }), on('liberation', '05-08', { in: 'be', from: 2020, to: 2020 }), on('liberation', '05-08', { in: 'be', from: 2025, to: 2025 }), on('uprising', '06-17', { in: 'be', from: 2028, to: 2028 }), on('assumption', '08-15', { in: 'by sl' }), on('childrens_day', '09-20', { in: 'th', from: 2019 }),
+      on('reformation', '10-31', { in: 'bb mv sn st th' }), on('reformation', '10-31', { in: 'hb hh ni sh', from: 2017 }), on('reformation', '10-31', { in: 'be bw by by-e he nw rp sl', from: 2017, to: 2017 }), on('all_saints', '11-01', { in: 'bw by by-e nw rp sl' }), on('penance', 'we<11-23', { in: 'sn' }),
     ],
   },
-  dk: { name: ['Denmark', 'Dänemark'], rules: [NEW_YEAR, on('maundy_thursday', 'easter-3'), EASTER.goodFriday, on('easter', 'easter+0'), EASTER.monday, EASTER.ascension, on('whit_sunday', 'easter+49'), EASTER.whitMonday, CHRISTMAS, SECOND_CHRISTMAS] },
+  dk: { name: ['Denmark', 'Dänemark'], rules: [NEW_YEAR, on('maundy_thursday', 'easter-3'), EASTER.goodFriday, on('easter', 'easter+0'), EASTER.monday, on('great_prayer', 'easter+26', { to: 2023 }), EASTER.ascension, on('whit_sunday', 'easter+49'), EASTER.whitMonday, CHRISTMAS, SECOND_CHRISTMAS] },
   es: { name: ['Spain, whole country', 'Spanien, ganzes Land'], rules: [NEW_YEAR, EPIPHANY, EASTER.goodFriday, MAY, ASSUMPTION, on('national', '10-12'), ALL_SAINTS, on('constitution', '12-06'), IMMACULATE, CHRISTMAS] },
   fi: {
     name: ['Finland', 'Finnland'],
@@ -176,22 +179,24 @@ const COUNTRIES = {
   gb: {
     name: ['United Kingdom', 'Vereinigtes Königreich'], regions: { eaw: ['England and Wales', 'England und Wales'], nir: ['Northern Ireland', 'Nordirland'], sct: ['Scotland', 'Schottland'] }, weekend: 'next',
     rules: [
-      NEW_YEAR, on('second_january', '01-02', { in: 'sct' }), on('st_patrick', '03-17', { in: 'nir' }), EASTER.goodFriday, on('easter_monday', 'easter+1', { in: 'eaw nir' }), on('labour', 'mo1/05'), on('civic', 'mo-1/05'), on('world_cup', '06-15', { in: 'sct', from: 2026, to: 2026 }), on('boyne', '07-12', { in: 'nir' }),
+      NEW_YEAR, on('second_january', '01-02', { in: 'sct' }), on('st_patrick', '03-17', { in: 'nir' }), EASTER.goodFriday, on('easter_monday', 'easter+1', { in: 'eaw nir' }), on('labour', 'mo1/05', { if: isNotIn(2020), else: '05-08' }), on('civic', 'mo-1/05', { if: isNotIn(2022), else: '06-02' }), on('world_cup', '06-15', { in: 'sct', from: 2026, to: 2026 }), on('boyne', '07-12', { in: 'nir' }),
       on('civic', 'mo1/08', { in: 'sct' }), on('civic', 'mo-1/08', { in: 'eaw nir' }), on('st_andrew', '11-30', { in: 'sct' }), CHRISTMAS, SECOND_CHRISTMAS,
+      // the jubilee and the funeral of the Queen, and the coronation of the King
+      on('civic', '06-03', { from: 2022, to: 2022 }), on('civic', '09-19', { from: 2022, to: 2022 }), on('civic', '05-08', { from: 2023, to: 2023 }),
     ],
   },
-  ie: { name: ['Ireland', 'Irland'], rules: [NEW_YEAR, on('st_brigid', 'mo1/02', { from: 2023, if: isNoFirstFriday, else: '02-01' }), on('st_patrick', '03-17'), EASTER.monday, on('may', 'mo1/05'), on('civic', 'mo1/06'), on('civic', 'mo1/08'), on('civic', 'mo-1/10'), CHRISTMAS, SECOND_CHRISTMAS] },
+  ie: { name: ['Ireland', 'Irland'], rules: [NEW_YEAR, on('st_brigid', 'mo1/02', { from: 2023, if: isNoFirstFriday, else: '02-01' }), on('st_patrick', '03-17'), on('civic', '03-18', { from: 2022, to: 2022 }), EASTER.monday, on('may', 'mo1/05'), on('civic', 'mo1/06'), on('civic', 'mo1/08'), on('civic', 'mo-1/10'), CHRISTMAS, SECOND_CHRISTMAS] },
   it: {
     name: ['Italy', 'Italien'], regions: { all: ['without South Tyrol', 'ohne Südtirol'], bz: ['South Tyrol', 'Südtirol'] },
     rules: [NEW_YEAR, EPIPHANY, on('easter', 'easter+0'), EASTER.monday, on('liberation', '04-25'), MAY, on('republic', '06-02'), ASSUMPTION, on('francis', '10-04', { from: 2026 }), ALL_SAINTS, on('unity', 'su1/11'), IMMACULATE, CHRISTMAS, SECOND_CHRISTMAS, on('whit_monday', 'easter+50', { in: 'bz' })],
   },
-  lu: { name: ['Luxembourg', 'Luxemburg'], rules: [NEW_YEAR, EASTER.monday, MAY, EASTER.ascension, on('europe', '05-09'), EASTER.whitMonday, on('national', '06-23'), ASSUMPTION, ALL_SAINTS, CHRISTMAS, SECOND_CHRISTMAS] },
+  lu: { name: ['Luxembourg', 'Luxemburg'], rules: [NEW_YEAR, EASTER.monday, MAY, EASTER.ascension, on('europe', '05-09', { from: 2019 }), EASTER.whitMonday, on('national', '06-23'), ASSUMPTION, ALL_SAINTS, CHRISTMAS, SECOND_CHRISTMAS] },
   nl: {
     name: ['Netherlands', 'Niederlande'],
     rules: [NEW_YEAR, EASTER.goodFriday, on('easter', 'easter+0'), EASTER.monday, on('kings_day', '04-27', { if: (day) => weekdayOf(day) !== 0, else: '04-26' }), on('liberation', '05-05', { if: (day) => day.getUTCFullYear() % 5 === 0 }), EASTER.ascension, on('whit_sunday', 'easter+49'), EASTER.whitMonday, CHRISTMAS, SECOND_CHRISTMAS],
   },
   no: { name: ['Norway', 'Norwegen'], rules: [NEW_YEAR, on('maundy_thursday', 'easter-3'), EASTER.goodFriday, on('easter', 'easter+0'), EASTER.monday, MAY, on('constitution', '05-17'), EASTER.ascension, on('whit_sunday', 'easter+49'), EASTER.whitMonday, CHRISTMAS, SECOND_CHRISTMAS] },
-  pl: { name: ['Poland', 'Polen'], rules: [NEW_YEAR, EPIPHANY, on('easter', 'easter+0'), EASTER.monday, MAY, on('third_may', '05-03'), on('whit_sunday', 'easter+49'), on('corpus_christi', 'easter+60'), ASSUMPTION, ALL_SAINTS, on('independence', '11-11'), on('christmas_eve', '12-24', { from: 2025 }), CHRISTMAS, SECOND_CHRISTMAS] },
+  pl: { name: ['Poland', 'Polen'], rules: [NEW_YEAR, EPIPHANY, on('easter', 'easter+0'), EASTER.monday, MAY, on('third_may', '05-03'), on('whit_sunday', 'easter+49'), on('corpus_christi', 'easter+60'), ASSUMPTION, ALL_SAINTS, on('independence', '11-11'), on('independence', '11-12', { from: 2018, to: 2018 }), on('christmas_eve', '12-24', { from: 2025 }), CHRISTMAS, SECOND_CHRISTMAS] },
   pt: { name: ['Portugal', 'Portugal'], rules: [NEW_YEAR, EASTER.goodFriday, on('easter', 'easter+0'), on('liberation', '04-25'), MAY, on('corpus_christi', 'easter+60'), on('national', '06-10'), ASSUMPTION, on('republic', '10-05'), ALL_SAINTS, on('restoration', '12-01'), IMMACULATE, CHRISTMAS] },
   se: { name: ['Sweden', 'Schweden'], rules: [NEW_YEAR, EPIPHANY, EASTER.goodFriday, on('easter', 'easter+0'), EASTER.monday, MAY, EASTER.ascension, on('whit_sunday', 'easter+49'), on('national', '06-06'), on('midsummer', 'sa>06-19'), on('all_saints', 'sa>10-30'), CHRISTMAS, SECOND_CHRISTMAS] },
   us: {

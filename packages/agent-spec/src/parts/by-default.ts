@@ -31,6 +31,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   usage: 1,
   budgets: 1,
   schedules: 1,
+  start_lists: 1,
   tours: 1,
   chat: 2,
   files: 2,

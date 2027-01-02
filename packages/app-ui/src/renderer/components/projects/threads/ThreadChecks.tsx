@@ -182,7 +182,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
                     : state === 'working'
                       ? <LoaderCircle className="mt-0.5 size-3.5 shrink-0 text-secondary" role="img" aria-label={t('threads.doneWhen.working')} data-testid="done-when-working" />
                       : <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
-                <span className={state === 'met' ? 'text-secondary' : 'text-foreground'}><TextWithCode text={line} /></span>
+                <span dir="auto" className={state === 'met' ? 'text-secondary' : 'text-foreground'}><TextWithCode text={line} /></span>
               </li>
             )
           })}

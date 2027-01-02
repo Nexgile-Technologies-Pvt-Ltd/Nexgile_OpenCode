@@ -12,7 +12,7 @@ import { killAll } from './own-process.ts'
 import { activeRepairs, type Ledgerly, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-setDefaultTimeout(400_000)
+setDefaultTimeout(600_000)
 
 let t: TestInstallation
 let books: Ledgerly

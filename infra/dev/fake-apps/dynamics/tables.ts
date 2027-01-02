@@ -28,6 +28,8 @@ export interface Column {
   isWithoutZone?: true
   /** Digits behind the point. */
   digits?: number
+  /** An amount that has as many digits as the company has set for prices, or as its currency has. */
+  digitsOf?: 'prices' | 'currency'
   usual?: string | number | boolean
   about?: string
 }
@@ -143,7 +145,7 @@ export const TABLES: readonly Table[] = [
   { name: 'team', set: 'teams', label: 'Team', id: 'teamid', title: 'name', columns: [id('teamid', 'Team'), text('name', 'Team Name', 160, { needed: 'ApplicationRequired' }), text('emailaddress', 'Email', 100, { format: 'Email' }), ...TIMES] },
   {
     name: 'transactioncurrency', set: 'transactioncurrencies', label: 'Currency', id: 'transactioncurrencyid', title: 'currencyname',
-    columns: [id('transactioncurrencyid', 'Transaction Currency'), text('currencyname', 'Currency Name', 100, { needed: 'ApplicationRequired' }), text('isocurrencycode', 'Currency Code', 5), text('currencysymbol', 'Currency Symbol', 13), column('Decimal')('exchangerate', 'Exchange Rate', { digits: 10 }), ...TIMES],
+    columns: [id('transactioncurrencyid', 'Transaction Currency'), text('currencyname', 'Currency Name', 100, { needed: 'ApplicationRequired' }), text('isocurrencycode', 'Currency Code', 5), text('currencysymbol', 'Currency Symbol', 13), column('Decimal')('exchangerate', 'Exchange Rate', { digits: 12 }), whole('currencyprecision', 'Currency Precision', { usual: 2 }), ...TIMES],
   },
   { name: 'systemuser', set: 'systemusers', label: 'User', id: 'systemuserid', title: 'fullname', columns: [id('systemuserid', 'User'), text('fullname', 'Full Name', 200, { written: 'fixed' }), text('domainname', 'User Name', 1024), text('internalemailaddress', 'Primary Email', 100, { format: 'Email' }), text('title', 'Title', 128), yes('isdisabled', 'Status', { usual: false }), choice('accessmode', 'Access Mode', { 0: 'Read-Write', 4: 'Non-interactive' }, { usual: 0 }), column('Uniqueidentifier')('applicationid', 'Application ID'), ...TIMES] },
 ]
@@ -166,14 +168,14 @@ const OF_TYPE: Readonly<Record<ColumnType, string>> = { Uniqueidentifier: 'Uniqu
 const TYPE_NAMES: Partial<Record<ColumnType, string>> = { MultiSelectPicklist: 'MultiSelectPicklistType' }
 
 /** One column with all that `AttributeMetadata` says about it. Whoever asks for less gets null in the other places. */
-function describedColumn(table: Table, { name, schema, label, type, most, choices, to: ways, needed, written, isSecured, format, usual, about: help, digits, isWithoutZone }: Column): Record<string, unknown> {
+function describedColumn(table: Table, { name, schema, label, type, most, choices, to: ways, needed, written, isSecured, format, usual, about: help, digits, digitsOf, isWithoutZone }: Column): Record<string, unknown> {
   const options = choices?.map(({ value, label: title, state: of }) => ({ Value: value, Label: words(title), Description: words(undefined), Color: null, IsManaged: true, ExternalValue: null, ParentValues: [], ...(of !== undefined && { State: of, TransitionData: null }) }))
   return {
     '@odata.type': `#Microsoft.Dynamics.CRM.Complex${OF_TYPE[type]}AttributeMetadata`,
     LogicalName: name, SchemaName: schema, MetadataId: columnId(table.name, name), HasChanged: null, AttributeOf: null, EntityLogicalName: table.name,
     AttributeType: type === 'MultiSelectPicklist' ? 'Virtual' : type, AttributeTypeName: { Value: TYPE_NAMES[type] ?? `${type}Type` }, DisplayName: words(label), Description: words(help), IsCustomAttribute: name.startsWith('new_'), IsPrimaryId: name === table.id, IsPrimaryName: name === table.title,
     IsSecured: isSecured === true, IsValidForRead: true, IsValidForCreate: written !== 'fixed', IsValidForUpdate: written === undefined, IsValidODataAttribute: true, RequiredLevel: { Value: needed ?? 'None', CanBeChanged: true, ManagedPropertyLogicalName: 'canmodifyrequirementlevelsettings' },
-    ...(most !== undefined && { MaxLength: most }), ...(type === 'DateTime' && { Format: format === 'DateOnly' ? 'DateOnly' : 'DateAndTime', DateTimeBehavior: { Value: format === 'DateOnly' ? 'DateOnly' : isWithoutZone ? 'TimeZoneIndependent' : 'UserLocal' } }), ...((type === 'Decimal' || type === 'Double') && { Precision: digits ?? 2, MinValue: -100_000_000_000, MaxValue: 100_000_000_000 }), ...(type === 'Money' && { Precision: 2, MinValue: -922_337_203_685_477, MaxValue: 922_337_203_685_477 }),
+    ...(most !== undefined && { MaxLength: most }), ...(type === 'DateTime' && { Format: format === 'DateOnly' ? 'DateOnly' : 'DateAndTime', DateTimeBehavior: { Value: format === 'DateOnly' ? 'DateOnly' : isWithoutZone ? 'TimeZoneIndependent' : 'UserLocal' } }), ...((type === 'Decimal' || type === 'Double') && { Precision: digits ?? 2, MinValue: -100_000_000_000, MaxValue: 100_000_000_000 }), ...(type === 'Money' && { Precision: digits ?? 2, PrecisionSource: digitsOf === 'currency' ? 2 : digitsOf === 'prices' ? 1 : 0, MinValue: -922_337_203_685_477, MaxValue: 922_337_203_685_477 }),
     ...(ways && { Targets: ways.map(({ table: target }) => target) }), ...(type === 'Picklist' && { DefaultFormValue: typeof usual === 'number' ? usual : -1 }),
     ...(options && { OptionSet: { Options: options, IsGlobal: false, OptionSetType: type === 'MultiSelectPicklist' ? 'Picklist' : type } }),
     ...(type === 'Boolean' && { DefaultValue: usual === true, OptionSet: { TrueOption: { Value: 1, Label: words('Yes') }, FalseOption: { Value: 0, Label: words('No') }, OptionSetType: 'Boolean' } }),

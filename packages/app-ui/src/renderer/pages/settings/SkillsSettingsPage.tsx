@@ -392,8 +392,8 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-label font-medium text-primary">{row.name}</span>
-          <span className="text-label-sm text-tertiary">/{row.slug}</span>
+          <span className="min-w-0 text-label font-medium text-primary">{row.name}</span>
+          <span className="min-w-0 text-label-sm text-tertiary">/{row.slug}</span>
           {row.state !== 'on' && (
             <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary" data-skill-badge="state">
               {t(`settings.skills.overrides.badge.${row.state}`, { name: row.slug })}

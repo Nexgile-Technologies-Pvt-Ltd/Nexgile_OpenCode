@@ -5,6 +5,7 @@
 import { NoLastTime, numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { checkNumber, isNever } from '@nexgile/agent-spec/meanings'
+import type { SaidDays } from '@nexgile/agent-spec/working-days'
 import type { EntryContent } from '../entry/entry.ts'
 import { KNOWN_ANSWER } from '../entry/rows-note.ts'
 import type { TableDescription } from '../from-sql/describe.ts'
@@ -34,6 +35,8 @@ export interface NumberAt {
   rows: RowQuestions
   /** By which clock the database writes a time without a zone. */
   zone: string
+  /** What the words of the map say of working days. */
+  days?: readonly SaidDays[]
 }
 
 /** `4,812,330.10` */
@@ -43,14 +46,14 @@ const grouped = (number: string): string => number.replace(/^(-?\d+)/, (whole) =
 export const noNumber = ({ known }: EntryContent, result: Checked): NumberLook => ({ results: [result, ...(known === undefined ? [] : [notRun(KNOWN_ANSWER, 'The number could not be worked out.')])], numbers: { value: null } })
 
 /** `examples` false: no value that comes out of the database is in the results. */
-export async function checkNumberEntry(content: EntryContent, { object, personal, table, rows, zone }: NumberAt, today: string, examples = true): Promise<NumberLook> {
+export async function checkNumberEntry(content: EntryContent, { object, personal, table, rows, zone, days = [] }: NumberAt, today: string, examples = true): Promise<NumberLook> {
   const none = (result: Checked): NumberLook => noNumber(content, result)
   const number = NumberSchema.safeParse(withoutPapers(content))
   if (!number.success) return none(failed('formula', [], whatIsWrong(number.error.issues)))
   const own = ObjectSchema.safeParse(withoutPapers(object))
   if (!own.success) return none(notRun('formula', `The object ${quote(object.title)} has a mistake, so nobody can count its rows. ${whatIsWrong(own.error.issues)}`))
   const { fields, questions } = own.data
-  const checked = checkNumber(number.data, { fields })
+  const checked = checkNumber(number.data, { fields }, days)
   const errors = checked.problems.filter(({ severity }) => severity === 'error')
   if (errors.length > 0) return none(failed('formula', [], whatIsWrong(errors)))
 

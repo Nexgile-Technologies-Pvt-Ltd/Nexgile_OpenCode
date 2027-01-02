@@ -45,6 +45,7 @@ export function pathsOfKey(key: CheckedKey): string[] {
   switch (key.kind) {
     case 'choice': return [...new Set(key.cases.flatMap(({ when }) => columnsIn(when)))]
     case 'number': return columnsIn(key.expr)
+    case 'level': return [...key.fields, ...key.keys]
     default: return [key.field]
   }
 }
@@ -56,7 +57,7 @@ export function renamedQuestion(question: CheckedQuestion, to: (path: string) =>
     ...question,
     where: question.where && expr(question.where),
     ...(question.chosen && { chosen: question.chosen.map((one) => ({ ...one, where: one.where && expr(one.where) })) }),
-    keys: question.keys.map((key): CheckedKey => (key.kind === 'choice' ? { ...key, cases: key.cases.map(({ when, then }) => ({ when: expr(when), then })) } : key.kind === 'number' ? { ...key, expr: expr(key.expr) } : { ...key, field: to(key.field) })),
+    keys: question.keys.map((key): CheckedKey => (key.kind === 'choice' ? { ...key, cases: key.cases.map(({ when, then }) => ({ when: expr(when), then })) } : key.kind === 'number' ? { ...key, expr: expr(key.expr) } : key.kind === 'level' ? { ...key, fields: key.fields.map(to), keys: key.keys.map(to) } : { ...key, field: to(key.field) })),
     columns: question.columns.map((column) => ('formula' in column.from ? { ...column, from: { formula: expr(column.from.formula) } } : column)),
     having: question.having && expr(question.having),
     order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: expr(one.by.formula) } } : one)),

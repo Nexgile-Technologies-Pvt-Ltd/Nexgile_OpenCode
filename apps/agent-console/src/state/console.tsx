@@ -10,6 +10,7 @@ import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } 
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
+import { HeldAnswers } from './held.ts'
 import { LeftBehind } from './left-behind.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
@@ -25,6 +26,7 @@ export interface Console {
   answers: Answers
   address: Address
   left: LeftBehind
+  held: HeldAnswers
   memory: Memory
   voice: Voice
   lastUse: LastUse
@@ -77,7 +79,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const voice = new Voice()
   // a page that asks has changed nothing, also where it asks with a POST, such as with the secret of a link: else it would ask because it has asked, without end
   const answers = new Answers(ask, options.connection?.now, isStranger, () => voice.hold(), undefined, () => connection.get().awaySince === null && !connection.get().signedOut)
-  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, left, memory, voice, lastUse }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, left, held: new HeldAnswers(), memory, voice, lastUse }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */

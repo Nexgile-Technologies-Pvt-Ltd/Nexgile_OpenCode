@@ -2,9 +2,10 @@
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Language } from '../../i18n/all.ts'
-import '../../i18n/all.ts'
+import { textsOf } from '../../i18n/all.ts'
 import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state/console.tsx'
 import { createMemory } from '../../state/storage.ts'
+import { InFiles } from '../pages/InFiles.tsx'
 import { WhyAsked } from '../pages/Reasons.tsx'
 import type { Approval } from '../words.ts'
 
@@ -20,11 +21,13 @@ function markup(language: Language, more: Partial<Approval>): string {
   return renderToStaticMarkup(
     <ConsoleProvider console={createConsole({ base: 'http://runtime.test/agents/', build: '', memory, window })}>
       <WhyAsked view={{ ...view, ...more }} />
+      {/* it comes with a file of its own, which nobody waits for here */}
+      <InFiles files={more.inFiles ?? []} />
     </ConsoleProvider>,
   )
 }
 function read(language: Language, more: Partial<Approval>): string[] {
-  return [...markup(language, more).matchAll(/<p[^>]*>(.*?)<\/p>/gs)].map(([, text]) => text!.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"'))
+  return [...markup(language, more).matchAll(/<p[^>]*>(.*?)<\/p>/gs)].map(([, text]) => text!.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"')).filter((text) => text !== textsOf(language).t('shell.loading'))
 }
 
 test('each file is named with the kinds of what stands in it, in place of the general sentence', () => {

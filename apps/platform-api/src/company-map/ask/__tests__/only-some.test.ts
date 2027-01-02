@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
 import { link, number, object, thing } from '../../../../../../packages/agent-spec/src/meanings/across/__tests__/company.ts'
-import { partLeftOut, partsAsked } from '../only-some.ts'
+import { ofThemAll, partLeftOut, partsAsked } from '../only-some.ts'
 
 type Field = Parameters<typeof object>[3][string]
 const code = { type: 'string', agents_may: ['show', 'group', 'join'] } as Field
@@ -54,6 +54,22 @@ test.each([
   'Revenue for us by month', 'What did each of them buy for in 2026?', 'Revenue only for yesterday', 'Umsatz nur für gestern', 'Revenue for the second half of 2026', 'Revenue with percentages', 'For which months is there revenue?', 'Umsatz nur für dieses Jahr', 'Show me the revenue for the board meeting', 'Revenue for 2026 and 2025 only', 'Revenue only, please', 'Revenue for customers',
   'De combien de pour cent a varié le revenue ?', 'Only the three best months', 'With which three customers could we still win the most?', 'With what did we make the most revenue?', 'Mit welchen drei Kunden haben wir den meisten Umsatz?', 'Avec quels clients ?', 'With that which three buyers bought?',
 ])('%s: names no part of the rows', (asking) => { expect(left(asking)).toBeNull() })
+test.each([
+  ['Turnover of 2026 with customers who rented a tower crane', 'customers who rented a tower crane'], ['Umsatz 2026 mit Kunden, die einen Turmdrehkran gemietet haben', 'Kunden, die einen Turmdrehkran gemietet haben'],
+  ['Revenue from customers who have a lift', 'customers who have a lift'], ['What did customers who have a lift pay us in 2026?', 'customers who have a lift pay us in 2026'], ['Umsatz der Kunden, die einen Lift haben, im Jahr 2026', 'Kunden, die einen Lift haben'], ['Umsatz mit Kunden, die Turmdrehkrane gemietet haben', 'Kunden, die Turmdrehkrane gemietet haben'],
+  ["Chiffre d'affaires 2026 des clients qui ont loué une grue", 'clients qui ont loué une grue'], ['Ventas de 2026 a clientes que alquilaron una grúa', 'clientes que alquilaron una grúa'], ['Fatturato dei clienti che hanno noleggiato una gru', 'clienti che hanno noleggiato una gru'],
+  ['Faturamento de empresas que alugaram um guindaste', 'empresas que alugaram um guindaste'],
+])('%s: whoever is chosen by what they did is a part too', (asking, said) => {
+  expect(left(asking)).toEqual({ said, isSure: true })
+  expect(left(asking, "SELECT turnover FROM customer WHERE EXISTS (SELECT 1 FROM bill b WHERE b.buyer = customer.id AND b.kind = 'F')")).toBeNull()
+})
+test('a part that stands beside them is still one', () => {
+  expect(left('Umsatz für Stapler mit Kunden, die 2026 gekauft haben')).toEqual({ said: 'für Stapler', isSure: false })
+  expect(left('Revenue for forklifts from customers who bought in 2026')).toEqual({ said: 'for forklifts', isSure: true })
+})
+test.each([
+  'Turnover with customers who bought in 2026', 'Umsatz mit Kunden, die bei uns kaufen', 'Umsatz mit Kunden, die 2026 gekauft haben', 'How many customers who bought did we have?', 'Customers who bought the most often from our town', 'Die Kunden, die am meisten Kräne gemietet haben', 'Turnover of customers that have a town', 'Revenue from companies that buy',
+])('%s: names nobody by what nothing in the query has', (asking) => { expect(left(asking, "SELECT customer.town, turnover FROM customer WHERE during('2026') GROUP BY customer.town")).toBeNull() })
 test('what the answer says that it counts is no part of it', () => {
   expect([left('Nur die Kunden, bitte'), left('Nur die Kunden, bitte', ALL, 'Kunden')]).toEqual([{ said: 'Nur die Kunden', isSure: true }, null])
 })
@@ -84,4 +100,17 @@ test('a word that stands in the query is found', () => {
 test('whoever asks with the deleted ones wants all of them, and whoever asks for them alone wants a part', () => {
   for (const question of ['How many bills are there, with the deleted ones?', 'Revenue by month with cancelled bills', 'Umsatz nach Monat, mit den stornierten', 'Chiffre par mois, avec les annulées', 'Ventas por mes, con los cancelados', 'Revenue in 2026 with test customers']) expect([question, partsAsked(question)]).toEqual([question, []])
   for (const [question, said] of [['Revenue by month, only the deleted ones', 'only the deleted ones'], ['Umsatz nur mit stornierten', 'nur mit stornierten'], ['Revenue with forklifts', 'with forklifts']] as const) expect([question, partsAsked(question).map((one) => one.said)[0]]).toEqual([question, said])
+})
+test('a refusal that writes the number by its lines is none for everything of somebody', () => {
+  const found = checkQuestion("SELECT product.class, turnover FROM product WHERE during('2026') GROUP BY product.class", askable, { today: '2026-12-31', limit: 500 })
+  if (found.ok) throw new Error('This cannot be counted')
+  const { message } = found.problems[0]!
+  expect(message).toContain(' Or add up the amounts of line ')
+  const [why] = message.split(' Or add up')
+  for (const asking of ['Turnover by quarter with customers who rented a crane', 'Umsatz je Quartal mit Kunden, die einen Kran gemietet haben']) {
+    const told = ofThemAll(asking, message)
+    expect([told.startsWith(`${why} The question says "`), told.includes('by its lines'), told.endsWith('with its tables and its conditions inside.')]).toEqual([true, false, true])
+  }
+  for (const asking of ['Turnover by quarter with cranes', 'Turnover with cranes of customers who bought in our town', 'Turnover by class with customers who bought the most', 'Turnover by class of machine']) expect([asking, ofThemAll(asking, message)]).toEqual([asking, message])
+  expect(ofThemAll('Turnover with customers who rented a crane', 'There is no column "class" in bill.')).toBe('There is no column "class" in bill.')
 })

@@ -16,6 +16,7 @@
  */
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import { outsideThreadChange, outsideThreadChangeKey, type OutsideThreadChange } from '@nexgile/shared/threads/outside'
+import { openPr } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { WorkItemEventTimers } from './work-item-events'
 
@@ -120,7 +121,7 @@ export class ThreadEvents<Change extends TellsThread> {
 
     const isCutOff = change.state === 'stopped' && change.stopReason === 'app_closed'
     entry.cutOffAt = isCutOff ? entry.cutOffAt ?? now : undefined
-    const isLooking = change.state === 'finished' && !change.pr && thread.prLookup !== undefined && last?.state !== 'finished'
+    const isLooking = change.state === 'finished' && !(thread.pr && openPr(thread.pr)) && thread.prLookup !== undefined && last?.state !== 'finished'
     entry.looksSince = isLooking ? entry.looksSince ?? now : undefined
     const wait = Math.max(
       last ? last.at + (spend ? OUTSIDE_SPEND_MIN_MS : OUTSIDE_EVENT_MIN_MS) - now : 0,

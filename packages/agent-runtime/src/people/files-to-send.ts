@@ -10,7 +10,7 @@ import { LEFT_OUT } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { loadFile, type Store } from '../store/index.ts'
-import { type FileFound, fileOfCase } from './case-files.ts'
+import { type FileFound, fileOfCase, toRead } from './case-files.ts'
 
 /** A longer text is not looked through before a call: a person decides about it. That are about 800 pages. */
 export const MOST_TO_LOOK_THROUGH = 2_000_000
@@ -46,14 +46,15 @@ export class StoredFilesToSend {
     return (await this.options.toOutside?.(scope)) ?? null
   }
 
-  async of({ areaId, caseId }: RunScope, ids: readonly string[]): Promise<Map<string, SentFile>> {
+  /** `toWork`: for a program that works with them here. It gets the open one of a file that came with a password, and nobody outside ever does. */
+  async of({ areaId, caseId }: RunScope, ids: readonly string[], toWork?: 'to work here'): Promise<Map<string, SentFile>> {
     const wanted = [...new Set(ids)]
     if (wanted.length === 0) return new Map()
     const found = await this.options.store.inArea(areaId, async (tx) => {
       const files: Array<[string, FileFound]> = []
       for (const id of wanted) {
         const file = await fileOfCase(tx, caseId, id)
-        if (file) files.push([id, file])
+        if (file) files.push([id, toWork ? toRead(file) : file])
       }
       return files
     }, 'files.to_send')

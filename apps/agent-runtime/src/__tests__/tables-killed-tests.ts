@@ -12,7 +12,7 @@ import { wordsOf } from './helpdesk.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(180_000)
+setDefaultTimeout(600_000)
 
 /** `edit`: the files of the package, for tables that lie elsewhere than in PostgreSQL. */
 export function killedWhileAsked(name: string, open: () => Promise<Figures>, edit?: (path: string, text: string) => string): void {

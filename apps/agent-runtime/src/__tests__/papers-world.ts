@@ -186,7 +186,7 @@ export function papersSay(questions: readonly PaperQuestion[]) {
     const rowIn = (answer: string): Array<string | null> => JSON.parse(/^\[.*\]$/m.exec(answer)?.[0] ?? '[]') as Array<string | null>
     const say = (part: SaidPart, row: Array<string | null>): Says => {
       const customer = part.about.find(isSure)!
-      return `${part.text.slice(0, 400)} This stands in "${part.title}", ${part.place} [source 1]. ${customer.title} ${customer.key} (${customer.name}) in ${customer.in}: ${row.join(', ')} [source 2].`
+      return `The paper says: “${part.text.slice(0, 400)}” This stands in "${part.title}", ${part.place} [source 1]. ${customer.title} ${customer.key} (${customer.name}) in ${customer.in}: ${row.join(', ')} [source 2].`
     }
     if (answers.length === 0) return one.first ? { tool: 'ask-customers', input: { query: one.query } } : search()
     if (one.first) {

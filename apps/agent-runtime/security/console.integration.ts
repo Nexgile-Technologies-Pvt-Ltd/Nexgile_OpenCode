@@ -41,6 +41,15 @@ afterAll(() => t?.drop())
 // a message of a chat program without a proof is refused as well, and counted for the operators: channels.integration.ts
 const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'channels.take')
 
+/** What each of these routes needs, twenty at a time: hundreds at once stand in the line for a connection to the database longer than the five seconds that anybody may. */
+async function prepared() {
+  const ready: Array<{ id: string; method: string; isForAnyone: boolean } & Awaited<ReturnType<(typeof ROUTE_FIXTURES)[string]['request']>>> = []
+  for (let at = 0; at < changing.length; at += 20) {
+    ready.push(...(await Promise.all(changing.slice(at, at + 20).map(async ({ id, method, who }) => ({ id, method, isForAnyone: who.kind === 'anyone', ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))))
+  }
+  return ready
+}
+
 /**
  * What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. Left out are tables that the
  * program writes by itself all the time; what they are made of, such as events and runs, is looked at. So is `refused_requests`, which counts for the
@@ -79,7 +88,7 @@ test('W1 another site sends every change that there is with the cookie of an adm
     { origin: 'https://evil.example' }, { origin: 'null' }, { origin: `${origin}.evil.example` }, { origin: `https://evil.example/${hostname}` }, { origin: `https://${hostname}:8443` }, { origin: `http://${hostname}` },
     { origin: `https://x.${hostname}` }, { origin: origin.toUpperCase() }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'none' }, { referer: `${origin}/agents/` }, {},
   ]
-  const calls = await Promise.all(changing.map(async ({ id, method, who }) => ({ id, method, isForAnyone: who.kind === 'anyone', ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
+  const calls = await prepared()
   expect(calls.length).toBeGreaterThan(20)
   const before = await standingStill()
   // all strangers of a route at once: a minute after the preparations the program measures the bases that they have changed, and this is over before
@@ -99,7 +108,7 @@ test('W1 another site sends every change that there is with the cookie of an adm
 
 test('W1 what a form or a picture of another site can send without asking changes nothing either', async () => {
   const { cookie } = mighty.headers as { cookie: string }
-  const calls = await Promise.all(changing.map(async ({ id, method }) => ({ id, method, ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
+  const calls = await prepared()
   const before = await standingStill()
   for (const { id, method, path, body } of calls) {
     const json = JSON.stringify(body ?? {})

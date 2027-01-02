@@ -17,8 +17,8 @@ export function ChatToComputerButton({ item }: { item: SessionMeta }) {
       <TooltipTrigger asChild>
         <Button type="button" size="sm" variant="secondary" aria-label={words} aria-haspopup="dialog" onClick={() => ask(asked)} data-testid="chat-to-computer-button" className="titlebar-no-drag">
           <ArrowDownToLine aria-hidden className="size-3.5" />
-          {/* Under 760px the words are in the hint and in the menu */}
-          <span aria-hidden className="hidden @min-[760px]/chatpage:inline">{words}</span>
+          {/* In a header under 1000px the words are in the hint and in the menu: the chat's name needs the room */}
+          <span aria-hidden className="hidden @min-[1000px]/chatpage:inline">{words}</span>
         </Button>
       </TooltipTrigger>
       <TooltipContent>{words}</TooltipContent>

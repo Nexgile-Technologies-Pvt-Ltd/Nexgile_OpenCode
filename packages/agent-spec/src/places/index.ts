@@ -200,6 +200,7 @@ class WorkflowPlaces {
     triggers.forEach((trigger, index) => {
       if (trigger.case_key !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'case_key'], text: trigger.case_key, types, result: ONE_VALUE })
       if ('about' in trigger && trigger.about !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'about'], text: trigger.about, types, result: ONE_VALUE })
+      if ('from' in trigger && trigger.from !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'from'], text: trigger.from, types, result: ONE_VALUE })
       if (trigger.kind === 'schedule') this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: { hasRunPerson: false }, into: this.workflow.input })
       if (trigger.kind === 'app') this.appStart(trigger, index)
     })
@@ -811,7 +812,7 @@ export function placesOfRead(read: Read): Place[] {
   if ('search' in call || 'ask_web' in call) {
     const [name, text] = 'search' in call ? (['search', call.search] as const) : (['ask_web', call.ask_web] as const)
     const more = (['since', 'until', 'country', 'language'] as const).flatMap((one): Place[] => (call[one] === undefined ? [] : [{ form: 'template', path: ['call', one], text: call[one], types, result: ONE_VALUE, mayLack: true }]))
-    const about: Place[] = 'search' in call && call.about !== undefined ? [{ form: 'template', path: ['call', 'about'], text: call.about, types, result: ONE_VALUE, mayLack: true }] : []
+    const about = 'search' in call ? (['holds_on', 'about'] as const).flatMap((one): Place[] => (call[one] === undefined ? [] : [{ form: 'template', path: ['call', one], text: call[one], types, result: ONE_VALUE, mayLack: true }])) : []
     return [{ form: 'template', path: ['call', name], text, types, result: ONE_VALUE }, ...about, ...more]
   }
   if ('ask_facts' in call) return [{ form: 'template', path: ['call', 'ask_facts'], text: call.ask_facts, types, result: ONE_VALUE }]

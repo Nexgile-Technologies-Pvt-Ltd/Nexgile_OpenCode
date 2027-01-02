@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { goesOn, notYetCome, speaksOfThat, takesSome, timeOfCard, timeOfNobody, timesBeside, withoutAnswered, yearOfNobody } from '../time-before.ts'
+import { goesOn, notYetCome, speaksOfThat, takesSome, timeDropped, timeOfCard, timeOfNobody, timesBeside, withoutAnswered, yearOfNobody } from '../time-before.ts'
 
 describe('the time of the last answer, for a question that goes by it', () => {
   test('a month, with the one before it, the one after it and the same one of the year before', () => {
@@ -40,6 +40,12 @@ describe('a question that goes on and names no time keeps the last one', () => {
     'And in the year before?', 'a year earlier', 'the previous one', 'and then?', 'by month', 'and today?', 'and now?', 'und jetzt?', 'et maintenant ?', 'in total since the beginning?', 'And in 2025?', 'And in November?', 'im Vorjahr?', 'und davor?', 'nach Monaten', "et l'année d'avant ?", 'el año anterior',
     "l'anno prima?", 'e no mês seguinte?', 'en daarvoor?', '前年は？', 'その前は？', '去年呢？', '그 전에는?', 'और उससे पहले?', 'والسنة التي قبلها؟',
   ])('another time may be meant: %s', (question) => { expect(timeOfNobody(question, yearBefore, december)).toBeNull() })
+  test('and hears of it also when the time is left out', () => {
+    for (const question of ['only repairs', 'by team please', 'nur Österreich', 'ドイツだけ']) expect([question, timeDropped(question, '', december)]).toEqual([question, "during('2026-12')"])
+    // it could not be read, chooses a time, the one before had none or two, or another time is meant
+    for (const [days, before] of [[undefined, december], [december, december], ['', ''], ['', undefined], ['', `${december} ${yearBefore}`]]) expect([days, before, timeDropped('only repairs', days, before)]).toEqual([days, before, null])
+    for (const question of ['in total since the beginning?', 'And in November?', 'over all years', 'und insgesamt?']) expect([question, timeDropped(question, '', december)]).toEqual([question, null])
+  })
   test('nothing where the same time is counted, beside another one too, and where one of them has none or the last one had two', () => {
     for (const [days, before] of [[december, december], [`${december} ${yearBefore}`, december], ['', december], [undefined, december], [yearBefore, ''], [yearBefore, undefined], ['"2024" is 2024-01-01 to 2024-12-31.', `${december} ${yearBefore}`]]) expect([days, before, timeOfNobody('Only Germany', days, before)]).toEqual([days, before, null])
   })

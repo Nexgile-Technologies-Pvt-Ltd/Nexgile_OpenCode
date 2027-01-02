@@ -113,7 +113,7 @@ describe('the rights in the code, the form and the guides', () => {
   })
 
   test('each permission in the tables has where it is given and why it is needed', () => {
-    for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell).length).toBeGreaterThan(2) // the shortest one is GitLab's `api`
+    for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell)).toMatch(/^\d+$|.{3}/) // a number, or words: the shortest one is GitLab's `api`
   })
 
   test('the form has one sentence for each right, in words and not in the name again', () => {

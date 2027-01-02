@@ -8,7 +8,10 @@
  * flap. Existing sessions keep working, so the agent or the person can delete files. `isFull()` is what
  * PLT-15's status heartbeat carries as `diskFull` (`heartbeat.ts`). `/tmp` is read and logged, never refused on.
  *
- * Used is counted as `df` does: blocks in use over blocks in use plus blocks free for an unprivileged user.
+ * Used is counted as `df` does: blocks in use over blocks in use plus blocks free for an unprivileged user. A file system such as ext4 also has
+ * places for so many files and no more (`df -i`), one for each 16 KB. Twenty threads of a repository with many small files, or a few with what a
+ * package manager installs, take them all while half of the blocks are free, and every command then says "No space left on device". So the
+ * larger of the two shares counts.
  */
 import { statfsSync } from 'node:fs'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -23,10 +26,23 @@ export const DISK_FULL_MESSAGE = 'This cloud workspace is out of disk space. Del
 export const DISK_FULL_I18N_KEY = 'cloud.errors.diskFull'
 export const STATUS_CHANGED_PUSH = 'cloud-workspace:status-changed'
 
-export interface StatFsLike { blocks: number | bigint; bfree: number | bigint; bavail: number | bigint; bsize: number | bigint }
+export interface StatFsLike { blocks: number | bigint; bfree: number | bigint; bavail: number | bigint; bsize: number | bigint; files?: number | bigint; ffree?: number | bigint }
 
-/** Share of the file system in use (0 to 1), or null when it cannot be read. */
+/** Share of the places for files in use (0 to 1); null where the file system makes them as it needs them, such as Btrfs, or does not say. */
+export function usedFiles(stats: StatFsLike): number | null {
+  const files = Number(stats.files)
+  const free = Number(stats.ffree)
+  return files > 0 && free >= 0 && free <= files ? (files - free) / files : null
+}
+
+/** Share of the file system in use (0 to 1), of its blocks or of its places for files, or null when it cannot be read. */
 export function usedRatio(stats: StatFsLike): number | null {
+  const blocks = usedBlocks(stats)
+  return blocks === null ? null : Math.max(blocks, usedFiles(stats) ?? 0)
+}
+
+/** Share of the blocks in use (0 to 1), or null when it cannot be read. */
+export function usedBlocks(stats: StatFsLike): number | null {
   const blocks = Number(stats.blocks)
   const used = blocks - Number(stats.bfree)
   const available = Number(stats.bavail)
@@ -69,6 +85,8 @@ export interface DiskWatchOptions {
   intervalMs?: number
   /** Called after each check whose `full` differs from the last one (and not for the first, when not full) */
   onChange?: (state: DiskState) => void
+  /** Called after each check, after `onChange` (`disk-room.ts`) */
+  onCheck?: (state: DiskState) => void
   now?: () => Date
 }
 
@@ -104,6 +122,7 @@ export function createDiskWatch(opts: DiskWatchOptions): DiskWatch {
     const changed = full !== current.full
     current = { full, data, tmp, checkedAt: now().toISOString() }
     if (changed) opts.onChange?.(current)
+    opts.onCheck?.(current)
     return current
   }
 

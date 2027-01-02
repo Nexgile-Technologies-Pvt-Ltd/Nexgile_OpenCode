@@ -1,6 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
-import { checkIn, messagesIn, saidNoIn } from '@nexgile/agent-spec/content'
+import { checkIn, messagesIn, phonesIn, saidNoIn } from '@nexgile/agent-spec/content'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
@@ -66,8 +66,16 @@ export function placeOf(key: string): StepPlace {
 }
 
 /** Who asks for a person when it is no rule and no action of the package. */
-const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'company-check', 'content-check', 'danger-check', 'documents-check', 'language-check', 'letter-check', 'one-of-several-check', 'promise-check', 'many-messages', 'papers-check', 'reading-check', 'reads-alike-check', 'said-no', 'system-check', 'taken-back-check'] as const
+const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'changed-back-check', 'company-check', 'content-check', 'danger-check', 'day-check', 'days-check', 'documents-check', 'language-check', 'letter-check', 'one-of-several-check', 'promise-check', 'many-messages', 'papers-check', 'phone-check', 'reading-check', 'reads-alike-check', 'said-no', 'system-check', 'taken-back-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
+
+/** What was odd about an action at the same time has a sentence of its own each, so it stands no second time in the details. */
+function alsoIn(details: Json): { more: string[]; details: Json } {
+  if (details === null || typeof details !== 'object' || Array.isArray(details) || !Array.isArray(details.also)) return { more: [], details }
+  const { also, ...others } = details
+  const codes = (also as Json[]).flatMap((one) => (one !== null && typeof one === 'object' && !Array.isArray(one) && typeof one.code === 'string' ? [one.code] : []))
+  return { more: [...new Set(codes)], details: Object.keys(others).length === 0 ? null : others }
+}
 
 export class Words {
   private readonly people: Intl.ListFormat
@@ -170,7 +178,7 @@ export class Words {
   }
 
   /** The words of the program beside the reason. Those of our own list of people who have said no are there in each language. */
-  saidOf = ({ code, message }: Pick<Problem, 'code' | 'message'>): string => (code === 'said_no' ? saidNoIn(this.texts.language, message) : code === 'many_messages' ? messagesIn(this.texts.language, message) : message)
+  saidOf = ({ code, message }: Pick<Problem, 'code' | 'message'>): string => (code === 'said_no' ? saidNoIn(this.texts.language, message) : code === 'many_messages' ? messagesIn(this.texts.language, message) : code === 'phone_not_allowed' ? phonesIn(this.texts.language, message) : message)
 
   /** What the program said beside the reason, and its numbers. Of a check that has a name, its own words are enough. */
   problemFacts(problem: Problem | null): Fact[] {
@@ -179,7 +187,12 @@ export class Words {
     const { checks: _, by, reason, found, ...others } = (problem.details ?? {}) as Record<string, Json | undefined>
     const isFound = Array.isArray(found) && found.length > 0
     if (said) return [said, this.fact('runs.fact.details', { ...(isFound && { found }), ...others } as Json)].filter((fact) => fact !== null)
-    return [problem.message === '' ? null : this.fact('runs.fact.details', this.saidOf(problem)), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
+    const { more, details } = alsoIn(problem.details ?? null)
+    return [
+      problem.message === '' ? null : this.fact('runs.fact.details', this.saidOf(problem)),
+      ...more.map((code) => this.fact('runs.fact.also', this.problem({ code, message: '' }))),
+      this.fact('runs.fact.details', details),
+    ].filter((fact) => fact !== null)
   }
 
   /** Our own check of the rules in words has a name in each language. */

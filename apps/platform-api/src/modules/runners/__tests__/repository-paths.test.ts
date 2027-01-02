@@ -56,6 +56,15 @@ describe('repositoryMountPaths', () => {
     expect(repositoryMountPaths([gl('acme/api'), gl('acme/api', 'git.example.com:8443')])).toEqual([`${REPOSITORY_MOUNT_ROOT}/acme/api`, `${REPOSITORY_MOUNT_ROOT}/git.example.com_8443/acme/api`])
   })
 
+  test('a renamed repository keeps its folder, before one that has the earlier name now, whoever is listed first (#2305)', () => {
+    const renamed = { ...gh('acme/webshop'), folderName: 'acme/shop' }
+    expect(repositoryMountPaths([gh('acme/shop'), renamed])).toEqual([`${REPOSITORY_MOUNT_ROOT}/github.com/acme/shop`, `${REPOSITORY_MOUNT_ROOT}/acme/shop`])
+    expect(repositoryMountPaths([renamed, gh('acme/webshop-docs')])).toEqual([`${REPOSITORY_MOUNT_ROOT}/acme/shop`, `${REPOSITORY_MOUNT_ROOT}/acme/webshop-docs`])
+    // two that changed their names with each other
+    expect(repositoryMountPaths([{ ...gh('acme/b'), folderName: 'acme/a' }, { ...gh('acme/a'), folderName: 'acme/b' }])).toEqual([`${REPOSITORY_MOUNT_ROOT}/acme/a`, `${REPOSITORY_MOUNT_ROOT}/acme/b`])
+    expect(repositoryMountPaths([{ ...gl('other/place/api'), folderName: 'acme/platform/api' }, gl('acme/platform')])).toEqual([`${REPOSITORY_MOUNT_ROOT}/acme/platform/api`, `${REPOSITORY_MOUNT_ROOT}/gitlab.example.com/acme/platform`])
+  })
+
   test('a host folder that clashes too gets a number; an unreadable clone URL a placeholder folder', () => {
     const paths = repositoryMountPaths([gh('localhost/acme'), gh('acme/api'), { provider: 'gitlab', fullName: 'acme/api', cloneUrl: 'https://localhost/acme/api.git' }])
     expect(paths[2]).toBe(`${REPOSITORY_MOUNT_ROOT}/localhost_2/acme/api`)

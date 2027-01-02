@@ -19,7 +19,7 @@ export const MAP_FIELDS = {
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
   valueWord: ['word', 'values'],
   roleRows: ['who', 'where', 'all'],
-  link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
+  link: ['from', 'to', 'many', 'when', 'inside', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
   number: ['object', 'thing', 'formula', 'where', 'unit', 'tax', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
@@ -40,7 +40,7 @@ export const MAP_FIELDS = {
   cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
   action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
-  check: ['read', 'with', 'expect', 'times', 'late'],
+  check: ['read', 'with', 'expect', 'times', 'late', 'changedSince'],
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
@@ -49,6 +49,7 @@ export const MAP_FIELDS = {
   notInParts: ['over', 'reason'],
   asBefore: ['to', 'for', 'within', 'first', 'name'],
   anywhere: ['to', 'reason'],
+  changedSince: ['then', 'reason'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -64,7 +65,7 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
+  searchCall: ['search', 'by', 'where', 'age', 'holdsOn', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -287,6 +288,11 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
   many: 'from' | 'to' | 'both' | 'none'
   /** The link holds only when this field of the side "from" has this value. */
   when?: { field: keyof From & string; equals: string | boolean | number }
+  /**
+   * Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one. Then a question can take a group with everything below it, and the
+   * main group of each row. A Runtime from before refuses a package with it.
+   */
+  inside?: true
   /** What an answer does when rows of one side have no partner on the other, where the two lie in different sources. */
   missing?: MissingPartners
 }
@@ -305,6 +311,12 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
  *   from: { object: invoice, fields: ['customerId'], keyRule: { zeros: 'none' } }, to: { thing: oneCustomer }, many: 'from',
  *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
  * })
+ *
+ * @example
+ * export const groupInGroup = link('group-in-group', {
+ *   from: { object: productGroup, fields: ['parentId'] }, to: { object: productGroup, fields: ['groupId'] }, many: 'from', inside: true,
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+ * })
  */
 export function link<const From extends Shape, const To extends Shape>(id: string, spec: LinkSpec<From, To>): Entry<'links'> {
   return makeEntry('links', id, {}, (compiler) => {
@@ -321,7 +333,7 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
       return said({ object: compiler.use(object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...fields!], key_rule })
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
-    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, inside: spec.inside, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
   })
 }
 
@@ -687,6 +699,11 @@ interface SearchCall extends SearchedOnTheWeb {
   where?: readonly DocumentCondition[]
   /** Only for a knowledge base: how much newer documents count more. Left out, its settings say it. */
   age?: SearchAge
+  /**
+   * Only for documents, and not for the web: the day on which they have to hold, such as the day of the order, a field of the input. Documents that say that they do
+   * not hold on that day are left out, and for a decision what its owner has approved for that day counts. Empty, or left out by whoever asks: as without it.
+   */
+  holdsOn?: string | AnyExpr
   /** The most parts of documents. It can be left out for a knowledge base: then its settings say it. */
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
@@ -916,7 +933,7 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     })
     const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
     if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, across: call.across,
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), holds_on: call.holdsOn === undefined ? undefined : templateText(call.holdsOn, 'call.holdsOn'), limit: call.limit, finds: call.finds, across: call.across,
       things: call.things === undefined ? undefined : thingsIn(call.things, compiler!), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {
@@ -1443,6 +1460,11 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
     times?: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => IntegerExpr | UnknownExpr)
     /** How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. */
     late?: Duration
+    /**
+     * What happens when somebody has changed in the other system what this action left there before, and it would change that back. `ask`: a person is asked. `do_it`: it
+     * is done, and nobody hears of it, for this reason. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state.
+     */
+    changedSince?: { then: 'ask'; reason?: string } | { then: 'do_it'; reason: string }
   }
   /** How much this action may do. Without a limit: `{ max: 'none', reason: '…' }`. */
   limit: SumLimit<I> | CountLimit | NoLimit | readonly (SumLimit<I> | CountLimit)[]
@@ -1518,7 +1540,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
       undo,
       key,
       key_sent_as: spec.keySentAs,
-      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late }),
+      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late, changed_since: changedSinceOf(spec.check.changedSince) }),
       limit,
       approval: approvalOf(spec.approval, spec.input, known),
       ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),
@@ -1567,6 +1589,15 @@ function inPartsOf(parts: unknown, input: Fields, known: () => object): unknown 
     sum_of: sumOf(parts.sumOf, at, input, known), currency: over.currency, over: over.amount, within: parts.within,
     same: sameOf(parts.same, `${at}.same`, known, `"${at}.same" is a list of what belongs together: ({ input }) => [input.customerId].`), name: parts.name,
   })
+}
+
+function changedSinceOf(since: unknown): unknown {
+  if (since === undefined) return undefined
+  const at = 'check.changedSince'
+  if (!isGroup(since)) throw new DescriptionError(`"${at}" says what happens when it would change back what a person has changed: { then: 'ask' }, or { then: 'do_it', reason: 'The stock changes all day.' }.`)
+  only(since, `"${at}"`, MAP_FIELDS.changedSince)
+  needs(since, 'then')
+  return said({ then: since.then, reason: since.reason })
 }
 
 function asBeforeOf(place: unknown, known: () => object): unknown {

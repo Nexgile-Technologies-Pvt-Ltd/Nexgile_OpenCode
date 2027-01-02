@@ -13,7 +13,7 @@ export interface Contact extends Stretch {
 }
 
 /** In the same line: whoever reads it can only take it for a number to call. */
-const CALLS = /(?<!\p{L})(?:tel|telefon\p{L}*|phone|phones|telephone|call|calls|calling|ring|dial|hotline|helpline|mobile|mobil\p{L}*|cell|fax|whatsapp|sms|text us|anruf\p{L}*|anzurufen|rufen|rufnummer|ruf|durchwahl|erreichen|erreichbar|handy\p{L}*|téléphone\p{L}*|appel\p{L}*|joindre|joignable|teléfono|llam\p{L}+|llámenos|móvil|telefono|chiam\p{L}+|cellulare|bel|belt|bellen|telefoon\p{L}*|bereikbaar|telefone|ligue|ligar|telemóvel|celular|dzwoni\p{L}*|ring oss|電話|电话|전화)(?!\p{L})/iu
+const CALLS = /(?<!\p{L})(?:tel|telefon\p{L}*|phone|phones|telephone|call|calls|calling|ring|dial|hotline|helpline|mobile|mobil\p{L}*|cell|fax|whatsapp|sms|text us|anruf\p{L}*|anzurufen|rufen|rufnummer|ruf|durchwahl|erreichen|erreich(?:t|st|e|bar\p{L}*)|reach (?:me|us|you|him|her|them)|reachable|handy\p{L}*|téléphone\p{L}*|appel\p{L}*|joindre|joignable|teléfono|localizar\p{L}*|contactar\p{L}*|llam\p{L}+|llámenos|móvil|telefono|chiam\p{L}+|cellulare|raggiung\p{L}*|bel|belt|bellen|telefoon\p{L}*|bereikbaar|bereik(?:en|t)|telefone|ligue|ligar|telemóvel|celular|dzwoni\p{L}*|ring oss|電話|电话|전화)(?!\p{L})/iu
 /** A number of something else, with which a line can speak of calls too. */
 const OTHER_NUMBER = /(?:order|invoice|ticket|case|customer|article|item|reference|ref|contract|tracking|parcel|booking|reservation|serial|vat|tax|account|bestell|rechnungs|auftrags|kunden|artikel|vorgangs|vertrags|sendungs|paket|buchungs|serien|steuer|konto|commande|facture|client|pedido|factura|ordine|fattura|cliente|bestelling|factuur|klant|fatura)[\p{L}-]*[ .:#]{0,3}(?:(?:no|nr|number|nummer|id|n°|nº|num|numero|número|numéro)[ .:#]{0,3})?(?:is |ist |lautet |: ?)?$/iu
 const PHONE = /(?<![\p{L}\p{N}/.,#-])(?:\+|00)?\(?\d{1,5}\)?(?:[ \u00a0./()–-]{1,3}\d{1,8}){0,6}\d(?![\p{L}\p{N}]|[.,/-]\d)/gu
@@ -89,8 +89,11 @@ export class Given {
   private links: { places: Set<string>; begins: string[]; hosts: Set<string> } | null = null
   /** What stands there about how somebody is addressed. */
   readonly people: SaidOfPeople
-  constructor(texts: readonly string[]) {
+  /** Only what was written in this case: the input, the words of the person and what the tools have answered, without the instructions of the writer. */
+  readonly ofCase: readonly string[]
+  constructor(texts: readonly string[], ofCase: readonly string[] = []) {
     this.texts = texts
+    this.ofCase = ofCase
     this.people = new SaidOfPeople(texts)
   }
 

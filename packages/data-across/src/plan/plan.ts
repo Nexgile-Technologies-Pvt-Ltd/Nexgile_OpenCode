@@ -1,11 +1,11 @@
 /** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
-import { type AskableTable, type CheckedQuestion, everyTableOf, objectsOf } from '@nexgile/agent-spec/asked'
+import { type AskableTable, type CheckedQuestion, type CheckedTable, everyTableOf, objectsOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import { expand, type Expanded, isAlone, isChosen, listed, sourceTable } from './expand.ts'
 import { type Group, type Grouped, groupsOf } from './groups.ts'
 import { type Extra, partnersOf } from './partners.ts'
-import { commonIn, divide, type Divided, idOfPairs, Part } from './parts.ts'
+import { commonIn, divide, type Divided, idOfPairs, inSource, Part } from './parts.ts'
 import { about, canBeFew, dayOf, FEW, type Size, sizeOf } from './size.ts'
 import { call, fieldOf, formulasOf, functionsIn, pathsOfKey, ref, tableOf, takes, together } from './trees.ts'
 import { type KeysFrom, NoPlan, type Plan, PLAN_LIMITS, type PlanLimits, type PlanPairs, type PlanPart, type PlanResult, type PlanTable, type ToPlan } from './types.ts'
@@ -133,7 +133,9 @@ const isNumber = (field: PlanTable['fields'][string]): boolean => field.type ===
 function alone(question: CheckedQuestion, { question: made, tables }: Expanded, group: Group, rowsOf: (object: string) => number | null): PlanPart {
   const every = everyTableOf(question)
   const isSame = every.length === tables.length && every.every(({ id }, at) => tables[at]!.table.id === id)
-  const asks: CheckedQuestion = isSame ? question : { ...made, tables: tables.map(({ as, table, isOptional }) => ({ as, id: table.id, isOptional, on: null })) }
+  // the tables of the source in place of the things, each found by what the question found the thing by (#2558)
+  const of = (choice: number | null): CheckedTable[] => tables.filter((one) => one.choice === choice).map((one) => (one.on === null ? { as: one.as, id: one.table.id, isOptional: one.isOptional, on: null } : inSource(one)))
+  const asks: CheckedQuestion = isSame ? question : { ...made, tables: of(null), ...(made.chosen && { chosen: made.chosen.map((one, at) => ({ ...one, tables: of(at) })) }) }
   return { id: 'p0', connection: group.connection, title: titleOf(group), asks, tables: tablesOf(group), keys: null, fields: {}, made: [], once: null, isFirstLines: false, expected: sizeOf(group, rowsOf).rows }
 }
 

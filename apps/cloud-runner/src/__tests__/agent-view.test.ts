@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, posix } from 'node:path'
-import { getSandboxBackend, OTHER_COMMANDS, sessionGitName } from '@nexgile/shared/sandbox'
+import { changedSecretsFolder, getSandboxBackend, OTHER_COMMANDS, sessionGitName } from '@nexgile/shared/sandbox'
 import { agentSearch, agentViewKey, searchesThroughAgentView, setAgentView, throughAgentView } from '@nexgile/shared/sandbox/agent-view'
 import { chatPortsFolder } from '@nexgile/shared/sandbox/chat-ports'
 import { stripDeniedCommandEnv } from '@nexgile/shared/sandbox/command-env'
@@ -25,6 +25,7 @@ const paths: RunnerSandboxPaths = {
   tokenFiles: [at('token')],
 }
 const own = (folder: 'git' | 'cloud' | 'own', id: string) => at(folder, sessionGitName(id))
+const changedOf = (chat: string) => changedSecretsFolder(at('own'), chat)
 const portsOf = (chat: string) => chatPortsFolder(at('ports'), { chat })
 const put = (path: string, text: string) => { mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, text) }
 const work = at('data', 'workspace', 'repo')
@@ -42,6 +43,7 @@ beforeAll(() => {
   put(at('docker', 'shared', 'engine'), 'engine')
   put(at('token'), 'the token')
   for (const chat of ['mine', 'somebody']) put(join(portsOf(chat), '4000'), `a server of ${chat}`)
+  for (const chat of ['mine', 'somebody']) put(join(changedOf(chat), 'env.sh'), `changed for ${chat}`)
   put(join(work, 'file'), 'a file of the project')
   setAgentView(agentView(paths))
 })
@@ -88,10 +90,10 @@ describe('what an agent\'s own program sees of the runner', () => {
 describe.skipIf(!!skip)('a program that starts through agent-view', () => {
   it('reads what belongs to its chat and to the workspace, and nothing of somebody else', () => {
     const its = [
-      join(own('git', 'mine'), 'note'), join(own('cloud', 'mine'), 'note'), join(own('own', 'mine'), 'note'), join(own('git', OTHER_COMMANDS), 'note'), at('docker', 'shared', 'engine'), join(portsOf('mine'), '4000'), at('systems', 'bridge.json'),
+      join(own('git', 'mine'), 'note'), join(own('cloud', 'mine'), 'note'), join(own('own', 'mine'), 'note'), join(own('git', OTHER_COMMANDS), 'note'), join(changedOf('mine'), 'env.sh'), at('docker', 'shared', 'engine'), join(portsOf('mine'), '4000'), at('systems', 'bridge.json'),
       at('data', 'config', 'workspaces', 'w', 'note'), at('data', 'home', '.claude', 'projects', 'answer'), join(work, 'file'),
     ]
-    const others = [join(portsOf('somebody'), '4000'), at('data', 'config', 'config.json'), join(own('git', 'somebody'), 'note'), join(own('cloud', 'somebody'), 'note'), join(own('own', 'somebody'), 'note'), at('data', 'config', 'browser', 'profile', 'cookies'), at('data', 'config', 'answer-key.json'), at('data', '.lease'), at('data', '.nexgile-ssh', 'people', 'history'), at('token')]
+    const others = [join(portsOf('somebody'), '4000'), join(changedOf('somebody'), 'env.sh'), at('data', 'config', 'config.json'), join(own('git', 'somebody'), 'note'), join(own('cloud', 'somebody'), 'note'), join(own('own', 'somebody'), 'note'), at('data', 'config', 'browser', 'profile', 'cookies'), at('data', 'config', 'answer-key.json'), at('data', '.lease'), at('data', '.nexgile-ssh', 'people', 'history'), at('token')]
     expect(readable([...its, ...others])).toEqual(its)
   })
 

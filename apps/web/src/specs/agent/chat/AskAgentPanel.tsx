@@ -558,7 +558,7 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
 function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<AgentChatProposal, { kind: 'work_item_changes' }>; place: ChatPlace | null; onFollow?(): void }) {
   const { t } = useTranslation()
   return (
-    <ul className="flex min-w-0 flex-col gap-1 text-label-sm" data-proposal-changes="">
+    <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-proposal-changes="">
       {proposal.changes.map((c) => (
         <li key={c.item.id} className="min-w-0 break-words" data-proposal-change={c.item.key}>
           <span className="font-medium">

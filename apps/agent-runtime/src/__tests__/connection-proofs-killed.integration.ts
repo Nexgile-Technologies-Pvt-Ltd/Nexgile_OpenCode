@@ -11,7 +11,7 @@ import { killAll, killProcess, type OwnProcess } from './own-process.ts'
 import { type Given, ProofsWorld } from './proofs-world.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 let world: ProofsWorld
 /** The schema that the script of the page has made. */

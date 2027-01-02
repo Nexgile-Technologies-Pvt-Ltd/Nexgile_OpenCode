@@ -4,6 +4,7 @@ import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
 import { countRates } from './rates.ts'
+import { countTree } from './trees.ts'
 import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -407,6 +408,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
 
     writtenDays: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countDays(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
     exchangeRates: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countRates(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`, (text, rows) => text.replace(/^select /, `select top (${rows}) `)) }, whyOf),
+    treeShape: (one, from, to) => orNull(async () => { const sampled = sample(await about(one)); return await countTree(connection, 'sqlserver', from, to, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
   }
 }
 

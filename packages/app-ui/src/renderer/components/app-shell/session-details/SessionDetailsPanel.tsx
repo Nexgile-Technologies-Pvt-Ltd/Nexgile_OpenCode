@@ -104,7 +104,7 @@ export function PlanList({ items }: { items: PlanItem[] }) {
                 ? <Spinner className="text-label-sm text-accent" />
                 : <Circle aria-hidden className="size-3.5 text-tertiary [stroke-dasharray:3_2]" />}
           </span>
-          <span className={cn('min-w-0 break-words', item.status === 'completed' ? 'text-tertiary line-through' : 'text-foreground')}>
+          <span dir="auto" className={cn('min-w-0 break-words', item.status === 'completed' ? 'text-tertiary line-through' : 'text-foreground')}>
             {item.status === 'in_progress' && item.activeForm ? item.activeForm : item.content}
           </span>
         </li>

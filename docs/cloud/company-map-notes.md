@@ -14,7 +14,7 @@ A program looks once a minute for what is new or was changed. Each note and each
 | **Nobody could compare them** | The same, but neither a program nor a model could tell whether the two mean the same. |
 | **Right where it stands** | Somebody decided that both hold, each where it stands. |
 | **No entry** | With the reason, as below. |
-| **Not read yet** | The program has not come to it. |
+| **Not read yet** | The program has not come to it, or not since somebody changed it, or changed the entry that it contradicts. |
 
 Why one is no entry:
 
@@ -54,9 +54,11 @@ The page of the entry says how many contradictions there are, and shows under **
 - **The note**, or **the term**. Its words become a draft of the entry. What was approved counts until somebody approves that draft, and that is not whoever chose it, nor whoever wrote it.
 - **Both, each where it stands.** The note holds for its database and the term for its project. The entry holds everywhere else.
 
+A note and a term are held against what counts. Somebody who writes their words into the entry has settled nothing yet: the contradiction is there until that draft is approved, and it stays when the draft is turned down.
+
 Whoever wrote the one, and whoever wrote the other or is responsible for it, hear what was decided. Nobody hears of an entry that they may not see. Before deciding, somebody can **ask the person who wrote it**, once a day. Whoever has left is not asked, and the page says so.
 
-**Decide again** is there for whoever thinks otherwise later. When somebody changes a note or a term, it is read again, and an earlier decision about it does not hold for the new words.
+**Decide again** is there for whoever thinks otherwise later. When somebody changes a note or a term, it is read again, and an earlier decision about it does not hold for the new words. Until then it is **Not read yet**, and so is one that contradicts an entry that somebody changes. Whoever has the two open with the words before is told that one of them was changed, so nobody decides about a text that they did not see.
 
 ## Who sees what
 

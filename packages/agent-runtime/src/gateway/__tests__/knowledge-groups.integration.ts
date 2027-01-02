@@ -297,3 +297,41 @@ test('a try of a draft searches in them only when every one of them is for tests
   await bases.set('finance', CORA, shops, { forTests: true })
   expect([await facts.isForTests('finance', place), await facts.isForTests('finance', 'knowledge/#nobody-has-it')]).toEqual([true, false])
 })
+
+describe('A search for one day in several bases as in one (#2215)', () => {
+  const withDay = (by: Read['use'] = 'decide'): void => {
+    use({ bases: [refunds, shops], access: 'itself' }, { holds_on: '${input.day}' }, by)
+    for (const id of ['ask-rules', 'find-rules']) Object.assign((w.package.reads[id]!.input as { properties: object }).properties, { day: { type: 'string' } })
+    w.restart()
+  }
+  const on = (day: string, more: Parameters<typeof ask>[1] = {}) => ask('lantern', { input: { question: 'lantern', day }, ...more })
+  const whyOf = (result: ActionResult) => documentsOf(result).map(({ page, why, on: day }) => [page.split('/')[2], why, day]).sort()
+
+  test('what did not hold then is left out in each of them, and named', async () => {
+    withDay()
+    await make(refunds)
+    await put(refunds, { key: 'old', title: 'Terms', text: 'A lantern goes back within 30 days.', fields: { 'valid until': ['2026-12-31'] } })
+    await make(shops)
+    await put(shops, { key: 'new', title: 'Terms 2027', text: 'These terms apply to orders from 1 January 2027.\n\nA lantern goes back within 14 days.' }, { key: 'box', title: 'Box', text: 'A lantern goes into a box.' })
+    scope = await run()
+    const then = await on('2026-12-28')
+    expect(whyOf(then)).toEqual([['box', null, '2026-12-28'], ['new', 'not_now', '2026-12-28'], ['old', null, '2026-12-28']])
+    expect(rowsOf(then).map(({ title }) => title).sort()).toEqual(['Box', 'Terms'])
+    expect(notesOf(then)).toContain('One more document was found that may not be used here: it does not hold on 2026-12-28.')
+    expect(JSON.stringify(then)).not.toContain('14 days')
+    expect(whyOf(await on('2027-01-05'))).toEqual([['box', null, '2027-01-05'], ['new', null, '2027-01-05'], ['old', 'not_now', '2027-01-05']])
+  })
+
+  test('for a decision counts what each owner had approved for that day', async () => {
+    withDay()
+    await filled(refunds, 'A lantern comes back within 30 days.', { needsApproval: true })
+    await filled(shops, 'A lantern comes back to the shop.', { needsApproval: true })
+    await bases.approve('finance', CORA, refunds, 1, { until: '2099-12-31', note: null })
+    await bases.approve('finance', CORA, shops, 1, { until: '2098-12-31', note: null })
+    scope = await run()
+    const far = await on('2099-06-01', { tool: { kind: 'read', id: 'find-rules' } })
+    expect(documentsOf(far).map(({ page, why }) => [page.split('/')[1], why]).sort()).toEqual([[refunds, null], [shops, 'not_now']])
+    const later = await on('2100-01-01', { tool: { kind: 'read', id: 'find-rules' } })
+    expect(documentsOf(later).map(({ page, why }) => [page.split('/')[1], why]).sort()).toEqual([[refunds, 'not_now'], [shops, 'not_now']])
+  })
+})

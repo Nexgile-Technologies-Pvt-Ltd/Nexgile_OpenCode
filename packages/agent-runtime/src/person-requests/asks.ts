@@ -68,10 +68,9 @@ export class LetterAsks {
     const now = clock.now()
     let hasNews = false
     const withPeople = new Set<OwnDataAsk>()
-    const marksOf = ({ what, letter: { sender } }: FoundInLetter): string[] => this.sealer.digests(JSON.stringify([what, sender ?? { case: caseId }]), ['person_ask', areaId])
     // two answers with letters of the same people hold their rows in the same order
-    const inOrder = found.map((one) => ({ ...one, marks: marksOf(one) })).toSorted((a, b) => (a.marks[0]! < b.marks[0]! ? -1 : a.marks[0]! > b.marks[0]! ? 1 : 0))
-    for (const { what, sentence, marks, letter: { at, by, sender, name, contact } } of inOrder) {
+    const inOrder = found.map((one) => ({ ...one, marks: this.marksOf({ areaId, caseId }, one.what, one.letter.sender) })).toSorted((a, b) => (a.marks[0]! < b.marks[0]! ? -1 : a.marks[0]! > b.marks[0]! ? 1 : 0))
+    for (const { what, sentence, marks, letter: { at, by, sender, name, contact, file } } of inOrder) {
       // a clock over there that goes fast gives no day that has not been yet
       const cameAt = at === null || at > now ? now : at
       const said: Said = { sentence, name, contact }
@@ -79,12 +78,17 @@ export class LetterAsks {
         id: Bun.randomUUIDv7(), what, cameAt, cameOn: todayIn(this.options.timeZoneOf(areaId), cameAt), cameBy: by, caseId, runId, foundAt: now,
         said: encrypt(key, placeOf(areaId, caseId), new TextEncoder().encode(JSON.stringify(said))), 
         marks, hasSender: sender !== null, words: this.sealer.digests(JSON.stringify([what, sentence]), ['words of a person_ask', areaId]),
+        ...(file && { file: { id: file.id, mailMarks: this.marksOf({ areaId, caseId }, what, file.cameFrom) } }),
       })
       hasNews ||= isNew
       if (isWithPeople) withPeople.add(what)
     }
     if (hasNews) await addTrouble(tx, { code: MAY_HAVE_COME, about: {}, at: now, message: 'Somebody may have asked about their own data, in the middle of a letter. Look at it on the page "Requests of people": the days of the law count from the day on which the letter came.' })
     return [...withPeople]
+  }
+
+  private marksOf({ areaId, caseId }: Omit<Scope, 'runId'>, what: OwnDataAsk, sender: string | null): string[] {
+    return this.sealer.digests(JSON.stringify([what, sender ?? { case: caseId }]), ['person_ask', areaId])
   }
 
   /**
@@ -94,13 +98,13 @@ export class LetterAsks {
   async inWork({ areaId, runId }: Pick<Scope, 'areaId' | 'runId'>, input?: Json): Promise<OwnDataAsk[]> {
     if (!this.options.isOn(areaId)) return []
     const all = await this.options.store.inArea(areaId, (tx) => listAskedInRun(tx, runId), 'person_asks.in_run')
-    if (all.length === 0 || input === undefined) return all
+    if (all.length === 0 || input === undefined) return all.map(({ what }) => what)
     const here = new Set(textsIn(input).flatMap((text) => asksAboutOwnData(text).map(({ what }) => what)))
-    return all.filter((what) => here.has(what))
+    return all.filter(({ what, isOfInput }) => isOfInput || here.has(what)).map(({ what }) => what)
   }
 }
 
-export interface ShownAsk extends Pick<PersonAskRow, 'id' | 'what' | 'cameAt' | 'caseId' | 'runId' | 'package' | 'workflow' | 'forPerson' | 'state' | 'request' | 'decidedBy' | 'decidedAt' | 'foundAt'> {
+export interface ShownAsk extends Pick<PersonAskRow, 'id' | 'what' | 'file' | 'cameAt' | 'caseId' | 'runId' | 'package' | 'workflow' | 'forPerson' | 'state' | 'request' | 'decidedBy' | 'decidedAt' | 'foundAt'> {
   came: Day
   by: PersonAskRow['cameBy']
   /** Null: the data of its case is deleted, or nobody can open it. */

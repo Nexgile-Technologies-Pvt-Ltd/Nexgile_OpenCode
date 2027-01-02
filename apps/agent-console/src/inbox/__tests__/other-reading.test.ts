@@ -31,7 +31,7 @@ test('none where nobody could take it, in a list, and where the field says more 
 })
 
 describe('an address that the agent has read nowhere', () => {
-  const unread = { path: ['to', '1'], address: 'anna@hill.test', near: ['anna@hil.test'] }
+  const unread = { path: ['to', '1'], address: 'anna@hill.test', near: ['anna@hil.test'], phone: null }
   const mail = { agent: 'clerk', takesBack: false, input: { to: ['ben@hil.test', 'Anna Berg <Anna@hill.test>'], title: 'Hello' }, twoWays: [], unread: [unread] }
 
   test('gives way to the one that it has read, in its place in the list and with the name before it', () => {

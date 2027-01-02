@@ -11,7 +11,7 @@ import type { AppDeps } from './deps.ts'
 import { DbDeadlockError, DbUnavailableError, isDbUnavailable, sqlState, takesNoChanges } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { isPageLoad, toErrorPage } from './error-page.ts'
-import { ApiError, toErrorResponse, unstorableValue } from './errors.ts'
+import { ApiError, goneMeanwhile, toErrorResponse, unstorableValue } from './errors.ts'
 import { SCIM_PATH, scimErrorOf } from '../modules/directory/scim.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
@@ -120,6 +120,7 @@ function onError(deps: AppDeps) {
     const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
     const log = c.get('log') ?? deps.logger
     const unstorable = unstorableValue(err)
+    const gone = goneMeanwhile(err)
     let apiError: ApiError
     if (err instanceof ApiError) {
       apiError = err
@@ -159,6 +160,9 @@ function onError(deps: AppDeps) {
     } else if (unstorable) {
       log.warn('A value of the request cannot be kept', { event: 'value_not_storable', route: c.get('routeId') ?? 'unmatched', state: sqlState(err) })
       apiError = unstorable
+    } else if (gone) {
+      log.warn('A row that a change names was deleted in the same moment', { event: 'row_gone', route: c.get('routeId') ?? 'unmatched', constraint: (err as { constraint?: unknown }).constraint })
+      apiError = gone
     } else {
       log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })
       apiError = new ApiError('internal')

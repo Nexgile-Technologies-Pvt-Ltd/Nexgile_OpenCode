@@ -105,6 +105,7 @@ import { ArtifactView } from '@/components/artifacts/ArtifactView'
 import { ArtifactPanelContext, type ArtifactPanelOpener } from '@/components/artifacts/artifact-open'
 import { ProjectLinksSection } from '@/components/projects/ProjectLinks'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
+import type { GoToEntry } from '@/components/projects/threads/earlier-entries'
 import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/components/projects/threads/ProjectThreadsTabs'
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
@@ -444,12 +445,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   }, [goalAsked, slug, project.config.id, showGoal])
   /** From the page Goal back to the chat, at one entry of it. */
   const goalButton = useRef<HTMLButtonElement>(null)
+  const goToEntry = useRef<GoToEntry | null>(null)
   const openChat = useCallback((entryId?: string) => {
     showGoal(false)
     // The messages are hidden until the page is gone, and what had the focus goes with it
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const card = entryId ? rowRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`) : null
-      card?.scrollIntoView({ block: 'center' })
+      const card = entryId ? goToEntry.current?.(entryId, 'instant') : null
       ;(card?.querySelector('button') ?? goalButton.current)?.focus({ preventScroll: true })
     }))
   }, [showGoal])
@@ -806,6 +807,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               state={state}
               reload={() => { void reload() }}
               instead={goalOpen ? <GoalPage {...goalProps} side={goalBeside ? null : goalSide} /> : undefined}
+              goToRef={goToEntry}
               onOpenGoal={hasGoalPage ? () => showGoal(true) : undefined}
               onSent={() => showGoal(false)}
               onOpenThread={openThread}

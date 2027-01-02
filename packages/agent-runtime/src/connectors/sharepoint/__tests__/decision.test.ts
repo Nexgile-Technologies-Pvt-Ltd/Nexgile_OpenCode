@@ -44,6 +44,32 @@ describe('a search for a decision', () => {
     expect(partsOf(await decide([all['Lantern page']!])).map(({ title }) => title)).toEqual(['Lantern page'])
   })
 
+  describe('for one day (#2215)', () => {
+    const then = (day: string, more: Partial<Parameters<typeof callOf>[1]> = {}, limit = 10) => w.connector().read(callOf('lantern', { input: { question: 'lantern', day }, operation: { search: '${input.question}', holds_on: '${input.day}', limit }, ...more }))
+
+    test('gives what held then, and names what did not without a word of it', async () => {
+      w.library.addFile('Terms 2026.md', 'Valid until 31 December 2026.\n\nA lantern comes back within 30 days.')
+      w.library.addFile('Terms 2027.md', 'These terms apply to orders from 1 January 2027.\n\nA lantern comes back within 14 days.')
+      w.library.addFile('Care.md', 'A lantern is cleaned with a dry cloth.')
+      const all = Object.values(await pages())
+      for (const onlyPages of [undefined, all]) {
+        const old = await then('2026-12-28', onlyPages && { onlyPages })
+        expect(why(old)).toEqual({ 'Terms 2026.md': null, 'Terms 2027.md': 'not_now', 'Care.md': null })
+        expect(JSON.stringify(old)).not.toContain('14 days')
+        expect(why(await then('2027-01-02', onlyPages && { onlyPages }))).toEqual({ 'Terms 2026.md': 'not_now', 'Terms 2027.md': null, 'Care.md': null })
+      }
+      expect(why(await then('', {}))).toEqual({ 'Terms 2026.md': null, 'Terms 2027.md': null, 'Care.md': null })
+    })
+
+    test('reads further in place of those that did not hold then, also behind a dozen of them', async () => {
+      for (let year = 2010; year < 2026; year++) w.library.addFile(`Terms ${year}.md`, `Valid from 1 January ${year} to 31 December ${year}.\n\nA lantern and another lantern come back within ${year - 2000} days.`)
+      w.library.addFile('Terms 2026.md', 'Valid until 31 December 2026 and from 1 January 2026 on.\n\nA lantern comes back within 30 days.')
+      const outcome = await then('2026-12-28')
+      expect(Object.entries(why(outcome)).filter(([, one]) => one === null)).toEqual([['Terms 2026.md', null]])
+      expect(partsOf(outcome).map(({ text }) => text).join(' ')).toContain('30 days')
+    })
+  })
+
   test('a new version is not used, whatever stands in it, and another name or place changes nothing', async () => {
     w.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
     const { 'Rules.txt': approved } = await pages()

@@ -11,7 +11,7 @@
  */
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { engineTempFolder, OTHER_COMMANDS, sessionGitName, WORK_FOLDERS, workFolder } from '@nexgile/shared/sandbox'
+import { changedSecretsFolder, engineTempFolder, OTHER_COMMANDS, sessionGitName, WORK_FOLDERS, workFolder } from '@nexgile/shared/sandbox'
 import type { AgentView } from '@nexgile/shared/sandbox/agent-view'
 import { ownChatPorts } from '@nexgile/shared/sandbox/chat-ports'
 import { runnerHiddenPaths, type RunnerSandboxPaths } from './sandbox-launcher.ts'
@@ -48,6 +48,7 @@ export function agentView(paths: RunnerSandboxPaths): AgentView {
       const own = [
         ...ofChats.map(root => posix.join(root, sessionGitName(sessionId))),
         ...(paths.sessionGitDir ? [posix.join(paths.sessionGitDir, sessionGitName(OTHER_COMMANDS))] : []),
+        ...(paths.ownSecretsDir ? [changedSecretsFolder(paths.ownSecretsDir, sessionId)] : []),
       ]
       // A folder that is made later would not be in the view of a program that runs for hours
       for (const folder of own) mkdirSync(folder, { recursive: true, mode: 0o700 })

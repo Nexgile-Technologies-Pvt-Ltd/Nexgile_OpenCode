@@ -121,7 +121,7 @@ function CheckRow({ projectId, check, canManage, busy, retried, linked, now, loc
       data-drift-conclusion={check.conclusion ?? ''}
       data-drift-linked={linked ? '' : undefined}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {prUrl ? (
           <a href={prUrl} target="_blank" rel="noreferrer noopener" className="font-mono text-foreground underline-offset-2 hover:underline" data-drift-pr="">
             {pr}

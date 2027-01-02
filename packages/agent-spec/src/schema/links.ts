@@ -55,6 +55,10 @@ export const LinkSchema = z
       })
       .describe('The link holds only then. For a column that means two things: type 1 is a person, type 2 a company.')
       .optional(),
+    inside: z
+      .literal(true, { error: 'Write true here, or leave "inside" out.' })
+      .describe('Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one, a department in a department, a cost centre, an account, a place. Then a question can take a group with everything below it, and the main group of each row.')
+      .optional(),
     missing: MissingSchema.optional(),
     ...fromCompanyMap,
     ...entryFields,
@@ -64,6 +68,12 @@ export const LinkSchema = z
       value[side].fields?.forEach((name, index, fields) => {
         if (fields.indexOf(name) !== index) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: [side, 'fields', index] })
       })
+    }
+    if (value.inside) {
+      const say = (message: string): void => ctx.addIssue({ code: 'custom', message, path: ['inside'] })
+      if (!isObjectLink(value) || value.from.object !== value.to.object) say('A row lies in another row of the same object, so "from" and "to" name one object. Take "inside" out.')
+      else if (value.many !== 'from') say('Many rows lie in one, and each of them in no more than one: write "many: from", with the field that names the larger one on the side "from".')
+      else if (value.when !== undefined) say('This link holds only for some rows ("when"), and then nobody can go from one to the next. Take one of the two out.')
     }
     // a side without its fields has a message of its own
     if (isObjectLink(value) && value.from.fields !== undefined && value.to.fields !== undefined) {

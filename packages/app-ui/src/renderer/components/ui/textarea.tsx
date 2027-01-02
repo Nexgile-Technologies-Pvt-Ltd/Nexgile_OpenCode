@@ -13,6 +13,8 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<"tex
     <textarea
       ref={setRef}
       data-slot="textarea"
+      // Arabic and Hebrew begin at the right
+      dir="auto"
       className={cn(
         "field-surface flex field-sizing-content min-h-16 w-full rounded-md px-2.5 py-2 text-base md:text-label disabled:cursor-not-allowed",
         className

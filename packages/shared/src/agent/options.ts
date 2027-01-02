@@ -16,6 +16,7 @@ import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
 import { DISABLE_FILE_MENTIONS_ENV, withoutOwnFiles } from "./claude-agent/own-files.ts";
 import { withoutOwnPlugins } from "./claude-agent/own-plugins.ts";
+import { keepsRecords } from "./claude-agent/own-records.ts";
 import { assertNoClaudeProviderCredential, directToKeyProxy, upstreamOfKeyProxyUrl } from "./key-broker.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
@@ -242,6 +243,10 @@ export function buildClaudeSubprocessEnv(
         env.CLAUDE_CODE_ENABLE_TODO_TOOLS = '1';
     }
 
+    // Claude Code asks a model for a title with the first message of each chat, as its own request beside the answer. The app
+    // makes the title that people see by itself, so that one was paid for and never shown.
+    env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE ??= '1';
+
     // Nobody's variable turns it back on (claude-agent/own-files.ts)
     env[DISABLE_FILE_MENTIONS_ENV] = '1';
 
@@ -334,7 +339,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
     const env = buildClaudeSubprocessEnv(envOverrides, connectionEnv);
     const ownPlugins = withoutOwnPlugins(workspaceRoot, cwd);
     const ownFiles = withoutOwnFiles(cwd);
-    const ruled = { ...ownFiles, ...ownPlugins, settings: { ...ownFiles.settings, ...ownPlugins.settings } };
+    const ruled = { ...ownFiles, ...ownPlugins, settings: { ...keepsRecords(), ...ownFiles.settings, ...ownPlugins.settings } };
 
     // If custom path is set (e.g., for Electron packaged build), point the SDK at it.
     // This is the native `claude` binary, not a JS file.
@@ -377,11 +382,14 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
  * - `permissionMode: 'default'` pins the mode. Since SDK 0.3.286 an omitted
  *   mode is no longer forced to `'default'`; Claude Code picks the user's
  *   `permissions.defaultMode` from the settings it loads, else `'auto'`.
+ * - `persistSession: false`: nobody goes on with a title. Each one left a record
+ *   in Claude Code's folder, beside the person's own chats.
  */
 export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>, workspaceRoot?: string): Partial<Options> {
     return {
         ...getDefaultOptions(envOverrides, connectionEnv, workspaceRoot),
         tools: [],
         permissionMode: 'default',
+        persistSession: false,
     };
 }

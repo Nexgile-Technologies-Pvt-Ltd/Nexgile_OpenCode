@@ -8,13 +8,14 @@ import { contentCharacters } from '../characters.ts'
 import { convertMessage } from '../message.ts'
 import { attachedFiles, type AttachmentRules } from '../message-parts.ts'
 import { encodeUtf16 } from '../testing/encode-text.ts'
-import { emlFile, msgFile, type MadeMessage } from '../testing/message-file.ts'
+import { emlFile, msgFile, type MadeMessage, savedByOutlook } from '../testing/message-file.ts'
 
 const EML = 'message/rfc822'
 const MSG = 'application/vnd.ms-outlook'
 const KINDS = [
-  { type: EML, make: emlFile },
-  { type: MSG, make: msgFile },
+  { name: EML, type: EML, make: emlFile },
+  { name: MSG, type: MSG, make: msgFile },
+  { name: 'a file that Outlook has saved', type: MSG, make: savedByOutlook },
 ] as const
 
 const OLDER: MadeMessage = { subject: 'Older one', from: ['Ben Sample', 'ben@globex.test'], text: 'The older text.', attachments: [{ name: 'deep.txt', bytes: 'deep' }] }
@@ -25,7 +26,7 @@ const OFFER: MadeMessage = {
   cc: [['carla@acme.test', 'carla@acme.test']],
   date: '2026-03-05T09:30:00Z',
   text: 'Ask sales@acme.test about these prices.',
-  html: '<html><head><style>p { color: red }</style></head><body><p>Ask <a href="mailto:sales@acme.test">sales@acme.test</a> about these prices.</p><table><tr><th>Plan</th><th>Price</th></tr><tr><td>Team</td><td>12</td></tr></table></body></html>',
+  html: '<html><head><style>p { color: red }</style></head><body><p>Ask <a href="mailto:sales@acme.test">sales@acme.test</a> about these prices.</p><table><tr><th>Plan</th><th>Price</th></tr><tr><td>Team</td><td>12</td></tr></table><p><img src="cid:logo1" width="120" height="40"></p></body></html>',
   attachments: [
     { name: 'prices.pdf', type: 'application/pdf', bytes: '%PDF-1.4 first' },
     { name: 'logo.png', type: 'image/png', bytes: 'pixels', inline: 'logo1' },
@@ -37,7 +38,7 @@ const TYPES: Readonly<Record<string, string>> = { pdf: 'application/pdf', png: '
 const RULES: AttachmentRules = { typeOf: (name) => TYPES[name.split('.').at(-1)!] ?? null, max: 50 }
 const text = async (bytes: Uint8Array, type: typeof EML | typeof MSG) => (await convertMessage(bytes, type, RULES)).markdown
 
-describe.each([...KINDS])('$type', ({ type, make }) => {
+describe.each([...KINDS])('$name', ({ type, make }) => {
   test('subject, people by name and domain, date, attached files and the page with its table', async () => {
     const { markdown, notes, whole } = await convertMessage(make(OFFER), type, RULES)
     expect(markdown).toBe(

@@ -25,6 +25,10 @@ A step of a workflow can [encrypt, decrypt, sign and check](protect.md). Its key
 - **It stays a key.** No place can sign in with it, so nobody reads it by a connection to a system of their own. A secret that a place uses cannot become one.
 - **A new key does not end the one before.** What was encrypted with it still has to be opened, so the page keeps the keys of before until you delete them. [Renew it](protect.md#renew-it) says how.
 
+## A password with which files open
+
+Another purpose is **Password: files that need it are opened with it**. Such a secret needs the switch `files` or `knowledge`, has at most 500 letters, and no place has to choose it: each locked file that comes into the area [is tried with it](locked-files.md#write-down-one-that-stays-the-same). No connection can sign in with it, and it is no key for steps.
+
 ## Let a place use it
 
 These places can sign in with a named secret, and its page shows each of them with a link:
@@ -154,6 +158,10 @@ areas:
         title: Key for the files of North
         owner: operator
         purposes: [lock]                   # a key for steps: "lock" to encrypt and open, "sign" to sign and check
+      bank-statements:
+        title: Password of the bank statements
+        owner: operator
+        purposes: [files]                  # a password with which files open, in an area with the switch "files"
     connections:
       shop:
         kind: http

@@ -17,7 +17,10 @@ const REASON = 'Reason, for the record'
 /** No button takes a press in the first moment: it can be the second one of a double click on what was there before (src/ui/too-soon.ts). */
 const soon = (page: Page) => page.waitForTimeout(800)
 
-async function open(bench: Bench, context: BrowserContext, area: string, name = 'Adam Admin', roles = ['administrator']) {
+/** Nobody of another file is called so: two of one name are told apart by their addresses. */
+const ADMIN = 'Olga Orban'
+
+async function open(bench: Bench, context: BrowserContext, area: string, name = ADMIN, roles = ['administrator']) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}/sealed-box`)
@@ -106,7 +109,7 @@ test('an administrator connects an account with a reason, tries it before, chang
   await expect(dialog(page)).toHaveCount(0)
   await expect(line(page, 'e2b')).toContainText('Used first')
   await expect(line(page, 'own')).toContainText('Steps in')
-  await expect(card(page, 'code')).toContainText(/Adam Admin connected E2B on .*: “Our server is <b>full<\/b> at the end of a month\.”\s*At work there now: 0 of 4\./)
+  await expect(card(page, 'code')).toContainText(/Olga Orban connected E2B on .*: “Our server is <b>full<\/b> at the end of a month\.”\s*At work there now: 0 of 4\./)
   await expect(card(page, 'code').getByRole('button', { name: 'Change E2B' })).toBeFocused()
 
   // the other way round, with what was there before in the form, except the yes
@@ -132,7 +135,7 @@ test('an administrator connects an account with a reason, tries it before, chang
 
 test('what an account at Browserbase needs, and that a browser there is held to the same sites', async ({ context, bench }) => {
   // the site that a browser wanted comes from a case, and whoever administers an area sees nothing of its cases
-  const { page, id } = await open(bench, context, 'faraway', 'Adam Admin', ['administrator', 'operator'])
+  const { page, id } = await open(bench, context, 'faraway', ADMIN, ['administrator', 'operator'])
   // without a service of its own for browsers nothing else is there
   await expect(line(page, 'own', 'browsers')).toContainText('Not there')
   await expect(card(page, 'browsers')).toContainText('Allowed sites are held by us: 2')

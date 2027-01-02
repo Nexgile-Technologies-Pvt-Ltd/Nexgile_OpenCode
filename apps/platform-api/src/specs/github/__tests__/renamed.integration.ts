@@ -8,8 +8,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
-import { upsertRepositories, type GitHubRepoInput } from '../../../modules/git/github/store.ts'
+import { removeRepositories, upsertRepositories, type GitHubRepoInput } from '../../../modules/git/github/store.ts'
 import { RENAMED_JOB, renamedOf } from '../../../modules/git/renamed.ts'
+import { workspaceRecord } from '../../../modules/runners/control.ts'
+import { repositoryFolder } from '../../../modules/runners/repository-folders.ts'
 import { codeIdentity } from '../../rule-evidence/rows.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
 import { followRenamed, registerRenamed, type LinkedRequest } from '../renamed.ts'
@@ -295,6 +297,36 @@ describe('what else has the name', () => {
     ])
     // a workspace without the repository waits for something else with that name
     expect(await watchesOf(elsewhere)).toEqual([{ repo: 'octo-org/till', number: 5, event: null }])
+  })
+
+  test('the folder of a repository stays where it is in the workspaces of people, and another repository with the earlier name gets one of its own (#2305)', async () => {
+    const [r, other] = [await repo('octo-org/stall'), await repo('octo-org/stall-docs')]
+    const [ws, agents] = [await workspace(r, other), await workspace(r)]
+    await w.t.admin`update workspaces set kind = 'review_agent' where id = ${agents}`
+    const folderOf = (id: string, of: Repo, name = of.name) => w.t.db.withOrg(A, (tx) => repositoryFolder(tx, id, { id: of.id, fullName: name }))
+    expect(await folderOf(ws, r)).toBe('/data/workspace/octo-org/stall')
+    await listed([[r, 'octo-org/market']])
+    // and is moved to another account, where the App is installed too: gone from the first, and there again a moment later. The folder has the first name
+    const second = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${second}, ${A}, 'github', ${second.slice(-8)}, 'octo-shop', 'organization', 'selected', '{}'::jsonb, ${ownerA.userId}, now(), now())`
+    await w.t.db.withOrg(A, async (tx) => {
+      expect(await removeRepositories(tx, installation.github, [r.externalId], new Date())).toEqual([r.id])
+      await upsertRepositories(tx, second, 'github', [inputOf(r, 'octo-shop/market')], new Date())
+    })
+    expect([await folderOf(ws, r, 'octo-shop/market'), await folderOf(ws, other)]).toEqual(['/data/workspace/octo-org/stall', '/data/workspace/octo-org/stall-docs'])
+    // nobody works in the checkouts of the platform's agents, and a workspace made since has the name of today
+    expect([await folderOf(agents, r, 'octo-shop/market'), await folderOf(await workspace(r), r, 'octo-shop/market')]).toEqual(['/data/workspace/octo-shop/market', '/data/workspace/octo-shop/market'])
+    const next = await repo('octo-org/stall')
+    await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${ws}, ${A}, ${next.id}, 2)`
+    expect([await folderOf(ws, next), await folderOf(ws, r, 'octo-shop/market')]).toEqual(['/data/workspace/github.com/octo-org/stall', '/data/workspace/octo-org/stall'])
+    const record = await w.t.db.withOrg(A, (tx) => workspaceRecord(tx, ws, null, w.deps.config, new Date()))
+    expect(record!.info.repositories.map((one) => [one.fullName, one.cloneUrl, one.mountPath])).toEqual([
+      ['octo-shop/market', 'https://github.com/octo-shop/market.git', '/data/workspace/octo-org/stall'],
+      ['octo-org/stall-docs', 'https://github.com/octo-org/stall-docs.git', '/data/workspace/octo-org/stall-docs'],
+      ['octo-org/stall', 'https://github.com/octo-org/stall.git', '/data/workspace/github.com/octo-org/stall'],
+    ])
   })
 
   test('the code that requirements and open points name: 1,100 places in three steps, and the same lines named again are no second source', async () => {

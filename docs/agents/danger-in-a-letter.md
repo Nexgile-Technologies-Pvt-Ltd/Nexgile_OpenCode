@@ -26,9 +26,9 @@ In English, German, French, Spanish, Italian, Dutch, Portuguese and Polish.
 **It is narrow on purpose.** Whoever is called for a burnt cake three times does not come for the burnt hand. So it says nothing about "I burnt the cake", "the shoes hurt", "my father is in hospital, please cancel the trip", "I was shocked by the delivery time", "is it dangerous for children?" or a broken
 cup. **So it can miss a sentence** that says it in another way, or in another language, and it can be wrong. It is a net below your people, and no replacement for somebody who reads letters.
 
-**Where it looks:** at a message in a conversation, at the mail or the form with which a run began, at [a second letter about the same case](came-again.md), and at each mail that an agent reads in a mailbox.
+**Where it looks:** at a message in a conversation, at the mail or the form with which a run began, at [a second letter about the same case](came-again.md), at each mail that an agent reads in a mailbox, and at [an attached letter](letters-in-files.md) when an agent reads that file.
 
-**Where it does not look:** tests (only a Runtime for developers looks at them too), what a schedule starts, what a mail program has sent by itself, what a letter quotes of an earlier one, mails that are older than 92 days, and the inside of attached files and pictures.
+**Where it does not look:** tests (only a Runtime for developers looks at them too), what a schedule starts, what a mail program has sent by itself, what a letter quotes of an earlier one, mails that are older than 92 days, and attached files that are [no letter, or that no agent reads](letters-in-files.md#not-looked-at).
 
 ## What you do with one
 

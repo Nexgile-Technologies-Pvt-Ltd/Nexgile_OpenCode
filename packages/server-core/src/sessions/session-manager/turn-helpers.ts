@@ -66,6 +66,12 @@ export function lastErrorText(messages: Message[]): string | undefined {
   return lastError(messages)?.content?.trim() || undefined
 }
 
+/** What the chat calls it (`ERROR_DEFINITIONS`). A program of ours that ended is no fault of the provider, as `service_error` would say. */
+export function lastErrorCode(messages: Message[]): string | undefined {
+  const row = lastError(messages)
+  return row?.errorCode === 'service_error' && /\bexited with code\b|\bprocess exited\b/i.test(row.errorOriginal ?? '') ? 'unknown_error' : row?.errorCode
+}
+
 /** The error row of the turn that ended last. */
 export function lastError(messages: Message[]): Message | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {

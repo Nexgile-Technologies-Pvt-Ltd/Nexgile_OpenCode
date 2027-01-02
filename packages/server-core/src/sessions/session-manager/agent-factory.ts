@@ -113,7 +113,7 @@ import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
 import { moveNoteOf, moveNoteTold } from './moves'
-import { standingContextOf } from './standing-context'
+import { forgetWhatWasTold, standingContextOf } from './standing-context'
 import { agentCloudEnv } from './cloud-sign-in'
 import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
@@ -337,6 +337,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
 
     const onSdkSessionIdCleared = () => {
       managed.sdkSessionId = undefined
+      forgetWhatWasTold(managed)
       sessionLog.info(`SDK session ID cleared for ${managed.id} (resume recovery)`)
       this.persistSession(managed)
       sessionPersistenceQueue.flush(managed.id)
@@ -353,11 +354,12 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     }
 
     const getRecoveryMessages = () => {
-      const relevantMessages = managed.messages
+      const said = managed.messages
         .filter(m => m.role === 'user' || m.role === 'assistant')
         .filter(m => !m.isIntermediate)
-        .slice(-6)
-      return relevantMessages.map(m => ({
+      // The one that is being sent reaches the model as the message itself
+      if (said.at(-1)?.role === 'user') said.pop()
+      return said.map(m => ({
         type: m.role as 'user' | 'assistant',
         content: m.content,
       }))

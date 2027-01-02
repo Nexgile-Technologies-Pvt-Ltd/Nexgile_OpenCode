@@ -81,6 +81,7 @@ export interface InterpreterBase {
   files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & ProtectedFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
   /** What agents read. The gateway answers questions about the tables in the same files, so a file is read once for both. */
   caseFiles: StoredCaseFiles
+  telephones: InterpreterServices['telephones']
   /** The same files with their bytes, for a knowledge base. */
   filesToSend: NonNullable<InterpreterServices['filesToSend']>
   /** Knows what somebody asks about their own data in what an agent works on. */
@@ -89,6 +90,10 @@ export interface InterpreterBase {
   promises: NonNullable<InterpreterServices['promises']> & NonNullable<ConstructorParameters<typeof StoredChatTurns>[0]['promises']>
   /** And what says that somebody was hurt, or can be. */
   dangers: NonNullable<InterpreterServices['dangers']>
+  /** Looks for all of that in the letters that came as files. */
+  letters: NonNullable<InterpreterServices['letters']>
+  /** Knows whether an answer confirms a promise of which only somebody else speaks. */
+  confirmed: NonNullable<InterpreterServices['confirmed']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */
@@ -135,7 +140,8 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     callsAtWork: new StoredCallsAtWork({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.caseFiles,
-    papers: new ValuesOfPapers({ files: base.caseFiles, observations: base.observations }),
+    ...(base.telephones && { telephones: base.telephones }),
+    papers: new ValuesOfPapers({ files: base.caseFiles, observations: base.observations, store }),
     protectedFiles: new StoredProtectedFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area) }),
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, given: base.filesToSend, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels, linked: base.files.linked }),

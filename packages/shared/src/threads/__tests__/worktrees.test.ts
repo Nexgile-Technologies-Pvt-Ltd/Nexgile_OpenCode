@@ -4,9 +4,9 @@
  */
 
 import { describe, expect, it } from 'bun:test'
-import { buildThreadFirstMessage } from '../thread-prompt.ts'
+import { buildThreadFirstMessage, THREAD_ANSWER_LANGUAGE_RULE, THREAD_LANGUAGE_RULE } from '../thread-prompt.ts'
 import { threadState } from '../state.ts'
-import { setupBlocksStart, wantsWorktree, outputTail } from '../worktrees.ts'
+import { latinSlug, setupBlocksStart, wantsWorktree, outputTail } from '../worktrees.ts'
 
 describe('where a thread works', () => {
   const base = { projectName: 'Shop', title: 'Fix login', task: 'Fix the login form' }
@@ -21,6 +21,17 @@ describe('where a thread works', () => {
     expect(text).toContain('`nexgile/thread-1a2b3c4d/fix-login`, made from `origin/main`')
     expect(text).toContain('`Nexgile-Thread: 1a2b3c4d/01234567`')
     expect(text).not.toContain('Other threads may work there too')
+  })
+
+  it('says in which language it writes to the person, and in which to the repository', () => {
+    const folder = '/home/me/.nexgile/worktrees/thread-shop-01234567'
+    expect(buildThreadFirstMessage({ ...base, folder })).toContain(`## In which language\n${THREAD_LANGUAGE_RULE}`)
+    // who changes no file writes only to the person
+    for (const more of [{ folder, mode: 'chat' }, { folder: '' }]) {
+      const text = buildThreadFirstMessage({ ...base, ...more })
+      expect(text).toContain(`## In which language\n${THREAD_ANSWER_LANGUAGE_RULE}\n`)
+      expect(text).not.toContain('git log -10')
+    }
   })
 
   it('says when a folder outside git gives it no worktree', () => {
@@ -55,5 +66,9 @@ describe('a failed setup', () => {
   it('keeps the tail of long output', () => {
     expect(outputTail('abcdef', 3)).toBe('…def')
     expect(outputTail('abc', 3)).toBe('abc')
+  })
+
+  it('spells a title in Latin letters, without a hole where a letter has a mark', () => {
+    expect(['Übersicht über Größen', 'Łódź, Ærø', 'CSV エクスポート', '商品案内', 'Kick-off (3. Dezember)'].map(latinSlug)).toEqual(['ubersicht-uber-grossen', 'lodz-aero', 'csv', '', 'kick-off-3-dezember'])
   })
 })

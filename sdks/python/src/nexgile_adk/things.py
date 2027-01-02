@@ -38,6 +38,7 @@ __all__ = [
     "Thing",
     "ThingPart",
     "Word",
+    "WorkingDays",
     "business_year",
     "compared",
     "key_rule",
@@ -47,6 +48,7 @@ __all__ = [
     "side",
     "thing",
     "word",
+    "working_days",
 ]
 
 Key: TypeAlias = str | Sequence[str]
@@ -273,6 +275,26 @@ def business_year(begins_in: int, *, called_after: Literal["start", "end"] | Non
     return BusinessYear(written(begins_in=begins_in, called_after=called_after))
 
 
+@dataclass(frozen=True, slots=True)
+class WorkingDays:
+    value: Mapping[str, Json]
+
+
+def working_days(
+    *,
+    week: Sequence[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]] | None = None,
+    holidays: str | None = None,
+    days_off: Sequence[Day] | None = None,
+) -> WorkingDays:
+    """The days on which the company works: ``working_days(holidays="de-be", days_off=["2026-12-24", "2026-12-31"])``.
+
+    ``week`` has the days of the week, from Monday to Friday without it. ``holidays`` is a country or a region whose public holidays are left
+    out, and ``days_off`` are the days on which the company is closed beside them. ``working_days_between(start, end)`` in a question or in a
+    number of the map counts these days.
+    """
+    return WorkingDays(written(week=week, holidays=holidays, days_off=days_off))
+
+
 class Word(Part):
     __slots__ = ()
     kind: ClassVar[str] = "word"
@@ -290,6 +312,7 @@ def word(
     language: str | None = None,
     stands_for: Thing | Number | None = None,
     year: BusinessYear | None = None,
+    days: WorkingDays | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -308,13 +331,21 @@ def word(
         )
 
     ``also`` has other words that mean the same, and ``avoid`` has words that people should not use for it. ``year`` is for the word of the
-    company for its :func:`business_year`, such as "Fiscal year". Such a word stands for nothing else.
+    company for its :func:`business_year`, such as "Fiscal year", and ``days`` for the word for its :func:`working_days`. Such a word stands
+    for nothing else.
     """
     used = Used()
     means = None if stands_for is None else {stands_for.kind: used.id(stands_for)}
     value = {
         **head_of(id, "a word", title, description),
-        **written(also=also, avoid=avoid, language=language, stands_for=means, business_year=None if year is None else year.value),
+        **written(
+            also=also,
+            avoid=avoid,
+            language=language,
+            stands_for=means,
+            business_year=None if year is None else year.value,
+            working_days=None if days is None else days.value,
+        ),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Word(id, value, place_of_caller(), tuple(used.parts))

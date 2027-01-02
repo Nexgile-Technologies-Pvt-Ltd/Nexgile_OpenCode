@@ -289,6 +289,8 @@ export interface ManagedSession {
   turnBudgetEnd?: BudgetEndNotice
   // The messages that this process gives the agent, or (after a start) that one which stopped was giving it (persisted; unfinished-turn.ts)
   unheard?: UnheardMessages
+  /** Says that the model has the message which the chat was sent last: other long work of the app goes on then (`someoneWaits`). */
+  modelAwaited?: () => void
   // Spec mode: the document the user last asked to keep refining, by absolute path, as a hash:
   // spec_checkpoint refuses it unchanged (per session object, like planKeptAt)
   specKeptForRevision?: Map<string, string>

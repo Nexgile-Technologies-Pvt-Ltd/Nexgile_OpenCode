@@ -32,6 +32,7 @@ const envOf = function (this: SessionManager, managed: ManagedSession): string {
 
 /** What the commands of the agent that is made now get for it: where to look, never a value. */
 export function agentSecretsEnv(this: SessionManager, managed: ManagedSession): Record<string, string> {
+  this.ownSecretsHost?.agentBegins(managed.id)
   managed.agentSecretsEnv = envOf.call(this, managed)
   if (managed.turnSecrets) managed.toldSecrets = undefined
   return this.ownSecretsHost?.commandEnv(managed.id) ?? {}

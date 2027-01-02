@@ -10,12 +10,14 @@ import type { NowAndHere } from './found.ts'
 
 /** `operation`: as the package writes the read. `problem`: why nothing may be searched for this case, as a sentence that names no value. */
 export function operationFor(operation: JsonObject, here: NowAndHere): { operation: JsonObject } | { problem: string } {
-  const { where } = operation
-  if (!Array.isArray(where)) return { operation }
+  const { where, holds_on: asked, ...rest } = operation
+  // the day as the read has named it, or none at all
+  const operationThen = asked === undefined ? operation : { ...rest, ...(where !== undefined && { where }), ...(here.on && { holds_on: here.on }) }
+  if (!Array.isArray(where)) return { operation: operationThen }
   const fixed: DocumentCondition[] = []
   for (const condition of where as DocumentCondition[]) {
     const { case: path, today, ...rest } = condition
-    if (today) fixed.push({ ...rest, value: here.day })
+    if (today) fixed.push({ ...rest, value: here.on ?? here.day })
     else if (path === undefined) fixed.push(condition)
     else {
       const found = ofCase(path, here.about)
@@ -26,7 +28,7 @@ export function operationFor(operation: JsonObject, here: NowAndHere): { operati
       fixed.push(said)
     }
   }
-  return { operation: { ...operation, where: fixed as unknown as Json } }
+  return { operation: { ...operationThen, where: fixed as unknown as Json } }
 }
 
 function ofCase(path: string, about: JsonObject): { values: string[] } | { problem: string } {

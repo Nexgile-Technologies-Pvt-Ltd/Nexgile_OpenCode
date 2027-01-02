@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
 import { internals } from '../src/internal.ts'
-import { DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isRowGone } from '../src/errors.ts'
 import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
@@ -97,6 +97,43 @@ describe('an update while people work', () => {
     } finally {
       await db.close()
       await t.admin.unsafe('drop table if exists grows')
+    }
+  })
+})
+
+describe('two people at the same place', () => {
+  test('somebody puts a thing into a box that another one deletes: the error says that the box is gone, and not when a box cannot go because of its things', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 3 })
+    const org = <T>(fn: (tx: Tx) => Promise<T>) => db.withOrg(ORG_A.id, fn, { name: 'test.boxes' })
+    const refused = (run: Promise<unknown>) => run.then(() => 'stored', (e: unknown) => ({ gone: isRowGone(e), constraint: (e as { constraint?: unknown }).constraint }))
+    try {
+      // a box may stand in a box: the table names itself
+      await t.admin.unsafe('create table boxes (id int primary key, inside int constraint box_inside references boxes(id))')
+      await t.admin.unsafe('create table things (id int primary key, box int not null constraint thing_box references boxes(id))')
+      await t.admin.unsafe('grant select, insert, update, delete on boxes, things to public')
+      await org((tx) => tx.sql`insert into boxes (id) values (1), (2)`)
+
+      let thing: Promise<unknown> | undefined
+      await org(async (tx) => {
+        await tx.sql`delete from boxes where id = 1`
+        // it has seen the box, and its insert waits for the end of this transaction
+        thing = refused(org(async (other) => {
+          expect(await other.sql`select id from boxes where id = 1`).toEqual([{ id: 1 }])
+          await other.sql`insert into things (id, box) values (1, 1)`
+        }))
+        expect(await waitFor(async () => (await t.admin`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length > 0, 5_000)).toBe(true)
+      })
+      expect(await thing).toEqual({ gone: true, constraint: 'thing_box' })
+      expect(await refused(org((tx) => tx.sql`insert into boxes (id, inside) values (3, 1)`))).toEqual({ gone: true, constraint: 'box_inside' })
+      expect(await refused(org((tx) => tx.sql`update boxes set inside = 1 where id = 2`))).toEqual({ gone: true, constraint: 'box_inside' })
+
+      await org((tx) => tx.sql`insert into boxes (id, inside) values (4, 2)`)
+      expect(await refused(org((tx) => tx.sql`delete from boxes where id = 2`))).toEqual({ gone: false, constraint: 'box_inside' })
+      await org((tx) => tx.sql`insert into things (id, box) values (1, 4)`)
+      expect(await refused(org((tx) => tx.sql`delete from boxes where id = 4`))).toEqual({ gone: false, constraint: 'thing_box' })
+    } finally {
+      await db.close()
+      await t.admin.unsafe('drop table if exists things, boxes')
     }
   })
 })

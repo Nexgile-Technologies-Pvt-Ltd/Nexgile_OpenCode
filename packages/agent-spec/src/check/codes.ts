@@ -646,6 +646,11 @@ export const CODES = codes({
     says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',
     why: 'A question that needs both tables is refused, although the map shows that they belong together.',
   },
+  INSIDE_TWICE: {
+    group: 'questions', severity: 'warning',
+    says: 'Two links of one object both say with "inside" that its rows lie in each other.',
+    why: 'Nobody can tell which of the two a question means, so "Garden with everything below it" is refused, and so is the main group of a row.',
+  },
 
   TEST_ROWS: {
     group: 'questions', severity: 'error',

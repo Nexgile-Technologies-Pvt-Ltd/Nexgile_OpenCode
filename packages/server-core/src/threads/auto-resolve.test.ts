@@ -180,6 +180,117 @@ async function finish(sessionId: string, extra: Record<string, unknown> = {}) {
   sessions.end(sessionId, 'complete', 'Reported.')
 }
 
+describe('the disk of the workspace runs short', () => {
+  const DAY = 24 * 60 * 60_000
+  const workspaces = () => [{ id: 'ws', rootPath: root }]
+  const never = () => false
+  const standsIn = (slug: string, id: string) => record(slug, id).workDir ?? record(slug, id).worktree!
+  const untouchedFor = (slug: string, id: string, ms: number) => updateThreads(root, slug, threads => {
+    threads.find(t => t.id === id)!.lastActivityAt = new Date(Date.now() - ms).toISOString()
+  })
+
+  /** Finished threads, each with a commit that is pushed nowhere and a file that is not committed. */
+  async function finishedThreads(titles: string[]) {
+    settings.maxAtOnce = titles.length
+    const project = createAutoStartProject()
+    const ids = await startThreads(project.id, titles.map(title => ({ title, task: `${title}.` })))
+    for (const id of ids) {
+      await until(() => !!record(project.slug, id).sessionId)
+      const at = standsIn(project.slug, id)
+      writeFileSync(join(at, 'work.html'), `<p>${record(project.slug, id).title}</p>\n`)
+      git(at, ['add', '.'])
+      git(at, ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'work'])
+      writeFileSync(join(at, 'notes.txt'), 'not committed\n')
+      await finish(record(project.slug, id).sessionId!)
+      await until(() => !record(project.slug, id).running)
+    }
+    return { project, ids }
+  }
+  const gone = (slug: string, ids: string[]) => ids.map(id => !!record(slug, id).worktreeRemovedAt)
+
+  it('resolved threads give their worktrees back first, then the ones nobody touched for a day; the others keep theirs', async () => {
+    const { project, ids } = await finishedThreads(['Long ago', 'Resolved', 'Yesterday', 'Just now', 'Pinned', 'Runs its app'])
+    const [longAgo, resolved, yesterday, justNow, pinned, runsApp] = ids as [string, string, string, string, string, string]
+    await service.runner.resolveThread('ws', project.id, resolved, 'person')
+    // its commit is pushed nowhere, so resolving alone left the folder
+    expect(record(project.slug, resolved)).toMatchObject({ worktreeKept: { reason: 'unpushed' } })
+    for (const [id, days] of [[longAgo, 30], [yesterday, 1.5], [pinned, 40], [runsApp, 50]] as const) untouchedFor(project.slug, id, days * DAY)
+    updateThreads(root, project.slug, threads => { Object.assign(threads.find(t => t.id === pinned)!, { pinned: true }) })
+    service.runner.apps.status = (async (id: string) => (id === runsApp ? { running: true } : undefined)) as never
+
+    // as much as is needed, and no more
+    expect(await service.makeDiskRoom(workspaces(), () => gone(project.slug, ids).filter(Boolean).length === 2)).toBe(2)
+    expect(gone(project.slug, [resolved, longAgo, yesterday, justNow, pinned, runsApp])).toEqual([true, true, false, false, false, false])
+    expect(record(project.slug, resolved).worktreeKept).toBeUndefined()
+
+    expect(await service.makeDiskRoom(workspaces(), never)).toBe(1)
+    expect(gone(project.slug, [yesterday, justNow, pinned, runsApp])).toEqual([true, false, false, false])
+    expect(existsSync(standsIn(project.slug, yesterday))).toBe(false)
+    expect(await service.makeDiskRoom(workspaces(), never)).toBe(0)
+  }, 30_000)
+
+  it('nothing is lost: the next words bring the folder back, with the commit and the file that was not committed', async () => {
+    const { project, ids: [id] } = await finishedThreads(['Add a footer'])
+    untouchedFor(project.slug, id!, 2 * DAY)
+    const at = standsIn(project.slug, id!)
+    const released: string[] = []
+    ;(sessions.api as { releaseSessionAgent?: unknown }).releaseSessionAgent = async (sessionId: string) => { released.push(`${sessionId} ${existsSync(at)}`); return true }
+    expect(await service.makeDiskRoom(workspaces(), never)).toBe(1)
+    expect(existsSync(at)).toBe(false)
+    // its agent was let go of while the folder was still there
+    expect(released).toEqual([`${record(project.slug, id!).sessionId} true`])
+
+    expect(await service.sendToThread('ws', project.id, id!, 'Make it dark.')).toBe('resumed')
+    await until(() => sessions.sentTo(record(project.slug, id!).sessionId!).some(text => text.includes('Make it dark.')))
+    expect(readFileSync(join(at, 'work.html'), 'utf8')).toBe('<p>Add a footer</p>\n')
+    expect(readFileSync(join(at, 'notes.txt'), 'utf8')).toBe('not committed\n')
+    expect(git(at, ['status', '--porcelain'])).toBe('?? notes.txt')
+  })
+
+  it('words that come while the folder goes wait, and then have it; the coordinator\'s too', async () => {
+    const { project, ids } = await finishedThreads(['Add a footer', 'Add a header'])
+    const remove = service.runner.worktrees.remove.bind(service.runner.worktrees)
+    for (const [id, how] of [[ids[0]!, 'person'], [ids[1]!, 'coordinator']] as const) {
+      untouchedFor(project.slug, id, 2 * DAY)
+      const { sessionId } = record(project.slug, id)
+      let goes!: () => void
+      const isGoing = new Promise<void>(resolve => { goes = resolve })
+      // as on a large repository, where it takes seconds
+      service.runner.worktrees.remove = async (request) => { goes(); await new Promise(r => setTimeout(r, 150)); return remove(request) }
+      const room = service.makeDiskRoom(workspaces(), never)
+      await isGoing
+      if (how === 'person') await service.sendToThread('ws', project.id, id, 'One more thing.')
+      else {
+        sessions.script = async (tools) => { await tools.messageThread!({ thread_id: id, message: 'One more thing.' }); return COORDINATOR_NO_REPLY }
+        service.coordinator.postMessage('ws', project.id, 'Tell it')
+        await service.coordinator.idle('ws', project.id)
+      }
+      await room
+      await until(() => sessions.sentTo(sessionId!).some(text => text.includes('One more thing.')))
+      expect(record(project.slug, id).worktreeRemovedAt).toBeUndefined()
+      expect(readFileSync(join(standsIn(project.slug, id), 'notes.txt'), 'utf8')).toBe('not committed\n')
+      service.runner.worktrees.remove = remove
+    }
+  }, 15_000)
+
+  it('a thread that has begun to work since the list was made keeps its folder, and one that cannot go does not hold the others up', async () => {
+    const { project, ids } = await finishedThreads(['First', 'Second', 'Third'])
+    ids.forEach((id, i) => untouchedFor(project.slug, id, (10 - i) * DAY))
+    const remove = service.runner.worktrees.remove.bind(service.runner.worktrees)
+    service.runner.worktrees.remove = async (request) => {
+      if (request.thread.id !== ids[0]) return remove(request)
+      updateThreads(root, project.slug, threads => { threads.find(t => t.id === ids[1])!.running = true })
+      throw new Error('the disk cannot be read')
+    }
+    expect(await service.makeDiskRoom(workspaces(), never)).toBe(1)
+    expect(gone(project.slug, ids)).toEqual([false, false, true])
+    // and what held the first one up is not remembered as somebody who works in it
+    service.runner.worktrees.remove = remove
+    expect(await service.makeDiskRoom(workspaces(), never)).toBe(1)
+    expect(gone(project.slug, ids)).toEqual([true, false, true])
+  })
+})
+
 describe('a thread that finishes with nothing left', () => {
   it('a scheduled run that only reports is not said to have failed to change a file (#1114)', async () => {
     const project = createAutoStartProject()

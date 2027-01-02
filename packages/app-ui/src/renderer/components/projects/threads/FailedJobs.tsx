@@ -64,7 +64,7 @@ function FailedJob({ job, pr, read }: { job: { name: string; url?: string }; pr:
   }
   return (
     <li className="space-y-1.5" data-failed-job={name}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="size-2 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
         <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
         {!pr.logsLack && (

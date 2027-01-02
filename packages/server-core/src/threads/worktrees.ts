@@ -31,8 +31,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -49,6 +48,7 @@ import {
   THREAD_SETUP_TIMEOUT_MS,
   outputTail,
   threadBranch,
+  type ThreadBranchNames,
   threadIdKey,
   threadLockOwner,
   threadLockReason,
@@ -56,13 +56,18 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { tidyCodebaseIndexes } from '@nexgile/shared/codebase-index'
+import { someoneWaits } from '@nexgile/shared/utils/give-way'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
-import { PLAIN_NAMES } from '../services/git'
+import { defaultBranchOf, followDefaultBranch } from '../services/coding-repos/default-branch'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
 import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/worktree-submodules'
+import { git, gitText } from './run-git'
+import { stateTreeOf } from './state-tree'
 
-const GIT_TIMEOUT_MS = 30_000
+export { git, gitFromFile, gitText, gitToFile, type GitRun } from './run-git'
+
 export const FETCH_TIMEOUT_MS = 60_000
 /** A worktree checked out or removed. */
 export const ADD_TIMEOUT_MS = 5 * 60_000
@@ -112,79 +117,6 @@ function secretCheckLines(names: readonly string[]): string[] {
   ]
 }
 
-export interface GitRun {
-  ok: boolean
-  code: number | null
-  stdout: string
-  stderr: string
-}
-
-export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string>; input?: string } = {}): Promise<GitRun> {
-  return new Promise((done) => {
-    const child = execFile(
-      programOnPath('git'),
-      [...PLAIN_NAMES, '-C', dir, ...args],
-      {
-        timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-        windowsHide: true,
-        env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: '0' },
-      },
-      (error, stdout, stderr) => {
-        const code = error && typeof (error as NodeJS.ErrnoException & { code?: unknown }).code === 'number'
-          ? (error as unknown as { code: number }).code
-          : error ? null : 0
-        done({ ok: !error, code, stdout: String(stdout), stderr: String(stderr).trim() || (error ? error.message : '') })
-      },
-    )
-    if (options.input === undefined) return
-    // A git that ended before it read everything says why itself
-    child.stdin?.on('error', () => undefined)
-    child.stdin?.end(options.input)
-  })
-}
-
-/**
- * Runs git with its output going to `file` as it comes: byte for byte (a patch holds whatever the source files hold) and
- * without a limit. Not git's own `--output`: in the cloud each call runs in a sandbox where that path is read-only.
- */
-export function gitToFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
-  return gitWithFile(dir, args, openSync(file, 'w', 0o600), 'out', options)
-}
-
-/** Runs git with `file` as what it reads from its standard input, for the same reason: in its sandbox there is no such path. */
-export function gitFromFile(dir: string, args: string[], file: string, options: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<Omit<GitRun, 'stdout'>> {
-  return gitWithFile(dir, args, openSync(file, 'r'), 'in', options)
-}
-
-function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number; env?: Record<string, string> }): Promise<Omit<GitRun, 'stdout'>> {
-  return new Promise((done) => {
-    const child = spawn(programOnPath('git'), ['-C', dir, ...args], {
-      stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
-      timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
-      windowsHide: true,
-      env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: '0' },
-    })
-    let stderr = ''
-    let ended = false
-    const finish = (code: number | null, problem = '') => {
-      if (ended) return
-      ended = true
-      closeSync(fd)
-      done({ ok: code === 0, code, stderr: stderr.trim() || problem })
-    }
-    child.stderr?.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64 * 1024) stderr += text })
-    child.on('error', error => finish(null, error.message))
-    child.on('close', (code, signal) => finish(code, signal ? `git ${args[0]} was stopped (${signal})` : code === 0 ? '' : `git ${args[0]} failed`))
-  })
-}
-
-export async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string>; input?: string }): Promise<string> {
-  const run = await git(dir, args, options)
-  if (!run.ok) throw new Error(gitReason(run.stderr) || `git ${args[0]} failed`)
-  return run.stdout.trim()
-}
-
 /** A path as two of them compare: resolved through links where it exists, case-folded on Windows. */
 function samePath(a: string, b: string): boolean {
   const norm = (p: string) => {
@@ -209,6 +141,24 @@ export type ThreadWorkplace =
 export type ThreadWorktreeRemoval =
   | { outcome: 'removed'; snapshotRef?: string }
   | { outcome: 'kept'; kept: Omit<ThreadWorktreeKept, 'at'> }
+
+const touchedAt = (th: Pick<ThreadRecord, 'lastActivityAt' | 'createdAt'>): number => Date.parse(th.lastActivityAt ?? th.createdAt) || 0
+/** Whose worktree goes first when room is needed: a resolved thread's, then the one that nobody has touched for the longest. */
+export const firstToGo = (a: Pick<ThreadRecord, 'resolvedAt' | 'lastActivityAt' | 'createdAt'>, b: Pick<ThreadRecord, 'resolvedAt' | 'lastActivityAt' | 'createdAt'>): number =>
+  Number(!a.resolvedAt) - Number(!b.resolvedAt) || touchedAt(a) - touchedAt(b)
+
+/** Which worktree goes, and for what. */
+export interface WorktreeRemoval {
+  projectId: string
+  thread: Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running'> & { pinned?: boolean }
+  /**
+   * `delete`: the project is deleted and the person ticked **Also delete worktrees with unpushed
+   * work**: it goes whatever it holds, with no snapshot (the project's records go too).
+   */
+  why: 'resolved' | 'cap' | 'delete'
+  /** The repository, for a worktree folder deleted by hand (git still lists it). */
+  repoRoot?: string
+}
 
 export type UpdateFromBaseOutcome = 'merged' | 'up_to_date' | 'conflict' | 'refused' | 'failed'
 export interface UpdateFromBaseResult {
@@ -359,9 +309,9 @@ export class ThreadWorktrees {
    * A repository without a commit has no branch to start from: the branch its thread makes there after the first commit,
    * and the one that first commit goes on (`baseBranch`, or the branch the repository is on, as its clone has it).
    */
-  async firstBranch(repoRoot: string, request: { projectId: string; title: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
+  async firstBranch(repoRoot: string, request: ThreadBranchNames & { projectId: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
     const on = (await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim() || 'main'
-    return { branch: await this.freeBranch(repoRoot, request.projectId, request.title), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
+    return { branch: await this.freeBranch(repoRoot, request.projectId, request), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
   }
 
   /**
@@ -392,14 +342,14 @@ export class ThreadWorktrees {
     return entries.filter(entry => !!threadLockOwner(entry.locked))
   }
 
-  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken. */
-  private async freeBranch(repoRoot: string, projectId: string, title: string): Promise<string> {
-    for (let n = 1; n <= MAX_BRANCH_ORDINAL; n++) {
-      const branch = threadBranch(projectId, title, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
+  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken, and its own one after `-99`. */
+  private async freeBranch(repoRoot: string, projectId: string, names: ThreadBranchNames): Promise<string> {
+    for (let n = 1; n <= MAX_BRANCH_ORDINAL + 1; n++) {
+      const branch = threadBranch(projectId, names, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
       if (!exists.ok) return branch
     }
-    throw new Error(`Every branch name for "${title}" is taken`)
+    throw new Error(`Every branch name for "${names.title}" is taken`)
   }
 
   /**
@@ -410,7 +360,7 @@ export class ThreadWorktrees {
    * folder's uncommitted files are put into the worktree afterwards. `startAt`: the branch starts at this commit
    * instead of at the tip of its base, and the worktree holds the files of `tree`, not committed (CLI-2).
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
+  async prepare(request: ThreadBranchNames & { projectId: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string; changesFollow?: boolean; startAt?: StartAt; on?: { commit: string } }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
@@ -424,7 +374,7 @@ export class ThreadWorktrees {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}^{commit}`])
       if (!found.ok) throw new Error(`The branch ${name} of a thread it waits for is not in ${repoRoot}`)
     }
-    const branch = await this.freeBranch(repoRoot, request.projectId, request.title)
+    const branch = await this.freeBranch(repoRoot, request.projectId, request)
     mkdirSync(this.base, { recursive: true })
     // One thread it waited for: its branch is the start point. Several: the base, each merged in.
     const startPoint = request.startAt?.commit ?? request.on?.commit ?? (after.length === 1 ? `refs/heads/${after[0]}` : base)
@@ -432,12 +382,15 @@ export class ThreadWorktrees {
       const commit = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${startPoint}^{commit}`])
       writeFileSync(this.noteOf(worktree), JSON.stringify({ branch, commit: commit.stdout.trim() } satisfies MakingNote))
     }
+    const made = someoneWaits()
     try {
       return await this.make({ repoRoot, worktree, branch, base, after, startPoint }, request)
     } catch (error) {
       // What it began it took away again. A folder that stays keeps its note, for the next start of the thread.
       if (!existsSync(worktree)) this.isKnown(worktree)
       throw error
+    } finally {
+      made()
     }
   }
 
@@ -535,12 +488,19 @@ export class ThreadWorktrees {
     const branch = name.trim().replace(/^origin\//, '')
     const valid = await git(repoRoot, ['check-ref-format', '--branch', branch])
     if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`The base branch "${name}" is not a branch name: ${change}`)
-    await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
+    const fetched = await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
+    const renamed = fetched.ok ? null : await this.renamedDefault(repoRoot, branch)
+    if (renamed) return `origin/${renamed}`
     for (const ref of [`origin/${branch}`, branch]) {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
       if (found.ok && found.stdout.trim()) return ref
     }
     throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: ${change}`)
+  }
+
+  /** #2305: `branch` could not be fetched. Was it the default branch, and has the server given that another name? */
+  private async renamedDefault(dir: string, branch: string): Promise<string | null> {
+    return (await defaultBranchOf(dir)) === branch ? followDefaultBranch(dir, branch) : null
   }
 
   /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */
@@ -824,44 +784,31 @@ export class ThreadWorktrees {
    * Undefined when nothing differs from HEAD.
    */
   async snapshot(worktree: string, threadId: string): Promise<string | undefined> {
-    mkdirSync(this.base, { recursive: true })
-    const indexFile = join(this.base, `.snapshot-${threadIdKey(threadId)}-${randomUUID()}.index`)
-    const env = { GIT_INDEX_FILE: indexFile }
-    try {
-      await gitText(worktree, ['read-tree', 'HEAD'], { env })
-      await gitText(worktree, [...this.noHooks(), 'add', '-A', '--', '.'], { env, timeoutMs: ADD_TIMEOUT_MS })
-      const tree = await gitText(worktree, ['write-tree'], { env })
-      const headTree = await gitText(worktree, ['rev-parse', 'HEAD^{tree}'])
-      if (tree === headTree) return undefined
-      const commit = await gitText(worktree, [
-        '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
-        'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree, saved before removal`,
-      ])
-      const ref = threadSnapshotRef(threadId)
-      await gitText(worktree, ['update-ref', '-m', "nexgile: a thread's worktree was removed", ref, commit])
-      return ref
-    } finally {
-      rmSync(indexFile, { force: true })
-    }
+    const tree = await stateTreeOf(worktree, { scratch: this.base, name: `snapshot-${threadIdKey(threadId)}`, noHooks: this.noHooks(), timeoutMs: ADD_TIMEOUT_MS })
+    const headTree = await gitText(worktree, ['rev-parse', 'HEAD^{tree}'])
+    if (tree === headTree) return undefined
+    const commit = await gitText(worktree, [
+      '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
+      'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree, saved before removal`,
+    ])
+    const ref = threadSnapshotRef(threadId)
+    await gitText(worktree, ['update-ref', '-m', "nexgile: a thread's worktree was removed", ref, commit])
+    return ref
   }
 
   /**
    * Removes a thread's worktree, keeping it when it must stay. `why`: `resolved` (the person or
-   * the coordinator resolved it) applies every rule; `cap` (Max Worktrees made room) skips the
-   * unpushed-commits rule, since the branch keeps them.
+   * the coordinator resolved it) applies every rule; `cap` (Max Worktrees or a full disk needs the
+   * room) skips the unpushed-commits rule, since the branch keeps them.
    */
-  async remove(request: {
-    projectId: string
-    thread: Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running'> & { pinned?: boolean }
-    /**
-     * `delete`: the project is deleted and the person ticked **Also delete worktrees with unpushed
-     * work**: it goes whatever it holds, with no snapshot (the project's records go too).
-     */
-    why: 'resolved' | 'cap' | 'delete'
-    /** The repository, for a worktree folder deleted by hand (git still lists it). */
-    repoRoot?: string
-  }): Promise<ThreadWorktreeRemoval> {
-    const { projectId, thread, why } = request
+  async remove(request: WorktreeRemoval): Promise<ThreadWorktreeRemoval> {
+    const removal = await this.takeAway(request)
+    // The index of a folder that is gone takes memory, and its copy a tenth of the folder's room
+    if (removal.outcome === 'removed' && request.thread.worktree) void tidyCodebaseIndexes().catch(() => undefined)
+    return removal
+  }
+
+  private async takeAway({ projectId, thread, why, repoRoot: knownRoot }: WorktreeRemoval): Promise<ThreadWorktreeRemoval> {
     const worktree = thread.worktree
     if (!worktree) return { outcome: 'removed' }
     if (thread.running) return { outcome: 'kept', kept: { reason: 'working' } }
@@ -871,7 +818,7 @@ export class ThreadWorktrees {
 
     if (!existsSync(worktree)) {
       // Deleted by hand: git forgets this one worktree, and no other (never `git worktree prune`).
-      const repoRoot = request.repoRoot ?? null
+      const repoRoot = knownRoot ?? null
       if (repoRoot) {
         const entry = (await this.threadWorktreesOf(repoRoot).catch(() => [])).find(e => e.locked === lock)
         if (entry) {
@@ -986,12 +933,15 @@ export class ThreadWorktrees {
     const status = await git(worktree, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])
     if (!status.ok) return { outcome: 'failed', detail: gitReason(status.stderr) }
     if (status.stdout.trim()) return { outcome: 'refused', detail: 'dirty' }
-    const base = thread.base
+    let base = thread.base
     const slash = base.indexOf('/')
     if (slash > 0) {
       const remote = base.slice(0, slash)
+      const branch = base.slice(slash + 1)
       const remotes = (await git(worktree, ['remote'])).stdout.split('\n').map(s => s.trim())
-      if (remotes.includes(remote)) await git(worktree, ['fetch', '--quiet', remote, base.slice(slash + 1)], { timeoutMs: FETCH_TIMEOUT_MS })
+      const fetched = !remotes.includes(remote) || (await git(worktree, ['fetch', '--quiet', remote, branch], { timeoutMs: FETCH_TIMEOUT_MS })).ok
+      const renamed = fetched || remote !== 'origin' ? null : await this.renamedDefault(worktree, branch)
+      if (renamed) base = `origin/${renamed}`
     }
     const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
     if (contained.ok) return { outcome: 'up_to_date' }
@@ -1013,26 +963,24 @@ export class ThreadWorktrees {
    * those of `candidates` that may go (resolved threads first, then the longest idle; never a
    * working or pinned one) until one more fits. Returns the threads whose worktree went, and
    * whether there is room now. Nothing is removed when even all that may go would not make room.
+   * `giveBack` removes one; the runner's own looks first whether somebody has begun to work in it.
    */
   async makeRoom<T extends Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running' | 'resolvedAt' | 'lastActivityAt' | 'createdAt'> & { pinned?: boolean }>(
     repoRoot: string,
     projectId: string,
     candidates: readonly T[],
+    giveBack: (thread: T) => Promise<ThreadWorktreeRemoval> = thread => this.remove({ projectId, thread, why: 'cap' }),
   ): Promise<{ room: boolean; removed: Array<{ thread: T; snapshotRef?: string }> }> {
     const entries = await this.threadWorktreesOf(repoRoot)
     const over = entries.length - this.maxPerRepo + 1
     if (over <= 0) return { room: true, removed: [] }
     const onDisk = candidates.filter(th => th.worktree && !th.running && !th.pinned && entries.some(e => samePath(e.path, th.worktree!)))
-    const order = [...onDisk].sort((a, b) => {
-      if (!!a.resolvedAt !== !!b.resolvedAt) return a.resolvedAt ? -1 : 1
-      const at = (th: T) => Date.parse(th.lastActivityAt ?? th.createdAt) || 0
-      return at(a) - at(b)
-    })
+    const order = [...onDisk].sort(firstToGo)
     if (order.length < over) return { room: false, removed: [] }
     const removed: Array<{ thread: T; snapshotRef?: string }> = []
     for (const thread of order) {
       if (removed.length >= over) break
-      const result = await this.remove({ projectId, thread, why: 'cap' })
+      const result = await giveBack(thread)
       if (result.outcome === 'removed') removed.push({ thread, ...(result.snapshotRef ? { snapshotRef: result.snapshotRef } : {}) })
     }
     return { room: removed.length >= over, removed }

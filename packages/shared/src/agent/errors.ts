@@ -481,6 +481,23 @@ export function saysUnknownModel(text: string): boolean {
 }
 
 /**
+ * #2305: the filter of the provider or the model itself ended the answer. Each provider has its own word for it, and a person read that word
+ * ("Provider finish_reason: content_filter"). Words of Pi (`@earendil-works/pi-ai`), of Azure, OpenAI, Google and Amazon.
+ */
+const SAFEGUARD_WORDS = [
+  /\bcontent_filter(?:ed)?\b/i,
+  /\bstopped with: (?:safety|prohibited_content|blocklist|spii|recitation|language|image_[a-z_]+|sensitive|guardrail_intervened)\b/i,
+  /\bprompt blocked: /i,
+  /\bcontent management policy\b/i,
+  /\bflagged as potentially violating\b/i,
+  /^the model refused to complete the request\b/i,
+];
+
+function saysStoppedBySafeguards(text: string): boolean {
+  return SAFEGUARD_WORDS.some((words) => words.test(text));
+}
+
+/**
  * Parse an error and return a typed AgentError with user-friendly info
  */
 export function parseError(
@@ -514,6 +531,8 @@ export function parseError(
   if (/\b(?:ENOSPC|EDQUOT): /.test(fullErrorText)) return { code: 'disk_full', ...ERROR_DEFINITIONS.disk_full, originalError: errorMessage, providerInfo };
 
   const hasStatus = (...codes: number[]) => namesHttpStatus(fullErrorText, ...codes);
+
+  if (saysStoppedBySafeguards(fullErrorText)) return { code: 'model_refusal', ...ERROR_DEFINITIONS.model_refusal, originalError: errorMessage, providerInfo };
 
   // Detect error type from message/status
   let code: ErrorCode = 'unknown_error';

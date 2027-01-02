@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { cn } from '@/lib/utils'
 import { PROJECT_COLOR_PALETTE, type ProjectColorTreatment } from '@/utils/project-colors'
 import { type SessionStatus, getStatusIconStyle } from '@/config/session-status-config'
@@ -69,6 +70,9 @@ interface KanbanColumnProps {
   isMovable?: boolean
 }
 
+/** So many cards of a column are drawn at first, and added when its end comes near. With all 800 tasks of a year at once the board took eight seconds to come. */
+const CARDS_PER_STEP = 40
+
 /**
  * One board column (design spec §7.14): a neutral 4.5% well (radius 12, 8px padding) with a 28px
  * header — status glyph · name · count · "+" — and no saturated washes or pill headers (L9).
@@ -114,6 +118,17 @@ export function KanbanColumn({
   // (the playground board mounts it too).
   const { setNodeRef, isOver } = useDroppable({ id: column.id })
   const dropIndex = isOver ? dropIndicatorIndex : undefined
+  const [most, setMost] = useMoreLines(CARDS_PER_STEP)
+  const isMore = tasks.length > most
+  const endRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (!isMore || !endRef.current) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setMost(most + CARDS_PER_STEP)
+    })
+    observer.observe(endRef.current)
+    return () => observer.disconnect()
+  }, [isMore, most, setMost])
 
   return (
     <section
@@ -174,7 +189,7 @@ export function KanbanColumn({
 
           {tasks.length === 0 && dropIndex !== undefined && <DropBar />}
 
-          {tasks.map((task, index) => (
+          {tasks.slice(0, most).map((task, index) => (
             <DraggableTile
               key={task.id}
               taskId={task.id}
@@ -201,6 +216,8 @@ export function KanbanColumn({
               />
             </DraggableTile>
           ))}
+          {/* It reaches up over the last cards, so that the next ones are there before the person is, in a column that scrolls and on a phone's page */}
+          {isMore && <div className="relative h-px shrink-0"><div ref={endRef} className="pointer-events-none absolute bottom-0 h-[600px] w-px" /></div>}
         </div>
       </div>
     </section>

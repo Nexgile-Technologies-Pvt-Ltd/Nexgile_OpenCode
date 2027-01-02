@@ -15,6 +15,10 @@ const MAX_CHANGED_FILE_SAMPLE = 20;
 const GIT_TIMEOUT_MS = 700;
 /** Asked ahead, Git holds up nobody else, so it may take longer (a `status` of a very large repository). */
 const GIT_AHEAD_TIMEOUT_MS = 1500;
+/** Where a `status` took longer twice in a row, the next messages do without: each of them would wait for it in vain. */
+const SLOW_STATUS_TIMES = 2;
+const SLOW_STATUS_REST_MS = 10 * 60_000;
+const slowStatus = new Map<string, { times: number; until: number }>();
 
 /**
  * What Git answered to the questions of this file, asked ahead (`askGitAhead`), by folder and arguments. Null is an answer too:
@@ -239,10 +243,14 @@ export function formatVolatileGitDeveloperContext(
     const { branch, behind } = ctx.staleDefaultBranch;
     lines.push(`localDefaultBranch: ${line(branch)} is ${behind} commit${behind === 1 ? '' : 's'} behind origin/${line(branch)}`);
   }
-  lines.push(`worktreeState: ${ctx.worktreeState}`);
-  lines.push(`stagedFiles: ${ctx.stagedFiles}`);
-  lines.push(`unstagedFiles: ${ctx.unstagedFiles}`);
-  lines.push(`untrackedFiles: ${ctx.untrackedFiles}`);
+  if (ctx.worktreeState === 'unknown') {
+    lines.push('worktreeState: unknown (not read before this message; run git status when you need it)');
+  } else {
+    lines.push(`worktreeState: ${ctx.worktreeState}`);
+    lines.push(`stagedFiles: ${ctx.stagedFiles}`);
+    lines.push(`unstagedFiles: ${ctx.unstagedFiles}`);
+    lines.push(`untrackedFiles: ${ctx.untrackedFiles}`);
+  }
 
   if (ctx.changedFilesSample.length > 0) {
     lines.push('changedFilesSample:');
@@ -261,7 +269,7 @@ const asked = (cwd: string, args: readonly string[]) => `${cwd}\0${args.join('\0
 // index.lock while it looks for untracked files; one stopped there can leave the lock, and it makes a commit that
 // runs at the same moment fail.
 const gitArgs = (cwd: string, args: readonly string[]) => ['--no-optional-locks', '-c', 'core.quotePath=false', '-C', cwd, ...args];
-const GIT_OPTIONS = { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 128 * 1024, windowsHide: true } as const;
+const GIT_OPTIONS = { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, windowsHide: true } as const;
 
 /** The answer given ahead, or Git's own now: the process waits for it, for as long as Git takes. */
 function runGit(cwd: string, args: readonly string[], answers?: GitAnswers): string | null {
@@ -271,6 +279,15 @@ function runGit(cwd: string, args: readonly string[], answers?: GitAnswers): str
   const result = spawnSync(programOnPath('git'), gitArgs(cwd, args), GIT_OPTIONS);
   if (result.error || result.status !== 0) return null;
   return result.stdout.trim() || null;
+}
+
+function noteStatus(root: string, isTooSlow: boolean): void {
+  if (!isTooSlow) {
+    slowStatus.delete(root);
+    return;
+  }
+  const times = (slowStatus.get(root)?.times ?? 0) + 1;
+  slowStatus.set(root, { times, until: times >= SLOW_STATUS_TIMES ? Date.now() + SLOW_STATUS_REST_MS : 0 });
 }
 
 /**
@@ -284,7 +301,12 @@ export async function askGitAhead(workingDirectory?: string): Promise<GitAnswers
   if (!discoveredRoot || !workingDirectory) return answers;
   const ask = (cwd: string, args: readonly string[]) => new Promise<string | null>((resolve) => {
     if (gitProgramOf(cwd, args)) return resolve(null);
+    if (args === STATUS && (slowStatus.get(cwd)?.until ?? 0) > Date.now()) {
+      answers.set(asked(cwd, args), null);
+      return resolve(null);
+    }
     execFile(programOnPath('git'), gitArgs(cwd, args), { ...GIT_OPTIONS, timeout: GIT_AHEAD_TIMEOUT_MS }, (error, stdout) => {
+      if (args === STATUS) noteStatus(cwd, error?.killed === true);
       const answer = error ? null : stdout.trim() || null;
       answers.set(asked(cwd, args), answer);
       resolve(answer);

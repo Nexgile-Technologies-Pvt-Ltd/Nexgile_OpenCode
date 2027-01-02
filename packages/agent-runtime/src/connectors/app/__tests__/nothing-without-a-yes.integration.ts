@@ -14,7 +14,7 @@ import type { ActionRequest, ActionResult, JsonObject, RunScope, SentFile } from
 import { refundsPackage } from '../../../gateway/__tests__/package.ts'
 import { codeOf, type GatewayWorld, gatewayWorld } from '../../../gateway/__tests__/world.ts'
 import { stepApproval } from '../../../people/change.ts'
-import { getApproval } from '../../../store/index.ts'
+import { deleteOldLeft, getApproval } from '../../../store/index.ts'
 import { openConnections } from '../../../store/testing/index.ts'
 import { NO_PAUSES } from '../../http/__tests__/paces-world.ts'
 import { type AppConnector, createAppConnector } from '../index.ts'
@@ -199,6 +199,8 @@ async function begin(app: string): Promise<void> {
   }
   Object.assign(w, { package: packageOf(app), content: NOTHING_ASKED })
   w.people.clock.forward(DAY)
+  // the system is as it was at the beginning, so nobody has left anything there
+  await w.people.t.store.inArea('finance', (tx) => deleteOldLeft(tx, w.people.clock.now()))
   w.restart()
   scope = await w.newRun()
 }

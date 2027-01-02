@@ -375,9 +375,11 @@ workspace reports the cost every 15 seconds.
   pull request, and git keeps the file. A folder of the repository's files, and a file with changes that no commit has, ask.
 - **The AI model does not answer**: the item says **Cowork waits for the AI model**; the run waits, says what the
   provider said, and asks again by itself: after a quarter of a minute, a minute and four, and then it has failed. At a
-  limit of the provider it asks less and less often, up to once an hour, for a day. Once the bill is paid or the limit
-  is over, **Try now** has it asked at once. It shows to whoever may change the work item and work in the run's
-  workspace.
+  limit of the provider, or when the provider does not answer at all, it asks less and less often for a day. When the
+  provider refuses the key or the account (an unpaid bill, a key that was taken back), it asks once an hour for three
+  days, and the person who started the run is told once. It goes on at once when the connection is put right, or when
+  another thread of the workspace gets an answer. **Try now** has it asked at once. It shows to whoever may change the
+  work item and work in the run's workspace.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
 - An item that Cowork builds cannot be deleted before its run is stopped. When its project is archived, the run is stopped with it ("It was stopped

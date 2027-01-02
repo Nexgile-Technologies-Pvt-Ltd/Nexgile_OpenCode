@@ -172,7 +172,7 @@ export class PostgresQuestions implements Questions {
       const saw = saveable('saw' in who ? who.saw : (here?.saw ?? `${asked.title}\n${asked.text}`))
       const { one } = may
       if (one && word && (one.enough !== null || declines !== undefined)) {
-        await answeredOutside(this.deps, tx, row, one, personAt(asked.outside!, one).email, saw, now, word)
+        await answeredOutside(this.deps, tx, row, one, personAt(asked.outside!, one).email, saw, now, { word })
         await noteLooked(this.deps, tx, row, note, 'input', one.id)
         const how = await countOutside(this.deps, tx, row, now)
         // the others are asked still: too few have said yes, or this one does not answer

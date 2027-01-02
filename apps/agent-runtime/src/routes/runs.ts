@@ -8,7 +8,7 @@
 import { type BudgetStop as BudgetStopOfRun, isOwnOf, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor, startOfRun } from '@nexgile/agent-runtime/store'
+import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, heldStartOf, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor, startOfRun } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
@@ -320,6 +320,8 @@ export const runRoutes = [
       facts: Facts.nullable().optional(),
       /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits, before it begins or, with `isCall`, before the next question to a model. Null: for none. */
       budget: BudgetStop.nullable().optional(),
+      /** It waits at this start until somebody has looked at what its sender sends (`starts.sender_goes_on`). Left out: it does not. */
+      heldAt: z.string().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
       const isFound = hasFeature(runtime.settings, area, 'runs')
@@ -337,10 +339,11 @@ export const runRoutes = [
         const through = run.startedBy.kind === 'person' ? ((await startOfRun(tx, run.id))?.accessKey ?? null) : null
         const throughKey = through === null ? undefined : { id: through, name: (await namesOfIds(tx, { people: [], keys: [through] })).keys[through] ?? null }
         const hasTries = hasFeature(runtime.settings, area, 'schedules') ? (await findSeriesOf(tx, run.id)) !== null : undefined
-        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, others: await getOthersOfRun(tx, run.id), stand: await cameFor(tx, run.id, caller), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
+        const heldAt = run.state === 'queued' ? await heldStartOf(tx, run.id) : null
+        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, heldAt, others: await getOthersOfRun(tx, run.id), stand: await cameFor(tx, run.id, caller), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts, repeatedBy, hasTries, throughKey, stop, stand } = found
+      const { run, facts, repeatedBy, hasTries, throughKey, heldAt, stop, stand } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       const { names: othersNames, ...others } = await othersOfRun(runtime, area, pack, found.others)
       const talk = await talkOf(runtime, area, run.id)
@@ -361,6 +364,7 @@ export const runRoutes = [
         cameAgain: stand ? { came: stand.came, read: stand.read, run: stand.runId } : null,
         ...(hasTries !== undefined && { hasTries }),
         ...(throughKey && { throughKey }),
+        ...(heldAt !== null && { heldAt }),
         events: found.before + facts.events,
         lastEventAt: facts.lastEventAt,
         values,

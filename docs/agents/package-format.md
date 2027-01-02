@@ -750,7 +750,9 @@ For `api`, `event`, `app`:
 | --- | --- | --- | --- |
 | `limit` |  | fields | Above it, starts wait in line, or for a person. |
 | `limit.in_a_row` |  | whole number | The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written. |
+| `limit.per_sender` |  | whole number | The most starts in an hour from the same sender. Those after them are held until a person has looked. Without it, nobody is held because of this. |
 | `about` |  | text | What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself. |
+| `from` |  | text | Who has sent what begins the run: "${input.email}". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself. |
 
 For `event`, `app`, `schedule`:
 
@@ -1572,12 +1574,16 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `inside` |  | `true` | Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one, a department in a department, a cost centre, an account, a place. Then a question can take a group with everything below it, and the main group of each row. |
 | `missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
 | `missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
 | `missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
+
+Rows can lie in other rows of their own table: a product group in a larger one, a department in a department. Such a link has the same object on both sides, `many: from` and `inside: true`. A question then takes one of them with everything
+below it, and adds up by the main ones ([Groups that lie in groups](questions.md#groups-that-lie-in-groups)). A Runtime from before refuses a package with this field, and names it.
 
 A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
 `key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.
@@ -1743,6 +1749,10 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `business_year` |  | fields | Only for the word of the company for its business year, such as "Fiscal year" or "Geschäftsjahr". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it. |
 | `business_year.begins_in` | yes | whole number | The month in which it begins, on its first day: 10 is October. |
 | `business_year.called_after` |  | `start`, `end` | Which one people mean by "business year 2026": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, "2025/26". |
+| `working_days` |  | fields | Only for the word of the company for its working days, such as "Working day" or "Arbeitstag". With it questions and numbers can count them: working_days_between(ordered_on, shipped_on). An older Runtime does not know this field, and refuses a package that has it. |
+| `working_days.week` |  | list: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` | The days of the week on which people work: [mon, tue, wed, thu, fri, sat]. Without it: Monday to Friday. |
+| `working_days.holidays` |  | text | The place whose public holidays are no working days: at, de-be, fr-met. Without it they are days like all others. |
+| `working_days.days_off` |  | list: text | More days on which the company is closed, whatever day of the week it is: [2026-12-24, 2026-12-31]. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
@@ -2096,7 +2106,31 @@ For a number of actions:
 
 <!-- end -->
 
-#### Approvals
+#### The check
+
+A business system can be slow, or its answer can be lost. Then the Runtime does not try again by itself. It reads what
+the system shows now, and compares.
+
+<!-- fields: check -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `read` | yes | text | The read that looks at the result: the name of a file in ontology/reads/. |
+| `with` |  | by name: text | The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost. |
+| `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
+| `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
+| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
+| `changed_since` |  | fields | What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there. |
+| `changed_since.then` | yes | `ask`, `do_it` | "ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again. |
+| `changed_since.reason` |  | text | Why, for whoever releases the package. "do_it" needs one. |
+
+<!-- end -->
+
+When the answer was lost and the check shows that it has happened, later steps get what the read shows: the fields with the names that the `output` of
+the action has. A read that gives a list counts when exactly one entry is in it. With two or more, nobody can say which one it is, and a step that
+needs the number of the new record fails. So let the read look for this one record.
+
+### Approvals
 
 ```yaml
 # an approval
@@ -2189,27 +2223,6 @@ reason: The rule decides, and the amount is below 500 euros.
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->
-
-#### The check
-
-A business system can be slow, or its answer can be lost. Then the Runtime does not try again by itself. It reads what
-the system shows now, and compares.
-
-<!-- fields: check -->
-
-| Field | Needed | What stands there | Meaning |
-| --- | --- | --- | --- |
-| `read` | yes | text | The read that looks at the result: the name of a file in ontology/reads/. |
-| `with` |  | by name: text | The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost. |
-| `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
-| `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
-| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
-
-<!-- end -->
-
-When the answer was lost and the check shows that it has happened, later steps get what the read shows: the fields with the names that the `output` of
-the action has. A read that gives a list counts when exactly one entry is in it. With two or more, nobody can say which one it is, and a step that
-needs the number of the new record fails. So let the read look for this one record.
 
 ### Calls
 
@@ -2355,6 +2368,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `age.never_below` |  | number | Only beside "half_after_days": however old a document is, it counts at least so much. 0.3 when nothing is written. |
 | `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
 | `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
+| `holds_on` |  | text | Only for documents, and not for the web: the day on which they have to hold, such as the day of the order: "${input.day}". Documents that say that they do not hold on that day are left out, and for a decision what its owner has approved for that day counts. Empty, or left out by whoever asks: every document is found, and for a decision what holds today. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 | `things` |  | list: text | Only for a connection of the kind "knowledge": the things of the business map whose numbers and names the base has found in its documents, such as [customer]. The answer says about which of them a document is, when whoever asks may see them in their own system too. |
 | `across` |  | list: text | Only beside "things": the connections in which their leading parts lie. Each of them is asked whether a record is there, and whether this person may see it. |

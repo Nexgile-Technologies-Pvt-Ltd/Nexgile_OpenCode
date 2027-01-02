@@ -389,5 +389,8 @@ export function* largerChanges(): Generator<OneChange> {
   const ofYear = (business_year?: object) => versionOf({ words: { w: { ...word('en'), ...(business_year && { business_year }) } as unknown as MapWord } })
   yield pair('the business year begins in October', ofYear(), ofYear({ begins_in: 10 }))
   yield pair('the business year begins in April, and is called after the year before', ofYear({ begins_in: 10, called_after: 'end' }), ofYear({ begins_in: 4, called_after: 'start' }))
+  const ofDays = (working_days?: object) => versionOf({ words: { w: { ...word('en'), ...(working_days && { working_days }) } as unknown as MapWord } })
+  yield pair('the working days are counted without the holidays of Berlin', ofDays(), ofDays({ holidays: 'de-be' }))
+  yield pair('Saturday is a working day, and the company is closed on two days', ofDays({ holidays: 'de-be' }), ofDays({ week: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], holidays: 'de-be', days_off: ['2026-12-24', '2026-12-31'] }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

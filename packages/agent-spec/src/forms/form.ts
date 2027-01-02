@@ -205,6 +205,11 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(!hasDay || has(value, 'field') ? ['day'] : []), ...(!hasDay || has(value, 'day') ? ['field'] : []),
     ]
   }
+  // rows lie in each other where each of them leads to one other row of its own object, and always does
+  if (part === 'links' && path.length === 0) {
+    const [from, to] = [value.from, value.to].map((side) => (isFields(side) ? side.object : undefined))
+    return has(value, 'inside') ? ['when'] : from !== undefined && from === to && value.many === 'from' && !has(value, 'when') ? [] : ['inside']
+  }
   // a side of a link and a number name an object or a thing
   if ((part === 'links' && path.length === 1 && (path[0] === 'from' || path[0] === 'to')) || (part === 'numbers' && path.length === 0)) return has(value, 'thing') ? ['object'] : has(value, 'object') ? ['thing'] : []
   // only a key of several fields is put together

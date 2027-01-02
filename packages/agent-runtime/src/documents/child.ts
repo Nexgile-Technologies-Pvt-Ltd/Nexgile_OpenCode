@@ -10,9 +10,11 @@
  * - `rows`, the type and an order: the rows of a table as data. Which of them are wanted stands in front of the file
  * - `tables`, the type and an order: all tables of the file, with what stands in their columns (DAT-6)
  * - `begin`, the type and an order: the first rows of a table, as they are shown
+ * - `starts`, the type and an order: the lines of a table of which each is to begin a run (#2215)
  * - `lines`, the type and an order: the lines of the file as a person reads them (FIL-4)
  * - `edges` and the type: what stands around its text, such as the head of a page (GRD-3)
  * - `print` and the type of a file of Word, Excel or PowerPoint: the file as a PDF (FIL-4)
+ * - `unlock`, the type and an order: the file without the lock that a password opens. The passwords stand in front of the file
  *
  * The first two take two numbers more: how long the parts are, and how much of one stands in the next one again (KBS-4). An order has them in it.
  */
@@ -26,8 +28,10 @@ import { NO_ROOM_ON_DISK } from '../own-process/disk.ts'
 import { convert, type Form } from './convert.ts'
 import type { PrintedType } from './office/order.ts'
 import type { InsideOrder } from './whole/look-inside.ts'
+import type { UnlockOrder } from './unlock.ts'
 import type { LinesOrder } from './whole/lines.ts'
 import type { RowsAsked } from './whole/table.ts'
+import type { StartTableOrder } from './whole/start-table.ts'
 import type { TableBeginOrder } from './whole/table-begin.ts'
 import type { TablesOrder } from './whole/tables.ts'
 
@@ -52,9 +56,13 @@ else if (form === 'rows') {
 } else if (form === 'begin') {
   const { readTableBegin } = await import('./whole/table-begin.ts')
   await say(await readTableBegin(bytes, others[0]!, JSON.parse(others[1]!) as TableBeginOrder))
+} else if (form === 'starts') {
+  const { readStartTable } = await import('./whole/start-table.ts')
+  await say(await readStartTable(bytes, others[0]!, JSON.parse(others[1]!) as StartTableOrder))
 } else if (form === 'lines') await say(await (await import('./whole/lines.ts')).readLines(bytes, others[0] as ReadableContentType, JSON.parse(others[1]!) as LinesOrder))
 else if (form === 'edges') await say(await (await import('./edges.ts')).readEdges(bytes, others[0]!))
 else if (form === 'print') await say(await (await import('./office/printed.ts')).printFile(wholeOf(bytes), others[0] as PrintedType))
+else if (form === 'unlock') await say(await (await import('./unlock.ts')).unlockFile(bytes, others[0]!, JSON.parse(others[1]!) as UnlockOrder))
 else {
   const type = form === 'whole' ? others.shift()! : ''
   const [length, shared] = others.map(Number)

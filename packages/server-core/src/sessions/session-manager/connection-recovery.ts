@@ -1,5 +1,6 @@
 import { getDefaultLlmConnection, getLlmConnection } from '@nexgile/shared/config'
 import type { SessionManager } from '../SessionManager'
+import { agentIsMidWork } from './agent-runtime'
 import { sessionLog } from './runtime'
 
 const pending = new WeakMap<SessionManager, Map<string, Promise<void>>>()
@@ -14,7 +15,7 @@ export async function recoverMissingSessionConnection(this: SessionManager, sess
   if (!managed?.llmConnection || getLlmConnection(managed.llmConnection) || managed.isProcessing) return
   const slug = getDefaultLlmConnection()
   const target = slug ? getLlmConnection(slug) : undefined
-  if (!target?.defaultModel || managed.agent?.isProcessing()) return
+  if (!target?.defaultModel || agentIsMidWork(managed)) return
   const recovery = this.updateSessionModel(sessionId, managed.workspace.id, target.defaultModel, target.slug)
   locks.set(sessionId, recovery)
   try { await recovery } finally { locks.delete(sessionId) }

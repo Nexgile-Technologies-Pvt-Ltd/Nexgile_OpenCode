@@ -3,7 +3,7 @@
  * what keeps a number from being proposed twice, also in the next run and under another name.
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { checkAcross, type AcrossNumber, type MapForNumbers, type NumberPart, type Reach } from '@nexgile/agent-spec/meanings'
+import { checkAcross, type AcrossNumber, type MapForNumbers, type NumberPart, type Reach, WORKING_DAY_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { PackageNumber } from '@nexgile/agent-spec/schema'
 import type { SaidNumber } from '../../from-queries/index.ts'
 import { daysBack } from './back.ts'
@@ -69,7 +69,7 @@ function needs(expr: Expr): string[] | null {
   if (expr.kind === 'reference') return [plain(expr)]
   if (expr.kind === 'literal') return []
   if (expr.kind === 'minus') return needs(expr.of)
-  const parts = expr.kind === 'math' ? [expr.left, expr.right] : expr.kind === 'call' && (expr.name === 'days_between' || expr.name === 'minutes_between') ? expr.args : null
+  const parts = expr.kind === 'math' ? [expr.left, expr.right] : expr.kind === 'call' && (expr.name === 'days_between' || expr.name === 'minutes_between' || expr.name === WORKING_DAY_IN_ROW) ? expr.args : null
   const all = parts?.map(needs)
   return all?.every((one) => one !== null) ? all.flat() : null
 }

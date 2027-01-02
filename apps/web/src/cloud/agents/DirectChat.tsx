@@ -36,7 +36,7 @@ import { isPersonalWorkspace } from './personal-workspace'
 import { workspaceWith } from './repository-search'
 import { executeInChat } from './first-message'
 import { leaveLineQuietly, MessageInLine } from './MessageInLine'
-import { takeFocus } from './take-focus'
+import { usePanelInSight } from './take-focus'
 import { workspacesStoreFor } from './workspaces-store'
 import { CodePicker } from './CodePicker'
 import { ChatSetForYou } from './ChatSetForYou'
@@ -80,6 +80,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
   const thread = book.current()
   const last = thread?.turns.at(-1)
   const busy = !!pending
+  const picker = usePanelInSight(busy ? null : panel)
   const model = modelId ?? models?.defaultModel ?? pending?.model ?? last?.model
   const offer = last?.scope && !last.session ? last : undefined
   const invalidModel = error?.key === 'cloud.cowork.direct.noModel' || error?.key === 'cloud.cowork.direct.credentials'
@@ -267,7 +268,8 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
         }} />
       {looksInCode && <LookIn key={orgId} orgId={orgId} slug={slug} look={look} onChange={next => book.chooseLook(next)} onReady={setHasCode} isBusy={busy} />}
-      <div className="relative flex min-h-0 flex-1 flex-col [@media(max-height:32rem)]:min-h-40 in-[.has-keyboard]:min-h-0!">
+      {/* An open choice needs the room itself: with room kept here its title lay above the page */}
+      <div className={`relative flex min-h-0 flex-1 flex-col ${panel ? '' : '[@media(max-height:32rem)]:min-h-40'} in-[.has-keyboard]:min-h-0!`}>
         <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
           onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
           {!thread && !busy && <div className="relative h-full min-h-52">
@@ -326,7 +328,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
         </div>
         {/* No higher than the chat above the message box, whatever stands beside that one */}
         <div className="direct-picker-place">
-          {panel && !busy && <section key={panel} ref={takeFocus} tabIndex={-1} className="direct-picker outline-none" role="dialog" aria-label={t(`cloud.cowork.direct.${panel}`)}>
+          {panel && !busy && <section key={panel} ref={picker} tabIndex={-1} className="direct-picker outline-none" role="dialog" aria-label={t(`cloud.cowork.direct.${panel}`)}>
             <div className="flex items-center justify-between gap-3 px-4 py-2">
               <h3 className="text-label font-medium">{t(`cloud.cowork.direct.${panel}`)}</h3>
               <button type="button" className="direct-action" aria-label={t('common.close')} onClick={() => {

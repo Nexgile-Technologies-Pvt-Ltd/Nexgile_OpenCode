@@ -254,7 +254,9 @@ opens the chat. The same numbers come from the API with the person's own token (
 **The cost of a chat, a thread and a project** in a workspace says beside it which part counts for the budget of whoever
 looks: in a shared chat each person pays for what they asked (`budgets.chat`). A workspace names the thread and the project
 with each cost (`usage.ai_tokens`), so all chats that a thread had count together. While the platform knows nothing of it
-(`isKnown: false`, as with a workspace of an older version), the line is not there: it would deny the cost beside it.
+(`isKnown: false`, as with a workspace of an older version), the line is not there: it would deny the cost beside it. The cost
+holds the answers alone. The budget also has what is asked beside them (a name for the chat, suggestions, checks) and answers
+that were stopped, so it can be more, and the line then says so.
 
 ### The small sign
 

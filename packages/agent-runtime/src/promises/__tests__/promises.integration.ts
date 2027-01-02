@@ -208,7 +208,7 @@ describe('who has it', () => {
       after = { at: promises[1]!.dueOn, id: promises[1]!.id }
     }
     expect(seen).toEqual(['2027-01-06', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-08'])
-    expect(await x.w.t.store.inArea(AREA, (tx) => listPromisesDue(tx, { from: '2027-01-07', until: '2027-01-08', today: '2027-01-04' }))).toEqual([{ dueOn: '2027-01-07', count: 1 }, { dueOn: '2027-01-08', count: 2 }])
+    expect(await x.w.t.store.inArea(AREA, (tx) => listPromisesDue(tx, { from: '2027-01-07', until: '2027-01-08', today: '2027-01-04' }))).toEqual([{ dueOn: '2027-01-07', fromThem: false, count: 1 }, { dueOn: '2027-01-08', fromThem: false, count: 2 }])
   })
 })
 
@@ -288,6 +288,20 @@ test('with the data of the case the sentence goes, and what stands for all cases
   // nothing is left of it that anybody could keep
   expect(await desk.decide(AREA, (await list('over'))[0]!.id, 'open', PETRA)).toBe('done')
   expect(await list('over')).toEqual([])
+})
+
+test('what has stayed of cases whose data went, while nothing took it along, goes with the migration', async () => {
+  const [a, b, c] = [await x.addCase({ text: 'a' }), await x.addCase({ text: 'b' }), await x.addCase({ text: 'c' })]
+  await mails(a)
+  await mails(b, 'We will refund you by Thursday.')
+  await desk.decide(AREA, (await list()).find(({ what }) => what === 'money')!.id, 'elsewhere', PETRA)
+  await mails(c)
+  await x.w.sql`update cases set data_key = null, data_key_destroyed_at = ${new Date(at.getTime() + 60_000)} where id = any(array(select jsonb_array_elements_text(${JSON.stringify([a.caseId, b.caseId])}::text::jsonb)))`
+  await x.w.sql.unsafe(await Bun.file(new URL('../../../migrations/0337_promises_go_too.sql', import.meta.url)).text())
+  const rows = (await x.w.sql`select case_id as "caseId", state, said is null as "isEmpty", cardinality(prints) as prints from promises`) as Array<{ caseId: string }>
+  expect(rows.toSorted((one, other) => (one.caseId < other.caseId ? -1 : 1))).toEqual([
+    { caseId: b.caseId, state: 'elsewhere', isEmpty: true, prints: 0 }, { caseId: c.caseId, state: 'open', isEmpty: false, prints: 1 },
+  ] as never)
 })
 
 test('what is over goes after some months, and what nobody has done after a year', async () => {

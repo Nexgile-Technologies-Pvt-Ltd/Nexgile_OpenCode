@@ -176,6 +176,22 @@ describe('database errors in requests', () => {
     }
   })
 
+  test('something that is put in a place which somebody deleted in the same moment is a 409, for a person and for an agent', async () => {
+    const refused = Object.assign(new Error('insert or update on table "things" violates foreign key constraint "things_box_fkey"'), { errno: '23503', constraint: 'things_box_fkey', detail: 'Key (box_id)=(7) is not present in table "boxes".' })
+    const app = appThrowing(refused)
+    const res = await post(app)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ error: { code: 'conflict', message: 'Something that this belongs to was deleted a moment ago. Load it again.', details: { reason: 'gone_meanwhile' } } })
+    expect(app.logs().find((e) => e.event === 'row_gone')).toMatchObject({ level: 'warn', route: 'things.create', constraint: 'things_box_fkey' })
+    expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+    expect(toolErrorOf(refused)?.structuredContent).toMatchObject({ code: 'conflict' })
+
+    // a row that cannot go because others name it: whoever wrote that statement forgot them
+    const named = appThrowing(Object.assign(new Error('update or delete on table "boxes" violates foreign key constraint "things_box_fkey" on table "things"'), { errno: '23503' }))
+    expect((await post(named)).status).toBe(500)
+    expect(named.logs().some((e) => e.event === 'request_failed')).toBe(true)
+  })
+
   test('another database error stays a 500 internal', async () => {
     const app = appThrowing(Object.assign(new Error('duplicate key value violates unique constraint'), { errno: '23505' }))
     const res = await post(app)

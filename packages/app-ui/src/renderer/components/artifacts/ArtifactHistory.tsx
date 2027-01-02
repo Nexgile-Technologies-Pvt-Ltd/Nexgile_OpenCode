@@ -67,7 +67,7 @@ export function ArtifactHistory({ artifact, versions, viewing, onOpen, onCompare
   return (
     <div className="flex w-full flex-col gap-2 py-2" data-testid="artifact-history">
       <p className="px-1 text-label-sm text-tertiary">{t('artifacts.history.hint')}</p>
-      <ul aria-label={t('artifacts.history.label', { name: artifact.name })} className="flex flex-col gap-1">
+      <ul aria-label={t('artifacts.history.label', { name: artifact.name })} className="flex flex-col gap-1.5">
         {rows.map((row, index) => {
           const { version } = row
           const isActive = version.n === activeN

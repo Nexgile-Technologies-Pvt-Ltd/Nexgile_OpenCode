@@ -5,7 +5,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { isReshape, reshapeFact } from '../reshape/words'
-import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, changedSinceWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -280,4 +280,10 @@ test('an approval', () => {
   expect(approvalWords(t, { ...needed, when: 'false', as_before })[0]).toBe('finance-lead has to say yes when one of the points below applies.')
   expect(approvalWords(t, { ...needed, when: 'false' })[0]).toBe('finance-lead has to say yes when never.')
   expect(approvalWords(t, { when: 'never', reason: 'It only reads.' })).toEqual(['Nobody has to say yes. The reason: It only reads.'])
+})
+
+test('what happens when somebody has changed it since', () => {
+  const left = 'When somebody has changed in the business system what this action left there before'
+  expect(changedSinceWords(t, { then: 'ask' })).toBe(`${left}, and it would change that back, a person is asked first.`)
+  expect(changedSinceWords(t, { then: 'do_it', reason: 'The stock changes all day.' })).toBe(`${left}, it changes that back, and nobody hears of it. Why: The stock changes all day.`)
 })

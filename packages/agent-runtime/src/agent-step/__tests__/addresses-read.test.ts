@@ -48,6 +48,14 @@ describe('the input of an action', () => {
     expect(sent.map(({ insists }) => insists)).toEqual([undefined, true, undefined, undefined])
   })
 
+  test('comes with one address put right and another one as it was: it has heard of that one too. A person more among several is new', async () => {
+    const reads = says('', calls(['get-invoice', { number: '1' }]))
+    const { sent } = await work([
+      reads, sends(['mara@hil.test', 'bo@harbour.test']), sends(['bo@harbour.test', 'mara@hill.test']), sends(['mara@hill.test', 'bo@harbour.test', 'ada@wood.test']), sends(['bo@harbour.test']), sends(['mara@hill.test']), DONE,
+    ], { gate: mails(() => REFUSED) })
+    expect(sent.map(({ insists }) => insists)).toEqual([undefined, true, undefined, true, true])
+  })
+
   test('can come from the no of a person, who knows better', async () => {
     const answers: ActionResult[] = [{ kind: 'refused', code: 'approval_refused', message: 'Ben said no: "Write to bo@harbour.test."' }]
     const { sent } = await work([sends(['mara@hill.test']), sends(['bo@harbour.test']), DONE], { gate: mails(() => answers.shift() ?? ({ kind: 'done', output: {}, receipt: 'a-1' } as never)) })

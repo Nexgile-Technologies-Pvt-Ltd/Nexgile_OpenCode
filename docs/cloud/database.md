@@ -2910,6 +2910,8 @@ The base tables:
 - `0861_name_order.sql` (#2528, [writing queries](#writing-queries)) adds the collation `name_order`, in which "Step 2" stands before "Step 10". Expand only.
 - `0862_source_two_ways.sql` and `0863_source_two_ways_index.sql` (#2547, [../specs/sources.md](../specs/sources.md#when-a-passage-can-be-read-in-two-ways)) add to `requirement_sources` what a day or
   an amount of the quoted passage means that can be read in two ways (`read_as`), as a person said, who (`read_as_by`) and when (`read_as_at`). Expand only.
+- `0869_folder_of_a_repository.sql` (LST, #2305, [a repository gets another name](github-app.md#in-the-workspaces-that-have-the-repository)) adds `folder_name` to `workspace_repositories`: the name that a
+  renamed repository had before, which its folder in the workspace keeps. Expand only: one column that may be null.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -3351,6 +3353,10 @@ Channels in use:
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The
   cure is the order: whoever changes several rows takes them in the order in which everybody else does.
+- Somebody adds something to a place that another person deletes in the same moment: the route saw the place, and the database no longer has it when the
+  row is written (SQLSTATE `23503`, on the side of whoever writes; `isRowGone`). Nothing was written. The request answers 409 `conflict` with the reason
+  `gone_meanwhile` and logs `row_gone` with the route and the constraint, and a tool of an agent hears `conflict`. A route that holds the place while it
+  writes (`for key share`) can say what is missing, which is better. The other side, a row that cannot go because others still name it, stays a mistake of ours.
 - A table that gets a column while the service runs, as in an update: a statement that reads all columns and was prepared on a connection before fits no more
   (SQLSTATE `0A000`, "cached plan must not change result type"), once for each statement and connection. That is `DbNewShapeError`. It wrote nothing, and the next
   try goes through: the request answers 503 `unavailable` with `Retry-After: 1` and logs `db_new_shape` with the query name, and a job runs again. Some of these lines during an

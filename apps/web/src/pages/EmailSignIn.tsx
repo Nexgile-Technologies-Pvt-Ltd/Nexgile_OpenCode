@@ -14,6 +14,8 @@
  * - A sign-in that is refused (the beta list, sign-ups closed, a suspended account) goes to `/sign-in?error=<code>`,
  *   which shows PLT-03's message for it.
  * - After the sign-in the page loads again at `returnTo`, so the tab reads its session from the start.
+ * - A tab that is loaded again while the code is on its way, as a phone does with one that was left for the mail app,
+ *   goes on at the code.
  * - While the code step waits, coming back to the tab reads the session again: someone who signed in through the
  *   email's button in another tab goes on here too.
  *
@@ -23,13 +25,13 @@
 import { EMAIL_SIGN_IN_CODE_LENGTH } from '@nexgile/platform-client'
 import { afterComposing } from '@nexgile/ui/after-composing'
 import { ArrowRight, ChevronRight, KeyRound, Mail } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFragmentLinks } from '../shell/fragment-link'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
-import { cleanCode, codeProblemKey, companySignInAgain, domainOf, findCompanySignIn, isCompleteCode, looksLikeEmail, refusalPath, startEmailSignIn, takeCodeFromHash, verifyEmailCode, type StartOutcome, type VerifyOutcome } from './email-sign-in'
+import { cleanCode, codeFromHash, codeProblemKey, codeSentBefore, companySignInAgain, domainOf, findCompanySignIn, forgetCodeSent, isCompleteCode, keepCodeSent, looksLikeEmail, refusalPath, startEmailSignIn, takeCodeFromHash, verifyEmailCode, type CodeSent, type StartOutcome, type VerifyOutcome } from './email-sign-in'
 import { Notice, OrDivider, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 
 /** What the form shows now. The page around it takes its heading from here (`useAuthFrame`). */
@@ -77,11 +79,13 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
   const { t } = useTranslation()
   const id = useId()
   const { refresh } = useSession()
-  const [step, setStep] = useState<EmailSignInStep>(EMAIL_STEP)
+  // the page was loaded again while its code was on the way, and not by the email's button, which brings a code of its own
+  const [before] = useState(() => (codeFromHash(window.location.hash) ? null : codeSentBefore()))
+  const [step, setStep] = useState<EmailSignInStep>(before ? { at: 'code', email: before.email } : EMAIL_STEP)
   const [typed, setEmail] = useState<string | null>(null)
   const email = typed ?? knownEmail ?? ''
   /** The address the code went to; null at the code step of the email's button, which names none. */
-  const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null)
+  const [sentTo, setSentTo] = useState<CodeSent | null>(before)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<Busy>(null)
   const [emailError, setEmailError] = useState<string | null>(null)
@@ -92,13 +96,21 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
   const codeField = useRef<HTMLInputElement>(null)
   const tookHash = useRef(false)
   const companyButton = useRef<HTMLButtonElement>(null)
-  const focusNext = useRef<EmailSignInStep | null>(null)
+  const focusNext = useRef<EmailSignInStep | null>(before ? step : null)
 
   const show = (next: EmailSignInStep) => {
+    if (next.at !== 'code') forgetCodeSent()
     focusNext.current = next
     setStep(next)
     onStep?.(next)
   }
+
+  // The page's heading goes with the step that it begins with, before anybody sees it; whoever leaves the page needs the code no more
+  useLayoutEffect(() => {
+    if (before) onStep?.(step)
+    return forgetCodeSent
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the step at the start
+  }, [])
 
   // The field or button of the step that just appeared takes the focus (and a field with a problem keeps it)
   useEffect(() => {
@@ -161,7 +173,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
     if (out.kind === 'sso') return showCompany(out.url, address)
     setBusy(null)
     if (out.kind === 'sent') {
-      setSentTo({ email: out.email, minutes: Math.max(1, Math.ceil(out.expiresInSeconds / 60)) })
+      setSentTo(keepCodeSent(out.email, out.expiresInSeconds))
       setCode('')
       if (again) setInfo(t('web.signIn.code.resent'))
       show({ at: 'code', email: out.email })
@@ -195,6 +207,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
 
   function took(out: VerifyOutcome, fromLink: boolean) {
     if (out.kind === 'signedIn') {
+      forgetCodeSent()
       // A full load: the tab reads its session (and its CSRF token) from the start
       setBusy('leaving')
       window.location.replace(out.returnTo)
@@ -329,7 +342,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
         <PrimaryButton type="submit" disabled={busy !== null} aria-busy={busy === 'checking' || busy === 'leaving' || undefined}>
           {busy === 'checking' || busy === 'leaving' ? t('web.signIn.code.checking') : t('web.signIn.code.submit')}
         </PrimaryButton>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {sentTo && (
             <button type="button" className={LINK} disabled={busy !== null} onClick={() => void ask(sentTo.email, true)}>
               {busy === 'resending' ? t('web.signIn.email.sending') : t('web.signIn.code.resend')}

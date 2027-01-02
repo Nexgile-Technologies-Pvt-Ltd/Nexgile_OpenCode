@@ -8,7 +8,7 @@ import { READING_NOTES } from '@nexgile/file-readers/notes'
 import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
 import { chart, numbers, series, slideWithCharts } from '@nexgile/file-readers/testing/chart-file'
 import { digestOf, fixture, markdownOf, READ_FIXTURES, textsOfFixtures, typeOfFixture } from '@nexgile/file-readers/testing/fixtures'
-import { emlFile, type MadeMessage, msgFile } from '@nexgile/file-readers/testing/message-file'
+import { emlFile, type MadeMessage, msgFile, savedByOutlook } from '@nexgile/file-readers/testing/message-file'
 import { OLD_FILES, oldFileWithMacro } from '@nexgile/file-readers/testing/old-office-files'
 import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
 import { plainText } from '../whole/plain-text.ts'
@@ -65,7 +65,7 @@ describe('the text', () => {
   // its files are read beside it (inside-files.test.ts)
   test('of an email: who wrote it to whom, when, and the names of its files', async () => {
     const message: MadeMessage = { subject: 'Broken lamp', from: ['Ada Example', 'ada@acme.test'], to: [['Service', 'service@acme.test']], date: '2026-03-04T10:20:00Z', text: 'It broke on the way.\nPlease send a new one.', attachments: [{ name: 'receipt.pdf', type: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] }
-    for (const [bytes, type] of [[emlFile(message), 'message/rfc822'], [msgFile(message), 'application/vnd.ms-outlook']] as const) {
+    for (const [bytes, type] of [[emlFile(message), 'message/rfc822'], [msgFile(message), 'application/vnd.ms-outlook'], [savedByOutlook(message), 'application/vnd.ms-outlook']] as const) {
       const file = await readWhole(bytes, type)
       expect(textOf(file)).toContain('It broke on the way.')
       expect(JSON.stringify(file)).toContain('Broken lamp')

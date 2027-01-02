@@ -42,6 +42,18 @@ describe('automatic recovery from a removed connection', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
+  it('moves a Claude chat whose program is still open, and one with a turn only after it', async () => {
+    for (const isIdle of [true, false]) {
+      config()
+      const session = await manager.createSession('recovery-ws', { llmConnection: 'old', model: 'old-model' })
+      const managed = raw(session.id)
+      managed.agent = { isProcessing: () => true, hasIdleProcess: () => isIdle, disposeForRestart: async () => {} } as never
+      config(true)
+      await manager.recoverMissingSessionConnection(session.id)
+      expect([managed.llmConnection, managed.agent === null]).toEqual(isIdle ? ['replacement', true] : ['old', false])
+    }
+  })
+
   it('moves started and hidden chats to the default, preserving their transcript and persisting the replacement', async () => {
     for (const hidden of [false, true]) {
       config()

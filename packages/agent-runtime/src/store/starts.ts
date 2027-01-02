@@ -26,14 +26,18 @@ export interface NewStart {
   begunAt?: Date
   /** The trigger has a limit: `letStartsIn` decides when the run begins. */
   waits: boolean
+  /** Its place in the line, when that is another one than `at` (`placeInLine` in `senders.ts`). */
+  placeAt?: Date | undefined
+  /** It begins only after a person has looked at what this sender sends: the digest of `start_rounds.from_whom`. Only with `waits`. */
+  heldFrom?: string | undefined
   /** When it happened over there, for a run that something in a ready connection has begun. Left out: nobody knows it, or nothing has. */
   happenedAt?: Date
 }
 
 export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
   await sqlOf(tx)`
-    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at, happened_at)
-    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)}, ${start.happenedAt ?? null})`
+    insert into starts (area_id, run_id, trigger_id, for_person, access_key, content, asked_at, begun_at, happened_at, place_at, held_from)
+    values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : (start.begunAt ?? start.at)}, ${start.happenedAt ?? null}, ${start.placeAt ?? null}, ${start.heldFrom ?? null})`
 }
 
 /**
@@ -66,6 +70,14 @@ export async function findCase(tx: AreaTx, by: { package: string; workflow: stri
     where area_id = ${tx.area} and package = ${by.package} and workflow = ${by.workflow} and key = ${by.key} and (data_key_destroyed_at is null or key_until > ${by.at})`)
 }
 
+/** The runs that hold these keys now: for many starts at once, before any of them begins. */
+export async function findHeldCases(tx: AreaTx, { package: name, workflow, keys, at }: { package: string; workflow: string; keys: readonly string[]; at: Date }): Promise<Map<string, string>> {
+  const rows = keys.length === 0 ? [] : await sqlOf(tx)<{ key: string; runId: string }>`
+    select key, run_id as "runId" from cases where area_id = ${tx.area} and package = ${name} and workflow = ${workflow} and key_until > ${at}
+      and key = any(array(select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)))`
+  return new Map(rows.map(({ key, runId }) => [key, runId]))
+}
+
 /**
  * The next start of the case is a run of a new case, so that its actions are new ones too and not those of before. The case that was there
  * keeps its run, and its key says until when it had the name.
@@ -84,8 +96,8 @@ export interface LineLimit {
 }
 
 /**
- * Lets in as many of a trigger's waiting starts as its limits allow, the oldest first, at most `most`. Of several programs one does it, and
- * the others pass over it. Runs that ended in the line, because a person canceled them, leave it. One whose time was over in the line begins
+ * Lets in as many of a trigger's waiting starts as its limits allow, the first places first, at most `most`. Of several programs one does it, and
+ * the others pass over it. What a person has to look at before (`held_from`) stays where it is. Runs that ended in the line, because a person canceled them, leave it. One whose time was over in the line begins
  * only to end: it takes no place, or a line that is longer than the time of its runs would let in nothing else any more. Gives the runs that
  * may begin.
  */
@@ -97,7 +109,7 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ..
   if (line.free <= 0) return line.over
   const rows = await sqlOf(tx)<{ run_id: string }>`
     update starts set begun_at = ${now}
-    where area_id = ${tx.area} and run_id in (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${line.free}) returning run_id`
+    where area_id = ${tx.area} and run_id in (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null and held_from is null order by coalesce(place_at, asked_at), run_id limit ${line.free}) returning run_id`
   return [...line.over, ...all(rows).map((row) => row.run_id)]
 }
 
@@ -116,7 +128,9 @@ async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, keep
   const over = all(await sql<{ run_id: string }>`
     update starts set begun_at = ${now}
     where area_id = ${tx.area} and run_id in (
-      select r.id from (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${most}) first
+      select r.id from (
+        (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null and held_from is null order by asked_at, run_id limit ${most})
+        union all (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null and held_from is not null order by asked_at, run_id limit ${most})) first
       join runs r on r.area_id = ${tx.area} and r.id = first.run_id where r.deadline_at <= ${now}) returning run_id`).map((row) => row.run_id)
   let free = most - over.length
   if (atOnce !== null) {
@@ -138,7 +152,7 @@ async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, keep
 export type ClosedBudgets = ReadonlyArray<{ budget: string; subject: string }>
 
 /**
- * As `letStartsIn`, for an area with budgets: the runs that the limits of the trigger let in, the oldest first, without those that wait for a
+ * As `letStartsIn`, for an area with budgets: the runs that the limits of the trigger let in, the first places first, without those that wait for a
  * budget that is `closed`. Whoever asks looks at their budgets, and lets them begin with `beginStarts`. `over` have begun already.
  */
 export async function startsThatMayBegin(tx: AreaTx, triggerId: string, { closed, most, now, ...limit }: LineLimit & { most: number; now: Date; closed: ClosedBudgets }): Promise<{ over: string[]; next: string[] }> {
@@ -146,8 +160,8 @@ export async function startsThatMayBegin(tx: AreaTx, triggerId: string, { closed
   if (line === null) return { over: [], next: [] }
   if (line.free <= 0) return { over: line.over, next: [] }
   const rows = await sqlOf(tx)<{ run_id: string }>`
-    select s.run_id from starts s where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and ${waitsForNone(tx, closed)}
-    order by s.asked_at, s.run_id limit ${line.free}`
+    select s.run_id from starts s where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and s.held_from is null and ${waitsForNone(tx, closed)}
+    order by coalesce(s.place_at, s.asked_at), s.run_id limit ${line.free}`
   return { over: line.over, next: rows.map((row) => row.run_id) }
 }
 
@@ -164,10 +178,19 @@ export async function beginStarts(tx: AreaTx, runIds: readonly string[], now: Da
   return rows.map((row) => row.run_id)
 }
 
+/** A line that is not empty. `held` more wait for a person and not for a place (`listHeldSenders`). `since`: when the first one of `waiting` came, and without one the first one that is held. */
+export interface Line {
+  triggerId: string
+  waiting: number
+  held: number
+  since: Date
+}
+
 /** How many starts wait in line, for each trigger that has some, and since when the first one waits. The turns of conversations are not among them. */
-export async function listLines(tx: AreaTx): Promise<Array<{ triggerId: string; waiting: number; since: Date }>> {
-  return all(await sqlOf(tx)<{ triggerId: string; waiting: number; since: Date }>`
-    select s.trigger_id as "triggerId", count(*)::int as waiting, min(s.asked_at) as since from starts s
+export async function listLines(tx: AreaTx): Promise<Line[]> {
+  return all(await sqlOf(tx)<Line>`
+    select s.trigger_id as "triggerId", (count(*) filter (where s.held_from is null))::int as waiting, count(s.held_from)::int as held,
+      coalesce(min(s.asked_at) filter (where s.held_from is null), min(s.asked_at)) as since from starts s
     where s.area_id = ${tx.area} and s.trigger_id is not null and s.begun_at is null and s.given_at is null group by s.trigger_id order by s.trigger_id`)
 }
 

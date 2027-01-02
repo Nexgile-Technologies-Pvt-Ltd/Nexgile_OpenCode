@@ -109,6 +109,22 @@ test('a note that is changed changes its draft, and no second one is made', asyn
   expect([(await n.entry('word/active-customer')).content.description, await n.became(now)]).toEqual(['A customer with a paid order in the last 60 days.', 'proposed word/active-customer'])
 })
 
+test('a note is held against what the draft says, also when that was written by hand and the sentence that it was made of is read at the same time', async () => {
+  const project = await n.project('SHOP')
+  const term = await n.term('active customer', 'A customer with a paid order in the last 90 days.', { project })
+  const note = await n.note(sales, 'active customer', 'A customer with a paid order in the last 60 days.')
+  await n.read()
+  expect((await n.row(note)).state).toBe('differs')
+  // the draft says what the note says, and the term something third
+  const { revision, content } = await n.entry('word/active-customer')
+  await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/active-customer'), { decision: 'change', revision, content: { ...content, description: 'A customer with a paid order in the last 60 days.' } }))
+  await n.ok(n.app.call(n.P.editor, 'PUT', `${n.terms(project)}/${term.id}`, { revision: term.revision, term: term.term, language: 'en', meaning: 'A customer with a paid order in the last 30 days.', allowed: [], avoid: [], exceptions: [], codeName: null, state: term.state, ownerUserId: null }))
+  expect(await n.read()).toMatchObject({ read: 1, again: 1 })
+  expect(await n.read()).toMatchObject({ read: 1, again: 0 })
+  expect([(await n.entry('word/active-customer')).content.description, (await n.row(note)).state]).toEqual(['A customer with a paid order in the last 60 days.', 'proposed'])
+  expect((await n.read()).read).toBe(0)
+})
+
 test('a note whose entry counts, and that somebody changes while the map is off, is compared: what was approved stays', async () => {
   const without = async <T>(run: () => Promise<T>): Promise<T> => { await n.flag('cloud.company_map', false); try { return await run() } finally { await n.flag('cloud.company_map', true) } }
   const active = await n.note(sales, 'active customer', ACTIVE)

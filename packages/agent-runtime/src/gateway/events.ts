@@ -6,7 +6,7 @@
 import { type ActionRequest, type Actor, isBusy, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import type { LedgerAttempt, LedgerOptions } from '../ledger/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
-import type { AttemptRow, Store } from '../store/index.ts'
+import type { AttemptRow, Store, UsedPapers } from '../store/index.ts'
 
 /** What the gateway leaves beside an attempt, for whoever goes on with it: another worker after a restart, or the sweep. */
 export type AttemptNote = {
@@ -23,6 +23,8 @@ export type AttemptNote = {
   version: string | null
   /** The observations with which this version was seen. Absent in the notes of older programs. */
   versionOf?: string[]
+  /** The scan of a pile out of which its values are (#2215), with all papers in it and those of this action, by their pages. */
+  papers?: UsedPapers
   /** The digest of the input as it was asked. The attempt itself keeps the input with signs in place of hidden values. */
   asked: string
   /** The connections of the area that stood behind those of the package. A later look asks the same account, whatever became of the identity. */
@@ -78,7 +80,7 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
   const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 6, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before, leaves: null }
+      return { type: 'action.done', v: 7, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before, leaves: null }
     case 'unknown':
       return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':

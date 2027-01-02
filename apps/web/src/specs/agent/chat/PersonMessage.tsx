@@ -28,7 +28,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: Perso
   const labels = messageRefLabels(refs)
   const chip = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-label-sm'
   return (
-    <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t('specs.agent.chat.refs.sentList')} data-chat-sent-chips="">
+    <ul className="flex min-w-0 flex-wrap gap-x-1 gap-y-2" aria-label={t('specs.agent.chat.refs.sentList')} data-chat-sent-chips="">
       {refs.map((r, i) => {
         const href = messageRefHref(r, props.place)
         const label = labels[i]

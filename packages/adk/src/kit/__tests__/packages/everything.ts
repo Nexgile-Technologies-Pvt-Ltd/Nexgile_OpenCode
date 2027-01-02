@@ -89,6 +89,18 @@ export const orderBuyer = link('order-buyer', {
   approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
 })
 
+export const orderInOrder = link('order-in-order', {
+  title: 'The order that an order is part of',
+  description: 'A large order is made of smaller ones.',
+  from: { object: order, fields: ['orderId', 'line'] },
+  to: { object: order, fields: ['orderId', 'line'] },
+  many: 'from',
+  inside: true,
+  ...OF_2028,
+  source: { kind: 'database', ref: 'shop.orders', place: 'orders.parent', foundBy: { method: 'match', share: 98 } },
+  approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
+})
+
 export const oneOrder = read('one-order', {
   description: 'By its number.',
   object: order,
@@ -270,7 +282,7 @@ export const byFunction = action('by-function', {
   effect: 'final',
   key: ({ run }) => [run.caseId],
   keySentAs: 'none',
-  check: { read: oneOrder, expect: 'true' },
+  check: { read: oneOrder, expect: 'true', changedSince: { then: 'do_it', reason: 'Others change it all day.' } },
   limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
   approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' }, asBefore: { to: 'anywhere', reason: 'It may go anywhere.' } },
   ...TESTED,
@@ -286,7 +298,7 @@ export const byTool = action('by-tool', {
   undo: null,
   key: ['${run.caseId}'],
   keySentAs: { header: 'X-Request-Id' },
-  check: { read: oneOrder, expect: 'true' },
+  check: { read: oneOrder, expect: 'true', changedSince: { then: 'ask' } },
   limit: { countOf: 'actions', max: 1, per: 'case', for: 'workflow' },
   approval: {
     when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
@@ -391,8 +403,8 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     case: { key: ({ input }) => input.orderId, keep: '7d', again: { open: 'wait', over: 'begin', ignore: ['orderId'] }, class: 'official-sensitive' },
     triggers: [
       { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
-      { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 50 } },
-      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', about: '${input.orderId}', limit: { atOnce: 1, inARow: 30 }, tryAgain: { times: 2 } },
+      { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', about: '${input.orderId}', from: '${input.orderId}', limit: { atOnce: 1, inARow: 50, perSender: 40 } },
+      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', about: '${input.orderId}', from: '${input.orderId}', limit: { atOnce: 1, inARow: 30, perSender: 20 }, tryAgain: { times: 2 } },
       {
         id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 },
         tryAgain: { times: 5, pause: '30m', longer: true, notAfter: '06:00', errors: ['system_away', 'time_up'], tellEach: true },
@@ -574,5 +586,5 @@ export default agentPackage({
     pages: { kind: 'web', sites: ['shop.example.test', '*.shop.example.test'], access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, orderInOrder, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

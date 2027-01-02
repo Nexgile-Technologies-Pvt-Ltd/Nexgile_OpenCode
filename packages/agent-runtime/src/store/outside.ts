@@ -166,6 +166,14 @@ export async function endOutside(tx: AreaTx, id: string, end: { state: Exclude<O
     where area_id = ${tx.area} and id = ${id} and state = 'asked'`
 }
 
+/** They have taken their answer back, so it is as if they had not given it: the same link, the same end, and what is open in their browser stays open. */
+export async function askOutsideAgain(tx: AreaTx, { id, endsAt, remindedAt }: Pick<OutsideRow, 'id' | 'endsAt' | 'remindedAt'>, now: Date): Promise<void> {
+  const nextAt = remindedAt === null ? new Date((now.getTime() + endsAt.getTime()) / 2) : endsAt
+  await sqlOf(tx)`
+    update outside_people set state = 'asked', ended_at = null, ended_by = null, next_at = ${nextAt}, said = null, answer = null, answer_digest = null, answer_size = null
+    where area_id = ${tx.area} and id = ${id} and state = 'answered'`
+}
+
 /** A new link, and everything of the one before is over: its code, its tries and what it opened. */
 export async function renewOutside(tx: AreaTx, id: string, anew: { link: Encrypted; at: Date; remindAt: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`

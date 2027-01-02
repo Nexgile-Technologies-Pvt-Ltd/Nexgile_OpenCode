@@ -642,7 +642,7 @@ export class StoredWorkbenches {
   private async gives1(doing: Doing, numbers: readonly string[]): Promise<{ paths: Array<{ id: string; path: string }>; left: string[]; notes: ContentNote[] } | DidOnBench> {
     const { box, call: { scope, key }, work, rules, signal } = doing
     const { content, filesToSend, benches } = this.options
-    const found = await filesToSend.of(scope, numbers)
+    const found = await filesToSend.of(scope, numbers, 'to work here')
     const [paths, left, notes, taken]: [Array<{ id: string; path: string }>, string[], ContentNote[], Set<string>] = [[], [], [], new Set()]
     for (const [nth, id] of numbers.entries()) {
       const file = found.get(id)
@@ -753,8 +753,8 @@ export class StoredWorkbenches {
     if (approvalId !== undefined) {
       const used = await approvals.use({ areaId, approvalId, runId, requestKey: key, digest })
       if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-      if (used.kind === 'refused') {
-        const { says, wrote } = whyNotGiven(used.problem)
+      if (used.kind !== 'ok') {
+        const { says, wrote } = whyNotGiven(used.kind === 'again' ? { code: 'withdrawn', message: used.message } : used.problem)
         return this.finish(doing, { act, on, with: why, end: 'refused', says: `${says} So it cannot be loaded. Go on without it, or say in your answer that it is missing.`, ...(wrote && { quote: { before: 'They wrote:', source: 'the person who said no', text: wrote } }), isKept: false, approvalId })
       }
       return this.finish(doing, { act, on, with: why, end: 'done', says: `A person has allowed it for this run. Load it now with "${HOW_TO_LOAD[from]}".`, isKept: false, approvalId, allows: { from, name } })

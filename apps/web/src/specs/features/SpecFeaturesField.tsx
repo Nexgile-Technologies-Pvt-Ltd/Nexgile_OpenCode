@@ -32,7 +32,7 @@ export function SpecFeaturesValue({ state, orgSlug, projectKey, mayEdit, onEdit,
     )
   }
   return (
-    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5" data-spec-features={state.items.length}>
+    <span className="flex min-w-0 flex-wrap items-baseline gap-2" data-spec-features={state.items.length}>
       {state.items.length === 0 ? (
         <span className="text-foreground/70">{t('specs.features.spec.none')}</span>
       ) : (

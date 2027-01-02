@@ -129,7 +129,7 @@ export function RestsView({ at, projectId, rests, question = false, wrong, mayEd
           {projectId && waitingJob(job) && <JobInLine projectId={projectId} jobId={waitingJob(job)}><p role="status">{t('specs.openPoints.rests.writing')}</p></JobInLine>}
           {projectId && job?.status === 'failed' && <JobTrouble projectId={projectId} errorCode={job.errorCode} at={job.at} />}
           {job && job.documents.length > 0 && (
-            <ul className="flex min-w-0 flex-col gap-1">
+            <ul className="flex min-w-0 flex-col gap-1.5">
               {job.documents.map(({ document: d, suggestions }) => {
                 const href = documentPath({ documentId: d.id, kind: d.kind as never, name: d.name, specSlug: d.specSlug }, at)
                 const name = t('specs.openPoints.rests.inDocument', { count: suggestions, name: nameInWhole(d.specTitle, d.title) })

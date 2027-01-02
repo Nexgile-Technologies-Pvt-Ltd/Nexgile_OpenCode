@@ -13,6 +13,7 @@ import {
   THREAD_NOTICE_EVENT_TYPES,
   TRUST_FILES_CHANGED_MAX_FILES,
   isRunnerEventType,
+  knownOfRunnerEvent,
   runnerEventRejection,
 } from '../../src/internal/index.ts'
 
@@ -164,6 +165,33 @@ describe('RUNNER_EVENT_TYPES', () => {
   test('every type refuses a field its schema does not list (content never rides along)', () => {
     for (const [type, data] of Object.entries(SAMPLES)) {
       expect(runnerEventRejection(event(type, { ...data, content: 'the whole prompt' }))).toBe('invalid_data')
+    }
+  })
+
+  test('a field of a later release is left out of an event, wherever it stands, and what else is wrong with one is not put right by it', () => {
+    for (const [type, data] of Object.entries(SAMPLES)) {
+      const plain = event(type, data)
+      const sent = { ...plain, data: { ...data, ofALaterRelease: { secret: 'words' } }, andThis: 1 }
+      const { event: known, leftOut } = knownOfRunnerEvent(sent)
+      expect([type, known, leftOut]).toEqual([type, plain, ['andThis', 'data.ofALaterRelease']])
+      expect([type, runnerEventRejection(known)]).toEqual([type, null])
+      // what was sent stays as it is
+      expect(runnerEventRejection(sent)).toBe('invalid_data')
+      expect(knownOfRunnerEvent(known)).toEqual({ event: plain, leftOut: [] })
+    }
+    // inside of a part, and in the part of a kind
+    const thread = SAMPLES['outside_thread.changed']
+    expect(knownOfRunnerEvent(event('outside_thread.changed', { ...thread, pr: { ...(thread.pr as object), reviewers: 3 } })).leftOut).toEqual(['data.pr.reviewers'])
+    const news = { projectId: 'prj_1', news: { kind: 'goal', id: 'g1', what: 'reached', title: 'Faster builds', by: 'somebody' } }
+    expect(knownOfRunnerEvent(event('workstream.news', news)).leftOut).toEqual(['data.news.by'])
+
+    // its organisation or workspace is no field of a later release; a wrong value is wrong with or without one; a type that nobody knows is not looked into
+    for (const wrong of [
+      { ...event('thread.finished', {}), workspaceId: 'w1' }, { ...event('thread.finished', {}), orgId: 'o1', more: 1 },
+      event('repository.trusted', { ...SAMPLES['repository.trusted'], commitSha: 'abc', more: 1 }), event('repository.renamed', { more: 1 }), null, 'text',
+    ]) {
+      expect(knownOfRunnerEvent(wrong)).toEqual({ event: wrong, leftOut: [] })
+      expect(runnerEventRejection(wrong)).not.toBeNull()
     }
   })
 

@@ -8,7 +8,7 @@
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import { isForTests } from '../../for-tests/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, MAIL_NOT_SENT, noteMailGoes, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStartList, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, listWantedOfRuns, MAIL_NOT_SENT, noteMailGoes, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -70,8 +70,13 @@ export const caseSetLink = (address: string, areaId: string, set: string): strin
 /** What came of a round of judging. */
 export const roundLink = (address: string, areaId: string, round: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/quality/rounds/${encodeURIComponent(round)}`
 
+/** The runs that began for each line of a table. Each time that the list waits is one thing of its own. */
+export const startListLink = (address: string, areaId: string, id: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/starts/lists/${encodeURIComponent(listOfNotice(id))}`
+/** `<list>:<since>`, or the list alone. */
+const listOfNotice = (id: string): string => id.split(':')[0]!
+
 /** What does not wait in the inbox. `scripts/__tests__/links-of-emails.test.ts` holds each against the pages of the Console. */
-export const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink }
+export const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink, round: roundLink, case_set: caseSetLink, start_list: startListLink }
 
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
@@ -242,7 +247,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'isUnreached' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
+async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'wantedBy' | 'isUnreached' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -281,6 +286,12 @@ async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | '
     const set = await getCaseSet(tx, notice.aboutId)
     return set?.state === 'draft' && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
   }
+  if (notice.about === 'start_list') {
+    const list = await getStartList(tx, listOfNotice(notice.aboutId))
+    // who let it go on meanwhile, or stopped it themselves, knows it
+    const isSo = notice.kind === 'over' ? list?.state === 'over' : list?.state === 'held' && notice.aboutId.endsWith(`:${list.since.getTime()}`)
+    return isSo && person.roles.length > 0 ? { until: null } : null
+  }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)
     return stop?.endedAt === null && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
@@ -292,6 +303,8 @@ async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | '
   }
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
   if (row === null || row.state !== 'open' || ('goesAt' in row && row.goesAt !== null)) return null
+  // it has been decided, and nobody can take it back any more
+  if ('countsAt' in row && row.countsAt !== null && row.countsAt <= now) return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null
@@ -302,7 +315,8 @@ async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | '
   if (due?.nextAt === null) return null
   const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
   const isUnreached = notice.kind === 'nobody' && (await isTooFewReached({ classes }, tx, row, now))
-  return { caseId: row.caseId, ...(isUnreached && { isUnreached }), until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
+  const [wanted] = await listWantedOfRuns(tx, [row.runId], person.id)
+  return { caseId: row.caseId, ...(isUnreached && { isUnreached }), ...(wanted && { wantedBy: wanted.dueOn }), until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

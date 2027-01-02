@@ -6,9 +6,9 @@
 import { promisesSaid, type SaidPromise } from '@nexgile/agent-spec/claims'
 import type { Approvals, Json, JsonObject, RunScope, SaidToBePromised, SeenThrough } from '../contracts/index.ts'
 import { isLetter, isOurs } from '../person-requests/letters.ts'
-import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { listEventsOfFamily, type Store } from '../store/index.ts'
-import { saidOf } from './heard-first.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import type { Store } from '../store/index.ts'
+import { heardBefore } from './heard.ts'
 import { type AmountGiven, type Said, type SaidAmounts, numbersIn } from './said-amounts.ts'
 import { saidByPeople } from './taken.ts'
 
@@ -69,19 +69,7 @@ export class PromisedByUs {
       sentences: readable.slice(0, MOST_SHOWN).map(({ sentence }) => sentence!), more: Math.max(0, readable.length - MOST_SHOWN), isTheirs: readable.length < promises.length,
       amounts: open.filter(({ size, currency }, at) => open.findIndex((one) => one.size === size && one.currency === currency) === at).map(({ value, currency }) => ({ value, currency })),
     }
-    return { shown, asks, isHeard: asks && !isAnswered && (await this.isHeard(scope, requestKey)) }
-  }
-
-  private async isHeard(scope: RunScope, requestKey: string): Promise<boolean> {
-    const { store, keys } = this.parts
-    const { areaId, runId } = scope
-    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
-    for (const row of events) {
-      const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      // the same request comes again after a restart, and hears the same again
-      if (event.type === 'action.refused' && saidOf(event.problem, ONLY_PROMISED).length > 0 && !(row.runId === runId && event.requestKey === requestKey)) return true
-    }
-    return false
+    return { shown, asks, isHeard: asks && !isAnswered && (await heardBefore(this.parts, { scope, requestKey }, ONLY_PROMISED)).length > 0 }
   }
 }
 
@@ -92,7 +80,7 @@ interface FoundPromise { sentence: string | null; isAboutMoney: boolean }
  * What came with the case has one writer: the letter, its files, and whoever talks with the agent. When they say that something was promised, none of their
  * sentences says that it is so. A field with a value beside them, such as the sum that a shop sends along, was not written by them.
  */
-function partOf(all: readonly Said[], isTheirs: PromisedAsked['isTheirs']): { promises: FoundPromise[]; ours: string[] } {
+export function partOf(all: readonly Said[], isTheirs: PromisedAsked['isTheirs']): { promises: FoundPromise[]; ours: string[] } {
   const promises = new Map<string, FoundPromise>()
   const ours: string[] = []
   const add = (found: readonly SaidPromise[], isHidden: boolean): void => {
@@ -132,7 +120,7 @@ interface Pieces {
 }
 
 /** `isAllTheirs`: every sentence in it was written to us, also where nothing in it says that we have promised something. */
-function piecesOf(value: Json, isAllTheirs = false): Pieces {
+export function piecesOf(value: Json, isAllTheirs = false): Pieces {
   const pieces: Pieces = { theirs: [], ours: [] }
   let left = MOST_LOOKED
   const look = (text: string): SaidPromise[] => {

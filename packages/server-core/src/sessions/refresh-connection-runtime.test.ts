@@ -6,7 +6,8 @@ import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { CONFIG_DIR } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { buildRestartRequiredSignature } from './runtime-config.ts'
+import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from './runtime-config.ts'
+import type { ManagedSession } from './session-manager/managed-session'
 import { setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 
 // Regression coverage for the stale-Pi-subprocess bug where toggling
@@ -24,6 +25,7 @@ import { setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 
 interface AgentStub {
   isProcessing: () => boolean
+  hasIdleProcess?: () => boolean
   updateRuntimeConfig: jest.Mock
   dispose: () => void
   disposeForRestart?: () => Promise<void>
@@ -33,11 +35,14 @@ function createAgentStub(opts: {
   isProcessing?: boolean
   refreshSucceeds?: boolean
   refreshDelayMs?: number
+  /** A Claude chat's program: it goes on between two turns, and the agent counts as processing. */
+  idleProgram?: boolean
 } = {}): AgentStub {
   const delay = opts.refreshDelayMs ?? 0
   const result = opts.refreshSucceeds ?? true
   return {
-    isProcessing: () => opts.isProcessing ?? false,
+    isProcessing: () => opts.idleProgram !== undefined || (opts.isProcessing ?? false),
+    ...(opts.idleProgram === undefined ? {} : { hasIdleProcess: () => opts.idleProgram === true }),
     updateRuntimeConfig: jest.fn().mockImplementation(async () => {
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
       return result
@@ -202,6 +207,37 @@ describe('refreshConnectionRuntime', () => {
     } finally {
       setExtraCommandEnv(null)
     }
+  })
+
+  it("restarts the program of a Claude chat that waits for the next message, and not one with a turn or with work in the background (LST, #2305)", async () => {
+    const chat = (id: string, idleProgram: boolean, background?: 'running' | 'completed') => {
+      const managed = injectSession(sm, id, tmpRoot, 'slug-A', createAgentStub({ idleProgram }), { backendRestartSignature: '__with_the_old_secret__' }) as unknown as ManagedSession
+      if (background) managed.backgroundTaskRegistry.set('task', { status: background } as never)
+      return managed
+    }
+    const waits = chat('waits', true)
+    const works = chat('works', false)
+    const inBackground = chat('in-background', true, 'running')
+    const wasInBackground = chat('was-in-background', true, 'completed')
+
+    await sm.refreshConnectionRuntime('slug-A')
+
+    expect([waits, works, inBackground, wasInBackground].map(managed => managed.agent === null)).toEqual([true, false, false, true])
+  })
+
+  it('leaves the open program of a Claude chat when only its model changed: the next turn tells it', async () => {
+    const open = injectSession(sm, 'other-model', tmpRoot, 'slug-A', createAgentStub({ idleProgram: true }))
+    const { provider, authType, resolvedModel, connection } = resolveBackendContext({ sessionConnectionSlug: 'slug-A', workspaceDefaultConnectionSlug: undefined })
+    open.backendRuntimeSignature = buildBackendRuntimeSignature({ provider, authType, connection, resolvedModel: `${resolvedModel}-before` })
+
+    await sm.refreshConnectionRuntime('slug-A')
+    expect(open.agent).not.toBeNull()
+
+    // its address is another one: that reaches no program that is open
+    open.backendRuntimeSignature = '__another_address__'
+    Object.assign(open.agent!, { updateRuntimeConfig: undefined })
+    await sm.refreshConnectionRuntime('slug-A')
+    expect(open.agent).toBeNull()
   })
 
   it('serializes concurrent refresh requests via the per-session mutex', async () => {

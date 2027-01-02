@@ -58,6 +58,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   checks: [],
   secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
+  takeBackSeconds: [[null, 44]],
   connections: [
     ['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }],
     ['plans', { kind: 'http', settings: { url: 'https://tools.example.com/plans', sign_in: 'none' }, test: true }],
@@ -78,6 +79,8 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   modelFacts: [['one', { connection: 'house', model: 'changed', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }]],
   models: [['main', { connection: 'house', model: 'changed' }], ['embedding', { connection: 'house', model: 'changed' }]],
   nightRest: [[null, { hours: '08:00-20:00', emails: true }]],
+  telephones: [[null, { home: 'DE', costly: 'refuse' }]],
+  filePasswords: [[null, { ask: 'accounts', hours: 8 }]],
   observationDays: [[null, 77]],
   outsidePlaces: [['e2b', { key: { named: 'shop-key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' }]],
   callMakers: [[null, ['administrator', 'it']]],

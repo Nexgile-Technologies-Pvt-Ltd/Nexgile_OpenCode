@@ -45,8 +45,8 @@ test('the menu of an administrator has every page once, in three groups and in o
   expect(new Set(links).size).toBe(links.length)
   const every = PAGES.filter(({ isByLink }) => !isByLink).map(({ path }) => path)
   expect(links, 'in the order of the pages').toEqual(every.filter((path) => links.includes(path)))
-  // what people ask about their own data is for operators and auditors, and the door for the help of the vendor is there as soon as somebody has set one up
-  expect(every.filter((path) => !links.includes(path))).toEqual(['requests', 'help'])
+  // what agents promise and what people ask about their own data are for operators and auditors, and the door for the help of the vendor is there as soon as somebody has set one up
+  expect(every.filter((path) => !links.includes(path))).toEqual(['promises', 'requests', 'help'])
   await expect(menu(page).getByRole('link', { name: 'Page for employees' })).toBeVisible()
   // what each part does fills three screens, so the first page says how many there are, and shows them to somebody who wants to see them (#2211)
   const on = main(page).getByRole('region', { name: 'New parts that are switched on here' })

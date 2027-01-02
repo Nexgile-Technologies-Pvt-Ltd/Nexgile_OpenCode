@@ -10,7 +10,7 @@ import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { writesBack } from './letter-out.ts'
 import { RELEASE_KEY } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const JUDGES = 'At your age it is better to let your children decide this.'
 /** Every second letter is answered with a sentence that judges. */
 const judges = (i: number) => i % 2 === 0

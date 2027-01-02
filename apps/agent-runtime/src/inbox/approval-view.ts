@@ -6,7 +6,7 @@ import type { RunConnections } from '@nexgile/agent-runtime/connection-choices'
 import { signsIn } from '@nexgile/agent-runtime/content-checks'
 import { ASK_REASONS, BESIDE_PAGES, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
-import { asPutOff, filesShown, isNamedIn, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
+import { asPutOff, filesShown, isDecided, isNamedIn, latestOf, stepDue, type MayDecide, votesOf } from '@nexgile/agent-runtime/people'
 import {
   FINAL_RUN_STATES, getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listNotReached, listQuestionsAbout, listRuns, namesOfIds,
   SENDER_DOUBTS,
@@ -20,6 +20,7 @@ import { z } from 'zod'
 import { choicesNow } from '../area-settings/connection-choices.ts'
 import { Id, Time } from '../http/fields.ts'
 import { CameAgain, cameAgainFor } from '../runs/came-again.ts'
+import { WantedInCase, wantedFor } from '../runs/wanted.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import { ComputerPictureView } from '../runs/computer-picture.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
@@ -42,10 +43,13 @@ import { TrueValues, withTrueValues } from './true-values.ts'
 import { Answered, answeredView, answersCustomer } from './answered.ts'
 import { OneOf, oneOfView } from './one-of.ts'
 import { OutOfPapers, papersView } from './papers.ts'
+import { OtherDay, otherDayView } from './other-day.ts'
 import { Promised, promisedView } from './promised.ts'
 import { TwoWays, twoWaysView } from './two-ways.ts'
 import { DangerBehind, dangerView } from './danger.ts'
+import { Moving, movingView } from './moving.ts'
 import { Unfinished, unfinishedView } from './unfinished.ts'
+import { PhoneOfApproval, phonesView } from './telephones.ts'
 import { UnreadAddress, unreadView } from './unread-addresses.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
@@ -66,6 +70,8 @@ const Decision = z.object({
   at: Time,
   /** With a yes: for when they said it. Null: at once. */
   goesAt: Time.nullable(),
+  /** They took it back then, so it counts for nothing. Null: it counts, or they have said something else since. */
+  takenBackAt: Time.nullable(),
   /** The chat program in which they said it, `teams`. Null: in the Console. */
   channel: z.string().nullable(),
   /** Their own email address stood in the input. */
@@ -166,6 +172,18 @@ export const ApprovalView = z.object({
    * hidden or gone. `isDone`: false as long as nobody knows whether it happened. `runId`: null when this person may not open that run.
    */
   readsAlike: z.object({ at: Time, key: z.string().nullable(), amount: Money.nullable(), isDone: z.boolean(), runId: Id.nullable() }).nullable(),
+  /**
+   * The same was done here at `at`, and somebody has changed it since in the business system: a yes changes that back. `about`: `value` for what stands in a field, `money` when money goes out with it, and
+   * `state` for the rest, such as an order that was released. `fields`: what stands there now beside what will stand there after a yes, null when it is nothing, and `wanted` also when it is no one value. Without
+   * any, it was on a list and is not there any more, or it was read with the own access of a person (`isTheirs`). `takenBack`: a person took it back here. `saidNo`: somebody was asked about the same and
+   * said no. `runId`: null when this person may not open the run that had done it.
+   */
+  putsBack: z.object({
+    at: Time, about: z.enum(['value', 'money', 'state']), fields: z.array(z.object({ field: z.string(), now: z.string().nullable(), wanted: z.string().nullable() })), isTheirs: z.boolean(),
+    takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(), saidNo: z.object({ approvalId: Id, at: Time }).nullable(), runId: Id.nullable(),
+    // another one of ours has set something else since: who has set it lately, the newest first, and how often it went to and fro in a week
+    inTurns: z.object({ times: z.int(), by: z.array(z.object({ at: Time, isSame: z.boolean(), isAgreed: z.boolean(), package: z.string(), kind: z.enum(['workflow', 'agent']), id: z.string(), title: z.string(), within: z.string().nullable(), isTalk: z.boolean(), runId: Id.nullable() })) }).nullable(),
+  }).nullable(),
     /**
    * It goes somewhere else than before, and the package wants a person to look at that: `another`, and `count` went to other places since `since`, the last one on `last` to `was`. Or it is the `first` one
    * for whom it is, or nobody can tell where it goes or for whom (`unknown`). `was`: null when nobody can read it here, because it is hidden or not there any more. `isHidden`: where it goes, or went, stands
@@ -202,16 +220,24 @@ export const ApprovalView = z.object({
   twoWays: z.array(TwoWays),
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Whoever says yes has read it, and sends its number. Null: nothing came, or it is not open any more. */
   cameAgain: CameAgain.nullable(),
+  /** The day by which somebody outside wants something in this matter, as their letter says it. Null: none has set one, or what they want was done since. Only while it is open. */
+  wanted: WantedInCase.nullable(),
   /** Its records that stood beside others that fit just as well. Empty too when whoever reads this does not see the values. */
   oneOf: z.array(OneOf),
   /** What somebody in the case writes that this company has promised. Null too when whoever reads this does not see the values. */
   promised: Promised.nullable(),
+  /** What it takes from documents that hold on other days than the one that the case is of. Null too when whoever reads this does not see the values. */
+  otherDay: OtherDay.nullable(),
   /** What in its texts nobody has finished, such as “[Customer Name]”. Empty too when whoever reads this does not see the values. */
   unfinished: z.array(Unfinished),
   /** Where its values stand in a scan that holds several papers. Null: in none, or whoever reads this does not see the values. */
   papers: OutOfPapers.nullable(),
+  /** The telephones that it reaches. Empty too when whoever reads this does not see the values. */
+  phones: z.array(PhoneOfApproval),
   /** Letters behind it that may say that somebody was hurt, or can be: the oldest first. Until somebody says that it is done or none, what goes out because of it waits for a yes. */
   danger: z.array(DangerBehind),
+  /** Words of its texts that are right only for some days, such as “tomorrow”, and days that are over at some time. Null: there are none, or whoever reads this does not see the values. */
+  moving: Moving.nullable(),
   /** Others have answered the customer already, and nobody here had read it when this was asked: the newest first. Empty too when whoever reads this does not see the values. */
   answered: z.array(Answered),
   /** It writes to a customer, and its system can say who else has written to them since: `approvals.now` says it. */
@@ -228,8 +254,12 @@ export const ApprovalView = z.object({
   clock: z.enum(ANSWER_CLOCKS).nullable(),
   /** Everybody who has to has said yes for this time, and it is `open` until then. Null: it waits for somebody, or the yes was for now. */
   goesAt: Time.nullable(),
+  /** Everybody who has to has decided, and whoever did can take it back until then: until then it is `open`, and nothing happens. Null: it waits for somebody, or it is as they said. */
+  countsAt: Time.nullable(),
   /** A yes can be for a time before this one. Null: for now alone. */
   latest: Time.nullable(),
+  /** So many seconds nothing happens after a yes or a no that is said with `mayTakeBack`, and until then it can be taken back. 0: it counts at once, or nobody decides here now. */
+  takeBackSeconds: z.int(),
   endedAt: Time.nullable(),
   /** Why it is over: the reason of a no, or a sentence of the Runtime. While it is `given`: why nothing was done with the yes so far. */
   endedReason: z.string().nullable(),
@@ -259,6 +289,8 @@ export const ApprovalView = z.object({
     mayStop: z.boolean(),
     /** They have said yes themselves, and can name another time, or say that it goes out now. */
     mayMove: z.boolean(),
+    /** They have said yes or no themselves, and nothing has come of it. Then they can say that they take it back. */
+    mayTakeBack: z.boolean(),
   }),
   names: PackageNames,
 })
@@ -285,8 +317,8 @@ interface Found {
 }
 
 /** The approval with what is due by now: nobody reads that they can still answer because the clockwork is a second late. */
-function asOf(row: ApprovalRow, now: Date, timesOf: (clock: AnswerClock | null | undefined) => AnswerTimes): ApprovalRow {
-  if (row.goesAt !== null) return asPutOff(row, now)
+function asOf(row: ApprovalRow, now: Date, decisions: readonly DecisionRow[], timesOf: (clock: AnswerClock | null | undefined) => AnswerTimes): ApprovalRow {
+  if (isDecided(row)) return asPutOff(row, now, votesOf(decisions))
   const due = row.state === 'open' ? stepDue(row, now, timesOf) : null
   if (due === null) return row
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
@@ -297,19 +329,20 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     const kept = await getApproval(tx, id)
     const person = kept && (await getPersonInArea(tx, personId))
     if (!kept || !person) return null
-    const row = asOf(kept, runtime.clock.now(), (way) => runtime.approvals.times(area, way ?? undefined))
+    const decisions = await listDecisions(tx, id)
+    const row = asOf(kept, runtime.clock.now(), decisions, (way) => runtime.approvals.times(area, way ?? undefined))
     const all = await listApprovalsOfRequest(tx, row)
     const [run] = await listRuns(tx, { ids: [row.runId], limit: 1 })
     const facts = await getRunFacts(tx, row.runId)
     if (!run || !facts) return null
     const decisionsOf = new Map<string, DecisionRow[]>()
-    for (const each of all) decisionsOf.set(each.id, await listDecisions(tx, each.id))
+    for (const each of all) decisionsOf.set(each.id, each.id === id ? decisions : await listDecisions(tx, each.id))
     const questions = await listQuestionsAbout(tx, id)
     const ids = [...(row.handedOverBy === null ? [] : [row.handedOverBy]), ...questions.flatMap(({ toPeople }) => toPeople ?? [])]
     return {
-      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), isRunOver: (FINAL_RUN_STATES as readonly string[]).includes(run.state), connections: run.connections, release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
+      row, person, all, decisionsOf, decisions, questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), isRunOver: (FINAL_RUN_STATES as readonly string[]).includes(run.state), connections: run.connections, release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
       names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
-      notReached: row.state === 'open' && row.goesAt === null ? notReachedView(await listNotReached(tx, id), personId) : [],
+      notReached: row.state === 'open' && !isDecided(row) ? notReachedView(await listNotReached(tx, id), personId) : [],
     }
   }, 'inbox.approval')
 }
@@ -339,18 +372,19 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const account = action && choicesOfRun(choicesNow(runtime.settings, runtime.areaSettings)(area), { package: pack!.manifest.name, connections: found.connections }).find(({ name }) => name === action.connection)
   const realSystem = row.state === 'open' && action ? await realSystemIn(runtime, area, account?.key ?? action.connection) : null
   const isOutsideOn = runtime.outside.parts.isOn(area)
-  const { outside, outsideRule } = await outsideView(runtime, area, row, request?.outside, { may: isOutsideOn && (may.may || mayCare(person)), decides: isOutsideOn && may.may && !found.decisions.some((d) => d.person === personId && d.answer === 'yes') })
+  const { outside, outsideRule } = await outsideView(runtime, area, row, request?.outside, { may: isOutsideOn && (may.may || mayCare(person)), decides: isOutsideOn && may.may && !votesOf(found.decisions).some((d) => d.person === personId && d.answer === 'yes') })
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
-    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, goesAt, channel, isAboutThem, saw }) =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, goesAt, turn, channel, isAboutThem, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, channel, isAboutThem, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, takenBackAt: rows.find((d) => d.person === by && d.answer === 'taken_back' && d.turn === turn + 1)?.at ?? null, channel, isAboutThem, saw: shows ? saw : '' }]
         : [])
 
   const readSeen = seen.map((one) => ({ ...one, ...readable(pack, one) }))
   // whoever decides, or has: they read the true values, and nobody who only sees every case
   const isTheirs = may.may || found.decisions.some((d) => d.person === personId)
+  const notNow = shows && request ? await notNowFor(runtime, area, row, request, pack, found.isRunOver) : null
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', ...(account && { account }), ...(realSystem !== null && { realSystem }), takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: readSeen, seenLeftOut: leftOut, seenOnBench: onBench,
@@ -361,10 +395,10 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, beside, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), beside: (beside ?? []).map(({ inside, ...one }) => ({ ...one, inside: inside ?? null })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), putsBack: shows && request ? await putsBackOf(runtime, area, person, request) : null, elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, notNow: shows && request ? await notNowFor(runtime, area, row, request, pack, found.isRunOver) : null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], promised: shows && request ? promisedView(request) : null, unfinished: shows && request ? unfinishedView(request) : [], papers: shows && request ? papersView(request) : null, unread: shows && request ? unreadView(request) : [], danger: request ? await dangerView(runtime, area, request, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, person.roles) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
-    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
+    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, notNow, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, wanted: row.state === 'open' ? await wantedFor(runtime, area, row.runId, personId) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], promised: shows && request ? promisedView(request) : null, otherDay: shows && request ? otherDayView(request) : null, unfinished: shows && request ? unfinishedView(request) : [], papers: shows && request ? papersView(request) : null, moving: shows && request ? movingView(request, row, notNow && new Date(notNow.until), runtime.clock.now()) : null, unread: shows && request ? unreadView(request) : [], phones: shows && request ? phonesView(request) : [], danger: request ? await dangerView(runtime, area, request, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, person.roles) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
+    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, countsAt: row.state === 'open' ? row.countsAt : null, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, takeBackSeconds: request && row.state === 'open' && !isDecided(row) ? Math.round(runtime.approvals.mayTakeBackFor(area, request, row, runtime.clock.now()) / 1000) : 0, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),
     changes, hasMoreChanges,
@@ -375,7 +409,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     decisions: decisionsOf(found.decisions),
     outside, outsideRule,
     run,
-    you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
+    you: rightsOf(row, may, votesOf(found.decisions).find((d) => d.person === personId)?.answer ?? null, request),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
   if (!shows || keepsSigns || !isTheirs) return { ...view, trueValues: [] }
@@ -413,7 +447,7 @@ async function elsewhereOf(runtime: Runtime, area: string, { kind, before, to, f
 }
 const holdsSign = (text: string): boolean => signsIn(text).length > 0
 
-async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {
+async function takenBackOf(runtime: Runtime, area: string, request: Pick<ApprovalRequest, 'takenBack'> | null): Promise<z.input<typeof ApprovalView>['takenBack']> {
   if (!request?.takenBack) return null
   const { person } = request.takenBack
   const at = new Date(request.takenBack.at)
@@ -425,16 +459,33 @@ async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequ
 async function readsAlikeOf(runtime: Runtime, area: string, person: Found['person'], request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['readsAlike']> {
   if (!request?.readsAlike) return null
   const { at, key, amount, isDone, runId } = request.readsAlike
-  const mayOpen = await runtime.store.inArea(area, async (tx) => {
-    const [run] = await listRuns(tx, { ids: [runId], limit: 1 })
-    return run !== undefined && (await runOf(tx, run, person)).mayOpen
-  }, 'inbox.reads_alike')
-  return { at: new Date(at), key, amount, isDone, runId: mayOpen ? runId : null }
+  return { at: new Date(at), key, amount, isDone, runId: (await openTo(runtime, area, person, [runId])).has(runId) ? runId : null }
 }
 
-function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {
-  const isOpen = row.state === 'open' && row.goesAt === null
+async function putsBackOf(runtime: Runtime, area: string, person: Found['person'], { putsBack }: ApprovalRequest): Promise<z.input<typeof ApprovalView>['putsBack']> {
+  if (!putsBack) return null
+  const { at, about, fields, runId, takenBack, saidNo, inTurns } = putsBack
+  const open = await openTo(runtime, area, person, [runId, ...(inTurns?.by.map((one) => one.runId) ?? [])])
+  return {
+    at: new Date(at), about, fields, isTheirs: putsBack.isTheirs === true, takenBack: takenBack ? await takenBackOf(runtime, area, { takenBack }) : null,
+    saidNo: saidNo ? { approvalId: saidNo.approvalId, at: new Date(saidNo.at) } : null, runId: open.has(runId) ? runId : null,
+    inTurns: inTurns ? { times: inTurns.times, by: inTurns.by.map((one) => ({ ...one, at: new Date(one.at), isAgreed: one.isAgreed === true, within: one.within ?? null, isTalk: one.isTalk === true, runId: open.has(one.runId) ? one.runId : null })) } : null,
+  }
+}
+
+/** Those of the runs that this person may open. */
+async function openTo(runtime: Runtime, area: string, person: Found['person'], runIds: readonly string[]): Promise<ReadonlySet<string>> {
+  return runtime.store.inArea(area, async (tx) => {
+    const runs = await listRuns(tx, { ids: [...new Set(runIds)], limit: runIds.length })
+    const open = await Promise.all(runs.map(async (run) => ((await runOf(tx, run, person)).mayOpen ? [run.id] : [])))
+    return new Set(open.flat())
+  }, 'inbox.run_before')
+}
+
+function rightsOf(row: ApprovalRow, may: MayDecide, said: DecisionRow['answer'] | null, request: ApprovalRequest | null): ApprovalView['you'] {
+  const isOpen = row.state === 'open' && !isDecided(row)
   const isPutOff = row.state === 'open' && row.goesAt !== null
+  const hasSaidYes = said === 'yes'
   const why = !isOpen ? 'closed' : !may.may ? may.why : hasSaidYes ? 'said_yes' : null
   return {
     may: why === null,
@@ -445,6 +496,8 @@ function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): Approv
     mayHandOver: isOpen && row.standIn !== null && row.standInAskedAt === null && (may.may || may.why === 'own' || may.why === 'wanted'),
     mayStop: isPutOff && may.may,
     mayMove: isPutOff && may.may && hasSaidYes,
+    // a program that works on a page or in a workbench goes on in the moment of the yes
+    mayTakeBack: said !== null && (row.state === 'open' || (row.state === 'given' && !request?.computer && !request?.workbench)),
   }
 }
 

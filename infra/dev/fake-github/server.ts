@@ -698,12 +698,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ repository: repo.fullName, private: repo.private })
     }
 
-    // QAL-1: what somebody does to a repository in its settings on GitHub: another name or account, another default branch, archived. Tells the App.
+    // QAL-1: what somebody does to a repository in its settings on GitHub: another name or account, another default branch, archived, deleted. Tells the App.
     if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'change' && seg.length === 5) {
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)
       if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
-      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
+      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; rename_default_branch?: unknown; archived?: unknown; deleted?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
       const told: string[] = []
       try {
         if (typeof body.full_name === 'string' && body.full_name !== repo.fullName) {
@@ -722,6 +722,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         git(['symbolic-ref', 'HEAD', `refs/heads/${body.default_branch}`], { cwd: state.gitDir(repo.fullName) })
         told.push('edited')
       }
+      // The pencil beside a branch on GitHub: the earlier name is gone, and the open pull requests go into the new one
+      if (typeof body.rename_default_branch === 'string') {
+        const [was, now] = [repo.defaultBranch, body.rename_default_branch]
+        if (state.sha(repo.fullName, now)) return json({ message: `${repo.fullName} has a branch ${now} already` }, 422)
+        git(['branch', '-m', was, now], { cwd: state.gitDir(repo.fullName) })
+        for (const pull of state.pulls) if (pull.repo.toLowerCase() === repo.fullName.toLowerCase() && pull.state === 'open' && pull.base === was) pull.base = now
+        repo.defaultBranch = now
+        told.push('edited')
+      }
       const methods = Array.isArray(body.merge_methods) ? (['merge', 'squash', 'rebase'] as const).filter(one => (body.merge_methods as unknown[]).includes(one)) : []
       if (methods.length > 0) repo.mergeMethods = methods
       if (typeof body.delete_branch_on_merge === 'boolean') repo.deletesBranches = body.delete_branch_on_merge
@@ -729,7 +738,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         repo.archived = body.archived
         told.push(body.archived ? 'archived' : 'unarchived')
       }
+      if (body.deleted === true) told.push('deleted')
       const inst = state.fixtures.installations.find(i => state.installationRepos(i).some(r => r.id === repo.id))
+      // Gone before anybody hears of it, as there
+      if (body.deleted === true) state.fixtures.repositories.splice(state.fixtures.repositories.indexOf(repo), 1)
       if (inst) for (const action of told) await sendWebhook(`repository.${action}`, { action, repository: repoJson(state, repo, b), installation: { id: inst.id }, sender: { login: 'acme-owner' } })
       log(`repository ${repo.fullName}: ${told.join(', ') || 'as it was'}`)
       return json({ repository: repo.fullName, default_branch: repo.defaultBranch, archived: repo.archived === true, told })
@@ -829,8 +841,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (seg[0] === 'repos' && seg.length >= 3) {
       const fullName = `${seg[1]}/${seg[2]}`
       const repo = state.repo(fullName)
-      const renamed = repo ? undefined : state.namesBefore.get(fullName.toLowerCase())
-      const now = renamed === undefined ? undefined : state.fixtures.repositories.find(r => r.id === renamed)
+      const now = repo ? undefined : state.repoBefore(fullName)
       if (now && state.canRead(actor, now.fullName)) {
         const to = new URL(url)
         to.pathname = to.pathname.replace(/(\/repos\/)[^/]+\/[^/]+/, `$1${now.fullName}`)
@@ -1072,7 +1083,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const actor = actorOf(auth)
     if (!actor) return new Response(auth.kind === 'none' ? 'Authentication required\n' : 'Invalid username or token. Password authentication is not supported for Git operations.\n', { status: 401, headers: challenge })
     const hasMoved = !state.repo(gitPath.fullName)
-    const repo = state.repo(gitPath.fullName) ?? state.fixtures.repositories.find(r => r.id === state.namesBefore.get(gitPath.fullName.toLowerCase()))
+    const repo = state.repo(gitPath.fullName) ?? state.repoBefore(gitPath.fullName)
     if (!repo || !state.canRead(actor, repo.fullName)) return new Response('Repository not found.\n', { status: 404, headers: { 'content-type': 'text/plain' } })
     // as on GitHub, Git is led on from a name of before, and goes on at the new one
     if (hasMoved) {

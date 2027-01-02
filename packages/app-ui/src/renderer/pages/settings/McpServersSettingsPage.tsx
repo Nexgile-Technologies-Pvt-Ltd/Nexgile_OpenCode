@@ -190,7 +190,7 @@ function ServerRow({ row, workspaceId, onChanged }: { row: McpServerRow; workspa
           <span className={cn('size-2 shrink-0 rounded-full', statusDotClass(row.status))} aria-hidden />
           <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex min-w-0 items-center gap-2">
-              <span className={cn(settingsUI.label, 'truncate')}>{row.name}</span>
+              <span className={cn(settingsUI.label, 'line-clamp-2 min-w-0 wrap-anywhere')} title={row.name}>{row.name}</span>
               <McpServerAuthButton row={row} auth={auth} />
               <span
                 className="shrink-0 truncate rounded border border-border/60 px-1.5 py-px text-caption uppercase tracking-wide text-tertiary"

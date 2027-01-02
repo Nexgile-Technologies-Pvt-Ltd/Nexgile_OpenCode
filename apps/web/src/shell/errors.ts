@@ -67,6 +67,18 @@ export function isUnanswered(error: unknown): boolean {
   return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
 }
 
+/** A reading was given up because its answer did not come in time. */
+export const tookTooLong = (error: unknown): boolean => asError(error).method === 'GET' && asError(error).code === 'timeout'
+
+/**
+ * The service answered that it cannot say it now: its database is busy or away for a moment, or the person's pages asked too often. What is
+ * switched off or not set up says a reason, and waiting changes nothing about it.
+ */
+export function isBusyNow(error: unknown): boolean {
+  const { method, code } = asError(error)
+  return method === 'GET' && (code === 'rate_limited' || (code === 'unavailable' && requestIdOf(error) !== undefined && reasonOf(error) === undefined))
+}
+
 /** Nobody answered a press so that it could be read: the line broke, or the platform restarts. What was asked for may have been done all the same. */
 export function wasMaybeDone(error: unknown): boolean {
   const { code, status } = asError(error)

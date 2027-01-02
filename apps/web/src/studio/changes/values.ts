@@ -7,13 +7,16 @@ import { isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
+import { nameOfPlace } from '@nexgile/agent-spec/holidays'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
-import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type AsBefore, type InParts, type Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type AsBefore, type ChangedSince, type InParts, type Limit } from '@nexgile/agent-spec/schema'
+import { USUAL_DAYS } from '@nexgile/agent-spec/working-days'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
+import { holidayPlaceInWords, workingDaysInWords } from '@nexgile/shared/databases/working-days'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
-import { amountWords, approvalWords, asBeforeWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, asBeforeWords, changedSinceWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
 export { sources, who } from './phrase'
@@ -299,6 +302,7 @@ function sentences(value: Json | undefined, words: (value: Json) => string[]): s
   }
 }
 export const asBefore: Phrase = (value, say) => sentences(value, (whole) => asBeforeWords(say.t, whole as AsBefore))
+export const changedSince: Phrase = (value, say) => sentences(value, (whole) => [changedSinceWords(say.t, whole as ChangedSince)])
 export const inParts: Phrase = (value, say) => sentences(value, (whole) => inPartsWords(say.t, whole as InParts))
 export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount, say)
 /** How the business system gets the key of an order. */
@@ -435,6 +439,23 @@ export const businessYear: Phrase = (value, say) => {
   const { begins_in: month, called_after: after } = fieldsOf(value)
   const begins = firstOfMonth(month) ?? raw(month)
   return after === 'start' || after === 'end' ? say.t(after === 'start' ? 'studio.changes.value.businessYear.start' : 'studio.changes.value.businessYear.end', { begins }) : begins
+}
+
+/** More of them would be a list of their own. */
+const MOST_CLOSED = 6
+/** A place whose public holidays are left out, as its people call it. */
+export function holidayPlace(id: string): string {
+  const [language, { en, de }] = [activeLanguage(), nameOfPlace(id)]
+  return language.startsWith('en') ? en : language.startsWith('de') ? de : holidayPlaceInWords(id, language, en.includes(', ') ? en.slice(en.indexOf(', ') + 2) : undefined)
+}
+/** On which days a company works: "Monday – Friday, without public holidays (Germany, Berlin)". */
+export const workingDays: Phrase = (value, say) => {
+  const { week, holidays, days_off: closed } = fieldsOf(value)
+  const days = itemsOf(closed).map((one) => dayWords(raw(one)))
+  return workingDaysInWords({
+    week: week === undefined ? USUAL_DAYS.week : itemsOf(week).map(raw), holidays: typeof holidays === 'string' ? holidayPlace(holidays) : null,
+    closed: days.length === 0 ? null : days.length > MOST_CLOSED ? [...days.slice(0, MOST_CLOSED - 1), say.t('studio.classes.last.more', { count: days.length - MOST_CLOSED + 1 })] : days,
+  }, activeLanguage(), (key, values) => say.t(key, values))
 }
 
 /** A condition of a row: a value, one of several, a range, or an expression. */

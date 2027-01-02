@@ -1250,12 +1250,15 @@ export function minutesBetween(start: string | TimeExpr, end: string | TimeExpr)
 /**
  * How many working days the end is after the start: Monday to Friday, without the holidays. Below zero when it is before.
  *
+ * In a number of the company the words of its map say which days count, and no list of holidays stands there. Where the map has more than one kind, name the title of the word:
+ * `workingDaysBetween(row.ordered_on, row.shipped_on, 'Working day')`.
+ *
  * @example
  * when: ({ input }) => workingDaysBetween(input.invoiceDate, input.due).atLeast(5)
  */
-export function workingDaysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExpr | TimeExpr, holidays?: ListExpr<any>): IntegerExpr {
+export function workingDaysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExpr | TimeExpr, holidays?: ListExpr<any> | string): IntegerExpr {
   const side = (value: unknown) => nodeOf(value, innerOf(value)?.kind === 'time' ? 'time' : 'date')
-  return result({ kind: 'call', name: 'working_days_between', args: [side(start), side(end), ...(holidays === undefined ? [] : [nodeOf(holidays, 'list')])] }, 'integer')
+  return result({ kind: 'call', name: 'working_days_between', args: [side(start), side(end), ...(holidays === undefined ? [] : [nodeOf(holidays, typeof holidays === 'string' ? 'text' : 'list')])] }, 'integer')
 }
 
 function ofObject(name: 'keys' | 'values', method: string, value: unknown): never {

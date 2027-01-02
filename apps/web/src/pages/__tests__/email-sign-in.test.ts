@@ -110,7 +110,7 @@ describe('asking for a code', () => {
 
   test('back from the company’s sign-in: the code is offered too, and asking for it skips the discovery', async () => {
     const map = new Map<string, string>()
-    const store = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) }
+    const store = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) }
     const minute = 60_000
     expect(companySignInAgain(store, 100 * minute)).toBe(false)
     expect(companySignInAgain(store, 103 * minute)).toBe(true)

@@ -7,10 +7,10 @@
 import { canHoldOthers, ofSomebodyElse, type OfSomebodyElse } from '@nexgile/agent-spec/claims'
 import { MOST_UNFINISHED, textsOfInput } from '@nexgile/agent-spec/unfinished'
 import type { Json, JsonObject, Observations, RunScope, SeenThrough, UnfinishedText } from '../contracts/index.ts'
-import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
 import { getsIt, isLetter } from '../said-no/index.ts'
-import { listEventsOfFamily, type Store, whoIsOurs } from '../store/index.ts'
-import { saidOf } from './heard-first.ts'
+import { type Store, whoIsOurs } from '../store/index.ts'
+import { heardBefore } from './heard.ts'
 import type { PreparedAction } from './release.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 
@@ -53,11 +53,12 @@ export interface OfOthers {
 const GOES_OUT = /(?<!\p{L})(?:send\p{L}*|writes? to|repl(?:y|ies)|answer\p{L}*|respond\p{L}*|e?-?mails?|messages?|sms|letters?|notify|inform|tell|whatsapp|chat|antwort\p{L}*|schick\p{L}*|schreib\p{L}*|anschreiben|briefe?|nachricht(?:en)?|benachrichtig\p{L}*|mitteil\p{L}*|répon\p{L}*|envoy\p{L}*|courriels?|enviar|responder|mensajes?|correos?|rispond\p{L}*|invia\p{L}*|stuur\p{L}*|antwoord\p{L}*|berichten?)(?!\p{L})/iu
 /** Nobody outside reads it, or a person does before it goes out. */
 const STAYS = /(?<!\p{L})(?:internal\p{L}*|intern\p{L}{0,2}|notes?|notiz(?:en)?|vermerke?|drafts?|entw[uü]rfe?|brouillons?|borrador(?:es)?|bozz[ae]|concept)(?!\p{L})/iu
+/** An internal note, or a draft. */
+export const staysHere = (tool: Pick<PreparedAction, 'id' | 'title'>): boolean => STAYS.test(wordsOf(tool))
 const wordsOf = ({ id, title }: Pick<PreparedAction, 'id' | 'title'>): string => `${id.replaceAll(/[-_]/gu, ' ')} ${title}`
 /** Whether somebody reads what this action says: it goes to an address with a text, or it is called so. */
 export function goesOut(tool: Pick<PreparedAction, 'id' | 'title'>, input: JsonObject): boolean {
-  const called = wordsOf(tool)
-  return !STAYS.test(called) && (GOES_OUT.test(called) || (isLetter(input) && hasReceiver(input, [])))
+  return !staysHere(tool) && (GOES_OUT.test(wordsOf(tool)) || (isLetter(input) && hasReceiver(input, [])))
 }
 const hasReceiver = (value: Json, path: readonly string[]): boolean =>
   typeof value === 'object' && value !== null
@@ -88,17 +89,8 @@ export class LettersOfOthers {
   }
 
   /** Whether this run, or one above it, was told of each of these before. */
-  private async isHeard({ scope, requestKey }: OfOthersAsked, all: readonly OfSomebodyElse[]): Promise<boolean> {
-    const { store, keys } = this.parts
-    const { areaId, runId } = scope
-    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
-    const heard = new Set<string>()
-    for (const row of events) {
-      const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      // the same request comes again after a restart, and hears the same again
-      if (event.type !== 'action.refused' || (row.runId === runId && event.requestKey === requestKey)) continue
-      for (const details of saidOf(event.problem, OF_SOMEBODY_ELSE)) for (const written of writtenIn(details)) heard.add(written)
-    }
+  private async isHeard(asked: OfOthersAsked, all: readonly OfSomebodyElse[]): Promise<boolean> {
+    const heard = new Set((await heardBefore(this.parts, asked, OF_SOMEBODY_ELSE)).flatMap(writtenIn))
     return all.every(({ written }) => heard.has(written))
   }
 }

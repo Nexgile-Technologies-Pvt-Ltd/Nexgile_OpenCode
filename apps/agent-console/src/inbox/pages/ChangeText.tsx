@@ -5,17 +5,19 @@ import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
+import { movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 /**
- * The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them, or somebody has to finish them. Without
- * an agent nobody could take another text.
+ * The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them, or somebody has to finish them, or a number of
+ * terms that hold on other days stands there. Without an agent nobody could take another text.
  */
-export function textsOf({ agent, takesBack, input, shows, unfinished }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished'>): string[] {
+export function textsOf({ agent, takesBack, input, shows, unfinished, moving, otherDay }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished' | 'moving' | 'otherDay'>): string[] {
   if (agent === null || takesBack) return []
   const read = new Set(shows?.parts.flatMap(({ title, text }) => [title, text]))
-  const open = new Set(unfinished.flatMap(({ path }) => (path.length === 1 ? path : [])))
-  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name)) ? [name] : []))
+  const open = new Set([...unfinished, ...movedIn(moving)].flatMap(({ path }) => (path.length === 1 ? path : [])))
+  const isOfOtherDay = (text: string): boolean => otherDay?.says.some((one) => text.replace(/\s+/gu, ' ').includes(one)) ?? false
+  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name) || isOfOtherDay(value)) ? [name] : []))
 }
 
 /** All of a letter with short lines stands there, and a long one can be rolled. */
@@ -37,7 +39,7 @@ export function ChangeText({ view, isOff, onSend }: { view: Approval; isOff: boo
   }
   return (
     <form ref={form} onSubmit={send} className="space-y-3">
-      <p id={`${id}-more`} className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.agent.text.own' : view.askedBy === 'letter-check' || view.askedBy === 'language-check' ? 'inbox.agent.text.letter' : 'inbox.agent.text.more')}</p>
+      <p id={`${id}-more`} className="text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.agent.text.own' : view.askedBy === 'letter-check' || view.askedBy === 'language-check' ? 'inbox.agent.text.letter' : view.askedBy === 'days-check' ? 'inbox.agent.text.days' : 'inbox.agent.text.more')}</p>
       {names.map((name) => (
         <label key={name} className="block text-label">
           <span className="mb-1 block font-medium break-words">{visible(nameOf([name], view.inputFields))}</span>

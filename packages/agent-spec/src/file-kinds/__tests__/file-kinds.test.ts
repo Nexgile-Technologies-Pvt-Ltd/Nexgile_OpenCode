@@ -90,6 +90,15 @@ describe('the kind of a file', () => {
     expect(read).toBeLessThan(200_000)
   })
 
+  test('a workbook of a program that writes the end for large archives behind a small one too', async () => {
+    const zip = zipOf({ '[Content_Types].xml': '<Types/>', 'xl/workbook.xml': '<a/>' })
+    const end = zip.length - 22
+    const own = new DataView(zip.buffer, zip.byteOffset)
+    const long = new DataView(new ArrayBuffer(76))
+    for (const [at, value] of [[0, 0x06064b50], [4, 44], [24, 2], [32, 2], [40, own.getUint32(end + 12, true)], [48, own.getUint32(end + 16, true)], [56, 0x07064b50], [64, end]] as const) long.setUint32(at, value, true)
+    expect(await typeOf(joined(zip.subarray(0, end), new Uint8Array(long.buffer), zip.subarray(end)))).toBe(TYPES.xlsx)
+  })
+
   test('a list that says it is larger than the file is none', async () => {
     const zip = zipOf({ 'a.txt': 'Hello' })
     new DataView(zip.buffer, zip.byteOffset).setUint32(zip.length - 10, 0x7fffffff, true)

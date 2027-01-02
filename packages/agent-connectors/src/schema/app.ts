@@ -22,7 +22,7 @@ const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that
 
 const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{(?:settings\.\w+|account)\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
-/** Every host below one name, for the files of a system that has many stores. Not below a name such as "com". */
+/** Every host below one name, and the name itself, for the files of a system that has many stores. Not below a name such as "com". */
 const ANY_HOST = /^https:\/\/\*(?:\.[a-z0-9-]+){2,}$/
 const isPattern = (value: string): boolean => { try { return new RegExp(value) instanceof RegExp } catch { return false } }
 
@@ -339,6 +339,7 @@ export const ActionDescriptionSchema = z
       })
       .describe('For an answer to a customer: who says whether somebody else has written to them since this piece of work began, by hand or with another program. The Runtime asks it right before the answer goes out, and while it waits for a yes.')
       .optional(),
+    appointment: IdSchema.describe('The function in "APPOINTMENTS" of src/run/<app>.ts, for one that makes or moves an appointment. It says when that would be and when those are busy who belong to it. It only reads. The Runtime asks it right before: two customers must not stand at the door at the same time.').optional(),
     fetches: z.array(FieldNameSchema).min(1).max(10).describe('The files of these fields go over as an address, where the system gets them by itself: it takes no bytes. The area has to give such addresses ("files: { links: … }"). Only for one with "code".').optional(),
     told_of: z.record(FieldNameSchema, FieldNameSchema).describe('A field with pictures, and the field that says what they show for people who cannot see them. A package that gives the first one alone gets a warning.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
@@ -722,6 +723,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (action.no_way_back !== undefined && (!changes || typeof undo === 'string')) say(['no_way_back'], 'This is only for an action that changes something and that nothing takes back.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
   if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
+  if (!changes && action.appointment !== undefined) say(['appointment'], 'It changes nothing, so it takes no time of anybody.')
   if (!changes && action.answered !== undefined) say(['answered'], 'It writes to nobody, so nobody can have been faster.')
   asksAreRight(action.asks_first ?? [], input, say)
   for (const name of action.fetches ?? []) if (code === undefined || !isFileField(input.properties[name])) say(['fetches'], `"${name}" is no file of an action with "code".`)

@@ -8,6 +8,7 @@
  * repository has when the job runs, so that two renames in a row come out right in any order (specs/github/renamed.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import { keepFolders } from '../runners/repository-folders.ts'
 import { IN_TX } from './read-again-queue.ts'
 
 export const RENAMED_JOB = 'git.repositories.renamed'
@@ -21,8 +22,9 @@ export interface EarlierName {
   htmlUrl: string
 }
 
-/** Queues the job for repositories whose name or address became another one at `at`. */
+/** Queues the job for repositories whose name or address became another one at `at`. Workspaces that have one keep its folder (runners/repository-folders.ts). */
 export async function tellRenamed(tx: OrgTx, earlier: readonly EarlierName[], at: Date): Promise<void> {
+  await keepFolders(tx, earlier)
   for (let i = 0; i < earlier.length; i += OF_A_JOB) {
     const some = earlier.slice(i, i + OF_A_JOB)
     await IN_TX.enqueue(

@@ -321,6 +321,7 @@ files.link POST /api/v1/areas/{area}/files/links
 files.go_on PATCH /api/v1/areas/{area}/files/{file}
 files.drop DELETE /api/v1/areas/{area}/files/{file}
 files.get GET /api/v1/areas/{area}/files/{file}
+files.open POST /api/v1/areas/{area}/files/{file}/open
 files.content GET /api/v1/areas/{area}/files/{file}/content
 runs.files GET /api/v1/areas/{area}/runs/{run}/files
 files.pages GET /api/v1/areas/{area}/files/{file}/pages
@@ -364,6 +365,7 @@ runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
+runs.brought GET /api/v1/areas/{area}/runs/{run}/brought
 runs.came_again GET /api/v1/areas/{area}/runs/{run}/came-again
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
@@ -422,7 +424,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'translations' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'start_lists' | 'tours' | 'translations' | 'usage' | 'web' | 'workbench' | (string & {})>
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
   isForTests?: unknown
@@ -660,11 +662,19 @@ export interface MemoryHistory {
 export interface StartInfoLimit {
   atOnce: number | null
   perHour: number | null
+  perSender: number | null
 }
 
 /** Of `starts.list`. */
 export interface StartInfoLine {
   waiting: number
+  since: string
+}
+
+/** Of `starts.list`. */
+export interface StartInfoHeld {
+  runId: string
+  runs: number
   since: string
 }
 
@@ -734,6 +744,7 @@ export interface StartInfo {
   isForYou: boolean
   limit: StartInfoLimit
   line: StartInfoLine | null
+  held: Array<StartInfoHeld>
   event: StartInfoEvent | null
   schedule: StartInfoSchedule | null
   app: StartInfoApp | null
@@ -969,6 +980,14 @@ export interface FileInfoProblem {
 }
 
 /** Of `files.get`. */
+export interface FileInfoLock {
+  state: 'closed' | 'partly' | 'open' | (string & {})
+  how: 'own' | 'typed' | 'read' | (string & {}) | null
+  openedAt: string | null
+  mayOpen: boolean
+}
+
+/** Of `files.get`. */
 export interface FileInfoLinked {
   place: string
   path: string
@@ -1018,6 +1037,12 @@ export interface FileInfoRecognised {
 }
 
 /** Of `files.get`. */
+export interface FileInfoPapersLeft {
+  from: number
+  to: number
+}
+
+/** Of `files.get`. */
 export interface FileInfoBaseDocument {
   name: string
   title: string
@@ -1047,6 +1072,7 @@ export interface FileInfo {
   digest: string | null
   problem: FileInfoProblem | null
   hasPassword: boolean
+  lock: FileInfoLock | null
   lookedBy: string | null
   until: string | null
   linked: FileInfoLinked | null
@@ -1056,6 +1082,7 @@ export interface FileInfo {
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
+  papersLeft: Array<FileInfoPapersLeft> | null
   base: FileInfoBase | null
 }
 
@@ -1078,6 +1105,14 @@ export interface RunFileMadeBy {
 export interface RunFileProblem {
   code: string
   message: string
+}
+
+/** Of `runs.files`. */
+export interface RunFileLock {
+  state: 'closed' | 'partly' | 'open' | (string & {})
+  how: 'own' | 'typed' | 'read' | (string & {}) | null
+  openedAt: string | null
+  mayOpen: boolean
 }
 
 /** Of `runs.files`. */
@@ -1130,6 +1165,12 @@ export interface RunFileRecognised {
 }
 
 /** Of `runs.files`. */
+export interface RunFilePapersLeft {
+  from: number
+  to: number
+}
+
+/** Of `runs.files`. */
 export interface RunFile {
   id: string
   name: string
@@ -1144,6 +1185,7 @@ export interface RunFile {
   digest: string | null
   problem: RunFileProblem | null
   hasPassword: boolean
+  lock: RunFileLock | null
   lookedBy: string | null
   until: string | null
   linked: RunFileLinked | null
@@ -1153,6 +1195,7 @@ export interface RunFile {
   read: RunFileRead | null
   recognised: RunFileRecognised | null
   hasPictures: boolean
+  papersLeft: Array<RunFilePapersLeft> | null
 }
 
 /** Of `runs.files`. */
@@ -1551,6 +1594,7 @@ export interface RunInfo {
   knowledge?: Array<RunInfoKnowledge>
   facts?: RunInfoFacts | null
   budget?: RunInfoBudget | null
+  heldAt?: string
 }
 
 /** Of `webhooks.list`. */

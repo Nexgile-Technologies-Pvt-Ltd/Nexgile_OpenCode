@@ -252,7 +252,7 @@ export function resolveTitleLanguageName(): string | undefined {
  *
  * `includeAccountMemory: false` (memory off, or a project that does not use account
  * memory) leaves out everything learned about the user — name, timezone, location and
- * notes — and keeps only the response language, which is an app setting.
+ * notes — and keeps only the language of the app, which is a setting.
  */
 export function formatPreferencesForPrompt(options?: { includeAccountMemory?: boolean }): string {
   const loaded = loadPreferences();
@@ -294,7 +294,8 @@ export function formatPreferencesForPrompt(options?: { includeAccountMemory?: bo
   }
 
   // UI language is app state, not necessarily an explicitly saved user note.
-  lines.push(`- Preferred response language (from app UI): ${sanitizePromptLine(langName, tags)}`);
+  // An agent answers in the language that somebody writes in, whatever the pages say (docs/translations.md).
+  lines.push(`- Language of the app: ${sanitizePromptLine(langName, tags)}. Answer in the language in which the user writes to you, also when it is another one. Use the app's only where their words do not tell.`);
 
   if (prefs.notes) {
     lines.push('', '### Notes about this user', sanitizePromptBody(followedOf('account', prefs.notes), tags));

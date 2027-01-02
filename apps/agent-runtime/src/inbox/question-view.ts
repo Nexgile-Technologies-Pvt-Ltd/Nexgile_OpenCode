@@ -1,12 +1,14 @@
 /** One question as a person reads it: the text, the form, what it is about, and whether this person may answer. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
+import { fileOfPasswordKey } from '@nexgile/agent-runtime/locked-files'
 import { askedIn, stepDue } from '@nexgile/agent-runtime/people'
 import type { AnswerTimes } from '@nexgile/agent-runtime/work-time'
 import { ANSWER_CLOCKS, type AnswerClock } from '@nexgile/agent-spec/schema'
-import { askedOnComputer, connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listNotReached, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
+import { askedOnComputer, connectionAskedFor, getApproval, getFile, getPersonInArea, getQuestion, getRunFacts, isLocked, listNotReached, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { CameAgain, cameAgainFor } from '../runs/came-again.ts'
+import { WantedInCase, wantedFor } from '../runs/wanted.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { NotReached, notReachedView } from './not-reached.ts'
@@ -63,6 +65,8 @@ export const QuestionView = z.object({
   connects: z.string().nullable(),
   /** An agent works on a computer of its own and needs a hand there: somebody has to sign in, or to enter a code that only they get. Null: the question is about something else, or is over. */
   computer: z.enum(['sign_in', 'code']).nullable(),
+  /** The run waits for the password of this file. Whoever may answer types it in with `files.open`, and the question is over then. Null: the question is about something else. `isOpen`: somebody has opened it. */
+  needsPassword: z.object({ file: Id, name: z.string(), type: z.string(), size: z.int(), isPartly: z.boolean(), isOpen: z.boolean() }).nullable(),
   /** The connection whose system asks this, before it does something for the run. Whoever may answer can also say that they do not: `answer: null`. */
   system: z.string().nullable(),
   /** Who must not answer, because it is about them: the email addresses that the package takes out of the data. They are not asked and find nothing of it. */
@@ -71,6 +75,8 @@ export const QuestionView = z.object({
   sentences: SentencesView.nullable(),
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Null: nothing came, or the question is not open any more. */
   cameAgain: CameAgain.nullable(),
+  /** The day by which somebody outside wants something in this matter, as their letter says it. Null: none has set one, or what they want was done since. Only while it is open. */
+  wanted: WantedInCase.nullable(),
   askedAt: Time,
   until: Time,
   endsAt: Time,
@@ -86,6 +92,12 @@ function asOf(row: QuestionRow, now: Date, timesOf: (clock: AnswerClock | null |
   const due = row.state === 'open' ? stepDue(row, now, timesOf) : null
   if (due === null) return row
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
+}
+
+async function lockedFileOf({ store }: Runtime, area: string, requestKey: string): Promise<QuestionView['needsPassword']> {
+  const id = fileOfPasswordKey(requestKey)
+  const file = id === null ? null : await store.inArea(area, (tx) => getFile(tx, id), 'inbox.locked_file')
+  return file && { file: file.id, name: file.name, type: file.type, size: file.size, isPartly: file.unlocked?.isPartly === true, isOpen: !isLocked(file) }
 }
 
 /** Null: there is no such question, or it is not this person's business. `keepsSigns`: as in `approvalView`. */
@@ -132,9 +144,10 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     outside, outsideRule,
     notReached: isOpen ? found.notReached : [],
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
-    connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null, neverBy: request?.people?.never ?? [],
+    connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, needsPassword: shows ? await lockedFileOf(runtime, area, row.requestKey) : null, system: request?.system ?? null, neverBy: request?.people?.never ?? [],
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
     cameAgain: isOpen ? await cameAgainFor(runtime, area, row.runId, { shows }) : null,
+    wanted: isOpen ? await wantedFor(runtime, area, row.runId, personId) : null,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }

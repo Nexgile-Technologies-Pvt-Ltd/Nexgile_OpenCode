@@ -43,11 +43,13 @@ import type {
   SourceControlFileStatus,
   SourceControlStatus,
 } from '@nexgile/shared/protocol'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { classifyFile, MultiDiffPreviewOverlay, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { useComputerEditor, useRoleAllows, useWebEditor } from '@/host'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { FileName } from '@/components/ui/file-path'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -65,6 +67,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { useRowsInView } from '@/hooks/useRowsInView'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { isMac } from '@/lib/platform'
@@ -235,7 +238,8 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
     if (ok) toast.success(done)
   }
 
-  const changeCount = status ? status.staged.length + status.unstaged.length + status.conflicts.length : 0
+  const counts = status ? status.counts ?? { staged: status.staged.length, unstaged: status.unstaged.length, conflicts: status.conflicts.length } : null
+  const changeCount = counts ? counts.staged + counts.unstaged + counts.conflicts : 0
   // While a merge is open its own line says what to do, and its commit needs no message
   const commitHint = status && !status.merging
     ? commitHintKey({ staged: status.staged.length, unstaged: status.unstaged.length + status.conflicts.length, message })
@@ -253,7 +257,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
         <GitBranch className="size-4 shrink-0 text-secondary" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-[0.875rem] font-medium">
           {t('sourceControl.title')}
-          {changeCount > 0 && <span className="ml-1.5 tabular-nums text-tertiary">{changeCount}</span>}
+          {changeCount > 0 && <span className="ml-1.5 tabular-nums text-tertiary">{changeCount.toLocaleString(shownLocale())}</span>}
         </span>
         <PaneButton label={t('sourceControl.refresh')} onClick={() => { void refresh() }} disabled={!dir}>
           <RotateCcw className="size-4" strokeWidth={1.75} />
@@ -438,11 +442,13 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 )}
               </div>
             )}
+            {result.status.truncated && <p className="px-3 pb-2 text-label-sm text-tertiary">{t('sourceControl.truncated')}</p>}
             {changeCount === 0 && !result.status.merging && <p className="pane-empty min-h-full px-3 py-6 text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
             {result.status.conflicts.length > 0 && (
               <ChangeGroup
                 title={t('sourceControl.mergeChanges')}
                 changes={result.status.conflicts}
+                count={counts?.conflicts}
                 repoRoot={result.status.repoRoot}
                 onOpen={change => openConflictedFile(joinRepoPath(result.status.repoRoot, change.path), onOpenFile)}
                 rowActions={change => mayChange && (
@@ -456,6 +462,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
               <ChangeGroup
                 title={t('sourceControl.stagedChanges')}
                 changes={result.status.staged}
+                count={counts?.staged}
                 repoRoot={result.status.repoRoot}
                 onOpen={change => { void openDiff(change, true) }}
                 groupActions={mayChange && (
@@ -479,6 +486,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
               <ChangeGroup
                 title={t('sourceControl.changes')}
                 changes={result.status.unstaged}
+                count={counts?.unstaged}
                 repoRoot={result.status.repoRoot}
                 onOpen={change => { void openDiff(change, false) }}
                 groupActions={mayChange && (
@@ -508,7 +516,6 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 )}
               />
             )}
-            {result.status.truncated && <p className="px-3 py-2 text-label-sm text-tertiary">{t('sourceControl.truncated')}</p>}
           </div>
         </div>
       )}
@@ -720,9 +727,11 @@ function BranchRow({ dir, status, busy, run, mayChange }: {
 // File lists
 // ---------------------------------------------------------------------------
 
-function ChangeGroup({ title, changes, repoRoot, onOpen, groupActions, rowActions }: {
+function ChangeGroup({ title, changes, count = changes.length, repoRoot, onOpen, groupActions, rowActions }: {
   title: string
   changes: SourceControlFileChange[]
+  /** How many there are, where the list holds only the first of them */
+  count?: number
   repoRoot: string
   onOpen: (change: SourceControlFileChange) => void
   groupActions?: React.ReactNode
@@ -730,6 +739,8 @@ function ChangeGroup({ title, changes, repoRoot, onOpen, groupActions, rowAction
 }) {
   const { t } = useTranslation()
   const [collapsed, setCollapsed] = React.useState(false)
+  const { ref, from, to, style } = useRowsInView<HTMLUListElement>(changes.length)
+  const isCut = to - from < changes.length
   return (
     <section aria-label={title} className="mb-1">
       <div className="group/header flex h-7 items-center gap-1 pl-1.5 pr-2">
@@ -741,20 +752,22 @@ function ChangeGroup({ title, changes, repoRoot, onOpen, groupActions, rowAction
         >
           {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           <span className="truncate">{title}</span>
-          <span className="ml-1 rounded-full bg-fill-hover px-1.5 text-[0.6875rem] tabular-nums text-tertiary">{changes.length}</span>
+          <span className="ml-1 rounded-full bg-fill-hover px-1.5 text-[0.6875rem] tabular-nums text-tertiary">{count.toLocaleString(shownLocale())}</span>
         </button>
         <div className="flex items-center opacity-0 transition-opacity duration-micro focus-within:opacity-100 group-hover/header:opacity-100">
           {groupActions}
         </div>
       </div>
       {!collapsed && (
-        <ul role="list" aria-label={title}>
-          {changes.map(change => {
+        <ul ref={ref} role="list" aria-label={title} style={style}>
+          {changes.slice(from, to).map((change, i) => {
             const { name, folder } = splitPath(change.path)
             return (
               <li
                 key={`${change.path}:${change.origPath ?? ''}`}
                 aria-label={change.path}
+                aria-setsize={isCut ? changes.length : undefined}
+                aria-posinset={isCut ? from + i + 1 : undefined}
                 className="group/row flex h-7 items-center gap-1 pl-5 pr-2 hover:bg-fill-hover"
               >
                 <button
@@ -765,7 +778,7 @@ function ChangeGroup({ title, changes, repoRoot, onOpen, groupActions, rowAction
                 >
                   <FileText className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
                   {/* the name says which file it is: a long folder gives way before it does */}
-                  <span className={cn('max-w-[85%] shrink-0 truncate', change.status === 'deleted' && 'line-through')} data-source-control-name="">{name}</span>
+                  <span className={cn('flex max-w-[85%] shrink-0', change.status === 'deleted' && 'line-through')} data-source-control-name=""><FileName name={name} /></span>
                   {folder && <span className="min-w-0 truncate text-label-sm text-tertiary">{folder}</span>}
                 </button>
                 <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-micro focus-within:opacity-100 group-hover/row:opacity-100">

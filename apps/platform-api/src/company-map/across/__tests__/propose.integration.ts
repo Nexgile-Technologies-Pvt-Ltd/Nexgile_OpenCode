@@ -76,6 +76,8 @@ const empty = async (orgId = x.A) => { await x.w.t.admin`delete from company_map
 const questions = async (orgId = x.A) => (await x.w.t.admin`select count(*)::int as n from data_questions where org_id = ${orgId}`)[0]!.n as number
 const partsOf = ({ things }: Proposals) => things.map(({ parts }) => parts.map(({ source, table }) => `${source} ${table.name}`))
 const DRAFTED = ['link/call-order', 'object/account', 'object/call', 'object/kna1', 'object/sales-order', 'thing/customer', 'thing/order']
+/** Without the ids that a program draws: 32 digits by chance hold one of these numbers now and then, and none of them is a number of a row. */
+const withoutIds = (text: string): string => text.replaceAll(/(?<![\da-z])(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|[\da-f]{32}|[\da-f]{16})(?![\da-z])/g, 'id')
 /** What nobody finds in the map, a log or a prompt: keys, names and addresses of a row. */
 const OF_A_ROW = new RegExp([...numbers.flatMap((n) => [n, n + 5_000_000]).map(String), ...NAMES, 'Glashütte', '@acme\\.test'].join('|'), 'i')
 
@@ -240,8 +242,11 @@ test('nothing of a row stands in the map, in the record of questions, in a log o
   for (const { name } of tables) {
     const rows = (await x.w.t.admin.unsafe(`select t::text as row from public."${name.replaceAll('"', '""')}" t`)) as Array<{ row: string }>
     // the people of the test have addresses of this kind, and are no rows of a source
-    if (rows.some(({ row }) => OF_A_ROW.test(row.replaceAll(/[\w.+-]*@[\w.-]*/g, (address) => (address.startsWith('somebody-') ? address : ''))))) found.push(name)
+    if (rows.some(({ row }) => OF_A_ROW.test(withoutIds(row).replaceAll(/[\w.+-]*@[\w.-]*/g, (address) => (address.startsWith('somebody-') ? address : ''))))) found.push(name)
   }
-  for (const line of [...x.w.logs(), ...x.api.logs()]) if (OF_A_ROW.test(JSON.stringify(line))) found.push(`a log: ${JSON.stringify(line).slice(0, 300)}`)
+  for (const line of [...x.w.logs(), ...x.api.logs()].map((one) => withoutIds(JSON.stringify(one)))) {
+    const said = OF_A_ROW.exec(line)
+    if (said) found.push(`a log has "${said[0]}": ${line.slice(Math.max(0, said.index - 200), said.index + 100)}`)
+  }
   expect(found).toEqual([])
 }, 60_000)

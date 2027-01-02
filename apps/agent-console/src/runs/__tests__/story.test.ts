@@ -187,11 +187,26 @@ describe('a run from its start to its end', () => {
     expect(told(said('2026-12-08T08:00:00.000Z'), said(null), { ...approvalGiven, v: 2 } as RunEvent)).toHaveLength(2)
   })
 
+  test('a yes that was taken back is told, and that it was, and then the one that counted', () => {
+    const said = (person: string, answer: 'yes' | 'no' = 'yes'): RunEvent => ({ type: 'approval.said', v: 3, approvalId: 'approval-1', requestKey: 'book', person, answer, role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'Pay back 300 EUR', channel: null, goesAt: null })
+    const back = (person: string, of: 'yes' | 'no' = 'yes'): RunEvent => ({ type: 'approval.taken_back', v: 1, approvalId: 'approval-1', requestKey: 'book', person, said: of, channel: null })
+    const told = (...last: RunEvent[]) => tell(views([started, begin('book', 'action'), asked('book', 'book'), approvalAsked, ...last])).slice(3)
+    const [yes, taken] = ['+ Olivia Owner said yes to “Refund to the customer”.', '  Olivia Owner took their yes to “Refund to the customer” back.']
+    // until it counts, this is all that there is
+    expect(told(said('person-2'))).toEqual([yes])
+    expect(told(said('person-2'), back('person-2'))).toEqual([yes, taken])
+    expect(told(said('person-2'), back('person-2'), said('person-2'), { ...approvalGiven, v: 2 } as RunEvent)).toEqual([yes, taken, expect.stringMatching(/ approved “Refund to the customer”\.$/)])
+    // the no of somebody else ends it all the same
+    expect(told(said('person-2'), said('person-3', 'no'), back('person-2'), { ...approvalGiven, v: 2, result: 'refused', people: ['person-3'] } as RunEvent)).toEqual([yes, taken, expect.stringContaining('said no to')])
+    expect(told(said('person-2', 'no'), back('person-2', 'no'))[1]).toBe('  Olivia Owner took their no to “Refund to the customer” back.')
+  })
+
   test('what was decided says in which chat programs people did that, each once, and nothing of the Console', () => {
     const said = (person: string, channel: string | null, approvalId = 'approval-1'): RunEvent => ({ type: 'approval.said', v: 2, approvalId, requestKey: 'book', person, answer: 'yes', role: 'finance-lead', moreNeeded: 0, reason: null, saw: 'Pay back 300 EUR', channel })
     const where = (...events: RunEvent[]) => {
       const seen = views([started, begin('book', 'action'), asked('book', 'book'), approvalAsked, ...events, { ...approvalGiven, v: 2 } as RunEvent])
-      return storyOf(seen, wordsFor('en', seen)).flatMap((item) => (item.kind === 'line' ? item.facts : [])).filter(({ label }) => label === 'Answered in').map(({ values }) => values.map(({ value }) => value))
+      // the line that says how it ended
+      return storyOf(seen, wordsFor('en', seen)).slice(-1).flatMap((item) => (item.kind === 'line' ? item.facts : [])).filter(({ label }) => label === 'Answered in').map(({ values }) => values.map(({ value }) => value))
     }
     expect(where(said('person-2', null))).toEqual([])
     expect(where(said('person-2', 'slack'))).toEqual([['Slack']])

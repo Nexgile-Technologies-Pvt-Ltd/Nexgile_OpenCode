@@ -220,6 +220,7 @@ function lookIn({ whole: { open, rows }, filed }: Pick<Found, 'whole' | 'filed'>
     entries: async (keys) => asEntries([...new Set(keys.map(({ kind, id }) => `${kind}/${id}`))].flatMap((name) => entries.get(name) ?? [])),
     linksAmong: async (objects) => asEntries(beside(objects.map((id) => `object/${id}`)).filter(({ kind, content }) => kind === 'link' && [sideOf(content, 'from'), sideOf(content, 'to')].every((id) => typeof id === 'string' && objects.includes(id)))),
     beside: async (names) => asEntries(beside(names)),
+    ofDays: async () => asEntries([...entries.values()].filter(({ kind, content }) => kind === 'word' && (content.business_year !== undefined || content.working_days !== undefined))),
   }
 }
 

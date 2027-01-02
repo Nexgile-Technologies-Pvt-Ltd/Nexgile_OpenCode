@@ -73,6 +73,8 @@ export interface SourceChange extends Change {
   isLikely: boolean
   /** It is there, and the account may not read it. */
   isForbidden?: true
+  /** It did not come back: what needed it names something else now. */
+  isLeft?: true
   /** For `partners`: which share of its keys had and has a partner, from 0 to 1, of how many that were looked at, and where the others are. */
   partners?: PartnerShare
 }
@@ -211,6 +213,16 @@ function toldBefore(gone: Renamed['from'] | null, names: readonly Renamed[], now
   const table = at && at !== gone ? indexOf(now).byKey.get(tableKey(at.table)) : undefined
   if (!table || (at!.column !== null && typeIn(table, at!.column) === null)) return { fits: [], isLikely: false }
   return { fits: [{ table: nameOf(table), column: at!.column, isAtSamePlace: true, isSameType: true }], isLikely: true }
+}
+
+/** Whether what a change is about is there again as it was. */
+export function isAsItWas({ table, column, was }: Pick<SourceChange, 'table' | 'column' | 'was'>, now: SourceNow): boolean {
+  // nobody knew the table, so it is named as the entry writes it
+  const one = indexOf(now).byKey.get(tableKey(table)) ?? (table.schema === '' ? tableAt({ table: table.name, columns: [] }, now) : null)
+  if (!one || column === null) return one !== null
+  const is = typeIn(one, column)
+  const words = wordsOfType(is ?? '')
+  return is !== null && (was === null || (isSameSort(is, was, now.engine) && (words === undefined || (wordsOfType(was) ?? []).every((word) => words.includes(word)))))
 }
 
 const nameOf = ({ schema, name }: TableName): TableName => ({ schema, name })

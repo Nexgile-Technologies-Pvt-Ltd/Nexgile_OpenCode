@@ -211,6 +211,8 @@ export function CallbackHostsCard() {
               await platform.call('callbackHosts.remove', at)
               set(hosts.filter(h => h.id !== host.id))
             }
+            // that a host is on the list already is not so any more once it was taken off
+            setProblem(null)
             setDialog(null)
           }}
           onClose={() => setDialog(null)}

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, describe, test } from 'bun:tes
 import { chooseBuild, diskChooser } from '../src/environments/choose.ts'
 import { cleanEnvironments } from '../src/environments/clean.ts'
 import type { FakeRunner } from '../src/modules/runners/providers/fake.ts'
+import { keepFolders, repositoryFolder } from '../src/modules/runners/repository-folders.ts'
 import { getWorkspace } from '../src/modules/runners/store.ts'
 import { environmentsWorld, goesWell, type EnvironmentsWorld } from './helpers/environments-world.ts'
 import type { Person } from './helpers/two-orgs.ts'
@@ -79,6 +80,25 @@ describe('a new workspace', () => {
     expect(second.number).toBe(2)
     expect(await beginsWith(await workspace([env.repositoryId]))).toEqual(isOf(second))
     expect((await row(first)).environment_build_id).toBe(env.build.id)
+  })
+
+  test('of a repository that has another name since the build: it is where the build had it, and where its name says on an empty disk', async () => {
+    const env = await built()
+    const [was] = (await e.w.t.admin`select full_name from repositories where id = ${env.repositoryId}`) as Array<{ full_name: string }>
+    const now = `${was!.full_name}-renamed`
+    await e.w.t.db.withOrg(A(), async (tx) => {
+      await keepFolders(tx, [{ id: env.repositoryId, fullName: was!.full_name, htmlUrl: '' }])
+      await tx.named('test.rename')`update repositories set full_name = ${now} where id = ${env.repositoryId}`
+      await keepFolders(tx, [{ id: env.repositoryId, fullName: was!.full_name, htmlUrl: '' }])
+    })
+    const folder = async (id: string) => e.w.t.db.withOrg(A(), (tx) => repositoryFolder(tx, id, { id: env.repositoryId, fullName: now }))
+    const first = await workspace([env.repositoryId])
+    expect((await beginsWith(first)).build).toBe(env.build.id)
+    expect(await folder(first)).toBe(`/data/workspace/${was!.full_name}`)
+    e.fake.copied.delete(env.build.copy_ref)
+    const empty = await workspace([env.repositoryId])
+    expect(await beginsWith(empty)).toEqual(EMPTY)
+    expect(await folder(empty)).toBe(`/data/workspace/${now}`)
   })
 
   test('a build that failed, one that runs and one that was stopped change nothing: the last good one is taken', async () => {

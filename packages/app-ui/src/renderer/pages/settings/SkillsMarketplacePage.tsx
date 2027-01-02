@@ -311,7 +311,7 @@ function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => v
           value={url}
           onChange={(e) => { setUrl(e.target.value); setError(null) }}
           placeholder={t('skillsMarketplace.addFromUrl.placeholder')}
-          className="min-w-64 flex-1"
+          className="min-w-[min(16rem,100%)] flex-1"
           spellCheck={false}
           autoComplete="off"
         />
@@ -429,7 +429,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
     <SettingsSection title={t('skillsMarketplace.github.title')} description={t('skillsMarketplace.github.description')}>
       <SettingsCard>
         <div className={cn(settingsUI.cardPadding, 'flex flex-wrap items-center gap-2')} data-testid="skills-marketplace-github-token">
-          <span className="min-w-0 flex-1 text-label-sm text-secondary">
+          <span className="min-w-0 flex-[1_1_8rem] text-label-sm text-secondary">
             {hasToken ? t('skillsMarketplace.github.tokenSaved') : t('skillsMarketplace.github.noToken')}
           </span>
           <Input
@@ -760,7 +760,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
         )}
         {tab === 'community' && mayInstall && !(policy?.failedClosed !== undefined || policy?.installFromUrl === false) && <AddFromUrl onResolved={openDetail} />}
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-48 flex-1">
+          <div className="relative min-w-[min(12rem,100%)] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
             <Input
               aria-label={t('skillsMarketplace.search')}

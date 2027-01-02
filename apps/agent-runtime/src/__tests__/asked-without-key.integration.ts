@@ -45,8 +45,10 @@ beforeEach(() => {
 })
 
 const looksUp = ({ asked, answers }: { asked: string[]; answers: string[] }): Says => {
-  const order = /L-\d+/.exec(asked.at(-1)!)?.[0]
-  const parcel = /P-\d+/.exec(asked.at(-1)!)?.[0]
+  // it always answers in English, and gives the same once more where the Runtime asks whether the person can read that
+  const last = asked.findLast((one) => !one.startsWith('Your answer is in '))!
+  const order = /L-\d+/.exec(last)?.[0]
+  const parcel = /P-\d+/.exec(last)?.[0]
   if (answers.length > 0) return `I got: ${answers.at(-1)}`
   return parcel ? { tool: 'get-parcel', input: { parcelId: parcel } } : { tool: 'get-order', input: { orderId: order ?? 'L-1001' } }
 }

@@ -5,12 +5,16 @@ import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { addressOf, type Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { OPEN_LOCKED } from '../../files/open-locked.ts'
+import type { OpenLockedProps } from '../../files/OpenLocked.tsx'
 import { DataLook } from '../../files/DataLook.tsx'
 import { TableLook } from '../../files/MadeFile.tsx'
 import { aboutWritten } from '../../files/written.ts'
 import { WrittenLook } from '../../files/WrittenLook.tsx'
 import { PageViewer } from '../../files/PageViewer.tsx'
+import { PapersLeft } from '../../files/PapersLeft.tsx'
 import { Reading } from '../../files/Reading.tsx'
 import type { FileOfCase, Value } from '../../files/recognised.ts'
 import { aboutFileOfCase, standingOf } from '../../files/holds.ts'
@@ -277,11 +281,19 @@ function Chosen({ area, run, file, version, onVersion, page, events, values, wor
       <div className="mb-4">
         <Facts file={file} words={words} times={times} />
       </div>
+      {file.lock?.how && <p className="mb-4 text-label break-words text-secondary">{t(`files.lock.${file.lock.how}`)}</p>}
+      {file.lock?.mayOpen && (
+        <div className="mb-4">
+          {file.lock.state === 'closed' && <p className="mb-2 text-label">{t('files.password')}</p>}
+          <OpenPage<OpenLockedProps> page={OPEN_LOCKED} isQuiet area={area} file={{ id: file.id, name: file.name, isPartly: file.lock.state === 'partly' }} onOpened={() => void onCorrected()} />
+        </div>
+      )}
       {file.state !== 'ready' ? null : file.hasPassword && !isArchive(file) ? (
-        <Notice>{t('files.password')}</Notice>
+        !file.lock?.mayOpen && <Notice>{t('files.password')}</Notice>
       ) : file.hasPictures ? (
         <div className="space-y-4">
           {file.read && (file.recognised === null || file.read.noticed.length > 0) && <Reading read={file.read} />}
+          <PapersLeft file={file} goTo={goTo} />
           <PageViewer area={area} file={file} values={values} title={t('paper.places.ofAgents')} page={page} goTo={goTo} onCorrected={onCorrected} />
         </div>
       ) : isTable(file) ? (

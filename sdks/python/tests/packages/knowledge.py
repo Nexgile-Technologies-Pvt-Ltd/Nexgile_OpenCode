@@ -25,6 +25,7 @@ from nexgile_adk import (
     workflow,
 )
 from nexgile_adk.call import ReadCall
+from nexgile_adk.data import Shape
 
 LEAD, EMPLOYEE = role("finance-head"), role("employee")
 QUESTION = data.text(title="What somebody asks", min=1, max=500)
@@ -58,14 +59,14 @@ handbook = connection(
 )
 
 
-def search(id: str, title: str, use: Literal["explain", "decide"], asks: ReadCall) -> Read:
+def search(id: str, title: str, use: Literal["explain", "decide"], asks: ReadCall, **more: Shape) -> Read:
     return read(
         id,
         title=title,
         connection=rules if use == "decide" else handbook,
         call=asks,
         use=use,
-        input={"question": data.text(title="What to look for", min=1, max=500)},
+        input={"question": data.text(title="What to look for", min=1, max=500), **more},
         output=data.list(data.object({name: data.text() for name in ("title", "address", "version", "place", "text")}), max=5),
         state="approved",
         source=source("person", "Mia Berg"),
@@ -78,7 +79,8 @@ find_rule = search(
     "find-rule",
     "Find the rule for a refund",
     "decide",
-    call.search(lambda c: c.input.question, age=call.age("a_little", day="changed"), limit=5),
+    call.search(lambda c: c.input.question, age=call.age("a_little", day="changed"), holds_on=lambda c: c.input.ordered_on, limit=5),
+    ordered_on=data.date(title="Day of the order", optional=True),
 )
 look_into_handbook = search(
     "look-into-handbook",

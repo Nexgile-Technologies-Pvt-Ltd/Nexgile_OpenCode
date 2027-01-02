@@ -16,7 +16,7 @@ import { sendMessage, startThread, type DoorCaller, type StartThreadInput } from
 import { codeOfServices, serviceKey } from '../feedback/alarms/parts.ts'
 import { TOOL_NAMES } from '../feedback/alarms/view.ts'
 import { ApiError } from '../http/errors.ts'
-import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import { repositoryFolder } from '../modules/runners/repository-folders.ts'
 import { cut } from './clean.ts'
 import { ALERT_DOOR, SAYS_MOST, type IncidentsEnv } from './env.ts'
 import { enqueueBegin, enqueueRepair, enqueueSay } from './queue.ts'
@@ -98,7 +98,7 @@ function earlierText(incident: IncidentDbRow, earlier: readonly EarlierRow[]): s
   }
   return [...(incident.report ? [one({ ...incident, report: incident.report }, 'This incident, the last time somebody looked')] : []), ...earlier.map((row) => one(row)), 'It may have another cause this time: check it.'].join('\n\n')
 }
-function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly IncidentAlarmRow[], total: number, code: readonly Code[], earlier: readonly EarlierRow[], mostUsd: number, now: Date): Omit<StartThreadInput, 'key'> {
+function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly IncidentAlarmRow[], total: number, code: readonly (Code & { folder: string })[], earlier: readonly EarlierRow[], mostUsd: number, now: Date): Omit<StartThreadInput, 'key'> {
   const [first, ...others] = code
   const merges = mergesOf(alarms)
   const reads = [
@@ -112,7 +112,7 @@ function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly In
       '',
       `It is ${now.toISOString()} now. The people who read your report are in the time zone ${agent.timeZone}: write times in words as they read them there, such as 3:02.`,
       reads.length > 0 ? `Logs, numbers and deployments: read them with ${reads.join(' and ')}. When one of them does not answer, say so under not_looked_at, and do not guess what it would have shown.` : 'You have no source for logs or numbers. Say so under not_looked_at, and say what the code and its history show.',
-      ...(others.length > 0 ? [`You are in a checkout of ${first!.fullName}. Other code that can matter lies in ${others.map(({ fullName }) => `${REPOSITORY_MOUNT_ROOT}/${fullName}`).join(', ')}: read it there.`] : []),
+      ...(others.length > 0 ? [`You are in a checkout of ${first!.fullName}. Other code that can matter lies in ${others.map(({ folder }) => folder).join(', ')}: read it there.`] : []),
       ...(incident.isStorm ? ['Many different alarms came at the same time. Look for the one thing that they have in common before you look at any of them alone.'] : []),
       ...(agent.mayRepair ? ['When the cause is found and a small change of this repository repairs it, say under repair what to change. Another agent prepares it.'] : []),
       ...(agent.note ? ['', 'What the team says about this system:', agent.note] : []),
@@ -186,7 +186,8 @@ export async function beginLook(env: IncidentsEnv, orgId: string, incidentId: st
       const wait = env.times.mergesMs - (now.getTime() - incident.createdAt.getTime())
       if (wait > 0 && round === 1 && alarms.some((a) => a.service && !a.isLookedAt)) return void (await enqueueBegin(tx, incidentId, round, now.getTime() + Math.min(wait, 5_000)))
       const [count] = await tx.named('incidents.alarm_count')<{ n: number }>`select count(*)::int as n from incident_alarms where org_id = ${tx.orgId} and incident_id = ${incidentId}`
-      const code = await codeOf(tx, agent!, incident, mergesOf(alarms))
+      const code: Array<Code & { folder: string }> = []
+      for (const one of await codeOf(tx, agent!, incident, mergesOf(alarms))) code.push({ ...one, folder: await repositoryFolder(tx, agent!.workspaceId!, one) })
       if (code.length === 0) return void (await notLooked(tx, env, incident, 'no_repository', now))
       const earlier = await earlierOf(tx, incident, new Date(now.getTime() - 90 * 24 * HOUR_MS))
       return { agent: agent!, code, caller: await callerOf(tx, env, incident, agent!.actsFor!), input: lookInput(incident, agent!, alarms, count!.n, code, earlier, await env.mostUsd(tx), now) }

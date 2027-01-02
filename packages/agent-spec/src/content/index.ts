@@ -16,6 +16,7 @@ export { isQuestionId, nameOfQuestion, type QuestionId } from '../content-rules/
 export { checkIn, JUDGED_CHECK } from '../content-rules/judged/without.ts'
 export { messagesIn } from '../content-rules/messages-words.ts'
 export { saidNoIn } from '../content-rules/said-no.ts'
+export { countryIn, phonesIn } from '../telephones/words.ts'
 
 /** The kinds that are personal data, in the order in which people ask for them. A key or a token is none, and those of `SHAPES_BY_CHOICE` are asked for one by one. */
 export const PERSONAL_SHAPES = [

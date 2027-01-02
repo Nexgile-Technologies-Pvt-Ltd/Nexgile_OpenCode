@@ -34,6 +34,7 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
   workbenches: OF_THE_CASE,
   observations: 'the answer lies in the object store, encrypted with the key of its case, and the column is empty',
   run_file_parts: 'encrypted with a key of its own, which is counted in `run_files`',
+  start_list_lines: 'encrypted with the key of their list, which is counted in `start_lists`',
   outside_computer_acts: 'gone after ten minutes, and whoever waits for one asks again',
   record_lists: 'a signature: `countListsBySigner` counts it',
   mail_designs: 'a picture for everybody who gets an email',

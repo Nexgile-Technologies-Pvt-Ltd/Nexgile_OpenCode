@@ -1,6 +1,8 @@
 /** Files (FIL-1): what people and programs hand in to begin a run with, and every file of a case, to be seen and saved. docs/agents/files.md is the page. */
 import { type FileProblem, type FileRefused, isGone, MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { type FileGiver, type FileRow, listChatAgents, loadFile } from '@nexgile/agent-runtime/store'
+import { type Opening, REST_AFTER_WRONG_MS } from '@nexgile/agent-runtime/locked-files'
+import { LONGEST_PASSWORD } from '@nexgile/agent-runtime/secrets'
+import { type FileGiver, type FileRow, isLocked, listChatAgents, loadFile } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { z } from 'zod'
@@ -10,7 +12,8 @@ import { whoHears } from '../http/downloads.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
-import { fileIsShut, type Found, GivenFile, givenFile, isShut, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { fileLost } from '../inbox/file-pages.ts'
+import { fileIsShut, type Found, GivenFile, givenFile, isShut, mayUnlock, savedAs, viewOfFile } from '../inbox/given-file.ts'
 import { readableFile } from '../inbox/readable-file.ts'
 import { classStated } from './classes.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
@@ -73,10 +76,10 @@ async function fileOf({ runtime, area, caller }: Context, id: string): Promise<F
 }
 
 /** What became of the bytes that were sent. The last ones bring somebody to look into the file. */
-async function afterBytes({ runtime, area, pieces }: Context & { pieces: AsyncIterable<Uint8Array> }, by: FileGiver, id: string, from: number) {
+async function afterBytes({ runtime, area, caller, pieces }: Context & { pieces: AsyncIterable<Uint8Array> }, by: FileGiver, id: string, from: number) {
   const result = await runtime.files.receive({ areaId: area, id, by, from, bytes: pieces })
   if (result.kind === 'refused') throw refusedFile(result)
-  return viewOfFile(runtime, area, { kind: 'start', file: await runtime.files.whenLookedAt(area, result.file, PATIENCE_MS) })
+  return viewOfFile(runtime, area, caller, { kind: 'start', file: await runtime.files.whenLookedAt(area, result.file, PATIENCE_MS) })
 }
 
 export const fileRoutes = [
@@ -135,7 +138,7 @@ export const fileRoutes = [
       await runtime.areaSettings.look()
       const linked = await runtime.files.link({ areaId: area, by, place: body.place, at: body.path, class: classStated(runtime, area, body.class), signal: request.signal })
       if (linked.kind === 'refused') throw refusedFile(linked)
-      return viewOfFile(runtime, area, { kind: 'start', file: await runtime.files.whenLookedAt(area, linked.file, PATIENCE_MS) })
+      return viewOfFile(runtime, area, caller, { kind: 'start', file: await runtime.files.whenLookedAt(area, linked.file, PATIENCE_MS) })
     },
   }),
   route({
@@ -168,6 +171,26 @@ export const fileRoutes = [
     },
   }),
   route({
+    id: 'files.open',
+    method: 'POST',
+    path: `${FILES}/:file/open`,
+    who: { kind: 'any_role', programKey: ['files'] },
+    summary: 'Opens a file that needs a password. Agents and steps read it from then on, and a run that waits for it goes on. The file itself stays as it came, with its lock. The password is used once and written down nowhere. After five wrong ones nobody tries another for 15 minutes. For whoever has given the file, for an operator, and for whoever is asked something that shows it; a program only before a run has begun with it.',
+    params: FilePath,
+    body: z.strictObject({ password: z.string().min(1).max(LONGEST_PASSWORD) }),
+    answer: GivenFile,
+    errors: ['conflict', 'unprocessable', 'too_many', 'unavailable'],
+    async handle({ runtime, area, caller, params, body }) {
+      const found = await readableFile(runtime, area, caller, params.file)
+      if (!found) throw new HttpError('not_found', 'This does not exist here, or it is not for you.')
+      const opening = found.kind === 'start' && caller.kind !== 'nobody' ? await opened(runtime, area, caller, found, body.password) : ({ kind: 'open' } as const)
+      const now = await runtime.files.named(area, params.file)
+      if (opening.kind === 'lost' || now === null) throw fileLost()
+      if (opening.kind !== 'opened') throw notOpened(opening)
+      return viewOfFile(runtime, area, caller, { ...found, kind: 'start', file: now } as Found)
+    },
+  }),
+  route({
     id: 'files.get',
     method: 'GET',
     path: `${FILES}/:file`,
@@ -184,7 +207,7 @@ export const fileRoutes = [
       if (!found) throw new HttpError('not_found', 'This does not exist here, or it is not for you.')
       const of = found.kind === 'start' ? found.ofBase : undefined
       // whoever asks for a file that waits brings somebody to look into it, also after a stop of the program
-      const view = await viewOfFile(runtime, area, found.kind === 'start' ? { ...found, file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
+      const view = await viewOfFile(runtime, area, caller, found.kind === 'start' ? { ...found, file: await runtime.files.whenLookedAt(area, found.file, PATIENCE_MS) } : found)
       return { ...view, base: of ? { id: of.base, title: of.title, document: { name: of.name, title: of.document, version: of.version, isNow: of.isNow } } : null }
     },
   }),
@@ -200,6 +223,34 @@ export const fileRoutes = [
     handle: async (ctx) => await fileAnswer(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file)),
   }),
 ]
+
+async function opened(runtime: Runtime, area: string, caller: Exclude<Caller, { kind: 'nobody' }>, found: Found, password: string): Promise<Opening> {
+  const { file } = found as Extract<Found, { kind: 'start' }>
+  // whoever asks again, because the answer to the first time got lost, hears that it is open
+  if (isLocked(file) && !(await mayUnlock(runtime, area, caller, found))) throw new HttpError('forbidden', 'You can see this file. Only whoever has given it, an operator, and whoever is asked something about it, types its password in.')
+  const by = { kind: caller.kind === 'person' ? ('person' as const) : ('api' as const), id: caller.id }
+  const opening = await runtime.files.locked.open(area, file.id, password, by, caller.kind === 'person' ? { kind: 'person', id: caller.id } : null)
+  return opening ?? { kind: 'lost' }
+}
+
+/** Why it is still closed. None of these sentences says anything about the password. */
+function notOpened(opening: Exclude<Opening, { kind: 'opened' | 'lost' }>): HttpError {
+  switch (opening.kind) {
+    case 'wrong': return new HttpError('unprocessable', 'This is not the password of the file. Look at capital letters, and at a 0 and an O.', { reason: 'password_wrong' })
+    case 'too_many': {
+      const seconds = Math.ceil(REST_AFTER_WRONG_MS / 1000)
+      return new HttpError('too_many', 'Five wrong passwords were tried with this file. Ask whoever has sent it, and try again in 15 minutes.', { reason: 'password_rests', headers: { 'retry-after': String(seconds) } })
+    }
+    case 'open': return new HttpError('conflict', 'This file needs no password.', { reason: 'file_open' })
+    case 'rights': return new HttpError('unprocessable', 'No password opens this file. A service of the company that made it says who may read it. Ask the sender for a copy without this protection.', { reason: 'file_rights' })
+    case 'other_way': return new HttpError('unprocessable', 'This file is locked in a way that the Runtime does not open, such as a file of Word or Excel from before 2007. Open it on your computer, save it without its password, and give that one.', { reason: 'file_other_way' })
+    case 'elsewhere': return new HttpError('unprocessable', 'This file stays in the system in which it lies, and is not opened there. Save it, and give it as a file.', { reason: 'file_elsewhere' })
+    case 'damaged': return new HttpError('unprocessable', 'This file is damaged, so it does not open. Ask the sender for it again.', { reason: 'file_damaged' })
+    case 'too_much': return new HttpError('unprocessable', 'This file is too large to be opened here. Open it on your computer, save it without its password, and give that one.', { reason: 'file_too_much' })
+    case 'refused': return new HttpError('unprocessable', 'The password is right, and in the file something was found that looks like a virus. It stays closed.', { reason: 'file_refused' })
+    case 'not_now': return new HttpError('unavailable', 'The program that looks for viruses gives no answer at the moment, and nobody opens a file without it. Try again in a few minutes.', { reason: 'not_looked_at', headers: { 'retry-after': '60' } })
+  }
+}
 
 /** The file itself, for whoever may have it: that is asked before. */
 export async function fileAnswer(runtime: Runtime, area: string, found: Found): Promise<Response> {

@@ -133,7 +133,7 @@ test('with the keyboard alone: from the tab to the word, Escape goes back to whe
   await page.keyboard.press('Enter')
   await expect(form(page)).toHaveCount(0)
   await expect(page.locator(':focus')).toBeVisible()
-  await expect(page.getByText('Every word of this page is sure or was checked.')).toBeVisible()
+  await expect(page.getByText('Every word of this page is sure or was checked.', { exact: true })).toBeVisible()
   // nothing written is no word, and has a button of its own
   await page.getByText('The text of this page').focus()
   await page.keyboard.press('Enter')
@@ -263,7 +263,7 @@ test('the line is gone, the Runtime makes a mistake, and the sign-in ends: what 
   await lookedAt(page)
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(form(page)).toHaveCount(0)
-  await expect(page.getByText('Every word of this page is sure or was checked.')).toBeVisible()
+  await expect(page.getByText('Every word of this page is sure or was checked.', { exact: true })).toBeVisible()
   expect((await correctedIn(bench, page, 'mosaic', run)).map(({ now }) => now)).toEqual(['12', '30'])
 })
 
@@ -567,4 +567,20 @@ test('an archive of a claim: what is in it, which file nobody could open, and ea
   await fits(theirs)
   await expectAccessible(theirs)
   await small.close()
+})
+
+for (const name of ['Parts are missing.eml', 'Parts are missing.msg']) test(`a saved email with a screenshot in its text, ${name.slice(-4)}: the picture is a file of the email, its words are read, and the logo of the signature is nowhere`, async ({ context, bench }) => {
+  const html = `<p>The van brought this note, and two parts are missing:</p><p><img width="600" height="800" src="cid:image001.jpg"></p><p>Mia</p><p><img width="100" height="40" src="cid:image002.png"></p>`
+  // the logo is 100 by 40 dots, as its first bytes say
+  const logo = Buffer.from('89504e470d0a1a0a0000000d494844520000006400000028080600000000000000', 'hex').toString('base64')
+  const email = { subject: 'Parts are missing', html, pictures: [{ name: 'image001.jpg', base64: picture('delivery-note.jpg') }, { name: 'image002.png', base64: logo }] }
+  const read = { why: null, holds: [{ what: 'files', count: 1 }], noticed: [] }
+  const { page } = await open(bench, context, { area: 'ledger', files: [{ name, email, pages: { real: [1] }, read }] })
+  await expect(row(page, name)).toContainText(/1 file inside · Text in 1 picture recognised, \d\d% sure/)
+  const mail = shown(page, name)
+  await drawn(page)
+  await expect(mail).toContainText('image001.jpg')
+  await expect(mail).not.toContainText('image002.png')
+  await expect(mail.getByRole('heading', { name: '1 word to check' })).toBeVisible()
+  await expectAccessible(page)
 })

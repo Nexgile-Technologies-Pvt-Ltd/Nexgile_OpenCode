@@ -31,7 +31,7 @@ type Drawn = Answer<'run_files.drawn'>['rows'][number]
 /** So many of them stand on one page for paper, each with all its runs: a browser prints no thousand pages at once. */
 const ON_ONE_PAPER = 25
 const LINK = 'inline-flex min-h-9 items-center underline underline-offset-2 pointer-coarse:min-h-11'
-const PAPER = { path: 'runs/on-paper', load: async () => (await withLateTexts(import('./RunPage.tsx'), 'agents.stop', 'agents.stop.covers', 'files', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.head', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.reads', 'runs.scored', 'runs.sentences', 'runs.show', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.waits', 'severity')).RunOnPaper }
+const PAPER = { path: 'runs/on-paper', load: async () => (await withLateTexts(import('./RunPage.tsx'), 'agents.stop', 'agents.stop.covers', 'files', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.head', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.reads', 'runs.scored', 'runs.sentences', 'runs.sentences.source', 'runs.show', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.waits', 'severity')).RunOnPaper }
 
 export interface DrawnRunsProps extends Pick<ConsolePageProps, 'me'> {
   area: AreaOfMe

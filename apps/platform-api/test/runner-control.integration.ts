@@ -931,11 +931,20 @@ describe('heartbeats', () => {
     expect('disabledFeatures' in (await rc('POST', 'heartbeat', a.session, heartbeatBody())).body).toBe(false)
   })
 
-  test('a heartbeat that is not a RunnerHeartbeat is 400 validation_failed, including extra workspace or organisation fields', async () => {
+  test('a heartbeat with more in it than this release knows is taken, and another workspace or organisation that it names is not read', async () => {
+    const [r, other] = [await running(), await running()]
+    const res = await rc('POST', 'heartbeat', r.session, { ...heartbeatBody({ state: 'busy', busy: true }), workspaceId: other.id, runnerInstanceId: other.instanceId, orgId: B(), ofALaterRelease: [1] })
+    expect(res.status).toBe(200)
+    const kept = async (instance: string) => [...(await w.t.admin`select workspace_id, org_id from runner_heartbeats where runner_instance_id = ${instance}`)]
+    expect(await kept(r.instanceId)).toEqual([{ workspace_id: r.id, org_id: A() }])
+    expect(await kept(other.instanceId)).toEqual([])
+  })
+
+  test('a heartbeat that is not a RunnerHeartbeat is 400 validation_failed', async () => {
     const r = await running()
     for (const body of [
-      { ...heartbeatBody(), workspaceId: crypto.randomUUID() },
-      { ...heartbeatBody(), orgId: B() },
+      { ...heartbeatBody(), busy: 'yes' },
+      { ...heartbeatBody(), version: 'x'.repeat(65) },
       { ...heartbeatBody(), activeClients: -1 },
       { ...heartbeatBody(), busyReasons: Array.from({ length: 21 }, () => 'x') },
       { ...heartbeatBody(), state: 'sleeping' },
@@ -1895,6 +1904,14 @@ describe('platform calls and GitHub wakes (M3)', () => {
     await send('check_run', check('completed'))
     w.clock.now += 6_000
     expect([await beat(r, [7, 8]), await beat(other, [9])]).toEqual([[{ repo: repo!, number: 8 }], [{ repo: repo!, number: 9 }]])
+    // what happened to one is still told when the list changes before it was: another thread's pull request came, and one went
+    w.clock.now += 60_000
+    await send('pull_request_review', review)
+    w.clock.now += 2_000
+    expect(await beat(r, [7, 11])).toBeUndefined()
+    w.clock.now += 4_000
+    expect(await beat(r, [7, 11, 12])).toEqual([{ repo: repo!, number: 7 }])
+    expect((await watchRows(r.id)).map((one) => one.number)).toEqual([7, 11, 12])
     // one that stopped reads everything when it wakes
     await m3Stop(other.id)
     await send('check_run', check('completed'))

@@ -1398,16 +1398,7 @@ This is a branched conversation. All prior messages in this conversation are par
         // Regular resume failure (no branch fork): clear the session and retry
         // with raw recovery context. onSdkSessionIdCleared persists the
         // cleared sdkSessionId; there are no branch fields to clear here.
-        this.sessionId = null;
-        this.config.onSdkSessionIdCleared?.();
-        this.pinnedPreferencesPrompt = null;
-        this.pinnedIncludeCoAuthoredBy = null;
-        this.pinnedProjectContext = null;
-        this.preferencesDriftNotified = false;
-
-        let retryMessage = userMessage;
-        const recoveryContext = this.buildRecoveryContext();
-        if (recoveryContext) retryMessage = recoveryContext + userMessage;
+        const retryMessage = await this.beginAnew(userMessage);
 
         yield { type: 'info', message: 'Restoring conversation context...' };
         yield* this.chat(retryMessage, attachments, { isRetry: true });
@@ -1606,16 +1597,7 @@ This is a branched conversation. All prior messages in this conversation are par
         }
 
         // Regular resume failure: clear sessionId and retry with raw recovery context.
-        this.sessionId = null;
-        this.config.onSdkSessionIdCleared?.();
-        this.pinnedPreferencesPrompt = null;
-        this.pinnedIncludeCoAuthoredBy = null;
-        this.pinnedProjectContext = null;
-        this.preferencesDriftNotified = false;
-
-        let retryMessage = userMessage;
-        const recoveryContext = this.buildRecoveryContext();
-        if (recoveryContext) retryMessage = recoveryContext + userMessage;
+        const retryMessage = await this.beginAnew(userMessage);
 
         yield { type: 'info', message: 'Session expired, restoring context...' };
         yield* this.chat(retryMessage, attachments, { isRetry: true });
@@ -1812,16 +1794,7 @@ This is a branched conversation. All prior messages in this conversation are par
         }
 
         // Regular resume failure (no branch fork): clear sessionId only.
-        this.sessionId = null;
-        this.config.onSdkSessionIdCleared?.();
-        this.pinnedPreferencesPrompt = null;
-        this.pinnedIncludeCoAuthoredBy = null;
-        this.pinnedProjectContext = null;
-        this.preferencesDriftNotified = false;
-
-        let retryMessage = userMessage;
-        const recoveryContext = this.buildRecoveryContext();
-        if (recoveryContext) retryMessage = recoveryContext + userMessage;
+        const retryMessage = await this.beginAnew(userMessage);
 
         const statusMessage = errorMsg.includes('session') || errorMsg.includes('resume')
           ? 'Conversation sync failed, restoring context...'

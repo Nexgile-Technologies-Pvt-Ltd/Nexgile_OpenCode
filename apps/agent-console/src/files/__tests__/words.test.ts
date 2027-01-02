@@ -69,7 +69,7 @@ describe('why a file is not taken', () => {
 describe('a file of a case', () => {
   const [PDF, JPEG] = ['application/pdf', 'image/jpeg']
   const read = (pages: number, words: number, unsure = 0, unread = 0) => ({ pages, words, unsure, unread })
-  const file = { type: JPEG, size: 177_221, read: null, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true, madeBy: null }
+  const file = { type: JPEG, size: 177_221, read: null, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true, madeBy: null, papersLeft: null }
 
   test('has something for a person to do, or was read, or neither is known', () => {
     expect([null, read(1, 55, 1), read(1, 55), read(0, 0, 0, 1), read(0, 0)].map((recognised) => standingOf({ recognised, read: null, state: 'ready' }))).toEqual([null, 'look', 'read', 'look', 'read'])
@@ -106,7 +106,7 @@ describe('what an agent got of a file', () => {
   const [PPTX, ZIP, PDF] = ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip', 'application/pdf']
   const holds = (all: Record<string, number>) => Object.entries(all).map(([what, count]) => ({ what, count }))
   const noticed = (all: Partial<Record<NoteCode, number>>) => Object.entries(all).map(([code, count]) => ({ code, count }))
-  const file = { size: 48_000, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: false, madeBy: null }
+  const file = { size: 48_000, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: false, madeBy: null, papersLeft: null }
 
   test.each([
     ['a workbook', XLSX, { why: null, holds: holds({ sheets: 4, rows: 212, formulas: 30 }), noticed: [] }, 'read', '4 sheets, 212 rows, formulas read as values', '4 Blätter, 212 Zeilen, Formeln als Werte gelesen'],
@@ -128,6 +128,16 @@ describe('what an agent got of a file', () => {
   test('a scan says what was recognised, and what is missing beside it', () => {
     const one = { ...file, type: PDF, hasPictures: true, recognised: { pages: 2, words: 40, unsure: 0, unread: 0 }, read: { why: null, holds: holds({ pages: 3 }), noticed: noticed({ hidden_text: 1 }) } }
     expect([standingOf(one), aboutFileOfCase(en, one)]).toEqual(['read', 'Scan, 2 pages, text recognised · 1 hidden text left out'])
+  })
+
+  test('the scan of a pile says how many documents lie in it, and with how many of them nothing was done yet', () => {
+    const pile = { ...file, type: PDF, hasPictures: true, read: { why: null, holds: holds({ pages: 5, documents: 4 }), noticed: [] } }
+    const both = (papersLeft: Array<{ from: number; to: number }> | null, more = {}) => [en, de].map((texts) => aboutFileOfCase(texts, { ...pile, papersLeft, ...more }))
+    const two = [{ from: 2, to: 3 }, { from: 5, to: 5 }]
+    expect(both(two)).toEqual(['5 pages, 4 documents, one behind the other · nothing was done yet with 2 of them', '5 Seiten, 4 Dokumente hintereinander · mit 2 davon ist noch nichts geschehen'])
+    expect(both(two, { recognised: { pages: 5, words: 90, unsure: 0, unread: 0 } })[0]).toBe('4 documents, one behind the other · nothing was done yet with 2 of them · Scan, 5 pages, text recognised')
+    // nothing was done with any of them so far, or something with each
+    for (const none of [null, []]) expect(both(none)[0]).toBe('5 pages, 4 documents, one behind the other')
   })
 
   test('an archive says first how much is in it, and then what was recognised in its pictures', () => {

@@ -66,6 +66,7 @@ Slack, Microsoft Teams and other programs of the company have their own hours of
 - **The run waits**, in the list and on its page: "Ready since 23:04. It goes out on 5 January 2027 at 08:00, so that it wakes nobody". Its story says why: "It is too late for today in Berlin." It waits over a restart of the program and costs nothing meanwhile.
 - **Whoever is asked for a yes** reads it above the buttons, and on the card in Slack or Teams, before they decide: after a yes of now it goes out in the morning. They need not stay up for it, and the yes holds until then. This is also so for a [yes for later](approvals.md#a-yes-for-later) whose time is in the night.
 - **"Send it now"** stands on the page of the run for operators and administrators, for the one message that cannot wait. It asks for a reason. That message alone goes out, with everything else looked at as always, and what other runs have ready still waits. Who it was and why stands in the record. What still waits for a yes cannot be sent that way.
+- **"We come tomorrow" is wrong in the morning.** The agent hears that before anything waits and [writes the day with its date](days-that-move.md). What a step of a workflow sends, a person reads first.
 - **Everything is looked at once more in the morning**: the limits, the stops, [the data behind it](observations.md) and what somebody has said no to. When the customer has paid meanwhile, the reminder does not go out.
 - **The page "Not at night"** says how many wait now, and when the next one goes out.
 

@@ -6,7 +6,7 @@
  */
 import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf } from '@nexgile/agent-spec/asked'
+import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf, wordsBehind } from '@nexgile/agent-spec/asked'
 import { isObjectPlace, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import { ExampleSchema, LinkSchema, MapThingSchema, MapWordSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import { type MatchEntry, MatchEntrySchema } from '@nexgile/data-across/match'
@@ -71,7 +71,7 @@ export const mistakesIn = ({ kind, content }: Pick<EntryToAsk, 'kind' | 'content
 
 /** Everything that this person may ask about now. `mapAt`: with the map of that moment, for a measurement of a version that does not count yet (PRV-2, quality/gate.ts). */
 export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: MapAt): Promise<OpenMap> {
-  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, onlyYears: true, ...(mapAt !== undefined && { at: mapAt }) })
+  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, onlyDays: true, ...(mapAt !== undefined && { at: mapAt }) })
   return { ...mapOf(viewer, { version, entries }, await newWordsIn(tx, entries.filter(({ kind }) => kind === 'object'))), counting: entries }
 }
 /** The same of these entries, for a question about what counted once, or about a text that waits (versions/side.ts). */
@@ -128,9 +128,9 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
 /** The same out of entries that somebody has read already. */
 export function askableFrom(entries: readonly EntryToAsk[], words: NewWords = new Map()): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {}, words: {} } as { -readonly [P in Exclude<keyof MapEntries, 'matches'>]: Record<string, unknown> }
-  // nothing is answered out of an entry that names something which does not count, and a rule is no table: whoever takes a number into a project has read all kinds. Of the words only the one for the
-  // business year changes a query
-  const good = entries.filter(({ kind, missing, content }) => missing.length === 0 && (kind === 'match' || (Object.hasOwn(PARTS, kind) && (kind !== 'word' || content.business_year !== undefined))))
+  // nothing is answered out of an entry that names something which does not count, and a rule is no table: whoever takes a number into a project has read all kinds. Of the words only those for the
+  // business year and for working days change a query
+  const good = entries.filter(({ kind, missing, content }) => missing.length === 0 && (kind === 'match' || (Object.hasOwn(PARTS, kind) && (kind !== 'word' || content.business_year !== undefined || content.working_days !== undefined))))
   const matches = new Map<string, MatchEntry>()
   for (const entry of good) {
     const read = readOf(entry)
@@ -187,7 +187,7 @@ export function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
 export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries'>, question: CheckedQuestion, asked: readonly string[], matches: readonly string[] = []): Rests[] {
   const things = everyTableOf(question).flatMap(({ id }) => (askable.tables.find((table) => table.id === id)?.thing ? [{ kind: 'thing', id } as const] : []))
   const keys: CompanyMapKey[] = [
-    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question), ...matches.map((id) => ({ kind: 'match', id }) as const), ...(question.used.words ?? []).map((id) => ({ kind: 'word', id }) as const),
+    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question), ...matches.map((id) => ({ kind: 'match', id }) as const), ...wordsBehind(question.used).map((id) => ({ kind: 'word', id }) as const),
   ]
   return [...new Map(keys.flatMap((key) => { const entry = entries.get(nameOf(key)); return entry ? [[nameOf(key), entry] as const] : [] })).values()]
 }

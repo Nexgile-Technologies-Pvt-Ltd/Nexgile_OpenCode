@@ -159,3 +159,22 @@ test('an operator sends one that cannot wait: it alone goes out, once, and the r
   await say({})
   await isDone(other.id)
 })
+
+test('a message that says "tomorrow" and waits for the next day: a person reads what it means then, and their yes counts for that morning', async () => {
+  // nothing goes out today, by the clock of the area
+  const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'short' }).format(new Date()).toLowerCase()
+  await say({ hours: '12:00-20:00', freeDays: [weekday] })
+  const { status, body: started } = await world.ask(otto, 'POST', `${AREA}/workflows/text-at-once/runs`, { input: { name: 'tomorrow', to: BERLIN, text: 'We come tomorrow between 9 and 11.' } })
+  expect(status).toBe(201)
+  let asked: any
+  await until('somebody is asked', async () => (asked = (await world.ask(olivia, 'GET', `${AREA}/inbox?limit=100`)).body.entries.find((one: any) => one.run === started.runId)) !== undefined, 20_000)
+  const { body } = await world.ask(olivia, 'GET', `${AREA}/approvals/${asked.id}`)
+  expect(body).toMatchObject({ askedBy: 'days-check', notNow: { because: 'day' }, moving: { timeZone: 'Europe/Berlin', words: [{ path: ['text'], written: 'tomorrow', isMoved: true }] } })
+  const [word] = body.moving.words
+  expect([body.moving.on > word.writtenOn, word.reads > word.meant]).toEqual([true, true])
+  expect((await world.ask(olivia, 'POST', `${AREA}/approvals/${asked.id}/decide`, { answer: 'yes' })).body).toMatchObject({ outcome: 'taken', approval: { state: 'given' } })
+  // it waits, and nobody is asked again
+  expect(await waitsForMorning(started.runId)).toBe(body.notNow.until)
+  await say({})
+  expect((await now(started.runId)).state).toBe('waiting')
+})

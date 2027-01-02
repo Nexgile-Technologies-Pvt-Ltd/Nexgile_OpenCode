@@ -79,7 +79,7 @@ function SentRules({ step: { numbers, reason }, mayEdit, seesProgress, at }: { s
       {reason !== 'switched_off' && (
         <>
           {mayEdit && <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.experts.how')}</p>}
-          <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
+          <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 text-label-sm">
             {seesProgress && <ShellLink href={ruleCheckProgressPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.experts.progress')}</ShellLink>}
             <ShellLink href={ruleChecksPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-mine="">{t('specs.oldSystem.experts.mine')}</ShellLink>
           </div>
@@ -135,7 +135,7 @@ function WriteStep({ org, project, client, systemId, numbers, seq, starting, acc
         {numbers.toReview > 0 && <Fact name="toReview" label={t('specs.oldSystem.write.toReview')}>{formatNumber(numbers.toReview)}</Fact>}
         {numbers.toAccept > 0 && <Fact name="toAccept" label={t('specs.oldSystem.write.toAccept')}>{formatNumber(numbers.toAccept)}</Fact>}
       </Facts>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
         {numbers.firstToAccept && <ShellLink href={acceptPath(org.slug, project.key, systemId, numbers.runId, numbers.firstToAccept)} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>}
         {numbers.firstToAccept && acceptAll && <SecondaryButton onClick={() => void acceptAll.onPress()} disabled={acceptAll.isBusy} aria-busy={acceptAll.isBusy || undefined} data-old-step-accept-all="">{t('specs.suggestions.dock.acceptAll')}</SecondaryButton>}
         <ShellLink href={featuresPath(org.slug, project.key)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.write.more')}</ShellLink>

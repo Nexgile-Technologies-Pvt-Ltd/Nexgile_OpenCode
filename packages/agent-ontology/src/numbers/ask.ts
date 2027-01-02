@@ -8,13 +8,15 @@
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/meanings'
 import { daysOfPart } from '@nexgile/agent-spec/meanings'
-import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
+import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, LevelOf, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
 
 /** By what the rows of a table are put into groups. */
 export type PartKey =
   /** A field, as a text. Null: the row leads to nothing, or nothing stands there. */
   | { by: 'field'; field: FieldAt; isOfRate?: undefined }
+  /** Of groups that lie in groups, the one of a level. Null: as above. */
+  | { by: 'level'; field: FieldAt; level: LevelOf; isOfRate?: undefined }
   /** The year, the month or another span in which the day of the row lies, in the words of an answer: `2026`, `2026-Q4`, `2026-10`, `2026-W41`, `2026-10-05`. */
   | { by: DaySplit; field: FieldAt; /** Only so that each amount finds the rate of its day. Nobody has asked for lines of these days. */ isOfRate?: true }
 
@@ -22,7 +24,7 @@ export type PartKey =
 export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 'max'; args: readonly Expr[]; /** One half of an average. */ isOfAverage?: true }
 
 export interface PartQuestion {
-  /** The object through whose rows it goes. In its expressions a column is `[object, field]`. */
+  /** The object through whose rows it goes. In its expressions a column is `[object, field]`, or `[object, field, '2']` of the group two levels above that row. */
   object: string
   /** Only those of its rows that stand for this thing, of which the object is a part: each thing once, in the row that the map names (`moved_to` and `first_by`). What is asked about a row is asked about that one. */
   once?: string
@@ -81,7 +83,7 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
     days: spans === null ? null : { of: part.day!, spans },
     ...(wanted.chosen && { chosen: wanted.chosen.map(({ at, choice }) => ({ at, choice })) }),
-    keys: [...wanted.splits.map(({ object, field, over, by }): PartKey => ({ by: by ?? 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
+    keys: [...wanted.splits.map(({ object, field, over, by, level }): PartKey => { const at = { object, field, ...(over !== undefined && { over }) }; return level ? { by: 'level', field: at, level } : { by: by ?? 'field', field: at } }), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
   }
 }
 

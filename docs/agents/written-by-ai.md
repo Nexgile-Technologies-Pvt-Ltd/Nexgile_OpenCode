@@ -4,7 +4,7 @@ A letter that an agent wrote looks like every other letter. Since 2 August 2026,
 
 This page says where the mark stands, when there is one, and how somebody finds out whether a file that they have came from one of your agents.
 
-> Read against the [guidelines of the Commission](https://digital-strategy.ec.europa.eu/en/policies/guidelines-ai-transparency-obligations) of 20 July 2026 on Article 50. Whether your use falls under it is for your lawyers to say. People who talk with an agent must be told too (Article 50(1)): write that in its [first message](conversations.md).
+> Read against the [guidelines of the Commission](https://digital-strategy.ec.europa.eu/en/policies/guidelines-ai-transparency-obligations) of 20 July 2026 on Article 50. Whether your use falls under it is for your lawyers to say. People who talk with an agent must be told too (Article 50(1)): write that in its [first message](conversations.md). When an agent says that it is a human being, [it hears it](unfinished-letters.md#who-has-written-it).
 
 ## Where it stands
 

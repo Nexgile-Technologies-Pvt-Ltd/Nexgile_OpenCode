@@ -283,6 +283,20 @@ describe('FlagService', () => {
     expect(logs().filter((l) => l.event === 'flags_rules_invalid').map((l) => l.flag)).toEqual(['cloud.terminal'])
   })
 
+  test('a field of a later version is left out and logged, and what this one knows of the rules holds', async () => {
+    const store = controlledSource({
+      'cloud.terminal': { enabled: false, regions: ['mars'] },
+      'specs.mcp': { enabled: true, denyOrgs: [ACME], regions: ['mars'] },
+      'cloud.signup': { enabled: false, environments: 'mars' },
+    })
+    const { flags, logs } = service(store.source)
+    await flags.refresh()
+    expect(flags.isEnabled('cloud.terminal')).toBe(false)
+    expect(flags.isEnabled('specs.mcp', { orgId: ACME })).toBe(false)
+    expect(flags.isEnabled('cloud.signup')).toBe(false)
+    expect(logs().filter((l) => l.event === 'flags_rules_invalid').map((l) => [l.flag, l.fields])).toEqual([['cloud.terminal', ['regions']], ['specs.mcp', ['regions']], ['cloud.signup', ['(rules)']]])
+  })
+
   test('an unknown key throws instead of reading as on', () => {
     const { flags } = service(controlledSource().source)
     expect(() => flags.isEnabled('cloud.nope' as never)).toThrow('Unknown feature flag: cloud.nope')

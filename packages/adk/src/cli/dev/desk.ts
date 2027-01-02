@@ -29,6 +29,13 @@ interface CameAgain {
   came: number
   last: { differs: Array<{ path: string[]; before?: unknown; now?: unknown }> | null; hasMore: boolean }
 }
+/** Somebody wants something by a day in the same matter. */
+interface Wanted {
+  what: string
+  day: string
+  isOver: boolean
+  isLast: boolean
+}
 interface Approval {
   state: string
   title: string
@@ -37,6 +44,7 @@ interface Approval {
   limits: Array<{ per: string; max: string; takes: string; left: string; currency: string | null }>
   peopleNeeded: number
   cameAgain?: CameAgain | null
+  wanted?: Wanted | null
   you: { may: boolean }
 }
 interface Question {
@@ -45,6 +53,7 @@ interface Question {
   text: string
   form: { properties: Record<string, Field>; required?: string[] }
   cameAgain?: CameAgain | null
+  wanted?: Wanted | null
   you: { may: boolean }
 }
 interface Outcome {
@@ -164,6 +173,7 @@ export class Desk {
       const { person, view } = found
       if ('text' in view) {
         tell(`${one.place}: ${view.text}`)
+        this.tellWanted(view)
         this.tellWhatCame(view)
         this.asked = { waiting: one, person, kind: 'question', form: view.form, left: Object.keys(view.form.properties), answer: {} }
         return
@@ -173,10 +183,19 @@ export class Desk {
       if (view.because) tell(`  A person decides, because ${view.because}`)
       for (const { per, takes, max, left, currency } of view.limits) tell(`  It takes ${takes} of ${max}${currency ? ` ${currency}` : ''} for each ${per}, and ${left} is left`)
       if (view.peopleNeeded > 1) tell(`  It needs the yes of ${view.peopleNeeded} people`)
+      this.tellWanted(view)
       this.tellWhatCame(view)
       this.asked = { waiting: one, person, kind: 'approval', came: view.cameAgain?.came ?? 0 }
       return
     }
+  }
+
+  /** The day by which whoever wrote the letter wants it. */
+  private tellWanted({ wanted }: Approval | Question): void {
+    if (!wanted) return
+    const { what, day, isOver, isLast } = wanted
+    const words = what === 'offer' ? 'An offer holds until' : `${what === 'answer' ? 'An answer is wanted' : what === 'money' ? 'Money is wanted' : `Something is to be ${what === 'send' ? 'sent' : 'done'}`} by`
+    this.options.tell(`  ${words} ${day}${isLast ? ', and it was said what happens otherwise' : ''}${isOver ? '. That day is over' : ''}`)
   }
 
   /** What is different in it stands before the person, right above the place where they type their yes. */

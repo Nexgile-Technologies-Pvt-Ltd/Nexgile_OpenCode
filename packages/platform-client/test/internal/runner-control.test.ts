@@ -121,18 +121,15 @@ describe('workspace and refresh', () => {
 })
 
 describe('heartbeat', () => {
-  test('a full heartbeat parses; the body is strict and bounded', () => {
+  test('a full heartbeat parses; the body is bounded', () => {
     expect(RunnerHeartbeat.safeParse(heartbeat).success).toBe(true)
     for (const [label, bad] of [
-      ['extra workspaceId', { ...heartbeat, workspaceId: WS }],
-      ['extra orgId', { ...heartbeat, orgId: ORG }],
       ['unknown state', { ...heartbeat, state: 'sleeping' }],
       ['negative clients', { ...heartbeat, activeClients: -1 }],
       ['fractional sessions', { ...heartbeat, busySessions: 1.5 }],
       ['21 busy reasons', { ...heartbeat, busyReasons: Array.from({ length: 21 }, () => 'turn') }],
       ['long busy reason', { ...heartbeat, busyReasons: ['x'.repeat(41)] }],
       ['501 watched PRs', { ...heartbeat, watchedPullRequests: Array.from({ length: 501 }, (_, i) => ({ repo: 'a/b', number: i })) }],
-      ['extra field in a watch', { ...heartbeat, watchedPullRequests: [{ repo: 'a/b', number: 1, title: 'x' }] }],
       ['long trigger event', { ...heartbeat, githubTriggers: [{ repo: 'a/b', event: 'x'.repeat(61) }] }],
       ['not a time', { ...heartbeat, nextWakeAt: 'tomorrow' }],
       ['long version', { ...heartbeat, version: 'x'.repeat(65) }],
@@ -140,6 +137,12 @@ describe('heartbeat', () => {
     ] as const) {
       expect([label, RunnerHeartbeat.safeParse(bad).success]).toEqual([label, false])
     }
+  })
+
+  test('a field of a later release is left out and refuses nothing: during a deploy, and after one is taken back, a runner is newer than the platform', () => {
+    const watched = { ...heartbeat, watchedPullRequests: [{ repo: 'a/b', number: 1 }], githubTriggers: [{ repo: 'a/b', event: 'push' }] }
+    const later = { ...watched, watchedPullRequests: [{ repo: 'a/b', number: 1, title: 'x' }], githubTriggers: [{ repo: 'a/b', event: 'push', branch: 'x' }], workspaceId: WS, orgId: ORG, moodOfTheRunner: 'good' }
+    expect(RunnerHeartbeat.parse(later)).toEqual(RunnerHeartbeat.parse(watched))
   })
 
   test('the answer: desiredState and the versions; disabledFeatures and aiSettingsVersion are optional', () => {

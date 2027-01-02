@@ -17,10 +17,10 @@ const asCounted: DayRead = (day) => day
 const pad = (value: number, digits = 2): string => String(value).padStart(digits, '0')
 
 export const lastOf = (path: string): string => path.slice(path.indexOf('.') + 1)
-export const nameOf = (key: CheckedKey): string => (key.kind === 'field' ? lastOf(key.field) : key.kind === 'part' ? (key.part === 'day' ? lastOf(key.field) : key.part) : key.kind === 'choice' ? 'choice' : 'value')
+export const nameOf = (key: CheckedKey): string => (key.kind === 'field' ? lastOf(key.field) : key.kind === 'part' ? (key.part === 'day' ? lastOf(key.field) : key.part) : key.kind === 'choice' ? 'choice' : key.kind === 'level' ? lastOf(key.fields[0]!) : 'value')
 
 /** A number goes as a text with all its digits: some drivers would make one with fifteen of them. */
-export const isNumber = (key: CheckedKey, { kind }: CheckedColumn): boolean => key.kind !== 'field' || kind !== 'text'
+export const isNumber = (key: CheckedKey, { kind }: CheckedColumn): boolean => (key.kind !== 'field' && key.kind !== 'level') || kind !== 'text'
 
 export interface Uses {
   functions: Set<number>

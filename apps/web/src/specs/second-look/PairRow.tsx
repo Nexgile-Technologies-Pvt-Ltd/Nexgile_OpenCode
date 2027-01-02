@@ -40,7 +40,7 @@ function SecondWords({ second, rule, labelled }: { second: NonNullable<SecondLoo
         <span dir="auto">{second.text}</span>
       </p>
       {second.code.length > 0 && (
-        <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-foreground/70" aria-label={t('specs.secondLook.row.linesOf', { rule })}>
+        <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-foreground/70" aria-label={t('specs.secondLook.row.linesOf', { rule })}>
           {second.code.map((c) => {
             const lines = c.lineFrom === c.lineTo ? t('specs.sources.code.line', { line: c.lineFrom }) : t('specs.sources.code.lines', { from: c.lineFrom, to: c.lineTo })
             return (

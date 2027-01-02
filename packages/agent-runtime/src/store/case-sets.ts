@@ -7,6 +7,7 @@ import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SetPlan } from '../case-tests/plans.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import type { CaseTestState, SeenCaseTest } from './case-tests.ts'
+import { isLastWord } from './inbox-for.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { mayBeSeen, type RunFinder, thatFit, withOwnPlan } from './run-facts.ts'
 
@@ -79,7 +80,7 @@ export async function findForSet(tx: AreaTx, { finder, runs, package: asked }: R
       (select jsonb_agg(jsonb_build_object('id', r.id, 'workflow', r.workflow, 'releaseDigest', l.digest, 'state', r.state, 'uses', array(select u from unnest(f.uses) u where not u ^@ 'model:'),
           'endStep', (select s.step from run_steps s where s.area_id = r.area_id and s.run_id = r.id and s.kind = 'end' and s.state = 'done' order by s.ended_at desc limit 1),
           'isMarked', exists (select 1 from run_marks m where m.area_id = r.area_id and m.run_id = r.id),
-          'isCorrected', exists (select 1 from approvals a join decisions d on d.area_id = a.area_id and d.approval_id = a.id where a.area_id = r.area_id and a.run_id = r.id and d.wanted is not null)
+          'isCorrected', exists (select 1 from approvals a join decisions d on d.area_id = a.area_id and d.approval_id = a.id where a.area_id = r.area_id and a.run_id = r.id and d.wanted is not null and ${isLastWord(partOf(tx))})
             or exists (select 1 from action_attempts x where x.area_id = r.area_id and x.run_id = r.id and x.undoes is not null and x.state = 'done')) order by md5(r.id), r.id)
         from drawn d join runs r on r.area_id = ${tx.area} and r.id = d.id join run_facts f on f.area_id = r.area_id and f.run_id = r.id join releases l on l.area_id = r.area_id and l.id = r.release_id)::text as candidates`)
   const { able = 0, ...others } = JSON.parse(row!.counts ?? '{}') as Partial<Record<SetLeftOut | 'able', number>>

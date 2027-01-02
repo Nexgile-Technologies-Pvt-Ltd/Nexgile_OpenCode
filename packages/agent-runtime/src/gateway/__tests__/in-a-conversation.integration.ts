@@ -13,10 +13,13 @@ const FILES: Record<string, () => Promise<unknown>> = {
   answers: () => import('./answers.integration.ts'),
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
+  'changed-back': () => import('./changed-back.integration.ts'),
   'checked-numbers': () => import('./checked-numbers.integration.ts'),
   danger: () => import('./danger.integration.ts'),
+  'days-that-move': () => import('./days-that-move.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
+  'for-colleagues': () => import('./for-colleagues.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),
   helpers: () => import('./helpers.integration.ts'),
   'knowledge-bases': () => import('./knowledge-bases.integration.ts'),
@@ -44,6 +47,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'sign-ins': () => import('./sign-ins.integration.ts'),
   steps: () => import('./steps.integration.ts'),
   'taken-back': () => import('./taken-back.integration.ts'),
+  'their-language': () => import('./their-language.integration.ts'),
   'too-many-calls': () => import('./too-many-calls.integration.ts'),
   tries: () => import('./tries.integration.ts'),
   trips: () => import('./trips.integration.ts'),
@@ -52,11 +56,13 @@ const FILES: Record<string, () => Promise<unknown>> = {
   uses: () => import('./uses.integration.ts'),
   version: () => import('./version.integration.ts'),
   web: () => import('./web.integration.ts'),
+  'which-day': () => import('./which-day.integration.ts'),
   'words-of-models': () => import('./words-of-models.integration.ts'),
   workers: () => import('./workers.integration.ts'),
+  'yes-taken-back': () => import('./yes-taken-back.integration.ts'),
 }
-/** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, one whose runs wait for a repair, which no conversation does, and two whose conversations are in `apps/agent-runtime` (`two-ways.integration.ts`, `who-gets-it-talking.integration.ts`, `one-of-several.integration.ts`). */
-const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'over-lines', 'promised', 'recipients', 'records-around', 'repairs', 'several', 'speed', 'taken']
+/** Those that have no run of an agent, those whose runs are all talks (`asked-world.ts`), one that makes both itself, one that only measures, one whose runs wait for a repair, which no conversation does, one that has the whole program for itself (`calculations/__tests__/world.ts`), and two whose conversations are in `apps/agent-runtime` (`two-ways.integration.ts`, `who-gets-it-talking.integration.ts`, `one-of-several.integration.ts`). */
+const NOT_HERE = ['across', 'any-order', 'any-order-workers', 'asked', 'confirmed', 'at-once', 'document-records', 'document-records-later', 'in-a-conversation', 'of-person', 'over-lines', 'promised', 'recipients', 'records-around', 'repairs', 'several', 'speed', 'taken']
 
 test('every test of the gateway is here', () => {
   const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])

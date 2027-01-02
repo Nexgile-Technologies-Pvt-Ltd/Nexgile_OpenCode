@@ -53,7 +53,7 @@ function Became({ store, said, slug }: { store: SaidStore; said: MapWrongSaid; s
   const [isNews, setNews] = useState(state === 'looking')
   useEffect(() => { if (first.current !== state) setNews(true) }, [state])
   return (
-    <div className="order-last flex min-w-0 basis-full flex-wrap items-baseline gap-x-3 gap-y-1 text-label-sm" data-wrong-state={state} data-wrong-reason={said.reason ?? undefined}>
+    <div className="order-last flex min-w-0 basis-full flex-wrap items-baseline gap-x-3 gap-y-2 text-label-sm" data-wrong-state={state} data-wrong-reason={said.reason ?? undefined}>
       <span role={isNews ? 'status' : undefined} className="min-w-0 text-secondary wrap-anywhere">
         {state === 'looking' && <LoaderCircle aria-hidden="true" className="me-1.5 inline size-3.5 align-text-bottom text-accent motion-safe:animate-spin" />}{stateWords(said, t).join(' ')}
         {said.sentence !== null && state !== 'refused' && <> <bdi data-wrong-sentence="">{said.sentence}</bdi></>}

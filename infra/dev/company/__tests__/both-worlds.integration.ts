@@ -111,9 +111,11 @@ async function coworkOfLamps(reader: { host: string; port: number }) {
     }
   }
   for (const [kind, name] of [['object', 'objects'], ['thing', 'things'], ['link', 'links']] as const) await approve(kind, entriesOf(name))
+  // one for all questions, as in the product: what is known of a source for an hour is kept beside it
+  const env = { ...x.env, sessions: watched(x.env.sessions) }
   return {
     x, approve,
-    ask: (question: string) => askInCowork({ ...x.env, sessions: watched(x.env.sessions) }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: x.P.editor.userId, workspaceId: null, sessionId: null, title: 'A question of the hundred', question, lines: LAMPS_LINES }, new AbortController().signal),
+    ask: (question: string) => askInCowork(env, { orgId: x.A, id: Bun.randomUUIDv7(), userId: x.P.editor.userId, workspaceId: null, sessionId: null, title: 'A question of the hundred', question, lines: LAMPS_LINES }, new AbortController().signal),
   }
 }
 

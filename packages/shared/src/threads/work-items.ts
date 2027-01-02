@@ -581,10 +581,12 @@ export type StartWorkItemThreadResult =
 
 /**
  * Why a thread at work does nothing for a while: its AI model did not answer, and it asks again by itself (THR-24). `ai_limit`: the
- * provider takes no more requests for now, which can last hours. `ai_failed`: another failure, tried again three times at most.
+ * provider takes no requests for now, which can last hours. `ai_failed`: another failure, tried again three times at most, for a day when the
+ * provider does not answer at all, and for three days when somebody has to repair a key or an account (#2305).
  * `ai_budget`: a budget in money is used up, and it goes on with the next one (CTL-1).
  */
 export const WORK_ITEM_WAIT_REASONS = { provider_limit: 'ai_limit', failed: 'ai_failed', budget: 'ai_budget' } as const satisfies Record<ThreadRetry['kind'], string>
+export const waitReasonOf = ({ kind, trouble }: Pick<ThreadRetry, 'kind' | 'trouble'>): WorkItemWaitReason => WORK_ITEM_WAIT_REASONS[trouble && trouble !== 'limit' ? 'failed' : kind]
 export type WorkItemWaitReason = (typeof WORK_ITEM_WAIT_REASONS)[keyof typeof WORK_ITEM_WAIT_REASONS]
 export const isWorkItemWaitReason = (reason: string | null | undefined): reason is WorkItemWaitReason => Object.values<string | null | undefined>(WORK_ITEM_WAIT_REASONS).includes(reason)
 
@@ -639,7 +641,7 @@ export function workItemThreadChange(
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     // Model text: secrets masked before it leaves the runner (the platform stores the event)
     ...(summary ? { summary: workItemSyncText(summary, thread.mode === 'chat' ? WORK_ITEM_ANSWER_MAX : WORK_ITEM_SYNC_TEXT_MAX) } : {}),
-    ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: WORK_ITEM_WAIT_REASONS[waits.kind] } : {}),
+    ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : waits ? { stopReason: waitReasonOf(waits) } : {}),
     spentUsd: Math.round((thread.budget?.spentUsd ?? 0) * 10_000) / 10_000,
     ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: Math.round(thread.budget.usd * 100) / 100 } : {}),
     at: at.toISOString(),

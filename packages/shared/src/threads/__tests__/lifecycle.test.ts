@@ -130,6 +130,21 @@ describe('notifications', () => {
     expect(notices([asks], [asks], away)).toEqual([])
   })
 
+  it('#2305: an account that has to be repaired is told once, however many threads wait for it', () => {
+    const waits = (id: string, trouble: 'account' | 'away' | 'limit') => base({ id, title: `Task ${id}`, running: true, retry: { kind: 'provider_limit', trouble, attempt: 1, since: AT, until: AT } })
+    const told = (before: ThreadRecord[], after: ThreadRecord[], view = away) => notices(before, after, view).map(n => [n.kind, n.key, n.threadId])
+    const t2 = base({ id: 't2', running: true })
+    expect(told([working, t2], [waits('t1', 'account'), waits('t2', 'account')])).toEqual([['needs_you', 'threads.notify.repair', 't1']])
+    expect(notices([working], [waits('t1', 'account')], away)[0]!.english).toBe('"Task t1" waits: the AI provider refuses the key or the account')
+    // another thread, or another try, of the same trouble says nothing more; a new trouble after the repair does
+    expect(told([waits('t1', 'account'), t2], [waits('t1', 'account'), waits('t2', 'account')])).toEqual([])
+    expect(told([waits('t1', 'account')], [working])).toEqual([])
+    expect(told([working], [waits('t1', 'account')], looking)).toEqual([])
+    // nobody has to do anything about these
+    expect(told([working], [waits('t1', 'away')])).toEqual([])
+    expect(told([working], [waits('t1', 'limit')])).toEqual([])
+  })
+
   it('THR-22: a report that puts a question to the person needs them, each new question once', () => {
     const question = { text: 'Which database?', suggestions: ['Postgres', 'SQLite'] }
     const asked = base({ lastReport: { at: AT, report: { ...report('blocked'), question } } })

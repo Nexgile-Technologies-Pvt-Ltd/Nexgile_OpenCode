@@ -7,7 +7,7 @@ const record = (key: string, city: string) => ({ key, name: 'Anna Miller', value
 const day = { path: ['day'], kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing', by: null, writtenOn: null, timeZone: null }
 const view = {
   agent: 'desk', takesBack: false, input: { customer: 'K-1', to: 'ana@hill.test', day: '2027-04-03', lines: [{ day: 'Monday' }] },
-  twoWays: [day], unread: [{ path: ['to'], address: 'ana@hill.test', near: ['anna@hill.test', 'ana@hills.test'] }],
+  twoWays: [day], unread: [{ path: ['to'], address: 'ana@hill.test', near: ['anna@hill.test', 'ana@hills.test'], phone: null }],
   oneOf: [{ by: 'name', name: 'Anna Miller', paths: [['customer']], took: record('K-1', 'Hamburg'), others: ['K-2', 'K-3'].map((key) => ({ ...record(key, 'Berlin'), puts: [{ path: ['customer'], value: key }] })) }],
 } as unknown as View
 
@@ -16,6 +16,12 @@ test('each thing once, with everything that can stand in its place', () => {
     ['reading', '03/04/2027', ['4 March 2027']], ['address', 'ana@hill.test', ['anna@hill.test', 'ana@hills.test']], ['record', 'K-1', ['K-2 (Berlin)', 'K-3 (Berlin)']],
   ])
   expect(correctionsOf({ ...view, agent: null }, 'en')).toEqual([])
+})
+
+test('a telephone number in another country is one of them, with the right one in its place', () => {
+  const phone = { path: ['phone'], address: '+441712345678', near: ['+491712345678'], phone: { is: 'added', country: 'GB', read: '0171 2345678' } }
+  const both = { ...view, input: { ...view.input, phone: '+441712345678' }, unread: [...view.unread, phone] } as unknown as View
+  expect(correctionsOf(both, 'en').filter(({ kind }) => kind === 'phone')).toEqual([{ kind: 'phone', written: '+441712345678', ways: [{ value: '+491712345678', name: '+491712345678', wanted: { ...both.input, phone: '+491712345678' } }] }])
 })
 
 test('two days that are written alike are two things', () => {

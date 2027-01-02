@@ -39,6 +39,10 @@ export interface PeopleDeps {
   looksIntoFiles?(areaId: string): FileLook | null
   /** Who may see a case with a class such as PROTECTED, and whether its words may stand in an email (GRD-3). Without it, no case has a class. */
   classes?: Pick<ClassDesk, 'classesIn' | 'raiseByFile' | 'whoSees' | 'whyNoSystem' | 'whyNotIn'>
+  /** How long whoever has decided can take it back, and nothing happens. Without it, or with 0, a decision counts at once. */
+  takeBackMs?(areaId: string): number
+  /** Does this at that time, in this program. Without it, and when the program ends before, the clockwork does it in its next round. */
+  soon?(at: Date, work: () => Promise<unknown>): void
   /** When people of an area work, for what counts only that time. Without it, a usual week. */
   workTimes?: WorkTimes
   /** Without it, nobody outside the company is asked, and an email never has the words of a package. */

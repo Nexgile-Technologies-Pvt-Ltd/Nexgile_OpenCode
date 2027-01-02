@@ -11,6 +11,7 @@
  *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
  * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
  * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake); `readChangedPullRequests`: those that the platform names.
+ * - `followRenamedRepository`, `followRenamedDefaultBranch`: a repository's PRs at their new addresses after it got another name or place, and the base of its threads after its default branch did.
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
  * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
@@ -27,6 +28,7 @@ import { threadQuestionNow } from '@nexgile/shared/threads/approvals'
 import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
 import { onOwnMachine, projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
+import type { RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
 import { prBaseBranch } from '@nexgile/shared/threads/pull-requests'
 import type { RunModels } from '@nexgile/shared/threads/run-models'
@@ -38,6 +40,7 @@ import type { GuestThreadRunner } from '../../threads/far/guest-runner'
 import type { FarThreads } from '../../threads/far/home'
 import type { HomeMessage } from '../../threads/far/protocol'
 import type { AskedModel } from '../../threads/runner'
+import { followRenamedBranch, type RenamedBranch } from '../../threads/renamed-branch'
 import { getThreadsService, githubTriggerTasks, threadsServiceStarted, type ThreadsService } from '../../threads/service'
 
 export { localTimeZone, runScheduleTool } from '../../threads/schedule-tool'
@@ -129,12 +132,23 @@ export function budgetsChanged(): void {
   service.coordinatorIfStarted?.budgetsChanged()
 }
 
+/** #2305: a connection to a model was changed: what waits for its provider, or for somebody to repair the connection, tries now. */
+export function connectionsChanged(): void {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  service.runner.providerMayAnswer()
+  service.coordinatorIfStarted?.providerMayAnswer()
+}
+
 /** CTL-6: the sets of rules say something else: threads beyond how many may work at the same time stop, and those that waited look again. */
 export async function rulesChanged(): Promise<void> {
   if (!threadsServiceStarted()) return
   const service = getThreadsService()
   await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
 }
+
+/** The disk runs short: threads that nobody works in give their worktrees back until `hasRoom` says that it is enough. Returns how many did. */
+export const makeDiskRoom = (hasRoom: () => boolean): Promise<number> => getThreadsService().makeDiskRoom(getWorkspaces(), hasRoom)
 
 /** AUT-7: goals that are a number were switched on or off here. */
 export function goalsSwitched(): void {
@@ -247,6 +261,22 @@ export async function readWatchedPullRequestsNow(): Promise<void> {
 export async function readChangedPullRequests(changed: ReadonlyArray<{ repo: string; number: number }>): Promise<void> {
   if (!threadsServiceStarted()) return
   await getThreadsService().prWatcher.readNow(changed)
+}
+
+/** LST (#2305): keeps the PRs of a repository that got another name or place with their new addresses. False: Threads has not started. */
+export async function followRenamedRepository(renamed: RenamedRepository): Promise<boolean> {
+  if (!threadsServiceStarted()) return false
+  await getThreadsService().prWatcher.followRename(renamed)
+  return true
+}
+
+/** LST (#2305): threads and projects that name a default branch which has another name now (`threads/renamed-branch.ts`). */
+export function followRenamedDefaultBranch(renamed: RenamedBranch): void {
+  for (const workspace of getWorkspaces()) {
+    for (const project of loadWorkspaceProjects(workspace.rootPath)) {
+      if (followRenamedBranch(project, renamed) && threadsServiceStarted()) getThreadsService().changed(workspace.id, project.config.id)
+    }
+  }
 }
 
 /** A thread's title, for its notification (undefined when the thread or its workspace is not found). */

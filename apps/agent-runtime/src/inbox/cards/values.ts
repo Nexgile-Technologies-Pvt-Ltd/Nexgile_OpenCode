@@ -3,6 +3,7 @@ import type { AskCard, Language } from '@nexgile/agent-runtime/channels'
 import { firstWords } from '@nexgile/agent-runtime/for-tests'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
+import { countryIn } from '@nexgile/agent-spec/telephones'
 import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { askedOnCard, type CardWord, sayOnCard } from './words.ts'
 
@@ -54,6 +55,11 @@ export class CardWriter {
     return day(new Date(at)) === day(this.now) ? this.format({ timeStyle: 'short' }, new Date(at)) : this.moment(at)
   }
 
+  /** `09:14:05`, for what happens in some seconds. */
+  second(at: Date | string): string {
+    return this.format({ timeStyle: 'medium' }, new Date(at))
+  }
+
   /** The day of a moment, where people are. */
   dayOf(at: Date | string): string {
     return this.format({ dateStyle: 'medium' }, new Date(at))
@@ -78,6 +84,11 @@ export class CardWriter {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   }
 
+  /** "January 2027" */
+  month(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
   /** `1`: "Monday" */
   dayOfWeek(number: number): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 0, number)) // the first of them was a Monday
@@ -90,6 +101,11 @@ export class CardWriter {
 
   day(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
+  /** `Germany` */
+  countryName(country: string | null): string {
+    return countryIn(this.language, country)
   }
 
   /** `French` */

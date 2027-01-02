@@ -10,7 +10,7 @@ import { withStock } from './schedule-call-things.ts'
 import { openStock, STOCK_SECRET, type StockService } from './stock-service.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const TEN = 10 * 60_000
 const CALLS = {

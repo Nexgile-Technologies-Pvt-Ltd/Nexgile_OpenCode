@@ -90,6 +90,27 @@ export interface FileRow {
   aiMark: AiMark | null
   /** Null: nobody has handed it in as a link. */
   link: LinkOfFile | null
+  /** Of one that opens only with a password, and that was opened here: what whoever reads it gets. Null: it has no lock, or still has it. */
+  unlocked: UnlockedFile | null
+}
+
+/** Who has taken the lock off a file. `secret`: a password that the area has written down, by its name. `agent`: in a step of a run. */
+export type UnlockedBy = { kind: 'secret'; name: string } | { kind: 'person' | 'api'; id: string } | { kind: 'agent'; step: string }
+/** The open file beside the one that came. Its parts lie with those of the file, under the same key. */
+export interface UnlockedFile extends Pick<FileRow, 'parts' | 'size' | 'type'> {
+  digest: string
+  /** An archive in which a file has another password. */
+  isPartly: boolean
+  at: string
+  by: UnlockedBy
+}
+/** Somebody has to type in a password before anybody reads it, or before anybody reads all of it. */
+export const isLocked = ({ hasPassword, unlocked, told, state }: Pick<FileRow, 'hasPassword' | 'unlocked' | 'told' | 'state'>): boolean => state === 'ready' && told === null && (unlocked?.isPartly ?? hasPassword)
+/** What is read of a file here. What goes out to others, or is saved by a person, is the file as it came. */
+export const asOpened = (file: FileRow): FileRow => {
+  if (file.unlocked === null) return file
+  const { parts, size, digest, type, isPartly } = file.unlocked
+  return { ...file, parts, size, digest, type, hasPassword: isPartly }
 }
 
 export interface DrawnBy {
@@ -106,7 +127,8 @@ export interface FileCount {
   count: number
 }
 
-interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn' | 'opened' | 'aiMark' | 'link'> {
+interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn' | 'opened' | 'aiMark' | 'link' | 'unlocked'> {
+  unlocked: string | null
   aiWords: AiMark['share'] | null
   aiNumber: string | null
   link: string | null
@@ -119,21 +141,24 @@ interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 
   givenAs: FileGiver['kind']
   giver: string
 }
-const fromRow = ({ parts, holds, drawn, opened, aiWords, aiNumber, link, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
+const partsOf = (parts: Array<[string, number]>): FilePart[] => parts.map(([name, size]) => ({ name, size }))
+const openOf = ({ parts, ...of }: Omit<UnlockedFile, 'parts'> & { parts: Array<[string, number]> }): UnlockedFile => ({ ...of, parts: partsOf(parts) })
+const fromRow = ({ parts, unlocked, holds, drawn, opened, aiWords, aiNumber, link, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
   ...row,
   holds: holds === null ? null : (JSON.parse(holds) as FileCount[]),
   drawn: drawn === null ? null : (JSON.parse(drawn) as DrawnBy),
   link: link === null ? null : (JSON.parse(link) as LinkOfFile),
   opened: opened === null ? null : (JSON.parse(opened) as OpenedMark),
   aiMark: aiWords === null || aiNumber === null ? null : { share: aiWords, file: aiNumber },
-  parts: (JSON.parse(parts) as Array<[string, number]>).map(([name, size]) => ({ name, size })),
+  parts: partsOf(JSON.parse(parts) as Array<[string, number]>),
+  unlocked: unlocked === null ? null : openOf(JSON.parse(unlocked) as Parameters<typeof openOf>[0]),
   dataKey: dataKey && keyId !== null ? { ciphertext: new Uint8Array(dataKey), keyId } : null,
   givenBy: { kind: givenAs, id: giver },
 })
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, class_stated as stated, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn, opened::text as opened, ai_words as "aiWords", ai_mark as "aiNumber", ${linkOf(tx)} as link`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn, opened::text as opened, ai_words as "aiWords", ai_mark as "aiNumber", unlocked::text as unlocked, ${linkOf(tx)} as link`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -244,6 +269,29 @@ export async function readingOfFile(tx: AreaTx, fileId: string): Promise<Reading
   return one(await sqlOf(tx)<{ reading: ReadingLevel | null }>`
     select reading from files where area_id = ${tx.area} and id = ${fileId} and state = 'ready' and base_id is null
     union all select reading from question_files where area_id = ${tx.area} and id = ${fileId} and state <> 'gone'`)?.reading
+}
+
+/** So many wrong passwords in a row, and nobody tries another one for a while: a program that guesses finds a birthday in a minute. */
+export const MOST_WRONG_PASSWORDS = 5
+/** One more password is tried. False: too many were wrong since `since`. */
+export async function takeLockTry(tx: AreaTx, id: string, { at, since }: { at: Date; since: Date }): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    update files set lock_tries = case when lock_tried_at > ${since} then lock_tries else 0 end + 1, lock_tried_at = ${at}
+    where area_id = ${tx.area} and id = ${id} and state = 'ready' and (lock_tries < ${MOST_WRONG_PASSWORDS} or lock_tried_at <= ${since}) returning id`
+  return rows.length > 0
+}
+
+/** Keeps the open file beside the one that came. `was`: the digest of the open one of before, when there is one. False: somebody else was faster, or the file is gone. */
+export async function keepUnlocked(tx: AreaTx, id: string, was: string | null, { parts, ...open }: UnlockedFile): Promise<boolean> {
+  const kept = JSON.stringify({ ...open, parts: parts.map(({ name, size }) => [name, size]) })
+  const rows = await sqlOf(tx)`
+    update files set unlocked = ${kept}::text::jsonb, lock_tries = 0, lock_tried_at = null
+    where area_id = ${tx.area} and id = ${id} and state = 'ready' and has_password and unlocked ->> 'digest' is not distinct from ${was} returning id`
+  return rows.length > 0
+}
+/** It was taken for one that needs a password, and it opens without. */
+export async function needsNoPassword(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`update files set has_password = false where area_id = ${tx.area} and id = ${id} and state = 'ready' and unlocked is null`
 }
 
 /** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */

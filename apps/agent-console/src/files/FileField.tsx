@@ -16,6 +16,8 @@ import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type FileLimits, FilesOnTheirWay, type FilesOnTheirWayOptions, isOnItsWay, type SentFile } from './sending.ts'
 import type { LinkedFile } from './LinkToFile.tsx'
+import { OPEN_LOCKED } from './open-locked.ts'
+import type { OpenedFile, OpenLockedProps } from './OpenLocked.tsx'
 import { howFarText, limitsText, problemOfFile, wentOnText } from './sending-words.ts'
 import { iconOf, isArchive, kindName } from './words.ts'
 
@@ -193,7 +195,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
       {own.length > 0 && (
         <ul className="mt-2 space-y-2">
           {own.map((file) => (
-            <FileRow key={file.key} file={file} limits={limits} isOff={isOff} onRemove={() => remove(file.key)} onGoOn={() => files.goOn(file.key)} />
+            <FileRow key={file.key} file={file} limits={limits} isOff={isOff} onRemove={() => remove(file.key)} onGoOn={() => files.goOn(file.key)} area={area} onOpened={(now) => files.opened(file.key, now)} />
           ))}
         </ul>
       )}
@@ -213,7 +215,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
   )
 }
 
-export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentFile; limits: FileLimits; isOff: boolean; onRemove(): void; onGoOn(): void }) {
+export function FileRow({ file, limits, isOff, onRemove, onGoOn, area, onOpened }: { file: SentFile; limits: FileLimits; isOff: boolean; onRemove(): void; onGoOn(): void; area: string; /** Somebody has typed its password in. */ onOpened(now: OpenedFile): void }) {
   const texts = useTexts()
   const { t, language } = texts
   const { key, state, sent, size, type } = file
@@ -250,6 +252,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
           </div>
         )}
         {file.hasPassword && !isRefused && <p className="text-label break-words text-secondary">{t(file.type !== null && isArchive({ type: file.type }) ? 'files.password.inside' : 'files.password')}</p>}
+        {file.hasPassword && state === 'ready' && file.id !== null && !file.linked?.stays && <OpenPage<OpenLockedProps> page={OPEN_LOCKED} isQuiet area={area} file={{ id: file.id, name: file.name, isPartly: false }} isOff={isOff} onOpened={onOpened} />}
       </div>
       {/* on a narrow phone they stand below the name, and not where its letters would have to be */}
       <div className="ms-auto flex shrink-0 items-start gap-2">

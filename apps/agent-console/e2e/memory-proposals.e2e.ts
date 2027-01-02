@@ -251,7 +251,7 @@ test('strange names and texts break nothing on a phone, times stand in the zone 
   expect(cut).toEqual([])
 })
 
-test('with a thousand that wait the page is there within a second, and people look for one agent', async ({ context, bench }) => {
+test('with a thousand that wait the page is there within a second, and people look for one agent', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(120_000)
   for (let n = 0; n < 50; n++) await found(bench, Array.from({ length: 20 }, (_, at) => fact(`Fact ${n}.${at}`)), { area: 'hayloft', texts: [], agent: n === 0 ? 'trip-booker' : 'letter-reader', name: n === 0 ? 'travel' : 'refund' })
   const page = await open(bench, context, { area: 'hayloft' })

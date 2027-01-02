@@ -1,5 +1,5 @@
 /** Runs as people look for them (CNS-3): by the key of the case or a number in another system, with whom they wait for, and the names that ids stand for. */
-import { FOR_MORNING, IN_LINE } from '../contracts/index.ts'
+import { FOR_MORNING, IN_LINE, TRIES_AGAIN } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
@@ -103,11 +103,16 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
         (select distinct on (w.run_id) w.run_id, 'time', substr(w.signal_name, length(${FOR_MORNING}::text) + 1), null, 'not_at_this_hour',
             (select min(before.opened_at) from agent_engine.waits before where before.run_id = w.run_id and before.signal_name = w.signal_name), w.until, null::int, null::int
           from agent_engine.waits w where w.outcome is null and starts_with(w.signal_name, ${FOR_MORNING}) and w.run_id in (select id from asked) order by w.run_id, w.until, w.signal_name)
+        union all
+        -- what an agent asks for, and its system takes it later: each time that it tries again is a wait of its own
+        (select distinct on (w.run_id) w.run_id, 'time', substr(w.signal_name, length(${TRIES_AGAIN}::text) + length(split_part(w.signal_name, ':', 2)) + 2), null, split_part(w.signal_name, ':', 2),
+            (select min(before.opened_at) from agent_engine.waits before where before.run_id = w.run_id and before.signal_name = w.signal_name), w.until, null::int, null::int
+          from agent_engine.waits w where w.outcome is null and starts_with(w.signal_name, ${TRIES_AGAIN}) and w.run_id in (select id from asked) order by w.run_id, w.until, w.signal_name)
       ) one
     )
-    -- a yes for a later time was said: it waits for that time and for no person
-    select run_id as "runId", case when goes_at is null then 'approval' else 'time' end as about, id, case when goes_at is null then role end as role, case when stand_in_asked_at is not null and goes_at is null then stand_in_role end as "standIn", '[]' as people,
-        null as name, null as key, created_at as since, coalesce(goes_at, ends_at) as until, null::int as read, null::int as of
+    -- a yes for a later time was said, or a decision that can be taken back for some seconds: it waits for that time and for no person
+    select run_id as "runId", case when coalesce(goes_at, counts_at) is null then 'approval' else 'time' end as about, id, case when coalesce(goes_at, counts_at) is null then role end as role, case when stand_in_asked_at is not null and coalesce(goes_at, counts_at) is null then stand_in_role end as "standIn", '[]' as people,
+        null as name, null as key, created_at as since, coalesce(goes_at, counts_at, ends_at) as until, null::int as read, null::int as of
       from approvals where area_id = ${tx.area} and state = 'open' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
     union all
     select run_id, 'question', id, role, case when stand_in_asked_at is null then null else stand_in_role end, to_jsonb(coalesce(to_people, '{}'))::text, null, null, created_at, ends_at, null, null

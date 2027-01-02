@@ -71,7 +71,7 @@ export function Compared({ compared, finds, gone, heading, hrefOf, busy, takingO
         <div className="flex min-w-0 flex-col gap-2" data-compared-list="gone">
           <h3 className="text-label font-semibold">{t('studio.map.service.compared.gone', { count: gone.length, number: formatNumber(gone.length) })}</h3>
           <p className="text-label-sm text-secondary">{t('studio.map.service.compared.goneAbout')}</p>
-          <ul role="list" className="flex min-w-0 flex-col gap-1">
+          <ul role="list" className="flex min-w-0 flex-col gap-1.5">
             {gone.map((one) => (
               <li key={keyText(one)} className="min-w-0 wrap-anywhere" data-gone={keyText(one)}>
                 {kindWord(t, one.kind)} <ShellLink href={hrefOf(one)} className={LINK}><bdi>{entryName(one)}</bdi></ShellLink> <span dir="ltr" className="text-label-sm text-secondary">{one.place}</span>

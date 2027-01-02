@@ -759,6 +759,9 @@ async function until(check: () => Promise<boolean>, what: string, ms = 8000): Pr
   }
 }
 
+/** The links of a new revision are stored first, and the look at them is queued a moment later. */
+const checkWaits = async (documentId: string) => (await w.t.admin`select 1 from jobs where kind = ${LINK_CHECK_JOB} and status = 'queued' and payload ->> 'documentId' = ${documentId}`).length > 0
+
 const followed = (documentId: string) => log.entries().filter((e) => e.event === 'specs.links.followed' && e.document_id === documentId)
 const followSkipped = (documentId: string) => log.entries().filter((e) => e.event === 'specs.links.follow_skipped' && e.document_id === documentId).map((e) => e.reason)
 
@@ -797,7 +800,7 @@ describe('BRN-3.2: a push that moves or deletes linked files', () => {
     w.clock.now += 61_000
     const accepted = await w.call(P.editor, 'POST', `${org()}/suggestions/${twos!.id}/accept`, {})
     expect(accepted.status).toBe(200)
-    await until(async () => Object.keys(statusesOf(await links(two.designId))).includes('/src/billing/invoices.ts'), 'the accepted link')
+    await until(async () => Object.keys(statusesOf(await links(two.designId))).includes('/src/billing/invoices.ts') && (await checkWaits(two.designId)), 'the accepted link')
     await runChecks()
     expect(statusesOf(await links(two.designId))).toEqual({ '/src/billing/invoices.ts': 'ok' })
 
@@ -840,7 +843,7 @@ describe('BRN-3.2: a push that moves or deletes linked files', () => {
     w.clock.now += 61_000
     const accepted = await w.call(P.editor, 'POST', `${org()}/suggestions/${s!.id}/accept`, {})
     expect(accepted.status).toBe(200)
-    await until(async () => Object.keys(statusesOf(await links(m.designId))).some((l) => l.includes(`${dir}-v2/`)), 'the accepted links')
+    await until(async () => Object.keys(statusesOf(await links(m.designId))).some((l) => l.includes(`${dir}-v2/`)) && (await checkWaits(m.designId)), 'the accepted links')
     await runChecks()
     expect(statusesOf(await links(m.designId))).toEqual(Object.fromEntries(names.map((n) => [`../../${dir}-v2/${n}`, 'ok'])))
   })

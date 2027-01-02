@@ -453,7 +453,7 @@ function Planned({ file, chat, threads, onOpenThread, onOpenChat }: GoalPageProp
       ) : (
         <ul>
           {rows.map(row => (
-            <li key={row.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-separator py-2 text-label last:border-b-0" data-goal-planned={row.kind}>
+            <li key={row.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator py-2 text-label last:border-b-0" data-goal-planned={row.kind}>
               <span className="min-w-32 flex-1">
                 {row.kind === 'asks'
                   ? <button type="button" className="rounded-xs text-left text-foreground hover:underline" onClick={() => onOpenChat(row.cardId)}>{row.title}</button>

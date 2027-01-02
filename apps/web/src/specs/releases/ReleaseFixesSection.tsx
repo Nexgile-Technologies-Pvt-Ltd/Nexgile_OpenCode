@@ -86,7 +86,7 @@ function FixFacts({ fix, children }: { fix: ReleaseFix; children?: ReactNode }) 
             {t(open ? 'specs.releaseFixes.hideFiles' : 'specs.releaseFixes.showFiles')}
           </button>
           {open && (
-            <ul id={id} className="flex min-w-0 flex-col gap-1 pl-3 text-label-sm" data-release-fix-file-list="">
+            <ul id={id} className="flex min-w-0 flex-col gap-1.5 pl-3 text-label-sm" data-release-fix-file-list="">
               {fix.files.map(file => (
                 <li key={file.path} className="min-w-0" data-release-fix-file={file.answer}>
                   <span className="font-mono break-all"><HostLink href={file.url}>{file.path}</HostLink></span>{' '}

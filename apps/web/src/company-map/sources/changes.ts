@@ -36,12 +36,12 @@ export function dayOf(at: string, now = new Date(serverNow())): string {
 
 /** What happened, in one sentence. A name that only fits is never said as if somebody had confirmed it. */
 export function whatHappened(change: CompanyMapSourceChange): Sentence {
-  const { code, table, column, was, is, fits, isLikely, isForbidden, state } = change
+  const { code, table, column, was, is, fits, isLikely, isForbidden, isLeft, state } = change
   const what = column === null ? 'table' : 'column'
   const name = placeText(table, column)
   if (code === 'partners') return { ...partnersOf(change), names: { name } }
   if (code === 'word') return { key: `companyMap.changes.word.${state === 'back' ? 'back' : 'gone'}`, names: { name, was: written(was ?? '') } }
-  if (state === 'back') return { key: `companyMap.changes.${what}.back`, names: { name } }
+  if (state === 'back') return { key: `companyMap.changes.${what}.${isLeft ? 'left' : 'back'}`, names: { name } }
   if (code !== 'gone') {
     const types = was !== null && is !== null ? { was: written(was), is: written(is) } : null
     return { key: `companyMap.changes.column.${types ? 'type' : 'typeUnknown'}`, names: { name, ...types } }
@@ -99,7 +99,7 @@ export const repairWords = ({ found }: Pick<CompanyMapRepairAsked, 'found'>, nam
 /** Those that one press can answer with the same words: each has exactly one name that fits, or one that the agent found. */
 export const allTheSame = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] =>
   changes.flatMap(({ id, isLikely, fits, answers }): Answer[] => ((isLikely || fits[0]?.because) && answers.includes('same') ? [{ id, is: 'same', fit: 0 }] : []))
-/** And those of a source that is as it was. */
+/** And those that have all that they need again. */
 export const allAgain = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] => changes.flatMap(({ id, answers }): Answer[] => (answers.includes('again') ? [{ id, is: 'again' }] : []))
 
 /** What came of a press. */

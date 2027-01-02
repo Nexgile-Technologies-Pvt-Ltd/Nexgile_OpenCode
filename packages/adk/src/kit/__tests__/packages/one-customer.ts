@@ -200,5 +200,9 @@ export default agentPackage({
       title: 'Fiscal year', description: 'The twelve months by which we count, from the first of October to the end of September.', also: ['business year', 'FY'], businessYear: { beginsIn: 10, calledAfter: 'end' },
       ...said('The head of finance'), owner: role('finance-head'),
     }),
+    word('working-day', {
+      title: 'Working day', description: 'A day on which our warehouse in Berlin sends goods out.', also: ['business day'], workingDays: { week: ['mon', 'tue', 'wed', 'thu', 'fri'], holidays: 'de-be', daysOff: ['2026-12-24', '2026-12-31'] },
+      ...said('The head of finance'), owner: role('finance-head'),
+    }),
   ],
 })

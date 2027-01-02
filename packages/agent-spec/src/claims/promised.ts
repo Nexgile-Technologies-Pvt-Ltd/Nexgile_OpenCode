@@ -41,15 +41,19 @@ const THEY_GET = new RegExp([
   String.raw`replac|exchang|\bkeep\b|\bback\b|new one`, String.raw`ersetz|ersatz|umtausch|behalten|zurück|neue[rsn]?\b`, String.raw`remplac|échang|garder|repren|nouve`, String.raw`reemplaz|cambi|quedar|nuev`, String.raw`sostitu|tener|riprend|nuov`,
   String.raw`vervang|omruil|houden|terug|nieuwe`, String.raw`substitu|troca|ficar|novo|nova`, String.raw`wymian|wymien|zatrzyma|now[yąae]`,
 ].join('|'), 'iu')
+/** Whether a sentence is about something that somebody gets: money, a new one, or that they may keep it or give it back. */
+export const getsSomething = (sentence: string): boolean => isAboutMoney(sentence) || THEY_GET.test(sentence)
 /** When somebody comes or calls is arranged every day, and nobody gets anything for it. */
 const APPOINTMENT = new RegExp([
   String.raw`\b(?:appointment|termin\p{L}*|rendez-vous|cita|appuntamento|afspraak|reunião|spotkanie|wizyt\p{L}+)(?!\p{L})`, String.raw`\b(?:call|ring|phone|get back to) (?:me|us)\b|call ?back`, String.raw`zurück(?:zu)?ruf|(?:mich|uns) anruf|rückruf|meldet sich`,
   String.raw`rappel|recontact|llamar(?:me|nos)|(?:me|nos) llama|devolver(?:me|nos)? la llamada|richiam|terug ?(?:te )?bel|ligar-(?:me|nos)|(?:me|nos) ligar|retornar|oddzwon|zadzwon`,
 ].join('|'), 'iu')
+export const isOnlyAppointment = (sentence: string): boolean => APPOINTMENT.test(sentence) && !isAboutMoney(sentence)
+
 function saysSo(sentence: string): boolean {
-  if (APPOINTMENT.test(sentence) && !isAboutMoney(sentence)) return false
+  if (isOnlyAppointment(sentence)) return false
   const words = sentence.replace(SIGN, ' ')
-  return LANGUAGES.some(({ first, says, saidThat, not }) => first.test(words) && (says.some((one) => one.test(words)) || (saidThat.test(words) && (isAboutMoney(sentence) || THEY_GET.test(sentence)))) && !not.test(words))
+  return LANGUAGES.some(({ first, says, saidThat, not }) => first.test(words) && (says.some((one) => one.test(words)) || (saidThat.test(words) && getsSomething(sentence))) && !not.test(words))
 }
 
 /** What a text says that somebody of ours has promised, said or approved, in the order of the letter. Each sentence once. */

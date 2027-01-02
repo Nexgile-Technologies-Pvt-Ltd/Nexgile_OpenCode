@@ -66,13 +66,15 @@ export function numberInMap(told: string, tables: readonly TableNames[], questio
   return found && { title: found.title, line: found.line, name: found.name }
 }
 
-/** Whether a question calls a number of the map by one of its names, also by one of a single word, such as "overdue". */
-export function callsNumber(told: string, number: string, question: string): boolean {
+/** Whether a question calls a number of the map by one of its names, also by one of a single word, such as "overdue". `things`: the names of the tables that do not count as its name. */
+export function callsNumber(told: string, number: string, question: string, things: readonly TableNames[] = []): boolean {
   const said = wordsOf(question)
   const line = told.split('\n').find((one) => one.startsWith(`- ${number} (`) || one.startsWith(`- ${number}:`)) ?? ''
   const [, title = '', also = ''] = /^- [\p{L}\p{N}_]+(?: \([^)]*\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line) ?? []
-  return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && own.every((one) => said.some((word) => isSame(one, word))))
+  return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && !(own.length === 1 && isThing(things, own[0]!)) && own.every((one) => said.some((word) => isSame(one, word))))
 }
+
+const isThing = (tables: readonly TableNames[], word: string): boolean => tables.some(({ words }) => words.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, word) }))
 
 /** The number of the company that a question calls by one of its names, such as "For which regions is the turnover above a million?". Null: none of them. */
 export function numberAsked(told: string, question: string): string | null {
@@ -105,6 +107,12 @@ export function otherNumber(told: string, tables: readonly TableNames[], questio
 /** The numbers of the company in a query, each with the line of the map that says what it counts. */
 export const numbersIn = (told: string, query: string): Array<{ name: string; title: string; line: string }> =>
   numbersOf(told).filter(({ name }) => new RegExp(String.raw`(?<![\w.])${name}(?![\w(])`).test(query)).map(({ name, title, line }) => ({ name, title, line }))
+/** Whether two queries count the same: one number of the company stands in both, or both begin with the rows of one table. */
+export function countsTheSame(told: string, [one, other]: readonly [string, string]): boolean {
+  const others = numbersIn(told, other).map(({ name }) => name)
+  const from = (query: string): string | undefined => /\bfrom\s+"?([\p{L}_][\p{L}\p{M}\p{N}_]*)/iu.exec(query)?.[1]?.toLowerCase()
+  return numbersIn(told, one).some(({ name }) => others.includes(name)) || (from(one) !== undefined && from(one) === from(other))
+}
 
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
@@ -144,6 +152,24 @@ export function leftOut(text: string, question: string, query: string): { title:
     return { title, name: name!, condition: whom.condition }
   }
   return null
+}
+
+/** A condition however its tables are called there: `counted.state != 'X'` and `o.state<>'X'` are the same one. */
+const plain = (sql: string): string => sql.toLowerCase().replaceAll('<>', '!=').replace(/[\p{L}\p{N}_]+\./gu, '').replace(/["\s]+/gu, '')
+/**
+ * "How many of our active customers gave us less than three stars?" looks for an order of the last 90 days, because the map says like this who is active. That order has nothing to do with the stars, and a
+ * query that is told to look for it at the claim with the stars counts 6 in place of 32 (#2558). `looked`: the names of the table with what is looked for. The query writes what the line says, or the question names them.
+ */
+export function saysWhoCounts(text: string, question: string, query: string, looked: readonly string[]): boolean {
+  const [said, asked] = [wordsOf(question), plain(query)]
+  return text.split('\n').some((line) => {
+    const whom = whomIn(line)
+    if (whom === null || !looked.some((name) => name.toLowerCase() === whom.rows)) return false
+    const title = wordsOf(/^- [\p{L}\p{N}_]+(?: \([^)]*\))?: ([^.]{1,200})\./u.exec(line)?.[1] ?? '')
+    // the first one only holds the two together
+    const own = (/\swhere\s(.+)\)$/iu.exec(whom.condition)?.[1] ?? '').split(/\sand\s/iu).slice(1)
+    return (title.length > 1 && isNamed(title, said)) || (own.length > 0 && own.every((one) => asked.includes(plain(one))))
+  })
 }
 
 /** "customers with an open claim", "Kunden, die …": whom the question chooses. */
@@ -260,12 +286,27 @@ export function countsOthers(tables: readonly TableNames[], said: string | null,
   return { said, wanted: (wanted.find(({ parts }) => parts.length > 0) ?? wanted[0]!).name, counted }
 }
 
+const ROWS = /^\s*select\s+count\(\s*(?:\*|1)\s*\)(?:\s+(?:as\s+)?(?!from\b)"?[\p{L}\p{M}\p{N}_]+"?)?\s+from\s+(?:"?[\p{L}\p{N}_]+"?\.)?"?([\p{L}\p{N}_]+)"?/iu
+/**
+ * "How many customers have a running service contract?" counted as the rows of the contracts: the model wrote the query by itself and called them customers, so nothing held one against the other, and 498
+ * contracts stood there as 498 customers (#2481). `unit`: what the answer says that it counts. Null: these are its rows, or the query counts something else than rows.
+ */
+export function countsRows(tables: readonly TableNames[], unit: string | null, query: string): { said: string; wanted: string; counted: string } | null {
+  const outside = withoutLooks(query)
+  const name = ROWS.exec(outside)?.[1]?.toLowerCase()
+  const table = name === undefined || /\bgroup\s+by\b/i.test(outside) ? undefined : tables.find((one) => one.name.toLowerCase() === name)
+  if (table === undefined) return null
+  // whoever reads it knows the title "Contracts", and not the name `contract`
+  const found = table.words.flatMap((own) => countsOthers(tables, unit, own) ?? [])[0]
+  return found === undefined ? null : { ...found, counted: table.words[1] ?? table.name }
+}
+
 /** What stands right behind it is what is counted: "how many active contracts do we have?". */
 const HOW_MANY = /(?<![\p{L}\p{M}])(?:how many|(?:the )?number of|wie ?viele?n?|(?:die )?anzahl(?: der| von)?|combien d(?:e |es |['’])|(?:le )?nombre d(?:e |es |['’])|cu[áa]nt[oa]s|(?:el )?número de|quant[ei]|(?:il )?numero d(?:i |ei |egli |elle )|quant[oa]s|(?:o )?número d(?:e|os|as)|hoeveel|(?:het )?aantal)\s*((?:[\p{L}\p{M}\p{N}-]+\s*){1,4})/iu
 /** A small model took "Active customers" for "How many active contracts do we have?": 986 in place of 1,175, and nothing was said (#2481). `unit`: what the number counts. Null: it counts what is asked for, or one of the two is no table of the map. */
 export function countsOtherThan(tables: readonly TableNames[], question: string, unit: string | null): { said: string; wanted: string; counted: string } | null {
   const words = HOW_MANY.exec(question.normalize('NFC'))?.[1]?.trim().split(/\s+/) ?? []
-  const isTable = (word: string): boolean => { const own = wordsOf(word); return own.length === 1 && tables.some(({ words: called }) => called.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, own[0]!) })) }
+  const isTable = (word: string): boolean => { const own = wordsOf(word); return own.length === 1 && isThing(tables, own[0]!) }
   const at = words.findIndex(isTable)
   // of "customer contracts" the second one is counted, and nothing of the kind stands in "customers ordered": what people count has its plural there
   const next = words[at + 1]

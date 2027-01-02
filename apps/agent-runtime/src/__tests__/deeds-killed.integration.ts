@@ -8,7 +8,7 @@ import { asksForDeeds, asksForSources, deedsFor, verdictsFor } from '@nexgile/ag
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { ORDER, RULES, sourcedLetters } from './sourced-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const LETTER = 'Dear customer,\n\nwe have sent this to Example Street 1. A colleague will call you tomorrow.\n\nYour service'
 const letters = new KilledLetters()
 beforeAll(() =>

@@ -32,6 +32,7 @@ import { NOTHING_HIDDEN, saidAfter, type SaidOfHidden, saidOfHidden, saysItAfter
 import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
+import { placeIsFree, placeOf, untilPlace } from './person-places.ts'
 import { REASONS } from './reasons.ts'
 import { asksForRoutines, ROUTINES } from './routines.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
@@ -657,12 +658,8 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
   const placeUntil = performance.now() + (asking.waitsForPlaceMs ?? 0)
   /** As it is at each look: one of a program that is gone counts for half a minute, and who waits must not wait for it longer than that. */
   const readNow = (tx: OrgTx) => store.readToday(tx, [row.id], userId, new Date(env.now()))
-  const ofThisPerson = async (reserve: () => Promise<Asked | 'full' | null>): Promise<Asked | null> => {
-    for (let other = await reserve(); ; other = await reserve()) {
-      if (other !== 'full') return other
-      await Bun.sleep(400)
-    }
-  }
+  const place = placeOf(row.id, userId)
+  const ofThisPerson = (reserve: () => Promise<Asked | 'full' | null>): Promise<Asked | null> => untilPlace(place, reserve)
   const tooMany = (bytes: number | null): NoAnswer => new NoAnswer('refused', 'too_many_at_once', `${PERSON_AT_ONCE} of your questions to this connection are still running. Wait for one of them.`, bytes)
   let turn: Turn | null = null
   try {
@@ -694,6 +691,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     clearInterval(seen)
     // whatever became of it, somebody else can have its place
     ;(turn as Turn | null)?.give(null)
+    placeIsFree(place)
   }
 
   /** Waits for its turn. Null: it has it. */

@@ -119,7 +119,7 @@ function FileText(props: FileTextProps) {
   const isDownloadable = versions.find((v) => v.version === text.version)?.downloadable === true
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
         <span data-knowledge-file-version={text.version}>{t('specs.sources.version', { version: formatNumber(text.version, { locale }) })}</span>
         {isDownloadable && (
           <a href={knowledgeDownloadPath(org.orgId, file.id, text.version)} className={LINK} aria-label={t('specs.knowledge.preview.downloadOf', { name: file.name })} data-knowledge-file-download="">

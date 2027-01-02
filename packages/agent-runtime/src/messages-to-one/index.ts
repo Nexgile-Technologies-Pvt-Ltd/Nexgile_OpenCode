@@ -34,7 +34,7 @@ export class MessagesToOne {
   }
 
   /** Null: no rule counts it, or it goes to nobody who is counted. `input`: with the true values. */
-  async of({ scope, input, isTry }: { scope: RunScope; input: Json; isTry: boolean }): Promise<CountedMessages | null> {
+  async of({ scope, input, apart }: { scope: RunScope; input: Json; apart: readonly string[] }): Promise<CountedMessages | null> {
     const { areaId, caseId, releaseDigest } = scope
     if (!this.parts.isOn(areaId)) return null
     const { messagesToOne: rule } = await this.parts.policyOf(areaId, { caseId, release: releaseDigest })
@@ -44,7 +44,7 @@ export class MessagesToOne {
     if (to.length === 0) return null
     const began = await this.writers.of(scope)
     // a try has its own count, and never counts with the real ones
-    const about = ['messages to one', areaId, ...(isTry ? [caseId] : [])]
+    const about = ['messages to one', areaId, ...apart]
     const use = to.map((forms) => {
       const digests = forms.map((form) => this.sealer.digests(form, about))
       return { kept: digests.map((of) => of[0]!), known: digests.flat(), answers: began.find(({ wrote }) => forms.some((form) => wrote.has(form)))?.runId ?? null }

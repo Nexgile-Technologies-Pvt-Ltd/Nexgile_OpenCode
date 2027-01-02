@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb, type Db, type OrgTx } from '@nexgile/db'
-import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
+import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE, SPECS_EVENT_STREAMS_PER_PROJECT, SPECS_STREAM_ALIVE_EVENT, type SpecsProjectEvent } from '@nexgile/platform-client'
 import { createCollabProvider, SPEC_COLLAB_FIELD, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { bindEditor } from '@nexgile/spec-editor/__tests__/collab'
 import * as decoding from 'lib0/decoding'
@@ -1196,6 +1196,9 @@ interface EventStream {
 const eventStreams: EventStream[] = []
 
 /** The project event stream as `who`, read as it comes (until `close()`). */
+/** A stream's sign of life. */
+const ALIVE = `event: ${SPECS_STREAM_ALIVE_EVENT}\ndata:1\n\n`
+
 async function openEvents(who: Person, opts: { lastEventId?: string; query?: string } = {}): Promise<EventStream> {
   const headers: Record<string, string> = { cookie: who.cookie, accept: 'text/event-stream' }
   if (opts.lastEventId) headers['last-event-id'] = opts.lastEventId
@@ -1530,7 +1533,7 @@ describe('the project event stream (M3)', () => {
       const said = await read({ readMs: 60_000 })
       await until(() => ['event: agents-at-work', 'knowledge_file.changed', 'feedback_item.changed'].every((one) => said.text.includes(one)), 'everything that may have come')
       await tick(200)
-      expect(silent.text).toBe('retry: 3000\n: connected\n\n')
+      expect(silent.text).toBe(`retry: 3000\n: connected\n\n${ALIVE}`)
     } finally {
       await streams.close()
     }
@@ -1717,6 +1720,77 @@ describe('the project event stream (M3)', () => {
     expect((await w.call(P.outsider, 'GET', eventsPath(B))).status).toBe(404)
     expect((await w.call(P.stranger, 'GET', eventsPath())).status).toBe(404)
     for (const s of open) await s.close()
+  })
+
+  test('#2563: a page names its window: ten drops that nobody tells the server of count as one stream, and the last one hears what changes', async () => {
+    const window = Bun.randomUUIDv7()
+    const dropped: EventStream[] = []
+    // none of them is closed: for the server they all look open
+    for (let i = 0; i < 2 * SPECS_EVENT_STREAMS_PER_PROJECT; i++) dropped.push(await openEvents(P.e5, { query: `?window=${window}` }))
+    expect(new Set(dropped.map((s) => s.status))).toEqual(new Set([200]))
+    await until(() => dropped.slice(0, -1).every((s) => s.done), 'the ones before have ended')
+    // at the same moment: one of them stays
+    const both = await Promise.all([1, 2].map(() => openEvents(P.e5, { query: `?window=${window}` })))
+    await until(() => both.filter((s) => s.done).length === 1 && dropped.at(-1)!.done, 'one of the two')
+    const mine = both.find((s) => !s.done)!
+
+    // the other windows of the same person, and the same name of somebody else, are streams of their own
+    const others = [await openEvents(P.e5), await openEvents(P.e5, { query: `?window=${Bun.randomUUIDv7()}` }), await openEvents(P.e6, { query: `?window=${window}` })]
+    await serverLine(docs[10]!.id, 'A line after ten drops.')
+    const id = await newestActivity()
+    await until(() => [mine, ...others].every((s) => s.events.some((e) => e.id === id)), 'the change', 3000)
+    expect([mine, ...others].map((s) => s.done)).toEqual([false, false, false, false])
+    for (const s of [mine, ...others]) await s.close()
+    expect((await openEvents(P.e5, { query: '?window=mine' })).status).toBe(400)
+  })
+
+  test('#2563: a page that no stream reaches asks what changed: the same events, a sign of life, and the end; it takes no place', async () => {
+    const doc = docs[10]!
+    const open: EventStream[] = []
+    for (let i = 0; i < SPECS_EVENT_STREAMS_PER_PROJECT; i++) open.push(await openEvents(P.e6))
+    expect((await openEvents(P.e6)).status).toBe(429)
+    await serverLine(doc.id, 'A line that the page has read.')
+    const before = await newestActivity()
+    await w.t.admin`update spec_activity set at = now() - interval '61 seconds' where project_id = ${projectId} and id <= ${before}::bigint and at > now() - interval '61 seconds'`
+    await serverLine(doc.id, 'A line that it has not read.')
+    const expected = (await activityAfter(before)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(1)
+    const ofDocuments = (s: EventStream) => s.events.filter((e) => e.type === 'document.changed').map((e) => e.id)
+    for (const query of [`?once=true&readMs=2000`, `?once=true&lastEventId=${before}`, `?once=true&lastEventId=${before}&readMs=2000&window=${Bun.randomUUIDv7()}`]) {
+      const s = await openEvents(P.e6, { query })
+      await until(() => s.done, 'the end')
+      expect([query, s.status, ofDocuments(s), s.text.endsWith(`\n\n${ALIVE}`)]).toEqual([query, 200, expected, true])
+    }
+    // a change with a lower number may have been written down later: with the time it comes too, though the page names a later one
+    const again = await openEvents(P.e6, { query: `?once=true&lastEventId=${expected.at(-1)}&readMs=10000` })
+    await until(() => again.done, 'the end')
+    expect(ofDocuments(again)).toEqual(expected)
+    // what has no row
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectId))
+    await until(() => open[0]!.events.some((e) => e.type === 'knowledge_file.changed'), 'the open stream')
+    const files = await openEvents(P.e6, { query: `?once=true&lastEventId=${expected.at(-1)}&readMs=5000` })
+    await until(() => files.done, 'the end')
+    expect(files.events.some((e) => e.type === 'knowledge_file.changed')).toBe(true)
+    const nothing = await openEvents(P.e6, { query: `?once=true&lastEventId=${expected.at(-1)}` })
+    await until(() => nothing.done, 'the end')
+    expect(nothing.text.replace(/^retry: [0-9]+\n/, '')).toBe(`: connected\n\n${ALIVE}`)
+    // all the streams are still there, and none has a place to give
+    expect(open.map((s) => s.done)).toEqual(Array(SPECS_EVENT_STREAMS_PER_PROJECT).fill(false))
+    expect((await openEvents(P.e6)).status).toBe(429)
+    for (const s of open) await s.close()
+    expect((await openEvents(P.stranger, { query: '?once=true' })).status).toBe(404)
+    expect((await openEvents(P.e6, { query: '?once=1' })).status).toBe(400)
+  })
+
+  test('#2563: an open stream gives a sign of life again and again', async () => {
+    const streams = new ProjectEventStreams({ db: w.t.db, logger: app.deps.logger, heartbeatMs: 20 })
+    try {
+      const reader = (await w.t.db.withOrg(A, (tx) => streams.open(tx, { projectId, userId: P.viewer.userId, after: null }))).getReader()
+      let text = ''
+      while (text.split(ALIVE).length < 5) text += new TextDecoder().decode((await reader.read()).value)
+    } finally {
+      await streams.close()
+    }
   })
 })
 

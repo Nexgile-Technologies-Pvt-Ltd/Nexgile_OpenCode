@@ -9,12 +9,15 @@ import { fixedRate, rateOf, ratesOfTable, withRates } from './rate.ts'
 import { checkTree, isAboutRate, parseExpression, typeOfData, type CompareOp, type Expr, type ExprField, type ExprProblem, type ExprType, type ExprTypes } from '../expr/index.ts'
 import type { BusinessObject, ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
+import { withoutKind, wrongKind } from './working-days.ts'
 
 export type Columns = Readonly<Record<string, ObjectField>>
 export type AskedTable = Pick<BusinessObject, 'fields'>
 
 /** What a condition may use beside comparisons, `and`, `or`, `not` and `+ - * /`. */
-export const ROW_FUNCTIONS = ['one_of', 'is_missing', 'starts_with', 'contains', 'today', 'days_between', 'minutes_between'] as const
+export const ROW_FUNCTIONS = ['one_of', 'is_missing', 'starts_with', 'contains', 'today', 'days_between', 'minutes_between', 'working_days_between'] as const
+/** Those of a number alone: which days are working days says a word of the map, and who sees which rows never hangs on it. */
+const OF_NUMBERS: ReadonlySet<string> = new Set(['working_days_between'])
 /** How each of them is written over rows, where a column has a bare name and holds no list. */
 export const ROW_HELP: Readonly<Record<(typeof ROW_FUNCTIONS)[number], { usage: string; help: string }>> = {
   one_of: { usage: 'one_of(column, "a", "b")', help: 'The value is one of these.' },
@@ -24,6 +27,7 @@ export const ROW_HELP: Readonly<Record<(typeof ROW_FUNCTIONS)[number], { usage: 
   today: { usage: 'today()', help: 'The day on which the question is asked.' },
   days_between: { usage: 'days_between(start, end)', help: 'How many days lie between two days. It is less than 0 when the second one is earlier.' },
   minutes_between: { usage: 'minutes_between(start, end)', help: 'How many minutes lie between two times. Hours are minutes_between(start, end) / 60.' },
+  working_days_between: { usage: 'working_days_between(start, end)', help: 'How many working days the end is after the start: from Friday to Monday it is 1. Which days are working days, a word of the map says. Without one they are Monday to Friday. Only in a number.' },
 }
 
 /** What agents may do with a column. What nobody has said is not allowed. */
@@ -65,6 +69,8 @@ export interface RowsOptions {
   /** `${person.email}` is known: where it stands which rows a role sees. */
   person?: boolean
   fixed?: ReadonlyMap<string, string>
+  /** It belongs to a number of the company, which may count working days. */
+  isNumber?: boolean
 }
 
 /** Every part of an expression, from the outside to the inside. */
@@ -87,11 +93,11 @@ export const columnOf = (expr: Expr | undefined): string | null => (expr?.kind =
 export const columnsIn = (expr: Expr): string[] => [...new Set([...partsOf(expr)].flatMap((part) => columnOf(part) ?? []))]
 
 /** Checks the tree of a condition over the rows of this table. `text`: the whole text in which it stands. */
-export function checkRowsTree(expr: Expr, text: string, table: AskedTable, { person = false, fixed }: RowsOptions = {}): CheckedRows {
+export function checkRowsTree(expr: Expr, text: string, table: AskedTable, { person = false, fixed, isNumber = false }: RowsOptions = {}): CheckedRows {
   // currency == "EUR" and amount > 100: the first part says in which currency the second one counts
   const types: ExprTypes = { row: rowTypes(table.fields, new Map([...(fixed ?? []), ...fixedIn([expr])])), ...(person && { person: PERSON }) }
-  const { errors, warnings } = checkTree(expr, text, types, { result: 'boolean' })
-  const found = [...errors.map((problem) => inWordsOfRows(problem, expr, table.fields)), ...notInADatabase(expr), ...nothingInIt(expr), ...severalIn(expr, table.fields), ...personalValues(expr, table.fields)]
+  const { errors, warnings } = checkTree(withoutKind(expr), text, types, { result: 'boolean' })
+  const found = [...errors.map((problem) => inWordsOfRows(problem, expr, table.fields)), ...notInADatabase(expr, isNumber), ...wrongKind(expr), ...nothingInIt(expr), ...severalIn(expr, table.fields), ...personalValues(expr, table.fields)]
   // whether a column can be empty is no question for a database
   return { expr: found.length === 0 ? expr : null, columns: columnsIn(expr), errors: found, warnings: warnings.filter(({ code }) => code !== 'may_be_missing') }
 }
@@ -111,6 +117,8 @@ export function inWordsOfRows(problem: ExprProblem, expr: Expr, columns: Columns
     if (amount !== undefined) return { ...problem, message: `The amounts in "${amount}" are in the currency that "${currencyOf(columns, amount)}" names in each row. Say which one is meant: ${currencyOf(columns, amount)} == "EUR" and … .` }
   }
   if (message.startsWith('is_missing asks')) return { ...problem, message: 'is_missing asks about one column: is_missing(shipped_day).' }
+  // no database here reads a day out of a text
+  if (message.includes('parse_date(')) return { ...problem, message: message.replace(/ Read it first: parse_date\(.*\)\.$/, ' Write a date without quotes: 2027-03-31.') }
   if (!message.includes('decimal(')) return problem
   const text = inside.find((name) => Object.hasOwn(columns, name) && columns[name]!.type === 'string')
   return { ...problem, message: `${message.replace(/[^.]*decimal\(…\)[^.]*\./, '').trim()} ${text === undefined ? 'Write numbers without quotes.' : `When "${text}" holds numbers, its table says so with "format: decimal".`}`.trim() }
@@ -121,12 +129,11 @@ export const currencyOf = (columns: Columns, name: string): string | undefined =
   return field?.type === 'string' ? field.currency_field : undefined
 }
 
-const known = new Set<string>(ROW_FUNCTIONS)
-
-function notInADatabase(expr: Expr): ExprProblem[] {
-  const list = ROW_FUNCTIONS.join(', ')
+function notInADatabase(expr: Expr, isNumber: boolean): ExprProblem[] {
+  const possible = ROW_FUNCTIONS.filter((name) => isNumber || !OF_NUMBERS.has(name))
+  const list = possible.join(', ')
   return [...partsOf(expr)].flatMap((part): ExprProblem[] => {
-    if (part.kind !== 'call' || known.has(part.name)) return []
+    if (part.kind !== 'call' || (possible as readonly string[]).includes(part.name)) return []
     const isAggregate = AGGREGATES.has(part.name)
     return [{ code: 'not_allowed', message: isAggregate ? `"${part.name}" goes through many rows, and a condition looks at one of them.` : `"${part.name}" is not possible in a condition over rows. There are ${list}.`, from: part.from, to: part.to }]
   })

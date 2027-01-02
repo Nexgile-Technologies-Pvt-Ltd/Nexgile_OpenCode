@@ -61,6 +61,10 @@ Whoever has only such a role
 
 For operators and builders nothing changes: they use every start of the kind `manual`. An approver, an auditor or an administrator who has the role too sees all runs of the area as before, and what they start works in their name. An access key belongs to a program and starts what has a start of the kind `api`, whatever stands in `open_to`. When a new release names the role no more, the start ends for its people at once, and the runs that they have started stay theirs to read.
 
+### For each line of a table
+
+Where the area has the part `start_lists`, the page of a start has the button **For each line of a table**. A person gives an Excel file, a CSV or copied cells, says which column fills which field, and sees what would begin and what does not fit. Then a run begins for each line, one after the other, as if they had pressed **Start** for each of them ([start-lists.md](start-lists.md)).
+
 ## A person or a program over the API
 
 ```sh
@@ -291,7 +295,7 @@ With the part `schedules`, an administrator changes the times, the days that are
 
 ## Limits and the line
 
-With `limit`, a start lets in at most `at_once` runs that are open at the same time, and `per_hour` starts in any 60 minutes. What comes above it is accepted and waits in line: its run is `queued`, `GET /runs?state=queued` lists it, and the page **Starts** of the [Console](console.md#starts) shows the length of the line. `GET /starts` gives the same as data. The oldest is let in first, as soon as there is a place. A run that waits for a person is open too.
+With `limit`, a start lets in at most `at_once` runs that are open at the same time, and `per_hour` starts in any 60 minutes. What comes above it is accepted and waits in line: its run is `queued`, `GET /runs?state=queued` lists it, and the page **Starts** of the [Console](console.md#starts) shows the length of the line. `GET /starts` gives the same as data. The oldest is let in first, as soon as there is a place, and of [several senders](#one-sender-with-very-many) each in turn. A run that waits for a person is open too.
 
 - The limits are those of the active release: a new release with a higher one lets more in at once.
 - When the release is retired, or the new one no longer has this start, the line is let in without a limit, and each run keeps the release that it was accepted with.
@@ -299,6 +303,35 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 - The deadline of the workflow counts from the moment the start was accepted, so a run can end as `overdue` in the line. It does not wait for a place to end, and it takes none: the places are for the runs that still have time. What `on_failure` says is done as after every deadline.
 
 A [budget](budgets.md) of the area makes runs wait in the same line. A run begins when its start has a place and its budgets have room.
+
+## One sender with very many
+
+A camera reports the same fault every minute, a shop sends each order ten times, or somebody is angry and has a program. In the morning 400 runs stand in line, and the letter of a customer waits behind all of them.
+
+**Everybody gets a turn.** The Runtime lets in the first run of each sender, then the second one of each, and so on. The 400 wait behind each other, and nobody else waits behind them. So that they do not wait for ever either, each further one of a sender stands one hour further back: whoever comes more than an hour after the second one of the camera comes after it.
+
+**Who the sender is**, the Runtime knows by itself for a start with `mail-came`: it is the address of the mail. For an event, a start over the API and another ready connection, `from` says it, with an [expression](expressions.md) as `case_key` has. Without it, the line is as before: the oldest comes first.
+
+```yaml
+triggers:
+  - id: orders
+    kind: event
+    proof: signature
+    from: "${input.email}"
+    limit: { at_once: 10, per_sender: 20 }
+```
+
+**With `per_sender` a person looks first.** After so many starts of one sender within an hour, here 20, the next ones are held. Nothing of it is lost, and nothing of it costs money. Everybody else goes on. The operators have the entry `start.one_sender` in their [list](runtime.md#what-an-operator-has-to-repair), and the page **Starts** of the [Console](console.md#starts) says for each such sender how many wait, since when, and what the last one of them brought. Below it stand two buttons:
+
+- **Let them go on**: all of them stand in the line with the others, and what else comes from this sender is counted anew.
+- **Cancel them all**: none of them begins. What else comes from this sender is held too, for as long as it comes this fast. One request cancels at most 1,000.
+
+Both ask for a reason, and both stand in the record of the area with the name of who did it. A program does the same with `POST …/starts/<start>/held/<run>/go-on` and `…/cancel`, signed in as a person who is an operator. What a run was started with stands on its page too, also before it begins: `GET …/runs/<run>/brought`. When nobody looks, a held run ends as `overdue` after the deadline of its workflow, like every other one in the line.
+
+- `Mia Lang <Mia@Example.org>` and `mia@example.org` are the same sender. Two addresses of one person are two senders.
+- **Everybody can write any address into a mail.** Where that matters, look at [who sent it](who-sent-it.md) first. Whoever takes a new address for each mail is no longer one sender: for them the limits `per_hour` and `at_once` stay, and the [budget](budgets.md) of the area.
+- In the database stands only a digest of the sender, for a day.
+- What somebody starts by hand, by the clock or [to try something](try-a-draft.md) has no sender and is not counted.
 
 ## Runs in a row
 

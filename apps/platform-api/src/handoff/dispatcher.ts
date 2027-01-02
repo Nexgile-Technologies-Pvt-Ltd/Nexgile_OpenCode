@@ -45,7 +45,7 @@ import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
-import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
+import { repositoryFolder } from '../modules/runners/repository-folders.ts'
 import { WorkspaceUnavailableError } from '../modules/runners/errors.ts'
 import { cloudSubject, placeOrRest, timeSinceLine, type Place } from '../modules/runners/line/work.ts'
 import type { RunModels } from '../modules/ai-settings/model-words.ts'
@@ -146,7 +146,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   }
   const automation = run.automationRunId ? await tx.named('handoff.automation_of_run')<{ id: string }>`select automation_id as id from automation_runs where org_id = ${tx.orgId} and id = ${run.automationRunId}` : []
   const common = {
-    folder: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`,
+    folder: await repositoryFolder(tx, run.workspaceId, { id: run.repositoryId, fullName: repository.fullName }),
     from: [`person:${run.requestedBy}`, ...automation.map(({ id }) => `automation:${id}`)],
     budgetUsd: run.budgetUsd,
     mode: run.mode,

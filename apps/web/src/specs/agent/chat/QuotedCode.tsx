@@ -15,7 +15,7 @@ export function QuotedCode({ message }: { message: Pick<AgentChatMessage, 'citat
   const wrong = message.status === 'streaming' ? [] : message.citations.filter((c): c is CodeCitation & Required<Pick<CodeCitation, 'misquoted'>> => c.kind === 'code' && c.misquoted !== undefined)
   if (wrong.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/80" aria-label={t('specs.agent.chat.quoted.label')} data-answer-quotes="">
+    <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/80" aria-label={t('specs.agent.chat.quoted.label')} data-answer-quotes="">
       {wrong.map((c) => {
         const { lines, missing, examples } = c.misquoted
         const href = citationHref(c, null)

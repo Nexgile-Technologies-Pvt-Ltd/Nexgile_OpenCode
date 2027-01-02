@@ -51,7 +51,7 @@ function Code({ code }: { code: NonNullable<OldSpecFinding['code']> }) {
     <div className="flex min-w-0 flex-col gap-0.5" data-old-specs-code={code.state}>
       <p className="font-medium">{t(CODE_KEYS[code.state])}</p>
       {code.places.length > 0 && (
-        <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-foreground/70">
+        <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-foreground/70">
           {code.places.map((c) => {
             const lines = c.from === c.to ? t('specs.sources.code.line', { line: c.from }) : t('specs.sources.code.lines', { from: c.from, to: c.to })
             const place = <><bdi>{c.repository}</bdi>: <bdi>{c.path}</bdi>, {lines}</>

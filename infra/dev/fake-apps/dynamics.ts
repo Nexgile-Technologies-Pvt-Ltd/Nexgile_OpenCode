@@ -124,7 +124,7 @@ export function createDynamics(around: Around): AppService {
     const start = (table: string, id: string, values: Record<string, Value>): Row => put(tableOf(table)!, values, 'olivia', id)
     for (const { key, name, email } of USERS) start('systemuser', userId(key), { fullname: name, domainname: email, internalemailaddress: email })
     start('systemuser', userId(APP_USER), { fullname: '# Nexgile Agents', internalemailaddress: 'agents@fabrikam.test', applicationid: DEV_ENTRA.connections.clientId, accessmode: 4 })
-    start('transactioncurrency', uuidOf('dynamics/transactioncurrency/EUR'), { currencyname: 'Euro', isocurrencycode: 'EUR', currencysymbol: '€', exchangerate: 1 })
+    start('transactioncurrency', uuidOf('dynamics/transactioncurrency/EUR'), { currencyname: 'Euro', isocurrencycode: 'EUR', currencysymbol: '€', exchangerate: 1, currencyprecision: 2 })
     for (const [name, emailaddress] of QUEUES) start('queue', queueId(name), { name, emailaddress })
     start('team', uuidOf('dynamics/team/Service'), { name: 'Service' })
     COMPANIES.forEach(({ key, name, domain }) => start('account', companyId(key), { name, websiteurl: `https://${domain}`, emailaddress1: `info@${domain}`, customertypecode: 3, address1_city: 'Berlin', address1_country: 'Germany', new_contractlevel: key === 'kunde' ? 100_000_000 : null }))
@@ -876,11 +876,14 @@ export function createDynamics(around: Around): AppService {
     },
     account: (person) => ({ access_token: entra().tokenFor(person, RESOURCE, [DYNAMICS_RIGHT]), token_type: 'Bearer', expires_in: 3_599 }),
     begin(start) {
-      if (!isRecord(start) || Object.keys(start).some((name) => !['cases', 'tables', 'currencies', 'most_added'].includes(name)) || (start.cases !== undefined && (!Array.isArray(start.cases) || start.cases.some((one) => !isRecord(one))))) throw new BadCommand('dynamics begins with { "cases"?: [{ "customer", "subject", "text"?, … }], "tables"?: { "new_customer": { "columns": { "new_name": { "type": "String" } }, "rows": [{ "new_name": "Lumina" }] } }, "currencies"?: ["USD"], "most_added"?: 50000 }')
+      if (!isRecord(start) || Object.keys(start).some((name) => !['cases', 'tables', 'currencies', 'most_added'].includes(name)) || (start.cases !== undefined && (!Array.isArray(start.cases) || start.cases.some((one) => !isRecord(one))))) throw new BadCommand('dynamics begins with { "cases"?: [{ "customer", "subject", "text"?, … }], "tables"?: { "new_customer": { "columns": { "new_name": { "type": "String" } }, "rows": [{ "new_name": "Lumina" }] } }, "currencies"?: ["USD", { "code": "XAU", "digits": 6 }], "most_added"?: 50000 }')
       if (start.cases !== undefined) rowsOf('incident').clear()
       for (const one of (start.cases ?? []) as Input[]) beginCase(one)
       if (typeof start.most_added === 'number') mostAdded = start.most_added
-      for (const code of Array.isArray(start.currencies) ? start.currencies.map(String) : []) put(tableOf('transactioncurrency')!, { currencyname: code, isocurrencycode: code, currencysymbol: code, exchangerate: 2 }, 'olivia', uuidOf(`dynamics/transactioncurrency/${code}`))
+      for (const one of Array.isArray(start.currencies) ? start.currencies : []) {
+        const { code, digits } = isRecord(one) ? { code: String(one.code), digits: Number(one.digits ?? 2) } : { code: String(one), digits: 2 }
+        put(tableOf('transactioncurrency')!, { currencyname: code, isocurrencycode: code, currencysymbol: code, exchangerate: 2, currencyprecision: digits }, 'olivia', uuidOf(`dynamics/transactioncurrency/${code}`))
+      }
       const made = ownTablesIn(start.tables, TABLES.map(({ name }) => name))
       own = made.map(({ table }) => table)
       for (const { table, rows: given } of made) {

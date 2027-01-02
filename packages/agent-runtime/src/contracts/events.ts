@@ -43,6 +43,7 @@ export type RunEvent =
   | FilePieceCorrected
   | FileReadingAsked
   | FileShown
+  | FileUnlocked
   | ListsSent
   | ListsRead
   | StepStarted
@@ -105,6 +106,7 @@ export type RunEvent =
   | ActionLetOut
   | ApprovalAsked
   | ApprovalSaid
+  | ApprovalTakenBack
   | ApprovalDecided
   | QuestionAsked
   | QuestionAnswered
@@ -527,6 +529,22 @@ interface FilePageRead {
   why: string | null
   /** With what was paid for an answer that nobody could use. */
   costUsd: Decimal
+}
+
+/** A file that opens only with a password is open for the work (docs/agents/locked-files.md). The password stands nowhere, and what goes out is the file with its lock. */
+interface FileUnlocked {
+  type: 'file.unlocked'
+  v: 1
+  file: string
+  name: string
+  /** `own`: with one that the area has written down. `typed`: somebody has typed it in, or a program has sent it. `read`: an agent has read it, such as in a second email. */
+  how: 'own' | 'typed' | 'read'
+  /** The name of the secret of the area. Null: it was none of the area. */
+  named: string | null
+  /** Of the agent that has read it. */
+  step: string | null
+  /** An archive in which a file has another password still. */
+  isPartly: boolean
 }
 
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
@@ -1360,7 +1378,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6 | ActionDone7
 
 interface ActionDone1 {
   type: 'action.done'
@@ -1383,7 +1401,7 @@ interface ActionDone2 extends Omit<ActionDone1, 'v'> {
 interface ActionDone3 extends Omit<ActionDone2, 'v'> {
   v: 3
   /** Those that a read has found, also what could not be used. Their text is in `output`. */
-  documents: Omit<SourceDocument, 'parts' | 'places'>[]
+  documents: Omit<SourceDocument, 'parts' | 'places' | 'holds'>[]
 }
 
 interface ActionDone4 extends Omit<ActionDone3, 'v'> {
@@ -1402,6 +1420,12 @@ interface ActionDone6 extends Omit<ActionDone5, 'v'> {
   v: 6
   /** The terms of its system do not allow to keep the answer, so it leaves the record after the run (`results.left`). Null: it stays with the run. */
   leaves: LeavesRecord | null
+}
+
+interface ActionDone7 extends Omit<ActionDone6, 'v' | 'documents'> {
+  v: 7
+  /** Of a read that finds documents, also on which days each of them holds (`SourceDocument.holds`). */
+  documents: Omit<SourceDocument, 'parts' | 'places'>[]
 }
 
 /**
@@ -1581,6 +1605,17 @@ interface ApprovalSaid3 extends Omit<ApprovalSaid2, 'v'> {
 }
 
 type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2 | ApprovalSaid3
+
+/** Whoever said this has taken it back, before anything came of it. Their `approval.said` stays. If enough people say yes after that, it is without this one. `channel` as in `approval.said`. */
+interface ApprovalTakenBack {
+  type: 'approval.taken_back'
+  v: 1
+  approvalId: string
+  requestKey: string
+  person: string
+  said: 'yes' | 'no'
+  channel: string | null
+}
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -2191,6 +2226,7 @@ export const RUN_EVENTS = {
   'file.piece_corrected': [1],
   'file.reading_asked': [1],
   'file.shown': [1],
+  'file.unlocked': [1],
   'lists.sent': [1],
   'lists.read': [1],
   'step.started': [1],
@@ -2235,7 +2271,7 @@ export const RUN_EVENTS = {
   'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4, 5, 6],
+  'action.done': [1, 2, 3, 4, 5, 6, 7],
   'results.left': [1],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
@@ -2245,6 +2281,7 @@ export const RUN_EVENTS = {
   'action.let_out': [1],
   'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2, 3],
+  'approval.taken_back': [1],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],

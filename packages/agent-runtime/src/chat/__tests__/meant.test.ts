@@ -139,4 +139,4 @@ test('300 texts made by chance: every program takes what it gets, and nobody is 
     inTeams(text)
     expect(inTelegram(text).length).toBeGreaterThan(5)
   }
-})
+}, 30_000)

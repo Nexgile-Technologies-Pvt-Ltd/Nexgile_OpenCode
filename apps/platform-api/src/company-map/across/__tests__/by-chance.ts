@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { alikeOf, type Askable, askableOf, checkQuestion, type CheckedQuestion, columnsOfLines, type MapEntries, sayAlike, writtenAlike } from '@nexgile/agent-spec/asked'
+import { besideOf } from '@nexgile/data-across/differ'
 import { answersOfOne, askThree, asShown, columnsKept, dice, keptCompany, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, type OddKind, oddQuestion, pairsSeen, ratedCompany, rowsInEuros, rowsInFull, shownInEuros, tablesInFull, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves, withOddValues, withRates } from '@nexgile/data-across/bench'
 import type { DataConnection, DataConnectionBody, DataRowsTable, DataShown, DataSystem } from '@nexgile/platform-client'
 import { columnIn, endlessStatements, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
@@ -214,16 +215,17 @@ export async function openCompany(own: MapEntries, given: Given, open: OpenShops
   return { a, rows, anyCapitals, seesSome, hides, close: async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() } }
 }
 
+const withoutExample = (note: string): string => note.replace(/, such as ".*"(?=, and each of them )/s, '')
 /** One question after the other multiplies with the rate of the row, or divides by it. */
 const WAYS = ['by', 'per'] as const
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, odd = null, seesSome = false, hides = false, matched, isKept = false, isRated = false }: { /** The amounts are in several currencies, each with the exchange rate of its row. */ isRated?: boolean; /** The sources have cents and thousands. */ isKept?: boolean; kind?: ChanceKind; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Values on which programs stumble, in the rows and in the questions. */ odd?: OddKind | null; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
+export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, odd = null, anyBlanks = true, seesSome = false, hides = false, matched, isKept = false, isRated = false }: { /** The amounts are in several currencies, each with the exchange rate of its row. */ isRated?: boolean; /** As in `withOddValues`. */ anyBlanks?: boolean; /** The sources have cents and thousands. */ isKept?: boolean; kind?: ChanceKind; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Values on which programs stumble, in the rows and in the questions. */ odd?: OddKind | null; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean; /** And then some columns are hidden, or shown in part. */ hides?: boolean } = {}): void {
   const plain = threeSources(SEED + 4, 80)
   const roll = dice(SEED + 5)
   if (isSmall) for (const [id, all] of Object.entries(plain)) plain[id] = all.slice(0, roll.one([0, 1, 1, 5]))
   const known = matched ? matchedCompany(matched, plain, SEED) : null
-  const moved = kind === 'plain' ? (odd ? withOddValues(plain, SEED, { kind: odd }) : plain) : withMoves(plain, SEED)
+  const moved = kind === 'plain' ? (odd ? withOddValues(plain, SEED, { kind: odd, anyBlanks }) : plain) : withMoves(plain, SEED)
   const { contact, ...others } = moved
   const kept = isKept ? keptCompany(THREE_MAP, plain) : null
   const rated = isRated ? ratedCompany(THREE_MAP, plain, SEED) : null
@@ -251,7 +253,9 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
         const text = rated ? withRates(plain, WAYS[found.length % 2]!) : plain
         const checked = checkQuestion(text, askable, { today: TODAY, limit: LINES })
         const truth = inEuros ? checkQuestion(plain, inEuros, { today: TODAY, limit: LINES }) : checked
-        if (checked.ok && truth.ok && (!rated || text !== plain)) found.push({ text, question: checked.question, truth: truth.question })
+        // of names that are written in several ways, only the questions whose lines go by one of them
+        const isMeant = (one: CheckedQuestion): boolean => (!rated || text !== plain) && (odd !== 'ways' || columnsOfLines(one, askable, [], true).length > 0)
+        if (checked.ok && truth.ok && isMeant(checked.question)) found.push({ text, question: checked.question, truth: truth.question })
       }
       // a system may give each of its records a number of its own. Of two partners of one record the one with the lower number counts
       const keyOf_ = (object: string, key: string): string => company.rows[object]![known!.rows[object]!.findIndex((row) => row[0] === key)]![0]!
@@ -267,11 +271,13 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
       for (const [place, one] of asked.entries()) one.values = values[place]!.rows.flatMap(([value]) => (value?.trim() ? [value] : []))
       const alike = Map.groupBy(ways.flatMap(({ at, asks: _, values: all, ...column }) => { const one = alikeOf(column, all, true); return one === null ? [] : [{ at, one }] }), ({ at }) => at)
       const changed = [...alike].map(([at, columns]) => ({ at, columns: columns.map(({ one }) => one) }))
-      const together = changed.length === 0 ? [] : inEuros
-        ? (await Promise.all(changed.map(({ at, columns }) => answersOfOne([writtenAlike(found[at]!.truth, inEuros, columns)], inEuros.tables, rowsInEuros(own, rows, WAYS[at % 2]!), 'boss', anyCapitals)))).flat()
-        : await inOne(changed.map(({ at, columns }) => writtenAlike(found[at]!.question, askable, columns)))
+      const putTogether = async (all: typeof changed): Promise<typeof right> => (all.length === 0 ? [] : inEuros
+        ? (await Promise.all(all.map(({ at, columns }) => answersOfOne([writtenAlike(found[at]!.truth, inEuros, columns)], inEuros.tables, rowsInEuros(own, rows, WAYS[at % 2]!), 'boss', anyCapitals)))).flat()
+        : await inOne(all.map(({ at, columns }) => writtenAlike(found[at]!.question, askable, columns))))
+      const together = await putTogether(changed)
+      const apart = [...right]
       for (const [place, { at }] of changed.entries()) right[at] = together[place]!
-      const saysOf = new Map(changed.map(({ at, columns }) => [at, columns.map((column) => sayAlike(column, true))]))
+      const alikeAt = new Map(changed.map(({ at, columns }) => [at, columns.map((column) => ({ column, note: sayAlike(column, true) }))]))
       const wrong: unknown[] = []
       const refused = new Map<string, number>()
       let several = 0
@@ -307,11 +313,20 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
           if (answer.notes.some((note) => / the match ".+" says which one /.test(note))) byMatch++
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(kept ? asShown(one.rows, question, askable.tables) : rated ? shownInEuros(one.rows, question) : one.rows)]
+          // a system in which capitals do not count has put them together itself, and may show the same way of writing in each of its lines: then nobody can know that there is another one
+          const isShown = (note: string): boolean => columnsOfLines(question, askable, answer.rows, answer.rows.length >= question.limit).some(({ asks, values, ...column }) => note.startsWith(column.of) && (asks !== null || alikeOf(column, values, true) !== null))
+          // which of them it names as an example goes by the line that came first
+          const isSaid = (note: string): boolean => answer.notes.some((one) => withoutExample(one) === withoutExample(note))
+          // a list of records, each with its key, has nothing to put together: the other sources are asked about them
+          const isOfRecords = besideOf({ question, tables: askable.tables, isOpen: () => true }) !== null
+          const all = isOfRecords ? [] : (alikeAt.get(at) ?? [])
+          const says = all.filter(({ note }) => !isAny || isSaid(note) || isShown(note))
+          const unsaid = says.flatMap(({ note }) => (isSaid(note) ? [] : [note]))
+          const { rows: lines, more } = (isOfRecords || says.length === 0 ? apart[at] : says.length === all.length ? one : (await putTogether([{ at, columns: says.map(({ column }) => column) }]))[0]) ?? one
+          const [got, wanted] = [sorted(withoutFilled(answer.rows, answer.differs, question)), sorted(kept ? asShown(lines, question, askable.tables) : rated ? shownInEuros(lines, question) : lines)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
-          const isOpen = one.more && !inOrder
+          const isOpen = more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
-          const unsaid = (saysOf.get(at) ?? []).filter((note) => !answer.notes.includes(note))
           if (unsaid.length > 0) { wrong.push({ text, unsaid, notes: answer.notes }); continue }
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         }

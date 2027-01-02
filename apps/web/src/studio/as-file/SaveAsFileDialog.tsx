@@ -61,7 +61,7 @@ export function SaveAsFileDialog({ project, version, onClose, client = platform 
       {secrets && (
         <Notice>
           <p>{t('studio.asFile.save.secret', { count: secrets.total, number: formatNumber(secrets.total) })}</p>
-          <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1" data-file-secrets={secrets.total}>
+          <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1.5" data-file-secrets={secrets.total}>
             {secrets.files.map(({ path, line }) => (
               <li key={path} className="min-w-0"><ShellLink href={studioProjectPath(slug, project.id, 'code', { file: path, line: String(line) })} className="font-mono text-label-sm underline underline-offset-2 wrap-anywhere">{t('studio.canvas.place', { file: path, line })}</ShellLink></li>
             ))}

@@ -39,6 +39,21 @@ export function ownSecretsPlace(id: string, root: string | undefined = process.e
   }
 }
 
+/**
+ * The secrets of the workspace itself that somebody replaced, deleted or added while a chat's program goes on (LST, #2305). The program keeps the variables that it
+ * began with, for a turn of hours too. So each chat has one more folder there, the same one as long as the chat, and its `env.sh` gives a variable that still has a
+ * replaced value the one that holds now. It is empty again when the program begins anew.
+ */
+export const CHANGED_SECRETS_ENV = 'NEXGILE_CHANGED_SECRETS';
+export const changedSecretsFolder = (root: string, sessionId: string): string => posix.join(root, sessionGitName(`${sessionId} changed`));
+
+/** That folder; null: this chat has none. */
+export function changedSecretsPlace(sessionId: string, root: string | undefined = process.env[OWN_SECRETS_ROOT_ENV]): string | null {
+  if (!root || !posix.isAbsolute(root)) return null;
+  const folder = changedSecretsFolder(root, sessionId);
+  return existsSync(folder) ? folder : null;
+}
+
 export const ownSecretsEnv = (folder: string | null): Record<string, string> => (folder ? { [OWN_SECRETS_ENV]: folder } : {});
 
 let known: { stamp: string; values: ReadonlyArray<readonly [name: string, value: string]> } | null = null;
@@ -77,6 +92,8 @@ export interface OwnSecretsHost {
   turnEnded(sessionId: string): void;
   /** The session was deleted. */
   forget(sessionId: string): void;
+  /** The session's program starts now: it has the workspace's own secrets as they are, and hears of those that change from then on. */
+  agentBegins(sessionId: string): void;
   /** What leads the session's commands to the files; another one when the work is somebody else's. */
   commandEnv(sessionId: string): Record<string, string>;
 }

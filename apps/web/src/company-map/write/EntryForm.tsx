@@ -54,7 +54,7 @@ const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'vali
 /** The fields that came to the format with the questions and with this map. Nobody has to turn them on for a map. */
 const ITS_GROUPS: GroupsOn = new Set<NewPartsGroup>(['dat', 'map'])
 const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
-  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when', 'missing']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for', 'business_year']),
+  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when', 'inside', 'missing']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for', 'business_year', 'working_days']),
   match: new Set(['from', 'to', 'compare', 'sure', 'look']),
 }
 const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])

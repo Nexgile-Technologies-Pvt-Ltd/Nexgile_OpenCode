@@ -10,13 +10,15 @@ import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 const words = (text: string): string[] => text.trim().split(/\s+/)
 const AFTER_A_RESTORE = {
   /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, and for what a command has sent, an operator looks. */
-  'is looked for': words('action_attempts amounts_in_parts known_places limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
+  'is looked for': words('action_attempts amounts_in_parts known_places left_there limit_counters limit_reservations recovery_questions asked_back computers workbenches'),
   /** It goes to somebody outside this program, and nothing of it does before the area is open. */
   'waits until the area is open': words('webhook_calls alert_messages outside_mails connection_checks connection_proofs use_report_sends'),
   /** It was answered or taken back since, and nobody can say how. */
   'has ended': words('channel_events channel_messages channel_offers sign_ins worker_calls'),
   /** An answer since then is lost, so people are asked once more, also where they read already that it is over. */
   'is asked again': words('approvals questions question_files notices channel_cards outside_people access_questions'),
+  /** Runs that lines of it began since the copy are not in it. So no further line begins before the person has looked and lets the list go on (`isRestored` in start-lists). */
+  'waits for its person': words('start_lists start_list_lines'),
   /** Another store or service holds the same and was not brought back: it is asked for it, or gets it once more. */
   'is compared with another place': words('memory_outside memory_services talks_outside conversation_heard outside_indexes outside_documents fact_graphs fact_graph_items fact_graph_changes fact_graph_differences a2a_talks a2a_waits a2a_texts'),
   /** The numbers would come again for something else, so there is a new series, and whoever has one of before hears it. */

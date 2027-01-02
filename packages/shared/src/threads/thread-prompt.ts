@@ -133,6 +133,16 @@ export const THREAD_COMMENTARY_RULES = [
 ].join('\n')
 
 /**
+ * People write in their own language, and a repository is everybody's. With a real model a German and a Japanese wish in one repository with
+ * English commits became a pull request with a German title and one with a Japanese one. Model-facing.
+ */
+export const THREAD_ANSWER_LANGUAGE_RULE =
+  'What the person reads from you is in the language of their message, or of your task where you have no message of theirs: what you write as you work, your to-do list, your report and its question.'
+/** For a thread that changes files. */
+export const THREAD_LANGUAGE_RULE =
+  `${THREAD_ANSWER_LANGUAGE_RULE} What stays in the repository is read by everybody who works there: write commit messages, the title and body of a pull request, and comments at the Git host in the language of its last commits (\`git log -10 --format=%s\`), also when your task is in another one. Comments and names in the code are in the language of the code around them. What the person or the project instructions say about it comes first.`
+
+/**
  * A file that a tool wrote and somebody changed afterwards (client code of a contract, made to fit the code that reads
  * it): written again from its source alone it loses those changes, and what reads it stops working, although the diff
  * looks like the tool's own. For a thread that changes files. Model-facing.
@@ -272,6 +282,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
   sections.push('', threadWaitsSection(input))
   if (!chat) sections.push('', THREAD_RUNTIME_RULES)
   sections.push('', THREAD_PERSON_MESSAGES_RULES)
+  sections.push('', `## In which language\n${!chat && input.folder ? THREAD_LANGUAGE_RULE : THREAD_ANSWER_LANGUAGE_RULE}`)
   sections.push('', threadReportRules(input.doneWhen ?? [], input.verify ?? false))
   const reminder = landing ? threadLandingReminder(landing) : undefined
   if (reminder) sections.push('', reminder)

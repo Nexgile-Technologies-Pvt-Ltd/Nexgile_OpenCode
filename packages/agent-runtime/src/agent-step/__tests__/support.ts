@@ -22,6 +22,7 @@ import {
   type StopPlace,
   type StopQuestion,
   type Stops,
+  TRIES_AGAIN,
 } from '../../contracts/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
 import { MemoryRules } from '../../testing/memory-rules.ts'
@@ -103,6 +104,8 @@ export class TestContext implements DurableContext {
       return { kind: 'signal' as const, value: signal as T }
     }
     if (options.until) {
+      // it is a pause like a sleep, and has a name for the page of the run
+      if (name.startsWith(TRIES_AGAIN)) this.sleeps.push(options.until.getTime() - this.time)
       this.time = options.until.getTime()
       return { kind: 'deadline' as const }
     }

@@ -249,6 +249,45 @@ describe('git developer context', () => {
     }
   });
 
+  it('counts the files also when a program changed thousands of them', async () => {
+    const { root } = createGitFixture();
+    const folder = join(root, 'packages', 'a-folder-with-a-rather-long-name', 'generated');
+    mkdirSync(folder, { recursive: true });
+    for (let i = 0; i < 2_500; i++) writeFileSync(join(folder, `part-${i}.generated.ts`), '');
+    const block = formatVolatileGitDeveloperContext(root, undefined, await askGitAhead(root));
+    expect(block).toContain('worktreeState: dirty');
+    expect(block).toContain('untrackedFiles: 2502');
+    expect(formatVolatileGitDeveloperContext(root)).toBe(block);
+  });
+
+  it.skipIf(process.platform === 'win32')('does without the status where it took too long twice, and says that it is unknown, not that there are no changes', async () => {
+    const { root } = createGitFixture();
+    const bin = mkdtempSync(join(tmpdir(), 'craft-prompt-slow-git-'));
+    tempDirs.push(bin);
+    const git = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    const asked = join(bin, 'asked');
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *" status "*) echo x >> '${asked}'; exec sleep 20;; esac\nexec '${git}' "$@"\n`, { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      for (let message = 0; message < 3; message++) {
+        const before = Date.now();
+        const block = formatVolatileGitDeveloperContext(root, undefined, await askGitAhead(root));
+        expect(block).toMatch(/^branch: \w+$/m);
+        expect(block).toContain('worktreeState: unknown');
+        expect(block).not.toContain('Files: 0');
+        // The third message does not wait for it any more
+        expect(Date.now() - before < 1_400).toBe(message === 2);
+      }
+      expect(readFileSync(asked, 'utf8')).toBe('x\nx\n');
+    } finally {
+      process.env.PATH = path;
+    }
+    // Another folder is asked as always
+    const other = createGitFixture().root;
+    expect(formatVolatileGitDeveloperContext(other, undefined, await askGitAhead(other))).toContain('worktreeState: dirty');
+  }, 20_000);
+
   it('never takes the index lock: a commit that runs at the same moment does not fail, and a status that is stopped leaves no lock', () => {
     const { root } = createGitFixture();
     const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });

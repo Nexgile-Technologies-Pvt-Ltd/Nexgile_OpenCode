@@ -6,6 +6,7 @@ import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import type { Unfinished, WrittenText } from '@nexgile/agent-spec/unfinished'
 import type {
   ActionGateway,
   AskedAsHelper,
@@ -22,6 +23,8 @@ import type {
   ModelFailure,
   ModelMessage,
   OutOfPapers,
+  PagesOfPaper,
+  PapersLeft,
   Questions,
   RunRecord,
   RunScope,
@@ -31,6 +34,7 @@ import type {
   ToolRef, UnfinishedText, UnreadAddress,
   Time,
 } from '../contracts/index.ts'
+import type { Telephones } from '../telephones/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { TopicsByMeaning } from './fitting-step.ts'
 import type { StepHelper } from './helper-step.ts'
@@ -38,6 +42,7 @@ import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
+import type { LettersInFiles } from '../letter-files/look.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
@@ -228,6 +233,8 @@ export interface AgentStepRequest extends AskedAsHelper {
     lists?: Lists
     /** Those in which it writes to people. Left out: in every one. */
     languages?: AgentLanguages
+    /** An action of its package reaches telephones, so each number that it gives on is held against what it has read (docs/agents/telephone-numbers.md). */
+    phones?: true
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
@@ -314,8 +321,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
   accepts?(answer: Json): string | null
   /**
-   * For an answer that a later step sends as it stands: its texts that are in another language than the one of whoever gets them. `observationIds`: what the
-   * agent has read. Left out: no step sends it.
+   * For an answer that a later step sends as it stands: its texts that are in another language than the one of whoever gets them, or hold what is for
+   * colleagues. `observationIds`: what the agent has read. Left out: no step sends it.
    */
   sentLater?(answer: Json, observationIds: readonly string[]): Promise<UnfinishedText[]>
   /** A person can end this work alone while others go on. Left out: only a stop holds it. */
@@ -393,7 +400,25 @@ export interface PapersOfValues {
    * - Restart: it is looked up again.
    * - Cancel: it ends by itself, after the files are read.
    */
-  look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<OutOfPapers | null>
+  look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<FoundPapers | null>
+  /** Of this file, with which papers nothing was done in this case, apart from those that were found now. Null: nobody can say. Repeat, restart and cancel: the same. */
+  left(scope: RunScope, found: Pick<FoundPapers, 'file' | 'all' | 'parts'>): Promise<PapersLeft | null>
+}
+export interface FoundPapers extends OutOfPapers {
+  /** Each paper of the file, in their order. Empty: there are more than anybody reads, or several files in an archive have some. */
+  all: PagesOfPaper[]
+}
+
+/** Finds the sentences of an answer that say that we have promised something, where only somebody else says so (#2215). */
+export interface ConfirmedPromises {
+  /**
+   * `observationIds`: what the agent has read.
+   *
+   * - Repeat: the same, as long as nobody of ours has said more about it.
+   * - Restart: it is looked up again.
+   * - Cancel: it ends by itself, after what was said in the case is read.
+   */
+  unfounded(scope: RunScope, texts: readonly WrittenText[], observationIds: readonly string[]): Promise<Unfinished[]>
 }
 
 export interface AgentStepServices {
@@ -419,8 +444,14 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** Looks for what people of the company have to know in the letters that came as files (`../letter-files`). Left out: nobody looks. */
+  letters?: Pick<LettersInFiles, 'look'>
   /** Out of which papers of a scan the values of its answer are. Left out: nobody looks. */
   papers?: PapersOfValues
+  /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
+  confirmed?: ConfirmedPromises
+  /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
+  telephones?: Pick<Telephones, 'homeOf'>
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
   /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */
@@ -498,8 +529,11 @@ export type AgentStepResult = {
   helpersDid: readonly string[]
   /** Telephone numbers, accounts, addresses and links in its answer that stand in nothing that it was given (docs/agents/unfinished-letters.md). */
   nowhere: readonly string[]
-  /** "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. Left out: there is none. */
-  salutations?: readonly { written: string; read?: string }[]
+  /**
+   * "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. With `kind`, as whom it signs: a name that stands
+   * nowhere, or the one of the reader, and that it is a human being. Left out: there is none.
+   */
+  salutations?: readonly { kind?: 'signed' | 'human'; written: string; read?: string }[]
   /** The addresses of its answer that it has read nowhere, when it stayed with them after it had heard of it. Left out: there is none. */
   unread?: readonly UnreadAddress[]
 } & (

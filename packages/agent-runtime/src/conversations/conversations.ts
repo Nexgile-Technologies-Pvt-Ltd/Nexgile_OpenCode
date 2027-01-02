@@ -182,9 +182,9 @@ export class Conversations {
       await forget()
       return checked.refusal
     }
-    const { ownData, dangers } = this.options
-    const asks = ownData?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
-    const hurts = dangers?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
+    const { ownData, dangers, wanted } = this.options
+    const letters = (): Letter[] => this.letterOf(checked.text, person.id, at, request)
+    const [asks, hurts, days] = [ownData?.find(areaId, letters) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
@@ -206,6 +206,7 @@ export class Conversations {
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId, sign: null })
       await ownData?.write(tx, { areaId, caseId, runId }, asks)
       await dangers?.write(tx, { areaId, caseId, runId }, hurts)
+      await wanted?.write(tx, { areaId, caseId, runId }, days)
       const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
       await request.atLast?.(tx)
       return begins
@@ -259,9 +260,9 @@ export class Conversations {
     const sheet = request.sheet && (await this.sheets.looks(areaId, row, request.sheet, (one) => eyes.read(one)))
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn, isVisitor: request.isVisitor })
     if ('refusal' in checked) return checked.refusal
-    const { ownData, dangers } = this.options
-    const asks = ownData?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
-    const hurts = dangers?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
+    const { ownData, dangers, wanted } = this.options
+    const letters = (): Letter[] => this.letterOf(checked.text, person.id, at, request)
+    const [asks, hurts, days] = [ownData?.find(areaId, letters) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
     const looksAtWork = this.options.looksAtWork?.(areaId) ?? false
     const saidOfBefore = looksAtWork || request.isVisitor ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
     const sign = looksAtWork ? saidOfBefore : null
@@ -287,6 +288,7 @@ export class Conversations {
       await request.alsoWrite?.(tx, { conversation, turn, runId, sign: saidOfBefore })
       await ownData?.write(tx, { areaId, caseId, runId }, asks)
       await dangers?.write(tx, { areaId, caseId, runId }, hurts)
+      await wanted?.write(tx, { areaId, caseId, runId }, days)
       const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine)
       await request.atLast?.(tx)
       return { turn, input, begins }
@@ -319,8 +321,8 @@ export class Conversations {
   }
 
   /** A visitor is one person, whatever they write. Somebody of the company can hand in what two customers have written. */
-  private letterOf(text: string, person: string, { isVisitor }: { isVisitor?: boolean }): Letter[] {
-    return [{ text, at: null, by: 'page', sender: isVisitor ? person : null, name: null, contact: null }]
+  private letterOf(text: string, person: string, at: Date, { isVisitor }: { isVisitor?: boolean }): Letter[] {
+    return [{ text, at, by: 'page', sender: isVisitor ? person : null, name: null, contact: null }]
   }
 
   private async addRunOf(

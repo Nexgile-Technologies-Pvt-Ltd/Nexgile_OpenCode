@@ -137,6 +137,11 @@
           "additionalProperties": false,
           "description": "The link holds only then. For a column that means two things: type 1 is a person, type 2 a company."
         },
+        "inside": {
+          "type": "boolean",
+          "const": true,
+          "description": "Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one, a department in a department, a cost centre, an account, a place. Then a question can take a group with everything below it, and the main group of each row."
+        },
         "missing": {
           "type": "object",
           "properties": {

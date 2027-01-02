@@ -6,13 +6,13 @@ import { ownPath } from '../../../../../../../infra/dev/fake-apps/sap/own-servic
 import type { OwnField } from '../../../../../../../infra/dev/fake-apps/sap/tables.ts'
 import { Sap } from '../sap.ts'
 import { NOW } from './compare.ts'
-import { comparedAs, type MadeUpTable } from './made-up-app.ts'
+import { addedAs, isRate, type MadeUpTable } from './made-up-app.ts'
 
 /** What the fields of the small company are called there. */
 export const NAMES = {
   Account: 'Kunden', Person: 'Mitarbeiter', Opportunity: 'Auftraege', Id: 'Nummer', Name: 'Bezeichnung', Region__c: 'Region', Revenue: 'Umsatz', IsActive: 'Aktiv', CreatedDate: 'AngelegtAm', ParentId: 'Konzern', City: 'Ort', AccountId: 'Kunde', StageName: 'Status',
   Amount: 'Netwr', CloseDate: 'Liefertermin', IsWon: 'Gewonnen', OwnerId: 'Verkaeufer', Seats: 'Plaetze', Notes: 'Notiz', Chance: 'Wahrsch', Level: 'Stufe', Invoice: 'Rechnung', Moved: 'NeueNummer', Entered: 'ErfasstAm',
-  ...comparedAs((name) => `Abgleich_${name}`),
+  ...addedAs((name) => `Abgleich_${name}`),
 } as const
 const LABELS: Readonly<Record<string, string>> = { Netwr: 'Nettowert', Kunde: 'Auftraggeber', Wahrsch: 'Wahrscheinlichkeit in %', AngelegtAm: 'Angelegt am' }
 export const SERVICE = 'Z_VERTRIEB_SRV'
@@ -39,7 +39,7 @@ export function startOf(tables: readonly MadeUpTable[], version: Version, more: 
   }
   const sets = Object.fromEntries(tables.map(({ name, fields, rows }) => [named(name), {
     key: ['Nummer'], ...more, label: { Account: 'Kunde', Person: 'Mitarbeiter', Opportunity: 'Auftrag' }[name]!,
-    fields: Object.fromEntries(fields.map((field) => [named(field.name), { ...typeOf(field.type), label: LABELS[named(field.name)] ?? named(field.name), ...(field.not?.has('filter') && { filterable: false, sortable: false }) }])),
+    fields: Object.fromEntries(fields.map((field) => [named(field.name), { ...typeOf(field.type), ...(isRate(field) && { precision: field.digits![0], scale: field.digits![1] }), label: LABELS[named(field.name)] ?? named(field.name), ...(field.not?.has('filter') && { filterable: false, sortable: false }) }])),
     refs: Object.fromEntries(fields.flatMap(({ name: field, to }) => (to ? [[named(field), { set: named(to[0]!.table), to: 'Nummer' }]] : []))),
     rows: rows.map((row) => Object.fromEntries(fields.flatMap((field, at) => { const value = row[at] ?? null; return value === null ? [] : [[named(field.name), field.type === 'yes_no' ? value === 'true' : value]] }))),
   }]))

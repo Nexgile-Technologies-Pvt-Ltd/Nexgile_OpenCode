@@ -5,10 +5,12 @@ import { QUOTIENT } from '@nexgile/data-across/join'
 import { inText } from '../../connectors/sql/apps/text.ts'
 import { asked, duck } from '../../connectors/sql/apps/__tests__/duck.ts'
 import { keptInTests } from './kept-in-tests.ts'
+import { insideTests } from './inside-tests.ts'
 import { rateTests } from './rate-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
+import { workingDaysTests } from './working-days-tests.ts'
 
 const KINDS: ReadonlyArray<readonly [RegExp, ColumnDescription['kind']]> = [[/INT(?:EGER)?$/, 'integer'], [/^(?:DECIMAL|DOUBLE|FLOAT)/, 'decimal'], [/^DATE$/, 'date'], [/^UUID$/, 'uuid']]
 
@@ -38,3 +40,5 @@ writtenDaysTests('sap', place)
 keptInTests('sap', place)
 // with the division that the process of the answers has
 rateTests('sap', async () => { const server = await place(); await server.run(QUOTIENT); return server })
+insideTests('sap', place)
+workingDaysTests('sap', place)

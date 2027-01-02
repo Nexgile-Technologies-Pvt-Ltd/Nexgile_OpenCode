@@ -1,5 +1,5 @@
 /**
- * What somebody types on after the page took their text away is no shortcut (`stray-letters.ts`, #2554). In every engine of Playwright that is there
+ * What somebody types on after the page took their text away is no shortcut (`stray-letters.ts` and `stray-letters-first.ts`, #2554). In every engine of Playwright that is there
  * (`npx playwright install chromium firefox webkit`); one that is not is skipped with that reason.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
@@ -38,7 +38,7 @@ const open = async (browser: Browser, isInstalled = true): Promise<Page> => {
     for (const kind of ['keydown', 'keyup'] as const) document.getElementById('pair')!.addEventListener(kind, (event) => heard.push(`${kind} ${event.key}`))
   })
   if (isInstalled) {
-    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../stray-letters.ts')], format: 'esm', target: 'browser' })
+    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../stray-letters-first.ts')], format: 'esm', target: 'browser' })
     await page.addScriptTag({ type: 'module', content: `${await built.outputs[0]!.text()}\n;window.stop = installStrayLetters()\ndocument.body.dataset.ready = ''` })
     await page.locator('body[data-ready]').waitFor()
   }

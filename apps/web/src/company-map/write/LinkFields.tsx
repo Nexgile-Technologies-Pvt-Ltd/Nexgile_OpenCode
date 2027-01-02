@@ -17,6 +17,14 @@ import { MissingFields } from './MissingFields'
 const SIDES = ['from', 'to'] as const
 type Side = (typeof SIDES)[number]
 
+/** Groups can lie in groups where the rows of one object each lead to one other row of it, and always do. */
+export function canLieInside(content: Fields): boolean {
+  const [from, to] = SIDES.map((which) => textOf(fieldsOf(content[which]).object))
+  return from !== '' && from === to && content.many === 'from' && content.when === undefined
+}
+/** The link after a change. Where its rows cannot lie in each other any more, it does not say so any more. */
+export const stillInside = (content: Fields): Fields => (content.inside === undefined || canLieInside(content) ? content : withField(content, 'inside', undefined))
+
 export interface LinkFieldsProps {
   content: Fields
   disabled: boolean
@@ -46,7 +54,7 @@ export function LinkFields({ content, disabled, calls, named, objects, onPick, o
     const next = key === null ? { object: '', fields: [''] } : key.kind === 'thing' ? { thing: key.id } : key.id === textOf(side(which).object) ? side(which) : { object: key.id, fields }
     // a rule for the key is there for a thing alone, and a thing is meant with its common key
     const beside = key?.kind === 'thing' ? side(other) : withField(textOf(side(other).object) === '' ? side(other) : { ...side(other), fields: itemsOf(side(other).fields).length > 0 ? side(other).fields : fields }, 'key_rule', undefined)
-    onChange({ ...content, [which]: next, [other]: beside })
+    onChange(stillInside({ ...content, [which]: next, [other]: beside }))
   }
   const setField = (which: Side, at: number, value: string) => {
     const fields = Array.from({ length: pairs }, (_, index) => textOf(itemsOf(side(which).fields)[index]))
@@ -90,7 +98,7 @@ export function LinkFields({ content, disabled, calls, named, objects, onPick, o
       </div>
       <Labelled group="many" label={t('companyMap.write.link.many')}>
         {(ids) => (
-          <select {...ids} value={textOf(content.many)} disabled={disabled} onChange={({ target }) => onChange(withField(content, 'many', target.value || undefined))} className={INPUT} data-link-many="">
+          <select {...ids} value={textOf(content.many)} disabled={disabled} onChange={({ target }) => onChange(stillInside(withField(content, 'many', target.value || undefined)))} className={INPUT} data-link-many="">
             <option value="">{t('studio.map.questions.form.choose')}</option>
             {LINK_MANY.map((many) => <option key={many} value={many}>{t(`companyMap.plain.link.${many}`, { from: nameOf('from'), to: nameOf('to') })}</option>)}
           </select>
@@ -121,7 +129,7 @@ export function LinkFields({ content, disabled, calls, named, objects, onPick, o
       </fieldset>}
       <div className="min-w-0" data-change-group="when">
         {when === null ? (
-          <button type="button" disabled={disabled} onClick={() => onChange({ ...content, when: { field: '', equals: '' } })} className={TEXT_BUTTON} data-link-when="add">{t('companyMap.write.link.addWhen')}</button>
+          <button type="button" disabled={disabled} onClick={() => onChange(stillInside({ ...content, when: { field: '', equals: '' } }))} className={TEXT_BUTTON} data-link-when="add">{t('companyMap.write.link.addWhen')}</button>
         ) : (
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className={`${LABEL} mb-1`}>{t('companyMap.write.link.when', { name: nameOf('from') })}</legend>
@@ -135,6 +143,12 @@ export function LinkFields({ content, disabled, calls, named, objects, onPick, o
           </fieldset>
         )}
       </div>
+      {(canLieInside(content) || content.inside !== undefined) && (
+        <label className="flex min-w-0 items-start gap-2 text-label-sm" data-change-group="inside" data-link-inside="">
+          <input type="checkbox" checked={content.inside === true} disabled={disabled} onChange={({ target }) => onChange(withField(content, 'inside', target.checked || undefined))} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
+          <span className="min-w-0"><span className="block">{t('companyMap.write.link.inside', { name: nameOf('from') })}</span><span className="block text-secondary">{t('companyMap.write.link.insideHint')}</span></span>
+        </label>
+      )}
       <div className="min-w-0" data-change-group="missing"><MissingFields value={content.missing} disabled={disabled} onChange={(next) => onChange(withField(content, 'missing', next))} /></div>
     </div>
   )

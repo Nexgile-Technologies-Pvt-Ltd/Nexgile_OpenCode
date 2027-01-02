@@ -5,16 +5,17 @@
  */
 import { createHash } from 'node:crypto'
 import { classOfDocument, highestClass, type InformationClass } from '@nexgile/agent-spec/classes'
-import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
+import { fitting, partsOfDocument, searchWords, tellingWords, valuesOf } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../../classes/index.ts'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { type ReleaseIndex, type ShelvedDocument, USUAL_PARTS } from '../../search/index.ts'
+import type { FoundDocumentRow } from '../../store/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
-import { answerOf, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
-import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
+import { answerOf, type Document, foundOf, isHeldOn, openingOf, type ReadDocument } from '../found-documents.ts'
+import { type AboutRow, fromIndex, heldParts, LOOKED_AT_FOR_A_DAY, MOST_LEFT, notesOf } from '../from-index.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { operationOf, questionOf } from '../search.ts'
+import { heldOnIn, operationOf, questionOf } from '../search.ts'
 import { answerFacts, type FactSource } from './facts.ts'
 
 export const OWN_DOCUMENTS = 'documents'
@@ -48,6 +49,12 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
     }
   }
 
+  /** The index has the parts of a document, and here lies all of it. */
+  const aboutOf = ({ about }: FoundDocumentRow): AboutRow => {
+    const id = Object.keys(documents).find((one) => pageOf(one) === about.page)
+    return { ...(about as unknown as AboutRow), ...(id !== undefined && { opening: openingOf(documentOf(id)) }) }
+  }
+
   const answered = async (work: () => Promise<ToolOutcome>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<ToolOutcome> => {
     try {
       return await work()
@@ -76,13 +83,17 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         const words = searchWords(question)
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now().toISOString()
-        const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, forRelease: searched.release, question, by, limit, signal })
+        const on = heldOnIn(call.operation, call)
+        const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, forRelease: searched.release, question, by, limit: on === null ? limit : Math.max(limit, LOOKED_AT_FOR_A_DAY), signal })
         const telling = tellingWords(words)
-        const found = answer ? fromIndex(answer.parts, answer.more, schema) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
+        const fits = answer ? [] : await fitting(telling, shelved(), signal)
+        const held = answer && on !== null ? heldParts(answer.parts, on, new Map(answer.parts.flatMap(({ of, alsoIn }) => [of, ...alsoIn]).map((row) => [row.id, aboutOf(row).opening ?? '']))) : { parts: answer?.parts ?? [], left: [] }
+        const left: Document[] = answer ? held.left.map((row) => ({ ...aboutOf(row), title: row.title, parts: [] })) : fits.filter((one) => !isHeldOn(one, on))
+        const found = answer ? fromIndex(held.parts.slice(0, limit), answer.more || held.parts.length > limit, schema, aboutOf) : await answerOf(telling.join(' '), fits.filter((one) => isHeldOn(one, on)), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
-          notes: notesOf(NOTHING, by, answer, found),
-          documents: [...found.shown].map((one) => foundOf(one, null, [], found)),
+          notes: left.length > 0 && found.shown.size === 0 ? [] : notesOf(NOTHING, by, answer, found),
+          documents: [...[...found.shown].map((one) => foundOf(one, null, [], found)), ...left.slice(0, MOST_LEFT).map((one) => foundOf(one, 'not_now'))],
         }
       }, outer, signal)
     },
@@ -148,13 +159,14 @@ export function* shelvedDocuments(documents: Readonly<Record<string, PackageDocu
   }
 }
 
-function documentFrom({ id, title, source, date, body }: PackageDocument): Document {
+function documentFrom({ id, title, source, date, fields, body }: PackageDocument): Document {
   const about = {
     page: pageOf(id), title,
     // a person opens the address, when there is one
     address: source !== undefined && /^https?:\/\//i.test(source) && URL.canParse(source) ? source : `${OWN_DOCUMENTS}/${id}.md`,
     version: createHash('sha256').update(JSON.stringify([title, source ?? null, date ?? null, body])).digest('hex').slice(0, 12),
     changedAt: date === undefined ? null : `${date}T00:00:00Z`,
+    ...(fields && { fields: Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []])) }),
   }
   const read = partsOfDocument({ body })
   return read.parts.length > 0 ? { ...about, ...read } : { ...about, unread: 'There is no text in it.' }

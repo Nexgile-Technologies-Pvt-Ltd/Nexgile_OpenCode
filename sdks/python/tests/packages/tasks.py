@@ -181,9 +181,12 @@ def follow_up(w: Steps) -> None:
             # a task that is opened again and finished again is a case of its own
             case_key=lambda c: c.run.id,
             about=lambda c: c.input.name,
+            # the same task finished again and again, as a program does it that goes wrong
+            from_=lambda c: c.input.task,
             at_once=5,
             per_hour=200,
             in_a_row=10,
+            per_sender=20,
             try_again=start.try_again(3),
         ),
         start.manual("by-hand"),

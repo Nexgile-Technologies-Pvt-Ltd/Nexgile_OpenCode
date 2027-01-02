@@ -166,12 +166,12 @@ function Where({ months, automations, place }: { months: readonly SkillUseMonth[
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
       <h3 id={id} className="font-semibold">{t('specs.skills.use.where')}</h3>
-      <ul aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <ul aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5">
         {byWay.map(({ way, uses }) => (
           <li key={way} className="min-w-0" data-skill-use-way={way}>
             <div className="flex min-w-0 justify-between gap-3"><span className="min-w-0">{t(WAYS[way].long)}</span>{number(uses)}</div>
             {way === 'automation' && automations.length > 0 && (
-              <ul className="flex min-w-0 flex-col gap-1 ps-4 pt-1 text-secondary">
+              <ul className="flex min-w-0 flex-col gap-1.5 ps-4 pt-1 text-secondary">
                 {automations.map((automation) => (
                   <li key={automation.id} className="flex min-w-0 justify-between gap-3" data-skill-use-automation={automation.id}>
                     {place ? <ShellLink href={automationPath(place.orgSlug, place.projectKey, automation.id)} className={`min-w-0 break-words ${SPECS_LINK}`}>{automation.name}</ShellLink> : <span className="min-w-0 break-words">{automation.name}</span>}

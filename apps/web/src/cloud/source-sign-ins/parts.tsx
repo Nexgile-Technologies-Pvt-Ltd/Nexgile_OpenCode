@@ -74,7 +74,7 @@ export function OwnSignInNotes({ said, onStartOver }: { said: OwnSignInSaid | nu
   if (said.at === 'failed') return <ProblemNotice inline problem={said.problem} />
   if (said.at === 'ended') return <div data-press-result="" data-own-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{t(ENDINGS[said.result].text)}</Notice></div>
   return (
-    <div role="status" data-press-result="" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-raised px-3 py-2 text-label-sm" data-own-sign-in-waits={said.at}>
+    <div role="status" data-press-result="" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-raised px-3 py-2 text-label-sm" data-own-sign-in-waits={said.at}>
       <span className="min-w-0 flex-1 basis-56">{t(said.at === 'blocked' ? 'web.systemSignIn.blocked' : 'web.systemSignIn.waiting')}</span>
       {said.at === 'blocked'
         ? <a href={said.url} target="_blank" rel="noopener" className={`inline-flex items-center font-medium text-accent underline underline-offset-2 ${THUMB}`}>{t('web.systemSignIn.continue')}</a>

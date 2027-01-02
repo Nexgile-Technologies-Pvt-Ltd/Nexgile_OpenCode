@@ -197,7 +197,7 @@ describe('the form of an event', () => {
       // that no release of a package fits, with its name and its range
       'run.started v3: uses[].problem',
       // the connectors write the notes themselves, and they never quote an answer (docs/agents/gateway.md)
-      'action.done v6: notes[]',
+      'action.done v7: notes[]',
       // the steps of a query, with a number in the place of each value
       'database.asked v2: brief',
       // the rule as the area has written it

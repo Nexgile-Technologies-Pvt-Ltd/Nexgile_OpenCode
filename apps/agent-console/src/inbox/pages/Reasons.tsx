@@ -1,7 +1,6 @@
 /** Why a person is asked for a yes, and what was read before: on the page of the approval and in a conversation. */
 import { useId } from 'react'
 import { checkIn } from '@nexgile/agent-spec/content'
-import { replacedText } from '../../runs/replaced.ts'
 import type { Times } from '../../runs/times.ts'
 import { AGAINST_RULE } from '../../rules/against.ts'
 import type { AgainstRuleProps } from '../../rules/pages/AgainstRule.tsx'
@@ -10,9 +9,11 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { askerOf } from '../asker.ts'
+import { IN_FILES } from '../in-files.ts'
 import { Translated } from '../in-language.tsx'
 import { toolName } from '../tool-name.ts'
 import type { Approval, Now } from '../words.ts'
+import type { InFilesProps } from './InFiles.tsx'
 import { NowOfOne } from './Now.tsx'
 import { Section } from './parts.tsx'
 import { ProgramSeen } from './ProgramSeen.tsx'
@@ -42,10 +43,7 @@ export function WhyAsked({ view }: { view: Approval }) {
       {view.isMarked && <p className="mt-1 break-words">{t('inbox.why.marked')}</p>}
       {view.hasOpenDocuments && !all.includes('documents-check') && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
       {view.isCalculated && !all.includes('calculation-check') && <p className="mt-1 break-words">{t('inbox.why.calculated')}</p>}
-      {view.inFiles.map((file) => (
-        <InFile key={file.id} file={file} />
-      ))}
-      {view.inFiles.some(({ beside }) => beside.length > 0) && <p className="mt-1 break-words">{t('inbox.why.file.beside.then')}</p>}
+      {view.inFiles.length > 0 && <OpenPage<InFilesProps> page={IN_FILES} files={view.inFiles} />}
       {view.checks.map(({ judged, ...check }, at) => (judged === null ? <CompanyCheck key={check.name} {...check} /> : <OpenPage<AgainstRuleProps> key={at} page={AGAINST_RULE} {...judged} name={check.name} reason={check.reason} />))}
       {view.because && (
         <p className="mt-1 text-label break-words">
@@ -54,39 +52,6 @@ export function WhyAsked({ view }: { view: Approval }) {
       )}
       {view.because && <Translated text={view.because} />}
     </Section>
-  )
-}
-
-/** What the check of the content found in a file that goes out. In a file nothing is hidden, so whoever says yes sends it too. */
-function InFile({ file: { name, found, beside, isUnread } }: { file: Approval['inFiles'][number] }) {
-  const { t, language } = useTexts()
-  const about = { name: name === null ? t('inbox.why.file.noName') : visible(name) }
-  const what = found.length === 0 ? null : replacedText(found, { t, list: (all) => new Intl.ListFormat(language).format(all) })
-  return (
-    <>
-      {(isUnread || what !== null || beside.length === 0) && <p className="mt-1 break-words">{isUnread ? t('inbox.why.file.unread', about) : what === null ? t('inbox.why.file.holds', about) : t('inbox.why.file.found', { ...about, what })}</p>}
-      {beside.length > 0 && <BesidePages name={about.name} beside={beside} />}
-    </>
-  )
-}
-
-/** It goes to somebody outside, and this stands on none of its pages. Whoever sends it has most often not thought of it, so each kind has a line with what it is called. */
-function BesidePages({ name, beside }: { name: string; beside: Approval['inFiles'][number]['beside'] }) {
-  const { t, language } = useTexts()
-  const inWords = ({ what, count, names, inside }: (typeof beside)[number]): string => {
-    const quoted = names.map((one) => (what === 'hidden_slides' ? visible(one) : t('inbox.why.file.beside.sheet', { name: visible(one) })))
-    const words = t(`inbox.why.file.beside.${what}`, { count, names: new Intl.ListFormat(language).format(names.length > 0 && names.length < count && what !== 'hidden_cells' ? [...quoted, t('inbox.why.file.beside.more')] : quoted) })
-    return inside === null ? words : t('inbox.why.file.beside.inside', { what: words, name: visible(inside) })
-  }
-  return (
-    <div className="mt-1 break-words">
-      <p>{t('inbox.why.file.beside', { name })}</p>
-      <ul className="mt-1 list-disc space-y-0.5 pl-5">
-        {beside.map((one, at) => (
-          <li key={at}>{inWords(one)}</li>
-        ))}
-      </ul>
-    </div>
   )
 }
 

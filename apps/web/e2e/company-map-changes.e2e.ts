@@ -208,6 +208,28 @@ test('several names that fit, another type, two people who answer the same, and 
   for (const key of ['object/customer', 'object/invoice']) expect(await stateOf(page, org, key), key).toBe('approved')
 })
 
+test('somebody writes the new name into the table by hand: the page does not say that the old column is there again, and one press brings back the number over it', async ({ page, org, addMember }) => {
+  await addMember(org, 'admin@acme.test', 'admin')
+  const source = await withEntries(page, org)
+  await approved(page, org, [['number', numberOf('turnover', 'Turnover', 'invoice', 'sum(amount)', { unit: 'EUR', day: 'day' })]])
+  await inErp(source, 'alter table dbo."INVOICE_OLD" rename column "AMOUNT" to "NET"')
+  await readAgain(page, org)
+  await approved(page, org, [['object', { ...INVOICE, fields: { ...INVOICE.fields, amount: { ...INVOICE.fields.amount, column: 'NET' } } }]], 'admin@acme.test', true)
+  await readAgain(page, org)
+  await open(page, org)
+  const amount = line(page, 'INVOICE_OLD.AMOUNT')
+  await expect(amount).toHaveAttribute('data-change-state', 'back')
+  await expect(amount).toContainText('The map names another column now instead of dbo.INVOICE_OLD.AMOUNT')
+  await expect(amount).toContainText('Turnover')
+  await shot(page, 'by-hand')
+  await inBothThemes(page)
+  expect([await stateOf(page, org, 'object/invoice'), (await stateOf(page, org, 'number/turnover')).slice(0, 8)]).toEqual(['approved', 'outdated'])
+  await answer(page, 'INVOICE_OLD.AMOUNT', 'again').click()
+  await expect(said(page)).toBeFocused()
+  await expect(page.locator('[data-changes-of]')).toHaveCount(0)
+  expect(await stateOf(page, org, 'number/turnover')).toBe('approved')
+})
+
 test('the agent is asked for a repair: what it found is chosen with its reason, a person says that it is the same, and an editor asks without deciding', async ({ page, org, addMember, browser, consoleGuard, scriptedModel }) => {
   consoleGuard.allow(/status of (409|503)/)
   await addMember(org, 'admin@acme.test', 'admin')

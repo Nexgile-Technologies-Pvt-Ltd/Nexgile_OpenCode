@@ -72,6 +72,7 @@ So an agent gets what a person sees who opens the mail. This is so for `text` an
 | A table | One line for each row, with a bar between the cells: `Bolt \| 12` |
 | A list | `- Bolt`, or `1. Bolt` |
 | A link | Its words with the address behind them: `Pay here (https://shop.test/pay)`. So an agent sees when the words name another address |
+| A smiley, a tick or an arrow that a program writes as a letter in a font of signs, as Outlook does | The sign: `Thank you ☺` and not `Thank you J`, `✓` and not `ü` |
 | A picture with a text of its own | `[image: Our new shop]` |
 | A picture that came with the mail, such as a screenshot that somebody has pasted | `[image: image001.png]`. [The picture itself comes along](#a-picture-that-somebody-has-pasted) |
 | Words that nobody sees: hidden, without a size, in the colour of the page, or moved out of it | Nothing. A note says that there were some |
@@ -106,7 +107,7 @@ With `read-mail` of Gmail and Microsoft 365, version `"4"`, the pictures come al
 - **A photo that a phone puts between two lines** stands there in the text as well. What belongs to the text and stands nowhere in it, such as a PDF from a phone, is in `files`.
 - **A picture from the internet is not loaded,** because its sender would see that somebody has opened the mail.
 
-In a ticket it is the same, with an action of its own: [the pictures and files of a ticket](customer-systems.md#the-pictures-and-files-of-a-ticket).
+In a ticket it is the same, with an action of its own: [the pictures and files of a ticket](customer-systems.md#the-pictures-and-files-of-a-ticket). And in an email that somebody has saved as a file (`.eml`, `.msg`), its pictures are [files of that email](files.md#archives-and-emails-with-files).
 
 `read-conversation` and the start `mail-came` say where a picture stands, and give no files. Read the mail with its number to get it. In the older versions of `read-mail` the text says it too. There, Gmail has the pictures among the `files`, and Microsoft 365 does not give them.
 

@@ -11,6 +11,7 @@ import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { AgentLanguages, ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { callingCodeOf, countryIn } from '@nexgile/agent-spec/telephones'
 import { PROMISED_THERE } from '../gateway/told-of-promises.ts'
 import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
 import { tellOfDanger } from '../danger/told.ts'
@@ -60,6 +61,8 @@ export interface SourceText {
   text: string
   /** The text only says that nobody could read this file here: a picture, a scan, one that is lost. */
   unread?: true
+  /** And it opens only with a password. */
+  locked?: true
 }
 
 /** A prompt of a server, as its read gave it: the approved text with the signs of its values. */
@@ -104,6 +107,8 @@ export interface PromptParts {
   lists?: Lists
   /** Those in which it writes to people. Left out: nobody has said anything about it. */
   languages?: AgentLanguages
+  /** The country of a telephone number that says none, by ISO 3166. Left out: nobody has said it, or the agent has nothing to do with telephones. */
+  phonesAtHome?: string
   /** How a list may stand in its answer. Left out: as JSON. */
   answersIn?: ListForm
   input: Json
@@ -196,6 +201,7 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
   const always = alwaysReadWords(parts.skills.filter(({ isAlwaysRead }) => isAlwaysRead), { read: parts.skillTool, programs: parts.programTool ?? null })
   const sections = [always, parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
   if (parts.languages) sections.push(`# Languages\n\n${languageRule(parts.languages)}`)
+  if (parts.phonesAtHome !== undefined) sections.push(`# Telephone numbers\n\n${phoneRule(parts.phonesAtHome)}`)
   const objects = parts.knowledge.filter((entry) => entry.kind === 'object')
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
@@ -225,6 +231,10 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
   return { text, shared: same?.length ?? text.length }
 }
 const joined = (sections: readonly string[]): string => sections.filter((section) => section !== '').join('\n\n')
+
+/** People write a number as they dial it at home, and a service that sends a message wants to know where that is. */
+const phoneRule = (country: string): string =>
+  `A telephone number that says no country belongs to ${countryIn('en', country)} (+${callingCodeOf(country)}), unless what stands beside it says another country. Where a tool wants a number with its country, put that in front, and take every other digit as it stands. When nobody can tell the country, ask for it.`
 
 /** The company writes in these and in no other. What the answer is held against stands in `language.ts`. */
 function languageRule({ only, others = only[0]! }: AgentLanguages): string {
@@ -265,6 +275,9 @@ export function timeOfWork({ now, timeZone, startedAt, happenedAt }: { now: Date
 }
 /** For an agent that has waited, such as for the yes of a person: what it was told last of the day does not hold any more. */
 export const nowIs = (now: Date, timeZone: string): string => `\n[Time has gone by since the last message. It is ${inFull(now, timeZone)} now.]`
+const TIME_TOLD = /\n\n\[It is [^\n]*? A word such as "tomorrow" or "on Friday" in a text counts from [^\n]*?\]|\n\[Time has gone by since the last message\. It is [^\n]*? now\.\]/gu
+/** Without what the two above have written. Whoever holds side by side what two runs got for the same work leaves it out: a replay is at the same step a minute earlier, and nobody waits there for a yes until the next day. */
+export const withoutTimeTold = (text: string): string => text.replaceAll(TIME_TOLD, '')
 export const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
@@ -292,8 +305,8 @@ export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Da
 /** Somebody writes that we have promised something. */
 export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`
 
-/** The company has promised something to this person, and nobody has done it yet. */
-export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What was promised before\n\n${promisesForAgent(promised, today)}`
+/** The company has promised something to this person, or they have set a day, and nobody has done it yet. */
+export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What is wanted by a day\n\n${promisesForAgent(promised, today)}`
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))

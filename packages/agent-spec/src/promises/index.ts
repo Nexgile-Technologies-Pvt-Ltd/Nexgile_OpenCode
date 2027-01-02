@@ -5,7 +5,7 @@
  */
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
-import { type DayInSentence, daysIn, type PromisedBy } from './days.ts'
+import { type DayInSentence, daysAsOneWord, daysIn, type PromisedBy } from './days.ts'
 import { LANGUAGES, NOTHING_OF_OURS, type WordsOfPromises } from './words.ts'
 
 export { daysIn, dueOf, type PromisedBy, SOON_DAYS } from './days.ts'
@@ -57,12 +57,12 @@ function nearest(days: readonly DayInSentence[], end: number): DayInSentence | n
 }
 
 /** Null: in this language it is no promise, whatever another one finds in the same words. "Responderemos" is Spanish and Portuguese, and "si" only one of them. */
-function promisesOf(sentence: string, days: readonly DayInSentence[], { kinds, gets, someTime, not, when }: WordsOfPromises): Map<PromiseKind, PromisedBy> | null {
+function promisesOf(sentence: string, asWords: string, days: readonly DayInSentence[], { kinds, gets, someTime, not, when }: WordsOfPromises): Map<PromiseKind, PromisedBy> | null {
   const found = new Map<PromiseKind, PromisedBy>()
   let isNone = false
   /** Where the words end. */
   const look = (words: RegExp): number | null => {
-    const match = words.exec(sentence)
+    const match = words.exec(asWords)
     if (!match) return null
     const end = match.index + match[0].length
     if (!when.test(sentence) && !HAS_BEEN.test(match[0]) && !not.test(clauseAround(sentence, match.index, end))) return end
@@ -105,7 +105,8 @@ export function promisesIn(text: string, writtenOn: string): FoundPromise[] {
     // a day that is over is about something that was
     if (days.length > 0 && ahead.length === 0) continue
     const text = withoutCommasAt(sentence, ahead)
-    const all = LANGUAGES.map((words) => promisesOf(text, ahead, words))
+    const asWords = daysAsOneWord(text, ahead)
+    const all = LANGUAGES.map((words) => promisesOf(text, asWords, ahead, words))
     if (all.includes(null)) continue
     const here = new Map<PromiseKind, PromisedBy>()
     for (const one of all) for (const [what, by] of one!) if (!here.has(what)) here.set(what, by)

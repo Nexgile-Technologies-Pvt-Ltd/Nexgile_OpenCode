@@ -34,6 +34,7 @@ import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
 import { ADDRESSES, arrivalIn, BY_SHOP, shopIn } from './event-address-things.ts'
 import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
+import { FROM_SHOP, heldIn } from './sender-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 import { wrongAnswer } from './wrong-answer.ts'
@@ -62,7 +63,7 @@ export interface RouteFixture {
   saysNo?: true | 'to_all' | 'to_auditor' | 'to_readers'
   /** The call ends the session that it comes with. */
   endsSession?: true
-  /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. */
+  /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. That of a part is also asked where the part is off and no engine is open (features.integration.ts), so its run comes from `recordedRun` and not from `startTestRun`. */
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
@@ -84,6 +85,20 @@ const savedRuns = (path = '', lot?: { count: number; word: string }) => async ({
   if (file === 'too_many') throw new Error('too many files on their way')
   while ((await runFiles.get('finance', owner, file.id))?.state !== 'done') if ((await runFiles.work('finance', new AbortController().signal)) === 'none') await Bun.sleep(5)
   return { path: `/api/v1/areas/finance/run-files/${file.id}${path}` }
+}
+
+const START_LISTS = '/api/v1/areas/finance/start-lists'
+/** Three new cases for the workflow that whoever works there starts by hand. */
+const linesOfOrders = () => ({ start: 'orders.returns.by-hand', columns: ['order'], lines: [2, 3, 4].map((line) => ({ line, cells: [crypto.randomUUID()] as string[] })) })
+/** A list that the caller has begun and that waits for them. Its first line can have a run. */
+const startList = (path = '', body?: object) => async (program: Program, _?: unknown, caller?: TestCaller) => {
+  await ordersIn(program)
+  const [id, { start, columns, lines }] = [crypto.randomUUID(), linesOfOrders()]
+  const by = caller?.headers.cookie ? caller.id : (await addPerson(program, 'Olga', { finance: ['operator'] })).id
+  const begun = await program.runtime.startLists.begin('finance', { start, columns, lines, taken: null, writing: null }, { id, name: 'Returns of December', by, first: 1, leavesOut: false, inTheirName: false, class: undefined, connections: undefined, package: 'orders', workflow: 'returns' })
+  if ('reason' in begun || begun.kind !== 'begun') throw new Error(`No list was begun: ${JSON.stringify(begun)}`)
+  await program.runtime.startLists.hold('finance', id, by)
+  return { path: `${START_LISTS}/${id}${path}`, ...(body && { body }) }
 }
 
 /** With a boundary that stands in its type, as `fetch` would write it. */
@@ -1045,6 +1060,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'a2a.delete_call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs/one') },
   'a2a.long_card': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/extendedAgentCard') },
   'a2a.file': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/files/none') },
+  'telephones.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/telephones') },
   'night_rest.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/night-rest') },
   'working_time.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/working-time') },
   'work.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/work') },
@@ -1111,6 +1127,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: '/api/v1/areas/finance/starts/orders.returns.by-hand/form' }
     },
   },
+  'starts.sender_goes_on': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/starts/${FROM_SHOP}/held/${await heldIn(program)}/go-on`, body: { reason: 'The camera is repaired' } }) },
+  'starts.sender_cancel': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/starts/${FROM_SHOP}/held/${await heldIn(program)}/cancel`, body: { reason: 'The camera is broken' } }) },
   'events.tell': { who: ['operator', 'builder'], status: 200, request: async () => ({ path: '/api/v1/areas/finance/events', body: { event: 'payment-received', key: 'inv-1' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.settle': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/runs/settled', body: { runs: [await failedTestRun(program)], reason: 'Mia has booked it by hand' } }) },
@@ -1140,6 +1158,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.give_workbench_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/give-back`, body: { step: 'book' } }) },
   'runs.use_workbench': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/workbenches/hand`, body: { step: 'book', act: { do: 'run', command: 'ls' } } }) },
   // nothing else came for the case of this run. What they do with one is in came-again.integration.ts
+  'runs.brought': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/brought` }) },
   'runs.came_again': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/came-again` }) },
   'runs.read_came_again': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/came-again/read`, body: { upTo: 1 } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
@@ -1255,6 +1274,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
   'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
+  'start_lists.read': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: `${START_LISTS}/read?name=returns.csv`, body: new Blob(['Order;Amount\r\n4711;12,50\r\n'], { type: 'text/csv' }) }) },
+  'start_lists.check': { who: 'any_role', onlyFor: ['operator', 'builder'], saysNo: true, keys: false, status: 200, request: async (program) => (await ordersIn(program), { path: `${START_LISTS}/check`, body: linesOfOrders() }) },
+  'start_lists.begin': { who: 'any_role', onlyFor: ['operator', 'builder'], saysNo: true, keys: false, status: 201, request: async (program) => (await ordersIn(program), { path: START_LISTS, body: { id: crypto.randomUUID(), name: 'Returns of December', first: 1, ...linesOfOrders() } }) },
+  'start_lists.list': { who: 'any_role', keys: false, status: 200, request: at(START_LISTS) },
+  'start_lists.of_run': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/start-lists` }) },
+  'start_lists.get': { who: 'any_role', keys: false, status: 200, request: startList() },
+  'start_lists.lines': { who: 'any_role', keys: false, status: 200, request: startList('/lines') },
+  'start_lists.hold': { who: 'any_role', keys: false, status: 200, request: startList('/hold') },
+  'start_lists.go_on': { who: 'any_role', keys: false, status: 200, request: startList('/go-on') },
+  'start_lists.stop': { who: 'any_role', keys: false, status: 200, request: startList('/stop') },
+  'start_lists.file': { who: 'any_role', keys: false, status: 200, request: startList('/file') },
   'rechecks.look': { who: KEEP_RECHECKS, keys: false, status: 200, request: async (program) => ({ path: `${RECHECKS}/look`, body: { runs: [await recordedRun(program)] } }) },
   'rechecks.begin': { who: KEEP_RECHECKS, keys: false, status: 201, request: async (program) => ({ path: RECHECKS, body: { ...WRONG_WEEK, runs: [await recordedRun(program)] } }) },
   'rechecks.list': { who: EVERY_ROLE, status: 200, request: at(RECHECKS) },
@@ -1594,6 +1624,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'approvals.now': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/now` }) },
   'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
   'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
+  'approvals.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program, _, caller) => {
+    const id = await askApproval(program)
+    // whoever may not decide is refused here, and has nothing to take back
+    if (caller) await program.runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: caller.id, answer: 'yes', reason: null, mayTakeBack: true })
+    return { path: `/api/v1/areas/finance/approvals/${id}/take-back` }
+  } },
   'approvals.hand_over': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program, { standIn: 'finance-head' })}/hand-over` }) },
   'approvals.steps': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/steps` }) },
   // an empty list for whoever cannot decide it
@@ -1607,6 +1643,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_page.code': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'code') },
   'outside_page.open': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'open', { code: '000000' }) },
   'outside_page.get': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '') },
+  'outside_page.take_back': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/take-back') },
   'outside_page.answer': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/answer', { form: { address: 'new' } }) },
   'outside_page.add_file': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/files?field=letter&name=letter.txt', BYTES) },
   'outside_page.file': { who: 'anyone', status: 200, request: fileOfPage },
@@ -1650,6 +1687,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'files.link': { who: 'any_role', programKey: ['files'], status: 400, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files/links', body: { place: 'plans', path: 'Hall 2/measurements.csv' } }) },
   'files.go_on': { who: 'any_role', programKey: ['files'], status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
   'files.drop': { who: 'any_role', programKey: ['files'], status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
+  // whoever sees a file may open it, and this one is the caller's own. It needs no password: what becomes of one that does is in locked-files.integration.ts
+  'files.open': { who: 'any_role', programKey: ['files'], status: 409, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}/open`, body: { password: 'maple-42' } }) },
   'files.get': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },
   'files.content': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}/content` }) },
   // that a program runs again, and for whom, is tested in calculate.integration.ts: here is no box

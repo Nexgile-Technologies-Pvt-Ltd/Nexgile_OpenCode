@@ -19,13 +19,15 @@ export type AnswerStep =
 /** The words of a page, by these names. A page has each of them in its own files, and gives them their values by these names too. */
 export type WayKey =
   | 'over' | 'overWith' | 'other' | 'perhaps' | 'only' | 'ofTable' | 'oneOf' | 'within' | 'onDay' | 'span' | 'quoted' | 'conditions' | 'lines' | 'oneLine' | 'first'
-  | `is.${Extract<AnswerStep, { is: 'only' }>['how'] | 'less_day' | 'at_most_day' | 'more_day' | 'at_least_day'}` | `part.${WayPart}` | `made.${'choice' | 'number'}`
+  | `is.${Extract<AnswerStep, { is: 'only' }>['how'] | 'less_day' | 'at_most_day' | 'more_day' | 'at_least_day'}` | `part.${WayPart | 'top' | 'level'}` | `made.${'choice' | 'number'}`
   | `order.${'largest' | 'smallest' | 'latest' | 'earliest' | 'letters' | 'letters_back'}`
 export interface WayWords extends CellWords {
   say(key: WayKey, values?: Record<string, string | number>): string
 }
 
 const PARTS: ReadonlySet<string> = new Set<WayPart>(['year', 'quarter', 'month', 'week', 'day', 'quarter_of_year', 'month_of_year', 'weekday', 'day_of_month'])
+/** The groups of one level, where groups lie in groups: 1 is the top one. */
+const LEVEL = /^level_(\d{1,2})$/
 const isDay = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 export function wayText(steps: readonly AnswerStep[], columns: readonly AnswerColumn[], words: WayWords): string {
@@ -37,6 +39,8 @@ export function wayText(steps: readonly AnswerStep[], columns: readonly AnswerCo
   const conditions = [...all('only', 'one_of', 'times').map((step) => conditionOf(step, nameOf(step.of), words, list)), ...all('conditions').map(({ count }) => say('conditions', { count }))]
   const lineOf = (one: Extract<AnswerStep, { is: 'lines' }>['by'][number]): string => {
     if ('is' in one) return say(`made.${one.is}`)
+    const level = LEVEL.exec(one.part ?? '')?.[1]
+    if (level !== undefined) return say(level === '1' ? 'part.top' : 'part.level', { field: nameOf(one.of), level })
     return one.part !== undefined && PARTS.has(one.part) ? say(`part.${one.part as WayPart}`, { field: nameOf(one.of) }) : nameOf(one.of)
   }
   const orders = all('order').flatMap(({ column, isDescending }) => {

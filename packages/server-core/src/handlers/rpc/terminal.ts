@@ -11,7 +11,7 @@
  * List changes go to every client either way.
  */
 
-import { RPC_CHANNELS, type TerminalSize } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type TerminalSize, type TypedPart } from '@nexgile/shared/protocol'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { TerminalManager } from '../../terminal'
@@ -139,11 +139,11 @@ export function registerTerminalHandlers(server: RpcServer, options: TerminalHan
     }
   }
 
-  server.handle(RPC_CHANNELS.terminal.OPEN, (ctx, terminalId: string, size?: TerminalSize) =>
-    withAttachment(ctx.clientId, terminalId, () => terminals.open(terminalId, size)))
+  server.handle(RPC_CHANNELS.terminal.OPEN, (ctx, terminalId: string, size?: TerminalSize, by?: string) =>
+    withAttachment(ctx.clientId, terminalId, () => terminals.open(terminalId, size, by)))
 
-  server.handle(RPC_CHANNELS.terminal.WRITE, (_ctx, terminalId: string, data: string) => {
-    terminals.write(terminalId, data)
+  server.handle(RPC_CHANNELS.terminal.WRITE, (_ctx, terminalId: string, data: string, part?: TypedPart) => {
+    terminals.write(terminalId, data, part)
   })
 
   server.handle(RPC_CHANNELS.terminal.RESIZE, (_ctx, terminalId: string, cols: number, rows: number) => {

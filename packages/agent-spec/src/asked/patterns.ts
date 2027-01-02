@@ -110,6 +110,7 @@ function ofKey(key: CheckedKey): unknown {
     case 'part': return [key.part, key.field]
     case 'choice': return ['choice', [...new Set(key.cases.map(({ when }) => ofExpr(when)))]]
     case 'number': return ofExpr(key.expr)
+    case 'level': return ['level', key.level, key.fields[0]]
   }
 }
 /** Several values of one column count as one: `region IN ('DE', 'AT')` and `region = 'DE'` differ by their values alone. */

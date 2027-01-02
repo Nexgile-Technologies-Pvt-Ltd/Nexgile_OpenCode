@@ -1053,11 +1053,14 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   folder, and are read, checked and searched like every other file. An email that is attached to an email is read in the
   same way, three levels deep. The photo of an iPhone (HEIC) becomes a JPEG, `Offer - IMG_0001.jpg`, which the project
   shows and of which it reads the words. The photo as it was sent stays in the email.
+- **A picture that somebody has put into the text**, such as a screenshot between two sentences, is no attached file. `[Picture 1: not read]`
+  stands where it does, with the words that the sender's mail program wrote about it behind it, and the email's row has a button to look at the
+  pictures and to [say what they show](#describe-the-pictures-in-a-file). Small ones, such as the logo of a signature and the signs of its
+  networks, are left out. A photo whose place the email does not name, as many telephones send it, becomes a file beside the email.
 - **They lead to each other.** The email's row says **2 attached files**: press it for the list, and a name for that
   file's row. The row of an attached file says **Attached to** with the email's name.
 - **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
-  after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
-  as a logo in a signature, do not count as attached.
+  after the 50th stay out, and the email [says so](#what-a-file-says-about-itself).
 - **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays: delete it, or say which file
   counts instead, when it no longer holds.
 - **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
@@ -1065,10 +1068,13 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
 - **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
-- An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- **An email saved from Outlook** (`.msg`) is read as Outlook shows it: with its tables, its links, its lists, and what is struck out. Outlook
+  mostly keeps the page of an email only inside a packed text of its own, and that is opened here. A screenshot pasted into an email that
+  was written as rich text is a picture like every other, and an Excel sheet or a file that stands between two lines becomes a file beside
+  the email. When that packed text is damaged, the plain text of the email counts, without tables.
 - **What a mail program packs around an email is opened.** Of an email with a digital signature you get the text and the files, and the
-  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it. Nobody
-  checks here whether a signature is right.
+  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it, and the text of
+  the email where nothing else holds it with its tables. Nobody checks here whether a signature is right.
 - **An encrypted email** says that it is encrypted, and nothing else of it can be read. Save it again without the encryption, and add that
   file.
 - **An invitation** says the day, the time with its time zone, and the place: **Meeting** and **Where** under the date of the email. One that
@@ -1315,7 +1321,8 @@ password**; the file is then read with it and becomes Ready, or the row says tha
   hidden layer holds is left out, and the file says so.
 - **A picture** is not read. `[Picture 2: not read]` stands where it does, and the file says how many there are and where
   ([below](#what-a-file-says-about-itself)). Icons (shown smaller than 100 pixels) and further copies of the same picture,
-  such as a logo on each slide, are left out. The same holds for the pictures on the pages of a PDF, which are looked for
+  such as a logo on each slide, are left out ([in an email](#how-a-saved-email-is-read) a picture may be lower than that, such as one line of a
+  screenshot). The same holds for the pictures on the pages of a PDF, which are looked for
   in at most 10 seconds. People and the agent can say what a picture shows ([below](#describe-the-pictures-in-a-file)).
 - **Not read**: drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
   shapes that hang on different paragraphs.
@@ -1556,7 +1563,7 @@ to a chat with the agent, show the same words.
 | This file does not say how its letters are stored. They were read in the most likely way. | It is a text file, a CSV file or a web page that is not UTF-8. The note names the encoding that fits its text best. | Nothing, when names with accents look right in a search result. Otherwise save the file as UTF-8 and upload it again. |
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
-| This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
+| This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file, a PDF or an email holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
 | This file is a form with answers (12). | That many fields of a PDF form have an answer or a tick. Each stands in the text behind its question. | Nothing. |
 | This file has digital signatures (1). | A PDF was signed with a program. Nobody has checked here whether a signature is valid. | When that matters, open the file in a program for PDFs. |
 | Somebody has put words, stamps or drawings on the pages of this file later (3). | They are not part of the PDF as it was written; the text marks each. | When a drawing matters, write down what it says and upload the file again. |

@@ -37,19 +37,19 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
  * or in another step, and is `steps.*` in both. `call[search]` is a call that has the form "search".
  */
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
-  // the sides of a link that goes across sources
-  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', missing: 'map', 'missing.beside': 'map', 'missing.no_number': 'map', company_map: 'map' },
+  // the sides of a link that goes across sources, and the rows of a table that lie in each other
+  links: { inside: 'dat', 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', missing: 'map', 'missing.beside': 'map', 'missing.no_number': 'map', company_map: 'map' },
   // the kind is new itself, and this field came later
   numbers: { looks_back: 'map', tax: 'map', rates: 'map', thing: 'map', company_map: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
-    always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
+    always_read: 'lib', calculate: 'sbx', chat: 'cht', languages: 'saf', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
-  workflows: { 'case.again': 'flw', 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.about': 'flw', 'triggers.*.limit.in_a_row': 'flw', 'triggers.*.try_again': 'flw', 'steps.*.clock': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.never_by': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
+  workflows: { 'case.again': 'flw', 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.about': 'flw', 'triggers.*.from': 'flw', 'triggers.*.limit.per_sender': 'flw', 'triggers.*.limit.in_a_row': 'flw', 'triggers.*.try_again': 'flw', 'steps.*.clock': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.never_by': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
   objects: { rates: 'map', company_map: 'map', questions: 'dat', 'fields.*.agents_may': 'dat', 'fields.*.also': 'dat', 'fields.*.examples': 'dat', 'fields.*.value_words': 'dat', 'fields.*.written': 'dat', 'fields.*.tax': 'dat', 'fields.*.kept_in': 'dat', 'fields.*.rate': 'dat', 'fields.*.unit': 'dat', 'fields.*.unit_field': 'dat' },
-  reads: { needs_all: 'dat', 'call[question].across': 'map', 'call[question].things': 'map', 'call[search].things': 'map', 'call[search].across': 'map', 'call[search].about': 'map', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].age': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
-  actions: { 'approval.as_before': 'flw', 'approval.clock': 'flw', 'approval.in_parts': 'flw', 'approval.mail': 'flw', 'approval.never_by': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx' },
+  reads: { needs_all: 'dat', 'call[question].across': 'map', 'call[question].things': 'map', 'call[search].things': 'map', 'call[search].across': 'map', 'call[search].about': 'map', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'call[search].by': 'kbs', 'call[search].where': 'kbs', 'call[search].age': 'kbs', 'call[search].holds_on': 'kbs', 'call[search].finds': 'cnx', 'call[search].since': 'cnx', 'call[search].until': 'cnx', 'call[search].country': 'cnx', 'call[search].language': 'cnx', 'call[table].whole_table': 'dat' },
+  actions: { 'approval.as_before': 'flw', 'approval.clock': 'flw', 'approval.in_parts': 'flw', 'approval.mail': 'flw', 'approval.never_by': 'flw', 'approval.outside': 'flw', 'approval.own.only': 'cht', 'call[method].answer': ['cnx', 'fil'], 'call[method].as': 'fil', 'call[method].soap': 'cnx', 'call[method].xml': 'cnx', 'check.changed_since': 'flw' },
   documents: { class: 'saf', fields: 'kbs' },
   rules: { version: 'flw', 'table.order': 'flw', 'table.variants': 'flw' },
   skills: { 'allowed-tools': 'lib', compatibility: 'lib', license: 'lib', metadata: 'lib' },

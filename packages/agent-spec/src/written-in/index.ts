@@ -4,7 +4,7 @@
  */
 import { type AgentLanguages, WRITTEN_LANGUAGES, type WrittenLanguage } from '../schema/agent-languages.ts'
 import { splitMail } from '../mail-text/index.ts'
-import { isSameLanguage, writtenIn } from './language.ts'
+import { isSameLanguage, withoutQuotes, writtenIn } from './language.ts'
 
 export { beginsLike, isSameLanguage, writtenIn } from './language.ts'
 export { strayLettersIn, type StrayLetters } from './letters.ts'
@@ -29,7 +29,7 @@ export function languagesFor(theirs: readonly string[], languages: AgentLanguage
  */
 export function otherLanguageOf(text: string, wanted: readonly string[]): string | null {
   if (wanted.length === 0) return null
-  const own = splitMail(text).text
+  const own = withoutQuotes(splitMail(text).text)
   if (wordsIn(own) < LEAST_WORDS && !/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}]{8}/u.test(own)) return null
   const whole = writtenIn(own)
   if (whole === null || isIn(whole, wanted)) return null
@@ -45,7 +45,7 @@ const partsOf = (text: string): string[] => text.split(/\n[ \t]*\n/u).filter((pa
 export function languagesOfTalk(said: readonly string[]): string[] {
   const all = new Set<string>()
   for (const text of said.toReversed()) {
-    const own = splitMail(text).text
+    const own = withoutQuotes(splitMail(text).text)
     const parts = partsOf(own).map((part) => ({ part, is: writtenIn(part) }))
     const found = new Set([writtenIn(own), ...parts.map(({ is }) => is)].filter((one) => one !== null))
     for (const one of found) all.add(one)

@@ -15,5 +15,6 @@ export { type ScheduleActor, type ScheduleChange, ScheduleDesk, type ScheduleDes
 export type { ScheduleLook, ScheduleProblem, StartWrong } from './schedule-look.ts'
 export { Schedules, type SchedulesOptions } from './schedules.ts'
 export { LEAST_SECRET_BYTES, keyOfSecret, signatureOf } from './signature.ts'
+export { MOST_CANCELED, SenderDesk, type SenderDeskOptions } from './sender-desk.ts'
 export { noSuchStart, noSuchWorkflow, Starts } from './starts.ts'
-export type { EventStart, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+export type { EventStart, LookedAt, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'

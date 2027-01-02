@@ -139,6 +139,21 @@ test('what came later for the case stands above the place for the yes, and a yes
   expect(hidden.said).toContain('  3 more things came for this case later')
 })
 
+test('the day by which a letter wants something stands above the place for the yes', async () => {
+  const day = '2027-01-12'
+  const o = office({
+    a1: () => approval(true, { wanted: { what: 'answer', day, isOver: false, isLast: true } }),
+    q1: () => ({ ...question({ x: { type: 'string' } }), wanted: { what: 'offer', day, isOver: true, isLast: false } }),
+  })
+  await o.settled()
+  expect(o.said.at(-1)).toBe(`  An answer is wanted by ${day}, and it was said what happens otherwise`)
+  for (const [what, words] of [['offer', 'An offer holds until'], ['money', 'Money is wanted by'], ['send', 'Something is to be sent by'], ['do', 'Something is to be done by']] as const) {
+    const one = office({ q1: () => ({ ...question({ x: { type: 'string' } }), wanted: { what, day, isOver: true, isLast: false } }) })
+    await one.settled()
+    expect(one.said).toContain(`  ${words} ${day}. That day is over`)
+  }
+})
+
 test('each kind of field is typed, and what does not fit is asked again alone', async () => {
   const o = office({
     q1: () => question({

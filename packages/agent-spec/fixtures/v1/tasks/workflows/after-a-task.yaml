@@ -16,7 +16,9 @@ triggers:
     case_key: ${run.id}
     # beside the task itself, which the connection names: two tasks with one title are one thing here
     about: ${input.name}
-    limit: { at_once: 5, per_hour: 200, in_a_row: 10 }
+    # the same task finished again and again, as a program does it that goes wrong
+    from: ${input.task}
+    limit: { at_once: 5, per_hour: 200, in_a_row: 10, per_sender: 20 }
   - { id: by-hand, kind: manual }
 input:
   type: object

@@ -105,7 +105,7 @@ test('the page says the level of each', () => {
 /** Errors whose sentence is ours, from the first word to the last, and holds no value of a person. */
 const OUR_WORDS = new Set([
   // which secret is missing, and where it should lie
-  'connection_secret_missing', 'event_secret_missing', 'hash_key_missing', 'model_key_missing', 'kept_key_unreadable', 'key_service_away',
+  'connection_secret_missing', 'event_secret_missing', 'hash_key_missing', 'model_key_missing', 'kept_key_unreadable', 'file_password_unreadable', 'key_service_away',
   // what a database for a search or a graph does not do, in our own words
   'fact_graph_away', 'fact_graph_waits', 'own_index_away', 'own_index_waits', 'search_model_away',
   // what does not fit at a sign-in, which setting names a wrong certificate, which address of the made-up systems does not answer

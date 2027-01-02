@@ -4,7 +4,7 @@
  * at / and /data are refused, and a file in the session's folder or a checkout reads as before. No prompt, rule,
  * remembered "Always Allow" or mode changes the answer. Without the variable (the desktop) nothing changes.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -183,6 +183,42 @@ linuxOnly('the deny list', () => {
       expect(classifyCloudSearchRoot(join(place, 'workspace'))).toBeNull()
     }
     expect(cloudFileToolRefusal('Read', { file_path: join(data, 'config', 'credentials.enc') }, { cwd: checkout, env: { NEXGILE_SANDBOX_REQUIRED: '1' } })).toEqual({ tool: 'Read', pathClass: 'config' })
+  })
+
+  it('whoever reads a thousand files asks the disk where each of them is, and not a thousand times where the closed folders are', () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    setCloudDenyList(cloudDenyList({ dataDir: data, configDir: config, homeDir: home }))
+    const asked = spyOn(realpathSync, 'native')
+    try {
+      for (let i = 0; i < 1_000; i++) expect(isClosedInCloud(join(checkout, `f${i}.ts`))).toBe(false)
+      const places = asked.mock.calls.map(([path]) => String(path))
+      expect(places.filter(path => path.startsWith(config)).length).toBeLessThan(20)
+      // each file is not there, so its folder is asked too: that is what the answer goes by
+      expect(new Set(places.filter(path => path.startsWith(`${checkout}/`))).size).toBe(1_000)
+    } finally {
+      asked.mockRestore()
+    }
+    // a link is followed each time, also one that took the place of a file a moment ago
+    const swapped = join(checkout, 'f1.ts')
+    writeFileSync(swapped, 'x')
+    expect(isClosedInCloud(swapped)).toBe(false)
+    rmSync(swapped)
+    symlinkSync(join(config, 'config.json'), swapped)
+    expect(isClosedInCloud(swapped)).toBe(true)
+  })
+
+  it('a closed folder that the runner moved is closed at its new place a moment later', async () => {
+    const [first, second, name] = [join(root, 'first'), join(root, 'second'), join(root, 'by-name')]
+    for (const dir of [first, second]) mkdirSync(dir)
+    symlinkSync(first, name)
+    const list = [{ path: name, pathClass: 'run', kind: 'tree' }] as const
+    expect([classifyCloudPath(join(first, 'x'), list), classifyCloudPath(join(second, 'x'), list)]).toEqual(['run', null])
+    rmSync(name)
+    symlinkSync(second, name)
+    // by its name it is closed all the time
+    expect(classifyCloudPath(join(name, 'x'), list)).toBe('run')
+    await Bun.sleep(1_050)
+    expect([classifyCloudPath(join(first, 'x'), list), classifyCloudPath(join(second, 'x'), list)]).toEqual([null, 'run'])
   })
 
   it('defaults to the folders the process was started with', () => {

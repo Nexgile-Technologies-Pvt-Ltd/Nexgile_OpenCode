@@ -85,6 +85,11 @@ const document = z.strictObject({
   why: z.enum(LEFT_OUT).nullable(),
   approval: z.strictObject({ owner: name, until: z.iso.date(), holdsFor: z.record(name, z.array(name).max(100)) }).nullable(),
 })
+/** With the days on which it holds, and its numbers that stand in the answer. */
+const datedDocument = document.extend({
+  holds: z.strictObject({ spans: z.array(z.strictObject({ from: z.iso.date().nullable(), until: z.iso.date().nullable(), by: z.enum(['owner', 'field', 'opening', 'words']) })).max(1_000), says: z.array(words).max(100) }).optional(),
+  on: z.iso.date().optional(),
+})
 /** A program has at most 256 KB (`MOST_PROGRAM`), and what it prints as much as the service of the boxes allows: 64 MB at most. */
 const program = z.string().max(300_000)
 const printed = z.string().max(70_000_000)
@@ -422,6 +427,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.page_read': { 1: z.strictObject({ type: z.literal('file.page_read'), v: v1, file: name, page: count, reader: name, model: name.nullable(), pieces: count, unsure: count, why: name.nullable(), costUsd: decimal }) },
   'file.reading_asked': { 1: z.strictObject({ type: z.literal('file.reading_asked'), v: v1, file: name, level: name.nullable(), page: count.nullable(), pages: count }) },
   'file.piece_corrected': { 1: z.strictObject({ type: z.literal('file.piece_corrected'), v: v1, file: name, page: count, piece: count, kind: name, was: personal(jsonObject), now: personal(jsonObject.nullable()) }) },
+  'file.unlocked': { 1: z.strictObject({ type: z.literal('file.unlocked'), v: v1, file: name, name: personal(words), how: z.enum(['own', 'typed', 'read']), named: name.nullable(), step: name.nullable(), isPartly: z.boolean() }) },
   'file.shown': { 1: z.strictObject({ type: z.literal('file.shown'), v: v1, step: name, file: name, pages: z.array(count).max(100), unread: z.array(count).max(100), covered: count }) },
   'lists.sent': {
     1: z.strictObject({
@@ -800,6 +806,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       before: z.boolean(),
       leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
     }),
+    7: z.strictObject({
+      type: z.literal('action.done'),
+      v: z.literal(7),
+      requestKey: name,
+      receipt: name,
+      output: personal(json),
+      allowedBy: z.array(name).max(1_000),
+      saw: personal(words.nullable()),
+      notes: z.array(words).max(100),
+      documents: personal(z.array(datedDocument).max(1_000)),
+      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds, documents: count.optional() }).nullable(),
+      before: z.boolean(),
+      leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
+    }),
   },
   'results.left': {
     1: z.strictObject({
@@ -945,6 +965,17 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       saw: personal(z.string()),
       channel: name.nullable(),
       goesAt: time.nullable(),
+    }),
+  },
+  'approval.taken_back': {
+    1: z.strictObject({
+      type: z.literal('approval.taken_back'),
+      v: v1,
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      said: z.enum(['yes', 'no']),
+      channel: name.nullable(),
     }),
   },
   'approval.decided': {

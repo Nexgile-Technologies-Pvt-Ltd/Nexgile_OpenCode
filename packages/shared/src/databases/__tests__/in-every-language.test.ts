@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { halfIn, judgedIn, monthsIn, quarterIn, saidAsToday, thisOneIn, timeIn, timesIn } from '../asked-in.ts'
-import { asksForAverage, asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, notWorkedOut, splitNotIn, turnedAround } from '../model-words.ts'
+import { asksForAverage, asksForOne, asksForShare, asksHowMany, asksMoreThanAt, asksWhichIsMore, asksWhichOnes, notWorkedOut, splitNotIn, turnedAround } from '../model-words.ts'
 
 const LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'pt', 'ja', 'zh', 'ko', 'hi', 'ar']
 const time = (question: string): boolean => timeIn(question) !== null
@@ -46,6 +46,8 @@ const READ: ReadonlyArray<readonly [string, (question: string) => unknown, unkno
   ['the best ones', (q) => judgedIn(q) !== null, true, ['Who are our best customers?', 'Wer sind unsere besten Kunden?', 'Qui sont nos meilleurs clients ?', '¿Quiénes son nuestros mejores clientes?', 'Chi sono i nostri migliori clienti?', 'Quem são os nossos melhores clientes?', '優良顧客は誰ですか？', '我们最好的客户是谁？', '우리의 최고의 고객은 누구인가요?', 'हमारे सबसे अच्छे ग्राहक कौन हैं?', 'من هم أفضل عملائنا؟']],
   ['no time', time, false, ['How many orders are open?', 'Wie viele Aufträge sind offen?', 'Combien de commandes sont ouvertes ?', '¿Cuántos pedidos están abiertos?', 'Quanti ordini sono aperti?', 'Quantos pedidos estão abertos?', '未処理の注文は何件ですか？', '有多少未完成的订单？', '미결 주문은 몇 건인가요?', 'कितने ऑर्डर खुले हैं?', 'كم عدد الطلبات المفتوحة؟']],
   ['no month in a word that only looks like one, or in how many months', (q) => monthsIn(q).length, 0, ['Which orders may be late?', 'Wer mag das Produkt?', 'Quels magasins sont ouverts ?', '¿Cuántos clientes hay en el mar?', 'Quale set vende di più?', 'Quem manda nisso?', '3か月以上遅れている注文は？', '三个月以上未付的发票？', '3개월 이상 늦은 주문은?', 'तीन महीने से पुराने ऑर्डर?', 'الطلبات المتأخرة أكثر من ثلاثة أشهر؟']],
+  ['how many of a hundred', asksForShare, true, ['How many of a hundred orders left on time?', 'Wie viele von hundert Bestellungen gingen pünktlich raus?', 'Sur cent commandes, combien sont parties à temps ?', '¿Cuántos de cada cien pedidos salieron a tiempo?', 'Su cento ordini, quanti sono partiti in tempo?', 'De cada cem pedidos, quantos saíram no prazo?', '注文100件のうち、期日どおりに出荷したのは何件ですか？', '每100个订单中有多少按时发货？', '주문 100건 중 몇 건이 제때 나갔나요?', 'हर सौ ऑर्डर में से कितने समय पर निकले?', 'من كل مئة طلب، كم طلبًا خرج في موعده؟']],
+  ['orders of a hundred euros', asksForShare, false, ['How many orders of a hundred euros did we get?', 'Wie viele Bestellungen von hundert Euro gab es?', 'Combien de commandes de cent euros ?', '¿Cuántos pedidos de cien euros?', 'Quanti ordini da cento euro?', 'Quantos pedidos de cem euros?', '100件の注文は何日かかりましたか？', '有多少100欧元的订单？', '100유로 주문은 몇 건인가요?', '100 यूरो के कितने ऑर्डर मिले?', 'كم طلبًا بقيمة 100 يورو؟']],
   ['no share', asksForShare, false, ['How many orders were late?', 'Wie viele Aufträge kamen zu spät?', 'Combien de commandes étaient en retard ?', '¿Cuántos pedidos llegaron tarde?', 'Quanti ordini erano in ritardo?', 'Quantos pedidos atrasaram?', '遅れた注文は何件ですか？', '有多少订单延迟？', '늦은 주문은 몇 건인가요?', 'कितने ऑर्डर देर से आए?', 'كم طلبًا تأخر؟']],
   ['no comparison', asksWhichIsMore, false, ['How many orders came?', 'Wie viele Aufträge kamen?', 'Combien de commandes ?', '¿Cuántos pedidos?', 'Quanti ordini?', 'Quantos pedidos?', '注文は何件？', '有多少订单？', '주문은 몇 건?', 'कितने ऑर्डर?', 'كم عدد الطلبات؟']],
   ['no average in a word that only looks like one', asksForAverage, false, ['Which media do we advertise in?', 'Wer vermittelt die Kunden?', 'Quels moyens de transport ?', '¿Qué medios usamos?', 'Quali media usiamo?', 'Quais meios usamos?', '公平な価格は？', '水平如何？', '평점은?', 'कितने मध्यम ग्राहक?', 'كم عدد العملاء؟']],
@@ -175,6 +177,17 @@ describe('what a question wants', () => {
       'How many parcels came over the web?', 'कितने ग्राहक हैं', 'كم بلغ حجم المبيعات', 'كم طلبًا وصلنا', 'أكبر عميل', 'सबसे बड़े ग्राहक', '对比表', 'plus tard', 'il più grande cliente', 'el más caro', 'Umsatz als PDF',
       'मुझसे कम से कम',
     ]) expect([question, asksWhichIsMore(question)]).toEqual([question, false])
+  })
+  test('a time right behind "than" is held against now, and a time beside another comparison is not', () => {
+    for (const question of [
+      'Do we have more open claims now than three months ago?', 'Is our stock higher than at the end of November?', 'Is turnover higher than last year?', 'Haben wir jetzt mehr offene Reklamationen als vor drei Monaten?',
+      'Haben wir mehr offene Reklamationen als im Oktober?', 'Haben wir mehr Kunden als Ende 2025?', 'Avons-nous plus de réclamations ouvertes maintenant qu’il y a trois mois ?', '¿Tenemos ahora más reclamaciones abiertas que hace tres meses?',
+      'Abbiamo più reclami aperti adesso che tre mesi fa?', 'Temos mais reclamações abertas agora do que há três meses?', '今、未解決のクレームは3か月前より多いですか？', '지금 미해결 클레임이 3개월 전보다 많나요?', '现在未处理的投诉比三个月前多吗？',
+    ]) expect([question, asksMoreThanAt(question)]).toEqual([question, true])
+    for (const question of [
+      'Did we sell more lamps than chairs in December 2026?', 'How many orders of more than 100 EUR came in 2026?', 'Did more than 10 customers leave in 2026?', 'Which customers bought more than 1000 EUR last year?',
+      'Wie viele Aufträge über 100 Euro kamen 2026?', 'How many invoices are open for more than three months?', 'Which invoices are older than three months?', 'How many open claims did we have three months ago?', '',
+    ]) expect([question, asksMoreThanAt(question)]).toEqual([question, false])
   })
   test('an average, where its word is also one for a way and for a size', () => {
     for (const question of [

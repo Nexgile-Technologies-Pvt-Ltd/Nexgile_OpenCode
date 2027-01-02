@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
 import type { Json, RunEvent } from '../../contracts/index.ts'
+import type { FileLookedAt, HeardInFile } from '../../letter-files/index.ts'
 import { MemoryCaseFiles } from '../../testing/memory-files.ts'
 import { type CaseFiles, type FileOfCase, runAgentStep } from '../index.ts'
 import { filesOf, MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, mostOf, onBench, textOfFile } from '../input-files.ts'
@@ -71,7 +72,7 @@ describe('what stands in the message', () => {
   test('no file, no text, and lost: it says so, and nothing is to be made up', () => {
     expect(textOfFile(one, null, 100)).toEqual({ source: 'the file in "letter"', text: expect.stringContaining('This case has no such file'), unread: true })
     for (const [why, says] of [['scan', 'It holds pictures of pages, and no text.'], ['password', 'It opens only with a password'], ['old_word', '".doc"'], ['lost', 'It is lost.']] as const)
-      expect(textOfFile(one, { name: 'IMG_1.jpg', kind: 'no_text', why }, 100)).toEqual({ source: 'the file "IMG_1.jpg" in "letter"', text: expect.stringMatching(new RegExp(`No text of this file is here.*${says.replace(/[.()"]/g, '\\$&')}.*Do not guess`)), unread: true })
+      expect(textOfFile(one, { name: 'IMG_1.jpg', kind: 'no_text', why }, 100)).toEqual({ source: 'the file "IMG_1.jpg" in "letter"', text: expect.stringMatching(new RegExp(`No text of this file is here.*${says.replace(/[.()"]/g, '\\$&')}.*Do not guess`)), unread: true, ...(why === 'password' && { locked: true }) })
   })
 })
 
@@ -163,5 +164,59 @@ describe('in a step', () => {
     const whole = model.requests[1]!.messages[0]!.text
     expect(whole.length).toBeLessThan(MOST_OF_ALL_FILES + 3_000)
     expect(whole.split('The file goes on here.')).toHaveLength(4)
+  })
+})
+
+describe('a letter that came as a file (#2215)', () => {
+  const naming = (...ids: string[]) => ({ ...stepRequest(), input: { letters: ids }, files: ids.map((id, index) => ({ field: `letters.${index + 1}`, id })) })
+  const DAY = { what: 'answer', dueOn: '2027-01-12', saysDay: true, isHere: true, fromThem: true, isLast: true } as const
+  const HEARD: HeardInFile = { danger: ['hurt'], ownData: ['delete'], promised: { today: '2027-01-04', promised: [DAY] } }
+  /** What was asked to look for, and what it says. */
+  const looker = (heard: (id: string) => HeardInFile = () => HEARD) => {
+    const asked: string[] = []
+    return { asked, look: async ({ id, file, hide }: FileLookedAt) => (asked.push(`${id} ${file.kind} ${(await hide(['My card is 4111 1111 1111 1111.']))?.[0]}`), heard(id)) }
+  }
+
+  test('the agent hears in its instructions what the letter says, as if the mail had said it, and each thing once', async () => {
+    const [model, letters] = [new PlayedModel([says(GOOD)]), looker((id) => (id === 'file-2' ? {} : id === 'file-3' ? { danger: ['hurt', 'gas'], promised: { today: '2027-01-04', promised: [DAY, { ...DAY, what: 'send' }] } } : HEARD))]
+    const content = createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => parseContentPolicy({}) })
+    await runAgentStep({ ...naming('file-1', 'file-2', 'file-3'), ownData: ['delete'] }, services(model, undefined, { content, letters, files: new MemoryCaseFiles({ 'file-1': file(LETTER), 'file-2': file(LETTER), 'file-3': file(LETTER) }) }))
+    const { instructions, messages } = model.requests[0]!
+    for (const words of ['somebody was hurt', 'gas', 'their own data', '2027-01-12']) expect(instructions.split(words).length, words).toBeGreaterThan(1)
+    expect(instructions.split('A letter that you work on may say')).toHaveLength(2)
+    expect(messages[0]!.text).not.toContain('somebody was hurt')
+    // what is written down of it is as hidden as the letter
+    expect(letters.asked).toEqual(['file-1', 'file-2', 'file-3'].map((id) => expect.stringMatching(new RegExp(`^${id} text My card is \\[card 1 [a-z]{5}\\]\\.$`))))
+  })
+
+  test('without a letter in it nothing is different', async () => {
+    const play = async (more: object) => {
+      const model = new PlayedModel([says(GOOD)])
+      await runAgentStep(naming('file-1'), services(model, undefined, { ...more, files: new MemoryCaseFiles({ 'file-1': file(LETTER) }) }))
+      return model.requests[0]!
+    }
+    const [without, nothing] = [await play({}), await play({ letters: looker(() => ({})) })]
+    expect([nothing.instructions, nothing.messages[0]!.text.replace(/data-[0-9a-f]{16}/gu, '')]).toEqual([without.instructions, without.messages[0]!.text.replace(/data-[0-9a-f]{16}/gu, '')])
+  })
+
+  test('after a stop it is not looked at again, and the agent hears the same', async () => {
+    const [kept, letters] = [nothingKept(), looker()]
+    const files = new MemoryCaseFiles({ 'file-1': file(LETTER) })
+    const model = new PlayedModel([says(GOOD)])
+    const ctx = new TestContext(kept, { after: 1, result: 'kept' })
+    await runAgentStep(naming('file-1'), services(model, undefined, { ctx, files, letters })).catch((error: unknown) => {
+      if (!(error instanceof ProcessStopped)) throw error
+    })
+    await runAgentStep(naming('file-1'), services(model, undefined, { ctx: new TestContext(kept), files, letters }))
+    expect(letters.asked).toHaveLength(1)
+    expect(model.requests.at(-1)!.instructions).toContain('somebody was hurt')
+  })
+
+  test('one that it opens with its tool says it below the letter, outside of what is marked as data', async () => {
+    const [model, letters] = [new PlayedModel([says('', calls(['open-file', { file: 'file-9' }, 'call-1'])), says(GOOD)]), looker()]
+    await runAgentStep(stepRequest({ tools: [readInvoice], opensFiles: true }), services(model, undefined, { letters, files: new MemoryCaseFiles({ 'file-9': file(LETTER) }) }))
+    const told = model.requests[1]!.messages.at(-1)!.text
+    expect(told).toMatch(/<\/data-[0-9a-f]{16}>\n\nA letter that you work on may say[^]*their own data[^]*2027-01-12/u)
+    expect(letters.asked).toEqual([expect.stringMatching(/^file-9 text/u)])
   })
 })

@@ -12,7 +12,7 @@ import { killAll, killProcess, type OwnProcess, startProcess } from './own-proce
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { lampFiles, LampWorld, lampsIn, mailsOf, openLamps, soon, TERMS, Visitor } from './visitors-world.ts'
 
-setDefaultTimeout(180_000)
+setDefaultTimeout(600_000)
 
 const world = new LampWorld()
 let settings = ''

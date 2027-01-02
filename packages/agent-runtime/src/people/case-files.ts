@@ -12,15 +12,16 @@ import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { AtOnce } from '../clock/index.ts'
-import { type CaseFiles, type FileOfCase, type PicturesOfFile, type RowsOfCase, withDocuments } from '../agent-step/index.ts'
-import { type BesidePages, type ContentKind, type ContentOf, isHiddenFromAgents, type LinkedSystems, type RunScope } from '../contracts/index.ts'
+import { type CaseFiles, type FileOfCase, type PasswordTried, type PicturesOfFile, type RowsOfCase, withDocuments } from '../agent-step/index.ts'
+import { type Actor, type BesidePages, type ContentKind, type ContentOf, isHiddenFromAgents, type LinkedSystems, type RunScope } from '../contracts/index.ts'
 import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, CHANGED_THERE, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, NOT_GIVEN, notRead, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { BEGINS_ARE_READ, beginOf, FileLost, FileNotGiven, FileParts, isLinked } from '../files/index.ts'
 import { allOf, type GivenBytes, isAskedFor } from '../own-process/index.ts'
 import { nameOfNumber, type OwnerOfFile, type PageOfFile, type PageWaits, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, type Written } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, listCaseWithBefore, listGivenFilesOfCase, listQuestionFilesOfCase, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
+import { type AreaTx, asOpened, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, isLocked, listCaseWithBefore, listGivenFilesOfCase, listQuestionFilesOfCase, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
+import { KeptReads } from './kept-reads.ts'
 
 /** Those that are text already are read as such. For PDF and Word, the text is what the reader would have found: a PDF has no headings, only pages. */
 const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', html: 'html', markdown: 'markdown', table: 'table', text: 'text' }
@@ -53,16 +54,33 @@ export interface PicturesOfCases {
   linked?: LinkedSystems
 }
 
+/** Who opens a file that needs a password (`../locked-files`). */
+export interface OpensLocked {
+  /** With a password that the area has written down. Null: none fits. */
+  openWithOwn(areaId: string, file: FileRow): Promise<{ kind: string } | null>
+  /** Asks somebody, when the area says whom. The number of the question for which the run waits. Null: nobody is asked, or not any more. */
+  ask(scope: RunScope, file: FileRow): Promise<string | null>
+  /** With one that an agent has read. Null: there is no such file. */
+  open(areaId: string, id: string, password: string, by: { kind: 'agent'; step: string }, actor: Actor): Promise<{ kind: 'too_many'; until: Date } | { kind: 'opened' | Exclude<PasswordTried['is'], 'too_many' | 'no_file'> } | null>
+}
+
 /** The step has to wait. */
 class PagesAsked extends Error {
   constructor(readonly waitId: string) {
     super('The pages of this file are read behind the run.')
   }
 }
+class PasswordAsked extends Error {
+  constructor(readonly questionId: string) {
+    super('Somebody is asked for the password of this file.')
+  }
+}
 /** The step that reads, when its run can wait. */
 interface Waiting {
-  runId: string
+  scope: RunScope
   stepKey: string
+  /** Nobody is asked for a password. */
+  asksNobody: boolean
 }
 
 type ScopeOfFile = Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>
@@ -72,8 +90,9 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   private readonly parts: FileParts
   /** What was found in files, those that were asked last behind the others. Each question about a table needs it again, and a file never changes. */
   private readonly found = new Map<string, { read: Promise<TablesOfFile>; size: number }>()
+  private readonly texts = new KeptReads<ReadFile>(MOST_KEPT_TEXT)
 
-  constructor(private readonly deps: { store: Store; keys: RuntimeKeys; reader?: DocumentReader; pictures?: PicturesOfCases }) {
+  constructor(private readonly deps: { store: Store; keys: RuntimeKeys; reader?: DocumentReader; pictures?: PicturesOfCases; locked?: OpensLocked }) {
     this.reader = deps.reader ?? createDocumentReader()
     this.parts = new FileParts({ objects: deps.store.objects, keys: deps.keys, linked: deps.pictures?.linked, isForRuns: true })
   }
@@ -87,13 +106,50 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     return this.readFor(scope, id, null, signal, forWork)
   }
 
-  async readOrWait({ runId, ...scope }: ScopeOfFile & Pick<RunScope, 'runId'>, id: string, stepKey: string, signal?: AbortSignal): Promise<{ file: FileOfCase | null } | { waitsForPages: string }> {
+  async readOrWait(scope: RunScope, id: string, stepKey: string, signal?: AbortSignal, asksNobody = false): Promise<{ file: FileOfCase | null } | { waitsForPages: string } | { waitsForPassword: string }> {
     try {
-      return { file: await this.readFor(scope, id, { runId, stepKey }, signal) }
+      return { file: await this.readFor(scope, id, { scope, stepKey, asksNobody }, signal) }
     } catch (error) {
       if (error instanceof PagesAsked) return { waitsForPages: error.waitId }
+      if (error instanceof PasswordAsked) return { waitsForPassword: error.questionId }
       throw error
     }
+  }
+
+  async askForPassword(scope: RunScope, ids: readonly string[]): Promise<string | null> {
+    for (const id of ids) {
+      const found = await this.deps.store.inArea(scope.areaId, (tx) => fileOfCase(tx, scope.caseId, id), 'files.read')
+      try {
+        if (found) await this.opened(scope.areaId, found, scope)
+      } catch (error) {
+        if (error instanceof PasswordAsked) return error.questionId
+        throw error
+      }
+    }
+    return null
+  }
+
+  async openWith({ areaId, caseId }: RunScope, id: string, password: string, { step, actor }: { step: string; actor: Actor }): Promise<PasswordTried> {
+    const { store, locked } = this.deps
+    const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    if (found === null) return { is: 'no_file' }
+    // one that came with an answer is read as it came
+    if (found.ofRun === null || !locked) return { is: 'elsewhere' }
+    const opened = await locked.open(areaId, found.ofRun.id, password, { kind: 'agent', step }, actor)
+    if (opened === null) return { is: 'no_file' }
+    return opened.kind === 'too_many' ? { is: 'too_many', until: opened.until.toISOString() } : { is: opened.kind === 'opened' ? 'open' : opened.kind }
+  }
+
+  /** What is read of a file. One that needs a password is opened with one of the area, or its run waits for somebody who has it. */
+  private async opened(areaId: string, found: FileFound, by: RunScope | null): Promise<FileFound> {
+    const { store, locked } = this.deps
+    const { ofRun } = found
+    if (ofRun === null) return found
+    if (!isLocked(ofRun) || !locked) return toRead(found)
+    if ((await locked.openWithOwn(areaId, ofRun)) !== null) return toRead({ ...found, ofRun: (await store.inArea(areaId, (tx) => getFile(tx, ofRun.id), 'files.read')) ?? ofRun })
+    const questionId = by && (await locked.ask(by, ofRun))
+    if (questionId !== null) throw new PasswordAsked(questionId)
+    return toRead(found)
   }
 
   private async readFor(scope: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
@@ -103,8 +159,9 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
 
   private async textOf({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
-    const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
-    if (found === null) return null
+    const given = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    if (given === null) return null
+    const found = await this.opened(areaId, given, by && !by.asksNobody ? by.scope : null)
     const { ofRun, ofAnswer } = found
     const { name, type, told, runId, caseId: owner, reading } = (ofRun ?? ofAnswer)!
     if (ofRun && isHiddenFromAgents(ofRun) && !forWork) return { name, kind: 'no_text', why: 'opened' }
@@ -119,14 +176,16 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     if (form === undefined && !isPicture) return { name, kind: 'no_text', why: isRead ? 'other_file' : 'other_kind' }
     if (told === 'nothing') return { name, kind: 'no_text', why: isPicture ? 'unclear' : form === 'pdf' ? 'scan' : 'empty' }
     const as = told && form ? AS_TOLD[form] : (form ?? 'text')
-    const read = await this.reading(areaId, found, signal, async (bytes) => withBegin(as === 'table' || as === 'markdown' || as === 'text', bytes, (begin) => this.reader.read(as, begin, signal)), noText)
+    const read = await this.reading(areaId, found, signal, async (bytes) => this.once(`${areaId}/${id}/${as}`, bytes, () => withBegin(as === 'table' || as === 'markdown' || as === 'text', bytes, (begin) => this.reader.read(as, begin, signal))), noText)
     if (read.kind === 'no_text') return { name, ...read }
     const parts = read.kind !== 'text' ? [] : told ? read.parts.map((part) => ({ ...part, place: form ? placeIn(form, part.place) : '' })) : read.parts
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
   }
 
   async besidePages({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<BesidePages[]> {
-    const found = await this.deps.store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    const given = await this.deps.store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    // whoever gets a file with a password opens it, and sees what stands beside its pages too
+    const found = given && toRead(given)
     const { name, type: said, told } = found?.ofRun ?? found?.ofAnswer ?? { name: '', type: '', told: '' }
     // somebody has written the text of it for a try or a test, and there is no such file
     if (found === null || told !== null) return []
@@ -138,8 +197,9 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
 
   async rows({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsOfCase | null> {
     const { store } = this.deps
-    const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
-    if (found === null) return null
+    const given = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    if (given === null) return null
+    const found = await this.opened(areaId, given, null)
     const read = await this.rowsIn(areaId, found, order, signal)
     return found.ofRun?.opened ? { ...read, opened: found.ofRun.opened } : read
   }
@@ -170,7 +230,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
       if (told === null && this.deps.pictures?.isOn(areaId) !== true) without(null, 'This area does not read such files.')
       else if (answer.tables.length >= MOST_GIVEN_TABLES) without(null, TOO_MANY_TABLES)
       else {
-        const read = await untilAborted(this.tablesOf(areaId, file, timeZone), signal)
+        const read = await untilAborted(this.tablesOf(areaId, await this.opened(areaId, file, null), timeZone), signal)
         if (!read.ok) {
           without(null, read.why)
           continue
@@ -243,6 +303,16 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     }
   }
 
+  /** A file never changes, but one that lies in another system can. What did not open may have found no room on the machine, so the next one tries again. */
+  private async once<R extends ReadFile>(key: string, bytes: GivenBytes, reads: () => Promise<R>): Promise<R> {
+    if (isLinked(bytes)) return reads()
+    const known = this.texts.of(key)
+    if (known) return known as R
+    const read = await reads()
+    if (read.kind === 'text' || read.why === 'scan') this.texts.keep(key, read, 1_000 + (read.kind === 'text' ? read.parts.reduce((all, { text }) => all + text.length, 0) : 0))
+    return read
+  }
+
   private async readWhole(found: FileFound, bytes: GivenBytes, owner: OwnerOfFile, readBy: ContentOf, by: Waiting | null, signal?: AbortSignal): Promise<Told> {
     const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
     // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
@@ -256,7 +326,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     }
     const reader = readerTypeOf({ type, name })
     if (reader === null) return { kind: 'no_text', why: PICTURE_TYPES.includes(mediaTypeOf(name)) ? 'damaged' : 'other_file', about: { holds: {}, noticed: [] } }
-    const whole = await withBegin(BEGINS_ARE_READ.has(reader), bytes, (begin) => this.reader.readWhole(reader, begin, signal))
+    const whole = await this.once(`${owner.areaId}/${id}/whole/${reader}`, bytes, () => withBegin(BEGINS_ARE_READ.has(reader), bytes, (begin) => this.reader.readWhole(reader, begin, signal)))
     const { scans, about, beside: _, files, papers: __, ...read } = whole
     const papers = papersWithPictures(whole)
     return papers.length === 0 ? toldOf(whole) : { ...(await this.recognised(file, papers, { read, ...(files && !scans && { files }) }, signal)), about }
@@ -266,7 +336,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   private async recognised({ id, bytes, owner, readBy, by }: { id: string; bytes: GivenBytes; owner: OwnerOfFile; readBy: ContentOf; by: Waiting | null }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
     const { waits, mostPages } = this.deps.pictures!
     const most = mostPages?.(owner.areaId) ?? MOST_PICTURES
-    const waitId = by && waits ? await waits.ask({ owner, ...by, fileId: id, pages: picturesOn(papers).slice(0, most) }) : null
+    const waitId = by && waits ? await waits.ask({ owner, runId: by.scope.runId, stepKey: by.stepKey, fileId: id, pages: picturesOn(papers).slice(0, most) }) : null
     if (waitId !== null) throw new PagesAsked(waitId)
     const { parts, files, notes, why, recognised, pages, unclear } = await recognise(this.deps.pictures!.pages, owner, { id, bytes, papers }, written, { most }, signal)
     const pictures = await this.shown(readBy, pages, unclear, written?.files ? (number) => nameOfNumber(papers, number) : null)
@@ -286,6 +356,8 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
 /** So many tables of files can be asked in one conversation. */
 const MOST_GIVEN_TABLES = 50
 const TOO_MANY_TABLES = `At most ${MOST_GIVEN_TABLES} tables of files can be asked in one conversation, and there are as many already.`
+/** So many characters of files stay here for the next check of the same action. */
+const MOST_KEPT_TEXT = 20_000_000
 /** So many characters of tables stay here for the next question. */
 const MOST_KEPT_BYTES = 200_000_000
 
@@ -324,6 +396,8 @@ export async function fileOfCase(tx: AreaTx, caseId: string, id: string): Promis
   const owner = (ofRun ?? ofAnswer)?.caseId ?? null
   return owner === caseId || (owner !== null && (await hasGoneOnFrom(tx, caseId, owner))) ? { ofRun, ofAnswer } : null
 }
+/** What whoever works with the file here reads: of one that came with a lock, the open one. What goes out is the one of `fileOfCase`. */
+export const toRead = (found: FileFound): FileFound => (found.ofRun ? { ...found, ofRun: asOpened(found.ofRun) } : found)
 /** The file, of which nothing is fetched before somebody reads it: then `FileLost` says that its bytes are gone. Null: that is known at once. */
 export const openedOf = async (parts: FileParts, { objects }: Pick<Store, 'objects'>, areaId: string, { ofRun, ofAnswer }: FileFound, signal?: AbortSignal): Promise<GivenBytes | null> =>
   ofRun ? parts.readable(areaId, ofRun, signal) : loadFile(objects, areaId, ofAnswer!)

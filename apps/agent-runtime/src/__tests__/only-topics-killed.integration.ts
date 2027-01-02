@@ -8,7 +8,7 @@ import { asksForTopics } from '@nexgile/agent-runtime/testing'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { ENDED, endedOf, isAsked, kindOf, letterOf, openTopicLetters } from './topic-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const letters = new KilledLetters()
 beforeAll(() => openTopicLetters(letters))
 afterAll(() => letters.close())

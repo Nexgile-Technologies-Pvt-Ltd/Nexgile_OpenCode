@@ -33,7 +33,7 @@ test('a thing and a word are found, and approved by who may, one after the other
   const id = await m.project(DRAFTS)
   const map = await m.map(id)
   expect(map.entries.map(({ kind, id: name }) => `${kind}/${name}`)).toEqual(expect.arrayContaining([CUSTOMER, 'thing/order-line', 'thing/plant', WORD, LINK]))
-  expect(map.facets.kinds).toEqual(expect.arrayContaining([{ value: 'thing', count: 3 }, { value: 'word', count: 4 }]))
+  expect(map.facets.kinds).toEqual(expect.arrayContaining([{ value: 'thing', count: 3 }, { value: 'word', count: 5 }]))
   expect(await m.entry(id, CUSTOMER)).toMatchObject({ title: 'Customer', file: CUSTOMER_FILE, state: 'draft', problems: [] })
 
   // whoever may not decide is refused, and nothing of it is in the other organisation

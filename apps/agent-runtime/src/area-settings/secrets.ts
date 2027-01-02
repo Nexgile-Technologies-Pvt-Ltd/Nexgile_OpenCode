@@ -5,15 +5,14 @@
  * - A name of the settings file stays with the file, and a page shows it as fixed.
  * - A page lets one lie in a key service, a variable or a file only where the file has opened it to the area (`secretPlaces`).
  * - One that something uses is not deleted, and it does not move to a place that has another value.
- * - One with `purposes` is a key for steps that encrypt and sign (STP-1). No connection can name it, and it stays a key.
+ * - One with `purposes` is a key for steps that encrypt and sign (STP-1), or a password with which files open. No connection can name it, and it stays what it is.
  */
 import { actorOfChange, type KeyedKind, keyedKind } from '@nexgile/agent-runtime/area-settings'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { forgetNamedSecret, MOST_SECRETS, type PlaceOfNamed, rowOfNamed, SECRET_NAME, secretSetting, type SecretSetting, type SecretSettings, writeSecret } from '@nexgile/agent-runtime/secrets'
+import { forgetNamedSecret, MOST_SECRETS, opensFiles, type PlaceOfNamed, rowOfNamed, SECRET_NAME, type SecretPurpose, secretSetting, type SecretSetting, type SecretSettings, writeSecret } from '@nexgile/agent-runtime/secrets'
 import { listNewestSettings } from '@nexgile/agent-runtime/store'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
-import type { KeyPurpose } from '@nexgile/agent-spec/protect'
 import { keysOfPackage } from '@nexgile/agent-spec/schema'
 import { keepPlace } from '../connectors-part.ts'
 import { isOpenPlace, outsideOf, PLACES_OUTSIDE } from '../secrets/places.ts'
@@ -24,8 +23,8 @@ import { inWords, listed, type SecretUses } from './secret-uses.ts'
 export interface AroundSecrets {
   /** Why the Runtime cannot read what lies there, or why a secret that is used cannot move there. Null: it can. */
   look?(areaId: string, name: string, place: Exclude<PlaceOfNamed, 'stored'>): Promise<string | null>
-  /** Why the value that it has is no key that can do this. Null: it is one, or it has none yet. */
-  isKey?(areaId: string, name: string, purposes: readonly KeyPurpose[]): Promise<string | null>
+  /** Why the value that it has cannot do this, such as one that is no key. Null: it can, or it has none yet. */
+  isKey?(areaId: string, name: string, purposes: readonly SecretPurpose[]): Promise<string | null>
   /** Whose steps may name one as a key. */
   activeReleases?: ActiveReleases
 }
@@ -71,13 +70,14 @@ export function secretsKind({ areas, folder }: Pick<Settings, 'areas' | 'folder'
         // a release that is activated in this moment stands on the page a moment later, and says there that it has no key
         hold: async () => {},
         async problems(tx, { key, before, after }) {
+          if (before?.purposes && after && opensFiles(before) !== opensFiles(after)) return [{ path: ['purposes'], message: opensFiles(before) ? 'A password of files stays one, because as another secret it could leave the Runtime. Make another secret in its place.' : 'A key does not become a password of files. Make another secret for the password.' }]
           if (before?.purposes && after && !after.purposes) return [{ path: ['purposes'], message: 'A key stays one, because as another secret it could leave the Runtime. Make another secret in its place.' }]
           const goes = before?.purposes?.filter((purpose) => !after?.purposes?.includes(purpose)) ?? []
           const steps = goes.length === 0 ? [] : releases.flatMap(({ pkg }) => keysOfPackage(pkg).filter((one) => one.key === key && goes.includes(one.purpose)).map(({ workflowTitle, stepTitle }) => `the step "${stepTitle}" of "${workflowTitle}"`))
           if (steps.length > 0) return [{ path: after === undefined ? [] : ['purposes'], message: `The key is used by ${listed([...new Set(steps)])}. Give ${steps.length === 1 ? 'it' : 'them'} another one first.` }]
           if (after?.purposes) {
             const using = uses.of(id, await listNewestSettings(tx)).filter(({ secret }) => secret === key)
-            if (using.length > 0) return [{ path: ['purposes'], message: `It cannot become a key: it is used by ${inWords(using)}, and a key never leaves the Runtime. Make a secret of its own for it.` }]
+            if (using.length > 0) return [{ path: ['purposes'], message: `It cannot become a ${opensFiles(after) ? 'password of files' : 'key'}: it is used by ${inWords(using)}, and a ${opensFiles(after) ? 'password of files' : 'key'} never leaves the Runtime. Make a secret of its own for it.` }]
           }
           if (before === undefined || (after !== undefined && (isSame(before.place, after.place) || after.place !== 'stored'))) return []
           const using = uses.of(id, await listNewestSettings(tx)).filter(({ secret }) => secret === key)

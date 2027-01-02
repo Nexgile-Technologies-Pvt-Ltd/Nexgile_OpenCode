@@ -11,6 +11,7 @@ import {
   type AnswerSources,
   type BusinessObject,
   type DataOfAgent,
+  type DataSchema,
   durationMs,
   filePath,
   type Helper,
@@ -20,6 +21,7 @@ import {
   withoutPerson,
   kindOfTemplate,
   modelLabelsOf,
+  needsApproval,
   type Memory,
   nameOfHelper,
   type ObjectField,
@@ -58,6 +60,7 @@ import { whoOf } from '../people/who.ts'
 import { holdsFile } from './file-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
+import { reachesPhones } from '../night-rest/reaches.ts'
 import { namesInMap } from '../own-tables/index.ts'
 import { askableAtStart, asksGiven, QUERY_INPUT } from './asked-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
@@ -223,6 +226,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       outputSchema: jsonSchemaOf(agent.output),
       ...(agent.lists && { lists: agent.lists }),
       ...(agent.languages && { languages: agent.languages }),
+      ...(reachesPhones(pkg) && { phones: true }),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },
@@ -453,6 +457,16 @@ export function toolNames(refs: readonly string[]): Map<string, string> {
 /** Else it asks the person who they are, and that is what it cannot use. */
 const TELLS_PERSON = 'It is done for the person for whom you work. The system hears by itself who that is, so never ask for it.'
 
+/** Between the writing and the yes of a person "tomorrow" becomes another day. What is written like this is right whenever it goes out (docs/agents/days-that-move.md). */
+const WRITE_DATES = 'A person may have to say yes first, which can take days. In its text, write each day with its date, and not “tomorrow” or “next week”.'
+
+/** Whether an action takes sentences of the agent, and not only numbers and names: the name of a field says it, or that it can be long. */
+const SENTENCES = /text|body|message|note|comment|content|letter|nachricht|brief|notiz|kommentar/iu
+const takesSentences = (schema: DataSchema, name = ''): boolean =>
+  schema.type === 'object' ? Object.entries(schema.properties).some(([field, inside]) => takesSentences(inside, field))
+  : schema.type === 'array' ? takesSentences(schema.items, name)
+  : schema.type === 'string' && schema.format === undefined && schema.enum === undefined && (SENTENCES.test(name) || (schema.maxLength ?? 0) >= 200)
+
 function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, string>, day: string): { tools: StepTool[]; rules: StepRule[] } {
   const tools: StepTool[] = []
   const rules: StepRule[] = []
@@ -474,7 +488,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
     const git = kind === 'action' && isGitCall(entry.call) ? { does: entry.call.git as GitAction, connection: entry.connection } : null
-    tools.push({ ref: { kind, id }, name, title: entry.title, ...(git && { git }), ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, ...(git && { git }), ...(place !== undefined && { place }), description: sentences(entry.title, entry.description, does, isForPerson ? TELLS_PERSON : undefined, kind === 'action' && needsApproval(pkg.actions[id]!.approval) && takesSentences(entry.input) ? WRITE_DATES : undefined), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }), ...(asks && asksGiven(pkg.reads[id]!) && { asksGiven: { taken: namesInMap(pkg) } }) })
   }
   return { tools, rules }
 }

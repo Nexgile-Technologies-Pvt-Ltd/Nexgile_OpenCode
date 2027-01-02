@@ -10,7 +10,7 @@ import { settled } from './support/settled.ts'
 const [AREA, SMALL, OTHERS] = ['avowal', 'pledge', 'troth'] as const
 const ENGLISH = { locale: 'en-GB', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' } as const
 const main = (page: Page): Locator => page.getByRole('main')
-const rowsOf = (page: Page, title = 'Promises'): Locator => main(page).getByRole('list', { name: title }).getByRole('listitem')
+const rowsOf = (page: Page, title = 'Promises and deadlines'): Locator => main(page).getByRole('list', { name: title }).getByRole('listitem')
 /** As the page writes it, in the time zone of the area. */
 const day = (daysAgo: number, language = 'en-GB'): string => new Intl.DateTimeFormat(language, { timeZone: 'Asia/Tokyo', dateStyle: 'medium' }).format(new Date(Date.now() - daysAgo * 86_400_000))
 const voiceOf = async (page: Page): Promise<string> => (await heardOn(page)).filter(({ by }) => by === 'voice').map(({ text }) => text).join(' | ')
@@ -40,7 +40,7 @@ test('the nearest day in front: one is kept, one is none, and another system doe
 
   const rows = rowsOf(page)
   await expect(rows).toHaveCount(5)
-  await expect(main(page)).toContainText('The day of 1 promise is over, and nobody has it.')
+  await expect(main(page)).toContainText('The day of 1 of them is over, and nobody has it.')
   await expect(rows.nth(0)).toContainText('Call or write by')
   await expect(rows.nth(0)).toContainText('Overdue')
   await expect(rows.nth(0)).toContainText('“A colleague will call you tomorrow about the broken lamp.”')
@@ -60,7 +60,7 @@ test('the nearest day in front: one is kept, one is none, and another system doe
   await expect(rows.nth(0).getByRole('button', { name: /^Undo/ })).toBeFocused()
   await expect.poll(() => voiceOf(page)).toContain('It is kept.')
   await expect(rows).toHaveCount(5)
-  await expect(main(page)).not.toContainText('The day of 1 promise is over')
+  await expect(main(page)).not.toContainText('The day of 1 of them is over')
   await settled(page)
   await rows.nth(0).getByRole('button', { name: /^Undo/ }).press('Enter')
   await expect(rows.nth(0).getByRole('button', { name: /^It is kept/ })).toBeFocused()
@@ -139,7 +139,7 @@ test('on a phone, in German and in the dark, with the longest sentence; and noth
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark', reducedMotion: 'reduce' })
   await promised(bench, SMALL, `Ein Kollege der ${'Donaudampfschifffahrts'.repeat(3)}gesellschaft ruft Sie morgen wegen der Lampe an.`, 3)
   const page = await as(bench, context, 'Max Bauer', SMALL, 'operator')
-  const row = rowsOf(page, 'Zusagen')
+  const row = rowsOf(page, 'Zusagen und Fristen')
   await expect(row).toContainText('Anrufen oder schreiben bis')
   await expect(row).toContainText('Überfällig')
   await expect(row).toContainText(`Gesagt am ${day(3, 'de-DE')} in einem Gespräch`)
@@ -153,6 +153,6 @@ test('on a phone, in German and in the dark, with the longest sentence; and noth
   await fits(page)
   await settled(page)
   await page.reload()
-  await expect(main(page)).toContainText('Um jede Zusage kümmert sich jemand.')
+  await expect(main(page)).toContainText('Um jede Zusage und jede Frist kümmert sich jemand.')
   await context.close()
 })

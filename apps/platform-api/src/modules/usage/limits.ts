@@ -10,6 +10,7 @@
  */
 import { RESOURCE_CLASS_NAMES } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { readSetting } from '../../stored-setting.ts'
 import { METER_NAMES, type Meter } from './meters.ts'
 
 export const RESOURCE_CLASSES = RESOURCE_CLASS_NAMES
@@ -98,8 +99,14 @@ export const PlanFeaturesSchema = z
 export function billingFeatureOf(features: unknown): BillingFeature | null {
   const value = features && typeof features === 'object' ? (features as Record<string, unknown>).billing : undefined
   if (value === undefined) return null
-  const parsed = BillingFeature.safeParse(value)
-  return parsed.success ? parsed.data : null
+  const own = structuredClone(value) as { meteredMeters?: unknown } | null
+  // Meters of a later release are not counted here
+  if (own && Array.isArray(own.meteredMeters)) {
+    own.meteredMeters = own.meteredMeters.filter((m) => (METER_NAMES as readonly unknown[]).includes(m))
+    if ((own.meteredMeters as unknown[]).length === 0) delete own.meteredMeters
+  }
+  const { result } = readSetting(BillingFeature, own)
+  return result.success ? result.data : null
 }
 
 export const PlanFileEntry = z.strictObject({
@@ -149,22 +156,32 @@ const EMPTY: Limits = {
   'quota.grace_percent': 10,
 }
 
+/**
+ * The limits in a stored row, each read by itself: one that only a later release knows (a key, or a size of machine) is left out, and every other one still
+ * holds. That release may have been taken back, and without its limits an organisation would have none at all.
+ */
+function limitsIn(stored: unknown): Partial<Limits> {
+  const all = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>
+  return Object.fromEntries(
+    LIMIT_KEYS.flatMap((key) => {
+      const value = Object.hasOwn(all, key) ? all[key] : undefined
+      if (key === 'runner.resource_classes' && Array.isArray(value)) return [[key, RESOURCE_CLASSES.filter((size) => value.includes(size))]]
+      const parsed = value === undefined ? null : LIMIT_SCHEMAS[key].safeParse(value)
+      return parsed?.success ? [[key, parsed.data]] : []
+    }),
+  )
+}
+
 /** The effective limits: the plan's, the deployment's for `default`, then the organisation's overrides. */
 export function effectiveLimits(planId: string, planLimits: unknown, overrides: unknown, defaults: DeploymentDefaults): Limits {
-  const plan = PlanLimitsSchema.partial().safeParse(planLimits ?? {})
-  const over = PlanLimitsSchema.partial().safeParse(overrides ?? {})
-  const out: Limits = { ...EMPTY, ...(plan.success ? stripUndefined(plan.data) : {}) } as Limits
+  const out: Limits = { ...EMPTY, ...limitsIn(planLimits) }
   if (planId === 'default') {
     out['members.max'] = defaults.membersMax
     out['workspaces.max'] = defaults.workspacesMax
     out['runners.running.max'] = defaults.runningMax
     out['storage.bytes.max'] = defaults.storageBytesMax
   }
-  return { ...out, ...(over.success ? stripUndefined(over.data) : {}) } as Limits
-}
-
-function stripUndefined<T extends Record<string, unknown>>(o: T): Partial<T> {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
+  return { ...out, ...limitsIn(overrides) }
 }
 
 /** Parse one `--override key=value` (the value is JSON: `5`, `null`, `["small"]`). */

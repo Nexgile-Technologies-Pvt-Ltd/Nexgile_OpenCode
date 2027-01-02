@@ -44,7 +44,7 @@ export function ProposedStructure({ proposal, proposals, place, onFollow, onWrit
               </p>
             </div>
             {folder.entries.length + folder.specs.length + cards.length > 0 && (
-              <ul className="flex min-w-0 flex-col gap-0.5 ps-5">
+              <ul className="flex min-w-0 flex-col gap-1.5 ps-5">
                 {folder.entries.map((entry) => (
                   <li key={entry.id} className={ROW} data-structure-entry={entry.id}>
                     <FileText aria-hidden className={`${ICON} text-foreground/60`} />

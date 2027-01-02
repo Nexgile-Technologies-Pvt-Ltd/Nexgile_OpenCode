@@ -8,7 +8,7 @@ import type { ActionRequest, ActionResult, RunScope } from '../../contracts/inde
 import { book, codeOf } from '../../gateway/__tests__/world.ts'
 import { deleteApprovedPage, listApprovedPages } from '../../store/index.ts'
 import { StoredSourceAnswers } from '../index.ts'
-import { type Company, company } from './company.ts'
+import { type Company, company, textsOf, whyOf } from './company.ts'
 
 let w: Company
 let scope: RunScope
@@ -309,4 +309,54 @@ test('an action that rests on no document is as before', async () => {
   w.finance.invoices.set('inv-plain', { invoiceId: 'inv-plain', amount: '10.00' })
   const seen = await act({ scope, requestKey: 'read/plain', tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-plain' }, agentId: 'refund-agent', forPerson: null, observationIds: [] })
   expect((await act(small([seen.kind === 'done' ? seen.receipt : ''], { input: { invoiceId: 'inv-plain', amount: '10.00' } }))).kind).toBe('done')
+})
+
+describe('a search for one day (#2215)', () => {
+  const dayBefore = (days: number): string => new Date(w.people.clock.now().getTime() - days * 24 * 3_600_000).toISOString().slice(0, 10)
+  const on = (day: string, use: 'decide' | 'explain' = 'decide', more: Partial<ActionRequest> = {}): Promise<ActionResult> =>
+    w.find(scope, { use, ...more, ...({ input: { question: 'lantern', day } } as object) })
+  const receiptOf = (result: ActionResult): string => (result.kind === 'done' ? result.receipt! : (() => { throw new Error(JSON.stringify(result)) })())
+  beforeEach(() => {
+    for (const read of [w.package.reads['ask-handbook']!, w.package.reads['find-rules']!]) {
+      Object.assign(read.call, { holds_on: '${input.day}' })
+      Object.assign((read.input as { properties: object }).properties, { day: { type: 'string' } })
+    }
+    w.restart()
+  })
+
+  test('decides by what its owner had approved for that day, also when its last day is over, and the next step is done', async () => {
+    await w.approve('Rules.txt', { from: dayBefore(300), until: dayBefore(5) })
+    expect(whyOf(await w.find(scope))).toEqual({ 'Rules.txt': 'not_now' })
+    expect(whyOf(await on(dayBefore(4)))).toEqual({ 'Rules.txt': 'not_now' })
+    expect(whyOf(await on(dayBefore(301)))).toEqual({ 'Rules.txt': 'not_now' })
+    const then = await on(dayBefore(5))
+    expect(whyOf(then)).toEqual({ 'Rules.txt': null })
+    expect(textsOf(then).join(' ')).toContain('30 days')
+    await decided(receiptOf(then))
+    expect(await act(small([receiptOf(then)]))).toMatchObject({ kind: 'done' })
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('is over when the page has a new version, or when its owner takes the approval back', async () => {
+    const { page } = await w.approve('Rules.txt', { from: dayBefore(300), until: dayBefore(5) })
+    const first = receiptOf(await on(dayBefore(9)))
+    await decided(first)
+    w.handbook.library.change('Rules.txt', 'A lantern comes back within 90 days.')
+    expect(await act(small([first]))).toMatchObject({ kind: 'refused', code: 'data_changed' })
+    await w.approve('Rules.txt', { from: dayBefore(300), until: dayBefore(5) })
+    const second = receiptOf(await on(dayBefore(9)))
+    await decided(second)
+    await inFinance((tx) => deleteApprovedPage(tx, { connection: 'handbook', page }))
+    expect(whyOf(await on(dayBefore(9)))).toEqual({ 'Rules.txt': 'not_approved' })
+    expect(await act(small([second], { requestKey: 'pay/second' }))).toMatchObject({ kind: 'refused' })
+    nothingWasDone()
+  })
+
+  test('and one for today after it do not get into each other\'s way', async () => {
+    await w.approve('Rules.txt', { from: dayBefore(300), until: dayBefore(5) })
+    const then = receiptOf(await on(dayBefore(9)))
+    await decided(then)
+    expect(whyOf(await w.find(scope))).toEqual({ 'Rules.txt': 'not_now' })
+    expect(await act(small([then]))).toMatchObject({ kind: 'done' })
+  })
 })

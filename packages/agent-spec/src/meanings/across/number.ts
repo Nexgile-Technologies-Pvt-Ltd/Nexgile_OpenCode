@@ -17,11 +17,16 @@ import { taxOf, taxOfField, taxOfTree, type TaxOf, type TaxSaid } from '../tax.t
 import { madeTwice, sayMadeTwice } from '../kept.ts'
 import { type RateAt, rateOf, ratesFor, withRates } from '../rate.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from '../units.ts'
+import type { MapWord } from '../../schema/words.ts'
+import { type SaidDays, workingDaysIn } from '../../working-days/index.ts'
+import { withWorkingDays } from '../working-days.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
 
 export interface MapForNumbers extends MapForReach {
   numbers: Readonly<Record<string, PackageNumber>>
+  /** Those that are in use: one of them can say which days are working days. Left out: whoever asks has none, and a number that counts such days is worked out by nobody. */
+  words?: Readonly<Record<string, Pick<MapWord, 'title' | 'working_days' | 'state' | 'valid'>>>
 }
 
 /** A field of an object, as it is called there. `over`: the thing by whose name it was found. An object can be a part of several, and then this one is meant. */
@@ -78,6 +83,8 @@ export interface AcrossNumber {
   known: Map<string, Expr>
   /** Why there is none of a month, of a year, or of last week. Null: there is. */
   noDays: string | null
+  /** The words that say by which working days it counts, when it counts them. Null among them: nobody has said it. */
+  days: Array<SaidDays | null>
 }
 export interface CheckedAcross {
   /** Null when there is an error. */
@@ -145,10 +152,13 @@ class Across {
   private readonly toldBy = new Map<string, string>()
   /** The number whose file is looked at. Mistakes of the others are said in their own files. */
   private top = ''
+  private readonly said: readonly SaidDays[] | null
+  private readonly days = new Set<SaidDays | null>()
 
   constructor(map: MapForNumbers, reach: Reach) {
     this.map = map
     this.reach = reach
+    this.said = map.words ? workingDaysIn(map.words) : null
   }
 
   check(id: string): CheckedAcross {
@@ -165,7 +175,7 @@ class Across {
     const isGood = type !== null && !this.problems.some(({ severity }) => severity === 'error')
     this.used.delete(id)
     return {
-      number: isGood ? { id, parts: this.parts, values: this.values, unit: number.unit ?? currency ?? measure?.unit ?? null, currency, tax: tax?.tax ?? null, measure, numbers: [...this.used], known: this.known, noDays: whyNoDays(this.map, this.parts) } : null,
+      number: isGood ? { id, parts: this.parts, values: this.values, unit: number.unit ?? currency ?? measure?.unit ?? null, currency, tax: tax?.tax ?? null, measure, numbers: [...this.used], known: this.known, noDays: whyNoDays(this.map, this.parts), days: [...this.days] } : null,
       problems: this.problems,
     }
   }
@@ -175,6 +185,16 @@ class Across {
     const because = this.toldBy.get(message)
     this.problems.push({ path, code, message, from, to, severity, ...(because !== undefined && { because }) })
     return null
+  }
+
+  /** As a source can work it out: with the rate of its row, and with the working days of the company. */
+  private ready(path: string[], expr: Expr): Expr {
+    const made = withRates(expr, this.ratesAt)
+    if (this.said === null) return made
+    const counted = withWorkingDays(made, this.said)
+    for (const one of counted.problems) this.say(path, one.code, one.message, one)
+    for (const one of counted.by) this.days.add(one)
+    return counted.expr
   }
 
   /** `above`: the numbers in whose formula this one stands, the outermost first. */
@@ -204,9 +224,10 @@ class Across {
   /** A number over the rows of one table, as it was before there were things. Its own check has said what is wrong with it. */
   private ofObject(id: string, number: PackageNumber & { object: string }, above: readonly string[], around: readonly Around[]): Worked | null {
     const object = own(this.map.objects, number.object)
-    const checked = object && checkNumber(number, object)
+    const checked = object && checkNumber(number, object, this.said ?? undefined)
     if (object === undefined || !checked?.formula || checked.problems.some(({ severity }) => severity === 'error')) return this.broken(id, above)
     const fields = new Map<string, Named>(Object.entries(object.fields).map(([field, schema]) => [field, { object: number.object, field, written: field, schema }]))
+    for (const one of checked.days) this.days.add(one)
     const at = this.part(id, number.object, [checked.formula], [...(checked.where ? [checked.where] : [])], fields, number.day === undefined ? null : { object: number.object, field: number.day }, around, null)
     return at && { type: checked.currency === null ? { kind: 'decimal' } : { kind: 'money', currency: checked.currency }, formula: at[0]!, tax: checked.tax, measure: checked.measure }
   }
@@ -296,9 +317,9 @@ class Across {
       for (const one of errors) this.say(path, one.code, one.message, one)
       for (const one of warnings) this.say(path, one.code, one.message, one, 'warning')
     }
-    if (rows) problemsOf(['where'], checkRowsTree(rows, number.where!, table, { fixed }))
+    if (rows) problemsOf(['where'], checkRowsTree(rows, number.where!, table, { fixed, isNumber: true }))
 
-    const inner = [...around, ...(rows ? [{ text: number.where!, expr: withRates(mapColumns(rows, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field]), this.ratesAt), number: id, over: overOf(fields.values()) }] : [])]
+    const inner = [...around, ...(rows ? [{ text: number.where!, expr: this.ready(['where'], mapColumns(rows, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field])), number: id, over: overOf(fields.values()) }] : [])]
     const others = new Map<string, Made>()
     const checked = checkFormulaTree(whole, number.formula, table, {
       fixed, added,
@@ -583,12 +604,12 @@ class Across {
     const isTop = number === this.top
     const placed = (expr: Expr): Expr => mapColumns(expr, (path) => { const found = path.length === 1 ? fields.get(path[0]!) : undefined; return found ? [found.object, found.field] : path })
     // an amount with the rate of its row needs its currencies too
-    const conditions = [...where.map(placed), ...around.map(({ expr }) => expr)].map((expr) => withRates(expr, this.ratesAt))
+    const conditions = [...where.map(placed), ...around.map(({ expr }) => expr)].map((expr) => this.ready(['where'], expr))
     const name = `p${this.parts.length}`
     const inside: Extract<Expr, { kind: 'call' }>[] = []
     // the functions of a number over one object stand in its formula still
     const formulas = calls.map((one) => {
-      const own = withRates(placed(one), this.ratesAt)
+      const own = this.ready(['formula'], placed(one))
       const places = new Map<Expr, Expr>()
       for (const call of callsIn(own)) places.set(call, { kind: 'reference', reference: { root: 'row', path: [name, String(inside.push(call) - 1)] }, from: call.from, to: call.to })
       return replaced(own, places)
@@ -656,7 +677,7 @@ class Across {
       else if (name !== null && !fields.has(name)) return
     }
     const flat = mapColumns(parsed.expr, (reference) => [reference.join('.')])
-    const { errors } = checkRowsTree(flat, text, { fields: Object.fromEntries([...fields].map(([name, { schema }]) => [name, schema])) })
+    const { errors } = checkRowsTree(flat, text, { fields: Object.fromEntries([...fields].map(([name, { schema }]) => [name, schema])) }, { isNumber: true })
     for (const one of errors) this.say(path, one.code, one.message, one)
     for (const part of this.parts) {
       for (const { object, over } of fields.values()) {
@@ -664,7 +685,7 @@ class Across {
         if (!isWay(way)) { this.say(path, 'not_allowed', `The known answer names a field that "${part.number}" cannot be asked for. ${this.whyNot(part.object, object, over)}`); return }
         if (object !== part.object) part.ways.set(object, way)
       }
-      this.known.set(part.name, withRates(mapColumns(flat, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field]), this.ratesAt))
+      this.known.set(part.name, this.ready(path, mapColumns(flat, ([name]) => [fields.get(name!)!.object, fields.get(name!)!.field])))
     }
   }
 

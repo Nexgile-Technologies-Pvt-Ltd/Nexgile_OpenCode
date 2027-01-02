@@ -32,7 +32,10 @@ export const duckdbSql = ({ order }: Letters): QuestionSql => ({
   ...(order !== null && { inOrder: (text: string) => `${text} collate ${order}` }),
 })
 
-/** A number with more digits would become a double without a word. No value of a row and no name of a source stands in this SQL, so each number there is one of the question. */
+/**
+ * A number with more digits would become a double without a word. No value of a row and no name of a source stands in this SQL, so each number there is one of the question. Between quotes stand days
+ * and the texts of digits of `counted.ts`, and never a number.
+ */
 export function hasLongNumber(sql: string): boolean {
-  return [...sql.matchAll(/(?<![\w"$.])\d[\d.]*/g)].some(([number]) => number.replace('.', '').length > MOST_DIGITS)
+  return [...sql.replaceAll(/'[^']*'/g, "''").matchAll(/(?<![\w"$.])\d[\d.]*/g)].some(([number]) => number.replace('.', '').length > MOST_DIGITS)
 }

@@ -64,7 +64,7 @@ export function DocumentPage({ document, hasClasses, editing, notes, factsHref, 
           </div>
         )}
         <section aria-labelledby="document-text" className={CARD}>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <h3 id="document-text" className={`${SECTION_TITLE} flex-1 basis-24`}>{t('studio.documents.one.text')}</h3>
             <p className="text-label-sm text-secondary" data-document-parts={parts.length}>{t('studio.documents.one.parts', { count: parts.length, number: formatNumber(parts.length) })}</p>
             {(editing || factsCount > 0) && <ShellLink href={factsHref} className={LINK} data-document-facts="">{t('studio.facts.of', { count: factsCount, number: formatNumber(factsCount) })}</ShellLink>}

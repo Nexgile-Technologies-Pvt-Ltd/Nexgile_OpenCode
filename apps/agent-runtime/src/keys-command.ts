@@ -48,6 +48,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   event_message: ['message of an event', 'messages of events'],
   guard_map: ['talk of a program that asks for checks', 'talks of programs that ask for checks'],
   person_request: ['request of a person about their data', 'requests of people about their data'],
+  start_list: ['list of starts that waits', 'lists of starts that wait'],
   run_file: ['list of runs that somebody has saved', 'lists of runs that somebody has saved'],
   document_record: ['record that a document names', 'records that documents name'],
   source_marker: ['place in a document system where the next reading begins', 'places in document systems where the next readings begin'],

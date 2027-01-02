@@ -371,13 +371,16 @@ describe('who may decide', () => {
     const a = await asked({ twoPeople: true })
     expect(await decide(a.id, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'open', decisions: [{ person: 'ada' }] } })
     expect(await decide(a.id, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'open', decisions: [{ person: 'ada' }] } })
-    expect(codeOf(await decide(a.id, 'ada', 'no', 'Oh no.'))).toBe('said_before')
     expect(codeOf(await use(a))).toBe('open')
     expect(await decide(a.id, 'ben')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
     expect(await use(a)).toEqual({ kind: 'ok', people: ['ada', 'ben'] })
     const b = await asked({ twoPeople: true })
     await decide(b.id, 'ada')
     expect(await decide(b.id, 'ben', 'no', 'Too much.')).toMatchObject({ kind: 'taken', approval: { state: 'refused' } })
+    // nobody has said yes after them, so the first one can say no instead
+    const c = await asked({ twoPeople: true })
+    await decide(c.id, 'ada')
+    expect(await decide(c.id, 'ada', 'no', 'Oh no.')).toMatchObject({ kind: 'taken', approval: { state: 'refused', decisions: [{ person: 'ada', answer: 'no', reason: 'Oh no.' }] } })
   })
 
   test('two people at the same moment give it together, and one person twice does not', async () => {
@@ -684,7 +687,6 @@ describe('each word of a person has an event of its own', () => {
   test('and nobody else has one: not who said it twice, came late, may not decide, only asked back, or never answered', async () => {
     const a = await asked({ twoPeople: true })
     await Promise.all([decide(a.id, 'ada'), decide(a.id, 'ada'), decide(a.id, 'ada')])
-    await decide(a.id, 'ada', 'no', 'Oh no.')
     await decide(a.id, 'sam')
     await w.approvals.askBack({ ...area, approvalId: a.id, person: 'ben', question: 'Which order?' })
     expect((await saidIn(a.runId)).map(([, person]) => person)).toEqual(['ada'])

@@ -39,18 +39,31 @@ const COUNTED = [
 const COUNTED_ALONE = /^\W{0,3}(\d{1,3})\s{0,2}\/\s{0,2}(\d{1,3})\W{0,3}$/u
 const ONLY_ITS_NUMBER = new RegExp(String.raw`^\W{0,3}${WORD}\s{0,2}[:#]?\s{0,2}(\d{1,3})\W{0,3}$`, 'iu')
 
-const NUMBER_WORD = String.raw`(?:nos?|nr|n|num|number|nummer|numéro|numero|número|numer|číslo|č|broj|br|номер|№|αριθμός|αρ|id)`
+const NUMBER_WORD = String.raw`(?:n\.?º|nos?|nr|n|num|number|nummer|numéro|numero|número|numer|číslo|č|broj|br|номер|№|αριθμός|αρ|id)`
+/** "Faktura VAT nr", "Facture d'acompte n°": what kind of invoice it is stands before its number. */
+const OF_KIND = String.raw`(?:\s(?:vat|tva|iva|koryg\p{L}{3,8}|zaliczkowa|końcowa|pro[ -]?forma|simplificada|rectificativa|ordinaria|elettronica|d['’]acompte|finale))?`
 /** What a paper calls itself. Of two kinds on one file the first one counts: an invoice also names the delivery notes that it is for. */
 const KINDS: readonly string[] = [
   'invoice|rechnungs?|facture|factura|fattura|fatura|factuur|faktura|faktury|lasku|laskun|számla|račun|τιμολόγιο|счет|счёт|рахунок|credit[ -]?note|credit[ -]?memo|gutschrifts?|avoir|nota de crédito|nota di credito|creditnota|kreditnota|stornorechnungs?',
   // where no page is an invoice
   'delivery[ -]?note|packing[ -]?slip|lieferscheins?|bon de livraison|albarán|documento di trasporto|ddt|pakbon|följesedel|følgeseddel',
 ]
-const LABELS = KINDS.map((words) => ({
-  before: new RegExp(String.raw`(?<!\p{L})(?:${words})[\s-]{0,2}(?:${NUMBER_WORD}(?!\p{L}))?(?!\p{L})[\s.:#°º]{0,5}`, 'giu'),
+interface Label {
+  before: RegExp
   /** In the head of a table: the number stands in the cell below or beside it. */
-  alone: new RegExp(String.raw`^(?:${words})[\s-]{0,2}${NUMBER_WORD}[\s.:#°º]{0,5}$`, 'iu'),
+  alone: RegExp
+}
+const LABELS = KINDS.map((words): Label => ({
+  before: new RegExp(String.raw`(?<!\p{L})(?:${words})${OF_KIND}[\s-]{0,2}(?:${NUMBER_WORD}(?!\p{L}))?(?!\p{L})[\s.:#°º]{0,5}`, 'giu'),
+  alone: new RegExp(String.raw`^(?:${words})${OF_KIND}[\s-]{0,2}${NUMBER_WORD}[\s.:#°º]{0,5}$`, 'iu'),
 }))
+/**
+ * "Schlussrechnung Nr. 18", "Abschlagsrechnung Nr. 17": only where a page says no other number. The last invoice for a house names those before it, and its own
+ * stands behind "Rechnungsnummer".
+ */
+const COMPOUND: Label = { before: new RegExp(String.raw`(?<!\p{L})\p{L}{3,20}rechnungs?[\s-]{0,2}${NUMBER_WORD}(?!\p{L})[\s.:#°º]{0,5}`, 'giu'), alone: new RegExp(String.raw`^\p{L}{3,20}rechnungs?[\s-]{0,2}${NUMBER_WORD}[\s.:#°º]{0,5}$`, 'iu') }
+/** "Questions about this invoice: 0800 123 4567" */
+const IS_TO_CALL = /^(?:0\d{1,5}\s\d{3,}|\d+(?:\s\d{2,}){2,})/u
 /** `RE-2027-0815`, `4711/2027`, `RE 2027 0815` */
 const VALUE = /^(?:(?!(?:EUR|USD|GBP|CHF|PLN|SEK|DKK|NOK|CZK)\b)\p{Lu}{1,4}\s\d{2,}(?:\s\d{2,})?|[\p{Lu}\d][\p{L}\d]*(?:[-/._][\p{L}\d]+)*)(?![\p{L}\d]|[.,]\d|\s?\p{Sc})/u
 const HAS_DIGITS = /\d.*\d/u
@@ -60,7 +73,7 @@ const LONGEST = 30
 const IS_A_DAY = /^(?:\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})|\d{4}[./-]\d{1,2}[./-]\d{1,2}|(?:19|20)\d{2})$/u
 const valueAt = (text: string | undefined): string | null => {
   const value = VALUE.exec(text ?? '')?.[0]
-  return value !== undefined && value.length <= LONGEST && HAS_DIGITS.test(value) && !IS_A_DAY.test(value) ? value : null
+  return value !== undefined && value.length <= LONGEST && HAS_DIGITS.test(value) && !IS_A_DAY.test(value) && !IS_TO_CALL.test(text!) ? value : null
 }
 
 /** "pages 3 to 5", as a person says it. */
@@ -75,7 +88,13 @@ export function documentsIn(parts: readonly Part[]): DocumentInFile[] {
   for (const [index, { page, text }] of pages.entries()) {
     const counted = countedOn(text)
     const number = numbers[index]!
-    const open = found.at(-1)
+    let open = found.at(-1)
+    const before = open && counted && number !== null ? countedBefore(open, counted, number) : null
+    if (open && before) {
+      open.to = before.from - 1
+      open.seen = []
+      found.push((open = before))
+    }
     if (open && !beginsNew(open, counted, number)) {
       open.to = page
       open.number ??= number
@@ -84,6 +103,16 @@ export function documentsIn(parts: readonly Part[]): DocumentInFile[] {
   }
   const all = found.map(({ seen, ...one }) => ({ ...one, missing: missingIn(one, seen) }))
   return all.length > 1 || all.some(({ missing }) => missing.length > 0) ? all : []
+}
+
+/**
+ * A pile that went through the other way round: an invoice of one page that counts nothing, and then "page 2 of 2" before "page 1 of 2". Only the last one says
+ * that the one before it is not of that invoice. Null: nothing of it belongs to this page.
+ */
+function countedBefore(open: DocumentInFile & { seen: readonly Counted[] }, { page, of }: Counted, number: string): (DocumentInFile & { seen: Counted[] }) | null {
+  const { from, to, seen } = open
+  const isOfThis = of !== null && seen.length > 0 && seen.length < to - from + 1 && seen.every((one) => one.of === of && one.page > page)
+  return isOfThis && open.number !== null && !isSame(open.number, number) ? { from: to - seen.length + 1, to, number: null, missing: [], seen: [...seen] } : null
 }
 
 function beginsNew(open: DocumentInFile & { seen: readonly Counted[] }, counted: Counted | null, number: string | null): boolean {
@@ -137,13 +166,19 @@ function countedOn(text: string): Counted | null {
 /** What each page calls itself, in the kind of paper that the file is about. Null: nothing, or several of them, as in a list of open invoices. */
 function ownNumbers(texts: readonly string[]): Array<string | null> {
   for (const label of LABELS) {
-    const numbers = texts.map((text) => numberOn(text, label))
+    const numbers = texts.map((text) => {
+      const said = numbersOn(text, label)
+      return theOne(said.length === 0 && label === LABELS[0] ? numbersOn(text, COMPOUND) : said)
+    })
     if (numbers.some((number) => number !== null)) return numbers
   }
   return texts.map(() => null)
 }
 
-function numberOn(text: string, { before, alone }: (typeof LABELS)[number]): string | null {
+/** Null: a page says none, or several of them. */
+const theOne = (numbers: readonly string[]): string | null => (numbers.length > 0 && numbers.every((one) => isSame(one, numbers[0]!)) ? numbers[0]! : null)
+
+function numbersOn(text: string, { before, alone }: Label): string[] {
   const found: string[] = []
   const rows = text.split('\n').map((line) => line.split(' | ').map((cell) => cell.trim()))
   for (const [at, cells] of rows.entries()) {
@@ -151,7 +186,7 @@ function numberOn(text: string, { before, alone }: (typeof LABELS)[number]): str
       if (alone.test(cell)) {
         const below = [1, 2].map((more) => (rows[at + more]?.length === cells.length && cells.length > 1 ? valueAt(rows[at + more]![column]) : null))
         // two of them, one below the other: a list of what is open, and not the head of this paper
-        if (below[0] !== null && below[1] !== null) return null
+        if (below[0] && below[1]) return [below[0], below[1]]
         const value = below[0] ?? valueAt(cells[column + 1])
         if (value !== null) found.push(value!)
       } else for (const match of cell.matchAll(before)) {
@@ -160,7 +195,7 @@ function numberOn(text: string, { before, alone }: (typeof LABELS)[number]): str
       }
     }
   }
-  return found.length > 0 && found.every((one) => isSame(one, found[0]!)) ? found[0]! : null
+  return found
 }
 /** In a scan, one page can have an O where the next one has a zero. */
 const MIXED_UP: Readonly<Record<string, string>> = { O: '0', Q: '0', I: '1', L: '1', Z: '2', S: '5', B: '8' }

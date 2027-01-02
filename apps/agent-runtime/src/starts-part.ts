@@ -11,7 +11,7 @@ import { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { RunSeries } from '@nexgile/agent-runtime/series'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, ScheduleDesk, Schedules, type SchedulesOptions, SenderDesk, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
 import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ConnectionsNow, headersPassedOn, whyNoCallIn } from './connectors-part.ts'
@@ -52,6 +52,7 @@ export interface StartsBase {
   budgets: BudgetDesk
   ownData: NonNullable<StartsOptions['ownData']>
   dangers: NonNullable<StartsOptions['dangers']>
+  wanted: NonNullable<StartsOptions['wanted']>
   /** The limits of the whole Runtime, where it has some. */
   whole: Pick<Whole, 'places' | 'hasRoom'> | null
   others: StartsOptions['others']
@@ -66,7 +67,7 @@ const LOOK_MS = 60_000
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, classes, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, ownData, dangers, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, classes, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, secrets, apps, asks, budgets, ownData, dangers, wanted, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; senders: SenderDesk; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, places: whole?.places, room: engine, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
   /** The pages and the clock of the tries belong to the part of the schedules, also for the runs that something else has started. */
@@ -99,6 +100,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     budgets,
     ownData,
     dangers,
+    wanted,
     room: whole ?? undefined,
     others,
     isTest,
@@ -147,6 +149,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
   const appAsker = new AppAsker({ store, clock, starts, stops, happened: apps.happened, lookAtAccount: apps.lookAtAccount, ...(apps.whyNotApp && { whyNotApp: apps.whyNotApp }), log })
   return {
     starts,
+    senders: new SenderDesk({ store, clock, cancel: (run) => workflows.cancel(run), onWaits: line.onWaits }),
     schedules: scheduleDesk,
     addressDoor,
     eventAddresses,

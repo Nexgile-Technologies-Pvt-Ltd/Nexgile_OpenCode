@@ -1994,6 +1994,21 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Agents are asked about "order" and "customer", and may not join them by this link: "customer" of "order" does not say "join".
 - **Repair:** Add "join" to "agents_may" of "customer" in ontology/objects/order.yaml, or write agents_may: never there when nobody may ask about both at once.
 
+### INSIDE_TWICE
+
+**A warning.** Two links of one object both say with "inside" that its rows lie in each other. Nobody can tell which of the two a question means, so "Garden with everything below it" is refused, and so is the main group of a row.
+
+`ontology/links/customer-pays-for.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ many: from
+-inside: true
+ state: approved
+```
+
+- **The check says:** The rows of "customer" already lie in each other by the link "customer-belongs-to", and this one says it too. A question that asks for a group with everything below it does not know which of them is meant.
+- **Repair:** Leave "inside: true" in the one by which people add up, and take it out of the other. Both stay links.
+
 ### TEST_ROWS
 
 A test makes up rows that do not fit the business object that they are for, or it waits for rows from an agent who cannot ask about any table. The test would ask other tables than those that agents ask, or it could never pass. What it says about the agent would be worth nothing.

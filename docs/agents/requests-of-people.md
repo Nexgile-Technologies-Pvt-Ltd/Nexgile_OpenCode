@@ -13,7 +13,7 @@ It is there in an area with the part [`organization_rules`](runtime.md#new-parts
 1. **Note the request.** What the person asks, their name, where the answer goes, how and when it came, and which laws hold for them. The page says at once by when they need an answer.
 2. **Say who asks.** Before somebody says how they know that it is this person, the program looks for nothing, gives nothing out and deletes nothing. Do not keep a copy of a passport for it. Whoever only says no, such as "do not sell my data",
    needs no proof: California forbids to ask for one.
-3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems. Each leads to its page.
+3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems, lines of a start list. Each leads to its page.
 4. **Decide.** For each thing, or for all in a place: delete it, it stays, or it is of somebody else with the same name. For a request to correct something you correct it where it stands, and say so here; of somebody who [has another name from today](another-name.md), look for the one before too.
 5. **Look yourself where the program cannot:** in the systems behind your connections, in Studio and in backups. The page lists them, and you say for each what you found.
 6. **Hold agents back** when the person asks that their data are used no more, or that no program decides about them alone: [the list of those who have said no](said-no.md) is asked before each action of an agent. What to write into it is filled in.
@@ -43,7 +43,7 @@ Whoever reads letters themselves still looks.
 - **Who reads the sentence:** whoever may see the values of the run. What somebody said in their own conversation with an agent, or what was read with their own access, stays theirs. The page then says only that there is something, and whom to ask.
 - **How you hear of it:** it stands on the page **Problems** (`request.may_have_come`), and the [alert](alerts.md) `request_due` tells it at once, and a request that was noted some days before its day.
 - **The same look finds a letter that says that somebody was hurt,** and that has [a page of its own](danger-in-a-letter.md).
-- **Not looked at:** runs that are tests, schedules, what a mail program has sent by itself, such as an answer while somebody is away, what a letter quotes of an earlier one, and mails that are older than 92 days. The inside of attached files is not looked at either.
+- **Not looked at:** runs that are tests, schedules, what a mail program has sent by itself, such as an answer while somebody is away, what a letter quotes of an earlier one, and mails that are older than 92 days. Of attached files it looks at [the letters that an agent reads](letters-in-files.md).
 - **It lies encrypted** with the key of its case, and goes when the data of the case go. That something was asked and on which day stays until somebody has decided, and 100 days longer. The record says what was decided, without the sentence.
 
 ## The days
@@ -72,6 +72,7 @@ Whoever reads letters themselves still looks.
 | Knowledge bases | The text and the name of each [document](knowledge-bases.md), in every version, and test questions with what somebody has marked as their answer. Of a document that nobody could read, or that waits to be read, its name and what came with it | Takes the document out of every version, and out of an outside index |
 | Channels | [Accounts of people](channels.md) in Slack, Teams and others that wrote to an agent | Deletes what is known of the account. When they write again, they are new |
 | Messages from other systems | What came to the [addresses for events](event-addresses.md#what-arrived) in the last days, as it came: a case takes only some fields of it, and of some messages no case came | Deletes the message, and what the other system called it. The list of what arrived still says that something came, and what became of it |
+| Start lists | The lines of a [table for which runs begin](start-lists.md) that still wait for their run, and what a check of the area has said about one that was refused. A line whose run has begun is a case | Empties the line. Its run never begins. The list still says that there was a line with this number |
 
 - **Give every way of writing it.** Capitals, accents, spaces and dashes do not count, `ß` is `ss`. Another spelling is another text: `Mueller` beside `Müller`, `0170…` beside `+49 170…`. Up to 10 texts, each with at least 3 letters or digits.
 - **It looks once more after it has deleted**, and before "Done" can be said. A case that began meanwhile is found then.
@@ -82,7 +83,7 @@ Whoever reads letters themselves still looks.
 - **[What they have said no to](said-no.md)** stays until somebody ends it. Else the next agent would write to them again. No page shows an address of it.
 - **The record** of the area cannot be changed. The page says how many of its events name the person, such as a sentence that somebody wrote as a reason. Tell the person that they stay, and why.
 
-**It does not look into:** the inside of files that no agent has read, the inside of a document that nobody could read, the names in the list of a folder that a source has read, names that somebody gave to a saved view of the runs, questions that somebody asked about a run (they are kept for a day), tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it
+**It does not look into:** the inside of files that no agent has read, the inside of a document that nobody could read, the names in the list of a folder that a source has read, names that somebody gave to a saved view of the runs or to a start list, questions that somebody asked about a run (they are kept for a day), tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it
 is enough to know when they end, and that nobody plays one back before. After [a restore](restore.md) look at the requests again.
 
 People who work here have an account. The page says when one of them is called so. Accounts are ended where people sign in.

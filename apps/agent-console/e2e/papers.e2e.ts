@@ -1,6 +1,7 @@
 /**
  * The scan of a pile holds five invoices, and an agent took the amount of one and the account of the next (#2215): whoever is asked reads above the buttons
- * which value stands on which pages. Where all of it stands in one of them, its page stands above the file.
+ * which value stands on which pages. Where all of it stands in one of them, its page stands above the file. Whoever checks the case afterwards reads in its
+ * list of files with how many of them nothing was done, and which pages those are.
  */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
@@ -45,5 +46,27 @@ test('whoever is asked reads which value is out of which invoice of the pile, an
   await page.goto(`${bench.address}/areas/${AREA}/inbox/${whole.id}`)
   await expect(main.getByText('What this request says stands on pages 2 to 3 of “post-of-monday.pdf”. 5 documents lie in this file, one behind the other.')).toBeVisible()
   await expect(title).toHaveCount(0)
+  await fits(page)
+})
+
+test('whoever checks the case sees with which invoices of the pile nothing was done, and opens them', async ({ context, bench }) => {
+  const pile = await bench.tell('files', { area: AREA, files: [{ name: 'post-of-monday.pdf', lines: PILE, booked: [1, 3, 4], read: { why: null, holds: [{ what: 'pages', count: 5 }, { what: 'documents', count: 5 }], noticed: [] } }] })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['operator'] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/runs/${pile.run}/files`)
+  await expect(main.getByRole('link', { name: 'post-of-monday.pdf' })).toContainText('5 pages, 5 documents, one behind the other · nothing was done yet with 2 of them')
+  await expect(main.getByText('No action took anything out of 2 documents in this file yet:')).toBeVisible()
+  await main.getByRole('button', { name: 'Page 5', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/files/${pile.files[0]}/5$`))
+  await expect(main.getByRole('button', { name: 'Page 2', exact: true })).toBeVisible()
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Aus 2 Dokumenten in dieser Datei hat noch keine Aktion etwas genommen:')).toBeVisible()
   await fits(page)
 })

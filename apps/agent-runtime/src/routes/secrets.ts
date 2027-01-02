@@ -6,7 +6,7 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { isPlaceName, OUTSIDE_PLACES } from '@nexgile/agent-runtime/outside-places'
 import { pageServiceKind } from '@nexgile/agent-runtime/recognition'
-import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, type SecretSetting } from '@nexgile/agent-runtime/secrets'
+import { daysUntil, DEFAULT_KEEP_HOURS, type Looks, MOST_KEEP_HOURS, type NamedRefusal, type PlaceOfNamed, RENEW_NOTICE_DAYS, SECRET_NAME, SECRET_PURPOSES, SECRET_PURPOSES_RULES, type SecretSetting } from '@nexgile/agent-runtime/secrets'
 import { type ConnectionEventRow, namesOfIds, ROLES } from '@nexgile/agent-runtime/store'
 import { KEY_PURPOSES, PROTECT_WAYS } from '@nexgile/agent-spec/protect'
 import { lookedFor } from '@nexgile/agent-spec/signs'
@@ -70,8 +70,8 @@ const Secret = z.object({
   /** Null: you may not see where it lies. */
   place: z.object({ kind: PlaceKind, /** What it is called there. Null: the Runtime keeps it. */ reference: z.string().nullable() }).nullable(),
   renewBy: Day.nullable(),
-  /** It is a key for steps that encrypt (`lock`) and sign (`sign`), and `secrets.key` tells more of it. Null: it is one with which places sign in. */
-  purposes: z.array(z.enum(KEY_PURPOSES)).nullable(),
+  /** It is a key for steps that encrypt (`lock`) and sign (`sign`), and `secrets.key` tells more of it, or a password with which files open (`files`). Null: it is one with which places sign in. */
+  purposes: z.array(z.enum(SECRET_PURPOSES)).nullable(),
   /** Until the end of that day. Below 0: it is over. */
   daysLeft: z.int().nullable(),
   /** `file`: the settings file names it. It is fixed there, and only its value is given here. */
@@ -213,7 +213,8 @@ const aboutIt = {
   owner: RoleName.optional(),
   place: Place.default('stored'),
   renewBy: Day.optional(),
-  purposes: z.array(z.enum(KEY_PURPOSES)).min(1).max(KEY_PURPOSES.length).refine((all) => new Set(all).size === all.length, 'names a purpose twice').optional(),
+  /** `lock` and `sign`: a key for steps that encrypt and sign. `files`, always alone: a password with which files open. */
+  purposes: z.array(z.enum(SECRET_PURPOSES)).min(1).max(KEY_PURPOSES.length).refine(...SECRET_PURPOSES_RULES[0]).refine(...SECRET_PURPOSES_RULES[1]).optional(),
 }
 /** A key that the Runtime makes for steps that encrypt and sign. */
 const NewKey = z.strictObject({
@@ -258,9 +259,15 @@ function assertSettings({ settings }: Runtime, area: string): void {
 }
 
 const NEEDS_FLOWS = 'Steps that encrypt and sign come with the new part "flows", which is not on in this area.'
-/** A key for steps is one of the part `flows`. `before`: what the secret is now, and that stays as it is when the part was turned off. */
+const NEEDS_FILES = 'A password of files is for an area that takes files, and this one takes none.'
+/** A key for steps is one of the part `flows`, and a password of files one of `files`. `before`: what the secret is now, and that stays as it is when the part was turned off. */
 function assertKeysHere({ settings }: Runtime, area: string, { purposes }: { purposes?: readonly string[] | undefined }, before: SecretSetting | null = null): void {
-  if (purposes !== undefined && !before?.purposes && !hasFeature(settings, area, 'flows')) throw new HttpError('bad_request', NEEDS_FLOWS, { reason: 'part_off', fields: [{ field: 'purposes', message: NEEDS_FLOWS }] })
+  if (purposes === undefined || before?.purposes) return
+  if (purposes.includes('files')) {
+    if (!hasFeature(settings, area, 'files') && !hasFeature(settings, area, 'knowledge')) throw new HttpError('bad_request', NEEDS_FILES, { reason: 'part_off', fields: [{ field: 'purposes', message: NEEDS_FILES }] })
+    return
+  }
+  if (!hasFeature(settings, area, 'flows')) throw new HttpError('bad_request', NEEDS_FLOWS, { reason: 'part_off', fields: [{ field: 'purposes', message: NEEDS_FLOWS }] })
 }
 
 const params = z.object({ area: z.string(), secret: z.string().max(100) })

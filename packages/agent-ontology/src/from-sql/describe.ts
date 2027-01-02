@@ -7,6 +7,7 @@
 
 import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import type { FoundRate, RateAnswer, RateQuestion } from './rates.ts'
+import type { TreeShape } from './trees.ts'
 import type { DayAnswer, DayQuestion } from './written-days.ts'
 
 /** Those that are asked in SQL. Only they answer a query that a person wrote, or a question in plain language. */
@@ -248,6 +249,8 @@ export interface DatabaseReader {
   writtenDays?(table: TableDescription, asked: readonly DayQuestion[]): Promise<DayAnswer[] | null>
   /** What the rows say about an exchange rate that stands in each of them: counts and averages, each of one currency. */
   exchangeRates?(table: TableDescription, asked: RateQuestion): Promise<RateAnswer | null>
+  /** How the rows of a table lie in each other, by the column that names the larger one and the key of that. Null as above. */
+  treeShape?(table: TableDescription, from: string, to: string): Promise<TreeShape | null>
 }
 
 export class ConnectionLost extends Error {

@@ -73,7 +73,7 @@ function Version({ version, isShown, isNewest, busy, onSee, onBringBack }: { ver
       <p className="font-medium">{t('specs.drawings.version', { version: number })}{version.keptAt === null && <span className="font-normal text-foreground/70">{', '}{t('specs.drawings.draft.short')}</span>}</p>
       <p className="text-foreground/70 wrap-anywhere">{t(version.isByAgent ? 'specs.drawings.versions.byAgent' : 'specs.drawings.versions.by', { person, when: dateTime(version.madeAt) })}</p>
       {version.note !== '' && <p className="wrap-anywhere"><bdi>{version.note}</bdi></p>}
-      <p className="flex min-w-0 flex-wrap gap-x-4">
+      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
         {isShown ? <span className="text-foreground/70">{t('specs.drawings.versions.open')}</span> : <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} aria-label={t('specs.drawings.versions.seeOf', { version: number })} onClick={() => onSee(version.number)}>{t('specs.drawings.versions.see')}</button>}
         {onBringBack && !isNewest && version.keptAt !== null && <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={busy} aria-label={t('specs.drawings.versions.bringBackOf', { version: number })} onClick={() => onBringBack(version.number)}>{t('specs.drawings.versions.bringBack')}</button>}
       </p>

@@ -69,6 +69,22 @@ exports[`every event has a sentence in every language en 1`] = `
     What it was called there: 01ADA"
 ,
   
+"file.unlocked: A file that needs a password was opened with “bank-password”, which is written down in this area.
+    (good)
+    File: Papers of Ada Example.zip"
+,
+  
+"file.unlocked: A file was opened with the password that came with it from a program.
+    (good)
+    File: Papers of Ada Example.zip
+    Still closed: A file in it has another password."
+,
+  
+"file.unlocked: “Read the letter” had read the password of a file and opened it.
+    (good)
+    File: Papers of Ada Example.zip"
+,
+  
 "file.deleted: refund deleted a file for ever: 34 kB.
     (plain)
     File: Letter of Ada Example.docx
@@ -1462,6 +1478,11 @@ exports[`every event has a sentence in every language en 1`] = `
   
 "file.reading_asked: Mia Member asked for everything on page 7 of a file.
     (plain)"
+,
+  
+"file.unlocked: Mia Member typed in the password of a file, and it is open for the work now.
+    (good)
+    File: Papers of Ada Example.zip"
 ,
   
 "file.shown: The model of “Read the letter” saw a page of a file as a picture.
@@ -3526,6 +3547,14 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00"
 ,
   
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: You have 14 days.
+    Documents: Terms of sale Nobody has approved it for decisions · version 3.0 · holds from Friday, 1 January 2027 on · Old terms Nobody has approved it for decisions · version 2.0 · searched for Monday, 28 December 2026 · Prices Nobody has approved it for decisions · holds until Thursday, 31 December 2026 · holds from Monday, 1 February 2027 to Sunday, 28 February 2027
+    Found and not used: Next terms It does not hold on Monday, 28 December 2026"
+,
+  
 "results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
     (plain)
     What left: Answers 2 · Entries without their values 3 · Results of steps “read” and “pay” · Files 1
@@ -4136,6 +4165,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: The account of Ada Example is closed."
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. Its text names something that belongs to somebody else than whoever would get it.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: 3 things are odd about this, and here is all of it.
+    Also odd about it: Its text is in another language than the one of whoever gets it.
+    Also odd about it: Several records fit just as well, and nothing in the case says which one is meant.
+    Details: names 1.path /text · names 1.value 5 Oak Road"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. Its values stand in several documents that lie one behind the other in the same file, such as invoices in one scan.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: 2 things are odd about this, and here is all of it.
+    Also odd about it: It would go to people of different companies at once, and each of them would see the addresses of the others."
+,
+  
 "action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
     (bad)
     With: customer Ada Example · amount 300.00
@@ -4258,6 +4303,24 @@ exports[`every event has a sentence in every language en 1`] = `
     Reason: Ada Example has called.
     What stood on the page: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.taken_back: Olivia Owner took their yes to “Refund to the customer” back.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner took their yes to “Refund to the customer” back.
+    (plain)
+    Answered in: Slack"
+,
+  
+"approval.taken_back: Olivia Owner took their no to “Refund to the customer” back.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner took their no to “Refund to the customer” back.
+    (plain)
+    Answered in: Slack"
 ,
   
 "approval.decided: Olivia Owner and Eddie Editor approved “Refund to the customer”.
@@ -4435,6 +4498,22 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.taken_away: Eine Datei wurde aus „contracts“ entfernt.
     (plain)
     So hieß sie dort: 01ADA"
+,
+  
+"file.unlocked: Eine Datei, die ein Passwort braucht, wurde mit „bank-password“ geöffnet, das in diesem Bereich hinterlegt ist.
+    (good)
+    Datei: Papers of Ada Example.zip"
+,
+  
+"file.unlocked: Eine Datei wurde mit dem Passwort geöffnet, das ein Programm mitgeschickt hat.
+    (good)
+    Datei: Papers of Ada Example.zip
+    Noch gesperrt: Eine Datei darin hat ein anderes Passwort."
+,
+  
+"file.unlocked: „Read the letter“ hatte das Passwort einer Datei gelesen und hat sie geöffnet.
+    (good)
+    Datei: Papers of Ada Example.zip"
 ,
   
 "file.deleted: refund hat eine Datei für immer gelöscht: 34 kB.
@@ -5830,6 +5909,11 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "file.reading_asked: Mia Member wollte alles auf Seite 7 einer Datei gelesen haben.
     (plain)"
+,
+  
+"file.unlocked: Mia Member hat das Passwort einer Datei eingegeben, und sie ist jetzt für die Arbeit offen.
+    (good)
+    Datei: Papers of Ada Example.zip"
 ,
   
 "file.shown: Das Modell von „Read the letter“ hat eine Seite einer Datei als Bild gesehen.
@@ -7894,6 +7978,14 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example · amount 300.00"
 ,
   
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: You have 14 days.
+    Dokumente: Terms of sale Niemand hat es für Entscheidungen freigegeben · Version 3.0 · gilt ab Freitag, 1. Januar 2027 · Old terms Niemand hat es für Entscheidungen freigegeben · Version 2.0 · gesucht für Montag, 28. Dezember 2026 · Prices Niemand hat es für Entscheidungen freigegeben · gilt bis Donnerstag, 31. Dezember 2026 · gilt von Montag, 1. Februar 2027 bis Sonntag, 28. Februar 2027
+    Gefunden und nicht verwendet: Next terms Es gilt nicht am Montag, 28. Dezember 2026"
+,
+  
 "results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
     (plain)
     Was gegangen ist: Antworten 2 · Einträge ohne ihre Werte 3 · Ergebnisse von Schritten „read“ und „pay“ · Dateien 1
@@ -8504,6 +8596,22 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: The account of Ada Example is closed."
 ,
   
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Der Text nennt etwas, das jemand anderem gehört als dem, der ihn bekäme.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: 3 things are odd about this, and here is all of it.
+    Außerdem aufgefallen: Der Text ist in einer anderen Sprache als der, die der Empfänger schreibt.
+    Außerdem aufgefallen: Mehrere Datensätze passen gleich gut, und nichts im Fall sagt, welcher gemeint ist.
+    Einzelheiten: names 1.path /text · names 1.value 5 Oak Road"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Die Werte stehen in mehreren Dokumenten, die in derselben Datei hintereinander liegen, etwa Rechnungen in einem Scan.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: 2 things are odd about this, and here is all of it.
+    Außerdem aufgefallen: Es würde an Menschen verschiedener Firmen zugleich gehen, und alle würden die Adressen der anderen sehen."
+,
+  
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
     (bad)
     Mit: customer Ada Example · amount 300.00
@@ -8626,6 +8734,24 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung: Ada Example has called.
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.taken_back: Olivia Owner hat die Zustimmung zu „Refund to the customer“ zurückgenommen.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner hat die Zustimmung zu „Refund to the customer“ zurückgenommen.
+    (plain)
+    Beantwortet in: Slack"
+,
+  
+"approval.taken_back: Olivia Owner hat das Nein zu „Refund to the customer“ zurückgenommen.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner hat das Nein zu „Refund to the customer“ zurückgenommen.
+    (plain)
+    Beantwortet in: Slack"
 ,
   
 "approval.decided: Freigabe für „Refund to the customer“ erteilt von Olivia Owner und Eddie Editor.

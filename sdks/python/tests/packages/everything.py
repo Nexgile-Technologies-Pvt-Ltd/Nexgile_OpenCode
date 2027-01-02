@@ -165,6 +165,21 @@ order_buyer = link(
     approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
 )
 
+order_in_order = link(
+    "order-in-order",
+    title="The order that an order is part of",
+    description="A large order is made of smaller ones.",
+    from_=(order, ["orderId", "line"]),
+    to=(order, ["orderId", "line"]),
+    many="from",
+    inside=True,
+    state="approved",
+    source=source("database", "shop.orders", place="orders.parent", found_by=found_by("match", share=98)),
+    owner=LEAD,
+    valid_from=OF_2028,
+    approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
+)
+
 ORDER_ID = {"orderId": data.text(optional=True)}
 
 one_order = read(
@@ -316,7 +331,7 @@ open_order = action(
 AMOUNT = {"amount": data.decimal()}
 by_tool = action(
     "by-tool", title="By a tool", object=order, connection=tools, call=call.tool("close_order", DIGEST), input=AMOUNT, effect="final",
-    key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True), limit=limit.count(1, per="case", for_="workflow"),
+    key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True, changed_since="ask"), limit=limit.count(1, per="case", for_="workflow"),
     approval=approval.needed(
         when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD,
         in_parts=approval.added_up("amount", money("10.00", "USD"), within="7d", same=lambda c: [c.run.case_id, c.input.amount], name="sums"),
@@ -348,7 +363,7 @@ by_function = action(
         title="Order", description="Which one.", nullable=False,
     ),
     effect="final",
-    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
+    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true", changed_since="do_it", because="Others change it all day."),
     limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"),
     approval=approval.needed(
         when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself."), as_before=approval.anywhere("It may go anywhere.")
@@ -499,10 +514,13 @@ count_again = script(
     case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
-        start.api("by-program", title="By a program", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, at_once=1, in_a_row=50),
+        start.api(
+            "by-program", title="By a program", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, from_=lambda c: c.input.orderId, at_once=1,
+            in_a_row=50, per_sender=40,
+        ),
         start.event(
-            "by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, at_once=1, in_a_row=30,
-            try_again=start.try_again(2),
+            "by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, from_=lambda c: c.input.orderId, at_once=1,
+            in_a_row=30, per_sender=20, try_again=start.try_again(2),
         ),
         start.schedule(
             "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1,
@@ -777,7 +795,7 @@ package = agent_package(
     ),
     keep_files="90d",
     parts=[
-        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, order_in_order, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

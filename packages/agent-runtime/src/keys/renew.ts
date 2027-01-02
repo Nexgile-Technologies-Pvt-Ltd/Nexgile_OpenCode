@@ -18,8 +18,8 @@ import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdOrganizationRules, holdStudioTrust, type KeyUse, leavePrintsTo, listAreas, listStudioTrust, type MarkSeal, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putMarkSeal, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRulesSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeMarkSeals, takeNamed, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedRules, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdOrganizationRules, holdStudioTrust, type KeyUse, leavePrintsTo, listAreas, listStudioTrust, type MarkSeal, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putMarkSeal, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRulesSeal, putStartListKey, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeMarkSeals, takeNamed, takeOutsideLinks, takeRequestSeals, takeStartListKeys, takeRunFileKeys, takeSealedRules, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -159,6 +159,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       anew: (row) => ({ ...row, ...anew(['run_question', areaId, row.id], row) }),
     })
     // as with a file: its lines stay as they are
+    await inArea(areaId, 'start_list', (tx, after: string | null) => takeStartListKeys(tx, { ...from, after }), {
+      cursor: ({ id }) => id, id: ({ id }) => id, put: each(putStartListKey),
+      anew: (row) => ({ ...row, ...anew(['start_list', areaId, row.id], row) }),
+    })
     await inArea(areaId, 'run_file', (tx, after: string | null) => takeRunFileKeys(tx, { ...from, after }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putRunFileKey),
       anew: (row) => ({ ...row, ...anew(['run_file', areaId, row.id], row) }),

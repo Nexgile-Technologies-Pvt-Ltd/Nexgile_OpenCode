@@ -101,6 +101,7 @@ With `sign_in: oauth` and `client_id`, the secret is the one of an application w
 - ServiceNow takes no notice of a name that it does not know, and gives more rows then. So each name is looked up in its dictionary first, and each condition is looked at once more when the records are here.
 - It counts before the rights to each record. A sum is worked out only from records that the account may read, so it never tells of others.
 - A field that the account may not read in one of the records is refused by its name, and never comes as empty.
+- An amount has six digits behind the point, and more where its field says so (`scale=9` among the attributes of the field, up to 15). So an exchange rate is never rounded before a question works with it.
 
 ### Dynamics 365
 
@@ -120,6 +121,7 @@ With `sign_in: certificate`, the secret is the certificate with its key. In the 
 - For Dynamics 365 "Müller" and "MULLER" are one text. The Runtime looks at each record once more, so a condition means the same as in every other database.
 - A column with security that the account may not read is no column of the table.
 - More than 50,000 records are added up in parts. Amounts in several currencies are never one sum, unless the question adds up the amounts in the base currency (`…_base`).
+- An exchange rate has twelve digits behind the point, as Dataverse keeps it. An amount of money has four, and up to ten where its column or its currency says so.
 
 ## When something changes meanwhile
 

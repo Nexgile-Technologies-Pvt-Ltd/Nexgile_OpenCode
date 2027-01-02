@@ -208,6 +208,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
 | `case_looked_at` | info | Somebody has read [what came for a case](came-again.md) after its run had begun: `run`, `by`, and `up_to`, the number of the last thing | Nothing |
 | `run_settled` | info | Somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in a run that ended in the middle | Nothing |
+| `sender_goes_on`, `sender_canceled` | info | Somebody has decided about the many runs [of one sender](starts.md#one-sender-with-very-many): they go on, or all of them are canceled. `runs` says how many | Nothing |
 | `run_not_settled` | warn | This could not be written down for a run: `error` is its kind | Say it again |
 | `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |
 | `run_question_failed` | warn | A question about runs was not answered because of a mistake | Ask again. Tell us if it stays |
@@ -233,6 +234,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |
 | `an_action_ended_otherwise` | warn | The system says something else about so many actions than the record had | Look at them on the page **Actions** |
 | `gateway_check_failed` | warn | A check before an action got no answer, so the action waits | [Runbook](../runbooks/agent-gateway-refuses-all.md) |
+| `not_looked_before` | warn | An agent's action could not be looked at before its step ends, so the agent hears of one reason at a time. The action itself is looked at as always | Nothing. When it comes often, look at the database: `problem` ([several-reasons.md](several-reasons.md)) |
 | `approval_condition_failed` | warn | The condition that says whether an approval is needed cannot be worked out. So an approval is needed | Correct `when` in the package |
 | `approval_words_failed` | warn | The words of an approval cannot be filled in. The people of the area are asked in the usual words | Correct `asks` in the package: `at` says where |
 | `approvers_not_told` | warn | People said yes, the action was not done, and they could not be told | Tell them, or show them the page of the approval |
@@ -296,6 +298,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
 | `people.no_address` | warn | A person has no email address, so nobody can write to them. The page Problems names them (`mail.not_reached`) | Enter it in your sign-in service |
 | `people.mails_failed`, `people.round_failed`, `people.area_failed`, `people.step_failed` | warn | The round over approvals, questions, reminders and emails did not work | Nothing |
+| `people.not_in_time` | warn | A yes or a no that waited in case [somebody takes it back](approvals.md#i-have-pressed-the-wrong-one) could not be counted to the second | Nothing. The next round counts it |
 | `people.roles_failed` | warn | A role that somebody had for a time, and that has ended, could not be taken out of the list yet | Nothing. The next round does it |
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |
@@ -349,6 +352,9 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `task_line_ended` | warn | The line over which another agent follows its task ended | Nothing. It comes again ([asked-by-others.md](asked-by-others.md)) |
 | `public_agents_not_looked_at`, `visitors_not_deleted` | warn | The look at agents for everybody did not work, or old visitors are still there | Nothing |
 | `decision_without_package` | warn | The page of an answer for a program shows less, because its release was not read | Nothing |
+| `start_list_waits` | warn | The next line of a [list of starts](start-lists.md) could not begin: `area`, `list`. It is tried again in a moment | Nothing. When it comes again and again, `code` says why |
+| `start_lists_wait` | warn | The lists of an `area` could not be looked at | Nothing |
+| `start_list_unreadable` | warn | The lines of a list cannot be read, because the `encryptionKeys` of the settings have no key for them. The list waits | Put the key back into the settings ([change-secrets.md](change-secrets.md)). Without it, somebody stops the list and begins another one with the table |
 
 ## Files and documents
 
@@ -357,6 +363,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `virus_scanner_away` | warn | The program that looks for viruses does not answer: `why` | Repair it. Files wait until then ([files.md](files.md#look-for-viruses)) |
 | `file_look_failed` | error | The look at a new file ended with a mistake | Bring the file again. Tell us if it stays |
 | `file_class_not_read` | warn | The label in a file could not be read, so it counts as a file that nobody can read, which has the highest class | Nothing. Somebody can set its class by hand ([classes-of-information.md](classes-of-information.md)) |
+| `file_password_unreadable` | warn | A password with which files open could not be read: `secret` says which, `why` what is missing. Files that need it stay closed, and somebody is asked for it where the area says so | Put it right where the secret lies, on its page under **Secrets** ([locked-files.md](locked-files.md)) |
 | `given_file_lost` | error | A file that somebody opened is gone from the object store | [restore.md](restore.md#when-something-is-missing) |
 | `files_not_deleted_yet`, `files_cleaning_failed` | error | Old files are still there | Nothing |
 | `office_away` | warn | The service that opens old Office files is away: `why` | Look at it. Whoever reads such a file waits |

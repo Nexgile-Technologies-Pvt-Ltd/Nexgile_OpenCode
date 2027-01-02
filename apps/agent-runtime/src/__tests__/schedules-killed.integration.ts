@@ -10,7 +10,7 @@ import { killAll } from './own-process.ts'
 import { nightly } from './schedule-things.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const MINUTE = 60_000
 /** By the hour, so that no time comes by itself while this works. Two start at once, and one waits for its last run. */

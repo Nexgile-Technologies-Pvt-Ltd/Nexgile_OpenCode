@@ -9,13 +9,13 @@
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide, namesOf } from '@nexgile/agent-runtime/people'
 import {
-  type FileRow, getApproval, getFile, getFiles, getPersonInArea, getQuestion, getQuestionFile, getQuestionFiles, listApprovalsWithFile, listAskedWithFile, listDecisions, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf,
+  type FileRow, getApproval, getFile, getFiles, getPersonInArea, getQuestion, getQuestionFile, getQuestionFiles, isLocked, listApprovalsWithFile, listAskedWithFile, listDecisions, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf,
 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
-import { readerOf } from '../runs/may-see.ts'
+import { readerOf, rolesOf } from '../runs/may-see.ts'
 import { firstLooks, maySeeValuesOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { approvalView } from './approval-view.ts'
@@ -24,6 +24,17 @@ import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
 import { mayAnswerNow, mayDecideNow, sightOfApproval } from './sight.ts'
 import { type MadePlace, madeOfOthers, placesOf } from './files-of-others.ts'
+
+/** How a file stands that opens only with a password (docs/agents/locked-files.md). */
+const Lock = z.object({
+  /** `closed`: nobody has opened it. `partly`: an archive in which a file has another password still. `open`: agents and steps read it, and people look at it here. */
+  state: z.enum(['closed', 'partly', 'open']),
+  /** `own`: with a password that the area has written down. `typed`: somebody has typed it in, or a program has sent it. `read`: an agent has read it, such as in a second email. Null: it is closed. */
+  how: z.enum(['own', 'typed', 'read']).nullable(),
+  openedAt: Time.nullable(),
+  /** Whether this caller may type the password in (`files.open`). */
+  mayOpen: z.boolean(),
+})
 
 export const GivenFile = z.object({
   id: Id,
@@ -46,8 +57,10 @@ export const GivenFile = z.object({
   digest: z.string().nullable(),
   /** `virus`, `two_kinds`, `changed`, `not_looked_at`, `not_taken` or `lost`, and the same in words. `does_not_fit`: a file for a program did not fit its shape, so this is only its draft, and `files.text` shows it. */
   problem: z.object({ code: z.string(), message: z.string() }).nullable(),
-  /** It opens only with a password, so an agent cannot read it. */
+  /** It opens only with a password that nobody has typed in here yet, so an agent cannot read it, or not all of it. */
   hasPassword: z.boolean(),
+  /** It came with a password. What `files.content` gives always has its lock. Null: it has none. */
+  lock: Lock.nullable(),
   /** The program that looked for viruses and found none. Null: nobody has looked for viruses. */
   lookedBy: z.string().nullable(),
   /** A file that no run has begun with is deleted then. */
@@ -113,7 +126,7 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
   const open = await openAmong(runtime, area, caller, all)
   // what somebody has only put into the form of an answer belongs to nobody else yet
   const hidden = all.filter((found) => !open.has(found) && (found.kind === 'start' || found.file.isAnswered)).length
-  return { files: await viewsOfFiles(runtime, area, await Promise.all(all.filter((found) => open.has(found)).map((found) => withRight(runtime, area, caller, found)))), hidden }
+  return { files: await viewsOfFiles(runtime, area, caller, await Promise.all(all.filter((found) => open.has(found)).map((found) => withRight(runtime, area, caller, found)))), hidden }
 }
 
 /** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
@@ -193,8 +206,8 @@ async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Fo
     const { id, questionId } = found.file
     return (await once(`question ${questionId}`, () => questionView(runtime, area, personId, questionId)))?.files.some((one) => one.id === id) === true || (await isNamedFor(runtime, area, personId, found.file))
   }
-  const { id, runId, caseId, givenBy } = found.file
-  if (runId === null) return caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api')
+  const { id, runId, caseId } = found.file
+  if (runId === null) return isGiver(found.file, caller)
   // it belongs to its case now, and not to who gave it
   if (found.file.step !== null) {
     if (talks.has(runId)) return true
@@ -266,25 +279,45 @@ async function isNamedIn(runtime: Runtime, area: string, personId: string, id: s
   }
   for (const question of naming.questions) {
     const view = await questionView(runtime, area, personId, question)
-    if (view?.values === 'shown' && names(view.text, id)) return true
+    if (view?.values === 'shown' && (view.needsPassword?.file === id || names(view.text, id))) return true
   }
   return false
 }
 
 const names = (value: unknown, id: string): boolean => JSON.stringify(value).includes(id)
 
-export const viewOfFile = async (runtime: Runtime, area: string, found: Found): Promise<GivenFile> => (await viewsOfFiles(runtime, area, [found]))[0]!
+export const viewOfFile = async (runtime: Runtime, area: string, caller: Caller, found: Found): Promise<GivenFile> => (await viewsOfFiles(runtime, area, caller, [found]))[0]!
 
-async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[]): Promise<GivenFile[]> {
+const isGiver = ({ givenBy }: FileRow, caller: Caller): boolean => caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api')
+
+/** Who types the password of a file in: whoever has given it, an operator, and whoever is asked something that shows it. Of a file of a knowledge base: whoever changes its documents. A program only before a run begins with it. */
+export async function mayUnlock(runtime: Runtime, area: string, caller: Caller, found: Found): Promise<boolean> {
+  if (found.kind !== 'start' || !isLocked(found.file) || isShut(found)) return false
+  const { runId } = found.file
+  if (found.ofBase) return caller.kind === 'person' && found.ofBase.mayChange
+  if (isGiver(found.file, caller)) return runId === null || caller.kind === 'person'
+  return caller.kind === 'person' && runId !== null && (rolesOf(caller, area).has('operator') || (await askedAboutFile(runtime, area, caller.id, found)))
+}
+
+const HOW = { secret: 'own', person: 'typed', api: 'typed', agent: 'read' } as const
+export function lockOf(file: FileRow, mayOpen: boolean): z.input<typeof Lock> | null {
+  const { unlocked } = file
+  if (!unlocked && !isLocked(file)) return null
+  return { state: !unlocked ? 'closed' : unlocked.isPartly ? 'partly' : 'open', how: unlocked && HOW[unlocked.by.kind], openedAt: unlocked && new Date(unlocked.at), mayOpen }
+}
+
+async function viewsOfFiles(runtime: Runtime, area: string, caller: Caller, all: readonly Found[]): Promise<GivenFile[]> {
+  const unlocks = new Set<Found>()
+  for (const one of all) if (await mayUnlock(runtime, area, caller, one)) unlocks.add(one)
   const { giver, seen } = await runtime.store.inArea(area, async (tx) => ({ giver: await giversOf(tx, all.flatMap(({ kind, file }) => (kind === 'start' ? [file] : []))), seen: await seenInList(tx, runtime.files, all.map(({ file }) => file)) }), 'files.view')
   return all.map((found) => {
     const { kind, file } = found
     const { id, name, type, size, digest, addedAt, runId } = file
     const both = { id, name, type, size, addedAt, run: runId, isShut: isShut(found), ...seen(file) }
-    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null, linked: null, written: null }
-    const { state, received, why, hasPassword, lookedBy, until, version, newer, madeFrom, holds, told, link } = file
+    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lock: null, lookedBy: null, until: null, linked: null, written: null }
+    const { state, received, why, lookedBy, until, version, newer, madeFrom, holds, told, link } = file
     return {
-      ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file), madeBy: makerOf(file),
+      ...both, received, hasPassword: isLocked(file), lock: lockOf(file, unlocks.has(found)), lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file), madeBy: makerOf(file),
       // until somebody has looked, it is only what the sender said
       digest: state === 'ready' ? digest : null,
       problem: why && { code: why, message: whyRefused(file) },

@@ -17,6 +17,7 @@ import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, 
 import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
 import { findRates, withRates, type RatesOfTable } from './rates.ts'
+import { withInside, type TreeShape } from './trees.ts'
 import { asDays, findDays, withDays, type DaysOfTable } from './written-days.ts'
 import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObjectAmong, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
 
@@ -29,6 +30,8 @@ export interface DraftProgress {
   days?: Record<string, DaysOfTable>
   /** By the key of a table: the columns that hold the exchange rate of each row. */
   rates?: Record<string, RatesOfTable>
+  /** By the name of a link from a table to itself: whether its rows lie in each other. */
+  trees?: Record<string, TreeShape | null>
   /** By the name of a question. Null: the database could not say it. */
   keys: Record<string, KeyAnswer | null>
   matches: Record<string, Matches | null>
@@ -257,12 +260,14 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     }
   } else decided = { ...decided, questions: [...decided.questions, ...asked.questions] }
 
+  const links = await withInside(reader, tables, [...declared.links, ...decided.links], (progress.trees ??= {}), linkName, save)
+
   for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and the database shows this account only those that they let through. What was found here is about those. Does an agent need the others?` })
   for (const table of tables) decided.questions.push(...maskQuestions(table))
   for (const table of tables) if (isNamedLikeCopy(table)) decided.questions.push({ code: 'maybe_copy', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" is named like a copy, and no table was found that it is a copy of. Is it still in use?` })
   for (const table of unread) decided.questions.push({ code: 'unreadable', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `Nobody has looked at a row of "${placeOf(table)}", because the account may not read it. This draft says only what the database says about the table. Is it needed for this process? Then somebody has to give the account the right to read it.` })
   for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
-  return { tables: [...described, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+  return { tables: [...described, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links, keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
 }
 
 /** Columns in whose place the database shows something else. Nobody who reads the draft could see it: a hidden amount is a plain 0. */

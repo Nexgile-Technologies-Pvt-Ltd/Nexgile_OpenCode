@@ -114,6 +114,10 @@ describe('a link', () => {
 
   test('of a table with itself: one record leads to another one of them', () => {
     const merged = { from: { object: 'customer', fields: ['country'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(says('link', 'Lies in', { ...merged, inside: true })).toEqual([
+      'One record of “Customer” can lead to another one of them: Country of the first is the same as Customer number of the second.',
+      'Each “Customer” lies in the one that it points to. So a question can take one of them with everything below it.',
+    ])
     expect(says('link', 'Merged into', merged)).toEqual(['One record of “Customer” can lead to another one of them: Country of the first is the same as Customer number of the second.'])
   })
   test('of an object and a thing that lies in several sources', () => {
@@ -218,6 +222,14 @@ describe('for somebody who decides about many', () => {
     expect(short('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 1, called_after: 'end' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on January 1.'])
     expect([{ business_year: { begins_in: 7 } }, { stands_for: { thing: 'buyer' } }, YEAR].map((content) => isOnlyMeaning('word', content))).toEqual([false, false, true])
     expect(isOnlyMeaning('number', YEAR)).toBe(false)
+  })
+  test('a word for the working days says which days they are, and which are left out (#2215)', () => {
+    const DAY = { description: 'A day on which we send goods out.' }
+    const said = (working_days: object) => short('word', 'Working day', { ...DAY, working_days })
+    expect(said({})).toEqual(['“Working day” says which days are working days: Monday – Friday.'])
+    expect(said({ week: ['mon', 'tue', 'wed', 'thu', 'sat'] })).toEqual(['“Working day” says which days are working days: Monday – Thursday and Saturday.'])
+    expect(said({ holidays: 'de-be', days_off: ['2026-12-24', '2026-12-31'] })).toEqual(['“Working day” says which days are working days: Monday – Friday, without public holidays (Germany, Berlin) and days on which the company is closed (Dec 24, 2026 and Dec 31, 2026).'])
+    expect(isOnlyMeaning('word', { ...DAY, working_days: {} })).toBe(false)
   })
   test('a word says what it stands for, and not once more what its description says', () => {
     expect(short('word', 'Client', { description: 'Who buys.', stands_for: { thing: 'buyer' } })).toEqual(['It means the thing “Buyer”.'])

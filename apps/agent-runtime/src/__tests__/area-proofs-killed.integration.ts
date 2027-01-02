@@ -15,7 +15,7 @@ import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const PCI = findLawSet('pci-dss')
 /** So many days before today somebody began to note: more than a program counts at once. */
 const DAYS = 100

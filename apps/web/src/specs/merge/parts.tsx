@@ -86,7 +86,7 @@ export function Promises({ feature, orgSlug, projectKey }: { feature: Pick<Merge
   const { promises, morePromises } = feature
   if (promises.length + morePromises === 0) return null
   return (
-    <ul className={`flex min-w-0 flex-col gap-0.5 rounded px-2 py-1 ${NOTE}`} aria-label={t('specs.productMerge.promised')} data-merge-promises={promises.length + morePromises}>
+    <ul className={`flex min-w-0 flex-col gap-1.5 rounded px-2 py-1 ${NOTE}`} aria-label={t('specs.productMerge.promised')} data-merge-promises={promises.length + morePromises}>
       {promises.map((p) => {
         const name = p.number ? t('specs.productMerge.clause', { list: p.list, number: p.number }) : p.list
         return (
