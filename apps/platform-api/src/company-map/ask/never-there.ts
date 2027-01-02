@@ -2,7 +2,7 @@
  * "How many pieces of lamp L-20 did we sell" came as 0, because the query looked for the name "L-20", and nothing is called so (PRV-2, #2477). Whether a 0 comes from a text that stands in no row is for
  * the sources to say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { type AskedExpr, checkQuestion, type CheckedQuestion, parseQuery } from '@nexgile/agent-spec/asked'
+import { type AskedExpr, checkQuestion, type CheckedQuestion, isSameWritten, ONE_LINE, parseQuery, SEVERAL_WAYS } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { allOf, partsOf as allParts } from '@nexgile/agent-spec/meanings'
 import { neverLeftOut, neverThere as sayNeverThere, neverThereAny, noLineFor } from '@nexgile/shared/databases/answer-notes'
@@ -91,16 +91,19 @@ const partsOf = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr
 
 /**
  * Five customers were named, and four lines came: one of them had sent no claim. Whoever reads the four has to hear of the fifth. Only where a column shows others of the same list, and where no line
- * was cut off.
+ * was cut off. "BERLIN" is not missing where the answer says that it is in the line of "Berlin" (#2481).
  */
-export function withoutLine(query: string, { rows, isCut }: Pick<AcrossAnswer, 'rows' | 'isCut'>): string[] {
+export function withoutLine(query: string, { rows, isCut, notes }: Pick<AcrossAnswer, 'rows' | 'isCut' | 'notes'>): string[] {
   const parsed = rows.length === 0 || isCut ? null : parseQuery(query, { mayChoose: true, mayWorkOn: true })
   if (!parsed?.ok || parsed.query.around || !parsed.query.where || (parsed.query.limit !== null && rows.length >= parsed.query.limit)) return []
+  const areTogether = notes.some((note) => note.includes(SEVERAL_WAYS) && note.includes(ONE_LINE))
   const columns = rows[0]!.map((_, n) => new Set(rows.map((row) => row[n])))
   const gone = partsOf(parsed.query.where).flatMap((one) => {
     const list = listIn(one)
     const shown = columns.find((values) => list.some((text) => values.has(text)))
-    return shown === undefined ? [] : list.filter((text) => !shown.has(text))
+    if (shown === undefined) return []
+    const isIn = (text: string): boolean => shown.has(text) || (areTogether && [...shown].some((value) => value != null && isSameWritten(value, text)))
+    return list.filter((text) => !isIn(text))
   })
   return gone.length === 0 ? [] : [noLineFor([...new Set(gone)])]
 }

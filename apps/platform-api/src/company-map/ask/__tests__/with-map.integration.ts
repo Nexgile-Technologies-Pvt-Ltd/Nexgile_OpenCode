@@ -2544,6 +2544,18 @@ test('one value in several ways of writing: the model hears once which ones stan
   expect((await stays('How many bills went to the North?', "SELECT billed FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'", 'invoices'))[2]).toEqual([`"region" of "Customer" ${OTHER}, "NORTH" 2 and "North " 1, and these rows do not count here.`])
   const ways = `"region" of "Account" ${SEVERAL}, such as "North", "NORTH" and "North ", and each of them`
   expect(await stays('In how many regions are our accounts?', 'SELECT count(DISTINCT region) AS regions FROM account', 'regions')).toEqual([2, '4', [`${ways} counts here as one more. Written alike, there are 2.`]])
+  // whoever wants each region once counts the lines of a list, in which all its ways are one
+  const ONCE = 'SELECT region FROM account GROUP BY region'
+  model.reset(first([counts('SELECT count(DISTINCT region) AS regions FROM account', 'regions')], [counts(ONCE, 'regions', 'how_many')]))
+  const once = (await ask('How many different regions do our accounts have?')).answer!.card!
+  expect([told(model.asked[1]), model.asked.length, once.value]).toEqual([expect.stringContaining('SELECT town FROM customer GROUP BY town, with row: how_many'), 2, '2'])
+  // a list of one thing by all its names has one line, and no name of it is missing. Another one that is nowhere is
+  for (const [more, gone] of [['', []], [", 'Nowhere'", ['Nothing was found for "Nowhere".']]] as const) {
+    const named = counts(`SELECT region, count(*) AS accounts FROM account WHERE region IN ('North', 'NORTH', 'North '${more}) GROUP BY region`, 'accounts', 'all')
+    model.reset(first([named], [named]))
+    const { card } = (await ask(`How many accounts do we have in the North, by region${more}?`)).answer!
+    expect([more, card!.value, card!.says?.filter((one) => one.startsWith('Nothing was found'))]).toEqual([more, String(north), [...gone]])
+  }
   // a list has one line for all of them, and the first place is the right one also when the list was cut
   const line = `${ways} is in one line with the others here.`
   const points = (values: string[]) => ({ labels: ['North', "South's"], series: [{ name: '', values }], isCut: false })

@@ -22,12 +22,14 @@ export const SEVERAL_WAYS = 'has the same in several ways of writing'
 /** What each of these ways is in the answer. */
 export const A_LINE = 'has a line of its own here'
 export const ONE_MORE = 'counts here as one more'
+/** How many there are when all ways of one count once. */
+export const WRITTEN_ALIKE = 'Written alike, there are'
 export const ONE_LINE = 'is in one line with the others here'
 
 /** So many different values are looked at, and of a column with more the most frequent ones. */
 const MOST_VALUES = 1_000
 /** And so many can be put together in one line each. */
-const MOST_TOGETHER = 300
+export const MOST_TOGETHER = 300
 const MOST_SAID = 3
 /** Whoever writes the condition again needs all of them. */
 const MOST_NAMED = 8
@@ -50,6 +52,7 @@ export function alike(text: string): string {
   if ((one.match(/\p{L}/gu)?.length ?? 0) < SHORT) return one
   return unsigned(spelledOut(inSmall(one))).replace(/(?<=\p{L})(?:\s*[-–.'’/]\s*|\s+)(?=\p{L})/gu, ' ')
 }
+export const isSameWritten = (one: string, other: string): boolean => alike(one) === alike(other)
 const capitals = (text: string): string[] => {
   const small = text.toLowerCase()
   return [text, small, text.toUpperCase(), small.replace(/(?<!\p{L})\p{L}/gu, (one) => one.toUpperCase()), small.replace(/\p{L}/u, (one) => one.toUpperCase())]
@@ -160,7 +163,7 @@ export function writtenWays(question: CheckedQuestion, askable: Askable, sums: r
           ...(only === undefined ? [] : among(conditionsIn(only), one.where)),
           ...(path === null || column === null || !isNew(one, path) ? [] : [asksValues(one, column.table, path, both([one.where, only]), (rows) => {
             const found = foundIn(valuesIn(rows))
-            return found && `${severalWays(column.of, found.ways, ONE_MORE)}${rows.length < MOST_VALUES && one.keys.length === 0 ? ` Written alike, there are ${found.isAlike}.` : ''}`
+            return found && `${severalWays(column.of, found.ways, ONE_MORE)}${rows.length < MOST_VALUES && one.keys.length === 0 ? ` ${WRITTEN_ALIKE} ${found.isAlike}.` : ''}`
           })]),
         ]
       }),

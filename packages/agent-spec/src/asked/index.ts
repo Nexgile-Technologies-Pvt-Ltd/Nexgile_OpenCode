@@ -50,7 +50,7 @@ export { mayShareAName, type Namesakes, namesItsRow, SHARE_A_NAME } from './name
 export { FILL_EMPTY, mayStandForNothing } from './nothings.ts'
 export { amountsWithoutRate, NO_RATE } from './without-rate.ts'
 export { HOLDS_TOTALS, mayHoldTotals, type MayHoldTotals } from './total-lines.ts'
-export { A_LINE, type AlikeColumn, alikeOf, columnsOfLines, ONE_LINE, ONE_MORE, OTHER_LETTERS, sayAlike, SEVERAL_WAYS, writtenAlike, writtenWays } from './written-ways.ts'
+export { A_LINE, type AlikeColumn, alikeOf, columnsOfLines, isSameWritten, MOST_TOGETHER, ONE_LINE, ONE_MORE, OTHER_LETTERS, sayAlike, SEVERAL_WAYS, WRITTEN_ALIKE, writtenAlike, writtenWays } from './written-ways.ts'
 export { codesOf, COUNT_TOO, forgottenCodes, NOT_TAKEN_OFF } from './forgotten-codes.ts'
 export { ADDED_ALIKE, type AddedAlike, addedAlike, TAKEN_OFF_TWICE, type TakenOff, takenOff, withAlike, withTakenOff } from './alike.ts'
 export { PRICED_PER, type PricedPer, pricedPer, type UnitsTogether, unitsTogether, WHATEVER_UNIT, withPer, withUnits } from './units-together.ts'
