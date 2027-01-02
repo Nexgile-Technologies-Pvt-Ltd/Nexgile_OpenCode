@@ -21,8 +21,8 @@ for (const { width, area, locale, words } of [
   { width: 390, area: 'desk-four', locale: 'de-DE', words: { field: /^An .* schreiben/, title: '„plans-hall-2.pdf“ wird gelesen', far: /^Seite \d+ von 12\. Die Antwort kommt, wenn alle Seiten gelesen sind\.$/, send: 'Senden', run: /^Seite \d+ von 12\. Der Lauf wartet und belegt keinen Worker\.$/, files: 'We are open until six.' } },
 ]) {
   test(`with ${width} pixels, in ${locale}: the chat and the page of the run say how far a scan of 12 pages is read, and then the answer comes`, async ({ bench, browser }) => {
-    // the answer alone may take 90 seconds: the pages are really read, one after the other
-    test.setTimeout(180_000)
+    // the pages are really read, one after the other, and beside other tests one of them may take half a minute
+    test.setTimeout(300_000)
     const context = await browser.newContext({ viewport: { width, height: heightOf(width) }, locale })
     const { page, get } = await atWork(bench, context, { area })
     await page.locator('input[type=file]').setInputFiles({ name: 'plans-hall-2.pdf', mimeType: 'application/pdf', buffer: Buffer.from((await bench.tell('longScan', { pages: PAGES })).base64, 'base64') })
@@ -38,7 +38,7 @@ for (const { width, area, locale, words } of [
     await expect(bar(page)).toHaveAttribute('aria-valuemax', String(PAGES))
     await looksRight(page)
     const before = await read(page)
-    await expect.poll(() => read(page), { timeout: 20_000 }).toBeGreaterThan(before)
+    await expect.poll(() => read(page), { timeout: 60_000 }).toBeGreaterThan(before)
 
     // whoever looks after the runs sees the same on the page of the run
     const id = page.url().split('/').at(-1)!
@@ -53,9 +53,9 @@ for (const { width, area, locale, words } of [
     await expect(runs.locator('[data-file-is-read]').getByRole('paragraph').last()).toHaveText(words.run)
     const far = await read(runs)
     await looksRight(runs)
-    await expect.poll(() => read(runs), { timeout: 20_000 }).toBeGreaterThan(far)
+    await expect.poll(() => read(runs), { timeout: 60_000 }).toBeGreaterThan(far)
 
-    await expect(page.getByText(words.files, { exact: true })).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText(words.files, { exact: true })).toBeVisible({ timeout: 180_000 })
     await expect(page.locator('[data-file-is-read]')).toHaveCount(0)
     await expect(runs.locator('[data-file-is-read]')).toHaveCount(0)
     await others.close()

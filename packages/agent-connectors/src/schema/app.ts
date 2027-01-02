@@ -22,7 +22,7 @@ const SearchWordsSchema = inBoth(z.array(line(60)).max(40)).describe('Words that
 
 const address = line(2_000).refine((value) => /^https:\/\/[^\s/?#]+/.test(value.replace(/\$\{(?:settings\.\w+|account)\}/g, 'x')), { error: 'Write a full address that begins with "https:".' })
 const link = address.describe('An address for a person.')
-/** Every host below one name, for the files of a system that has many stores. Not below a name such as "com". */
+/** Every host below one name, and the name itself, for the files of a system that has many stores. Not below a name such as "com". */
 const ANY_HOST = /^https:\/\/\*(?:\.[a-z0-9-]+){2,}$/
 const isPattern = (value: string): boolean => { try { return new RegExp(value) instanceof RegExp } catch { return false } }
 
