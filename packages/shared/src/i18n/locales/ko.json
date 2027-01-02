@@ -8938,6 +8938,7 @@
   "dataAnswer.says.elsewhere": "{{of}}의 “{{field}}”는 {{source}}의 것입니다.",
   "dataAnswer.says.endsAt": "“{{of}}”에서 가장 최신 “{{field}}”는 {{time}}입니다. 그 이후에 일어난 일은 여기서 세지 않습니다.",
   "dataAnswer.says.endsAtSeen": "볼 수 있는 “{{of}}”의 행 중 가장 최신 “{{field}}”는 {{time}}입니다. 그 이후에 일어난 일은 여기서 세지 않습니다.",
+  "dataAnswer.says.everyTime": "“{{of}}”의 각 행은 “{{from}}”부터 “{{until}}”까지 무엇이 유효했는지 나타냅니다. 기간이 지난 행도 포함해 모두 여기서 계산됩니다.",
   "dataAnswer.says.goneSince": "“{{of}}”에는 오늘 기준으로 “{{ends}}”가 아직 비어 있는 행만 포함됩니다. 그 이후에 채워진 행은 이 질문의 기간에서도 빠집니다.",
   "dataAnswer.says.halfSeen": "“{{of}}”의 모든 행이 {{number}}에 집계되며, {{partner}}의 일부 행만 볼 수 있습니다. 볼 수 없는 행은 없는 것으로 집계되므로 이 숫자는 틀릴 수 있습니다.",
   "dataAnswer.says.hasNumber": "회사에 이에 대한 승인된 숫자 “{{title}}”가 있으며, 이 숫자는 그것 없이 집계했습니다.",

@@ -69,7 +69,8 @@ export function withoutSources<T extends Pick<Proposals, 'things' | 'links'>>(pr
 /** Behind the name of a thing whose own name a table has already. */
 const AS_ONE = '-as-one'
 
-export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'>, { sources, map, at, language = 'en' }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string; language?: string }): AcrossDrafts {
+/** `known`: every link that was found, also those whose tables come later. They say by which number a table is known. */
+export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'> & { known?: readonly LinkProposal[] }, { sources, map, at, language = 'en' }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string; language?: string }): AcrossDrafts {
   const byName = new Map(sources.map((source) => [source.name, source]))
   const finds: Record<AcrossFind['kind'], AcrossFind[]> = { object: [], thing: [], link: [] }
   const not: NotDrafted[] = []
@@ -141,7 +142,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     finds.thing.push({
       kind: 'thing',
       content: { id, title, in: Object.fromEntries(parts.map((one) => [one.object.connection, partOf(one, fields)])), leading: lead.object.connection, source },
-      open: pointsOf(proposal, parts.slice(1).map((one) => ({ one, other: lead, by: one })), fields, model, lead),
+      open: [...pointsOf(proposal, parts.slice(1).map((one) => ({ one, other: lead, by: one })), fields, model, lead), ...closedInOne(proposal, parts)],
     })
     return { id, title, key: keyText(lead) }
   }
@@ -168,7 +169,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const own = Array.isArray(content.source) ? content.source : content.source ? [content.source] : []
     const find: AcrossFind = {
       kind: 'thing', content: { ...rest, in: { ...there, ...added }, source: [...own, ...source.filter((_, index) => more.includes(parts[index]!))].slice(0, PACKAGE_LIMITS.sources) },
-      open: pointsOf(proposal, more.map((one) => (one.part.judged ? { one, other: parts[0]!, by: one } : { one, other: known[0]!, by: known[0]! })), fields, model),
+      open: [...pointsOf(proposal, more.map((one) => (one.part.judged ? { one, other: parts[0]!, by: one } : { one, other: known[0]!, by: known[0]! })), fields, model), ...closedInOne(proposal, parts)],
     }
     // the map knows an entry by the place from which it came: without the same one this would be a second thing beside it
     if (originOf('thing', find.content) !== (holders[0]!.origin ?? originOf('thing', content))) { not.push({ why: 'other_rule', tables, things: [content.id] }); return goal }
@@ -210,7 +211,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     if (!from || !fields || fields.includes(null)) { not.push({ why: from ? 'no_field' : 'taken_out', tables: [nameOf(link.from)] }); continue }
     const place = goalAt(link.to)
     // of the numbers by which others know a table, the key of the table is that of the thing
-    const ownKey = proposals.links.find(({ to }) => goalAt(to) === place && to.columns.join() === to.table.primaryKey?.join())
+    const ownKey = (proposals.known ?? proposals.links).find(({ to }) => goalAt(to) === place && to.columns.join() === to.table.primaryKey?.join())
     const goal = goals.get(place) ?? aloneIn((ownKey ?? link).to)
     goals.set(place, goal)
     if (typeof goal === 'string') continue
@@ -376,6 +377,23 @@ function pointsOf(proposal: ThingProposal, pairs: readonly Beside[], { called }:
   if (shown.length > 0) open.push({ kind: 'question', code: 'who_counts', field: 'leads', risk: 'middle', text: `Which system is right when they say different things about ${listed(shown.map(({ name }) => `"${name}"`))}? Until you say it, an answer shows both. ${shown.map(sayField).join('; ')}.` })
   for (const text of said.beside) open.push({ kind: 'warning', code: 'looks_the_same', risk: 'low', text })
   return open
+}
+
+/**
+ * The name of a customer is closed for agents in the CRM, because the words of its table say that it is about people, and the same name is open in the billing, whose table says nothing of that. Each draft is right
+ * about its own table. A person decides for both, because the customers of many companies are companies.
+ */
+function closedInOne({ fields }: ThingProposal, parts: readonly Placed[]): OpenPoint[] {
+  const all = fields.flatMap(({ columns }) => {
+    const there = parts.flatMap(({ part, object: { content } }) => columns.filter(({ source }) => source === part.source).flatMap(({ column }) => {
+      const field = fieldForColumn(content, column)
+      const { agents_may: may, personal } = (field === null ? {} : (content.fields as Record<string, { agents_may?: unknown; personal?: unknown }>)[field]) ?? {}
+      return [{ name: `"${column}" in ${nameOf(part)}`, isClosed: may === 'never' && personal === true, isOpen: Array.isArray(may) && may.includes('show') }]
+    }))
+    const [closed, open] = [there.filter(({ isClosed }) => isClosed), there.filter(({ isOpen }) => isOpen)].map((some) => some.map(({ name }) => name)) as [string[], string[]]
+    return closed.length > 0 && open.length > 0 ? [`${listed(open)} ${open.length === 1 ? 'says' : 'say'} the same as ${listed(closed)}`] : []
+  })
+  return all.length === 0 ? [] : [{ kind: 'warning', code: 'closed_in_one', field: 'in', risk: 'middle', text: `Agents may show what they may not show in another system, where it is kept back as personal: ${all.join('; ')}. Close it in both, or open it in both when it is not about people.` }]
 }
 
 function pointsOfLink(link: LinkProposal, goal: Goal, model: string | null, isByAnother: boolean): OpenPoint[] {

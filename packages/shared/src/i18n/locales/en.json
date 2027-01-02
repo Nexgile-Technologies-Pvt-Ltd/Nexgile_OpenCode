@@ -9454,6 +9454,7 @@
   "dataAnswer.says.elsewhere": "“{{field}}” of {{of}} is the one of {{source}}.",
   "dataAnswer.says.endsAt": "The newest “{{field}}” in “{{of}}” is {{time}}. What happened after that is not counted here.",
   "dataAnswer.says.endsAtSeen": "The newest “{{field}}” among the rows of “{{of}}” that you may see is {{time}}. What happened after that is not counted here.",
+  "dataAnswer.says.everyTime": "Each row of “{{of}}” says what was valid from “{{from}}” until “{{until}}”. All of them count here, also those whose time is over.",
   "dataAnswer.says.goneSince": "“{{of}}” counts only rows in which “{{ends}}” is still empty today. Rows in which it has been filled in since are missing, also for the time in this question.",
   "dataAnswer.says.halfSeen": "All rows of “{{of}}” count in {{number}}, and you may see only some rows of {{partner}}. What you may not see counts here as if it were not there, so this number can be wrong.",
   "dataAnswer.says.hasNumber": "The company has an approved number for this, “{{title}}”, and this one was counted without it.",

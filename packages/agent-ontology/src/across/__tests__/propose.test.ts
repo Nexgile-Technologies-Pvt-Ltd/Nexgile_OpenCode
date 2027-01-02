@@ -6,7 +6,7 @@ import { proposeThings, type Proposals, type ProposeLimits } from '../propose.ts
 import type { Source } from '../profile.ts'
 import { sayLink, sayNot, sayNotLooked, sayRun, sayThing } from '../say-proposal.ts'
 import { all, companies, crm, erp, inCrm, inErp, table, WORDS, type Company } from './tables.ts'
-import { memorySource, world, type Row } from './worlds.ts'
+import { memorySource, world, type MemoryTable, type Row } from './worlds.ts'
 
 const propose = (sources: readonly Source[], limits: ProposeLimits & { now?: () => number } = {}) => proposeThings(sources, { today: '2026-12-31', ...limits })
 const pairsIn = ({ things }: Proposals) => things.map(({ parts }) => parts.map(({ source, table: { name } }) => `${source}.${name}`).sort().join(' = ')).sort()
@@ -153,6 +153,17 @@ describe('things in several sources', () => {
     expect(await linksOf(['KUNNR', 'VALID_SINCE'])).toEqual([['fi_accounts', ['KUNNR'], 'CRM', 'accounts', 1]])
     // the letters of a customer are no history: their own number tells them apart
     expect(await linksOf(['KUNNR', 'NAME1'])).toEqual([])
+  })
+
+  test('a contract leads to the meter at the same place, when both systems call the number of the place alike', async () => {
+    const places = Array.from({ length: 600 }, (_, at) => `DE${10_000_000 + at * 131}`)
+    const contracts = (more: (at: number) => object = () => ({})) => table('contracts', places.map((place, at) => ({ contract_id: String(70_000 + at * 3), account_no: `K${crm[at % crm.length]!.number}`, delivery_point: at % 30 === 0 ? null : place, ...more(at) })), { foreignKeys: [{ name: 'of', columns: ['account_no'], to: { schema: 'public', name: 'accounts' }, toColumns: ['account_no'] }] })
+    const meters = (place: (at: number) => string = (at) => places[at]!) => table('meters', places.map((_, at) => ({ meter_no: `EMH-${at * 53}`, DeliveryPoint: place(at), medium: at % 4 === 0 ? 'gas' : 'power' })))
+    const linksOf = async (one: MemoryTable, other: MemoryTable) => (await propose([memorySource('CRM', [table('accounts', inCrm(crm)), one]), memorySource('FIELD', [other])])).links.map(({ from, to }) => [from.source, from.table.name, from.columns.join(), to.source, to.table.name, to.columns.join()])
+    // the meter leads nowhere: contracts come and go there
+    expect(await linksOf(contracts(), meters())).toEqual([['CRM', 'contracts', 'delivery_point', 'FIELD', 'meters', 'DeliveryPoint']])
+    // other places, half of the places, and two meters at each of them
+    for (const place of [(at: number) => `AT${99_000_000 + at * 17}`, (at: number) => (at % 2 === 0 ? places[at]! : `AT${at}`), (at: number) => places[Math.floor(at / 2)]!]) expect(await linksOf(contracts(), meters(place))).toEqual([])
   })
 
   test('a parcel names its order and is none: a link, and no thing', async () => {

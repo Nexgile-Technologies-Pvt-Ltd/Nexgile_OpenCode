@@ -94,6 +94,19 @@ describe('proposals become drafts', () => {
     )
   })
 
+  test('what is closed in one system and open in another one is told to the person who approves, and only then', () => {
+    const said = (access: Record<string, unknown>): string[] => {
+      const open = draftsAcross(proposals, { sources: sources.map((one) => ({ ...one, asks: true })), map: EMPTY_MAP, at: AT }).finds
+      const map = { ...EMPTY_MAP, entries: open.filter(({ kind }) => kind === 'object').map(({ kind, content }) => ({ kind, content: { ...content, fields: Object.fromEntries(Object.entries(content.fields as Record<string, object>).map(([name, field]) => [name, { ...field, personal: undefined, agents_may: ['show'], ...(access[`${content.id}.${name}`] as object) }])) }, state: 'draft', writtenBy: program })) } as unknown as BusinessMap
+      return draftsAcross(proposals, { sources, map, at: LATER }).finds.find(({ kind, content }) => kind === 'thing' && content.id === 'customer')!.open!.flatMap(({ code, risk, text }) => (code === 'closed_in_one' ? [`${risk}: ${text}`] : []))
+    }
+    const closed = { personal: true, agents_may: 'never' }
+    expect(said({ 'kna1.NAME1': closed })).toEqual(['middle: Agents may show what they may not show in another system, where it is kept back as personal: "name" in accounts of CRM and "client_name" in clients of Support say the same as "NAME1" in KNA1 of ERP. Close it in both, or open it in both when it is not about people.'])
+    expect(said({ 'kna1.NAME1': closed, 'account.name': closed, 'client.town': closed })[0]).toMatch(/: "client_name" in clients of Support says the same as .*"NAME1" in KNA1 of ERP.*; .*say the same as "town" in clients of Support\. Close it/)
+    // closed everywhere, closed nowhere, and closed for another reason than a person
+    for (const access of [{}, { 'kna1.NAME1': closed, 'account.name': closed, 'client.client_name': closed }, { 'kna1.NAME1': { agents_may: 'never' } }]) expect(said(access)).toEqual([])
+  })
+
   test('a link goes to the thing and says how its column becomes the common key', () => {
     expect(contentOf2(drafts, 'link', 'ticket-order')).toMatchObject({ title: 'Ticket → Order', from: { object: 'ticket', fields: ['order_ref'], key_rule: { strip: '#' } }, to: { thing: 'order-as-one' }, many: 'from' })
     // only the ERP has orders. The thing says what their common key is

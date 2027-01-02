@@ -78,6 +78,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
   },
   {
+    key: 'dataAnswer.says.everyTime', isBeside: true, is: /^Every row of "(.+?)" counts here, also of a time that is over: each of them says what held from "(.+?)" until "(.+?)"\. How it is today: .+$/,
+    read: ([, of, from, until]) => ({ of: of!, from: from!, until: until! }),
+  },
+  {
     key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,
     read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: quotedList(names!, language) }),
   },

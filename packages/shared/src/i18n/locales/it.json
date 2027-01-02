@@ -9880,6 +9880,7 @@
   "dataAnswer.says.elsewhere": "«{{field}}» di {{of}} è quello di {{source}}.",
   "dataAnswer.says.endsAt": "Il valore più recente di «{{field}}» in «{{of}}» è {{time}}. Ciò che è successo dopo non viene conteggiato qui.",
   "dataAnswer.says.endsAtSeen": "Il valore più recente di «{{field}}» tra le righe di «{{of}}» che puoi vedere è {{time}}. Ciò che è successo dopo non viene conteggiato qui.",
+  "dataAnswer.says.everyTime": "Ogni riga di «{{of}}» dice cosa valeva da «{{from}}» fino a «{{until}}». Qui contano tutte, anche quelle il cui periodo è finito.",
   "dataAnswer.says.goneSince": "«{{of}}» conta solo le righe in cui «{{ends}}» è ancora vuoto oggi. Le righe in cui è stato compilato nel frattempo mancano, anche per il periodo di questa domanda.",
   "dataAnswer.says.halfSeen": "Tutte le righe di «{{of}}» contano in {{number}}, e di {{partner}} puoi vedere solo alcune righe. Quello che non puoi vedere conta qui come se non ci fosse, quindi questo numero può essere sbagliato.",
   "dataAnswer.says.hasNumber": "L'azienda ha un numero approvato per questo, «{{title}}», e questo è stato conteggiato senza.",

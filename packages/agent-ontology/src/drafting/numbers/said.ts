@@ -29,6 +29,7 @@ import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
 import type { NumbersGiven } from './question.ts'
 import { isSame, measureIn, measureOf, type Measure } from './same.ts'
 import { fieldNamed, homeIn, isClosed, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
+import { lateByToday } from './waiting.ts'
 
 /** A limit for which a person is asked: 30, 60 or 90 days? */
 export interface OpenLimit {
@@ -190,7 +191,10 @@ class Reader {
   private speaksOfMoney(ids: readonly string[]): boolean { return saysCurrency(ids.flatMap((id) => this.sentences.get(id) ?? [])) }
 
   read(said: Record<string, unknown>, id: string): ModelNumber {
-    const [formula, where] = [said.formula, said.where].map((one) => this.shorter(wordOf(one).replace(LIMIT, MARK))) as [string, string]
+    const ofTitle = { title: wordOf(said.title, 80), day: wordOf(said.day, 200) }
+    // a number that is counted already stands as the company counts it
+    const asMeant = (text: string): string => (this.found.has(wordOf(said.is, 10)) ? text : lateByToday(text, ofTitle))
+    const [formula, where] = [said.formula, said.where].map((one) => asMeant(this.shorter(wordOf(one).replace(LIMIT, MARK)))) as [string, string]
     if (formula === '') stop('"formula" is missing.')
     let why: NotTaken | null = null
     for (const home of this.homesOf(wordOf(said.over, 200), { formula, where, day: this.shorter(wordOf(said.day, 200)) })) {

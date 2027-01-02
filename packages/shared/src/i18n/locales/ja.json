@@ -8938,6 +8938,7 @@
   "dataAnswer.says.elsewhere": "{{of}} の「{{field}}」は {{source}} のものです。",
   "dataAnswer.says.endsAt": "「{{of}}」で最新の「{{field}}」は {{time}} です。それ以降の内容はここでは数えません。",
   "dataAnswer.says.endsAtSeen": "閲覧できる「{{of}}」の行で最新の「{{field}}」は {{time}} です。それ以降の内容はここでは数えません。",
+  "dataAnswer.says.everyTime": "「{{of}}」の各行は、「{{from}}」から「{{until}}」まで有効だった内容を示します。ここでは、期間が終了したものも含め、すべてが対象です。",
   "dataAnswer.says.goneSince": "「{{of}}」は、今日時点で「{{ends}}」がまだ空の行だけを数えています。それ以降に入力された行は、この質問の期間分も含めて数えられません。",
   "dataAnswer.says.halfSeen": "「{{of}}」のすべての行が {{number}} に集計されますが、{{partner}} の行は一部しか閲覧できません。閲覧できない行はここでは存在しないものとして集計されるため、この数値は誤っている可能性があります。",
   "dataAnswer.says.hasNumber": "会社にはこれについて承認済みの数値「{{title}}」がありますが、この数値はそれなしで計測されました。",

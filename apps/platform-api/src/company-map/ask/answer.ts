@@ -405,6 +405,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfTwice = false
     let isToldOfOne = false
     let isToldOfGone = false
+    let isToldOfTimes = false
     let isToldOfNames = false
     let isToldOfCodes = false
     let isToldOfKinds = false
@@ -714,7 +715,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isGone, isEveryTime, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -808,6 +809,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfGone && isGone !== null) {
           isToldOfGone = true
           hints.push(`${isGone} When everybody of that time was asked for, count them without this number: count(DISTINCT …) by their key, with the time in WHERE, and with the other conditions of the number. When only those who are still there were asked for, count again as it is.`)
+        }
+        if (!isToldOfTimes && isEveryTime !== null) {
+          isToldOfTimes = true
+          hints.push(`${isEveryTime} When the question is about now, or names a day, choose the rows of that day, also in check_query. When every time is meant, count again as it is.`)
         }
         if (!isToldOfNames && isElsewhere !== null) {
           isToldOfNames = true

@@ -45,6 +45,14 @@ const read = (numbers: readonly Record<string, unknown>[], { rates = null, given
 const one = (number: Record<string, unknown>, more: Parameters<typeof read>[1] = {}): ModelNumber => { const { numbers: [first], problems } = read([number], more); if (!first) throw new Error(JSON.stringify(problems)); return first }
 const problem = (number: Record<string, unknown>, more: Parameters<typeof read>[1] = {}): string => { const { numbers, problems } = read([number], more); return numbers.length > 0 ? `taken: ${numbers[0]!.said.formula}` : problems[0]!.problem }
 
+test('what is not paid yet is overdue only when its days are over until today', () => {
+  const overdue = { over: 'bill', title: 'Overdue bills', where: 'is_missing(paid_on) or days_between(sent_on, paid_on) > 0' }
+  expect(one(overdue).said.where).toBe('is_missing(paid_on) and days_between(sent_on, today()) > 0')
+  // as the company counts it already
+  const found = new Map([['n1', { said: { thing: 'lesson', formula: 'count_different(bill.no)' }, measure: one({ over: 'bill' }).measure }]]) as NonNullable<Parameters<typeof read>[1]>['found']
+  expect(one({ ...overdue, is: 'n1' }, { found }).said.where).toBe(overdue.where)
+})
+
 describe('a number that no thing of the map can hold', () => {
   const bare: MapForNumbers = { ...map, things: {} }
   const open: NumbersGiven = { ...given, map: bare, ownThing: (object) => thingOfRows(object, bare) }

@@ -8938,6 +8938,7 @@
   "dataAnswer.says.elsewhere": "{{of}} 的“{{field}}”取自 {{source}}。",
   "dataAnswer.says.endsAt": "“{{of}}”中最新的“{{field}}”是 {{time}}。此后发生的事不在此统计。",
   "dataAnswer.says.endsAtSeen": "在你能看到的“{{of}}”各行中，最新的“{{field}}”是 {{time}}。此后发生的事不在此统计。",
+  "dataAnswer.says.everyTime": "“{{of}}”的每一行都说明从“{{from}}”到“{{until}}”期间有效的内容。这里所有行都算数，包括时间已过的行。",
   "dataAnswer.says.goneSince": "“{{of}}”只统计“{{ends}}”至今仍为空的行。此后已填写的行不在其中，本题所问的时间段也一样。",
   "dataAnswer.says.halfSeen": "“{{of}}”的所有行都计入 {{number}}，而你可能只能看到 {{partner}} 的部分行。你看不到的行在这里会被当作不存在，因此这个数字可能有误。",
   "dataAnswer.says.hasNumber": "公司对此有一个已批准的数字“{{title}}”，而这个数字是在没有它的情况下统计的。",

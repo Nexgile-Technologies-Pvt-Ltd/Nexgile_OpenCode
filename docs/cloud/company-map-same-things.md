@@ -21,6 +21,8 @@ What the map has already is used and not drafted again. To a thing that a person
 
 **Words that no list knows.** Meters, wards, hulls: each trade has things of its own. A table is then known by what the company calls it, which is the name of its key without the word for a number. `meter` in the jobs leads to the table with `meter_no`, whatever that table is called, when the values agree.
 
+**A number that is called the same in both systems.** The contract in the CRM has a `delivery_point`, and so has the meter in the billing. No name says that one leads to the other. When both columns are called the same, the meter is in no other system, and nearly every number of the contracts finds exactly one meter, the link is proposed too. It leads to the table that leads to fewer others.
+
 **A table with a row for each time.** Whoever moved stands twice in a list of partners with "valid from" and "valid until". The number alone is no key there, so the accounts of these partners get their link to the thing. And "Partners" counts each of them once, and not each of their addresses.
 
 **Two numbers for the same thing.** A meter has a number, and the place where it hangs has another one. A thing has one key, and it is the key of the table. A link by the other number says so (`to: { thing: meter, fields: [delivery_point] }`), and when a place can have several meters, the link says that too.
@@ -55,6 +57,8 @@ What speaks against it:
 ### Who leads
 
 One part leads: it says which customers there are. It is the one that most tables of its system name, that has the most rows and says most about them, and that is looked after. For a field in which two systems say something else, nobody but you can know who is right, unless [a document of yours says it](company-map-drafts.md#documents). Until you say it, an answer shows both.
+
+**Closed in one system and open in another.** The CRM calls its table `customer`, so the name in it is kept back from agents as personal. The billing calls its table `partner`, and the same name is open there. The proposal says so, and you decide for both, because the customers of many companies are companies.
 
 ## What was not proposed
 

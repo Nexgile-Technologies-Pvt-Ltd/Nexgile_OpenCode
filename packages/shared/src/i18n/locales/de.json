@@ -9409,6 +9409,7 @@
   "dataAnswer.says.elsewhere": "„{{field}}“ von {{of}} ist das von {{source}}.",
   "dataAnswer.says.endsAt": "Der neueste Wert von „{{field}}“ in „{{of}}“ ist {{time}}. Was danach passiert ist, wird hier nicht gezählt.",
   "dataAnswer.says.endsAtSeen": "Der neueste Wert von „{{field}}“ unter den Zeilen von „{{of}}“, die du sehen darfst, ist {{time}}. Was danach passiert ist, wird hier nicht gezählt.",
+  "dataAnswer.says.everyTime": "Jede Zeile von „{{of}}“ sagt, was von „{{from}}“ bis „{{until}}“ gültig war. Hier zählen alle, auch die, deren Zeitraum vorbei ist.",
   "dataAnswer.says.goneSince": "„{{of}}“ zählt nur Zeilen, in denen „{{ends}}“ heute noch leer ist. Zeilen, in denen es inzwischen ausgefüllt wurde, fehlen, auch für den Zeitraum, nach dem hier gefragt wird.",
   "dataAnswer.says.halfSeen": "Alle Zeilen von „{{of}}“ zählen in {{number}}, und von {{partner}} darfst du nur einige Zeilen sehen. Was du nicht sehen darfst, zählt hier, als wäre es nicht da, deshalb kann diese Zahl falsch sein.",
   "dataAnswer.says.hasNumber": "Das Unternehmen hat dafür eine freigegebene Zahl, „{{title}}“, und diese hier wurde ohne sie gezählt.",
