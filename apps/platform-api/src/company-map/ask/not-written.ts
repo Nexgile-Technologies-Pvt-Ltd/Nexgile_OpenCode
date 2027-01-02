@@ -5,7 +5,7 @@
 import { speaksOfYear } from '@nexgile/agent-spec/asked'
 import { halfIn, monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
-import { asksWhichOnes } from '@nexgile/shared/databases/model-words'
+import { asksWhichOnes, withPlainNames } from '@nexgile/shared/databases/model-words'
 import { countriesIn, hasCountry } from './countries.ts'
 
 /** A letter of a code. Japanese, Chinese and Korean write a number between their words without a space: "過去90日の売上" is none. */
@@ -140,8 +140,21 @@ export function restAsked(question: string, query: string, lines: readonly strin
   return line === undefined ? null : { said, name: IN_PERCENT.exec(line)?.[1] ?? null }
 }
 
+/** The year in which something was. "At the end of 2025" and "before 2026" are chosen by a day on one side of it, and name no such year here. */
+const IN_A_YEAR = /(?<![\p{L}\p{M}])(?:in|im(?: jahre?| kalenderjahr)?|en(?: el año| l['’]an)?|nel|em|during|während)\s+((?:19|20)\d\d)(?![\d.,/-]*\d)|(?<!\d)((?:19|20)\d\d)(?:年(?!末|底|まで|初|[から前以\d])|년(?!\s*(?:말|초|까지|이전|이후|\d)))/giu
+/**
+ * "How many different customers ordered from us in 2025?" with `ordered_on < '2026-01-01'` counted everybody since the beginning (#2481). The query has a time, so nothing said that it is another one. Null:
+ * it names the year, or it has no other year, and that is said elsewhere (`timeLeftOut`).
+ */
+function yearLeftOut(question: string, query: string, lines: readonly string[], daysOfQuery: string): string | null {
+  const said = [withPlainNames(query), daysOfQuery].join(' ')
+  if (!/(?<!\d)(?:19|20)\d\d(?=-|')/.test(said)) return null
+  const all = [said, ...lines].join(' ')
+  return [...question.matchAll(IN_A_YEAR)].map(([, year, other]) => (year ?? other)!).find((year) => !new RegExp(`(?<!\\d)${year}(?!\\d)`).test(all)) ?? null
+}
+
 /** What the question says and the query does not, as it was said. `lines`: what the map says of the numbers of the company that the query uses, `days`: the days that the words of a time in it stand for. Null: nothing. */
-export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'share' | 'limit' | 'month' } | { said: string; is: 'country'; code: string } | null {
+export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'share' | 'limit' | 'month' | 'year' } | { said: string; is: 'country'; code: string } | null {
   const question = plainDigits(asked).replace(/\s+/g, ' ')
   const written = digitsIn([query, ...lines].join('\n'))
   for (const [is, pattern] of [['code', A_CODE], ['number', A_LONG_NUMBER]] as const) {
@@ -169,7 +182,9 @@ export function notWritten(asked: string, query: string, lines: readonly string[
   const country = countriesIn(asked).find(({ code }) => !hasCountry(code, query, lines))
   if (country) return { said: country.name, is: 'country', code: country.code }
   const month = monthLeftOut(asked, query, daysOfQuery)
-  return month === null ? null : { said: month, is: 'month' }
+  if (month !== null) return { said: month, is: 'month' }
+  const year = yearLeftOut(question, query, lines, daysOfQuery)
+  return year === null ? null : { said: year, is: 'year' }
 }
 
 /**

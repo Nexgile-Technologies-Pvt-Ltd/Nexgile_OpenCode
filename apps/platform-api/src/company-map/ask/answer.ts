@@ -1329,6 +1329,7 @@ const WORKED: Readonly<Record<WorkedOut, string>> = {
 }
 /** How a query says what the question says in digits. */
 const WRITTEN_AS = {
+  year: ", such as during(ordered_on, '2025'), or during('2025') by the day of the number itself. A day before 2026 alone takes all the years before it too",
   month: ", such as during('2026-12') for a month and during('2026-Q4') for a quarter. When the question names no year, take the last one of them that there was",
   code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: ', or into HAVING when a number of each line is held against it', share: ', or into HAVING when a share of each line is held against it. A number in % is 78 there, and not 0.78',
   limit: ', or into HAVING when a number of each one is held against it, such as SELECT count(*) FROM (SELECT customer.no FROM … GROUP BY customer.no HAVING … < 3)', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
