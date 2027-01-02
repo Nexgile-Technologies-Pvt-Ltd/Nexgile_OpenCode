@@ -340,7 +340,7 @@ if (wrapper.argv) {
 } else if ((cfg.environment === 'staging' || cfg.environment === 'production') && !cfg.system) {
   fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
 }
-const countedTogether = !sharedUids ? null : !shared ? SHARED_UIDS_WARNING : limits.sandboxNproc ? null : OLD_KERNEL_WARNING
+const countedTogether = !sharedUids ? null : !shared ? SHARED_UIDS_WARNING : shared.counts ? null : OLD_KERNEL_WARNING
 logEvent('runner.process_limits', {
   pidsMax: pidsMax.value,
   ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),

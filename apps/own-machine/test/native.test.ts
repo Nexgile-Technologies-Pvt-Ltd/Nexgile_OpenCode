@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, resolve } from 'node:path'
 import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
+import { MACHINE_PLATFORM_URL } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
 import { Doors } from '../src/doors.ts'
@@ -122,7 +123,8 @@ describe('a runner without a container', () => {
     const disk = foldersIn(folder).disk(spec.workspaceId)
     expect(env).toMatchObject({ NEXGILE_RUNNER_DATA_DIR: disk, HOME: join(disk, 'home'), TMPDIR: join(disk, 'tmp'), NEXGILE_WORKSPACE_ROOT: join(disk, 'workspace'), NEXGILE_RUNNER_MODE: 'platform', NEXGILE_SANDBOX_REQUIRED: '1', NO_PROXY: 'localhost,127.0.0.1,::1' })
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(env.NEXGILE_PLATFORM_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    // as in a container: the address that the platform gives its keys, imported code and its Git server, which a runner takes for the platform's own
+    expect(env.NEXGILE_PLATFORM_URL).toBe(MACHINE_PLATFORM_URL)
     // but for what the computer gives every program on it
     expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name) && !(isWindows && process.env[name] !== undefined))).toEqual([])
     expect(tokenLength).toBe(spec.bootstrapToken.length)
@@ -171,14 +173,16 @@ describe('a runner without a container', () => {
   })
 
   test('the door leads to this program, and finds it again when the program starts anew', async () => {
-    const { env } = await ask<{ env: Record<string, string> }>('/env')
+    const ofPlatform = (path: string) => ask<{ status: number; text: string }>(`/fetch?url=${encodeURIComponent(MACHINE_PLATFORM_URL + path)}`)
     // nobody has the platform's side of it in this test: the door answers that by itself
-    const before = await ask<{ status?: number }>(`/fetch?url=${encodeURIComponent(`${env.NEXGILE_PLATFORM_URL}/internal/v1/runner/x`)}`)
-    expect(before.status).toBe(503)
+    const answered = { status: 503, text: expect.stringContaining('no connection to Nexgile') }
+    for (const path of ['/internal/v1/runner/x', '/internal/v1/jwks.json', '/api/v1/git/x.git/info/refs']) expect<unknown>([path, await ofPlatform(path)]).toEqual([path, answered])
+    // the name leads there and nowhere else
+    expect(await ask(`/fetch?url=${encodeURIComponent(`http://${new URL(MACHINE_PLATFORM_URL).hostname}:80/`)}`)).toMatchObject({ status: 403 })
     doors.close(spec.workspaceId)
-    expect(await ask(`/fetch?url=${encodeURIComponent(`${env.NEXGILE_PLATFORM_URL}/x`)}`)).toHaveProperty('error')
+    expect(await ofPlatform('/internal/v1/runner/x')).toMatchObject({ status: 502 })
     doors.open(spec.workspaceId)
-    expect(await ask<{ status?: number }>(`/fetch?url=${encodeURIComponent(`${env.NEXGILE_PLATFORM_URL}/internal/v1/runner/x`)}`)).toMatchObject({ status: 503 })
+    expect(await ofPlatform('/internal/v1/runner/x')).toEqual(answered)
   })
 
   test('another start of this program finds it, and its port speaks with the certificate of this machine', async () => {

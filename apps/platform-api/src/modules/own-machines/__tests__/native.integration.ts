@@ -22,6 +22,7 @@ import { shortFolder, wordsOfRunners } from '../../../../../own-machine/test/fol
 import type { RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
 import type { Machine } from '@nexgile/platform-client'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
+import { MACHINE_PLATFORM_URL } from '../wire/messages.ts'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { pageOf } from './page-of-a-person.ts'
 import { ARCHITECTURE, notThisMachine } from './real-program.ts'
@@ -246,6 +247,11 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       expect(answers.slice(1, 5).join(' ')).not.toMatch(/\b[23]\d\d\b/)
       // the person whose computer it is has no such rule
       expect((await fetch('https://api.github.com/')).status).toBeLessThan(500)
+    })
+
+    test('reaches the platform by the name that its addresses have, as a container does, and there only what is for a runner', async () => {
+      const ask = (path: string) => `curl -s -o /dev/null -m 15 -w '%{http_code}\\n' ${MACHINE_PLATFORM_URL}${path} || echo "no way ($?)"`
+      expect((await bash([ask('/internal/v1/jwks.json'), ask('/metrics'), ask('/internal/v1/admin/flags')].join('\n'))).split('\n')).toEqual(['200', '404', '404', 'exit 0'])
     })
 
     test('goes on while the program is killed and comes back, and is reached again', async () => {
