@@ -68,4 +68,4 @@ export { canBePassedBy, isOnlyCredit, LOOKS_PAST, type LooksPast, looksPast, wit
 export { type PassedBy, passedBy } from './passed-by.ts'
 export { AS_OF_ONE_DAY, CAME_THEN, FROM_THERE_ON, isOnlyOfToday, NO_DAY_SAYS, OF_TODAY, ON_ANOTHER_DAY, TOLD_OF_TODAY } from './on-another-day.ts'
 export { isNoUnit, isOfColumn, isSameName, namesRows } from './unit-of-rows.ts'
-export { COUNTED_MORE, LOOKED_IN_MORE } from './usual.ts'
+export { columnsNamed, conditionsOf, COUNTED_MORE, LOOKED_IN_MORE, usualOf } from './usual.ts'

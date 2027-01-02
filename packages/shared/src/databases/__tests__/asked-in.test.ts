@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { isInOtherLanguage, judgedIn, languageOf, monthsIn, quarterIn, saidAsToday, thisOneIn, timeAsAsked, timeIn } from '../asked-in.ts'
-import { asksForShare, asksHowMany, asksWhichIsMore, inventedIn, Known, shown, yearOverIn } from '../model-words.ts'
+import { asksForPartOf, asksForShare, asksHowMany, asksWhichIsMore, inventedIn, Known, shown, yearOverIn } from '../model-words.ts'
 
 describe('the language of a question', () => {
   test.each([
@@ -51,6 +51,12 @@ describe('a time in a question is seen in every language of the app', () => {
     ['Orders this month', 'this month', '2027-01'], ['Commandes de ce mois', 'ce mois', '2027-01'], ['今月の注文は？', '今月', '2027-01'], ['طلبات هذا الشهر', 'هذا الشهر', '2027-01'],
   ])('%s', (question, said, is) => { expect(thisOneIn(question, '2027-01-01')).toEqual({ said, is }) })
   test('no time of today in what only has a word of it', () => { for (const question of ['Which monthly report is this?', 'Combien de clients ?', '昨日までではない']) expect(thisOneIn(question, '2027-01-01')).toBeNull() })
+  test('so many of a hundred, and no amount and no larger number', () => {
+    for (const question of ['How many out of 100 orders were late?', 'Claims per hundred orders', 'How many of every 100 parcels got lost?', 'Reklamationen pro 100 Bestellungen', 'Wie viele von je 100 Paketen?', 'Retours sur 100 commandes', 'Van 100 orders, hoeveel te laat?', '100件の請求書のうち、1月に届いたのは何件ですか？', '注文100件中、何件が遅れましたか？']) expect([question, asksForShare(question), asksHowMany(question)]).toEqual([question, true, false])
+    for (const question of ['How many orders of a hundred dollars?', 'How many orders are above 100?', 'How many of 100,000 customers?', 'How many claims came in a hundred days?', 'Wie viele Kunden haben mehr als hundert Aufträge?', 'Wie viele Rechnungen von 100 Euro?', 'Combien de clients en 100 jours ?', 'How many of a hundred thousand?']) expect([question, asksForShare(question), asksHowMany(question)]).toEqual([question, false, true])
+    for (const question of ['How much of the target did we reach?', 'Wie viel vom Ziel haben wir erreicht?', "Combien de l'objectif avons-nous atteint ?", '¿Cuánto del objetivo alcanzamos?', "Quanto dell'obiettivo abbiamo raggiunto?", 'Quanto da meta atingimos?']) expect([question, asksForPartOf(question)]).toEqual([question, true])
+    for (const question of ['How much did we sell?', 'How many of our customers ordered?', 'Combien de clients ?', 'Wie viele von unseren Kunden?', 'Quantos clientes?']) expect([question, asksForPartOf(question)]).toEqual([question, false])
+  })
   test('a year that is over, and a share', () => {
     expect(yearOverIn('كم بلغ حجم مبيعاتنا في عام ٢٠٢٥؟', '2026-12-31')).toBe('2025')
     for (const question of ['2026 के टर्नओवर का कितने प्रतिशत की अकाउंट्स से आया?', 'キーアカウントが占める割合は？', 'ما النسبة المئوية من مبيعاتنا؟', 'Quelle part des retours ?', 'Quale percentuale?', '占比是多少？', '비율은?']) expect(asksForShare(question)).toBe(true)

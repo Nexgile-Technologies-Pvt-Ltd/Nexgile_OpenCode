@@ -38,6 +38,9 @@ beforeAll(async () => {
       grant select on sales.contracts to ${erpShop.reader};
       create table sales.machines (serial int primary key, customer_no text, sort text); insert into sales.machines select contract, customer_no, sort from sales.contracts; grant select on sales.machines to ${erpShop.reader};
       alter table sales.contracts add column serial int, add column ends_on date; update sales.contracts set serial = contract, ends_on = case when contract % 8 <> 0 then date '2026-02-01' end;
+      create table sales.rents (no int primary key, customer_no text, begins_on date, ends_on date);
+      insert into sales.rents select no, customer_no, case when no % 5 = 0 then current_date + 400 else sent_on end, case when no % 2 = 0 then current_date + 800 end from sales.invoices;
+      grant select on sales.rents to ${erpShop.reader};
       create table sales.articles (article text primary key, name text, base_unit text);
       insert into sales.articles values ('A1', 'Cable', 'M'), ('A2', 'Lamp', 'ST'), ('A3', 'Oil', 'L');
       create table sales.deliveries (no int primary key, article text, land text, qty numeric(12, 3), uom text, ordered numeric(12, 3), one text, price numeric(12, 2), price_unit int, per_one int, kind text, movement text, signed numeric(12, 2));
@@ -233,6 +236,44 @@ test('the time of the question is missing in a number of the company that has da
   // of a year that is over, and of rows without a day, it is said in other words, and once
   expect((await ask('What was our turnover in 2024?', all, all)).card.says).toEqual(['The question names 2024, and nothing here is of that time: it counts what is there now.'])
   expect((await ask('How many invoices did we send last month?', rows, rows)).card.says).toEqual(['The question names "last month", and nothing here is of that time: it counts what is there now.'])
+})
+test('the time of the question stands at another number, or the last month stands there for the whole year: the card says it', async () => {
+  const beside = count("SELECT count(*) AS sent_2026, sum(amount) FILTER (WHERE during(sent_on, '2026')) AS t FROM invoice", { value_column: 'sent_2026' })
+  const counted = '"sent 2026" counts all days here: only another number of this answer has the time of the question.'
+  expect((await ask('How many invoices did we send in 2026?', beside, beside, beside)).card.says).toContain(counted)
+  const both = count("SELECT count(*) AS sent_2026, sum(amount) AS t FROM invoice WHERE during(sent_on, '2026')", { value_column: 'sent_2026' })
+  expect((await ask('How many invoices were sent in 2026?', both, both, both)).card.says).not.toContain(counted)
+  // two of them beside each other, and the name of the one says what it is not
+  const two = (first: string) => count(`SELECT ${first}, count(*) FILTER (WHERE during(sent_on, '2025')) AS sent_2025 FROM invoice`, { row: 'all' })
+  const named = '"sent december 2026" counts all days here: only another number of this answer has the time of the question.'
+  const [all, december] = [two('count(*) AS sent_december_2026'), two("count(*) FILTER (WHERE during(sent_on, '2026-12')) AS sent_december_2026")]
+  expect((await ask('How many invoices did we send in December 2026, and how many in 2025?', all, all, all)).card.says).toContain(named)
+  expect((await ask('How many invoices were sent in December 2026, and how many in 2025?', december, december, december)).card.says ?? []).not.toContain(named)
+  const months = count("SELECT date_trunc('month', sent_on) AS month, count(*) AS n FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 ORDER BY 1", { label_column: 'month', value_column: 'n' })
+  const last = 'The number here is of "2026-12" alone, the last of these lines, and the question asks for one number of all.'
+  const { card } = await ask('How many invoices did we have in 2026?', months, months, months)
+  expect([card.points?.labels.length, card.value, card.says]).toEqual([12, card.points!.series[0]!.values.at(-1)!, [last]])
+  expect((await ask('How did the number of invoices develop in 2026, month by month?', months, months)).card.says ?? []).toEqual([])
+})
+test('who asks for those that got nothing does not get those that got something, without a word (#2481)', async () => {
+  const some = (more: string): string => `SELECT count(*) AS n FROM debtor d WHERE ${more}EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = d.customer_no AND during(i.sent_on, '2026-12'))`
+  const said = 'The question says "nothing", and what was counted never names it.'
+  const right = await ask('How many debtors got nothing in December 2026?', some(''), some('NOT '))
+  expect([right.told.some((one) => one.includes('The question asks for those that have none or did not, and query shows those that have or did.')), right.card.says ?? []]).toEqual([true, expect.not.arrayContaining([said])])
+  const wrong = await ask('How many debtors got nothing at all in December 2026?', some(''), some(''), some(''))
+  expect(wrong.card.says).toContain(said)
+  expect(Number(wrong.card.value)).not.toBe(Number(right.card.value))
+})
+test('a rent that begins next year does not run today: the model hears that it forgot the first day, and the card says it when it stays (#2481)', async () => {
+  const day = (title: string) => field(title, { format: 'date', agents_may: ['show', 'group'] })
+  await w.write('object/rent', { title: 'Rents', table: 'sales.rents', key: ['no'], fields: { no: { type: 'integer', title: 'Number', agents_may: ['show'] }, customer_no: field('Customer', { agents_may: ['show', 'group', 'join'] }), begins_on: day('First day'), ends_on: day('Last day') }, questions: { connection: 'erp', rows: [{ who: 'role:sales', all: true }] } })
+  await w.approve('object/rent')
+  const runs = (more: string) => count(`SELECT count(*) AS n FROM rent WHERE ${more}(ends_on IS NULL OR ends_on >= today())`)
+  const right = await ask('How many rents run today?', runs(''), runs('begins_on <= today() AND '))
+  const said = '"First day" of "Rents" is not looked at here, so what only begins later counts too.'
+  expect([right.told.some((one) => one.includes('never looks at begins_on (First day), so what only begins later counts too.')), (right.card.says ?? []).includes(said), right.rounds]).toEqual([true, false, 2])
+  const wrong = await ask('How many of the rents run at the moment?', runs(''), runs(''))
+  expect([wrong.card.says, Number(wrong.card.value) > Number(right.card.value)]).toEqual([[said], true])
 })
 test('one number under two names: the model hears it, and the card says that the two are the same (#2556)', async () => {
   const same = (late: string): Call => count(`SELECT count(*) AS in_june, count(*)${late} AS in_may FROM invoice WHERE during(sent_on, '2026-06')`, { row: 'all' })

@@ -241,6 +241,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),
   },
+  { key: 'dataAnswer.says.beginsLaterToo', isBeside: true, is: /^"(.+?)" of "(.+?)" is not looked at here, so what only begins later counts too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.allOfTheirs', isBeside: true, is: /^Every row of "(.+?)" counts here whose "(.+?)" has one of "(.+)", also those that have nothing to do with it\.$/, read: ([, counted, of, looked]) => ({ counted: counted!, of: of!, looked: looked! }) },
   { key: 'dataAnswer.says.allOfTheirsSame', isBeside: true, is: /^Each "(.+?)" with one "(.+)" that matches counts here with all of them, also those that do not match\.$/, read: ([, of, counted]) => ({ of: of!, counted: counted! }) },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
@@ -335,6 +336,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
+  { key: 'dataAnswer.says.ofAllDaysAlone', isBeside: true, is: /^"(.+)" counts all days here: only another number of this answer has the time of the question\.$/, read: ([, of]) => ({ of: of! }) },
+  { key: 'dataAnswer.says.ofLastLine', isBeside: true, is: /^The number here is of "(.+)" alone, the last of these lines, and the question asks for one number of all\.$/, read: ([, line]) => ({ line: line! }) },
   { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: markedNames(others!, language) }) },
   { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values], language) => ({ of: markedNames(of!, language), values: numbersIn(values!, language) }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
@@ -403,6 +406,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
 
+/** One number of several in a query, and the time of the question stands at another one of them. */
+export const ofAllDaysAlone = (of: string): string => `"${of}" counts all days here: only another number of this answer has the time of the question.`;
+/** A line for each month where one number of the year was asked for, and the last line stands on the card. */
+export const ofLastLine = (line: string): string => `The number here is of "${line}" alone, the last of these lines, and the question asks for one number of all.`;
 /** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
 export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
 
@@ -442,6 +449,8 @@ export const allOfTheirRows = (counted: string, of: string, looked: string): str
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** What runs until today counts, and the day on which it begins is not looked at (`company-map/ask/not-yet-begun.ts`). Both are titles of the map. */
+export const beginsLaterToo = (field: string, of: string): string => `"${field}" of "${of}" is not looked at here, so what only begins later counts too.`
 /** "How many active contracts do we have?", and the card shows how many customers have one. */
 export const countsOther = (counted: string, said: string): string => `This is how many ${counted} there are, and the question asks for ${said}.`
 /** The time was chosen by one day, and there is a line for each of another one: "jobs for each day on which one was finished", of those planned for December. */

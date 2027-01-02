@@ -1121,6 +1121,19 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([share]))
     expect(Number((await ask('What share of them came in January?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
     expect(model.asked).toHaveLength(1)
+    // "how many" stands in these too, and a part of a hundred is what they ask for
+    for (const question of ['How many of a hundred bills came in January?', 'Wie viele von hundert Rechnungen kamen im Januar?', '100件の請求書のうち、1月に届いたのは何件ですか？', 'How much of our business came in January?']) {
+      model.reset(first([share]))
+      expect(Number((await ask(question)).answer!.card!.value), question).toBeCloseTo(100 / 12, 1)
+      expect(model.asked, question).toHaveLength(1)
+    }
+    model.reset(first([withMap({ query: "SELECT count(*) AS n FROM invoice WHERE during('2026-01')", no_check: 'One way.' })], [share]))
+    expect(Number((await ask('How many of a hundred bills came in January 2026?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
+    expect(told()).toContain('The question asks for a share or a change in percent')
+    // "/ 100" makes an amount of a share again
+    model.reset(first([withMap({ query: "SELECT 12 * count(*) FILTER (WHERE during('2026-01')) / 100 AS n FROM invoice", no_check: 'One way.' })], [share]))
+    await ask('How many of every hundred bills came in January 2026?')
+    expect(told()).toContain('The question asks for a share or a change in percent')
   })
   test('hears once that one of two numbers is no answer to which one is more', async () => {
     const both = withMap({ query: 'SELECT turnover, count(*) AS bills FROM invoice', value_column: 'turnover' })
@@ -1169,6 +1182,13 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([withMap({ query: 'SELECT received FROM complaint', unit: 'complaints' })]))
     expect((await ask('How many complaints are there?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length) })
     expect(model.asked).toHaveLength(1)
+    // the same where it counts the rows by itself and calls them customers (#2481)
+    const rows = withMap({ query: 'SELECT count(*) AS n FROM complaint t JOIN customer c ON c.account_no = t.account_no', no_check: 'One way.', unit: 'customers' })
+    model.reset(first([rows], [customers]))
+    expect((await ask('How many customers wrote to us with a complaint?')).answer!.card).toMatchObject({ value: String(new Set(COMPLAINTS.map(({ customer }) => customer)).size), unit: 'customers' })
+    expect(told()).toContain('unit says "customers", and query counts Complaint: one of customer can have several of them.')
+    model.reset(first([rows], [rows]))
+    expect((await ask('How many customers were not content with us?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length), says: expect.arrayContaining(['This is how many Complaint there are, and the question asks for customers.']) })
   })
   test('hears once that the company has a number for how many customers there are, in whatever language somebody asks', async () => {
     await w.write('number/customers', { title: 'Customers', description: 'Whoever we deliver to in the North.', object: 'account', formula: 'count()', where: "region == 'North'", unit: 'customers' })
@@ -2235,7 +2255,7 @@ describe('two numbers of which one has no day', () => {
     model.reset(first([call], [call]))
     const { card } = (await ask(ASKED)).answer!
     expect(told()).toContain('the number that the card would show counts everything that there ever was')
-    expect(card).toMatchObject({ checkedNumber: 'complaints', period: null, says: ['Only "Complaints" stands here. Ask for this by itself: "Turnover".'] })
+    expect(card).toMatchObject({ checkedNumber: 'complaints', period: null, says: ['"Complaints" counts all days here: only another number of this answer has the time of the question.', 'Only "Complaints" stands here. Ask for this by itself: "Turnover".'] })
     expect(card!.points!.series[0]!.values.reduce((sum, value) => sum + Number(value), 0)).toBe(COMPLAINTS.length)
   })
   test('of two numbers that stand on the card both, the time is the one of both of them or none', async () => {
