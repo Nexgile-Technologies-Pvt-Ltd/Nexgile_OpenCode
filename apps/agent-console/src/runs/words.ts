@@ -66,7 +66,7 @@ export function placeOf(key: string): StepPlace {
 }
 
 /** Who asks for a person when it is no rule and no action of the package. */
-const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'came-back', 'changed-back-check', 'company-check', 'content-check', 'danger-check', 'day-check', 'days-check', 'died-check', 'documents-check', 'language-check', 'letter-check', 'one-of-several-check', 'promise-check', 'many-messages', 'papers-check', 'phone-check', 'reading-check', 'reads-alike-check', 'received-check', 'said-no', 'speaks-for-check', 'system-check', 'taken-back-check', 'time-check'] as const
+const OWN_CHECKS = ['address-check', 'answered-check', 'calculation-check', 'came-back', 'changed-back-check', 'company-check', 'content-check', 'danger-check', 'day-check', 'days-check', 'died-check', 'documents-check', 'language-check', 'letter-check', 'one-of-several-check', 'promise-check', 'many-messages', 'no-reply-check', 'papers-check', 'phone-check', 'reading-check', 'reads-alike-check', 'received-check', 'said-no', 'speaks-for-check', 'system-check', 'taken-back-check', 'time-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
 
 /** What was odd about an action at the same time has a sentence of its own each, so it stands no second time in the details. */

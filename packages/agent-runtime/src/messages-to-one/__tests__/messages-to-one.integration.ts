@@ -162,6 +162,14 @@ describe('what counts', () => {
     expect(await send({ to: other }, { to: other })).toEqual(['done', 'waiting'])
   })
 
+  test('whoever has written through the form of a website has written too', async () => {
+    rule({ most: 1 })
+    const scope = await w.newRun()
+    await began(scope, { mail: { from: 'noreply@shop.test', to: ['service@shop.test'], text: `Name: Eva Weber\nE-Mail: ${eva}\nWhere is my parcel?` } })
+    expect(await send({})).toEqual(['done'])
+    expect([codeOf(await act(mail(scope))), codeOf(await act({ ...mail(scope), requestKey: 'two' }))]).toEqual(['done', 'waiting'])
+  })
+
   test('the case names them elsewhere than as its writer: that is no answer', async () => {
     rule({ most: 1 })
     const scope = await w.newRun()

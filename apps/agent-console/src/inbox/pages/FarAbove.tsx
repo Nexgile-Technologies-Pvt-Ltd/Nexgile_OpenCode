@@ -3,7 +3,7 @@
  * this one, that somebody has changed in the system what this would set once more, what of it the system will cut or change, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
- * somebody writes that we have promised, for whom somebody else writes, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
+ * somebody writes that we have promised, for whom somebody else writes, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it nobody reads, which one the agent has
  * read nowhere, which telephone number of it has another country than the one that was read, and what of it is far above the
  * ones before it that got their yes.
  */
@@ -21,6 +21,7 @@ import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.
 import { movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 import { CameInThen } from './CameInThen.tsx'
+import { NobodyReads } from './NobodyReads.tsx'
 import { HoldsThen } from './HoldsThen.tsx'
 import { NotHere } from './NotHere.tsx'
 import { TakenTime } from './TakenTime.tsx'
@@ -39,7 +40,7 @@ import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'mailInCopy' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'appointment' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'mailInCopy' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -49,7 +50,7 @@ export interface FarAboveProps {
 const MOST_ALONE = 2
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, died, farAbove, amount, inputFields, mailSender, mailInCopy, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, speaksFor, cameAgain, wanted, run, unread } = view
+  const { danger, died, farAbove, amount, inputFields, mailSender, mailInCopy, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, speaksFor, nobodyReads, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -62,7 +63,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
-  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
+  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + Number(nobodyReads.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
   return (
     <>
       {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}
@@ -102,6 +103,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {otherDay !== null && <HoldsThen otherDay={otherDay} />}
       {notAttached !== null && <NotHere {...notAttached} />}
       <SeesNothing view={view} />
+      {nobodyReads.length > 0 && <NobodyReads all={nobodyReads} fields={inputFields} />}
       {cameIn !== null && <CameInThen cameIn={cameIn} fields={inputFields} />}
       {appointment !== null && <TakenTime appointment={appointment} readersZone={times.timeZone} />}
       <MixedPapers view={view} />

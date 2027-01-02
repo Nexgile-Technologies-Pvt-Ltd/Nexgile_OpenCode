@@ -17,6 +17,13 @@ describe('who has sent it', () => {
     expect(senderOfMail({ mail: 'm-1', from: null })).toBeNull()
     expect(senderOfMail({ mail: 'm-1' })).toBeNull()
   })
+
+  test('is whoever has filled in the form, and the form itself where nobody knows that', () => {
+    const form = { mail: 'm-1', from: 'noreply@shop.test', to: ['service@shop.test'] }
+    expect(senderOfMail({ ...form, text: 'E-Mail: anna@example.org' })).toBe('anna@example.org')
+    expect(senderOfMail({ ...form, answersTo: ['anna@example.org'] })).toBe('anna@example.org')
+    expect(senderOfMail({ ...form, text: 'My lamp is broken.' })).toBe('noreply@shop.test')
+  })
 })
 
 test('the next one of a sender stands an hour behind the last one that waits, and never in front of where it came', () => {

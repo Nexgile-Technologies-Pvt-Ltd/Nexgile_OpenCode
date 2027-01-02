@@ -3,7 +3,7 @@ import { otherReadings } from '../other-reading.ts'
 
 const day = { path: ['day'], kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const, by: null, writtenOn: null, timeZone: null }
 const weight = { path: ['weight'], kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'nothing' as const, by: null, writtenOn: null, timeZone: null }
-const view = { agent: 'clerk', takesBack: false, input: { id: 'R-1', day: '2027-04-03', weight: '1234' }, twoWays: [day, weight], unread: [], cameIn: null }
+const view = { agent: 'clerk', takesBack: false, input: { id: 'R-1', day: '2027-04-03', weight: '1234' }, twoWays: [day, weight], unread: [], cameIn: null, nobodyReads: [] }
 
 test('the other day and the other number, as people read them, with the whole input', () => {
   expect(otherReadings(view, 'en')).toEqual([
@@ -32,7 +32,7 @@ test('none where nobody could take it, in a list, and where the field says more 
 
 describe('an address that the agent has read nowhere', () => {
   const unread = { path: ['to', '1'], address: 'anna@hill.test', near: ['anna@hil.test'], phone: null }
-  const mail = { agent: 'clerk', takesBack: false, input: { to: ['ben@hil.test', 'Anna Berg <Anna@hill.test>'], title: 'Hello' }, twoWays: [], cameIn: null, unread: [unread] }
+  const mail = { agent: 'clerk', takesBack: false, input: { to: ['ben@hil.test', 'Anna Berg <Anna@hill.test>'], title: 'Hello' }, twoWays: [], cameIn: null, nobodyReads: [], unread: [unread] }
 
   test('gives way to the one that it has read, in its place in the list and with the name before it', () => {
     expect(otherReadings(mail, 'en')).toEqual([

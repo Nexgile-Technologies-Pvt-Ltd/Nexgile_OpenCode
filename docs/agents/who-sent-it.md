@@ -20,6 +20,8 @@ When a run was begun by such a mail or has read one, everybody who is asked for 
 - **It stays as it was** when somebody was asked, and it stands in the text that is kept with the decision.
 - **It waits alone.** Where a package lets people decide equal small ones together, such a one is never among them.
 
+**When the letter came through a form.** A website sends on what somebody has typed there. Its own domain stands behind that mail, so the mail is `proven`, and it says nothing about Anna. So whoever decides reads: "The letter behind this came through a form of a website. Nothing proves who has filled it in." How the Runtime knows such a mail stands in [The answer goes to noreply@](nobody-reads-it.md). Such a request does not have to wait alone: with a form, every letter is like this.
+
 It is a help for whoever reads, and no limit. What must never happen because of such a mail belongs into the package.
 
 Whether the mail is written to you at all is another question: [An email is written to somebody else, and we stand in the copy](only-in-copy.md).
@@ -65,7 +67,7 @@ A condition such as `from: example.org` of a start, or a list of addresses in a 
 - **It is about the address, and not about the name.** "Anna Miller" with the address `anna@exarnple.test` is proven when that domain stands behind it, and it is not `example`: look at the letters. So compare the address with the one that your own system has for this customer, and never with a name. An approver sees [letters of another alphabet](console.md#an-approval) that look like Latin ones.
 - **It is about the domain, and not about the person.** At a large provider, everybody has an address of the same domain.
 - **Somebody can have taken over the mailbox** of your supplier. Then the mail is proven, and it answers the last one that you wrote.
-- **Answers can go elsewhere.** `answersTo` has the addresses that want the answer, when they are others than the one in `from`. In a mail that asks for money, that is a reason to look twice.
+- **Answers can go elsewhere.** `answersTo` has the addresses that want the answer, when they are others than the one in `from`. In a mail that asks for money, that is a reason to look twice. When the mail comes [from an address that nobody reads](nobody-reads-it.md), it is the right one.
 
 So for a new bank account, a new address for goods or a new password, ask the person another way: with a telephone number from your own system, and never with one from the mail. An agent can prepare all of it. The call is for a person. With `as_before`, a package makes sure that somebody is asked about [each other account than before](approvals.md#another-bank-account-than-before), also when the amount is small and whoever wrote the mail is proven.
 

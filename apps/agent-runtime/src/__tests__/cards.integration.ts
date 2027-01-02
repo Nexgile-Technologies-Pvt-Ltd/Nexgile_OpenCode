@@ -239,10 +239,11 @@ describe('what stands on a card', () => {
   test('whoever is asked reads on the card, and in what is kept with the yes, that nothing proves the sender of the email behind it', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
-    const cardOf = async (mailSender?: 'not_proven' | 'failed', language: 'en' | 'de' = 'en') =>
+    const cardOf = async (mailSender?: 'not_proven' | 'failed' | 'passed_on', language: 'en' | 'de' = 'en') =>
       open(await look(mia, await askApproval(program, { run: await openRun(program, { ...(mailSender && { mailSender }) }), role }), { language }))
     expect((await cardOf('not_proven')).card.notes).toContain('Nothing proves that the email behind this comes from the address in it. Ask the person another way before you say yes.')
     expect((await cardOf('failed')).card.notes).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it.')
+    expect((await cardOf('passed_on')).card.notes).toContain('The letter behind this came through a form of a website, and nothing proves who has filled it in. Ask the person another way before you say yes.')
     expect((await cardOf('not_proven', 'de')).saw).toContain('Nichts belegt, dass die E-Mail dahinter von der Adresse darin kommt.')
     expect((await cardOf()).saw).not.toContain('email')
   })
@@ -458,6 +459,21 @@ describe('what stands on a card', () => {
     expect(await notes({}, 'de')).toEqual(['Hier schreibt jemand für eine andere Person: “I am writing for my mother.” Nichts, was gelesen wurde, sagt, dass das erlaubt ist. Der Text verrät “INV-7” und “84.03 EUR” aus den Daten zu Rosa Lamont (K-1002). Sagen Sie nur Ja, wenn Sie wissen, dass das erlaubt ist.'])
     expect(await notes({ proof: 'said', does: 'changes', gives: [], whose: null, more: 2, isTheirs: true }, 'en')).toEqual(['Whoever writes speaks for somebody else: “I am writing for my mother.” There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. They write that they may. Nobody has looked at that. This changes something for the customer. Say yes only when you know that they may.'])
     expect(await notes({ sentences: [], isTheirs: true, proof: 'paper', does: null, gives: [] }, 'en')).toEqual(['Whoever writes speaks for somebody else. Their letter was read with the access of a person, so it is only for this person. A paper that reads like a power of attorney came with the letter. Nobody has looked whether it is real.'])
+  })
+
+  test('whoever is asked reads on the card that nobody would read it, and who waits for the answer', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const one = { path: '/to/0' as string | null, address: 'noreply@shop.test', why: 'name' as 'name' | 'says' | 'form', written: null as string | null, near: ['anna@hill.test'], isHidden: false }
+    const notes = async (change: Partial<typeof one>, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { to: ['noreply@shop.test'] }, nobodyReads: [{ ...one, ...change }] })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /noreply/u.test(note))
+    }
+    expect(await notes({}, 'en')).toEqual(['to: nobody opens the mailbox “noreply@shop.test”. Most likely anna@hill.test waits for the answer. Say yes only when you know that somebody reads it there, or a program does.'])
+    expect(await notes({}, 'de')).toEqual(['to: Das Postfach „noreply@shop.test“ öffnet niemand. Auf die Antwort wartet höchstwahrscheinlich anna@hill.test. Sagen Sie nur Ja, wenn Sie wissen, dass dort jemand mitliest oder ein Programm.'])
+    expect(await notes({ path: null, near: ['anna@hill.test', 'ben@one.test'] }, 'en')).toEqual(['This answers something from “noreply@shop.test”, and nobody opens that mailbox. Most likely one of these waits for the answer: anna@hill.test and ben@one.test. Say yes only when you know that somebody reads it there, or a program does.'])
+    expect((await notes({ why: 'says', written: 'Do not reply.', near: [], isHidden: true }, 'en'))[0]).toContain('says itself that nobody reads an answer. The email names who waits for the answer. It was read with the access of a person')
+    expect((await notes({ why: 'form', near: [] }, 'de'))[0]).toContain('ist das Programm einer Website. Es gibt weiter, was jemand dort eingetippt hat. Nichts, was gelesen wurde, sagt, wer auf eine Antwort wartet.')
   })
 
   test('whoever is asked reads on the card on which day something came in, and what the request says', async () => {

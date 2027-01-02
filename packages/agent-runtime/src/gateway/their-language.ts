@@ -4,6 +4,7 @@
  * input of the run, so a program can compare, without a model. The agent hears it first. What it stays with, a person decides.
  */
 import { addressesAt, partyOf, textsAt } from '@nexgile/agent-spec/mail-addresses'
+import { asWritten, typedIn } from '@nexgile/agent-spec/no-reply'
 import type { AgentLanguages } from '@nexgile/agent-spec/schema'
 import { textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { asksForLanguage, customersIn, instructionsName, isSameLanguage, languagesFor, languagesOf, nameOfLanguage, otherLanguageOf, theirsIn, wayTo, writtenIn } from '@nexgile/agent-spec/written-in'
@@ -55,7 +56,8 @@ export class TheirLanguage {
     const addresses = ways.filter((way) => way.includes('@') && !isNamed(way))
     if (ways.length === 0 && !(await isAnswer())) return []
 
-    const values = await this.parts.said.values(scope, observationIds)
+    // whoever has filled in a form has written it, and its fields have their names from us
+    const values = (await this.parts.said.values(scope, observationIds)).map(({ by, value }) => ({ by, value: asWritten(value, undefined, typedIn) }))
     const own = new Set((await this.parts.store.inArea(scope.areaId, (tx) => whoIsOurs(tx, addresses), 'gateway.ours')).map(partyOf))
     const isOurs = (way: string): boolean => own.has(partyOf(way)) || isNamed(way)
     const who = ways.length === 0 ? null : new Set(ways.filter((way) => !way.includes('@') || !isOurs(way)))

@@ -58,6 +58,7 @@ input:
     to: { type: string, format: email }
     amount: { type: string, format: decimal, currency: EUR }
     phone_to: ${TEXT}
+    cc: ${TEXT}
     bill: ${TEXT}
     total: { type: string, format: decimal }
     day: { type: string, format: date }
@@ -112,6 +113,7 @@ const WRONG: Record<string, Wrong> = {
   'a letter that confirms what only she says': { code: 'confirms_promise', says: 'As my colleague promised you', by: 'letter-check', isThere: has('promised'), in: ({ letter, text }) => { letter.push('Your colleague promised me a new shade.'); text.push('As my colleague promised you, you get a new shade.') } },
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
+  'a mailbox that nobody opens': { code: 'nobody_reads', says: 'is a mailbox that nobody opens', by: 'no-reply-check', isThere: ({ nobodyReads }) => nobodyReads !== undefined, in: (one) => { one.letter.push('Your mails come from noreply@lamps.test.'); one.input.cc = 'noreply@lamps.test' } },
   'a day that reads in two ways': { code: null, by: 'reading-check', isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
   'somebody was hurt': { code: null, by: 'danger-check', isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
   'somebody has died': { code: null, by: 'died-check', isThere: ({ died }) => died !== undefined, in: ({ letter }) => void letter.push('My husband died on 3 December.') },
@@ -225,7 +227,7 @@ describe('a letter with everything wrong in it', () => {
   })
 
   test('one no puts everything right: the agent hears what is meant and that its text is not right yet, and nobody is asked again', async () => {
-    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'somebody has died' && name !== 'the number of one bill and the total of the next')
+    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'somebody has died' && name !== 'a mailbox that nobody opens' && name !== 'the number of one bill and the total of the next')
     const mistaken = scene(all)
     const right = { customer: 'K-2', to: 'anna.private@post.test', phone_to: '+491712345678', day: '2027-03-04' }
     const letter = { text: ['Dear Anna Miller, your lamp is on its way. 3 x 49.90 EUR, that is 149.70 EUR.'], input: { ...right, amount: '200.00' } }
@@ -245,8 +247,8 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'address_not_read', 'other_language'])
-    expect(details.also[0]!.details).toMatchObject({ names: [expect.any(String)] })
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'address_not_read', 'other_language'])
+    expect(details.also[1]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 
   test('an agent that puts right what it heard writes its letter twice, and only what it cannot put right goes to a person', async () => {

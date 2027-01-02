@@ -34,6 +34,7 @@ import type { LettersOfOthers } from './of-others.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
 import type { SpokenFor } from '../speaks-for/index.ts'
+import type { MailboxesOfNobody } from './nobody-reads.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
@@ -451,6 +452,8 @@ export interface GatewayParts {
   speaksFor?: Pick<SpokenFor, 'look'>
   /** Without it, what holds from 1 January is taken for an order of December. */
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
+  /** Without it, the answer to a form goes to the `noreply` address of the website. */
+  nobodyReads?: Pick<MailboxesOfNobody, 'look'>
   /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */
   cameIn?: Pick<DaysOfReceipt, 'look'>
   /** Without it, nobody hears before an action that its system cuts a text or moves a day. */

@@ -177,6 +177,15 @@ describe('a letter of an agent in another language than the one of whoever gets 
 })
 
 describe('a letter that a later step of the workflow sends', () => {
+  test('through the form of a website: the language is the one in which they have typed, and not the one of its fields', async () => {
+    const form = mail(`Vor- und Nachname: Anna Nowak\nIhre E-Mail-Adresse: ${ANNA}\nIhre Nachricht an uns:\n${IN_POLISH}`, { from: 'noreply@acme.test' })
+    // the agent hears both at once, also when it would have sent it to the form
+    expect((await acts([reads, sends(GERMAN, { to: ['noreply@acme.test'] }), sends(POLISH)], [form])).asked).toBeNull()
+    expect(c.heard()[1]).toContain('“noreply@acme.test” is a mailbox that nobody opens')
+    expect(c.heard()[1]).toContain('- "text" is in German. Write it in Polish.')
+    expect(c.mails.map(({ to }) => to)).toEqual([[ANNA]])
+  })
+
   const LETTER = (figures: string) => `- { id: mails, title: Mails, kind: read, read: read-mail }\n${figures}\n- { id: mail, title: Mail, kind: action, action: send-mail, with: { to: ["\${input.invoiceId}"], subject: Lamps, text: "\${steps.figures.output.answer}" } }`
   const MAILS = '    mails: { type: array, items: { type: object, properties: { id: { type: string }, from: { type: string }, to: { type: array, items: { type: string } }, language: { type: string }, text: { type: string } } } }'
   const pkg = () => writer({ steps: LETTER, tools: [], mode: 'read', answer: '{ type: string, maxLength: 2000 }', input: MAILS, with: '{ question: "${input.invoiceId}", mails: "${steps.mails.output}" }' })

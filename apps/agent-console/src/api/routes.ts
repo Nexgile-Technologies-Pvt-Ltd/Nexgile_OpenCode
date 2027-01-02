@@ -33364,7 +33364,7 @@ export interface ApiRoutes {
         goesAt: string | null
         countsAt: string | null
         isFarAbove: boolean
-        mailSender: "not_proven" | "failed" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | null
         mailInCopy: boolean
         hasCameAgain: boolean
         run: string
@@ -33793,7 +33793,7 @@ export interface ApiRoutes {
         half: string | null
         since: string
       }>
-      mailSender: "not_proven" | "failed" | null
+      mailSender: "not_proven" | "failed" | "passed_on" | null
       mailInCopy: boolean
       notNow: {
         until: string
@@ -33913,6 +33913,14 @@ export interface ApiRoutes {
         gives: Array<string>
         whose: string | null
       } | null
+      nobodyReads: Array<{
+        path: Array<string> | null
+        address: string
+        why: "name" | "says" | "form"
+        written: string | null
+        near: Array<string>
+        isHidden: boolean
+      }>
       otherDay: {
         says: Array<string>
         documents: Array<{
@@ -34774,7 +34782,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -34894,6 +34902,14 @@ export interface ApiRoutes {
           gives: Array<string>
           whose: string | null
         } | null
+        nobodyReads: Array<{
+          path: Array<string> | null
+          address: string
+          why: "name" | "says" | "form"
+          written: string | null
+          near: Array<string>
+          isHidden: boolean
+        }>
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -35620,7 +35636,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -35740,6 +35756,14 @@ export interface ApiRoutes {
           gives: Array<string>
           whose: string | null
         } | null
+        nobodyReads: Array<{
+          path: Array<string> | null
+          address: string
+          why: "name" | "says" | "form"
+          written: string | null
+          near: Array<string>
+          isHidden: boolean
+        }>
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -36468,7 +36492,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -36588,6 +36612,14 @@ export interface ApiRoutes {
           gives: Array<string>
           whose: string | null
         } | null
+        nobodyReads: Array<{
+          path: Array<string> | null
+          address: string
+          why: "name" | "says" | "form"
+          written: string | null
+          near: Array<string>
+          isHidden: boolean
+        }>
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -37314,7 +37346,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -37434,6 +37466,14 @@ export interface ApiRoutes {
           gives: Array<string>
           whose: string | null
         } | null
+        nobodyReads: Array<{
+          path: Array<string> | null
+          address: string
+          why: "name" | "says" | "form"
+          written: string | null
+          near: Array<string>
+          isHidden: boolean
+        }>
         otherDay: {
           says: Array<string>
           documents: Array<{

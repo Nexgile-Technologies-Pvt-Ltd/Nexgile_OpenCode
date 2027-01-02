@@ -874,7 +874,8 @@
       "speaks_for": [92,".Approval.SpeaksFor"],
       "keeps_otherwise": [93,"list .Approval.KeepsOtherwise"],
       "appointment": [94,".Approval.Appointment"],
-      "mail_in_copy": [95,"bool"]
+      "mail_in_copy": [95,"bool"],
+      "nobody_reads": [96,"list .Approval.NobodyRead"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1914,6 +1915,14 @@
     "Approval.Appointment.Free": {
       "from_where": [1,"string"],
       "until": [2,"string"]
+    },
+    "Approval.NobodyRead": {
+      "path": [1,".Strings"],
+      "address": [2,"string"],
+      "why": [3,"string"],
+      "written": [4,"string"],
+      "near": [5,"list string"],
+      "is_hidden": [6,"bool"]
     }
   },
   "calls": {

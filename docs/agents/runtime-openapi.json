@@ -260298,6 +260298,7 @@
                             "enum": [
                               "not_proven",
                               "failed",
+                              "passed_on",
                               null
                             ]
                           },
@@ -262947,6 +262948,7 @@
                       "enum": [
                         "not_proven",
                         "failed",
+                        "passed_on",
                         null
                       ]
                     },
@@ -263636,6 +263638,57 @@
                         "gives",
                         "whose"
                       ]
+                    },
+                    "nobodyReads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "name",
+                              "says",
+                              "form"
+                            ]
+                          },
+                          "written": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "near": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "isHidden": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "address",
+                          "why",
+                          "written",
+                          "near",
+                          "isHidden"
+                        ]
+                      }
                     },
                     "otherDay": {
                       "type": [
@@ -265635,6 +265688,7 @@
                     "promised",
                     "cameIn",
                     "speaksFor",
+                    "nobodyReads",
                     "otherDay",
                     "notAttached",
                     "appointment",
@@ -269162,6 +269216,7 @@
                           "enum": [
                             "not_proven",
                             "failed",
+                            "passed_on",
                             null
                           ]
                         },
@@ -269851,6 +269906,57 @@
                             "gives",
                             "whose"
                           ]
+                        },
+                        "nobodyReads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "says",
+                                  "form"
+                                ]
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "isHidden": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "why",
+                              "written",
+                              "near",
+                              "isHidden"
+                            ]
+                          }
                         },
                         "otherDay": {
                           "type": [
@@ -271850,6 +271956,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "nobodyReads",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -274363,6 +274470,7 @@
                           "enum": [
                             "not_proven",
                             "failed",
+                            "passed_on",
                             null
                           ]
                         },
@@ -275052,6 +275160,57 @@
                             "gives",
                             "whose"
                           ]
+                        },
+                        "nobodyReads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "says",
+                                  "form"
+                                ]
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "isHidden": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "why",
+                              "written",
+                              "near",
+                              "isHidden"
+                            ]
+                          }
                         },
                         "otherDay": {
                           "type": [
@@ -277051,6 +277210,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "nobodyReads",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -279563,6 +279723,7 @@
                           "enum": [
                             "not_proven",
                             "failed",
+                            "passed_on",
                             null
                           ]
                         },
@@ -280252,6 +280413,57 @@
                             "gives",
                             "whose"
                           ]
+                        },
+                        "nobodyReads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "says",
+                                  "form"
+                                ]
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "isHidden": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "why",
+                              "written",
+                              "near",
+                              "isHidden"
+                            ]
+                          }
                         },
                         "otherDay": {
                           "type": [
@@ -282251,6 +282463,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "nobodyReads",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -284764,6 +284977,7 @@
                           "enum": [
                             "not_proven",
                             "failed",
+                            "passed_on",
                             null
                           ]
                         },
@@ -285453,6 +285667,57 @@
                             "gives",
                             "whose"
                           ]
+                        },
+                        "nobodyReads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ],
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "address": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "says",
+                                  "form"
+                                ]
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "near": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "isHidden": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "address",
+                              "why",
+                              "written",
+                              "near",
+                              "isHidden"
+                            ]
+                          }
                         },
                         "otherDay": {
                           "type": [
@@ -287452,6 +287717,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "nobodyReads",
                         "otherDay",
                         "notAttached",
                         "appointment",

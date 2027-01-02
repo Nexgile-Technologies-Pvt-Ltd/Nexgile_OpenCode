@@ -31,7 +31,7 @@ cup. Of data it says nothing about the parcel of another customer, the reviews o
 
 **Where it looks:** at a message in a conversation, at the mail or the form with which a run began, at [a second letter about the same case](came-again.md), at each mail that an agent reads in a mailbox, and at [an attached letter](letters-in-files.md) when an agent reads that file.
 
-**Where it does not look:** tests (only a Runtime for developers looks at them too), what a schedule starts, what a mail program has sent by itself, what a letter quotes of an earlier one, mails that are older than 92 days, and attached files that are [no letter, or that no agent reads](letters-in-files.md#not-looked-at).
+**Where it does not look:** tests (only a Runtime for developers looks at them too), what a schedule starts, what a mail program has sent by itself (a letter that somebody has typed [into a form of a website](nobody-reads-it.md#whoever-has-filled-in-the-form-is-the-sender) is looked at), what a letter quotes of an earlier one, mails that are older than 92 days, and attached files that are [no letter, or that no agent reads](letters-in-files.md#not-looked-at).
 
 ## What you do with one
 

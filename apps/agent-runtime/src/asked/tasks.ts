@@ -97,7 +97,7 @@ const setDay = ({ what, day, isOver, isLast }: WantedDay): string => `${WANTS[wh
 /** What another program shows to the person whose yes is needed: in words, and for the program. */
 export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
   const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
-  const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
+  const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : about.mailSender === 'passed_on' ? 'The letter behind this came through a form of a website, and nothing proves who has filled it in, so ask the person another way first. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
   const copy = about.mailInCopy === undefined ? '' : 'The email behind this is written to somebody else, and the mailbox that it came into stands only in its copy, so ask whether they do it already. '
   const came = about.cameAgain === undefined ? null : (about.cameAgain as { came: number }).came
   const again = came === null ? '' : CAME_LATER

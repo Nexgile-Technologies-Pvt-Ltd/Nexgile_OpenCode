@@ -51,6 +51,9 @@ export function nameOf(way: readonly string[], { titles }: Pick<Fields, 'titles'
 /** The way to a field that the Runtime names, `['lines', '0', 'price']`, as the lines have it: they count from one. */
 export const wayOf = (path: readonly string[]): string[] => path.map((part) => (isNumberOfEntry(part) ? String(Number(part) + 1) : part))
 
+/** The same without the number at the end, where the value of the entry stands beside its name: "to: noreply@shop.test", and not "to › 1". */
+export const wayToList = (path: readonly string[]): string[] => wayOf(isNumberOfEntry(path.at(-1) ?? '') ? path.slice(0, -1) : path)
+
 /** The same for the value of one field, which has no name of its own any more. */
 export function insideOf(way: readonly string[], fields: Fields): Fields {
   const place = placeOf(way)

@@ -18,7 +18,7 @@ const FOUND: Appointment = {
   ...at('11:00', '12:00'), isSeries: false, timeZone: 'Europe/Berlin', taken: [{ of: 'mia@acme.test', kind: 'calendar', ...at('11:30', '12:30'), isOurs: false }], more: 0, isPast: false,
   free: [at('09:30', '10:30'), at('12:30', '13:30'), at('15:00', '16:00'), at('11:00', '12:00', '14'), at('11:00', '12:00', '15')],
 }
-const view = { danger: [], keepsOtherwise: [], died: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, speaksFor: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { danger: [], keepsOtherwise: [], died: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], speaksFor: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
 
 function markup(language: Language, change: Partial<Appointment> | null = {}, zone = 'Europe/Berlin'): string {
   const memory = createMemory()
@@ -65,7 +65,7 @@ test('no sign turns an address around, and nobody says yes before it stands ther
 })
 
 const input = { title: 'Visit', from: '2027-01-13T10:00:00Z', until: '2027-01-13T12:00:00+01:00', text: 'See you at 11 on 2027-01-13.', guests: ['otto@northwind.test'] }
-const of = (change: Partial<Approval> = {}) => ({ agent: 'desk', takesBack: false, input, appointment: FOUND, twoWays: [], unread: [], oneOf: [], ...change }) as unknown as Parameters<typeof correctionsOf>[0]
+const of = (change: Partial<Approval> = {}) => ({ agent: 'desk', takesBack: false, input, appointment: FOUND, twoWays: [], unread: [], oneOf: [], cameIn: null, nobodyReads: [], ...change }) as unknown as Parameters<typeof correctionsOf>[0]
 
 test('one press gives the agent a free time, the nearest first: begin and end move together, and the rest stays', () => {
   const all = otherTimesFree(of(), 'en')

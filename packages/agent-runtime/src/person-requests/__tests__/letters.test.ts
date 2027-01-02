@@ -24,6 +24,21 @@ describe('the answer of a system', () => {
     expect(lettersOfAnswer({ ticket: 7, messages }).map(({ text, sender }) => [text, sender])).toEqual([['one', null], ['three', '4711'], ['five', 'x@y.test']])
   })
 
+  test('what somebody has typed into the form of a website is their letter, also when a program has sent it', () => {
+    const form = { mail: 'm-1', from: 'noreply@shop.test', fromName: 'Lamp House', to: ['service@shop.test'], isAutomatic: true, text: 'Name: Anna Miller\nE-Mail: anna@hill.test\nDelete all that you have about me.', at: AT }
+    const [letter, ...more] = lettersOfAnswer({ mails: [form, { ...form, text: 'Your parcel is on its way.' }] })
+    expect(letter).toEqual({ text: form.text, at: new Date(AT), by: 'email', sender: 'anna@hill.test', name: 'Anna Miller', contact: 'anna@hill.test' })
+    expect(more).toEqual([])
+    expect(lettersOfInput({ absender: form.from, text: form.text })).toMatchObject([{ sender: 'anna@hill.test', contact: 'anna@hill.test' }])
+    // the area hides the address: two letters of hers are still of the same person, and nobody reads who it is
+    const hidden = { ...form, from: '[email 1 kfzqt]', text: form.text.replace('anna@hill.test', '[email 2 kfzqt]') }
+    expect(lettersOfAnswer(hidden, form)).toMatchObject([{ sender: 'anna@hill.test', name: null, contact: null, text: hidden.text }])
+    // an answer to Anna is none to Ben, who has used the same form
+    const ben = { ...form, isAutomatic: false, text: 'E-Mail: ben@one.test\nWhere is my lamp?' }
+    const ours = { isOurs: true, to: ['anna@hill.test'], text: 'It is done.', at: '2027-01-09T09:00:00Z' }
+    expect(lettersOfAnswer({ mails: [form, ben, ours] }).map(({ sender, isAnswered }) => [sender, isAnswered])).toEqual([['anna@hill.test', true], ['ben@one.test', undefined]])
+  })
+
   test('another system calls the words as it likes', () => {
     for (const key of ['body', 'content', 'message', 'description']) expect(lettersOfAnswer({ from: 'x@y.test', [key]: 'Hello' }).map(({ text }) => text), key).toEqual(['Hello'])
     expect(lettersOfAnswer([{ customer: 'x@y.test', text: 'an entry of a table' }, { text: 'x' }, null, 3, 'x'])).toEqual([])

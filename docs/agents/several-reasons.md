@@ -34,6 +34,7 @@ In the order in which a person reads it:
 | The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |
 | It says that something came in on another day than the one on which it did | Yes | [The day on which something came in](came-in.md) |
 | Something else stands in the calendar at the time of an appointment, or that time is over | Yes | [Appointments](appointments.md) |
+| It goes to an address that nobody reads, such as `noreply@` | Yes | [An answer that nobody reads](nobody-reads-it.md) |
 | The values stand in several documents of one scan | Yes | [Files](files.md#several-documents-in-one-scan) |
 | "Tomorrow" is another day by the time it goes out | Yes, by itself | [Days that move](days-that-move.md) |
 | A day, a time or a number reads in two ways | No. A person decides | [Two ways to read it](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways) |
@@ -68,7 +69,7 @@ An agent has a limited number of [calls to a model](agents.md). A letter with al
 The page of the decision says "9 things stand out here. Your yes or no is for all of them." when there are more than two, and shows them in the order of the table. **Why you are asked** names each reason that would have asked you by itself. [The card in a chat](approvals.md#in-a-chat-program) has the same order. When it
 does not all fit there, the card says so and leads to the page.
 
-**No, and put it right** stands there when two or more things have a better value that the program knows: the other day, the day on which the letter came, another one of the customers, the address that the agent has read. Choose those that are right, write what else is wrong, and say no once. The agent hears that you want exactly this, and that
+**No, and put it right** stands there when two or more things have a better value that the program knows: the other day, the day on which the letter came, another one of the customers, the address that the agent has read, whoever has filled in the form. Choose those that are right, write what else is wrong, and say no once. The agent hears that you want exactly this, and that
 its text is still open where it was. It asks again, and another person decides, as with every [other value](approvals.md#what-a-person-can-say) that somebody gives.
 
 ## What the record says

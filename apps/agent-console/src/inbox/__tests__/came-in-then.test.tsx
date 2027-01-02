@@ -17,7 +17,7 @@ type CameIn = NonNullable<Approval['cameIn']>
 const FIELD: CameIn['says'][number] = { path: ['received_on'], written: null, day: '2026-12-02' }
 const SENTENCE: CameIn['says'][number] = { path: ['text'], written: 'We received your cancellation today.', day: '2026-12-02' }
 const FOUND: CameIn = { says: [FIELD], late: [], came: ['2026-11-30'] }
-const view = { danger: [], keepsOtherwise: [], died: [], farAbove: [], elsewhere: null, speaksFor: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { received_on: 'Received on' }, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { danger: [], keepsOtherwise: [], died: [], farAbove: [], elsewhere: null, speaksFor: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { received_on: 'Received on' }, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, change: Partial<CameIn> | null = {}): string {
   const memory = createMemory()
@@ -51,7 +51,7 @@ test('no sign turns the text around, and nobody says yes before it stands there'
 
 test('with one press the agent books the right day, where nobody can mean another one', () => {
   const input = { contract: 'K-4711', received_on: '2026-12-02', part: { received_on: '2026-12-02' } }
-  const of = { agent: 'writer', takesBack: false, speaksFor: null, input, twoWays: [], unread: [], cameIn: FOUND }
+  const of = { agent: 'writer', takesBack: false, speaksFor: null, input, twoWays: [], unread: [], nobodyReads: [], cameIn: FOUND }
   expect(otherReadings(of, 'en')).toEqual([{ kind: 'came', written: '2 December 2026', value: '30 November 2026', along: [], wanted: { ...input, received_on: '2026-11-30' } }])
   // all fields that say so at once
   expect(otherReadings({ ...of, cameIn: { ...FOUND, says: [FIELD, { ...FIELD, path: ['part', 'received_on'] }] } }, 'en')[0]!.wanted).toEqual({ contract: 'K-4711', received_on: '2026-11-30', part: { received_on: '2026-11-30' } })

@@ -8,7 +8,7 @@ import { getPersonInArea } from '@nexgile/agent-runtime/store'
 import { isMay, isShownMoment } from '@nexgile/agent-spec/shown-before'
 import { checkIn, nameOfRuleIn } from '@nexgile/agent-spec/content-rules'
 import { SEVERITY_WORDS, titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
-import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
+import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf, wayToList } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
 import { type ApprovalView, approvalView } from '../approval-view.ts'
@@ -62,11 +62,11 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, appointment, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, appointment, nobodyReads, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], ...(keepsOtherwise.length > 0 ? [keepsOtherwise.map(({ field, how, by }) => [field, how, by])] : []), elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), ...(appointment ? [appointment] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), ...(appointment ? [appointment] : []), ...(nobodyReads.length > 0 ? [nobodyReads] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ...aboutWanted(wanted),
   ])
 }
@@ -206,6 +206,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...openIn(({ kind }) => kind === 'not_attached'),
       ...(view.cameIn === null ? [] : [cameInOnCard(view.cameIn, view.inputFields, writer)]),
       ...(view.appointment === null ? [] : [oddTimeOnCard(view.appointment, writer)]),
+      ...(view.nobodyReads.length === 0 ? [] : [nobodyOnCard(view.nobodyReads, view.inputFields, writer)]),
       ...papersOnCard(view, writer),
       ...movedOf(view.moving).map(({ path, written: there, says, writtenOn, meant, reads }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there ?? ''), from: writer.weekday(writtenOn), on: writer.weekday(view.moving!.on) }
@@ -331,6 +332,18 @@ function otherDayOnCard({ says, documents, of, askedOn }: NonNullable<ApprovalVi
     of === null ? say('terms_nobody', { day: writer.longDay(askedOn!) }) : of.day === null ? say('terms_hidden') : say(`terms_of_${of.kind}`, { day: writer.longDay(of.day) }),
     ...held,
     says.length === 0 ? say('terms_all') : say('terms_says', { says: writer.list(says.map((one) => `“${written(one)}”`)) }),
+  ].join(' ')
+}
+
+/** It goes to an address that nobody reads, and somebody waits for the answer. */
+function nobodyOnCard(all: ApprovalView['nobodyReads'], fields: ApprovalView['inputFields'], writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  return [
+    ...all.flatMap(({ path, address, why, near, isHidden }) => [
+      path === null ? say('nobody_answer', { address: written(address) }) : say(`nobody_${why}`, { field: written(nameOf(wayToList(path), fields)), address: written(address) }),
+      near.length > 0 ? say(near.length === 1 ? 'nobody_near' : 'nobody_several', { near: writer.list(near.map((one) => written(one))) }) : say(isHidden ? 'nobody_hidden' : 'nobody_unknown'),
+    ]),
+    say('nobody_yes'),
   ].join(' ')
 }
 

@@ -1,7 +1,7 @@
 /**
  * What somebody can give the agent in place of what it took, with one press: of a day or a number that can be read in two ways the other one ("No, take
  * 4 March 2027"), of a time by the clock of somebody else the one that the text means, and of an address that the agent has read nowhere one that it did
- * read and that is nearly the same, and of a telephone number the one that is meant most likely.
+ * read and that is nearly the same, of a mailbox that nobody opens the address of whoever waits, and of a telephone number the one that is meant most likely.
  */
 import { decimalIn } from '@nexgile/agent-spec/values'
 import type { Language } from '../i18n/index.ts'
@@ -9,7 +9,7 @@ import { asWrittenIn, longDayIn } from '../ui/time.ts'
 import type { Approval } from './words.ts'
 
 export interface OtherReading {
-  kind: 'reading' | 'address' | 'phone' | 'came'
+  kind: 'reading' | 'address' | 'phone' | 'nobody' | 'came'
   written: string
   /** As people read it. */
   value: string
@@ -21,7 +21,7 @@ export interface OtherReading {
 type Reading = Approval['twoWays'][number]
 
 /** Without an agent nobody could take another value. */
-export function otherReadings({ agent, takesBack, input, twoWays, unread, cameIn }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread' | 'cameIn'>, language: Language): OtherReading[] {
+export function otherReadings({ agent, takesBack, input, twoWays, unread, nobodyReads, cameIn }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread' | 'nobodyReads' | 'cameIn'>, language: Language): OtherReading[] {
   if (agent === null || takesBack) return []
   return [
     // only of a field of its own: one in a list is changed below, where all of it stands
@@ -34,15 +34,25 @@ export function otherReadings({ agent, takesBack, input, twoWays, unread, cameIn
     ...otherTimes(input, twoWays.filter(({ kind, took, other }) => kind === 'moment' && took !== other), language),
     ...unread.flatMap(({ path, address, near, phone }) =>
       near.flatMap((one): OtherReading[] => {
-        const wanted = changedAt(input, path, (now) => {
-          const at = typeof now === 'string' ? now.toLowerCase().indexOf(address) : -1
-          return at < 0 ? undefined : (now as string).slice(0, at) + one + (now as string).slice(at + address.length)
-        })
+        const wanted = changedAt(input, path, (now) => withAnother(now, address, one))
         return wanted === undefined ? [] : [{ kind: phone === null ? 'address' : 'phone', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }]
+      }),
+    ),
+    ...nobodyReads.flatMap(({ path, address, near }) =>
+      near.flatMap((one): OtherReading[] => {
+        // the name that stands before the address is the one of the form
+        const wanted = path && changedAt(input, path, (now) => (typeof now === 'string' && !/[,;]/u.test(now) && now.trim().endsWith('>') ? withAnother(now, now, one) : withAnother(now, address, one)))
+        return wanted ? [{ kind: 'nobody', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }] : []
       }),
     ),
     ...dayItCameIn(input, cameIn, language),
   ]
+}
+
+/** Undefined: it does not stand there. */
+function withAnother(now: unknown, address: string, other: string): string | undefined {
+  const at = typeof now === 'string' ? now.toLowerCase().indexOf(address.toLowerCase()) : -1
+  return at < 0 ? undefined : (now as string).slice(0, at) + other + (now as string).slice(at + address.length)
 }
 
 /** One for all fields that say when it came in. Of two days on which something came nobody knows which one is meant, and a sentence is written anew below. */

@@ -15,7 +15,7 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], died: [], farAbove: [], elsewhere: null, speaksFor: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { danger: [], died: [], farAbove: [], elsewhere: null, speaksFor: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
 const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read' | 'is'> & { read?: string; is?: string | null }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, is: null, ...one })) })
 
 function read(language: Language, of: typeof view): string {
@@ -172,7 +172,7 @@ test('an address that the agent has read nowhere stands there, with the one that
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'Dear [Name]', invoiceId: 'INV-3', lines: [{ note: 'For [Name]' }] }
-  const of = { agent: 'writer', takesBack: false, speaksFor: null, input, shows: null, moving: null, otherDay: null, notAttached: null, cameIn: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
+  const of = { agent: 'writer', takesBack: false, speaksFor: null, input, shows: null, moving: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
   expect(textsOf(of)).toEqual(['text'])
   expect([textsOf({ ...of, unfinished: [] }), textsOf({ ...of, agent: null }), textsOf({ ...of, takesBack: true })]).toEqual([[], [], []])
 })

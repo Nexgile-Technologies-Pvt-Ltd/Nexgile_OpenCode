@@ -864,7 +864,7 @@ message Inbox {
     bool is_test = 16;
     bool is_talk = 17;
     bool is_far_above = 18;
-    // One of: not_proven, failed.
+    // One of: not_proven, failed, passed_on.
     optional string mail_sender = 19;
     bool has_came_again = 20;
     optional string counts_at = 21;
@@ -1314,7 +1314,7 @@ message Approval {
   repeated .nexgile.runtime.v1.Question.NotReached not_reached = 61;
   bool passed_on = 62;
   repeated FarAbove far_above = 63;
-  // One of: not_proven, failed.
+  // One of: not_proven, failed, passed_on.
   optional string mail_sender = 64;
   repeated TwoWay two_ways = 65;
   InParts in_parts = 66;
@@ -1347,6 +1347,7 @@ message Approval {
   repeated KeepsOtherwise keeps_otherwise = 93;
   Appointment appointment = 94;
   bool mail_in_copy = 95;
+  repeated NobodyRead nobody_reads = 96;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1752,6 +1753,16 @@ message Approval {
     optional string does = 5;
     repeated string gives = 6;
     optional string whose = 7;
+  }
+
+  message NobodyRead {
+    Strings path = 1;
+    string address = 2;
+    // One of: name, says, form.
+    string why = 3;
+    optional string written = 4;
+    repeated string near = 5;
+    bool is_hidden = 6;
   }
 
   message OtherDay {

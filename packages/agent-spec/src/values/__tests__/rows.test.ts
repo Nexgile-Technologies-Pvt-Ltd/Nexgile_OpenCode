@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { insideOf, meaningOf, MOST_ROWS, nameOf, rowsOf, wayOf, type Fields } from '../rows.ts'
+import { insideOf, meaningOf, MOST_ROWS, nameOf, rowsOf, wayOf, wayToList, type Fields } from '../rows.ts'
 
 const titled = (titles: Record<string, string>): Fields => ({ titles, forms: {} })
 const lines = (value: unknown, titles: Record<string, string> = {}) => rowsOf(value, titled(titles)).rows.map(({ name, value: one, empty }) => (empty ? [name, one, empty] : [name, one]))
@@ -73,4 +73,8 @@ test('a field that the Runtime has written in says who the person is, at its own
   expect(rowsOf({ askedBy: 'mia@acme.test', more: { askedBy: 'other@acme.test' } }, fields).rows).toEqual([{ name: 'For', value: 'mia@acme.test', person: 'Mia Member' }, { name: 'more › askedBy', value: 'other@acme.test' }])
   expect(rowsOf('mia@acme.test', insideOf(['askedBy'], fields)).rows).toEqual([{ name: '', value: 'mia@acme.test', person: 'Mia Member' }])
   expect(rowsOf({ askedBy: null }, fields).rows).toEqual([{ name: 'For', value: null }])
+})
+
+test('the name of a list without the number of the entry, where its value stands beside it', () => {
+  expect([['to', '0'], ['to'], ['lines', '1', 'price'], ['mails', '2', 'to', '3'], ['0'], []].map(wayToList)).toEqual([['to'], ['to'], ['lines', '2', 'price'], ['mails', '3', 'to'], [], []])
 })

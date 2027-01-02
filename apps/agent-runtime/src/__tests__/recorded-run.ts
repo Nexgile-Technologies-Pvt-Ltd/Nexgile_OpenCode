@@ -40,7 +40,7 @@ export interface RecordedOptions {
   subject?: string
   input?: JsonObject
   /** It was begun by an email, and nothing proves who has sent that. */
-  mailSender?: 'not_proven' | 'failed'
+  mailSender?: 'not_proven' | 'failed' | 'passed_on'
   mailInCopy?: boolean
   /** A release of `installed-release.ts`, with the workflow `refund`. Without it, one that only has a row. */
   release?: { id: string; package: string }

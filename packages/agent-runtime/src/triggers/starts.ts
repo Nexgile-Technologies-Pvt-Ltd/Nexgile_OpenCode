@@ -10,6 +10,7 @@ import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, plainData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { asWritten, writerOf } from '@nexgile/agent-spec/no-reply'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
@@ -523,8 +524,8 @@ export class Starts {
       return checked.refusal
     }
     const kept = checked && !isJoined ? await store.keep(areaId, `runs/${runId}`, checked.input) : null
-    // what a clock or a program has written asks nothing, and nobody has written what somebody tries
-    const isNobodys = !checked || asked.isTrial || asked.schedule || asked.happened?.isAutomatic
+    // what a clock or a program has written asks nothing, unless it has passed on what somebody has typed into a form, and nobody has written what somebody tries
+    const isNobodys = !checked || asked.isTrial || asked.schedule || (asked.happened?.isAutomatic && !(asked.entry && writerOf(asked.entry) !== null))
     const cameAt = asked.happened?.at ?? at
     const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
     const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
@@ -715,7 +716,8 @@ export class Starts {
   /** Who has sent what begins the run, as a digest. Null: nobody knows it, or somebody tries it. */
   private senderOf({ entry, isTrial }: Asked, { row, trigger }: Pick<Opened, 'row' | 'trigger'>, { input, run }: { input: JsonObject; run: NonNullable<ExprValues['run']> }): string | null {
     if (isTrial) return null
-    const said = trigger.from && evaluate(trigger.from, { input, run })
+    // everybody who uses the form of the website would be one sender
+    const said = trigger.from && evaluate(trigger.from, { input: asWritten(input), run })
     const from = sameSender(said ? (said.ok ? nameOfCase(said.value) : '') : ((entry && senderOfMail(entry)) ?? ''))
     return from === null ? null : this.nameOfThing(JSON.stringify(['from', row.id, from]))
   }

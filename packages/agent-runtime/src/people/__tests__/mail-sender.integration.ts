@@ -82,3 +82,17 @@ test('what a ready connection says about the senders of its mails', () => {
   ]
   for (const [answer, is] of said) expect([answer, senderDoubtIn(answer)]).toEqual([answer, is])
 })
+
+test('a letter that came through the form of a website: nothing proves who has filled it in, and that is the least of the three', async () => {
+  const form = { mail: 'm-1', from: 'noreply@shop.test', sender: 'proven', text: 'E-Mail: anna@hill.test\nHere is my new account.' }
+  expect(senderDoubtIn(form)).toBe('passed_on')
+  expect(senderDoubtIn({ mails: [form, { ...form, from: 'anna@hill.test' }] })).toBe('passed_on')
+  expect(senderDoubtIn({ mails: [form, { ...form, sender: 'not_proven' }] })).toBe('not_proven')
+  expect(senderDoubtIn({ ...form, sender: 'failed' })).toBe('failed')
+  // nobody stands in it, an ordinary mail, and a record that is no mail of a mailbox
+  for (const one of [{ ...form, text: 'Your parcel is there.' }, { ...form, from: 'anna@hill.test' }, { from: form.from, text: form.text }]) expect(senderDoubtIn(one)).toBeNull()
+  expect(await doubt({ begun: 'passed_on' })).toBe('passed_on')
+  expect(await doubt({ begun: 'passed_on', read: ['not_proven'] })).toBe('not_proven')
+  expect(await doubt({ begun: 'failed', read: ['passed_on'] })).toBe('failed')
+  expect((await asked(await aRun({ begun: 'passed_on' }))).mailSender).toBe('passed_on')
+})

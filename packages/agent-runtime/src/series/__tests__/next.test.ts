@@ -145,7 +145,7 @@ describe('what is said about tries', () => {
 describe('as what a run failed', () => {
   test('each refusal of the gateway is sorted: none that a rule or a person said counts as something that passes', () => {
     const passes = (Object.keys(REFUSALS) as Refusal[]).filter((code) => failedAs('failed', code) !== 'refused')
-    expect(passes.toSorted()).toEqual(['address_not_read', 'another_day', 'bad_input', 'came_earlier', 'changed_since', 'confirms_promise', 'data_changed', 'days_moved', 'for_colleagues', 'key_reused', 'mixed_papers', 'not_answered', 'not_attached', 'not_complete', 'not_finished', 'not_true', 'odd_phone', 'odd_time', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'speaks_for', 'strangers', 'unavailable', 'would_be_cut', 'wrong_amount'])
+    expect(passes.toSorted()).toEqual(['address_not_read', 'another_day', 'bad_input', 'came_earlier', 'changed_since', 'confirms_promise', 'data_changed', 'days_moved', 'for_colleagues', 'key_reused', 'mixed_papers', 'nobody_reads', 'not_answered', 'not_attached', 'not_complete', 'not_finished', 'not_true', 'odd_phone', 'odd_time', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'speaks_for', 'strangers', 'unavailable', 'would_be_cut', 'wrong_amount'])
     expect(failedAs('failed', 'unavailable')).toBe('away')
   })
 

@@ -1,4 +1,5 @@
 /** Who had written what a run began with: the addresses that stand there as the sender. A run never changes what it began with, so each is read once. */
+import { asWritten } from '@nexgile/agent-spec/no-reply'
 import { type ContentChecks, KINDS_FOR_WORK, type RunScope } from '../contracts/index.ts'
 import { writersIn } from '../said-no/index.ts'
 import { inputsAbove, type Store } from '../store/index.ts'
@@ -19,7 +20,7 @@ export class WhoWrote {
       const known = this.known.get(name)
       if (known) return { runId: of, wrote: known }
       const { value } = await content.reveal({ areaId, caseId, value: await store.load(areaId, input), kinds: KINDS_FOR_WORK })
-      const wrote = writersIn(value)
+      const wrote = writersIn(asWritten(value))
       this.known.set(name, wrote)
       if (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value!)
       return { runId: of, wrote }

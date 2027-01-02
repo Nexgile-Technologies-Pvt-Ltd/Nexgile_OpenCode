@@ -26,7 +26,7 @@ export function addressesRefused(unread: readonly UnreadAddress[], areStrangers:
  * The same input with the addresses that its writer has read in the place of those with a slip of the pen. Nobody knows `ana@hill.test`, so nobody knows either in which
  * language she writes, or whose account is hers: looked at as it stands, all of that would only be found once the address is right.
  */
-export function asMeant(input: JsonObject, unread: readonly UnreadAddress[]): JsonObject {
+export function asMeant(input: JsonObject, unread: ReadonlyArray<Pick<UnreadAddress, 'address' | 'near'>>): JsonObject {
   const meant = new Map(unread.flatMap(({ address, near }) => (near[0] === undefined ? [] : [[address, near[0]] as const])))
   if (meant.size === 0) return input
   // several can stand in one text, with commas between them

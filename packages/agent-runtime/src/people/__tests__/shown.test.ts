@@ -211,6 +211,16 @@ test('one of several that fit just as well stands there beside the others', () =
   expect(shownText({ ...request, oneOf: [] })).toBe(shownText(request))
 })
 
+test('to whom it goes that nobody reads, and who waits for the answer', () => {
+  const one = { path: '/to/0', address: 'noreply@shop.test', why: 'name', written: null, near: ['anna@hill.test'], isHidden: false } as const
+  const read = (...nobodyReads: NonNullable<ApprovalRequest['nobodyReads']>) => shownText({ ...request, askedBy: 'no-reply-check', nobodyReads }).split('\n').filter((line) => /[Nn]obody|noreply|orders@/u.test(line))
+  expect(read({ ...one, near: [...one.near] }, { ...one, path: null, near: [], isHidden: true })).toEqual([
+    'Nobody would read what goes to these addresses:', '  to/0: noreply@shop.test, nobody opens this mailbox. Most likely waits for the answer: anna@hill.test',
+    '  The record that this answers: noreply@shop.test, nobody opens this mailbox. Who waits for the answer was read with the access of a person, so it is not shown',
+  ])
+  expect(read({ ...one, address: 'orders@market.test', why: 'says', written: 'Do not\nreply.', near: [] })[1]).toBe('  to/0: orders@market.test, the email from there says itself that nobody reads an answer (“Do not\\nreply.”). Nothing says who waits for an answer')
+})
+
 test('the day on which something came in stands there beside the one that the request says', () => {
   const read = (cameIn: Partial<NonNullable<ApprovalRequest['cameIn']>>) => shownText({ ...request, askedBy: 'received-check', cameIn: { says: [], late: [], came: ['2026-11-30'], ...cameIn } }).split('\n').slice(4, -1).filter((line) => /came in|2026-12-02|late/u.test(line))
   expect(read({ says: [{ path: '/received_on', written: null, day: '2026-12-02' }, { path: '/text', written: 'We received it\non 2 December.', day: '2026-12-02' }] })).toEqual([

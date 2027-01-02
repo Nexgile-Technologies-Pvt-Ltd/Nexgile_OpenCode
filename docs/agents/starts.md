@@ -311,7 +311,7 @@ A camera reports the same fault every minute, a shop sends each order ten times,
 
 **Everybody gets a turn.** The Runtime lets in the first run of each sender, then the second one of each, and so on. The 400 wait behind each other, and nobody else waits behind them. So that they do not wait for ever either, each further one of a sender stands one hour further back: whoever comes more than an hour after the second one of the camera comes after it.
 
-**Who the sender is**, the Runtime knows by itself for a start with `mail-came`: it is the address of the mail. For an event, a start over the API and another ready connection, `from` says it, with an [expression](expressions.md) as `case_key` has. Without it, the line is as before: the oldest comes first.
+**Who the sender is**, the Runtime knows by itself for a start with `mail-came`: it is the address of the mail. When a form of a website has sent it, it is [whoever has filled in the form](nobody-reads-it.md#whoever-has-filled-in-the-form-is-the-sender), and with a form behind an event too. For an event, a start over the API and another ready connection, `from` says it, with an [expression](expressions.md) as `case_key` has. Without it, the line is as before: the oldest comes first.
 
 ```yaml
 triggers:

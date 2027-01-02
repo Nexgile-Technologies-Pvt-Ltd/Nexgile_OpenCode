@@ -5,8 +5,8 @@
 import { editDistance } from '../expr/problem.ts'
 import { addressIn } from './places.ts'
 
-/** Roughly an address in the middle of a text. */
-const IN_TEXT = /[\p{L}\p{N}][\p{L}\p{N}._+'-]*@[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+/gu
+/** Roughly an address in the middle of a text. What stands in front of the @ has 64 signs at most (RFC 5321), so a long word without an end is over in a moment. */
+const IN_TEXT = /(?<![\p{L}\p{N}])[\p{L}\p{N}][\p{L}\p{N}._+'-]{0,63}@[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+/gu
 /** What stands right before an address where one begins. An underline is a sign of Markdown there, when it stands by itself. */
 const BEFORE = /(?:^|[^\p{L}\p{N}._%+-]|(?:^|[^\p{L}\p{N}._%+-])_{1,3}|\.{2,}|-{2,})$/u
 const BEHIND = /^(?!-*[\p{L}\p{N}]|\.[\p{L}\p{N}])/u

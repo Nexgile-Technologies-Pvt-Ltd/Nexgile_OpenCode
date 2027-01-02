@@ -132,6 +132,7 @@ function comesOfIt(shows: ShownBefore, digest: string): string[] {
 const FAR_WORDS: Record<FarAbove['what'], string> = { amount: 'The amount is far above', currency: 'Another currency than', people: 'Goes to far more people than', records: 'Changes far more records than' }
 const SENDER_WORDS: Record<SenderDoubt, string> = {
   not_proven: 'Nothing proves that an email behind this comes from the address in it.',
+  passed_on: 'A letter behind this came through a form of a website, and nothing proves who has filled it in.',
   failed: 'An email behind this comes from somebody else than it says: the check of its sender has failed.',
 }
 
@@ -231,6 +232,16 @@ function otherDayLines({ says, documents, of, day }: NonNullable<ApprovalRequest
     ...documents.map(({ title, address, from, until }) => `  ${title === null ? 'A document that was read with the access of a person' : `“${line(title)}”${address === null ? '' : ` (${line(address)})`}`}: ${from === null ? `until ${until}` : until === null ? `from ${from} on` : `from ${from} to ${until}`}`),
   ]
 }
+
+/** Where it goes to an address that nobody reads, and who waits for the answer. */
+const nobodyLines = (all: NonNullable<ApprovalRequest['nobodyReads']>): string[] => [
+  'Nobody would read what goes to these addresses:',
+  ...all.map(({ path, address, why, written, near, isHidden }) => {
+    const is = why === 'name' ? 'nobody opens this mailbox' : why === 'says' ? `the email from there says itself that nobody reads an answer${written === null ? '' : ` (“${line(written)}”)`}` : 'the program of a website, which passes on what somebody has typed'
+    const who = near.length > 0 ? `Most likely waits for the answer: ${near.map(line).join(', ')}` : isHidden ? 'Who waits for the answer was read with the access of a person, so it is not shown' : 'Nothing says who waits for an answer'
+    return `  ${path === null ? 'The record that this answers' : line(path.slice(1))}: ${line(address)}, ${is}. ${who}`
+  }),
+]
 
 /** Where it says another day than the one on which something of its case came in, and that somebody was too late. */
 function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']>): string[] {
@@ -335,6 +346,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))
   if (request.appointment) lines.push(...appointmentLines(request.appointment))
+  if (request.nobodyReads) lines.push(...nobodyLines(request.nobodyReads))
   for (const { kind, path, written, read, is, inField, amountIs } of request.unfinished ?? []) {
     if (kind === 'wrong_amount') {
       lines.push(wrongAmountLine({ path, written, read, is, amountIs }))

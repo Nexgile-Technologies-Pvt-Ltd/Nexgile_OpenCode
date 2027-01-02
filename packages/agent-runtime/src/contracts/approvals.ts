@@ -310,6 +310,21 @@ export interface SaidToBePromised {
   amounts: Array<{ value: Decimal; currency: string | null }>
 }
 
+/** The answer goes to `noreply@shop.test`, and nobody ever reads it (docs/agents/nobody-reads-it.md). */
+export interface NobodyReads {
+  /** Where the address stands. Null: the action answers something that was read, and its system writes to this address. */
+  path: string | null
+  address: string
+  /** `name`: the address says so. `says`: the mail does. `form`: the website of the company has passed on what somebody has typed there. */
+  why: 'name' | 'says' | 'form'
+  /** With `says`: the sentence, with the signs for hidden values. Null: it was read with the access of a person. */
+  written: string | null
+  /** Who has really written, the most likely first, at most three. */
+  near: string[]
+  /** The mail names somebody, and only a person whose access was used may see who. */
+  isHidden: boolean
+}
+
 /** The cancellation came on 30 November, and it is booked for 2 December (docs/agents/came-in.md). */
 export interface CameIn {
   /** Where the input says another day, at most five. `written`: the sentence, with the signs for hidden values. Null: the field holds the day. */
@@ -463,6 +478,8 @@ export interface ApprovalRequest {
    * is `days-check` when a person is asked because of that alone.
    */
   moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
+  /** Nobody reads what goes to these addresses, at most five. `askedBy` is `no-reply-check` when a person is asked because of that alone. */
+  nobodyReads?: NobodyReads[]
   /** It says another day than the one on which something of its case came in. `askedBy` is `received-check` when a person is asked because of that alone. */
   cameIn?: CameIn
   /** What it takes from documents that hold on other days than the one that its case is of. `askedBy` is `day-check` when a person is asked because of that alone. */

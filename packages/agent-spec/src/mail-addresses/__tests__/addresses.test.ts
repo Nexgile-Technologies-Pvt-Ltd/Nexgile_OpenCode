@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { addressesAt, addressIn, companyOf, partyOf, ReadAddresses, togetherIn } from '../index.ts'
+import { addressesAt, addressesInText, addressIn, companyOf, partyOf, ReadAddresses, togetherIn } from '../index.ts'
 
 test('a value is an address with or without a name before it, and a sentence with one in it is none', () => {
   const said: Array<[string, string | null]> = [
@@ -74,4 +74,11 @@ test('a long text is looked through in a moment', () => {
   expect(known.has('nobody@nowhere.test')).toBeFalse()
   known.near('nobody@nowhere.test')
   expect(performance.now() - began).toBeLessThan(2_000)
+})
+
+test('a word without an end, such as a picture that stands in the text as letters, is over in a moment', () => {
+  const word = 'a'.repeat(100_000)
+  const began = performance.now()
+  expect(addressesInText(`${word} anna@hill.test ${word}@hill.test`)).toEqual(['anna@hill.test'])
+  expect(performance.now() - began).toBeLessThan(1_000)
 })

@@ -53,7 +53,7 @@ and not those that only stand in the text. Where an action of a [ready connectio
 **Not counted** is
 
 - **what a person takes back,** also when the customer is told about it. Who takes something back decides by themselves. A run that a person has started is counted like all others;
-- **the first answer to somebody who has written.** When a run began with their message, the first message of this run to them always goes out. From the second one on they are counted like all others;
+- **the first answer to somebody who has written.** When a run began with their message, the first message of this run to them always goes out. From the second one on they are counted like all others. Who has written [through a form of your website](nobody-reads-it.md#whoever-has-filled-in-the-form-is-the-sender) has written too;
 - **what has certainly failed.** Where nobody knows whether it went out, it counts;
 - **tests of a package in Studio.** They have a count of their own, so a test shows the rule at work and takes nothing from the real one.
 

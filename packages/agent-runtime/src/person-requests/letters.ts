@@ -2,6 +2,7 @@
  * Where letters stand in what comes in: in the answer of a system that an agent reads, and in what a run begins with. Of each letter what its sender has
  * written now, when, and who that is. What stood in the mails before it (`older`) is no part of it. Pure.
  */
+import { asWritten, writerOf } from '@nexgile/agent-spec/no-reply'
 import type { Json, JsonObject } from '../contracts/index.ts'
 
 export interface Letter {
@@ -77,8 +78,14 @@ function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST, around: 
     return
   }
   const inside = isFields(raw) ? raw : {}
-  yield { shown, raw: inside, around, among }
-  for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) yield* groupsIn(one, inside[key], depth - 1, [...around, inside])
+  const letter = theirOwn(shown, inside)
+  yield { ...letter, around, among }
+  for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) yield* groupsIn(one, inside[key], depth - 1, [...around, letter.raw])
+}
+/** What a form has passed on is the letter of whoever has filled it in, and no mail of a program. Where the area hides the address, nobody reads it here either. */
+function theirOwn(shown: Fields, raw: Fields): { shown: Fields; raw: Fields } {
+  if (writerOf(raw) === null) return { shown, raw }
+  return { shown: writerOf(shown) === null ? { ...shown, isAutomatic: false, fromName: null } : asWritten(shown, 1), raw: asWritten(raw, 1) }
 }
 
 const senderOf = ({ from, person }: Fields): string | null => (addressIn(from) ?? textOf(person) ?? textOf(from))?.toLowerCase() ?? null
@@ -86,7 +93,7 @@ const senderOf = ({ from, person }: Fields): string | null => (addressIn(from) ?
 function isAnsweredIn(among: readonly Json[], fields: Fields): boolean {
   const at = timeIn(fields)
   if (at === null) return false
-  const all = among.filter(isFields)
+  const all = among.filter(isFields).map((one) => asWritten(one, 1))
   const [sender, senders] = [senderOf(fields), new Set(all.flatMap((one) => (isLetter(one) ? [senderOf(one)] : [])))]
   return all.some((one) => isOurs(one) && one.isAutomatic !== true && wordsOf(one) !== null && (timeIn(one) ?? at) > at && (senders.size === 1 || (sender !== null && JSON.stringify([one.to, one.cc]).toLowerCase().includes(sender))))
 }
