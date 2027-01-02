@@ -859,6 +859,7 @@ const EXPECTED_CHANNELS: string[] = [
   'sourceControl:push',
   'sourceControl:stage',
   'sourceControl:status',
+  'sourceControl:stop',
   'sourceControl:switchBranch',
   'sourceControl:sync',
   'sourceControl:unstage',

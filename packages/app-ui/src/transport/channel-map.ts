@@ -800,6 +800,7 @@ export const CHANNEL_MAP = {
   sourceControlPull: invoke(RPC_CHANNELS.sourceControl.PULL),
   sourceControlPush: invoke(RPC_CHANNELS.sourceControl.PUSH),
   sourceControlSync: invoke(RPC_CHANNELS.sourceControl.SYNC),
+  sourceControlStop: invoke(RPC_CHANNELS.sourceControl.STOP),
   sourceControlGenerateCommitMessage: invoke(RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE),
 
   // PR watcher (Coding mode chat-header chip)

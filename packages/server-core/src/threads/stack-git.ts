@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import type { StackLanding, StackSize } from '@nexgile/shared/threads/stacks'
+import { programsOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { putPointersBack } from '../services/coding-repos/large-files'
 import { gitReason } from '../services/coding-repos/worktree'
 import { fillWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
@@ -265,12 +266,23 @@ export class StackGit {
   /** Pushes `commit` as the branch. `over`: what the server has, where the branch was written anew: when it has something else by then, nothing is pushed. */
   async push(dir: string, branch: string, commit: string, over?: string): Promise<Pushed> {
     const ref = `refs/heads/${branch}`
+    const unsent = await this.sendLargeFiles(dir, commit, ref)
+    if (unsent) return { ok: false, isMoved: false, detail: unsent }
     const run = await git(dir, [...this.options.noHooks(), 'push', '--quiet', ...(over ? [`--force-with-lease=${ref}:${over}`] : []), 'origin', `${commit}:${ref}`], { timeoutMs: PUSH_TIMEOUT_MS, env: ENGLISH })
     if (run.ok) {
       await git(dir, ['update-ref', `refs/remotes/origin/${branch}`, commit])
       return { ok: true }
     }
     return { ok: false, isMoved: /non-fast-forward|fetch first|stale info|\(needs force\)/i.test(run.stderr), detail: gitReason(run.stderr) || 'git push failed' }
+  }
+
+  /** #2305: the content of files in Git LFS goes up in a hook, and a push of the app runs none. Undefined: it is there, or there is none. */
+  private async sendLargeFiles(dir: string, commit: string, ref: string): Promise<string | undefined> {
+    const common = (await git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).stdout.trim()
+    if (!common || !existsSync(join(common, 'lfs', 'objects')) || programsOnPath('git-lfs').length === 0) return undefined
+    const { stdout: url } = await git(dir, ['remote', 'get-url', '--push', 'origin'])
+    const sent = await git(dir, ['lfs', 'pre-push', 'origin', url.trim()], { timeoutMs: PUSH_TIMEOUT_MS, env: ENGLISH, input: `${ref} ${commit} ${ref} ${'0'.repeat(commit.length)}\n` })
+    return sent.ok ? undefined : gitReason(sent.stderr) || 'The files of Git LFS could not be sent'
   }
 
   async deleteRemote(dir: string, branch: string): Promise<void> {

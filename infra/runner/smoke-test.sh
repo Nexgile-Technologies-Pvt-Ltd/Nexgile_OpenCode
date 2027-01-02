@@ -191,6 +191,7 @@ tool_ok() { # name, command, expected text in the first line (optional)
   pass "$1: $out"
 }
 tool_ok git "git --version"
+tool_ok git-lfs "git lfs version"
 tool_ok gh "gh --version" "2.106.0"
 
 # RUN-03: the gh wrapper first on PATH, the Git credential helper, and an /etc/gitconfig that names no host.

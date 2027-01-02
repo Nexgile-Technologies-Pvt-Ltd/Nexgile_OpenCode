@@ -78,6 +78,11 @@ repository, such as conversations that have to be resolved or a check that never
 **Merge when ready** put the pull request into it. When the queue takes it out again, the workstream says why. Under **Merge when ready**
 the thread then repairs what failed there.
 
+**When your repository has checks of its own** before a commit or a push (Git hooks, such as husky or pre-commit), they run for the commits
+of a thread too, and a thread does not go around them. The same checks run when you press **Commit** or **Push** under Source Control, where you can
+stop them and read what they wrote. When a check says no to **Update from base**, nothing is merged, and the thread is asked to repair what
+the check names.
+
 **After the merge** the thread is resolved. Write to it again when you want more: it is open again, brings the newest main branch into its
 own, and its new work goes into a second pull request. A pull request that is merged takes no more commits. The same happens when
 somebody merges while the thread still works: it stays open until its turn is over, and what came after the merge gets a pull request of

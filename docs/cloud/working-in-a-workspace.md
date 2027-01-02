@@ -35,7 +35,11 @@ it find the repositories by themselves:
 
 - **Source Control** shows the repository at once when the workspace has one, and asks which when it has several. The
   picker at its top changes to another. A merge with conflicts is finished there, or left with **Give up the merge**:
-  the files are then as they were before it.
+  the files are then as they were before it. A repository with checks of its own (Git hooks: husky, lefthook, pre-commit, or a script) has up
+  to 15 minutes for them before a commit, a push or the merge of a pull. After a few seconds the panel says that they may be running, with
+  **Stop** (`sourceControl:stop`), which ends them with all that they started. When one says no, the panel names it and keeps what it wrote until the next try
+  (`packages/server-core/src/services/git-hooks.ts`). A failed step after a change of branch (`post-checkout`) is told as that: the branch is changed.
+  In a workspace these checks run in the sandbox of the runner's own Git, and those before a commit without the network.
 - **The editor** checks each file with the language server of the repository the file is in. In TypeScript, JavaScript and
   Python, F12 goes to a definition in another file, Shift+F12 lists the uses in the repository, and F2 renames in all
   of its files: open files keep the change unsaved, the others are saved. In TypeScript, press F2 where the name is

@@ -10,6 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { hookStopOf } from '@nexgile/shared/git/hook-words'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -645,6 +646,43 @@ describe('ThreadWorktrees', () => {
     }
   })
 
+  it('#2305: a check of the repository that refuses the merge is named, and nothing of the merge stays', async () => {
+    const as = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' }
+    const hook = (...lines: string[]) => {
+      mkdirSync(join(repo, '.git/hooks'), { recursive: true })
+      writeFileSync(join(repo, '.git/hooks/pre-merge-commit'), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 })
+    }
+    const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_77777777aaaa', title: 'Checked', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    const thread = { worktree: place.worktree, base: place.base }
+    writeFileSync(join(place.worktree, 'app.ts'), 'export const a = 4\n')
+    sh(place.worktree, ['commit', '-qam', 'four'], as)
+    writeFileSync(join(place.worktree, 'notes.txt'), 'of the thread, not added\n')
+    const before = sh(place.worktree, ['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, 'other.ts'), 'x\n')
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'other'], as)
+    sh(repo, ['push', '-q'])
+    const isAsBefore = () => {
+      expect(sh(place.worktree, ['rev-parse', 'HEAD'])).toBe(before)
+      expect(sh(place.worktree, ['status', '--porcelain'])).toBe('?? notes.txt')
+      expect(existsSync(join(place.worktree, 'other.ts'))).toBe(false)
+    }
+
+    hook('echo "the types do not fit"', 'exit 1')
+    for (const env of [{}, worktrees.commandEnv('p', 'thr_77777777aaaa')]) {
+      const result = await worktrees.updateFromBase(thread, env)
+      expect(result.outcome).toBe('failed')
+      expect(hookStopOf(result.detail!)).toEqual({ end: 'refused', hook: 'pre-merge-commit', output: 'the types do not fit' })
+      isAsBefore()
+    }
+    // A commit that cannot be made for another reason leaves nothing behind either
+    hook('exit 0')
+    expect(await worktrees.updateFromBase(thread, { GIT_COMMITTER_NAME: '', GIT_COMMITTER_EMAIL: '' })).toMatchObject({ outcome: 'failed', detail: expect.stringContaining('ident') })
+    isAsBefore()
+    expect(await worktrees.updateFromBase(thread)).toEqual({ outcome: 'merged' })
+  })
+
   it('updates from base by merging, refuses with uncommitted changes, and leaves a conflict', async () => {
     const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_44444444aaaa', title: 'Upd', folder: repo })
     if (place.kind !== 'worktree') throw new Error('expected a worktree')
@@ -949,6 +987,29 @@ describe('ThreadRunner with worktrees', () => {
     expect(get(project.slug, th.id).worktree).toBeUndefined()
     expect(threadState(get(project.slug, th.id))).toBe('working')
     expect(sessions.created[0]!.workingDirectory).toBe(fresh)
+  })
+
+  it('#2305: tells a thread which check of the repository refused the merge, and what it wrote', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Checked')
+    await runner.schedule('ws', project.id)
+    const rec = get(project.slug, th.id)
+    writeFileSync(join(rec.worktree!, 'app.ts'), 'export const a = 12\n')
+    sh(rec.worktree!, ['commit', '-qam', 'twelve'])
+    sessions.end(sessions.created[0]!.id)
+    writeFileSync(join(repo, 'other.ts'), 'x\n')
+    sh(repo, ['add', 'other.ts'])
+    sh(repo, ['commit', '-qm', 'other'])
+    sh(repo, ['push', '-q'])
+    mkdirSync(join(repo, '.git/hooks'), { recursive: true })
+    writeFileSync(join(repo, '.git/hooks/pre-merge-commit'), '#!/bin/sh\necho "2 tests failed"\nexit 1\n', { mode: 0o755 })
+
+    expect(await runner.updateFromBase('ws', project.id, th.id)).toMatchObject({ outcome: 'failed' })
+    const told = sessions.sent.get(sessions.created[0]!.id)!.at(-1)!
+    expect(told).toContain('the Git hook `pre-merge-commit`')
+    expect(told).toContain('2 tests failed')
+    expect(told).toContain('Do not go around the check')
+    expect(threadState(get(project.slug, th.id))).toBe('working')
   })
 
   it('posts how Update from base went and tells a conflicting thread to resolve it', async () => {

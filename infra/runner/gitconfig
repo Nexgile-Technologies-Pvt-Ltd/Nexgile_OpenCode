@@ -12,6 +12,14 @@
 	allow = never
 [protocol "https"]
 	allow = always
+[filter "lfs"]
+	# Files that a repository keeps in Git LFS (#2305): one that is added goes into the commit as a pointer, and its content
+	# up with the push. What is checked out stays a pointer (--skip): nobody wants gigabytes of pictures in each workspace.
+	# `git lfs pull --include <path>` brings a file, and so does the agent's tool fetch_large_file.
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge --skip -- %f
+	process = git-lfs filter-process --skip
+	required = true
 [gc]
 	# Git tidies a repository up behind the command that made it untidy (more than 50 packs, so after 50 pushes). Every
 	# command here ends with all it started, so a tidying that is left alone is killed halfway and leaves HEAD.lock,

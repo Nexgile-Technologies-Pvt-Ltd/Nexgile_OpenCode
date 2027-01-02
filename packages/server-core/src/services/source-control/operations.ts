@@ -19,7 +19,7 @@ import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { openReal } from '@nexgile/shared/utils/open-real'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { workTreesBelow } from '../coding-repos/discover'
-import { git, gitError, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
+import { git, gitOrThrow, hookedOrThrow, NETWORK_TIMEOUT_MS, stopIn } from './git-exec'
 import { parsePorcelainV2, toStatus } from './status'
 
 /** Largest file side the diff view shows */
@@ -324,6 +324,16 @@ export async function fileDiff(dir: string, path: string, staged: boolean, origP
 // Commit
 // ---------------------------------------------------------------------------
 
+const headOf = async (root: string): Promise<string> => (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])).stdout.trim()
+
+async function commitWith(root: string, args: string[], text: string): Promise<void> {
+  const before = await headOf(root)
+  let isMade = false
+  await hookedOrThrow(root, ['commit', '-q', ...args], { input: `${text}\n`, isDone: async () => (isMade = await headOf(root) !== before) })
+    // `post-commit` was ended, and has no word in it: the commit is there
+    .catch((error: unknown) => { if (!isMade) throw error })
+}
+
 export function commit(dir: string, message: unknown): Promise<SourceControlCommitResult> {
   return inRepo(dir, async (root) => {
     const text = typeof message === 'string' ? message.trim() : ''
@@ -332,12 +342,12 @@ export function commit(dir: string, message: unknown): Promise<SourceControlComm
       const marks = (await git(root, ['diff', '--cached', '--check'])).stdout.split('\n')
         .map(line => /^(.+):\d+: leftover conflict marker$/.exec(line)?.[1]).find(Boolean)
       if (marks) throw new Error(`${marks} still has the marks of the conflict (<<<<<<<, =======, >>>>>>>). Keep the lines you want, remove the marks and stage it again.`)
-      await gitOrThrow(root, ['commit', '-q', '--cleanup=strip', ...(text ? ['-F', '-'] : ['--no-edit'])], { input: `${text}\n` })
+      await commitWith(root, ['--cleanup=strip', ...(text ? ['-F', '-'] : ['--no-edit'])], text)
     } else {
       if (!text) throw new Error('Enter a commit message')
       // --quiet exits 1 when there are staged changes; 0 means nothing to commit
       if ((await git(root, ['diff', '--cached', '--quiet'])).ok) throw new Error('There are no staged changes to commit')
-      await gitOrThrow(root, ['commit', '-q', '--cleanup=strip', '-F', '-'], { input: `${text}\n` })
+      await commitWith(root, ['--cleanup=strip', '-F', '-'], text)
     }
     const [hash, summary] = await Promise.all([
       gitOrThrow(root, ['rev-parse', '--short', 'HEAD']),
@@ -393,6 +403,14 @@ async function checkBranchName(root: string, name: unknown): Promise<string> {
   return trimmed
 }
 
+const branchNow = async (root: string): Promise<string> => (await git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim()
+
+/** What a repository does after a change of branch (`post-checkout`, often an install) may fail: the branch is changed then, and git says it failed. */
+async function changeBranch(root: string, args: string[], to: string): Promise<void> {
+  const before = await branchNow(root)
+  await hookedOrThrow(root, ['checkout', '-q', ...args], { isDone: async () => before !== to && await branchNow(root) === to })
+}
+
 /** Creates a branch (from `from`, default HEAD) and switches to it. */
 export function createBranch(dir: string, name: unknown, from?: string): Promise<void> {
   return inRepo(dir, async (root) => {
@@ -404,7 +422,7 @@ export function createBranch(dir: string, name: unknown, from?: string): Promise
       return
     }
     if (from !== undefined && (typeof from !== 'string' || !from || from.startsWith('-'))) throw new Error('Invalid start point')
-    await gitOrThrow(root, ['checkout', '-q', '-b', branch, ...(from ? [from] : [])])
+    await changeBranch(root, ['-b', branch, ...(from ? [from] : [])], branch)
   })
 }
 
@@ -415,10 +433,10 @@ export function switchBranch(dir: string, name: unknown, remote = false): Promis
     if (remote) {
       const local = name.slice(name.indexOf('/') + 1)
       const exists = (await git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${local}`])).ok
-      await gitOrThrow(root, exists ? ['checkout', '-q', local, '--'] : ['checkout', '-q', '--track', name, '--'])
+      await changeBranch(root, exists ? [local, '--'] : ['--track', name, '--'], local)
       return
     }
-    await gitOrThrow(root, ['checkout', '-q', name, '--'])
+    await changeBranch(root, [name, '--'], name)
   })
 }
 
@@ -443,16 +461,32 @@ export function fetchRemotes(dir: string): Promise<void> {
   })
 }
 
+/** Whether a rebase waits to go on. */
+async function isRebasing(root: string): Promise<boolean> {
+  for (const name of ['rebase-merge', 'rebase-apply']) {
+    const at = (await git(root, ['rev-parse', '--git-path', name])).stdout.trim()
+    if (at && await isDirectory(isAbsolute(at) ? at : join(root, at))) return true
+  }
+  return false
+}
+
+/** With the repository's checks a pull or a push may take long; a line over which nothing comes any more still ends it after three minutes. */
+const STALLED = ['-c', 'http.lowSpeedLimit=1', '-c', `http.lowSpeedTime=${NETWORK_TIMEOUT_MS / 1000}`]
+
 async function pullIn(root: string, status: SourceControlStatus): Promise<void> {
   requireBranch(status)
   if (!status.upstream) throw new Error('The branch is not published yet: push it first')
   // Recent git refuses to pull diverged branches until told how; without the user's own setting,
   // merge (git's long-standing default)
   const configured = (await git(root, ['config', '--get', 'pull.rebase'])).ok || (await git(root, ['config', '--get', 'pull.ff'])).ok
-  const run = await git(root, ['pull', ...(configured ? [] : ['--no-rebase'])], { timeoutMs: NETWORK_TIMEOUT_MS })
-  if (run.ok) return
-  const count = (await readStatus(root)).conflicts.length
-  if (!count) throw gitError(run, 'git pull failed')
+  const failure = await hookedOrThrow(root, [...STALLED, 'pull', '-q', ...(configured ? [] : ['--no-rebase'])]).then(() => null, (error: unknown) => error)
+  if (!failure) return
+  const after = await readStatus(root)
+  const count = after.conflicts.length
+  // A check that was ended in the middle of a merge: Git had laid its files out and not noted yet that a merge is going on. They would
+  // look like changes of the person
+  if (!count && !after.merging && !status.staged.length && after.staged.length > 0 && !(await isRebasing(root))) await git(root, ['reset', '-q', '--merge'])
+  if (!count) throw failure
   throw new Error(`The remote changed the same lines as you in ${count === 1 ? '1 file' : `${count} files`}. Open what is under Merge Changes, keep the lines you want, stage and commit, then sync again.`)
 }
 
@@ -460,11 +494,11 @@ async function pullIn(root: string, status: SourceControlStatus): Promise<void> 
 async function pushOut(root: string, status: SourceControlStatus): Promise<boolean> {
   const branch = requireBranch(status)
   if (status.upstream) {
-    await gitOrThrow(root, ['push'], { timeoutMs: NETWORK_TIMEOUT_MS })
+    await hookedOrThrow(root, [...STALLED, 'push'])
     return false
   }
   const remote = requireRemote(status)
-  await gitOrThrow(root, ['push', '-u', remote, `HEAD:refs/heads/${branch}`], { timeoutMs: NETWORK_TIMEOUT_MS })
+  await hookedOrThrow(root, [...STALLED, 'push', '-u', remote, `HEAD:refs/heads/${branch}`])
   return true
 }
 
@@ -493,4 +527,9 @@ export function sync(dir: string): Promise<SourceControlSyncResult> {
     await pushOut(root, after)
     return { published: false, pulled: true, pushed: true }
   })
+}
+
+/** Stops the commit, push, pull or change of branch that runs in the folder's repository, with the checks that it started. False: none runs. */
+export async function stop(dir: string): Promise<{ stopped: boolean }> {
+  return { stopped: stopIn(await repoRootOrThrow(dir)) }
 }

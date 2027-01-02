@@ -702,6 +702,11 @@ address of the answer must be on the repository's own host, or a public one over
 the token. At most 50 MB, of source and documents by their name. The content is written only when its size and SHA-256 are the
 pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on seeing the pointer.
 
+The image has Git LFS too (#2305), set up in `/etc/gitconfig` so that a checkout brings no content. A large file that is added goes into the
+commit as a pointer, and its content goes up with the push: the hooks of chats and threads (`packages/server-core/src/threads/worktrees.ts`)
+run `git lfs pre-push`, because the hook that Git LFS makes for itself lands in a folder that is theirs. In an image without the
+program they refuse a commit that would hold such a file whole. `git lfs pull --include <path>` brings a file that is over the 50 MB of the tool.
+
 ### Whose name and whose signature a commit has (PRQ-6, PRQ-7)
 
 Where the organisation puts its people's names on commits, or has a key that signs them, each session gets a folder of its own

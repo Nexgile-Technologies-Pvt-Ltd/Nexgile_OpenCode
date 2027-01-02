@@ -29,6 +29,7 @@ import {
   pull,
   push,
   stage,
+  stop,
   switchBranch,
   sync,
   unstage,
@@ -50,6 +51,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sourceControl.PULL,
   RPC_CHANNELS.sourceControl.PUSH,
   RPC_CHANNELS.sourceControl.SYNC,
+  RPC_CHANNELS.sourceControl.STOP,
   RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE,
 ] as const
 
@@ -79,6 +81,7 @@ export function registerSourceControlHandlers(server: RpcServer, deps: HandlerDe
   server.handle(sc.PULL, async (ctx, dir: string): Promise<void> => inTheirName(ctx, () => pull(dir)))
   server.handle(sc.PUSH, async (ctx, dir: string): Promise<{ published: boolean }> => inTheirName(ctx, () => push(dir)))
   server.handle(sc.SYNC, async (ctx, dir: string): Promise<SourceControlSyncResult> => inTheirName(ctx, () => sync(dir)))
+  server.handle(sc.STOP, async (_ctx, dir: string): Promise<{ stopped: boolean }> => stop(dir))
 
   // The message comes from the session's own model connection (its mini model), as titles do
   server.handle(sc.GENERATE_COMMIT_MESSAGE, async (_ctx, sessionId: string, dir: string): Promise<SourceControlCommitMessageResult> => {

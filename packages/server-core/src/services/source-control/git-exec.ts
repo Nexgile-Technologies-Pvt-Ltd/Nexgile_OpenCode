@@ -9,8 +9,9 @@ import { execFile } from 'node:child_process'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { startFailure } from '../../utils/start-failure'
+import { gitWithHooks, hookProblem, type HookedRun } from '../git-hooks'
 
-/** Local commands (status, add, commit…). Commit hooks can take a while. */
+/** Local commands (status, add, diff…). Those that run the repository's hooks have a time of their own (`hookedOrThrow`). */
 export const LOCAL_TIMEOUT_MS = 60_000
 /** fetch / pull / push */
 export const NETWORK_TIMEOUT_MS = 180_000
@@ -99,4 +100,37 @@ export async function gitOrThrow(cwd: string, args: string[], options: GitRunOpt
   const run = await git(cwd, args, options)
   if (!run.ok) throw gitError(run, `git ${args[0]} failed`)
   return run.stdout
+}
+
+/** By the repository's folder: what ends the command with hooks that runs there. */
+const running = new Map<string, AbortController>()
+
+/** Ends the commit, push or change of branch that runs in a repository, with the checks that it started. False: nothing runs there. */
+export function stopIn(root: string): boolean {
+  const work = running.get(root)
+  work?.abort()
+  return !!work
+}
+
+/**
+ * A command that runs what the repository does by itself (its hooks), of which a person may see nothing but that it takes long: they can
+ * stop it, and are told which check said no. `isDone` asks, after it failed, whether what was wanted has happened all the same: a branch is
+ * changed before `post-checkout` runs, and a commit made before `post-commit`.
+ */
+export async function hookedOrThrow(root: string, args: string[], { input, isDone }: { input?: string; isDone?: () => Promise<boolean> } = {}): Promise<void> {
+  const program = gitProgramOf(root, args)
+  if (program) throw new Error(gitRestsText(program))
+  const work = new AbortController()
+  running.set(root, work)
+  let run: HookedRun
+  try {
+    run = await gitWithHooks(root, args, { input, env: { ...settings.getStore() }, signal: work.signal })
+  } finally {
+    if (running.get(root) === work) running.delete(root)
+  }
+  if (run.ok) return
+  const why = hookProblem(run, await isDone?.())
+  if (why) throw new Error(why)
+  if (run.ended) throw new Error(run.ended === 'time' ? 'Git took too long and was stopped. Try again.' : 'Git was stopped.')
+  throw gitError({ ...run, bytes: Buffer.alloc(0), stderr: run.stderr || run.stdout.trim().slice(-2_000) }, `git ${args.find(arg => /^[a-z]+$/.test(arg))} failed`)
 }

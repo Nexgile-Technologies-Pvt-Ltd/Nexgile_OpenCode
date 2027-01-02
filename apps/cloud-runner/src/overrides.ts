@@ -195,6 +195,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.sourceControl.PULL]: firstArg,
   [RPC_CHANNELS.sourceControl.PUSH]: firstArg,
   [RPC_CHANNELS.sourceControl.SYNC]: firstArg,
+  [RPC_CHANNELS.sourceControl.STOP]: firstArg,
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: arg(1),
   [RPC_CHANNELS.git.GET_BRANCH]: firstArg,
   [RPC_CHANNELS.git.LIST_REPOS]: list(1),

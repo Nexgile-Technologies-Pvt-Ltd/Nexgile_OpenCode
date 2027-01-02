@@ -1,6 +1,6 @@
 /**
- * Files kept in Git LFS, fetched one by one when the agent asks (RPO-11, `fetch_large_file`). Without Git LFS in the image
- * a checkout has the pointers only, which is also what the code index sees and counts.
+ * Files kept in Git LFS, fetched one by one when the agent asks (RPO-11, `fetch_large_file`). A checkout has the
+ * pointers only (the image's Git LFS brings no content by itself, `infra/runner/gitconfig`), which is also what the code index sees and counts.
  *
  * - **What.** A pointer in a checkout of a connected repository, in a thread's worktree of it, or in one of its submodules;
  *   source and documents by their name, up to 50 MB (`@nexgile/shared/large-files`).

@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1124 channels.
+1125 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 877 | 0 |
+| Served by runner | 878 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 182 | |
@@ -1526,7 +1526,7 @@ Works in the cloud:
 
 ### sourceControl
 
-15 channels: 15 work.
+16 channels: 16 work.
 
 Works in the cloud:
 
@@ -1546,6 +1546,7 @@ Works in the cloud:
 | `sourceControl:pull` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `sourceControl:push` | Served by runner | editor and up, with `cowork.files.change` | Pushes with the workspace's Git credentials (RUN-03). Paths only inside the workspace's folders (runner override). |
 | `sourceControl:sync` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `sourceControl:stop` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `sourceControl:generateCommitMessage` | Served by runner | editor and up, with `cowork.files.change` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### prWatch

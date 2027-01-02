@@ -301,6 +301,10 @@ describe('~/.gitconfig', () => {
     expect(get(file, '--get', 'protocol.allow')).toBe('never')
     expect(get(file, '--get', 'protocol.https.allow')).toBe('always')
     expect(spawnSync('git', ['config', '--file', file, '--get', 'protocol.http.allow']).status).toBe(1)
+    // #2305: a file of Git LFS that is added goes there, and a checkout brings no content
+    expect(get(file, '--get', 'filter.lfs.clean')).toBe('git-lfs clean -- %f')
+    for (const way of ['process', 'smudge']) expect(get(file, '--get', `filter.lfs.${way}`)).toContain(' --skip')
+    expect(readFileSync(resolve(import.meta.dir, '../../../../../infra/Dockerfile.runner'), 'utf8')).toMatch(/apt-get install [^;]* git-lfs /)
   })
 
   test('a fetch tidies the checkout up before it ends: what it leaves running is killed with it, and its HEAD.lock stays', () => {

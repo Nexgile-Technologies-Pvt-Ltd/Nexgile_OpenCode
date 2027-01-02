@@ -186,6 +186,7 @@ import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from 
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
 import type { PullRequestName } from '@nexgile/shared/git/person-git'
+import { hookStopOf } from '@nexgile/shared/git/hook-words'
 import { isScheduledContinue, type ScheduledRunTrigger } from '@nexgile/shared/threads/scheduled-tasks'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
@@ -1369,7 +1370,7 @@ export class ThreadRunner {
   /**
    * **Update from base**: merges the thread's fetched base into its branch in its worktree (never
    * a rebase). The project chat says how it went; on a conflict, a thread whose chat this app runs
-   * is told to resolve it, otherwise the conflict stays in the worktree for the person.
+   * is told to resolve it, otherwise the conflict stays in the worktree for the person. The same where a check of the repository refuses the merge.
    */
   async updateFromBase(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<UpdateFromBaseResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
@@ -1394,6 +1395,14 @@ export class ThreadRunner {
       if (this.wake(workspaceId, project, thread, [
         `Update from base merged \`${thread.base}\` into your branch \`${thread.branch}\`, and it conflicts in: ${result.detail || 'some files'}.`,
         'Resolve each conflict, keeping what both sides meant, run the checks that apply, and commit the merge. Then report as before.',
+      ].join('\n'), FROM_THE_APP)) await this.turnStarted(thread.id)
+    }
+    const check = result.outcome === 'failed' ? hookStopOf(result.detail ?? '') : null
+    if (check && thread.sessionId && this.bySession.has(thread.sessionId)) {
+      if (this.wake(workspaceId, project, thread, [
+        `Update from base could not merge \`${thread.base}\` into your branch \`${thread.branch}\`: ${check.end === 'refused' ? 'a check of the repository said no' : 'a check of the repository was ended before it was done'} (the Git hook \`${check.hook}\`). Nothing was merged.`,
+        ...(check.output ? [`It wrote:\n${check.output}`] : []),
+        `Merge \`${thread.base}\` yourself, repair what the check names, and commit the merge. Do not go around the check. Then report as before.`,
       ].join('\n'), FROM_THE_APP)) await this.turnStarted(thread.id)
     }
     this.host.changed(workspaceId, config.id)

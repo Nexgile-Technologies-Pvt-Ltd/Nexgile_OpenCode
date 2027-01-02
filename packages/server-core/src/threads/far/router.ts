@@ -141,7 +141,7 @@ export const THERE: Readonly<Record<string, There>> = {
   [file.IMPORT_TRANSFER]: does('any', LONG),
   [workbench.WRITE_TEXT_FILE]: does('first'),
   [workbench.REPLACE_TEXT]: does('any', LONG),
-  ...each([sourceControl.STATUS, sourceControl.FILE_DIFF, sourceControl.BRANCHES], shows('first')),
+  ...each([sourceControl.STATUS, sourceControl.FILE_DIFF, sourceControl.BRANCHES, sourceControl.STOP], shows('first')),
   ...each([
     sourceControl.INIT, sourceControl.STAGE, sourceControl.UNSTAGE, sourceControl.DISCARD, sourceControl.COMMIT, sourceControl.CREATE_BRANCH, sourceControl.SWITCH_BRANCH, sourceControl.FETCH,
     sourceControl.PULL, sourceControl.PUSH, sourceControl.SYNC, sourceControl.GENERATE_COMMIT_MESSAGE,

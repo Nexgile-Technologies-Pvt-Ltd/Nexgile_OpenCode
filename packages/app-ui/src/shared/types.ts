@@ -1448,6 +1448,8 @@ export interface ElectronAPI {
   sourceControlPull(dir: string): Promise<void>
   sourceControlPush(dir: string): Promise<{ published: boolean }>
   sourceControlSync(dir: string): Promise<import('@nexgile/shared/protocol').SourceControlSyncResult>
+  /** Ends the commit, push, pull or change of branch that runs there, with the repository's own checks */
+  sourceControlStop(dir: string): Promise<{ stopped: boolean }>
   /** Conventional Commits message for the staged changes, written by the session's model */
   sourceControlGenerateCommitMessage(sessionId: string, dir: string): Promise<import('@nexgile/shared/protocol').SourceControlCommitMessageResult>
 

@@ -78,6 +78,20 @@ Besides GitHub, **Settings > Git** lists your organisation's connections to GitL
 access token. Their repositories can be used in workspaces like GitHub's. When a host refuses the token or it expires,
 the page says so, and owners and admins get a notification before it does.
 
+## When a repository gets another name
+
+Rename a repository, move it to another account, or give its main branch another name whenever you like. The workspaces that have it keep
+its folder with everything in it, and chats, threads and their pull requests go on at the new address. Nobody has to do anything.
+
+## Large files (Git LFS)
+
+Of a file that a repository keeps in Git LFS, a workspace has the pointer only, so that nobody waits for gigabytes of pictures. An agent can
+fetch a single file up to 50 MB when it needs to read it, and `git lfs pull --include <path>` in the terminal brings any other. A large file
+that an agent adds goes where the repository wants it: its commit holds the pointer, and the content goes up with the push.
+
+In an environment of your own without the program `git-lfs`, such a file is not committed, and the agent says what is missing. Repositories
+that are reached over a relay, and not directly, cannot send the content of large files yet.
+
 ## When something goes wrong
 
 | What you see | What to do |

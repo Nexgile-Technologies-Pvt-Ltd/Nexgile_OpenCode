@@ -64,6 +64,7 @@ import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
 import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/worktree-submodules'
 import { git, gitText } from './run-git'
+import { gitWithHooks, hookProblem } from '../services/git-hooks'
 import { stateTreeOf } from './state-tree'
 
 export { git, gitFromFile, gitText, gitToFile, type GitRun } from './run-git'
@@ -117,6 +118,43 @@ function secretCheckLines(names: readonly string[]): string[] {
   ]
 }
 
+/**
+ * #2305: a file that the repository keeps in Git LFS (`filter=lfs` in `.gitattributes`) and that is about to be committed whole. Git says nothing
+ * where the program is missing or was never set up (`git lfs install`): the file is in the history then for good, and everybody who has Git LFS
+ * sees it as changed. A file that is there whole already is left alone, and so is a merge.
+ */
+const largeFileLines = (): string[] => [
+  'if [ "$2" != merge ]; then',
+  '  is_pointer() { git cat-file blob "$1" 2>/dev/null | head -c 40 | grep -q "^version https://git-lfs"; }',
+  '  whole=$(git -c core.quotePath=false diff --cached --name-only --no-renames --diff-filter=AM | git -c core.quotePath=false check-attr --cached --stdin filter | sed -n \'s/: filter: lfs$//p\' | while IFS= read -r file; do',
+  '    git cat-file -e ":$file" 2>/dev/null || continue',
+  '    is_pointer ":$file" && continue',
+  '    if git cat-file -e "HEAD:$file" 2>/dev/null && ! is_pointer "HEAD:$file"; then continue; fi',
+  '    printf \'%s \' "$file"',
+  '  done)',
+  '  if [ -n "$whole" ]; then',
+  '    if command -v git-lfs >/dev/null 2>&1; then how="Run \\`git lfs install\\`"; else how="The program git-lfs is missing here. Install it, run \\`git lfs install\\`"; fi',
+  '    echo "Nothing was committed: this repository keeps ${whole% } in Git LFS (.gitattributes), and Git was about to commit the whole file, which would stay in its history for good. $how and add it again with \\`git add --renormalize\\`. If a person wants it in the repository as an ordinary file, they commit it themselves." >&2',
+  '    exit 1',
+  '  fi',
+  'fi',
+]
+
+/**
+ * #2305: the content of files in Git LFS goes up before the commits that name them, which Git LFS does in a hook of the repository. It puts that
+ * hook there with the first file that it takes, and where a thread does that, Git looks for hooks in the thread's own folder: the hook is never
+ * made, and the pointers went up alone. `$hooks_dir/pre-push` has the repository's own by then.
+ */
+const SEND_LARGE_FILES = [
+  'if [ -d "$(git rev-parse --git-common-dir 2>/dev/null)/lfs/objects" ] && command -v git-lfs >/dev/null 2>&1 && ! grep -qs "git.lfs" "$hooks_dir/pre-push"; then',
+  '  refs=$(cat)',
+  '  refs() { [ -z "$refs" ] || printf \'%s\\n\' "$refs"; }',
+  '  if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/pre-push" ]; then refs | "$hooks_dir/pre-push" "$@" || exit $?; fi',
+  '  refs | git lfs pre-push "$@"',
+  '  exit $?',
+  'fi',
+]
+
 /** A path as two of them compare: resolved through links where it exists, case-folded on Windows. */
 function samePath(a: string, b: string): boolean {
   const norm = (p: string) => {
@@ -163,7 +201,7 @@ export interface WorktreeRemoval {
 export type UpdateFromBaseOutcome = 'merged' | 'up_to_date' | 'conflict' | 'refused' | 'failed'
 export interface UpdateFromBaseResult {
   outcome: UpdateFromBaseOutcome
-  /** For `refused`: `dirty` (tracked files changed) or `merging`; for `conflict`: the files; for `failed`: git's reason. */
+  /** For `refused`: `dirty` (tracked files changed) or `merging`; for `conflict`: the files; for `failed`: git's reason, or what a check of the repository said (`hookStopOf`). */
   detail?: string
 }
 
@@ -214,6 +252,7 @@ function writeHooks(dir: string, whose: string, settings: number, after: (name: 
       '#!/bin/sh',
       `# ${whose}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? ', then adds the trailers' : ''}.`,
       `hooks_dir=$(GIT_CONFIG_COUNT=${settings} git rev-parse --git-path hooks 2>/dev/null)`,
+      ...(name === 'pre-push' ? SEND_LARGE_FILES : []),
       ...(TRAILER_HOOKS.has(name) ? [...own, `  "$hooks_dir/${name}" "$@" || exit $?`, 'fi', ...after(name)] : [...own, `  exec "$hooks_dir/${name}" "$@"`, 'fi']),
       'exit 0',
       '',
@@ -242,7 +281,7 @@ const personGitHookLines = (): string[] => !isPersonInHooks ? [] : [
 /** The hooks with which a chat that is no thread does the same. Returns their folder. */
 export function chatHooks(hooksBase = join(CONFIG_DIR, 'thread-hooks')): string {
   const dir = join(hooksBase, 'chat')
-  writeHooks(dir, 'Nexgile chat', 0, name => (name === 'prepare-commit-msg' ? personGitHookLines() : []))
+  writeHooks(dir, 'Nexgile chat', 0, name => (name === 'prepare-commit-msg' ? [...largeFileLines(), ...personGitHookLines()] : []))
   return dir
 }
 
@@ -713,7 +752,7 @@ export class ThreadWorktrees {
     // The co-author line too: an agent that forgot it would amend its commit, which waits on the person
     const trailers = [...(getCoAuthorPreference() ? [CO_AUTHOR_TRAILER] : []), threadTrailer(projectId, threadId)]
     writeHooks(dir, `Nexgile thread ${threadId}`, index, name => [
-      ...(name === 'prepare-commit-msg' ? [...secretCheckLines(secretNames), ...personGitHookLines()] : []),
+      ...(name === 'prepare-commit-msg' ? [...secretCheckLines(secretNames), ...largeFileLines(), ...personGitHookLines()] : []),
       `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
     ])
     return {
@@ -946,16 +985,18 @@ export class ThreadWorktrees {
     const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
     if (contained.ok) return { outcome: 'up_to_date' }
     const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim()
-    const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env: { ...env, ...await ownGitEnv({ ...process.env, ...env }) }, timeoutMs: ADD_TIMEOUT_MS })
+    const merged = await gitWithHooks(worktree, ['merge', '--no-edit', '--no-ff', base], { env: { ...env, ...await ownGitEnv({ ...process.env, ...env }) }, timeoutMs: ADD_TIMEOUT_MS })
     if (merged.ok) {
       await fillWorktreeSubmodules(worktree, before)
       return { outcome: 'merged' }
     }
-    if (await this.mergeInProgress(worktree)) {
-      const files = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.trim().split('\n').filter(Boolean)
-      return { outcome: 'conflict', detail: files.join(', ') }
-    }
-    return { outcome: 'failed', detail: gitReason(merged.stderr) || gitReason(merged.stdout) }
+    const files = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.trim().split('\n').filter(Boolean)
+    if (files.length > 0) return { outcome: 'conflict', detail: files.join(', ') }
+    // #2305: the files fit together, and then a check of the repository said no, or the commit could not be made. What Git laid out by then
+    // goes back: it would look like work of the thread that is not committed, and keep the next Update from base away
+    await git(worktree, [...this.noHooks(), 'reset', '--quiet', '--merge', before], { timeoutMs: ADD_TIMEOUT_MS })
+    const check = hookProblem(merged)
+    return check ? { outcome: 'failed', detail: check } : { outcome: 'failed', detail: gitReason(merged.stderr) || gitReason(merged.stdout) }
   }
 
   /**

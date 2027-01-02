@@ -1375,6 +1375,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.sourceControl.PULL,
   RPC_CHANNELS.sourceControl.PUSH,
   RPC_CHANNELS.sourceControl.SYNC,
+  RPC_CHANNELS.sourceControl.STOP,
   RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE,
 
   // prWatch — the PR watcher runs where the session's repo, source credentials and `gh` live

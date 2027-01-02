@@ -79,6 +79,7 @@ import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { branchNameParts, CREATE_BRANCH_VALUE, currentFirst, rankBranchRow } from './branch-match'
 import { keepDrafts, keptDrafts, withDraft } from './commit-drafts'
 import { commitHintKey } from './commit-hint'
+import { OwnChecks } from './OwnChecks'
 import { sameSidesKey } from './same-sides'
 import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
 import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
@@ -168,7 +169,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
   const [inside, setInside] = React.useState<RepositoriesInside>({})
   const choices = repositoryChoices(roots, inside)
   const dir = shownFolder(roots, inside, picked)
-  const { result, busy, refresh, run } = useSourceControl(dir, (folder, repositories) => {
+  const { result, busy, refresh, said, forget, run } = useSourceControl(dir, (folder, repositories) => {
     setInside(known => ((known[folder] ?? []).join('\n') === repositories.join('\n') ? known : { ...known, [folder]: repositories }))
   })
   const [drafts, setDrafts] = React.useState(keptDrafts)
@@ -427,6 +428,8 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
               {commitHint && <p className="text-label-sm text-tertiary">{t(commitHint)}</p>}
             </div>
           )}
+
+          {mayChange && <OwnChecks busy={busy} said={said} onStop={() => window.electronAPI.sourceControlStop(dir)} onClose={forget} />}
 
           {/* Changed files */}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">

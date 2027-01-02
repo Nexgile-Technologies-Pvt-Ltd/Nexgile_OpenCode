@@ -1147,6 +1147,8 @@ export const RPC_CHANNELS = {
     PULL: 'sourceControl:pull',
     PUSH: 'sourceControl:push',
     SYNC: 'sourceControl:sync',
+    /** Ends the commit, push, pull or change of branch that runs there, with the repository's own checks (#2305) */
+    STOP: 'sourceControl:stop',
     /** AI commit message from the staged changes: (sessionId, dir) */
     GENERATE_COMMIT_MESSAGE: 'sourceControl:generateCommitMessage',
   },
@@ -2013,6 +2015,9 @@ const MODEL_ANSWER_TIMEOUT_MS = 130_000
 /** How long a request may wait for a worktree of a large repository. */
 const WORKTREE_TIMEOUT_MS = 390_000
 
+/** A Git command that runs the repository's own checks (#2305) is ended after 15 minutes (`HOOKS_TIMEOUT_MS`), and the person is told which check it was. */
+const REPOSITORY_CHECKS_TIMEOUT_MS = 16 * 60_000
+
 /** What a workspace and the machine of a thread ask each other (MCH-2): longer than the longest wait that the platform lets them name. */
 const THREAD_LINE_TIMEOUT_MS = 6 * 60_000
 
@@ -2045,14 +2050,15 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.file.IMPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.file.EXPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
-  [RPC_CHANNELS.sourceControl.PULL]: 190_000,
-  [RPC_CHANNELS.sourceControl.PUSH]: 190_000,
-  [RPC_CHANNELS.sourceControl.SYNC]: 380_000,
-  [RPC_CHANNELS.sourceControl.COMMIT]: 70_000,
+  [RPC_CHANNELS.sourceControl.PULL]: REPOSITORY_CHECKS_TIMEOUT_MS,
+  [RPC_CHANNELS.sourceControl.PUSH]: REPOSITORY_CHECKS_TIMEOUT_MS,
+  [RPC_CHANNELS.sourceControl.SYNC]: 2 * REPOSITORY_CHECKS_TIMEOUT_MS,
+  [RPC_CHANNELS.sourceControl.COMMIT]: REPOSITORY_CHECKS_TIMEOUT_MS,
+  [RPC_CHANNELS.sourceControl.CREATE_BRANCH]: REPOSITORY_CHECKS_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.STAGE]: 70_000,
   [RPC_CHANNELS.sourceControl.UNSTAGE]: 70_000,
   [RPC_CHANNELS.sourceControl.DISCARD]: 70_000,
-  [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: 70_000,
+  [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: REPOSITORY_CHECKS_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
   // A print waits its turn among the runner's render checks and exports, then has 20 s (RUN-15)
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
