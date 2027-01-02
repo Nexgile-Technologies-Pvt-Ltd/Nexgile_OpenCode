@@ -28,6 +28,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type ReleaseBranch, type SpecProjectDetail } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { controlOf } from '@nexgile/ui/refused-field'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -417,8 +418,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     if (automationId !== null) void load(true)
   }, AUTOMATIONS_REFRESH_MS)
 
-  /** To the field that needs a change. It is locked while the service answers. */
-  const toField = (field: string) => focusSoon(() => document.querySelector<HTMLElement>(`[data-automation-field="${CSS.escape(field)}"]:not(:disabled)`))
+  /** To the first field on the page that needs a change, also to a group, which carries no mark. It is locked while the service answers. */
+  const toField = (wrong: readonly string[]) => focusSoon(() => controlOf([...document.querySelectorAll<HTMLElement>('[data-automation-field]:not(:disabled)')].find((one) => wrong.includes(one.dataset.automationField!))))
   const act = async (op: () => Promise<void>, from: 'page' | 'form' = 'page') => {
     setBusy(true)
     setSaidBy(from)
@@ -433,7 +434,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       setProblem(found)
       if (found.draftField) {
         setFields([found.draftField])
-        toField(found.draftField)
+        toField([found.draftField])
       }
       setMostOfARun(found.most ?? null)
       setToolProblem(found.draftField === 'agentTools' && typeof found.values?.tool === 'string' ? found.values.tool : null)
@@ -491,7 +492,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       if (!checked.ok) {
         setFields(checked.fields)
         setProblem({ key: 'specs.automations.editor.fix' })
-        toField(checked.fields[0]!)
+        toField(checked.fields)
         return
       }
       setFields([])
