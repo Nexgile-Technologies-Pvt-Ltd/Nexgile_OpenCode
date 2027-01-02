@@ -1,5 +1,7 @@
 /** The scripted model as the return desk with its helpers, the reader of letters, the help desk and the dispatcher (infra/dev/made-up-agents.ts). */
 import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { writerOf } from '../../../packages/agent-runtime/src/agent-step/prompt.ts'
 import { playMadeUpAgents } from '../made-up-agents.ts'
 
@@ -287,7 +289,7 @@ describe('the help desk of the app store', () => {
   test('looks into the guides, names the one, and offers what fits', () => {
     expect(does(talk([], 'How do I get into the office network?'))).toEqual(['search-guides', { question: 'How do I get into the office network?' }])
     expect(talk([], 'How do I get into the office network?', read([{ title: 'Network', text: 'Open the program VPN.' }])).content).toBe('The guide "Network" says: Open the program VPN. [source 1]')
-    expect(talk([], 'Mein Laptop ist weg.', LOST).content).toBe('In der Anleitung „Laptops“ steht: Call the IT service at once. [source 1]\n\nSoll ich ein neues Gerät für Sie bestellen? Die Leitung der IT muss zustimmen.')
+    expect(talk([], 'Mein Laptop ist weg.', LOST).content).toBe('In der Anleitung „Laptops“ steht: Rufen Sie sofort die IT an, auch nachts. Sie sperrt den Laptop innerhalb von 15 Minuten. Ein neuer kommt nach zwei Arbeitstagen, sobald die Leitung der IT zugestimmt hat. [source 1]\n\nSoll ich ein neues Gerät für Sie bestellen? Die Leitung der IT muss zustimmen.')
     expect(talk([], 'The printer on floor 2 does not work.', read([{ title: 'Printers', text: 'Take the other one.' }])).content).toEndWith('Shall I open a ticket for you?')
     expect(talk([], 'May I work from Spain?', read([])).content).toBe('The guides say nothing about this. Shall I open a ticket for you?')
     // the search always brings something near, and it is no answer when it is about something else
@@ -304,6 +306,19 @@ describe('the help desk of the app store', () => {
     expect(talk([], guest, read([]), read([], 2)).content).toBe('Dazu steht nichts in den Anleitungen. Soll ich ein Ticket für Sie öffnen?')
     // no word that it knows
     expect(talk([], 'Wie viele Tage darf ich im Jahr aus Spanien arbeiten?', read([])).content).toStartWith('Dazu steht nichts')
+  })
+
+  test('whoever asks in German reads each passage of the guides in German, with the same numbers', () => {
+    const folder = join(import.meta.dir, '../../../packages/agent-spec/ready/help-desk/documents')
+    const passages = readdirSync(folder).flatMap((file) => readFileSync(join(folder, file), 'utf8').split(/^## .*$/m).slice(1).map((text) => text.trim()))
+    expect(passages.length).toBeGreaterThan(6)
+    for (const text of passages) {
+      // a question with every word of the passage finds it
+      const { content } = talk([], `Drucker, Laptop, Gäste, VPN: wie geht das? ${text}`, read([{ title: 'Laptop, printer, guest, office network', text }]))
+      expect(content).toStartWith('In der Anleitung')
+      expect(content).not.toContain(text.slice(0, 15))
+      expect(content!.match(/\d+/g)).toEqual([...(text.match(/\d+/g) ?? []), '1'])
+    }
   })
 
   test('opens a ticket or orders a device after a yes, with what it was about, and never says that something was done that was refused', () => {

@@ -53,6 +53,22 @@ function fits({ title, text }: Part, question: string): boolean {
   return words.some((word) => !EMPTY.has(word) && there.includes(word.replace(/(?:ing|ed|es|s)$/, '')))
 }
 
+/** Whoever asks in German never reads an answer in English (docs/agents/their-language.md): a model would say these passages in German. By the words with which each begins. */
+const IN_GERMAN: ReadonlyArray<[begins: string, german: string]> = [
+  ['A guest gets a word', 'Ein Gast bekommt an der Rezeption ein Wort für das WLAN. Es gilt 24 Stunden.'],
+  ['Open the program VPN', 'Öffnen Sie das Programm VPN und wählen Sie das Büro, in dem Sie arbeiten. Es öffnet sich mit der PIN Ihres Laptops.'],
+  ['Each floor has two', 'Auf jedem Stockwerk stehen zwei Drucker. Halten Sie die Karte der Firma an das Lesegerät und wählen Sie aus, was gedruckt wird.'],
+  ['Take the other one', 'Nehmen Sie den anderen auf Ihrem Stockwerk und nennen Sie dem Helpdesk die Nummer, die vorn auf dem Drucker steht.'],
+  ['Turn it on and sign in', 'Schalten Sie ihn ein und melden Sie sich mit Ihrer Adresse der Firma an. Nach etwa 40 Minuten sind alle Programme da. Der Laptop verlangt eine PIN mit 6 Ziffern. Niemand sonst darf sie kennen.'],
+  ['Call the IT service', 'Rufen Sie sofort die IT an, auch nachts. Sie sperrt den Laptop innerhalb von 15 Minuten. Ein neuer kommt nach zwei Arbeitstagen, sobald die Leitung der IT zugestimmt hat.'],
+  ['Bring it to the IT', 'Bringen Sie ihn zur IT im Erdgeschoss. Die meisten Laptops werden am selben Tag repariert.'],
+]
+/** With the numbers of today: the guide may have been corrected. */
+function inGerman(text: string): string {
+  const numbers = text.match(/\d+/g) ?? []
+  return IN_GERMAN.find(([begins]) => text.startsWith(begins))?.[1].replace(/\d+/g, (one) => numbers.shift() ?? one) ?? text
+}
+
 const signIn = (text: string): string => /\[source \d+\]/.exec(text)?.[0] ?? ''
 /** One line, without the head of Markdown. */
 const flat = (text: string): string => text.replace(/^#.*$/gm, '').replace(/\s+/g, ' ').trim()
@@ -107,5 +123,5 @@ export function playHelpDeskOfStore({ said, before, answers, name }: DeskTalk, t
     : IS_BROKEN.test(last) ? ['Shall I open a ticket for you?', 'Soll ich ein Ticket für Sie öffnen?'] : []
   const text = flat(part.text)
   const source = signIn(answers.at(-1)!)
-  return say([`The guide "${part.title}" says: ${text} ${source}`, more[0]].filter(Boolean).join('\n\n'), [`In der Anleitung „${part.title}“ steht: ${text} ${source}`, more[1]].filter(Boolean).join('\n\n'))
+  return say([`The guide "${part.title}" says: ${text} ${source}`, more[0]].filter(Boolean).join('\n\n'), [`In der Anleitung „${part.title}“ steht: ${inGerman(text)} ${source}`, more[1]].filter(Boolean).join('\n\n'))
 }

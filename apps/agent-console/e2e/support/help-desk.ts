@@ -18,11 +18,11 @@ const lockedWithin = (minutes: number): string => `# ${TITLE}\n\nCall the IT ser
 export const WORDS = {
   en: {
     lost: 'I have lost my laptop. What do I do?', guide: 'The guide "A lost laptop" says:', orders: 'Shall I order a new laptop for you?', stolen: 'I need a new laptop, mine was stolen.', ordered: 'The IT lead has agreed. The new laptop is ordered:',
-    guests: 'How does a guest get into the wireless network?', guestsAnswer: 'A guest gets a word', printer: 'The coffee machine on floor 2 is broken', offers: 'Shall I open a ticket for you?', yes: 'yes', opened: 'Your ticket is open:', nothing: 'The guides say nothing about this.', nobody: 'There is no agent for you yet',
+    within: (minutes: number) => `within ${minutes} minutes`, guests: 'How does a guest get into the wireless network?', guestsAnswer: 'A guest gets a word', printer: 'The coffee machine on floor 2 is broken', offers: 'Shall I open a ticket for you?', yes: 'yes', opened: 'Your ticket is open:', nothing: 'The guides say nothing about this.', nobody: 'There is no agent for you yet',
   },
   de: {
     lost: 'Ich habe meinen Laptop verloren. Was mache ich?', guide: 'In der Anleitung „A lost laptop“ steht:', orders: 'Soll ich ein neues Gerät für Sie bestellen?', stolen: 'Ich brauche einen neuen Laptop, meiner ist gestohlen.', ordered: 'Die Leitung der IT hat zugestimmt. Das neue Gerät ist bestellt:',
-    guests: 'Wie kommt ein Gast in das WLAN?', guestsAnswer: 'A guest gets a word', printer: 'Die Kaffeemaschine im zweiten Stock ist kaputt', offers: 'Soll ich ein Ticket für Sie öffnen?', yes: 'ja', opened: 'Ihr Ticket ist offen:', nothing: 'Dazu steht nichts in den Anleitungen.', nobody: 'Es gibt noch keinen Agenten für Sie',
+    within: (minutes: number) => `innerhalb von ${minutes} Minuten`, guests: 'Wie kommt ein Gast in das WLAN?', guestsAnswer: 'Ein Gast bekommt an der Rezeption ein Wort', printer: 'Die Kaffeemaschine im zweiten Stock ist kaputt', offers: 'Soll ich ein Ticket für Sie öffnen?', yes: 'ja', opened: 'Ihr Ticket ist offen:', nothing: 'Dazu steht nichts in den Anleitungen.', nobody: 'Es gibt noch keinen Agenten für Sie',
   },
 } as const
 
@@ -149,7 +149,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await expect(page.getByRole('heading', { level: 1, name: 'Help desk' })).toBeVisible()
     await write(words.lost)
     const answer = await answered(words.guide)
-    await expect(answer).toContainText('within 15 minutes')
+    await expect(answer).toContainText(words.within(15))
     await expect(answer).toContainText(words.orders)
     // to its last word: until then the page follows the text down, and a button goes away below the finger
     await expect(answer.getByRole('button', { name: /^(Copy this answer|Diese Antwort kopieren)$/ })).toBeVisible()
@@ -174,7 +174,8 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     const eddie = await company.signIn(mia.page.context().browser()!, 'Eddie Editor')
     expect((await eddie.call('GET', '/areas/it-service/inbox')).entries).toEqual([])
     await eddie.page.goto(at(`/areas/it-service/inbox/${ofMia.entries[0].id}`))
-    await expect(eddie.page.getByRole('main')).toContainText('This does not exist, or you may not see it.')
+    // their first page of this kind, on a slow line
+    await expect(eddie.page.getByRole('main')).toContainText('This does not exist, or you may not see it.', { timeout: 30_000 })
     await expect(eddie.page.getByRole('main')).not.toContainText(/coffee|Kaffee/)
     await eddie.page.context().close()
     // Olivia stands in, and hears until the deadline only that something may come
@@ -323,7 +324,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
   await step('Mia, employee', 'asks the same question again and gets the corrected answer', async () => {
     await mia.page.goto(talk)
     await write(words.lost)
-    await expect(await answered(words.guide)).toContainText('within 10 minutes', { timeout: 45_000 })
+    await expect(await answered(words.guide)).toContainText(words.within(10), { timeout: 45_000 })
   })
   await step('Olivia', 'takes the guide away from everybody else in SharePoint, and Mia finds it in no way', async () => {
     const { documents } = await olivia.call('GET', `${BASE}/documents?search=lost`)
@@ -331,7 +332,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await company.tell('guide', { path: GUIDE, grants: [{ person: 'owner@acme.test', role: 'owner' }] })
     await readNow()
     const { page } = mia
-    const hides = async (what: string): Promise<void> => expect(what, 'what Mia is shown').not.toMatch(/within 1[05] minutes|A lost laptop/)
+    const hides = async (what: string): Promise<void> => expect(what, 'what Mia is shown').not.toMatch(/(?:within|innerhalb von) 1[05] (?:minutes|Minuten)|A lost laptop/)
     // in the old conversation: what was said there stays, and the source does not open any more
     await page.goto(talk)
     await press((await answered(words.guide)).getByRole('button', { name: /^(Source|Quelle) 1/ }).first())
