@@ -29,12 +29,13 @@ const OUTSIDE_COMPUTER = { id: 'computer-of-sales', holder: 'b6a51c1e-3f0c-4f5e-
 const OUTSIDE_ACT = { computer: OUTSIDE_COMPUTER.id, id: 'b6a51c1e-3f0c-4f5e-9d8a-2f6f4f0d7a12' }
 
 /** The functions of these files see all areas, and the list says why each has to. */
-const SEES_ALL = ['admin.ts', 'apart.ts', 'closed-areas.ts', 'moved-people.ts', 'waiting-lists.ts']
+const SEES_ALL = ['admin.ts', 'apart.ts', 'closed-areas.ts', 'moved-people.ts', 'new-addresses.ts', 'waiting-lists.ts']
 const OVER_ALL_AREAS: Record<string, string> = {
   listDeletedAreas: 'somebody at the computer asks which areas there are and were',
   noteDeletionOf: 'an area that is closed has nobody any more who could open a transaction of it',
   heldByArea: 'as noteDeletionOf: what it still holds, in numbers, and the names of what lies outside',
   endKeysOfClosed: 'one program ends the keys of all closed areas',
+  takeNewAddresses: 'whoever runs the Runtime has a list of the new addresses of everybody in the company',
   takeLeftOutsideSessions: 'one program ends the sessions outside that nobody holds any more, for all areas',
   holdOutsideComputers: 'a program says that it lives, for all browsers outside to which it has the line',
   listOutsideActs: 'as holdOutsideComputers: what other programs want done there; numbers, and nothing of what is asked',
