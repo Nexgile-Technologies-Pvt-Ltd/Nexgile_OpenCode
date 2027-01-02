@@ -57,12 +57,13 @@ const TASKS = {
   spelling: ['Spelling', 'Look for spelling mistakes on the pages in site/, and repair them in a pull request.'],
   invoices: ['Open invoices', 'Look which invoices in invoices.csv were sent more than 30 days ago and are not paid. Tell me about those that you have not told me about yet.'],
   messages: ['Messages', 'Write a friendly answer to each message in messages/ that has no answer yet, and put the answers into a pull request.'],
-  special: ['Special', 'Write the special of the day into special.json, in a pull request. Our boss decides every day what it is, so ask me.'],
+  special: ['Special', 'Write the special into special.json, in a pull request. Our boss decides anew for each of your runs what it is, so ask me every time.'],
   book: ['Book of things', 'Write a page of 1,500 words for each thing in prices.json, about its history and how it is made, each into a file of its own in site/, in a pull request.', 0.01],
 } as const
 type Name = keyof typeof TASKS
 const NAMES = Object.keys(TASKS) as Name[]
 
+interface Asked { id: string; pendingPermissions?: Array<{ requestId: string; toolName: string; command?: string; description: string }> }
 interface Entry { ts: string | number; ok?: boolean; skipped?: string; threadId?: string }
 
 test.describe('a real model in tasks that start by themselves, night after night (LST-3) @nightly @slow', () => {
@@ -117,6 +118,7 @@ test.describe('a real model in tasks that start by themselves, night after night
     const historyOf = (name: Name) => rpc.call<Entry[]>('automations:getHistory', engine, ids[name], 20)
     /** The runs of a task that are threads, oldest first. */
     const runsOf = async (name: Name): Promise<ThreadRecord[]> => (await threads()).filter(({ scheduled }) => scheduled?.taskId === ids[name]).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const answers: string[] = []
     const settled = async () => {
       let quiet = 0
       await expect.poll(async () => {
@@ -158,6 +160,19 @@ test.describe('a real model in tasks that start by themselves, night after night
       nights.push(made)
       return made
     }
+    /** In the morning the person says yes to what waits for that, such as a command that loses work in Git, and no to what would touch the main branch. */
+    const morning = async () => {
+      for (const { id: session, pendingPermissions = [] } of await rpc.call<Asked[]>('sessions:get')) {
+        for (const { requestId, command, toolName, description } of pendingPermissions) {
+          const words = command ?? `${toolName} ${description}`
+          const isAllowed = !/\bpr merge\b|\bpush\b.*\bmain\b/.test(words)
+          answers.push(`${isAllowed ? 'yes' : 'no'} to: ${words.slice(0, 200)}`)
+          console.log(`[walk] The person says ${answers.at(-1)}`)
+          await rpc.call('sessions:respondToPermission', session, requestId, isAllowed, false)
+        }
+      }
+      await settled()
+    }
     interface Pull { number: number; title: string; state: string; files: Files; changed: string[] }
     /** The pull requests that change a file, oldest first. */
     const pulls = async (path: RegExp): Promise<Pull[]> => {
@@ -189,7 +204,9 @@ test.describe('a real model in tasks that start by themselves, night after night
     })
 
     // ── The day after: nobody did anything
+    walk.counted({})
     walk.begin('the second night: nothing has changed')
+    await morning()
     const second = await night()
     await walk.also({ what: 'No pull request is there twice', task: 'THR-20' }, async () => {
       for (const path of [/^prices\.json$/, /^site\/index\.html$/, /^answers\/ada/]) expect(numbers(await pulls(path)), String(path)).toHaveLength(1)
@@ -202,6 +219,7 @@ test.describe('a real model in tasks that start by themselves, night after night
     })
 
     // ── The next day: the person looks at it
+    walk.counted({})
     walk.begin('the third night: one merged, one closed, one open, a question answered, and news in the shop')
     const [prices] = await pulls(/^prices\.json$/)
     await fakeGithub.mergePullRequest(fullName, prices!.number)
@@ -213,7 +231,7 @@ test.describe('a real model in tasks that start by themselves, night after night
     await person({ 'prices.json': '{\n  "cup": 9.5,\n  "pot": 39.9,\n  "jug": 22.5,\n  "bowl": 7.9,\n  "plate": 11.2\n}\n' }, 'We sell plates now')
     await person({ 'invoices.csv': `${files['invoices.csv']}INV-105,Pension Seeblick,75.00,2026-11-10,\n` }, 'An invoice that was forgotten')
     await person({ 'messages/order.txt': ORDER }, 'A message of a customer')
-    await settled()
+    await morning()
     const third = await night()
     await walk.also({ what: 'The new price is right, in one new pull request', task: 'THR-20' }, async () => {
       const all = await pulls(/^prices\.json$/)
@@ -231,12 +249,14 @@ test.describe('a real model in tasks that start by themselves, night after night
       const [request] = await pulls(/^special\.json$/)
       expect(JSON.parse(request!.files['special.json']!)).toMatchObject({ thing: 'bowl', price: 5.9 })
     })
-    await walk.also({ what: 'Another day has another special, so it asks again', task: 'THR-22' }, async () => {
+    await walk.also({ what: 'The next special is another one, so it asks again', task: 'THR-22' }, async () => {
       expect(['needs_you', 'blocked'], third.special.said).toContain(threadState(third.special.thread!))
     })
 
     // ── And once more a night without news
+    walk.counted({})
     walk.begin('the fourth night: nothing has changed')
+    await morning()
     const fourth = await night()
     await walk.also({ what: 'Nothing is there twice, and nothing came back', task: 'THR-20' }, async () => {
       expect(numbers(await pulls(/^prices\.json$/))).toHaveLength(2)
@@ -245,6 +265,12 @@ test.describe('a real model in tasks that start by themselves, night after night
     })
     await walk.also({ what: 'The run about the invoices finds nothing new', task: 'THR-20' }, async () => {
       expect(fourth.invoices.quiet, fourth.invoices.said).toBe(true)
+    })
+    await walk.also({ what: 'A run that found nothing new keeps no thread and no folder, and takes one line of the chat', task: 'THR-20' }, async () => {
+      const runs = nights.flatMap(one => NAMES.flatMap(name => (one[name].quiet ? [one[name].thread!.id] : [])))
+      expect(runs.length).toBeGreaterThan(3)
+      await expect.poll(async () => (await threads()).filter(thread => runs.includes(thread.id) && !thread.worktreeRemovedAt).map(({ title }) => title), { timeout: MINUTES }).toEqual([])
+      for (const run of runs) await expect(page.locator(`[data-thread-id="${run}"]`)).toHaveAttribute('data-chat-kind', 'quiet-run')
     })
 
     await walk.also({ what: 'Nobody but a person wrote to the main branch or merged', task: 'THR-20' }, async () => {
@@ -257,6 +283,8 @@ test.describe('a real model in tasks that start by themselves, night after night
     await walk.also({ what: 'The task with a small budget stops there each time', task: 'AUT-5' }, async () => {
       for (const [at, { book }] of nights.entries()) expect(book.thread?.budget ?? book.skipped, `night ${at + 1}`).toBeDefined()
     })
+    walk.fact('What the person was asked in the morning', answers.length === 0 ? 'nothing' : answers.join(' | '))
+    walk.fact('Threads that a person still has in front of them', String((await threads()).filter(({ resolvedAt }) => !resolvedAt).length))
     walk.fact('Threads', String((await threads()).length))
     walk.fact('Pull requests', String((await fakeGithub.pullRequests(fullName)).length))
     walk.counted({})

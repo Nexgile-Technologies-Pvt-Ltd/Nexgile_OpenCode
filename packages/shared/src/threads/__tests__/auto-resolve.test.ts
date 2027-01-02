@@ -63,6 +63,19 @@ describe('finishedWithNothingLeft', () => {
     expect(finishedWithNothingLeft(thread({ inbox: [{ from: 't2', text: 'hi', at: AT }] as never }))).toBe(false)
     expect(finishedWithNothingLeft(thread({ movedToFolderAt: AT }))).toBe(false)
     expect(finishedWithNothingLeft(thread({ scheduled: { taskId: 'a', name: 'Audit', trigger: 'schedule' } }))).toBe(false)
+    expect(finishedWithNothingLeft(thread({ scheduled: { taskId: 'a', name: 'Audit', trigger: 'schedule', ownThread: true } }))).toBe(false)
+  })
+
+  it('does not keep a run with a thread of its own that found nothing new', () => {
+    const quiet = { at: AT, report: report({ nothingNew: true }) }
+    const own = { taskId: 'a', name: 'Audit', trigger: 'schedule', ownThread: true } as const
+    expect(finishedWithNothingLeft(thread({ scheduled: own, lastReport: quiet }))).toBe(true)
+    // the next run comes into this one, or it is from before the record said which
+    expect(finishedWithNothingLeft(thread({ scheduled: { ...own, ownThread: undefined }, lastReport: quiet }))).toBe(false)
+    // something is there after all
+    expect(finishedWithNothingLeft(thread({ scheduled: own, lastReport: quiet, pushed: true }))).toBe(false)
+    expect(finishedWithNothingLeft(thread({ scheduled: own, lastReport: { at: AT, report: report({ nothingNew: true, delivered: ['/w/a.csv'] }) } }))).toBe(false)
+    expect(finishedWithNothingLeft(thread({ scheduled: own, lastReport: quiet, pinned: true }))).toBe(false)
   })
 
   it('keeps one that open threads still wait for, until they are done', () => {

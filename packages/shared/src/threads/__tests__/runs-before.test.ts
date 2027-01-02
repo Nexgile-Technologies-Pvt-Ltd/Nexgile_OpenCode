@@ -5,7 +5,7 @@ import type { ThreadPr, ThreadRecord } from '../types.ts'
 
 const day = (number: number) => `2026-12-${String(number).padStart(2, '0')}T02:00:00.000Z`
 /** A run of the night that has reported. */
-function run(at: number, more: { said?: string; nothingNew?: true; outcome?: 'finished' | 'blocked' | 'failed'; pr?: Partial<ThreadPr>; trigger?: 'schedule' | 'run_now' | 'wake_link' | 'github'; start?: object } & Partial<ThreadRecord> = {}): ThreadRecord {
+function run(at: number, more: { said?: string; nothingNew?: true; outcome?: 'finished' | 'blocked' | 'failed'; pr?: Partial<ThreadPr>; trigger?: 'schedule' | 'run_now' | 'wake_link' | 'github'; start?: object } & Partial<Omit<ThreadRecord, 'pr'>> = {}): ThreadRecord {
   const { said = `Night ${at}.`, nothingNew, outcome = 'finished', pr, trigger = 'schedule', start, ...record } = more
   return {
     id: `t${at}`, title: 'Prices', task: 'x', createdAt: day(at), sessionId: `s${at}`,

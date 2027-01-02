@@ -52,6 +52,12 @@ export function scheduledRunThread(thread: ThreadRecord): ScheduledRunThread {
   return { state: threadState(thread), ...(report ? { outcome: report.outcome } : {}), ...(report?.nothingNew ? { nothingNew: true } : {}) }
 }
 
+/** LST-3: a run with a thread of its own that found nothing new and left nothing. Nobody has to read it: its thread does not stay, and it is one line in the chat. */
+export function isQuietRun(thread: ThreadRecord): boolean {
+  const state = threadState(thread)
+  return !!thread.scheduled?.ownThread && !!thread.lastReport?.report.nothingNew && !thread.pr && !thread.pushed && (state === 'finished' || state === 'resolved')
+}
+
 /** AUT-1: how the run in this thread stands, for the platform: a resolved thread says what it reported, or that it was stopped. */
 export function taskRunState(thread: ThreadRecord): { state: TaskRunState; nothingNew?: true } {
   const report = thread.lastReport?.report
