@@ -45,7 +45,7 @@ const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateText
 const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'files', 'inbox.files', 'inbox.values', 'inside', 'pieces', 'sending', 'unsure')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'files', 'inside', 'sending')).KnownQuestions }
 const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'files', 'inside', 'pieces', 'sending', 'unsure')).OneMeasurement }
-const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'agents.stop.covers', 'bases', 'bases.age', 'bases.facts', 'files', 'inside', 'sending', 'unsure')).Facts }
+const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'files', 'inside', 'sending', 'unsure')).Facts }
 const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
   waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'files', 'inside', 'sending')).WaitingFacts },
   names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'files', 'inside', 'sending')).SameNames },

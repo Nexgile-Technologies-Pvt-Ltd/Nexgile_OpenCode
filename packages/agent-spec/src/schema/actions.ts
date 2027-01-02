@@ -184,6 +184,17 @@ export const CheckSchema = z
     times: ExpressionSchema.describe('How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too.').optional(),
     late: DurationSchema.describe('How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it.').optional(),
     changed_since: ChangedSinceSchema.describe('What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there.').optional(),
+    same: z
+      .record(z.string().regex(FIELD_NAME_PATTERN), ExpressionSchema)
+      .describe('What has to stand there afterwards as it was sent, by the name of the field of the action: { customerName: "${output.display_name}" }. Fields of the same name are compared without it, and then only clear signs count, such as a text that was cut.')
+      .optional(),
+    may_differ: z
+      .record(z.string().regex(FIELD_NAME_PATTERN), ReasonSchema)
+      .describe('Fields of the action that the system may keep otherwise than they were sent, each with the reason: { amount: "The read shows the amount of the invoice." }. Nobody hears of them.')
+      .optional(),
+  })
+  .superRefine(({ same, may_differ }, ctx) => {
+    for (const name of Object.keys(may_differ ?? {})) if (same !== undefined && Object.hasOwn(same, name)) ctx.addIssue({ code: 'custom', message: `"${name}" stands in "same" too. Either it has to be the same, or it may differ.`, path: ['may_differ', name] })
   })
   .meta({ id: 'Check' })
 export type Check = z.infer<typeof CheckSchema>
@@ -247,6 +258,9 @@ export const ActionSchema = z
   .superRefine((value, ctx) => {
     if (value.effect === 'final' && value.undo !== null) ctx.addIssue({ code: 'custom', message: 'An action with "effect: final" cannot be taken back. Write "undo: null", or change the effect.', path: ['undo'] })
     if (value.effect !== 'final' && value.undo === null) ctx.addIssue({ code: 'custom', message: `An action with "effect: ${value.effect}" names the action that ${value.effect === 'reversible' ? 'takes it back' : 'makes up for it'}. Write its id, or "effect: final".`, path: ['undo'] })
+    for (const part of ['same', 'may_differ'] as const)
+      for (const name of Object.keys(value.check[part] ?? {}))
+        if (!Object.hasOwn(value.input.properties, name)) ctx.addIssue({ code: 'custom', message: `The action has no field "${name}". Here stand the names of its own fields: ${Object.keys(value.input.properties).join(', ') || 'it has none'}.`, path: ['check', part, name] })
     if (value.effect !== 'final' && value.undo === value.id) ctx.addIssue({ code: 'custom', message: 'An action cannot take itself back. Name another action.', path: ['undo'] })
   })
   .meta({ id: 'Action', title: 'Action' })

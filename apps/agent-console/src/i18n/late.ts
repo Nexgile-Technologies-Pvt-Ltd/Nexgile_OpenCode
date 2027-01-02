@@ -192,6 +192,8 @@ export const LATE = [
   'oldKinds',
   'onPaper',
   'otherRole',
+  'otherwise',
+  'otherwise.how',
   'outside',
   'outside.always',
   'outside.design',

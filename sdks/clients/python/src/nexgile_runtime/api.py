@@ -367,6 +367,7 @@ run_files.drawn GET /api/v1/areas/{area}/run-files/{file}/drawn
 run_files.records GET /api/v1/areas/{area}/run-files/{file}/records
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+kept_otherwise.list GET /api/v1/areas/{area}/kept-otherwise
 runs.left GET /api/v1/areas/{area}/runs/{run}/left
 stops.would_end GET /api/v1/areas/{area}/stops/would-end
 stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended

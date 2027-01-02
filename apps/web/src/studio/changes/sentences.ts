@@ -241,6 +241,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['approval.in_parts', { as: v.inParts }],
   ['approval.as_before', { as: v.asBefore }],
   ['check.changed_since', { as: v.changedSince }],
+  ['check.same', { as: v.keptSame }],
+  ['check.may_differ', { as: v.mayDiffer }],
   ...all('approval.never_by step.never_by', { as: v.keyParts }),
   ['approval.kind', { as: v.approval }],
   ['approval.own', { reason: true, other: ({ kind, before, after }) => (kind === 'added' && of(after, 'only') ? 'alone' : kind !== 'changed' || of(before, 'only') === of(after, 'only') ? null : of(after, 'only') ? 'alone' : 'together') }],

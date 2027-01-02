@@ -119,7 +119,7 @@ export interface PreparedAction extends Tool {
   limits: PreparedLimit[]
   /** Null: the package needs none. */
   approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; place: PreparedPlace | null; /** Who must not decide (`approval.never_by`). */ never: CheckedTemplate[]; words: ReadonlyMap<string, CheckedTemplate> } | null
-  check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
+  check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null; /** What has to stand there as it was sent, by the field of the input. */ same: ReadonlyMap<string, CheckedExpression>; /** Fields that the system may keep otherwise. */ mayDiffer: ReadonlySet<string> }
 }
 
 export type PreparedTool = PreparedRead | PreparedAction
@@ -425,7 +425,7 @@ export class PreparedRelease {
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),
           }
         : null,
-      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late === undefined ? null : durationMs(late) },
+      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late === undefined ? null : durationMs(late), same: new Map(Object.keys(action.check.same ?? {}).map((name) => [name, at(`check.same.${name}`, 'expression')])), mayDiffer: new Set(Object.keys(action.check.may_differ ?? {})) },
     }
   }
 }

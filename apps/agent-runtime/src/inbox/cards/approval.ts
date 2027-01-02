@@ -62,9 +62,9 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], ...(keepsOtherwise.length > 0 ? [keepsOtherwise.map(({ field, how, by }) => [field, how, by])] : []), elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
     checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ...aboutWanted(wanted),
@@ -184,6 +184,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.notNow === null ? [] : [say(`not_now_${view.notNow.because}`, { place: written(view.notNow.zone.split('/').at(-1)!.replaceAll('_', ' ')), at: writer.moment(view.notNow.until) })]),
       ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
       ...(view.putsBack === null ? [] : changedBackOnCard(view.putsBack, view.inputFields, writer)),
+      ...view.keepsOtherwise.map((one) => keptOnCard(one, view.inputFields, writer)),
       ...view.unread.map(({ path, address, near, phone }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
         if (phone !== null && phone.is !== 'nowhere') {
@@ -251,6 +252,15 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     fields: [],
   }
 }
+
+/** What the system makes of it, as the last times have shown: of a text that it cuts, where it will end. */
+function keptOnCard({ field, how, by, stays }: ApprovalView['keepsOtherwise'][number], inputFields: Fields, writer: CardWriter): string {
+  const size = by === null ? '' : writer.number(String(Math.abs(by)))
+  const way = how === 'day' || how === 'time' ? `${how}_${by !== null && by < 0 ? 'earlier' : 'later'}` : how === 'smaller' ? `smaller_${by === 100 ? 100 : 1000}` : how
+  return writer.say(`kept_${way}` as 'kept_cut', { field: written(nameOf(field.split('.'), inputFields)), by: size, end: written([...(stays ?? '')].slice(-LETTERS_OF_END).join('')) })
+}
+/** So much of the end shows where it is. */
+const LETTERS_OF_END = 30
 
 /** It would change back what somebody has changed since. */
 function changedBackOnCard({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNullable<ApprovalView['putsBack']>, inputFields: Fields, writer: CardWriter): string[] {

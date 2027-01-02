@@ -47,6 +47,7 @@ Open **Problems**. Each line says what is wrong and leads to the place.
 | Runs that hang, or that failed | Open the run. The system's own words stand beside the step. Repair the cause, then press **Try the step again**. What was done stays done |
 | Many runs that failed | A system was away. When it is back, press **Let many of them go on at once**. They stand there by their cause: take out what somebody has done by hand in the meantime, and let the others go on with one reason |
 | Results that nobody knows | See below |
+| Systems keep something else | A system has cut a text, or changed a number or a day, and said "done". Open the list: beside each field stands what to change. Tell whoever looks after the package or the system, and press **It is put right** when the system was changed ([more](../kept-otherwise.md)) |
 | A model that has not answered for a while | Ask its vendor. When another model does its work, the entry says so. Else the cases that need it wait, and go on by themselves when it answers again |
 | A model that is not set up, is gone, has no price, or whose key is refused | Tell the administrator. The cases that need it wait, and go on by themselves when it is repaired |
 | A model in a list has no good test, or lacks a label that an agent asks for | Tell the administrator. The page **Models** says which one, and what is missing |
@@ -82,6 +83,8 @@ An action was sent, and the business system did not say whether it happened. The
 3. Say **It happened**, **It did not happen** or **I cannot tell**. Write where you looked and what you saw.
 
 After "It did not happen" it can be sent again. If you are wrong, it happens twice, so say "I cannot tell" when you are not sure.
+
+In the same list stands **It was done, and something else stands there**: the system has changed money, a day or a number on the way. The page shows what was sent beside what stands there. Put it right in the system, and press **I have taken note**.
 
 ## What agents remember
 

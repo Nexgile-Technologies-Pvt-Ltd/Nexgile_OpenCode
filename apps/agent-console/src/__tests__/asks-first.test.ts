@@ -26,6 +26,7 @@ const AT_ONCE: Readonly<Record<string, string>> = {
   'knowledge_bases.compare_no_more': 'the way can be compared again',
   'run_files.delete': 'the file can be made again from the same run',
   'run_questions.forget': 'the button says what it deletes, and the questions are gone after the night anyway',
+  'kept_otherwise.end': 'when it is not put right after all, it is there again with the next action',
   'telemetry.hide_content': 'it can be shown again',
 }
 

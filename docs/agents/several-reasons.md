@@ -37,6 +37,7 @@ In the order in which a person reads it:
 | A day, a time or a number reads in two ways | No. A person decides | [Two ways to read it](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways) |
 | The text is in another language than the one of whoever gets it | Yes | [Their language](their-language.md) |
 | A gap, a wrong sum or a wrong weekday in the text, it asks for what they have said already, or it is signed by somebody who works nowhere | Yes | [Unfinished letters](unfinished-letters.md) |
+| The system keeps only the beginning of such a long text | Yes | [Kept otherwise](kept-otherwise.md#the-next-time-it-is-known-before) |
 | The amount is far above the ones before | No. A person decides | [Far above](approvals.md#far-above-the-ones-before) |
 
 **By itself:** the program looks for these two in the last moment, when nothing else is left to put right. So the agent hears of them in an answer of their own.

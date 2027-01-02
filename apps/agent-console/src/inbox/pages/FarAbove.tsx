@@ -1,6 +1,6 @@
 /**
  * What of a request somebody does not see by themselves: that a letter behind it may say that somebody was hurt, or says that somebody has died, the day by which a letter wants something in this matter, what else came for its case since the run began, that the same was done for a number that reads like
- * this one, that somebody has changed in the system what this would set once more, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
+ * this one, that somebody has changed in the system what this would set once more, what of it the system will cut or change, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
  * somebody writes that we have promised, for whom somebody else writes, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
@@ -28,6 +28,7 @@ import { Confirms, NotForThem, noticesIn, OpenTexts, SeesNothing } from './OpenT
 import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
+import { KeptOtherwise } from './KeptOtherwise.tsx'
 import { WantedBy } from './WantedBy.tsx'
 import { WritesFor } from './WritesFor.tsx'
 import { OddPhone } from './OddPhone.tsx'
@@ -37,7 +38,7 @@ import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -47,7 +48,7 @@ export interface FarAboveProps {
 const MOST_ALONE = 2
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, died, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, notAttached, papers, cameIn, speaksFor, cameAgain, wanted, run, unread } = view
+  const { danger, died, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, papers, cameIn, speaksFor, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -70,6 +71,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {putsBack !== null && <ChangedBack area={area} back={putsBack} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
+      {keepsOtherwise.length > 0 && <KeptOtherwise kept={keepsOtherwise} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} run={mayLetOut && run.mayOpen ? areaPath(area, 'runs', run.id) : null} />}
       {mailSender !== null && (

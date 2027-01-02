@@ -61,7 +61,7 @@ const FILES = { path: 'runs/files', load: async () => (await withLateTexts(impor
 const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
 /** Below the charts, after a press. */
 const SETTLE = { path: 'runs/settle', load: async () => (await withLateTexts(import('./Settle.tsx'), 'runs.behind')).Settle }
-const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'agents.stop.covers', 'runs.find')).RunUses }
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'runs.find')).RunUses }
 const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.list', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
 
 const isOne = (some: readonly string[], one: string): boolean => some.includes(one)

@@ -956,6 +956,17 @@ def test_what_cannot_be_a_judge_is_said() -> None:
     assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")
 
 
+def test_a_check_says_what_has_to_be_the_same_and_what_may_differ() -> None:
+    def made(**more: Any) -> Any:
+        return check(a_read(), "true", **more).value
+
+    assert "same" not in made() and "may_differ" not in made()
+    assert made(same={"word": "${output.status}"})["same"] == {"word": "${output.status}"}
+    assert made(same={"word": lambda c: c.output.status})["same"] == {"word": "${output.status}"}
+    assert made(same=lambda c: {"word": c.output.status})["same"] == {"word": "${output.status}"}
+    assert made(may_differ={"price": "It rounds."})["may_differ"] == {"price": "It rounds."}
+
+
 def test_a_check_says_what_happens_when_somebody_has_changed_it_since() -> None:
     def since(**more: Any) -> object:
         return check(a_read(), "true", **more).value.get("changed_since")

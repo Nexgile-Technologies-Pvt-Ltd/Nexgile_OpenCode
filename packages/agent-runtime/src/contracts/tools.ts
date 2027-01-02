@@ -447,6 +447,23 @@ export interface ReadUse {
   calls?: number
 }
 
+/**
+ * How something else stands in a business system than what was sent: a text ends after `by` letters, letters beyond those of English are others, an amount is rounded or `by`
+ * times as large or as small, a day is `by` days or a time `by` minutes later, the day and the month have changed places, the zeros in front are gone, the last digits are others,
+ * or nothing stands there. `other`: the package says that it has to be the same, and it is not.
+ */
+export const KEPT_HOW = ['cut', 'letters', 'rounded', 'larger', 'smaller', 'day', 'day_month', 'time', 'zeros', 'digits', 'empty', 'other'] as const
+export type KeptHow = (typeof KEPT_HOW)[number]
+
+/** A field of an action that its system keeps otherwise than it was sent. No value stands here. */
+export interface KeptOtherwise {
+  field: string
+  how: KeptHow
+  by: number | null
+  /** It is about money, a day or the number of something, so a person is asked to look. */
+  isForPerson: boolean
+}
+
 /** The terms of a system do not allow to keep what it answered. */
 export interface LeavesRecord {
   /** The system whose terms these are, as people call it. */

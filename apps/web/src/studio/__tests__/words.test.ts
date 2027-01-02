@@ -5,7 +5,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { isReshape, reshapeFact } from '../reshape/words'
-import { amountWords, approvalWords, changedSinceWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, changedSinceWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, mayDifferWords, numberWords, sameWords, scheduleWords, templateWords, type StepTitles } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -283,6 +283,11 @@ test('an approval', () => {
   expect(approvalWords(t, { ...needed, when: 'false', as_before })[0]).toBe('finance-lead has to say yes when one of the points below applies.')
   expect(approvalWords(t, { ...needed, when: 'false' })[0]).toBe('finance-lead has to say yes when never.')
   expect(approvalWords(t, { when: 'never', reason: 'It only reads.' })).toEqual(['Nobody has to say yes. The reason: It only reads.'])
+})
+
+test('what has to stand there as it was sent, and what may differ', () => {
+  expect(sameWords(t, { customerName: '${output.display_name}' }, titles)).toEqual(['“customerName” has to stand there as it was sent. What stands there is “display_name” of the result.'])
+  expect(mayDifferWords(t, { amount: 'The read shows the whole invoice.', note: 'It is cut.' })).toEqual(['“amount” may stand there otherwise, and nobody hears of it. Why: The read shows the whole invoice.', '“note” may stand there otherwise, and nobody hears of it. Why: It is cut.'])
 })
 
 test('what happens when somebody has changed it since', () => {

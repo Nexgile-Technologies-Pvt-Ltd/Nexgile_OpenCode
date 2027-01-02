@@ -350,6 +350,10 @@ export function asBeforeWords(t: TFunction, place: AsBefore): string[] {
   return [place.name === undefined ? t('studio.words.approval.asBefore', say) : t('studio.words.approval.asBeforeWith', { ...say, name: place.name }), ...(place.first === 'fine' ? [t('studio.words.approval.asBeforeFirst')] : [])]
 }
 
+/** What has to stand in the other system as it was sent, and what may stand there otherwise. */
+export const sameWords = (t: TFunction, same: Readonly<Record<string, string>>, titles?: StepTitles): string[] => Object.entries(same).map(([field, text]) => t('studio.words.keptSame', { field, value: expressionWords(t, text, titles) }))
+export const mayDifferWords = (t: TFunction, fields: Readonly<Record<string, string>>): string[] => Object.entries(fields).map(([field, reason]) => t('studio.words.mayDiffer', { field, reason: typeof reason === 'string' ? reason : JSON.stringify(reason) }))
+
 /** What happens when somebody has changed in the other system what the action left there before. */
 export const changedSinceWords = (t: TFunction, { then, reason }: ChangedSince): string =>
   [t(then === 'do_it' ? 'studio.words.changedSince.doIt' : 'studio.words.changedSince.ask'), ...(reason === undefined ? [] : [t('studio.words.changedSince.reason', { reason })])].join(' ')

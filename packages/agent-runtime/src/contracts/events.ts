@@ -11,7 +11,7 @@ import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { AskShare, BelowLeast, CheckedSentences, DeedShare, HeldAsk, SentenceShare } from './sentences.ts'
-import type { CameBackWhy, ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
+import type { CameBackWhy, ExchangeMark, KeptOtherwise, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -1380,7 +1380,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6 | ActionDone7
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6 | ActionDone7 | ActionDone8
 
 interface ActionDone1 {
   type: 'action.done'
@@ -1428,6 +1428,13 @@ interface ActionDone7 extends Omit<ActionDone6, 'v' | 'documents'> {
   v: 7
   /** Of a read that finds documents, also on which days each of them holds (`SourceDocument.holds`). */
   documents: Omit<SourceDocument, 'parts' | 'places'>[]
+}
+
+/** From an action, when something else stands there now than what was sent. Everything else stays version 7. */
+interface ActionDone8 extends Omit<ActionDone7, 'v'> {
+  v: 8
+  /** At least one field, and no value of it. */
+  otherwise: KeptOtherwise[]
 }
 
 /**
@@ -2295,7 +2302,7 @@ export const RUN_EVENTS = {
   'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4, 5, 6, 7],
+  'action.done': [1, 2, 3, 4, 5, 6, 7, 8],
   'results.left': [1],
   'action.refused': [1, 2],
   'action.failed': [1, 2],

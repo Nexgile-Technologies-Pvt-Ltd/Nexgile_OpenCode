@@ -75,12 +75,12 @@ export const askedEvent = (request: Pick<ActionRequest, 'requestKey' | 'tool' | 
 export const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
 
 /** How an attempt ended, for the request with this key. Null while nobody knows. `before`: another request with the same key had made it. */
-export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }, before = false): RunEvent | null {
+export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'otherwise' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }, before = false): RunEvent | null {
   const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
   const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 7, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before, leaves: null }
+      return { type: 'action.done', ...(a.otherwise.length > 0 ? { v: 8, otherwise: a.otherwise.map(({ now: _, ...field }) => field) } : { v: 7 }), requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before, leaves: null }
     case 'unknown':
       return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':
@@ -120,7 +120,7 @@ export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: 
       await record.appendIn(tx, { scope, eventKey: askedKey(row.requestKey), actor: by, event })
     }
     if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
-    const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, notes: row.notes, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
+    const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, notes: row.notes, otherwise: row.otherwise ?? [], problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
     if (event) await record.appendIn(tx, { scope, eventKey: row.problem && isBusy(row.problem.code) ? busyKey(row.requestKey, row.problem.code) : endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
   }
 }

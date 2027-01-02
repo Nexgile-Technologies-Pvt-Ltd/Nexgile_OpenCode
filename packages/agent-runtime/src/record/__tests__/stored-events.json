@@ -4221,6 +4221,61 @@
       },
       "private": "AAHUuAinNs+b79KBgEpbBF69GZ+9PbBPlkHucwN+MO1+VT0dY/20TLMYsAtpLMkGdcJX+3BgH+iHXFwBnENE5gbvSn8Yufkb0WKnEyD8jd29auLFo+FOXe3n28/kzyYXX98S5Ly12KNYI//1t5sM",
       "digest": "7f83c0eaff79625123c43a9ed3db354492e26f7f17cc095718f384639669a7ca"
+    },
+    {
+      "number": 150,
+      "key": "example-150",
+      "at": "2026-12-04T10:02:30.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 8,
+      "previousDigest": "7f83c0eaff79625123c43a9ed3db354492e26f7f17cc095718f384639669a7ca",
+      "details": {
+        "type": "action.done",
+        "v": 8,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ],
+        "notes": [
+          "A rule of the system changed the field \"to\"."
+        ],
+        "used": {
+          "statedBytes": 1200000,
+          "readBytes": 900000,
+          "ms": 1400
+        },
+        "before": true,
+        "leaves": {
+          "system": "Example Maps",
+          "docs": "https://maps.example.test/terms",
+          "hours": 0,
+          "stays": [
+            "place"
+          ]
+        },
+        "otherwise": [
+          {
+            "field": "amount",
+            "how": "rounded",
+            "by": null,
+            "isForPerson": true
+          },
+          {
+            "field": "subject",
+            "how": "cut",
+            "by": 40,
+            "isForPerson": false
+          }
+        ]
+      },
+      "private": "AAEn1m5ricKbu1zIKFip8Mi6tfBoy1mJ73L18J8CgoPXx1ynOrFxLhzvtWrtqUdqraSSHr4HZ1F1zppnpEGFIOuhSQOti0VHBlqOOuBFKeurUXCPjEiFMHT87aXSSW3JLAE2U15CzGB9FYwk2Ez0tnuAQzxjx5eRHZ/Tcd/u1Tr+KC2jgMWXII7AZ+tNzJ1G+AqPOPis3mtF85Wwe//4/HyYMwOLLomUXpDfRN79NAGG8tkcL0etjqWm7SDl8+PzcAHueZl30qtXYgD2UiGdC7/pX4f+1SZjFy4x0gLzfitzyLjUfIe7ndlx8DhFz8aqkkp6u2DaWlu2wrUWbGvLrlsKt/hGg0lv6vUZFWBvExqNYmLAxcOWBT9iLAKqSehcPtfLHTDJI/BtlZ48fZ2QiGrJ8xA/5y47Qx9dC7tzogWsbJRvUz9Je0DjXoy+R7QHgThGIRwPI2RZpjsDEbbeCFE9Pdd46qkRrkfJNF/ZL9xUj3ah5BxbWAgazDKW/f04W77PRsYeGZ2ePYpsPeEUyyO7YxFSf85l5JkgrVv3LO7NG9bleSj0HSW5oxqxZM2pQWVm+xCExQOXHJBY5Oh33i+K7APZ6Hhguirlz9nhYaizPTdBD4dtSnX2doSdSAXJNuMGYFHO05ldrvhvoOk/Xw==",
+      "digest": "2e7fee2a74f674376f3905c409e9125804768f22f80e07503db719485ca0f0cb"
     }
   ]
 }

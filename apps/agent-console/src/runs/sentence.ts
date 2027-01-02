@@ -12,6 +12,7 @@ import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { nameOfClass } from '@nexgile/agent-spec/classes'
 import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions/titles'
+import { howKept } from '../inbox/how-kept.ts'
 import { answerInWords, titleOfQuestion } from '../inbox/own-title.ts'
 import { dollarsIn } from '../ui/dollars.ts'
 import { cityOf } from '../ui/time.ts'
@@ -529,6 +530,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         const undone = first ? `${words.tool(first.tool)} (${request.undoes})` : words.quoted(request.undoes)
         return say('good', actor.kind === 'person' ? sentence('runs.story.undoneBy', { who: words.person(actor.id), tool, undone, receipt }) : sentence('runs.story.undone', { tool, undone, receipt }), ...more)
       }
+      if ('otherwise' in event) return say(event.otherwise.some(({ isForPerson }) => isForPerson) ? 'bad' : 'plain', sentence('runs.story.actionDoneOtherwise', { tool, receipt }), named(words, 'runs.fact.otherwise', event.otherwise.map((one) => ({ name: one.field, value: howKept(words.texts, one) }))), ...more)
       return say('good', sentence('before' in event && event.before ? 'runs.story.actionDoneBefore' : 'runs.story.actionDone', { tool, receipt }), ...more)
     }
     case 'action.refused':
@@ -777,9 +779,9 @@ function keptSentence({ step, base, what, count, change, documents, isTry }: Eve
 }
 
 /** On which days the whole document holds. What a sentence of it says of some days stands in its text. */
-const daysOfAll = (holds: Extract<EventOf<'action.done'>, { v: 7 }>['documents'][number]['holds']) => holds?.spans.filter(({ by }) => by !== 'words') ?? []
+const daysOfAll = (holds: Extract<EventOf<'action.done'>, { v: 7 | 8 }>['documents'][number]['holds']) => holds?.spans.filter(({ by }) => by !== 'words') ?? []
 
-function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 7 }>['documents'], words: Words): Array<Fact | null> {
+function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 7 | 8 }>['documents'], words: Words): Array<Fact | null> {
   return [
     withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval, holds, on }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null, holds: daysOfAll(holds), on }, words) }))), documents.filter(({ why }) => why === null)),
     notUsedFact(documents.flatMap(({ title, why, on }) => (why === null ? [] : [{ title, why, on }])), words),
@@ -787,7 +789,7 @@ function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 7 }>['doc
 }
 
 /** What a read took over at a system where each question costs money: what the system said before, what it has read, and how long it took. */
-function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 | 7 }>['used']>, words: Words): Fact | null {
+function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 | 7 | 8 }>['used']>, words: Words): Fact | null {
   const { statedBytes, readBytes, ms } = used
   const documents = 'documents' in used ? used.documents : undefined
   const bytes = (of: number | null) => (of === null ? words.t('runs.used.notSaid') : sizeOf(words.texts.language, of))
@@ -800,7 +802,7 @@ function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 |
 }
 
 /** How long the answer of a system stays, whose terms do not allow to keep it, with the way to these terms. */
-function leavesFact({ system, docs, hours }: NonNullable<Extract<EventOf<'action.done'>, { v: 6 | 7 }>['leaves']>, words: Words): Fact {
+function leavesFact({ system, docs, hours }: NonNullable<Extract<EventOf<'action.done'>, { v: 6 | 7 | 8 }>['leaves']>, words: Words): Fact {
   const url = onWeb(docs)
   const value = hours === 0 ? words.t('runs.leaves.run') : hours % 24 === 0 && hours > 48 ? words.t('runs.leaves.days', { count: hours / 24 }) : words.t('runs.leaves.hours', { count: hours })
   return { label: words.t('runs.fact.leaves'), values: [{ name: '', value }], ...(url && { outside: [{ name: words.t('runs.leaves.terms', { system }), url }] }) }

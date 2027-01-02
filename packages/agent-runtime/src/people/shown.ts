@@ -8,8 +8,9 @@ import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spe
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { countryIn } from '@nexgile/agent-spec/telephones'
 import type { News } from '../came-again/index.ts'
-import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, KeptHow, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
+import { endOf } from '../gateway/text-end.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
 import { digestOf } from './digest.ts'
@@ -157,6 +158,17 @@ function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNull
   ]
 }
 
+const KEPT_WORDS: Readonly<Record<KeptHow, string>> = {
+  cut: 'ends after', letters: 'loses letters such as ä or é', rounded: 'is rounded', larger: 'becomes larger', smaller: 'becomes smaller', day: 'becomes another day', day_month: 'has its day and its month the other way round',
+  time: 'becomes another time', zeros: 'loses the zeros in front', digits: 'loses its last digits', empty: 'stays empty', other: 'becomes something else',
+}
+/** What the system has done with this field the last times. Of a text that it cuts, where it will end. */
+function keptLine({ field, how, by, times, lastAt }: NonNullable<ApprovalRequest['keepsOtherwise']>[number], input: JsonObject): string {
+  const value = field.split('.').reduce<Json | undefined>((now, name) => (typeof now === 'object' && now !== null && !Array.isArray(now) ? now[name] : undefined), input)
+  const end = how === 'cut' && by !== null && typeof value === 'string' ? ` ${by} letters: “…${line(endOf(value, by).stays.slice(-40))}”` : ''
+  return `Its system keeps it otherwise: ${line(field)} ${KEPT_WORDS[how]}${end}, as it did ${times} ${times === 1 ? 'time' : 'times'}, the last one at ${lastAt}.`
+}
+
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody', data: 'data came into the wrong hands' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
@@ -286,6 +298,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     lines.push(`The same was done for a number that reads like this one: ${[...(key === null ? [] : [valueLine(key)]), ...(amount === null ? [] : [`${amount.value} ${amount.currency}`]), `at ${at}`].join(', ')}.${isDone ? '' : ' Nobody knows yet whether it happened.'}`)
   }
   if (request.putsBack) lines.push(...backLines(request.putsBack))
+  for (const kept of request.keepsOtherwise ?? []) lines.push(keptLine(kept, request.input))
   for (const { path, kind, written: there, took, other, tells, by, writtenOn, timeZone } of request.twoWays ?? []) {
     if (kind === 'moment') {
       lines.push(`By the clock of somebody else: ${line(path.slice(1))}. “${line(there)}” in a text is ${other === took ? 'by the clock of whoever wrote it, and nothing says which one that is' : `${other} in ${timeZone}`}, and this has ${took}.`)

@@ -40,7 +40,7 @@ const EVERY_MS = 60_000
 /** Of agents, workflows or models, before somebody asks for the others. */
 const FIRST_ROWS = 20
 
-const BILL = { path: 'cost/bill', load: async () => (await withLateTexts(import('../usage/pages/Bill.tsx'), 'agents.cost', 'agents.stop', 'agents.stop.covers', 'content.kind', 'models.kind', 'usage')).BillPage }
+const BILL = { path: 'cost/bill', load: async () => (await withLateTexts(import('../usage/pages/Bill.tsx'), 'agents.cost', 'agents.stop', 'content.kind', 'models.kind', 'usage')).BillPage }
 
 export function Cost(props: ConsolePageProps) {
   const { address } = useConsole()

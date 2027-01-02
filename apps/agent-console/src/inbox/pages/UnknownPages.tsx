@@ -12,17 +12,20 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import type { Times } from '../../runs/times.ts'
 import { placeOf } from '../../runs/words.ts'
 import { nameIn } from '../../runs/types.ts'
 import { isBlocked, useSend } from '../use-send.ts'
+import { howKept } from '../how-kept.ts'
+import { rowOfField, valueAt } from '../otherwise.ts'
 import { toolName } from '../tool-name.ts'
 import type { Unknown } from '../words.ts'
 import { Sentences, useNeeded } from './Sentences.tsx'
 import { CaseLine, Section, type InboxPlace } from './parts.tsx'
 import { SendingNotice } from './SendingNotice.tsx'
-import { LongText, OutsideBox, Quote, Values } from './Values.tsx'
+import { LongText, One, OutsideBox, Quote, Values } from './Values.tsx'
 
 const EVERY_MS = 10_000
 const SAW = ['happened', 'not_happened', 'cannot_tell'] as const
@@ -72,7 +75,7 @@ function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
   const view = known.data
   const times = useTimes(view?.run.createdAt, view?.system.nextAt ?? view?.system.at ?? undefined)
   return (
-    <Page title={view ? t('inbox.unknown.one', { action: toolName(view.names, 'action', view.action) }) : t('inbox.unknown.title')} known={known}>
+    <Page title={view ? t(isKept(view) ? 'inbox.unknown.oneOtherwise' : 'inbox.unknown.one', { action: toolName(view.names, 'action', view.action) }) : t('inbox.unknown.title')} known={known}>
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing view={view} times={times} />
@@ -97,6 +100,7 @@ function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
               </OutsideBox>
             )}
           </Section>
+          {view.otherwise.length > 0 && view.values !== 'deleted' && <Otherwise view={view} times={times} />}
           <Section title={t('inbox.unknown.system')}>
             <p className="mb-2 text-label">
               {view.system.saidDone ? t('inbox.unknown.saidDone') : view.system.at === null ? t('inbox.unknown.notAsked') : t('inbox.unknown.askedAt', { at: times.moment(view.system.at) })}{' '}
@@ -137,6 +141,34 @@ function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
   )
 }
 
+/** What was sent beside what stood there, when the check looked. */
+function Otherwise({ view: { otherwise, input, inputFields, system }, times }: { view: Unknown; times: Times }) {
+  const texts = useTexts()
+  const { t } = texts
+  const isTheirs = otherwise.some(({ values }) => values === 'other_person')
+  const side = (field: string, value: unknown, isEmpty = true) => (value === null || value === undefined ? <span className="text-secondary">{t(isEmpty ? 'runs.none' : 'inbox.unknown.otherwise.notKept')}</span> : <One row={rowOfField(field, value, inputFields)} times={times} />)
+  const columns = [{ id: 'field', name: t('inbox.unknown.otherwise.field'), className: 'w-[18%]' }, { id: 'sent', name: t('inbox.unknown.otherwise.sent') }, ...(isTheirs ? [] : [{ id: 'now', name: t('inbox.unknown.otherwise.now') }]), { id: 'how', name: t('inbox.unknown.otherwise.how') }]
+  return (
+    <Section title={t('inbox.unknown.otherwise')}>
+      <p className="mb-2 text-label">{t('inbox.unknown.otherwise.more')}</p>
+      <Table label={t('inbox.unknown.otherwise')} columns={columns}>
+        {otherwise.map(({ field, how, by, now }) => (
+          <Row key={`${field}/${how}`}>
+            <RowName><bdi className="font-medium">{visible(rowOfField(field, now, inputFields).name)}</bdi></RowName>
+            <Cell of="sent">{side(field, valueAt(input, field))}</Cell>
+            {!isTheirs && <Cell of="now">{side(field, now, how === 'empty')}</Cell>}
+            <Cell of="how">{howKept(texts, { how, by })}</Cell>
+          </Row>
+        ))}
+      </Table>
+      {isTheirs && <Notice>{t('inbox.unknown.otherwise.theirs', { person: visible(system.asPerson ?? '') })}</Notice>}
+    </Section>
+  )
+}
+
+/** Nobody asks whether it happened: it did, and something else stands there. */
+const isKept = ({ state, otherwise, contradiction, answered }: Unknown): boolean => state === 'done' && otherwise.length > 0 && answered === null && (contradiction === null || contradiction.kind === 'kept_otherwise')
+
 function Standing({ view, times }: { view: Unknown; times: Times }) {
   const { t } = useTexts()
   const { contradiction, answered, state } = view
@@ -149,7 +181,13 @@ function Standing({ view, times }: { view: Unknown; times: Times }) {
           {contradiction.isNoted && <p>{t('inbox.unknown.noted')}</p>}
         </Notice>
       )}
-      {state === 'unknown' ? (
+      {isKept(view) ? (
+        contradiction === null && (
+          <Notice title={t('inbox.unknown.kind.kept_otherwise')}>
+            <p>{t('inbox.unknown.otherwise.soft')}</p>
+          </Notice>
+        )
+      ) : state === 'unknown' ? (
         <p className="font-medium">{t('inbox.unknown.what')}</p>
       ) : (
         // what was held for true until something else was seen is no good news

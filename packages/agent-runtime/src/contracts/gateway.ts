@@ -245,6 +245,7 @@ export const REFUSALS = {
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',
   speaks_for: 'Somebody writes for a customer, and nothing says that they may',
   not_attached: 'The text of the action speaks of something as if it were here, and it did not come with the letter that says so',
+  would_be_cut: 'The business system keeps only the beginning of such a text, as the last times have shown',
   over_limit: 'The limit does not leave this amount',
   many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',
   unavailable: 'A check could not be made, so nothing is allowed',

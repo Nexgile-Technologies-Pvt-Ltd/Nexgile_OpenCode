@@ -130,6 +130,23 @@ const placeOf = (run: Followed, event: Event): string => {
   return step === null ? run.name : `${run.name} ${step}`
 }
 
+/** A field that stands in the system otherwise than it was sent (docs/agents/kept-otherwise.md). */
+interface KeptThere {
+  field: string
+  how: string
+  by: number | null
+}
+
+/** In a few words, because the line has the whole request before it. What a newer Runtime says is only "otherwise". */
+function keptText({ field, how, by }: KeptThere): string {
+  const later = by !== null && by < 0 ? 'earlier' : 'later'
+  const words: Record<string, string> = {
+    cut: `only the first ${by} characters`, letters: 'other letters', rounded: 'rounded', larger: `${by} times as large`, smaller: `${by} times smaller`, day: `a day ${later}`, day_month: 'day and month have changed places',
+    time: `${Math.abs(by ?? 0)} minutes ${later}`, zeros: 'without the zeros in front', digits: 'other last digits', empty: 'empty',
+  }
+  return `"${field}" ${Object.hasOwn(words, how) ? words[how] : 'otherwise'}`
+}
+
 export class Runs {
   private readonly open = new Map<string, Followed>()
   /** Those that have ended. A person can let the failed step of one go again, and then it goes on. */
@@ -399,8 +416,9 @@ export class Runs {
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
       case 'action.done': {
-        const { notes = [] } = event as { notes?: string[] }
-        return `done${output()}${notes.length > 0 ? ` (${notes.join(' ')})` : ''}`
+        const { notes = [], otherwise = [] } = event as { notes?: string[]; otherwise?: KeptThere[] }
+        const there = otherwise.length > 0 ? `, and something else stands there: ${otherwise.map(keptText).join(', ')}` : ''
+        return `done${output()}${there}${notes.length > 0 ? ` (${notes.join(' ')})` : ''}`
       }
       case 'action.refused':
         return `refused${why()}`

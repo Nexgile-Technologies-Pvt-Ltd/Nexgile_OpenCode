@@ -2311,6 +2311,17 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'I have taken note' }), shows: says(page, 'Somebody has taken note of it.'), count: async () => ((await view()).contradiction.isNoted ? 1 : 0) }
     },
   },
+  'what a system keeps otherwise, and is put right': {
+    route: 'kept_otherwise.end',
+    hears: /^Noted: it is put right\./,
+    async open(bench, context) {
+      const field = unique('field')
+      await bench.tell('unknown', { caseKey: unique('CUT'), kept: { package: 'refunds', connection: 'ledgerly', fields: [{ field, how: 'cut', by: 40, isForPerson: false, now: 'The customer pays late' }], whole: [] } })
+      const { page, get } = await at(bench, context, AREA, 'problems/kept', ['operator'])
+      const button = (): Locator => main(page).getByRole('listitem').filter({ hasText: field }).getByRole('button', { name: 'It is put right' })
+      return { page, button, shows: isGone(button), count: async () => ((await get('kept-otherwise')).kept.find((one: { field: string }) => one.field === field).state === 'over' ? 1 : 0) }
+    },
+  },
   'an area after a restore': {
     route: 'recovery.open',
     hears: /^The area is open again\./,

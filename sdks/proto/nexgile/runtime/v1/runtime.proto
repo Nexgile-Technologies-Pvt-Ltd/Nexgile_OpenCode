@@ -1343,6 +1343,7 @@ message Approval {
   CameIn came_in = 90;
   repeated Died died = 91;
   SpeaksFor speaks_for = 92;
+  repeated KeepsOtherwise keeps_otherwise = 93;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1618,6 +1619,17 @@ message Approval {
         optional string run_id = 10;
       }
     }
+  }
+
+  message KeepsOtherwise {
+    string field = 1;
+    // One of: cut, letters, rounded, larger, smaller, day, day_month, time, zeros, digits, empty, other.
+    string how = 2;
+    optional int64 by = 3;
+    int64 times = 4;
+    string last_at = 5;
+    optional string stays = 6;
+    optional string lost = 7;
   }
 
   message Elsewhere {

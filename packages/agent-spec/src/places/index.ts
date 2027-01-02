@@ -728,6 +728,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   const seen: ExprTypes = { input, ...asOutput(outputOf(read)) }
   places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: seen, result: CONDITION })
   if (check.times !== undefined) places.push({ form: 'expression', path: ['check', 'times'], text: check.times, types: seen, result: HOW_OFTEN })
+  for (const [name, text] of Object.entries(check.same ?? {})) places.push({ form: 'expression', path: ['check', 'same', name], text, types: seen, result: ONE_VALUE })
   const inCall: ExprTypes = { ...types, ...INSIDE_CALL }
   if ('method' in call) places.push(...placesOfHttp(call, inCall, action.output))
   if ('change' in call) {

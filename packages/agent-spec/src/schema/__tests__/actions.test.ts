@@ -208,6 +208,17 @@ describe('an action', () => {
     expect(places(ActionSchema, since({ then: 'ask', role: 'role:lead' }))).toEqual(['check.changed_since.role unknown_field'])
   })
 
+  test('what has to stand there as it was sent, and what may differ, by the names of the own fields', () => {
+    const check = (more: object) => action({ check: { read: 'get-refund', expect: 'true', ...more } })
+    const [first, second] = Object.keys((action({}) as { input: { properties: object } }).input.properties) as [string, string]
+    valid(ActionSchema, check({ same: { [first]: '${output.total}' }, may_differ: { [second]: 'The read shows the whole invoice.' } }))
+    expect(onlyProblem(ActionSchema, check({ same: { nobody: '${output.total}' } }), 'check.same.nobody')).toContain(`The action has no field "nobody". Here stand the names of its own fields: ${first}, ${second}`)
+    expect(places(ActionSchema, check({ may_differ: { nobody: 'So it is.' } }))).toEqual([expect.stringMatching(/^check\.may_differ\.nobody /)])
+    expect(onlyProblem(ActionSchema, check({ same: { [first]: '${output.total}' }, may_differ: { [first]: 'It rounds.' } }), `check.may_differ.${first}`)).toContain('Either it has to be the same, or it may differ.')
+    expect(places(ActionSchema, check({ may_differ: { [first]: '' } }))).toHaveLength(1)
+    expect(places(ActionSchema, check({ same: 'all' }))).toEqual(['check.same wrong_type'])
+  })
+
   test('the fields that must not have changed', () => {
     valid(ActionSchema, action({ depends_on: ['status', 'open_amount', 'customer-account.country'] }))
     for (const field of ['a.b.c', 'a-b', '*', '']) expect(places(ActionSchema, action({ depends_on: [field] }))).toEqual(['depends_on[0] wrong_value'])

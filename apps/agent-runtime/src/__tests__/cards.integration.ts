@@ -378,6 +378,33 @@ describe('what stands on a card', () => {
     expect(await turns('de', { times: 3, by: [{ ...turn, within: 'Late payers' }] })).toBe('Ihre Agenten sind sich nicht einig: Am 04.12.2026, 11:00 hat der Agent „Collections *helper*“ im Ablauf „Late payers“ hier etwas anderes gesetzt, und in den letzten sieben Tagen ging es 3-mal hin und her. Nach einer Zustimmung wird hiernach 30 Tage lang nicht mehr gefragt.')
   })
 
+  test('whoever is asked reads on the card what the system makes of it, and of a text that it cuts where it will end', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const ways = [
+      { field: 'note', how: 'cut', by: 40 }, { field: 'total', how: 'larger', by: 100 }, { field: 'total', how: 'smaller', by: 1000 }, { field: 'total', how: 'rounded', by: null }, { field: 'due', how: 'day', by: -1 },
+      { field: 'due', how: 'day', by: 1 }, { field: 'due', how: 'day_month', by: null }, { field: 'at', how: 'time', by: 60 }, { field: 'at', how: 'time', by: -120 }, { field: 'note', how: 'letters', by: null }, { field: 'zip', how: 'zeros', by: null },
+      { field: 'number', how: 'digits', by: null }, { field: 'zip', how: 'empty', by: null }, { field: 'zip', how: 'other', by: null },
+    ] as const
+    const keepsOtherwise = ways.map((way) => ({ ...way, times: 2, lastAt: '2026-12-03T10:00:00.000Z' }))
+    const id = await askApproval(program, { run: await openRun(program), role, input: { note: 'The customer pays late since autumn, please call before each delivery.', total: '5.00', due: '2027-01-04', at: '10:00', number: '1', zip: '01067' }, keepsOtherwise })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^(note|total|due|at|zip|number): /u.test(note))
+    const en = await notes('en')
+    expect(en).toHaveLength(ways.length)
+    expect(en.slice(0, 3)).toEqual([
+      'note: the system keeps only the first 40 characters of it, as it has shown before. It will end there with “…er pays late since autumn, ple”.', 'total: 100 times as much stood in the system before.', 'total: only a thousandth of it stood in the system before.',
+    ])
+    expect(en.slice(4, 9)).toEqual([
+      'due: an earlier day stood in the system before.', 'due: a later day stood in the system before.', 'due: the system has made the day the month before, and the month the day.', 'at: a later time stood in the system before.', 'at: an earlier time stood in the system before.',
+    ])
+    const de = await notes('de')
+    expect(de).toHaveLength(ways.length)
+    expect(de.slice(0, 3)).toEqual([
+      'note: Das System behält davon nur die ersten 40 Zeichen, wie sich schon gezeigt hat. Es endet dort mit „…er pays late since autumn, ple“.', 'total: Im System stand schon einmal das 100-Fache.', 'total: Im System stand schon einmal nur ein Tausendstel.',
+    ])
+    expect(new Set([...en, ...de]).size).toBe(ways.length * 2)
+  })
+
   test('whoever is asked reads on the card what somebody writes that we have promised', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

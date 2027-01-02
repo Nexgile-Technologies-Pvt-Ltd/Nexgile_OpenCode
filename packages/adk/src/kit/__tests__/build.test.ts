@@ -126,6 +126,13 @@ describe('build', () => {
     expect([...built([bookRefund, bookRefund, getInvoice, [getInvoice]]).files.keys()]).toHaveLength(5)
   })
 
+  test('what has to stand there as it was sent is written down, and what may differ', () => {
+    const made = (id: string, check: object) => action(id, { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: { id: 'text', word: 'text' }, key: ['${input.id}'], keySentAs: 'none', effect: 'final', check: { read: getInvoice, with: { invoiceId: '${input.id}' }, expect: 'true', ...check } as never, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY })
+    expect(text_(built([made('by-text', { same: { word: '${output.status}' }, mayDiffer: { id: 'It numbers anew.' } })]), 'ontology/actions/by-text.yaml')).toContain('  same:\n    word: ${output.status}\n  may_differ: { id: It numbers anew. }\n')
+    expect(text_(built([made('by-function', { same: ({ output }: { output: { status: unknown } }) => ({ word: output.status }) })]), 'ontology/actions/by-function.yaml')).toContain('  same:\n    word: ${output.status}\n')
+    expect(messages([made('word', { same: 'word' })])).toEqual([expect.stringContaining('"check.same" names fields of the input, and beside each what the read shows of it')])
+  })
+
   test('what happens when somebody has changed it since is written down, and a wrong one says what to write', () => {
     const since = (id: string, changedSince: unknown) => action(id, { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: { id: 'text' }, key: ['${input.id}'], keySentAs: 'none', effect: 'final', check: { read: getInvoice, with: { invoiceId: '${input.id}' }, expect: 'true', changedSince: changedSince as never }, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, ...ENTRY })
     expect(text_(built([since('sets', { then: 'do_it', reason: 'The stock changes all day.' })]), 'ontology/actions/sets.yaml')).toContain('changed_since: { then: do_it, reason: The stock changes all day. }')

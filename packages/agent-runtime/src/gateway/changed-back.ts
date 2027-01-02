@@ -10,6 +10,7 @@ import type { ApprovalRequest, Json, JsonObject, LeftUse, OthersWords, RunScope 
 import { canonicalJson, compareAmounts, isAmount } from '../ledger/index.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { addTrouble, listEventsOfFamily, type Store } from '../store/index.ts'
+import { saidOf } from './heard-first.ts'
 import type { PreparedAction } from './release.ts'
 
 export type PutsBack = NonNullable<ApprovalRequest['putsBack']>
@@ -52,6 +53,9 @@ function fieldsOf(expr: Expr, isPlain = true): Field[] {
     default: return []
   }
 }
+/** The fields that it compares one to one: what the action got, and what stands there. */
+export const comparedWith = (expr: Expr): Array<{ input: readonly string[]; output: readonly string[] }> => fieldsOf(expr).flatMap(({ path, wants }) => (wants?.is === 'input' ? [{ input: wants.path, output: path }] : []))
+
 type ToOutput = Extract<Expr, { kind: 'reference' }> & { reference: { root: 'output'; path: string[] } }
 const isOutput = (expr: Expr): expr is ToOutput => expr.kind === 'reference' && expr.reference.root === 'output' && expr.reference.path.length > 0
 const flag = (expr: Expr, wants: boolean | null): Field[] => (isOutput(expr) ? [{ path: expr.reference.path, wants: wants === null ? null : { is: 'said', value: wants } }] : [])
@@ -229,17 +233,20 @@ export class ChangesBack {
   }
 
   /** Whether an agent has heard it before in this run, or one above it: it is told once, and who wants the same all the same has their reason. */
-  async isHeard(scope: RunScope, requestKey: string, attemptId: string): Promise<boolean> {
-    const { store, keys } = this.parts
-    const { areaId, runId } = scope
-    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
-    for (const row of events) {
-      const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      // the same request comes again after a restart, and hears the same again
-      if (event.type !== 'action.refused' || event.problem.code !== CHANGED_SINCE || (row.runId === runId && event.requestKey === requestKey)) continue
-      const { details } = event.problem
-      if (typeof details === 'object' && details !== null && !Array.isArray(details) && details.attempt === attemptId) return true
-    }
-    return false
+  isHeard(scope: RunScope, requestKey: string, attemptId: string): Promise<boolean> {
+    return wasToldInRun(this.parts, scope, requestKey, CHANGED_SINCE, ({ attempt }) => attempt === attemptId)
   }
+}
+
+/** Whether another request of this run, or of one above it, was refused with this code and such details. */
+export async function wasToldInRun({ store, keys }: { store: Store; keys: RuntimeKeys }, scope: RunScope, requestKey: string, code: string, isIt: (details: JsonObject) => boolean): Promise<boolean> {
+  const { areaId, runId } = scope
+  const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
+  for (const row of events) {
+    const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
+    // the same request comes again after a restart, and hears the same again
+    if (event.type !== 'action.refused' || (row.runId === runId && event.requestKey === requestKey)) continue
+    if (saidOf(event.problem, code).some((details) => typeof details === 'object' && details !== null && !Array.isArray(details) && isIt(details))) return true
+  }
+  return false
 }

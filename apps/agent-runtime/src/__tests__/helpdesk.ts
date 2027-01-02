@@ -66,6 +66,8 @@ export class HelpdeskWorld {
   readonly moved: Array<{ customer: string; street: string }> = []
   /** What stands on the card of a customer, which people change by hand too. */
   readonly cards = new Map<string, JsonObject>()
+  /** What the system of the cards makes of what it gets, such as a text that it cuts. */
+  cardKeeps: (fields: JsonObject) => JsonObject = (fields) => fields
   /** What was sold, by month and product, for the example "turnover". Amounts as the system writes them. */
   turnover: Array<{ month: string; product: string; amount: string }> = []
   /** It books what it is asked to, and nobody hears of it. */
@@ -116,7 +118,7 @@ export class HelpdeskWorld {
     if (kind === 'addresses' && request.method === 'POST') return Response.json({ changeId: `A-${this.moved.push((await request.json()) as { customer: string; street: string })}` })
     if (kind === 'cards' && request.method === 'POST') {
       const { customer, ...fields } = (await request.json()) as { customer: string } & JsonObject
-      this.cards.set(customer, { ...this.cards.get(customer), ...fields })
+      this.cards.set(customer, { ...this.cards.get(customer), ...this.cardKeeps(fields) })
       return Response.json({})
     }
     if (kind === 'cards') return Response.json(this.cards.get(url.searchParams.get('customer') ?? '') ?? { limit: '0.00', contact: '' })

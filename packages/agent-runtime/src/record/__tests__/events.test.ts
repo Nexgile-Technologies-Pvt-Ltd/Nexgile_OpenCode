@@ -53,7 +53,7 @@ describe('what was stored stays readable', () => {
   })
 
   /** Versions that are written beside the newest one, for an event that has nothing of what is new there: so a version of the Runtime from before goes on with its case. */
-  const ALSO_WRITTEN: Partial<Record<RunEvent['type'], number>> = { 'run.started': 2, 'memory.used': 1, 'code.ended': 1, 'computer.opened': 1, 'database.asked': 1, 'case.given_out': 1, 'content.checked': 2 }
+  const ALSO_WRITTEN: Partial<Record<RunEvent['type'], number>> = { 'run.started': 2, 'memory.used': 1, 'code.ended': 1, 'computer.opened': 1, 'database.asked': 1, 'case.given_out': 1, 'content.checked': 2, 'action.done': 7 }
 
   test('the Runtime writes only the newest version of each, or the one before it where nothing is new', async () => {
     const src = join(import.meta.dir, '../..')
@@ -197,7 +197,7 @@ describe('the form of an event', () => {
       // that no release of a package fits, with its name and its range
       'run.started v3: uses[].problem',
       // the connectors write the notes themselves, and they never quote an answer (docs/agents/gateway.md)
-      'action.done v7: notes[]',
+      'action.done v8: notes[]',
       // the steps of a query, with a number in the place of each value
       'database.asked v2: brief',
       // the rule as the area has written it

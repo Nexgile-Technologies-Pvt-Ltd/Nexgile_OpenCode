@@ -28,6 +28,7 @@ import { OwnTime } from './own-time.ts'
 import type { Accounts, GatewayParts, LinksToFiles } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
+import { keptThere, notThereWords } from './kept-otherwise.ts'
 import { lacksOf } from './of-person.ts'
 import { isSignInRefused } from './sign-ins.ts'
 
@@ -363,12 +364,16 @@ export class Systems {
     if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
-    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output, signed: seen.shown?.value ?? null }
+    // what somebody reads with their own access is for nobody else, so only the names of the fields are told
+    const signed = personOf(check.read, forPerson) === null ? (seen.shown?.value ?? null) : null
+    const kept = keptThere({ input: tool.input, expect: check.expect.expr, same: check.same, mayDiffer: check.mayDiffer }, { input, output: seen.output, run }, signed, { timeZone: run.timeZone, isDone: result.value })
+    const otherwise = (kept.fields.length > 0 || kept.whole.length > 0) && asking.package !== undefined ? { otherwise: { package: asking.package, connection: asking.accounts.get(tool.connection.name) ?? tool.connection.name, ...kept } } : {}
+    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.${notThereWords(kept.fields)}`, ...otherwise }, shown: seen.output, signed: seen.shown?.value ?? null }
     const counted = check.times ? evaluate(check.times, { input, output: seen.output, run }) : null
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output, signed: seen.shown?.value ?? null }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes, ...otherwise }, shown: seen.output, signed: seen.shown?.value ?? null }
   }
 
   /** `ToolConnector.leavesNoTrace` */

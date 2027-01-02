@@ -397,3 +397,27 @@ test('what a step does with a knowledge base is told with the documents, also wh
     'would put "Solution of ticket 7" into the knowledge base solutions. This is a try, so the base stays as it is',
   ])
 })
+
+test('an action that is done, and something else stands in the system: which field it is, and what happened to it', async () => {
+  const kept = (field: string, how: string, by: number | null = null) => ({ field, how, by, isForPerson: false })
+  const done = (key: string, otherwise?: object[]) => [
+    { type: 'action.asked', step: key, requestKey: key, tool: { kind: 'action', id: 'set-note' }, input: {} },
+    { type: 'action.done', v: otherwise ? 8 : 7, requestKey: key, output: {}, ...(otherwise && { otherwise }) },
+  ]
+  const events = [
+    began({}), ...done('as-sent'), ...done('cut', [kept('note', 'cut', 40)]), ...done('more', [kept('amount', 'larger', 100), kept('due', 'day', -1), kept('at', 'time', 120), kept('from', 'time', -60)]),
+    ...done('rest', [kept('a', 'letters'), kept('b', 'rounded'), kept('c', 'smaller', 100), kept('d', 'day', 1), kept('e', 'day_month'), kept('f', 'zeros'), kept('g', 'digits'), kept('h', 'empty'), kept('i', 'other'), kept('j', 'of_tomorrow'), kept('k', 'constructor')]),
+  ]
+  const lines: string[] = []
+  const stop = new AbortController()
+  const following = new Runs(runtimeWith([{ id: 'r1', workflow: 'notes', parent: null, events }]), (line) => lines.push(line), new Map(), () => {}).follow(stop.signal)
+  while (!lines.some((line) => line.includes('"k"'))) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines.filter((line) => line.includes(': done'))).toEqual([
+    'INV-1 as-sent: done',
+    'INV-1 cut: done, and something else stands there: "note" only the first 40 characters',
+    'INV-1 more: done, and something else stands there: "amount" 100 times as large, "due" a day earlier, "at" 120 minutes later, "from" 60 minutes earlier',
+    'INV-1 rest: done, and something else stands there: "a" other letters, "b" rounded, "c" 100 times smaller, "d" a day later, "e" day and month have changed places, "f" without the zeros in front, "g" other last digits, "h" empty, "i" otherwise, "j" otherwise, "k" otherwise',
+  ])
+})

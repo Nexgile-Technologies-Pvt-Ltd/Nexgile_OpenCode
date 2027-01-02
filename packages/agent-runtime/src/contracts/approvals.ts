@@ -5,7 +5,7 @@ import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse, PartsBefore, PlacesBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
-import type { AskReason, ShownBefore } from './tools.ts'
+import type { AskReason, KeptHow, ShownBefore } from './tools.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
@@ -498,6 +498,11 @@ export interface ApprovalRequest {
     saidNo?: { approvalId: string; at: Time }
     inTurns?: { times: number; by: Array<{ runId: string; at: Time; isSame: boolean; isAgreed?: true; package: string; kind: 'workflow' | 'agent'; id: string; title: string; within?: string; isTalk?: true }> }
   }
+  /**
+   * What its system does with fields of this action, as it was seen the last times: it cuts a text after `by` letters, rounds an amount, or moves a day by its clock
+   * (docs/agents/kept-otherwise.md). Only what would happen to this one too, as far as anybody can tell.
+   */
+  keepsOtherwise?: Array<{ field: string; how: KeptHow; by: number | null; times: number; lastAt: Time }>
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /**

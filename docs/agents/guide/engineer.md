@@ -114,6 +114,20 @@ check: { read: get-customer, with: { customerId: "${input.customerId}" }, expect
 
 Where others change the same field all day, such as the stock of an article, write why nobody has to be asked: `changed_since: { then: do_it, reason: "The stock changes all day." }`.
 
+## What the system makes of it
+
+A system cuts a text after 40 characters and says "done". The program [compares](../kept-otherwise.md) what was sent with what the `check` reads, so let this read show the fields that the action sets. Under the same names nothing else is needed. Where a field has another name there, write it down, and where the system may change one, write why:
+
+```yaml
+check:
+  read: get-customer
+  expect: "${output.id} == ${input.customerId}"
+  same: { note: "${output.remarks}" }
+  may_differ: { amount: The read shows the whole invoice. }
+```
+
+On the page **Problems** of the Console stands which field of which action a system keeps otherwise. For a text that is cut, write `maxLength` at the field: then every agent writes to fit.
+
 ## The same invoice under another number
 
 An invoice comes by email, and a week later on paper. When the number on both is the same, it is paid once. When an agent reads it with another sign in it, a person [is asked](../gateway.md#a-number-that-reads-like-one-that-was-done). You write nothing for both.

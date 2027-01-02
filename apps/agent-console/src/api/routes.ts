@@ -32590,6 +32590,47 @@ export interface ApiRoutes {
       action: string | null
     }
   }
+  /** Which fields of which actions business systems keep otherwise than they were sent, such as a text that is cut after 40 characters: how often, since when, and what stands in the package. What still is so comes first, and the newest first in both: 500 at most, and `total` says how many there are. No value of a case stands here. */
+  'kept_otherwise.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kept: Array<{
+        field: string
+        how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+        by: number | null
+        id: string
+        package: string
+        action: string
+        connection: string
+        state: "now" | "fits" | "old" | "over"
+        title: string | null
+        fieldTitle: string | null
+        most: number | null
+        times: number
+        firstAt: string
+        lastAt: string
+        lastRun: string
+        lastAction: string
+        overAt: string | null
+        overBy: string | null
+      }>
+      total: number
+    }
+  }
+  /** Says that the business system is put right: from now on no agent and nobody who says yes is told of it. When it happens again, it is there again. */
+  'kept_otherwise.end': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** What a run has done in other systems, with the runs that it has started and the one that it repeats, the last first: in this order somebody takes it back. What failed is not there. Of a run that ended in the middle, also what it has not done any more. */
   'runs.left': {
     params: {
@@ -32604,7 +32645,7 @@ export interface ApiRoutes {
         action: string
         title: string | null
         state: "claimed" | "sent" | "done" | "failed" | "unknown"
-        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | "kept_otherwise" | null
         about?: Array<string>
         at: string
         run: {
@@ -32971,7 +33012,7 @@ export interface ApiRoutes {
         action: string
         title: string | null
         state: "claimed" | "sent" | "done" | "failed" | "unknown"
-        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | "kept_otherwise" | null
         at: string
         isUndone: boolean
         agent: {
@@ -33713,6 +33754,15 @@ export interface ApiRoutes {
           }>
         } | null
       } | null
+      keepsOtherwise: Array<{
+        field: string
+        how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+        by: number | null
+        times: number
+        lastAt: string
+        stays: string | null
+        lost: string | null
+      }>
       elsewhere: {
         kind: "another" | "first" | "unknown"
         to: Array<string>
@@ -34664,6 +34714,15 @@ export interface ApiRoutes {
             }>
           } | null
         } | null
+        keepsOtherwise: Array<{
+          field: string
+          how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+          by: number | null
+          times: number
+          lastAt: string
+          stays: string | null
+          lost: string | null
+        }>
         elsewhere: {
           kind: "another" | "first" | "unknown"
           to: Array<string>
@@ -35480,6 +35539,15 @@ export interface ApiRoutes {
             }>
           } | null
         } | null
+        keepsOtherwise: Array<{
+          field: string
+          how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+          by: number | null
+          times: number
+          lastAt: string
+          stays: string | null
+          lost: string | null
+        }>
         elsewhere: {
           kind: "another" | "first" | "unknown"
           to: Array<string>
@@ -36298,6 +36366,15 @@ export interface ApiRoutes {
             }>
           } | null
         } | null
+        keepsOtherwise: Array<{
+          field: string
+          how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+          by: number | null
+          times: number
+          lastAt: string
+          stays: string | null
+          lost: string | null
+        }>
         elsewhere: {
           kind: "another" | "first" | "unknown"
           to: Array<string>
@@ -37114,6 +37191,15 @@ export interface ApiRoutes {
             }>
           } | null
         } | null
+        keepsOtherwise: Array<{
+          field: string
+          how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+          by: number | null
+          times: number
+          lastAt: string
+          stays: string | null
+          lost: string | null
+        }>
         elsewhere: {
           kind: "another" | "first" | "unknown"
           to: Array<string>
@@ -38293,7 +38379,7 @@ export interface ApiRoutes {
     answer: {
       results: Array<{
         id: string
-        kind: "unknown" | "happened_after_all" | "did_not_happen" | "more_than_once"
+        kind: "unknown" | "happened_after_all" | "did_not_happen" | "more_than_once" | "kept_otherwise"
         action: string
         title: string | null
         since: string
@@ -38352,12 +38438,20 @@ export interface ApiRoutes {
         at: string
       } | null
       contradiction: {
-        kind: "happened_after_all" | "did_not_happen" | "more_than_once"
+        kind: "happened_after_all" | "did_not_happen" | "more_than_once" | "kept_otherwise"
         message: string
         at: string
         times: number
         isNoted: boolean
       } | null
+      otherwise: Array<{
+        field: string
+        how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+        by: number | null
+        isForPerson: boolean
+        now: string | null
+        values: "shown" | "other_person"
+      }>
       step: string
       run: {
         id: string
@@ -38481,12 +38575,20 @@ export interface ApiRoutes {
           at: string
         } | null
         contradiction: {
-          kind: "happened_after_all" | "did_not_happen" | "more_than_once"
+          kind: "happened_after_all" | "did_not_happen" | "more_than_once" | "kept_otherwise"
           message: string
           at: string
           times: number
           isNoted: boolean
         } | null
+        otherwise: Array<{
+          field: string
+          how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+          by: number | null
+          isForPerson: boolean
+          now: string | null
+          values: "shown" | "other_person"
+        }>
         step: string
         run: {
           id: string
@@ -38607,12 +38709,20 @@ export interface ApiRoutes {
           at: string
         } | null
         contradiction: {
-          kind: "happened_after_all" | "did_not_happen" | "more_than_once"
+          kind: "happened_after_all" | "did_not_happen" | "more_than_once" | "kept_otherwise"
           message: string
           at: string
           times: number
           isNoted: boolean
         } | null
+        otherwise: Array<{
+          field: string
+          how: "cut" | "letters" | "rounded" | "larger" | "smaller" | "day" | "day_month" | "time" | "zeros" | "digits" | "empty" | "other"
+          by: number | null
+          isForPerson: boolean
+          now: string | null
+          values: "shown" | "other_person"
+        }>
         step: string
         run: {
           id: string
@@ -42410,7 +42520,9 @@ run_questions.list 1run-questions
 .stop +2{question}/*
 runs.picture 1runs/{run}/*
 .step_input 3*
-.left 3*
+kept_otherwise.list 1kept-otherwise boua
+.end +2{id}/* oa
+runs.left 1runs/{run}/*
 .settle +2settled o
 stops.would_end 1stops/* o
 .ended 2{stop}/* ou

@@ -16,7 +16,7 @@ import { holidayPlaceInWords, workingDaysInWords } from '@nexgile/shared/databas
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
-import { amountWords, approvalWords, asBeforeWords, changedSinceWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+import { amountWords, approvalWords, asBeforeWords, changedSinceWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, inPartsWords, limitWords, mayDifferWords, numberWords, sameWords, templateWords, type StepTitles } from '../words'
 import { fieldsOf, has, itemsOf, MISSING, type Phrase, raw, type Speaker, who, wordOf } from './phrase'
 
 export { sources, who } from './phrase'
@@ -303,6 +303,8 @@ function sentences(value: Json | undefined, words: (value: Json) => string[]): s
 }
 export const asBefore: Phrase = (value, say) => sentences(value, (whole) => asBeforeWords(say.t, whole as AsBefore))
 export const changedSince: Phrase = (value, say) => sentences(value, (whole) => [changedSinceWords(say.t, whole as ChangedSince)])
+export const keptSame: Phrase = (value, say) => sentences(value, (whole) => sameWords(say.t, whole as Record<string, string>, say.titles))
+export const mayDiffer: Phrase = (value, say) => sentences(value, (whole) => mayDifferWords(say.t, whole as Record<string, string>))
 export const inParts: Phrase = (value, say) => sentences(value, (whole) => inPartsWords(say.t, whole as InParts))
 export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount, say)
 /** How the business system gets the key of an order. */

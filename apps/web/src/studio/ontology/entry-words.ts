@@ -72,13 +72,15 @@ const tableLines: Lines = (value, say) => itemsOf(fieldsOf(value).rows).map((row
   return typeof note === 'string' ? `${words} ${note}` : words
 })
 const checkLines: Lines = (value, say) => {
-  const { read, with: given, expect, late, times, changed_since } = fieldsOf(value)
+  const { read, with: given, expect, late, times, changed_since, same, may_differ } = fieldsOf(value)
   return [
     say.t('studio.map.say.check', { read: v.plain(read, say), expect: v.condition(expect, say) }),
     ...(given === undefined ? [] : [say.t('studio.map.say.checkWith', { fields: v.any(given, say) })]),
     ...(late === undefined ? [] : [say.t('studio.map.say.late', { time: v.duration(late, say) })]),
     ...(times === undefined ? [] : [say.t('studio.map.say.checkTimes', { value: v.any(times, say) })]),
     ...(changed_since === undefined ? [] : [v.changedSince(changed_since, say)]),
+    ...(same === undefined ? [] : [v.keptSame(same, say)]),
+    ...(may_differ === undefined ? [] : [v.mayDiffer(may_differ, say)]),
   ]
 }
 const callLines: Lines = (value, say) => [v.callKind(value, say), ...Object.entries(fieldsOf(value)).map(([name, part]) => `${name}: ${typeof part === 'string' ? part : JSON.stringify(part)}`)]

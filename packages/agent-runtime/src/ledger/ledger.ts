@@ -47,6 +47,8 @@ import {
   markAttemptWaits,
   keepAttemptMemory,
   noteAttempt,
+  noteOtherwise,
+  otherwiseIsOver,
   reserveAmount,
   type AreaTx,
   type AttemptEnd,
@@ -71,7 +73,7 @@ import { canBeOne, readDigests } from './reads-alike.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
 import { thingNames } from './things.ts'
-import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
+import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, KeptThere, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { turnOf, type Waiting } from './turns.ts'
 import { windowOf, type Window } from './window.ts'
 
@@ -390,7 +392,7 @@ export class PostgresLedger implements Ledger {
         if (head !== undefined) await addNumbersOf(tx, attemptId, head)
         if (output !== null && a.answeredAt === null && (a.state === 'sent' || a.state === 'unknown')) await this.noteThings(tx, a, now, 'things' in evidence ? evidence.things : undefined)
         if (evidence.saw === 'said_done' && a.state === 'sent') return { kind: 'same', attempt: (await markAttemptAnswered(tx, a, { at: now, ...output! }))! }
-        if (evidence.saw === 'happened' || evidence.saw === 'said_done') return this.happened(tx, a, now, from, evidence.saw === 'happened' ? (evidence.times ?? 1) : 1, output!)
+        if (evidence.saw === 'happened' || evidence.saw === 'said_done') return this.happened(tx, a, now, from, evidence.saw === 'happened' ? (evidence.times ?? 1) : 1, { ...output!, ...(evidence.saw === 'happened' && evidence.otherwise && { kept: evidence.otherwise }) })
         if (evidence.saw === 'at_work') return { kind: 'same', attempt: a.state === 'sent' ? await this.waits(tx, a, now, evidence) : a }
         if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from, false)
 
@@ -411,7 +413,10 @@ export class PostgresLedger implements Ledger {
         // yes from the system and no from the look: a failure would free the key, and the next call could be the second one
         if (evidence.saw === 'not_happened' && a.answeredAt === null) return this.didNotHappen(tx, a, now, from, evidence)
         const problem = evidence.saw === 'not_happened' ? { code: 'not_shown', message: `The business system said that it did it, and it does not show it: ${evidence.message}` } : evidence
-        return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output, notes: a.notes }) }
+        const kept = evidence.saw === 'not_happened' ? evidence.otherwise : undefined
+        const unknown = await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output, notes: a.notes, otherwise: kept?.fields ?? [] })
+        if (kept) await this.noteKept(tx, a, kept, now)
+        return { kind: 'settled', attempt: unknown }
       }),
     )
   }
@@ -525,6 +530,7 @@ export class PostgresLedger implements Ledger {
       sent: r.sent,
       output: r.output && r.state === 'done' ? await this.store.load(areaId, r.output) : null,
       notes: r.state === 'done' ? r.notes : [],
+      otherwise: r.otherwise ?? [],
       problem: r.problem,
       settledBy: r.said,
       claimedAt: r.claimedAt.toISOString(),
@@ -578,7 +584,7 @@ export class PostgresLedger implements Ledger {
     )
   }
 
-  private async happened(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, times: number, seen: { output: Kept; problem?: Problem; notes: string[] }): Promise<RowResult> {
+  private async happened(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, times: number, { kept, ...seen }: { output: Kept; problem?: Problem; notes: string[]; kept?: KeptThere }): Promise<RowResult> {
     const isOpen = a.state === 'sent' || a.state === 'unknown'
     const kind: ContradictionKind | null = times > 1 ? 'more_than_once' : a.state === 'failed' ? 'happened_after_all' : null
     if (!isOpen && kind === null) return this.lookedAgain(tx, a, now, from)
@@ -587,8 +593,14 @@ export class PostgresLedger implements Ledger {
 
     // what the system answered to the call says more than what a look read
     const output = a.answeredAt !== null && a.output ? { output: a.output, notes: a.notes, ...(a.state === 'sent' && a.problem ? { problem: a.problem } : {}) } : seen
-    const settled = isOpen ? await this.end(tx, a, now, { state: 'done', settledBy: from, ...output }) : null
-    if (kind === null) return { kind: 'settled', attempt: settled! }
+    const settled = isOpen ? await this.end(tx, a, now, { state: 'done', settledBy: from, ...output, otherwise: kept?.fields ?? [] }) : null
+    if (isOpen && kept) await this.noteKept(tx, a, kept, now)
+    if (kind === null) {
+      const grave = (kept?.fields ?? []).filter(({ isForPerson }) => isForPerson)
+      if (!isOpen || grave.length === 0) return { kind: 'settled', attempt: settled! }
+      // it happened once, and counts once: whoever is asked looks at what stands there
+      return this.contradict(tx, a, { kind: 'kept_otherwise', at: now.toISOString(), from, times: 1, message: `It was done, and something else stands there than what was sent, in ${grave.map(({ field }) => `"${field}"`).join(', ')}.` }, true)
+    }
     const message = kind === 'more_than_once' ? `The business system did it ${times} times.` : `It counted as failed (${a.problem?.message ?? 'without a reason'}), and it happened after all.`
     const contradiction = await this.contradict(tx, a, { kind, at: now.toISOString(), from, times, message })
     // the limit counts what really left the house, also when that is more than it allows
@@ -606,8 +618,15 @@ export class PostgresLedger implements Ledger {
     return this.lookedAgain(tx, a, now, from)
   }
 
-  private async contradict(tx: AreaTx, a: AttemptRow, contradiction: Contradiction): Promise<RowResult> {
-    const attempt = (await contradictAttempt(tx, a.id, contradiction))!
+  /** What the system keeps otherwise is known before the next one. */
+  private async noteKept(tx: AreaTx, a: AttemptRow, { package: name, connection, fields, whole }: KeptThere, now: Date): Promise<void> {
+    const of = { package: name, action: a.action, connection }
+    if (fields.length > 0) await noteOtherwise(tx, of, fields, { runId: a.runId, attemptId: a.id, at: now })
+    if (whole.length > 0) await otherwiseIsOver(tx, of, whole, now)
+  }
+
+  private async contradict(tx: AreaTx, a: AttemptRow, contradiction: Contradiction, looksOn = false): Promise<RowResult> {
+    const attempt = (await contradictAttempt(tx, a.id, contradiction, looksOn))!
     await this.onChange(tx, { what: 'contradicted', attempt })
     return { kind: 'contradiction', attempt }
   }

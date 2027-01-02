@@ -2125,6 +2125,8 @@ the system shows now, and compares.
 | `changed_since` |  | fields | What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there. |
 | `changed_since.then` | yes | `ask`, `do_it` | "ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again. |
 | `changed_since.reason` |  | text | Why, for whoever releases the package. "do_it" needs one. |
+| `same` |  | by name: text | What has to stand there afterwards as it was sent, by the name of the field of the action: { customerName: "${output.display_name}" }. Fields of the same name are compared without it, and then only clear signs count, such as a text that was cut. |
+| `may_differ` |  | by name: text | Fields of the action that the system may keep otherwise than they were sent, each with the reason: { amount: "The read shows the amount of the invoice." }. Nobody hears of them. |
 
 <!-- end -->
 

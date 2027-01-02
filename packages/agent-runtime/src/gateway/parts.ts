@@ -36,6 +36,7 @@ import type { SpokenFor } from '../speaks-for/index.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
+import type { KeptBefore } from './kept-before.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
@@ -448,6 +449,8 @@ export interface GatewayParts {
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */
   cameIn?: Pick<DaysOfReceipt, 'look'>
+  /** Without it, nobody hears before an action that its system cuts a text or moves a day. */
+  keptBefore?: Pick<KeptBefore, 'known' | 'ahead' | 'forget' | 'isTold'>
   clock: Clock
   log: GatewayLog
 }
