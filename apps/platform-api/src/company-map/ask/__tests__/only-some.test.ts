@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
 import { link, number, object, thing } from '../../../../../../packages/agent-spec/src/meanings/across/__tests__/company.ts'
-import { partLeftOut, partsAsked } from '../only-some.ts'
+import { ofThemAll, partLeftOut, partsAsked } from '../only-some.ts'
 
 type Field = Parameters<typeof object>[3][string]
 const code = { type: 'string', agents_may: ['show', 'group', 'join'] } as Field
@@ -100,4 +100,17 @@ test('a word that stands in the query is found', () => {
 test('whoever asks with the deleted ones wants all of them, and whoever asks for them alone wants a part', () => {
   for (const question of ['How many bills are there, with the deleted ones?', 'Revenue by month with cancelled bills', 'Umsatz nach Monat, mit den stornierten', 'Chiffre par mois, avec les annulées', 'Ventas por mes, con los cancelados', 'Revenue in 2026 with test customers']) expect([question, partsAsked(question)]).toEqual([question, []])
   for (const [question, said] of [['Revenue by month, only the deleted ones', 'only the deleted ones'], ['Umsatz nur mit stornierten', 'nur mit stornierten'], ['Revenue with forklifts', 'with forklifts']] as const) expect([question, partsAsked(question).map((one) => one.said)[0]]).toEqual([question, said])
+})
+test('a refusal that writes the number by its lines is none for everything of somebody', () => {
+  const found = checkQuestion("SELECT product.class, turnover FROM product WHERE during('2026') GROUP BY product.class", askable, { today: '2026-12-31', limit: 500 })
+  if (found.ok) throw new Error('This cannot be counted')
+  const { message } = found.problems[0]!
+  expect(message).toContain(' Or add up the amounts of line ')
+  const [why] = message.split(' Or add up')
+  for (const asking of ['Turnover by quarter with customers who rented a crane', 'Umsatz je Quartal mit Kunden, die einen Kran gemietet haben']) {
+    const told = ofThemAll(asking, message)
+    expect([told.startsWith(`${why} The question says "`), told.includes('by its lines'), told.endsWith('with its tables and its conditions inside.')]).toEqual([true, false, true])
+  }
+  for (const asking of ['Turnover by quarter with cranes', 'Turnover with cranes of customers who bought in our town', 'Turnover by class with customers who bought the most', 'Turnover by class of machine']) expect([asking, ofThemAll(asking, message)]).toEqual([asking, message])
+  expect(ofThemAll('Turnover with customers who rented a crane', 'There is no column "class" in bill.')).toBe('There is no column "class" in bill.')
 })
