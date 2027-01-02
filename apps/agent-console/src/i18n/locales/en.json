@@ -20742,6 +20742,8 @@
   "usage.before.quarter": "the quarter before",
   "usage.before.time": "the time before",
   "usage.before.week": "the week before",
+  "usage.beginning": "The Runtime is only beginning to count",
+  "usage.beginning.more": "This area has these reports since a moment ago. The first numbers come by themselves within about a minute, you do not have to do anything.",
   "usage.being": "The report is being made",
   "usage.being.more": "It has so much in it that it takes a moment. It comes by itself, you do not have to do anything.",
   "usage.beside": "beside",
