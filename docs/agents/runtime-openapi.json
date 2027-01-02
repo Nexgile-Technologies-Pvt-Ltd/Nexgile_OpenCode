@@ -28522,8 +28522,11 @@
           "200": {
             "description": "The bytes of the file.",
             "content": {
-              "application/a2a+json": {
-                "schema": {}
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -183956,7 +183959,7 @@
         },
         "responses": {
           "200": {
-            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.",
+            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -184117,11 +184120,17 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "text/xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
           "202": {
-            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.",
+            "description": "202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text, and an outbound message of Salesforce with the XML that it wants to read.",
             "content": {
               "application/json": {
                 "schema": {
