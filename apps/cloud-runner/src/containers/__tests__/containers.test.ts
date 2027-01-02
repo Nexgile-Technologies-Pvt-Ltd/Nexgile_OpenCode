@@ -140,7 +140,8 @@ describe('whether there is Docker', () => {
   })
 })
 
-describe('the engine', () => {
+/** Docker in a workspace needs Linux (docs/cloud/own-machines-windows-macos.md). */
+describe.skipIf(process.platform !== 'linux')('the engine', () => {
   it('starts with the first command, once for all that come at the same time, in a sandbox of its own', async () => {
     writeFileSync(join(root, 'disk-made'), '')
     mkdirSync(disk(), { recursive: true })

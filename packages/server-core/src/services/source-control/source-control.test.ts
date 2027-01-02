@@ -377,7 +377,7 @@ describe('branches', () => {
     sh(dir, 'worktree', 'add', '-q', join(base, 'thread-copy'), 'feature/one')
     await expect(switchBranch(dir, 'feature/one')).rejects.toThrow(/^"feature\/one" is already open in another copy of this repository, such as a thread's own: .*thread-copy$/)
 
-    // A file that the switch would write over: git's words, without its labels
+    // A file that the switch would write over: git's words, without its labels. Some versions leave out their advice
     await createBranch(dir, 'notes')
     writeFileSync(join(dir, 'notes.md'), 'here\n')
     await stage(dir, 'all')
@@ -385,7 +385,7 @@ describe('branches', () => {
     await switchBranch(dir, 'trunk')
     writeFileSync(join(dir, 'notes.md'), 'mine\n')
     const refused = await switchBranch(dir, 'notes').then(() => '', (error: Error) => error.message)
-    expect(refused).toMatch(/^The following untracked working tree files would be overwritten by checkout:\n\tnotes\.md\nPlease move or remove them before you switch branches\.$/)
+    expect(refused).toMatch(/^The following untracked working tree files would be overwritten by checkout:\n\tnotes\.md(?:\nPlease move or remove them before you switch branches\.)?$/)
     expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe('mine\n')
   })
 })

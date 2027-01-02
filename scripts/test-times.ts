@@ -4,7 +4,8 @@
  *
  * - "24 Dec at 09:00" where the others say "24 Dec, 09:00" (Unit tests, macos-latest, run 53078293332),
  * - "Handschrift und Häkchen" where they say "Handschrift, Häkchen", for two things of a list without a joining word,
- * - "3 min" where they say "3 mins" in British English.
+ * - "3 min" where they say "3 mins" in British English,
+ * - a name from right to left in a list with two signs around it that nobody sees, which hold it together.
  *
  * Tests say what a person reads, so on a Mac they get the words of the others. Nothing else of a time is touched: a
  * wrong day, hour, zone or order stays wrong.
@@ -19,11 +20,13 @@ const hasLongMonth = ({ dateStyle, month }: Intl.ResolvedDateTimeFormatOptions):
 /** The words of a time as ICU has them elsewhere, from those of a Mac. */
 export function timeAsElsewhere(said: string, options: Intl.ResolvedDateTimeFormatOptions): string {
   const word = BETWEEN[options.locale.split('-')[0]!]
-  return word === undefined || hasLongMonth(options) ? said : said.replace(new RegExp(`${word}(?=\\d)`), ', ')
+  return word === undefined || hasLongMonth(options) ? said : said.replace(new RegExp(`${word}(?=\\d)`, 'g'), ', ')
 }
 
-/** The same for two things of a list that needs no joining word. */
-export function listAsElsewhere(said: string, [one, two, ...more]: readonly string[], { locale, type }: Intl.ResolvedListFormatOptions): string {
+/** The same for the things of a list: none has more signs around it than it had, and two that need no joining word get none. */
+export function listAsElsewhere(list: string, words: readonly string[], { locale, type }: Intl.ResolvedListFormatOptions): string {
+  const said = words.reduce((all, word) => all.replace(`\u2068${word}\u2069`, () => word), list)
+  const [one, two, ...more] = words
   return locale.startsWith('de') && type === 'unit' && two !== undefined && more.length === 0 && said === `${one} und ${two}` ? `${one}, ${two}` : said
 }
 
@@ -50,6 +53,10 @@ export function sayTimesAsElsewhere(): void {
   times.formatToParts = function (date) {
     const options = this.resolvedOptions()
     return parts.call(this, date).map((part, n, all) => (part.type === 'literal' && all[n + 1] ? { ...part, value: timeAsElsewhere(`${part.value}0`, options).slice(0, -1) } : part))
+  }
+  const range = times.formatRange
+  times.formatRange = function (from, to) {
+    return timeAsElsewhere(range.call(this, from, to), this.resolvedOptions())
   }
   const local = Date.prototype.toLocaleString
   Date.prototype.toLocaleString = function (locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {

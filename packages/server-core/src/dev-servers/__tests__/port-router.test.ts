@@ -465,7 +465,9 @@ describe.skipIf(process.platform === 'win32')('createPortRouter with the real br
     while (!existsSync(socket) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20))
     const attempts: PortRouterAttempt[] = []
     const router = createPortRouter(source([{ owner: 's', terminalId: 's:task:1', socket, startedAt: 1 }]), { onAttempt: attempt => attempts.push(attempt) })
-    const stream = await router.connect(port)
+    // The bridge has its socket a moment before it answers, and on a busy machine that is longer than one try
+    let stream = await router.connect(port)
+    while (!stream && Date.now() < until) stream = await router.connect(port)
     expect(await read(stream!, 'from-inner')).toBe('from-inner')
     // A port nothing on this machine listens on now (outside a sandbox the bridge shares this machine's network)
     const probe = net.createServer()

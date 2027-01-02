@@ -83,7 +83,8 @@ describe('a layer', () => {
     expect(execFileSync(join(place, 'emulator')).toString()).toBe('phone\n')
     expect(readdirSync(join(place, 'lib64'))).toEqual(['kept.so'])
     expect(readFileSync(join(place, 'system.img')).subarray(-3).toString()).toBe('end')
-    expect(statSync(join(place, 'system.img')).blocks * 512).toBeLessThan(1 << 20)
+    // The pictures are those of phones, which run in workspaces on Linux alone; other disks give the empty part its room
+    if (process.platform === 'linux') expect(statSync(join(place, 'system.img')).blocks * 512).toBeLessThan(1 << 20)
   })
 
   test('is not there when one byte of it is another one, and nothing of it stays', async () => {

@@ -1,6 +1,6 @@
 /** The MCP servers that a person entered in their editor (CLI-3), with real servers: a process, and one over HTTP. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { EditorServer } from '@nexgile/shared/agent/editor'
@@ -79,7 +79,7 @@ describe('the servers of an editor', () => {
     expect(pool.isBroughtServer('editor-the-shop')).toBe(true)
     expect(pool.isSkillServer('editor-the-shop')).toBe(false)
     const { content } = await call('editor-the-shop')
-    expect(content).toBe(`key key-of-the-shop in ${join(root, 'work')}`)
+    expect(content).toBe(`key key-of-the-shop in ${realpathSync(join(root, 'work'))}`)
     await pool.sync({})
     await connect()
     expect(pool.isProxyTool(PRICE)).toBe(true)
