@@ -205,6 +205,9 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-02 | `acd42c8a1` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 2 | 0 | not asked | 15.1 s | 0.08 |
+| 2027-01-02 | `acd42c8a1` | `deepseek-flash` | map | 2 | 9 of 10 | 66 of 70 | 19 of 20 | 20 of 20 | 3 | 2 | 1 | 0 | not asked | 14.7 s | 0.07 |
+| 2027-01-02 | `acd42c8a1` | `deepseek-flash` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 2 | 1 | 0 | 0 | not asked | 13.8 s | 0.18 |
 | 2027-01-02 | `d9d288391` | `deepseek-flash` | map, asked in German | 1 | 10 of 10 | 68 of 70 | 20 of 20 | 19 of 20 | 2 | 1 | 0 | 0 | not asked | 11.9 s | 0.40 |
 | 2027-01-02 | `d9d288391` | `deepseek-flash` | map, asked in Arabic | 3 | 4 of 4 | 22 of 24 | 2 of 2 | 10 of 10 | 1 | 0 | 1 | 0 | not asked | 15.6 s | 0.06 |
 | 2027-01-02 | `d9d288391` | `deepseek-flash` | map, asked in Arabic | 2 | 3 of 4 | 21 of 24 | 2 of 2 | 9 of 10 | 3 | 1 | 1 | 0 | not asked | 12.0 s | 0.06 |
@@ -344,13 +347,11 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 4 | `open-claim-and-no-call` 1, `open-opportunity-without-call` 2, `over-credit-limit` 1, `pieces-of-lamp-20` 1 |
-| open | meaning |  | 1 | `active-customers-who-are-unhappy` 1 |
-| wrong | link | `no_link` | 1 | `orders-out-of-opportunities` 1 |
-| failed | plan |  | 1 | `customers-served-from-two-sites` 1 |
-| open | question_back |  | 1 | `stock-of-lamp-20` 2 |
-| wrong, with a warning | number |  | 1 | `customers-who-ordered-in-2025` 1 |
-| wrong | meaning | `no_meaning` | 1 | `best-customers` 1 |
+| wrong | number |  | 7 | `accounts-that-never-ordered` 1, `customers-served-from-two-sites` 1, `open-claim-and-no-call` 1, `open-opportunity-without-call` 1, `opportunities-over-credit-limit` 1, `service-contract-without-order` 2, `value-of-orders-with-open-claims` 1 |
+| wrong, with a warning | number |  | 3 | `claims-per-thousand-pieces-by-group` 1, `opportunities-over-credit-limit` 1, `shipping-cost-by-branch-fourth-quarter` 1 |
+| open | question_back |  | 1 | `stock-of-lamp-20` 1 |
+| open | meaning |  | 1 | `three-largest-open-opportunities` 1 |
+| open | plan |  | 1 | `clients-nobody-knows` 1 |
 
 ### `deepseek-flash`, map, asked in German, 2027-01-02
 
