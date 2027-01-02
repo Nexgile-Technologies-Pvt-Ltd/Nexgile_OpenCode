@@ -8,7 +8,7 @@ import { ownBranchPushCommands } from '../../../../../packages/shared/src/thread
 import { threadBranch } from '../../../../../packages/shared/src/threads/worktrees.ts'
 import { landingPush, SHOW_BRANCH, threadBranchIn } from '../scripted.ts'
 
-const BRANCH = threadBranch('proj_1a2b3c4d', 'Release notes 9f8e7d6c')
+const BRANCH = threadBranch('proj_1a2b3c4d', { threadId: 'thread_01234567', title: 'Release notes 9f8e7d6c' })
 
 /** A thread request whose history holds these shell results, as the fake model server receives it. */
 const bodyWith = (...results: Array<string | Array<{ type: 'text'; text: string }>>) => ({
@@ -31,12 +31,12 @@ describe('threadBranchIn', () => {
   })
 
   it('reads a result whose lines came JSON-escaped, and the second thread of a title (`-2`)', () => {
-    const second = threadBranch('proj_1a2b3c4d', 'Release notes 9f8e7d6c', 2)
+    const second = threadBranch('proj_1a2b3c4d', { threadId: 'thread_01234567', title: 'Release notes 9f8e7d6c' }, 2)
     expect(threadBranchIn([JSON.stringify({ output: commitOutput(second), exitCode: 0 })])).toBe(second)
   })
 
   it('takes the newest result that names one, and the last name in it', () => {
-    const other = threadBranch('proj_1a2b3c4d', 'Fix the failing test')
+    const other = threadBranch('proj_1a2b3c4d', { threadId: 'thread_01234567', title: 'Fix the failing test' })
     expect(threadBranchIn([commitOutput(other), 'nothing to commit', `switched from ${other} to ${BRANCH}`])).toBe(BRANCH)
   })
 
