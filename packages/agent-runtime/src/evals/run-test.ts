@@ -16,6 +16,7 @@ import { protectInput } from './protect-input.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
 import type { Bench, Evidence, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
+import { aboutTheDay } from './what-day.ts'
 
 export interface RunTestOptions {
   judge?: Judge
@@ -130,6 +131,10 @@ async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { 
     result.problem = { ...result.problem, message: withoutMadeUpArea(result.problem.message, areaId) }
     if (result.judges) result.judges = result.judges.map((one) => ({ ...one, reason: withoutMadeUpArea(one.reason, areaId) }))
   }
+  // (a list of its own: what stands in it can be a failure that somebody else has too)
+  const [first, ...others] = result.failures
+  const day = first ? aboutTheDay(pkg, written, new Date()) : null
+  if (first && day) result.failures = [{ ...first, message: `${first.message} ${day}` }, ...others]
   result.ms = Math.round(performance.now() - began)
   return result
 }

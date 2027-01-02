@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { readTestCommand, testCommand, type TestLine } from '../../test-command.ts'
-import { type BenchWorld, filesWith, startBenchWorld } from './bench-world.ts'
+import { type BenchWorld, type FileChange, filesWith, startBenchWorld } from './bench-world.ts'
 import { readsLetters } from './scripted-model.ts'
 
 let world: BenchWorld
@@ -56,6 +56,19 @@ test('each run is one line and the end is the last one: 0 when every test passed
   world.model.refuses = 401
   const away = await call(['--package', 'good.tar.gz', '--only', 'small-refund'])
   expect([away.code, away.results]).toEqual([1, [{ test: 'small-refund', result: 'could_not_run', of: null }]])
+}, 60_000)
+
+test('as on another day: the last one on which the rule holds, and the day after it. A test that says what day it is keeps its own', async () => {
+  const on = async (archive: string, day: string) => {
+    const { code, results } = await call(['--package', archive, '--at', `${day}T12:00:00Z`])
+    return [code, ...results.filter(({ result }) => result === 'failed').map(({ test }) => test).sort()]
+  }
+  const ends: FileChange = ['ontology/rules/refund-allowed.yaml', 'until: null', 'until: 2027-12-31']
+  pack('ends.tar.gz', filesWith('refund', ends))
+  expect(await on('ends.tar.gz', '2027-12-31')).toEqual([0])
+  expect(await on('ends.tar.gz', '2028-01-01')).toEqual([1, 'at-the-limit', 'not-paid-yet', 'small-refund'])
+  pack('dated.tar.gz', filesWith('refund', ends, ['tests/at-the-limit.yaml', 'workflow: refund\n', 'workflow: refund\nat: 2027-06-01T12:00:00Z\n']))
+  expect(await on('dated.tar.gz', '2028-01-01')).toEqual([1, 'not-paid-yet', 'small-refund'])
 }, 60_000)
 
 test('for a release: each line says of which version it is and with which model, and the report comes at the end', async () => {

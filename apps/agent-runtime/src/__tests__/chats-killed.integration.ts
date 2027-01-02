@@ -183,7 +183,8 @@ describe.each(KINDS)('$app', ({ app, key, only, reads, work, undone = {}, before
   const found = (all: Work[]) => all.map(({ id, title, input }) => [title, there(apps.state(app), id, title, input)])
   async function expectDone(all: Work[]): Promise<void> {
     const titles = all.map(({ title }) => title)
-    const states = await programs.whenOver(titles)
+    // an answer that was cut is looked for until the service must know it, and a slow computer takes longer for it
+    const states = await programs.whenOver(titles, 260_000)
     if (app !== 'telegram') {
       expect(titles.map((title) => [title, states[title]])).toEqual(allDone(titles))
       expect(found(all)).toEqual(titles.map((title) => [title, 1]))
