@@ -553,9 +553,9 @@ function GroupAndSortMenu({ view, onViewChange, onNewProject, onMarkAllRead, has
 
 /** Shared row chrome: 34px, 14px text, fill on hover / selection, a fading cut for long titles */
 const ROW_CLASS =
-  "relative flex h-[2.125rem] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[0.875rem] text-foreground select-none outline-none " +
+  "sidebar-entry relative flex h-[2.125rem] w-full min-w-0 items-center gap-2.5 rounded-lg px-3 text-left text-[0.875rem] text-foreground select-none outline-none " +
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
-  "data-[selected=true]:bg-fill-selected data-[focused=true]:ring-2 data-[focused=true]:ring-inset data-[focused=true]:ring-accent"
+  "data-[selected=true]:bg-accent-tint data-[selected=true]:font-semibold data-[selected=true]:text-accent data-[focused=true]:ring-2 data-[focused=true]:ring-inset data-[focused=true]:ring-accent"
 
 function HistorySessionRow({
   item,
