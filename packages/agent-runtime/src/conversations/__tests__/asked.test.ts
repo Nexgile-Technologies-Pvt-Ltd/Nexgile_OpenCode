@@ -6,7 +6,7 @@ import { questionPart } from '../asked.ts'
 type Row = Parameters<typeof questionPart>[0]
 type Asked = Parameters<typeof questionPart>[1]
 const row = (title: string, more: Partial<Row> = {}): Row => ({
-  id: 'q-1', runId: 'r-1', call: 'answer', title, role: 'approver', standIn: 'administrator', standInAskedAt: null, toPeople: null, about: null, askedBy: null, answeredBy: null, state: 'open',
+  id: 'q-1', runId: 'r-1', call: 'answer', title, role: 'approver', standIn: 'administrator', standInAskedAt: null, toPeople: null, neverBy: [], about: null, askedBy: null, answeredBy: null, state: 'open',
   at: new Date('2026-12-29T09:00:00Z'), until: new Date('2026-12-30T09:00:00Z'), endedAt: null, ...more,
 }) as unknown as Row
 const read = (title: string, roles: string[]) => questionPart(row(title), { approvals: [], questions: [], votes: [], names: {}, reader: { id: 'p-1', name: 'Mia', active: true, roles } } as unknown as Asked)

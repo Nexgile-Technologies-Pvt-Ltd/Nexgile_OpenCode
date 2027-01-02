@@ -89,6 +89,8 @@ export class MadeUpFinance implements ToolConnector {
     }
     // All of them share the limit of a day, and it is not what this is about
     Object.assign(pkg.actions['book-refund']!.limit!, { max: '100000000.00' })
+    // the steps of each of them have the same names, and each case pays its own
+    Object.assign(pkg.actions['book-refund']!, { key: ['${run.caseId}', '${input.invoiceId}'] })
     const same = { ...made, pkg, workflow: pkg.workflows.flow! }
     for (const step of stepsOf(same)) {
       if (step.kind === 'read') step.with = { invoiceId: step.id }

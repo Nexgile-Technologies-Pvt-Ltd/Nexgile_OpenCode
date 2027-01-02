@@ -82,10 +82,13 @@ function inItsCountry(phone: string): string {
 
 /** What the writer was given. It is read when a letter has something to look for, and not before. */
 export class Given {
+  private readonly texts: readonly string[]
   private digits: string | null = null
   private plain: string | null = null
   private links: { places: Set<string>; begins: string[]; hosts: Set<string> } | null = null
-  constructor(private readonly texts: readonly string[]) {}
+  constructor(texts: readonly string[]) {
+    this.texts = texts
+  }
 
   /** `isKnownSite`: the page of a link is new, and its site is one that stands there. */
   holds({ kind, written }: Pick<Contact, 'kind' | 'written'>): { isThere: boolean; isKnownSite?: boolean } {
