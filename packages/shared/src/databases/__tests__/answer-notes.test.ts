@@ -106,7 +106,7 @@ describe('what is said beside the rows', () => {
   it('leaves out what stands elsewhere on the card, what is said twice, and too much', () => {
     const missing = ['3 of 1,204 rows of "Complaint" in "Support" (0.2 %) have no "Customer" in "ERP", so they are not in this answer.', 'Nobody counted how many rows of "Complaint" in "Support" have no "Customer" in "ERP", because it took too long. They would not be in this answer, or stand in it without what comes from there.'];
     const own = ['Only the rows that you may see: orders. There can be others, and nothing here counts them.', 'ERP: Only the rows that you may see: orders. There can be others, and nothing here counts them.', 'The person who asks may see only some rows of "Orders". This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".'];
-    const from = ['CRM: This database is a copy, which is 12 s behind.', 'This database is a copy, which can be a little behind.', 'CRM: Salesforce was asked 3 times and gave 1,204 rows for this answer.'];
+    const from = ['CRM: This database is a copy, which is up to 12 seconds behind.', 'This database is a copy, which can be a little behind.', 'CRM: Salesforce was asked 3 times and gave 1,204 rows for this answer.'];
     const two = 'The ERP says 3 and the CRM says 4.';
     expect([...missing, ...own, ...from].every(isKnownNote)).toBe(true);
     expect(notesForReaders([...missing, ...own, ...from, two, NOTES[1]![0], NOTES[1]![0], ''], [two])).toEqual([NOTES[1]![0]]);
