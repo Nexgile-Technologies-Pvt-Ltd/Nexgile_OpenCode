@@ -21,6 +21,7 @@ import {
   type Compare, type RiskRule,
 } from './risk.ts'
 import { compareConditions } from './conditions.ts'
+import { daysOfWord, writeWorkingDays } from '../working-days/index.ts'
 import { canonical } from './values.ts'
 import type { ChangeKind, Thing } from './types.ts'
 
@@ -576,10 +577,12 @@ const MAP_THING: Shape = copied({
   and: ENTRY,
   fields: { in: { as: 'things', by: 'name', shape: PART_OF_THING, one: unclear }, leading: value(unclear, optional), leads: { as: 'values', one: unclear, optional: true } },
 })
+/** Monday to Friday is what counts without `week` too, and the days stand in no order. */
+const sameDays = (a: Json, b: Json): boolean => { const [one, other] = [a, b].map((days) => writeWorkingDays(daysOfWord(days as Parameters<typeof daysOfWord>[0]))); return one === other }
 const MAP_WORD: Shape = copied({
   name: 'map_word',
   and: ENTRY,
-  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }), working_days: value(unclear, { ...optional, covers: ['week', 'holidays', 'days_off'] }) },
+  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }), working_days: value(unclear, { ...optional, covers: ['week', 'holidays', 'days_off'], same: sameDays }) },
 })
 const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
 /** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */

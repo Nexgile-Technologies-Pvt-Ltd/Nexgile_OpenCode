@@ -214,3 +214,18 @@ describe('the rest of a package', () => {
     expect(says(at('0 6 * * *', { list: 'a' }, read('look', 'x')), at('* * * * *', { list: 'b' }, read('look', 'x')))).toEqual(['neutral trigger.cron changed night', 'neutral trigger.input changed night list'])
   })
 })
+
+describe('the working days of a word of the map', () => {
+  const word = { id: 'working-day', title: 'Working day', description: 'D', state: 'approved', source: { kind: 'person', ref: 'P' }, owner: 'role:o' }
+  const days = (working_days: object) => version({ words: { [word.id]: { ...word, working_days } } as unknown as AgentPackage['words'] })
+  const week = ['mon', 'tue', 'wed', 'thu', 'fri']
+
+  test('are the same when somebody only writes them in another way', () => {
+    expect(between(days({}), days({ week }))).toEqual([])
+    expect(between(days({ week, holidays: 'de-be' }), days({ week: week.toReversed(), holidays: 'de-be' }))).toEqual([])
+    expect(between(days({ days_off: ['2026-12-24', '2026-12-31'] }), days({ days_off: ['2026-12-31', '2026-12-24'] }))).toEqual([])
+  })
+  test('are other ones with a day, a place or a day off more', () => {
+    for (const more of [{ week: [...week, 'sat'] }, { holidays: 'de-be' }, { days_off: ['2026-12-24'] }]) expect(between(days({}), days(more))).toEqual(['unclear map_word.working_days changed'])
+  })
+})
