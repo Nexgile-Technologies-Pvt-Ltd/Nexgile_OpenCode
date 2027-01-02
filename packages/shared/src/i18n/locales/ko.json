@@ -9070,6 +9070,7 @@
   "dataAnswer.says.open": "{{of}}의 “{{field}}”는 {{sources}}에 있으며, 어느 것을 셀지는 아직 정해지지 않았습니다. 여기서는 {{taken}}의 것을 씁니다.",
   "dataAnswer.says.orderedByAllDays": "행의 순서는 모든 날짜를 기준으로 정해집니다: {{numbers}}. 표시된 값만 질문의 기간에 해당합니다.",
   "dataAnswer.says.orderedOnly": "모든 날짜를 기준으로 집계했습니다: {{numbers}}. 질문의 기간은 행의 순서만 정합니다.",
+  "dataAnswer.says.otherRows": "“{{all}}”은(는) “{{some}}”에서 제외된 행도 셉니다.",
   "dataAnswer.says.otherWay": "“{{number}}”는 회사 맵에 따르면 {{links}}를 통해 “{{of}}”를 찾습니다.",
   "dataAnswer.says.outOfLines": "이 값을 계산하는 데 쓰인 행 수: {{number}}.",
   "dataAnswer.says.outOfLinesEach": "{{keys}}마다 하나의 값에서 계산했습니다: {{number}}개.",

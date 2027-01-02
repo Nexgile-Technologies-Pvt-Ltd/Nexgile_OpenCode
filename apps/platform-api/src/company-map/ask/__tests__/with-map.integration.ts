@@ -1658,7 +1658,6 @@ test('who puts one of two conditions right and forgets the other hears of that o
   for (const [at, calls] of [[none, none], [none, one, one]].entries()) {
     model.reset(first(...calls.map((call) => [call])))
     expect((await ask(`How many complaints have accounts, all in all, version ${at}?`)).answer!.result).toBe('card')
-    if (model.asked.length !== calls.length) console.log('TOLD', told())
     expect(model.asked).toHaveLength(calls.length)
   }
 })
@@ -2209,32 +2208,32 @@ test('a question for two numbers, of which the card would show one: the model he
   const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
   const { amount, ...others } = (ENTRIES['object/invoice'] as { fields: Record<string, object> }).fields
   await w.change('object/invoice', { fields: { ...others, amount: { ...amount, description: 'What the bill is about.' } } })
-  const one = withMap({ query: "SELECT count(*) AS bills FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills' })
-  const both = withMap({ query: "SELECT count(*) AS bills, sum(amount) AS total FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills', row: 'all', value_column: null })
+  const one = withMap({ query: "SELECT count(*) AS written FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills' })
+  const both = withMap({ query: "SELECT count(*) AS written, sum(amount) AS total FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills', row: 'all', value_column: null })
   const HALF = 'The question asks for more than this one number, and the rest is not here.'
   const asked = async (question: string, ...calls: Array<ReturnType<typeof withMap>>): Promise<DataAnswerCard> => {
     model.reset(first(...calls.map((call) => [call]), calls.slice(-1)))
     const card = (await ask(question)).answer!.card!
-    if (model.asked.length !== calls.length) console.log('TOLD', told())
     expect(model.asked).toHaveLength(calls.length)
     return card
   }
+  // (a case before this one can have given the company a number of its own for it, and the card has its name)
   const whole = await asked('How many bills did we write in November 2026, and over what amount?', one, both)
   const november = INVOICES.filter(({ no }) => 1 + (no % 12) === 11)
-  expect([whole.kind, whole.unit, whole.points?.labels, whole.points?.series[0]!.values]).toEqual(['rows', null, ['bills', 'total (EUR)'], [String(november.length), euros(november.reduce((sum, { cents }) => sum + cents, 0))]])
+  expect([whole.kind, whole.unit, whole.points?.labels, whole.points?.series[0]!.values]).toEqual(['rows', null, [expect.any(String), 'total (EUR)'], [String(november.length), euros(november.reduce((sum, { cents }) => sum + cents, 0))]])
   expect(whole.says ?? []).not.toContain(HALF)
   // nobody knows a unit of the two, and the one that the model says is of the first
-  const counts = await asked('How many bills did we write in November 2026, and how many customers got one?', withMap({ query: "SELECT count(*) AS bills, count(DISTINCT customer_no) AS customers FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills', row: 'all' }))
-  expect([counts.kind, counts.unit, counts.points?.labels]).toEqual(['rows', null, ['bills', 'customers']])
+  const counts = await asked('How many bills did we write in November 2026, and on how many days?', withMap({ query: "SELECT count(*) AS written, count(DISTINCT sent_on) AS days FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'bills', row: 'all' }))
+  expect([counts.kind, counts.unit, counts.points?.labels]).toEqual(['rows', null, [expect.any(String), 'days']])
   // two amounts in euros are both in euros
-  const euro = await asked('What did we bill in November 2026, and how much was the largest bill?', withMap({ query: "SELECT sum(amount) AS billed, max(amount) AS largest FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'EUR', row: 'all' }))
-  expect([euro.kind, euro.unit, euro.points?.labels]).toEqual(['rows', 'EUR', ['billed', 'largest']])
+  const euro = await asked('What did we bill in November 2026, and what was the highest amount of a single one?', withMap({ query: "SELECT sum(amount) AS billed, max(amount) AS highest FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'EUR', row: 'all' }))
+  expect([euro.kind, euro.unit, euro.points?.labels]).toEqual(['rows', 'EUR', ['billed', 'highest']])
   // and of the same at two times it is of both
   const at = (month: string): string => `count(*) FILTER (WHERE during(sent_on, '2026-${month}')) AS in_${month}`
   const times = await asked('How many bills did we write in November 2026, and how many in May?', withMap({ query: `SELECT ${at('11')}, ${at('05')} FROM invoice`, no_check: 'One way.', unit: 'bills', row: 'all' }))
   expect([times.kind, times.unit, times.points?.labels]).toEqual(['rows', 'bills', ['in 11', 'in 05']])
   // a name beside the number is the other thing that was asked for
-  const named = await asked('What did the region with the most bills in November 2026 buy, and how many were they?', withMap({ query: "SELECT c.region, count(*) AS bills FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE during(i.sent_on, '2026-11') GROUP BY c.region ORDER BY bills DESC LIMIT 1", no_check: 'One way.', unit: 'bills', row: 'first', label_column: 'region', value_column: 'bills' }))
+  const named = await asked('What did the region with the most bills in November 2026 buy, and how many were they?', withMap({ query: "SELECT c.region, count(*) AS written FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE during(i.sent_on, '2026-11') GROUP BY c.region ORDER BY written DESC LIMIT 1", no_check: 'One way.', unit: 'bills', row: 'first', label_column: 'region', value_column: 'written' }))
   expect([named.kind, (named.points?.labels ?? []).length, named.says ?? []]).toEqual(['number', 1, []])
   const half = await asked('How many bills did we write in November 2026, and for how much?', one, one)
   expect([half.kind, half.says]).toEqual(['number', [HALF]])

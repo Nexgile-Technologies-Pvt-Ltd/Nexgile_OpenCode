@@ -420,6 +420,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfShared = false
     let isToldOfNone = false
     let isToldOfOne = false
+    let isToldOfUnlike = false
     let isToldOfOrder = false
     let isToldOfGone = false
     let isToldOfTimes = false
@@ -774,7 +775,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isInOrder, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -910,6 +911,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfLeftIn && leftIn.length > 0) {
           isToldOfLeftIn = true
           hints.push(`${leftIn.join(' ')} When the question wants it left out, it is written in another way there, and is still in the number. Look at the different values of that column with look_with_map, and count again with what you find. When nothing of the kind stands there, count again as it is.`)
+        }
+        if (!isToldOfUnlike && unlike !== null) {
+          isToldOfUnlike = true
+          hints.push(`"${unlike.all.as}" counts every row that is left by WHERE, and "${unlike.some.as}" only those with ${unlike.some.only.slice(0, 200)}. When both are about the same ones, such as credit notes and their amount, put this condition into WHERE, or into FILTER of both. When each is about its own, count again as it is.`)
         }
         if (!isToldOfOne && isOne !== null) {
           isToldOfOne = true

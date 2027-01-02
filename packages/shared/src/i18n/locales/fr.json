@@ -10010,6 +10010,7 @@
   "dataAnswer.says.open": "« {{field}} » de {{of}} se trouve dans {{sources}}, et personne n’a décidé laquelle compte. Ici, c’est celle de {{taken}}.",
   "dataAnswer.says.orderedByAllDays": "L’ordre des lignes dépend de tous les jours : {{numbers}}. Seul ce qui est affiché est de la période de la question.",
   "dataAnswer.says.orderedOnly": "Compté sur tous les jours : {{numbers}}. La période de la question décide seulement de l’ordre des lignes.",
+  "dataAnswer.says.otherRows": "« {{all}} » compte aussi des lignes que « {{some}} » laisse de côté.",
   "dataAnswer.says.otherWay": "« {{number}} » trouve son « {{of}} » via {{links}}, comme l’indique la carte de l’entreprise.",
   "dataAnswer.says.outOfLines": "Nombre de lignes à partir desquelles ceci est calculé : {{number}}.",
   "dataAnswer.says.outOfLinesEach": "Calculé à partir d’une valeur pour chaque {{keys}} : {{number}}.",

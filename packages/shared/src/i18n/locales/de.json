@@ -9540,6 +9540,7 @@
   "dataAnswer.says.open": "„{{field}}“ von {{of}} steht in {{sources}}, und niemand hat entschieden, welche davon zählt. Hier ist es die von {{taken}}.",
   "dataAnswer.says.orderedByAllDays": "Die Reihenfolge der Zeilen richtet sich nach allen Tagen: {{numbers}}. Nur was gezeigt wird, ist aus dem Zeitraum in der Frage.",
   "dataAnswer.says.orderedOnly": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage entscheidet nur über die Reihenfolge der Zeilen.",
+  "dataAnswer.says.otherRows": "„{{all}}“ zählt auch Zeilen, die „{{some}}“ auslässt.",
   "dataAnswer.says.otherWay": "„{{number}}“ findet sein „{{of}}“ über {{links}}, wie die Unternehmenskarte sagt.",
   "dataAnswer.says.outOfLines": "Anzahl der Zeilen, aus denen das errechnet ist: {{number}}.",
   "dataAnswer.says.outOfLinesEach": "Errechnet aus je einem Wert für {{keys}}: {{number}}.",

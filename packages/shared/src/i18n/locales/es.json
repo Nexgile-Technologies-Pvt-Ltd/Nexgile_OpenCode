@@ -10010,6 +10010,7 @@
   "dataAnswer.says.open": "«{{field}}» de {{of}} está en {{sources}}, y nadie ha decidido cuál de ellas cuenta. Aquí es la de {{taken}}.",
   "dataAnswer.says.orderedByAllDays": "El orden de las filas depende de todos los días: {{numbers}}. Solo lo que se muestra es del periodo de la pregunta.",
   "dataAnswer.says.orderedOnly": "Contado en todos los días: {{numbers}}. El periodo de la pregunta solo decide el orden de las filas.",
+  "dataAnswer.says.otherRows": "«{{all}}» cuenta también filas que «{{some}}» deja fuera.",
   "dataAnswer.says.otherWay": "«{{number}}» encuentra su «{{of}}» a través de {{links}}, como dice el mapa de la empresa.",
   "dataAnswer.says.outOfLines": "Número de filas a partir de las que se calcula: {{number}}.",
   "dataAnswer.says.outOfLinesEach": "Calculado a partir de un valor por cada {{keys}}: {{number}}.",

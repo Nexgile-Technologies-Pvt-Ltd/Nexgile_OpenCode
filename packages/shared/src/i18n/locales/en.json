@@ -9578,6 +9578,7 @@
   "dataAnswer.says.open": "“{{field}}” of {{of}} is in {{sources}}, and nobody has decided which of them counts. Here it is the one of {{taken}}.",
   "dataAnswer.says.orderedByAllDays": "The order of the rows goes by all days: {{numbers}}. Only what is shown is of the period in the question.",
   "dataAnswer.says.orderedOnly": "Counted over all days: {{numbers}}. The period in the question only decides the order of the rows.",
+  "dataAnswer.says.otherRows": "“{{all}}” also counts rows that “{{some}}” leaves out.",
   "dataAnswer.says.otherWay": "“{{number}}” finds its “{{of}}” over {{links}}, as the company map says.",
   "dataAnswer.says.outOfLines": "Number of rows that this is worked out of: {{number}}.",
   "dataAnswer.says.outOfLinesEach": "Worked out of one value for each {{keys}}: {{number}}.",

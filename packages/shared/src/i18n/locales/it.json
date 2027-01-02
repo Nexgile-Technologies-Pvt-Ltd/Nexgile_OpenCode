@@ -10010,6 +10010,7 @@
   "dataAnswer.says.open": "«{{field}}» di {{of}} è in {{sources}}, e nessuno ha deciso quale di esse conta. Qui è quella di {{taken}}.",
   "dataAnswer.says.orderedByAllDays": "L’ordine delle righe dipende da tutti i giorni: {{numbers}}. Solo ciò che è mostrato è del periodo nella domanda.",
   "dataAnswer.says.orderedOnly": "Conteggio su tutti i giorni: {{numbers}}. Il periodo nella domanda decide solo l’ordine delle righe.",
+  "dataAnswer.says.otherRows": "«{{all}}» conta anche righe che «{{some}}» lascia fuori.",
   "dataAnswer.says.otherWay": "«{{number}}» trova il suo «{{of}}» su {{links}}, come dice la mappa aziendale.",
   "dataAnswer.says.outOfLines": "Numero di righe da cui è calcolato: {{number}}.",
   "dataAnswer.says.outOfLinesEach": "Calcolato da un valore per ogni {{keys}}: {{number}}.",

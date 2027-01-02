@@ -9070,6 +9070,7 @@
   "dataAnswer.says.open": "{{of}} 的“{{field}}”出现在 {{sources}} 中，但还没有人确定以哪一个为准。这里采用的是 {{taken}} 的。",
   "dataAnswer.says.orderedByAllDays": "各行的顺序由所有天数决定：{{numbers}}。只有显示的数值属于问题中的时间范围。",
   "dataAnswer.says.orderedOnly": "按所有天数统计：{{numbers}}。问题中的时间范围只决定各行的顺序。",
+  "dataAnswer.says.otherRows": "“{{all}}”也计入了“{{some}}”未计入的行。",
   "dataAnswer.says.otherWay": "“{{number}}”通过 {{links}} 找到它的“{{of}}”，与公司地图所述一致。",
   "dataAnswer.says.outOfLines": "用于计算的行数：{{number}}。",
   "dataAnswer.says.outOfLinesEach": "由每个{{keys}}的一个值计算得出：{{number}} 个。",

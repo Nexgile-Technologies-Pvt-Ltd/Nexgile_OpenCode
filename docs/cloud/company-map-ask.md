@@ -210,6 +210,7 @@ read. When the map knows a nearer table with the same groups, such as the sales 
 | Another number than the one that the question calls by its name: the turnover by product group for "the margin, by product group" | The model is told once which number it is, and that it can say that nobody can count it so |
 | A part of a hundred for "how many of them came over the web?" | The model is told once to count them |
 | One of two numbers for "is that more than the target?", or "web" alone where web, shop and phone were counted in a column each | The model is told once that the card would leave the others out |
+| "How many credit notes, and over what amount?", with a number of all invoices beside the amount of the credit notes | The model is told once that the two are not of the same rows. Who stays with it gets both, with a sentence beside them: the one also counts rows that the other leaves out |
 | Another time than the one before, for "and what were those worth?" after a question about December 2026 | The model is told once which time the last answer was about. It is not told when the question has any word for a time, such as "before" or "by month" |
 | 0 for days that have not come yet: "the margin of the first quarter of 2027", asked in December 2026 | The model is told once that nothing of it has happened yet, and that it can say so |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |

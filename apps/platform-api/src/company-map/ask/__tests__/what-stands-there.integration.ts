@@ -299,6 +299,19 @@ test('whoever takes the amounts in one currency alone hears once that others are
   const alone = await ask('What did we invoice, everything together?', only('home'))
   expect([alone.rounds, alone.card.says ?? []]).toEqual([1, []])
 })
+test('two numbers of one answer that are not of the same rows: the model hears it once, and whoever stays with it says so on the card', async () => {
+  await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), half: field('Group', { description: 'EUR is a credit note, and nothing stands there for a bill.' }) } })
+  const both = (notes: string): Call => count(`SELECT ${notes} AS credit_notes, sum(net_ct) FILTER (WHERE half = 'EUR') / 100 AS total FROM invoice`, { row: 'all' })
+  const question = 'How many credit notes did we write, and over what amount?'
+  const right = await ask(question, both('count(*)'), both("count(*) FILTER (WHERE half = 'EUR')"))
+  expect(right.told[0]).toContain(`"credit_notes" counts every row that is left by WHERE, and "total" only those with half = 'EUR'. When both are about the same ones`)
+  expect([right.rounds, right.card.points?.labels, Number(right.card.points?.series[0]?.values[0]), right.card.says ?? []]).toEqual([2, ['credit notes', 'total'], INVOICES.filter((_, n) => (n + 1) % 3 === 1).length, []])
+  const stays = await ask('How many invoices did we write, and how much is on the credit notes?', both('count(*)'), both('count(*)'))
+  expect([stays.rounds, Number(stays.card.points?.series[0]?.values[0]), stays.card.says]).toEqual([2, INVOICES.length, ['"credit notes" also counts rows that "total" leaves out.']])
+  // one number was asked for, and the other stands beside it
+  const one = await ask('How many invoices did we write?', both('count(*)'), both('count(*)'))
+  expect([one.told.join(' ').includes('left by WHERE'), (one.card.says ?? []).includes('"credit notes" also counts rows that "total" leaves out.')]).toEqual([false, false])
+})
 test('whoever asks by another door hears it too, and only when there are two', async () => {
   const notes = async (fields: object): Promise<string[]> => {
     await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), ...fields } })

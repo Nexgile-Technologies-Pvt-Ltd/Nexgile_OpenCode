@@ -9070,6 +9070,7 @@
   "dataAnswer.says.open": "{{of}} の「{{field}}」は {{sources}} にあり、どれを数えるかは決まっていません。ここでは {{taken}} のものを使用しています。",
   "dataAnswer.says.orderedByAllDays": "行の並び順は全期間の値で決まります: {{numbers}}。質問の期間に限られるのは、表示されている値だけです。",
   "dataAnswer.says.orderedOnly": "全期間の集計: {{numbers}}。質問の期間は、行の並び順を決めるためだけに使われます。",
+  "dataAnswer.says.otherRows": "「{{all}}」は、「{{some}}」が除いている行も数えています。",
   "dataAnswer.says.otherWay": "「{{number}}」は、会社マップのとおり {{links}} を経由して「{{of}}」を見つけます。",
   "dataAnswer.says.outOfLines": "計算のもとになった行の数: {{number}}。",
   "dataAnswer.says.outOfLinesEach": "{{keys}}ごとに 1 つの値から計算しています: {{number}} 件。",
