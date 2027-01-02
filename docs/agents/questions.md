@@ -44,7 +44,7 @@ fields:
 
 | `agents_may` | An answer may |
 | --- | --- |
-| `show` | show its values, and give the average of a number: a list price has one |
+| `show` | show its values, and give the average of a number: a list price has one. A day also has one line for each month, quarter or weekday, unless the column is `personal` |
 | `group` | have one line for each of its values: "by region" |
 | `add_up` | add its values up. Only for numbers, and only when a sum means something: a list price has none. Without `show` beside it there are a sum and an average, and nobody sees a single value |
 | `join` | bring this table and another one together by it, along a [link](package-format.md#links) of the map |
@@ -521,6 +521,10 @@ select avg(turnover) from (select date_trunc('month', order_day) as month, turno
 select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
 select median(net_amount) from order
 select max(turnover) from (select order_no, turnover from order group by order_no)
+select region, product, turnover from order group by region, product qualify rank() over (partition by region order by turnover desc) <= 3
+select customer, 100 * turnover / sum(turnover) over () as share from order group by customer qualify share > 5
+select region, place from (select region, rank() over (order by turnover desc) as place from order group by region) where region = 'South'
+select 100 * sum(turnover) filter (where place <= 10) / sum(turnover) from (select customer, turnover, rank() over (order by turnover desc) as place from order group by customer)
 ```
 
 | In a query | What it does |
@@ -529,6 +533,10 @@ select max(turnover) from (select order_no, turnover from order group by order_n
 | `… over (partition by region)` | out of the lines with the same region alone |
 | `… over (order by month)` | out of the lines up to this one. Lines with the same month count together |
 | `select avg(x) from (select …)`, or `with lines as (select …) select avg(x) from lines` | one number out of all lines. A `limit` inside takes the first ones of its order |
+| `rank() over (order by x desc)`, also `dense_rank` and `row_number`, with `partition by` or without | the place of each line. Two with the same value share one, also with `row_number`, and a line without a value has none |
+| `qualify …`, behind `having` | which lines stay, when all of them are there: the three best of each region, whoever has more than 5 % |
+| `select a, b from (select …) where …` | the same, around the lines. A column is held against a number, or against a name as it stands there. At most three `select` stand around one |
+| `sum(x) filter (where place <= 10)` around the lines | one number out of some of them, beside one out of all |
 | `median(x)`, `percentile_cont(0.5) within group (order by x)` | the middle one, or the average of the two in the middle. Alone it goes over the rows |
 
 - **All lines, or none.** When there are more lines than the read lets through, there is no number: an average of a part would be a wrong one. The answer then says to take a shorter time or larger groups.
@@ -539,7 +547,20 @@ select max(turnover) from (select order_no, turnover from order group by order_n
   answer says that each line counts the same (`packages/agent-spec/src/asked/same-weight.ts`). Not of sums or of how many there are.
 - **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
   together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
-- Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+- **A place among one line is refused.** `where region = 'South'` beside `rank()` would leave the South alone, and it would always come first. Its place is worked out among all regions, and the condition stands around them.
+- Other functions over a window, such as `lag` and `ntile`, are refused. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+
+### Tables in between
+
+"The best product group in each region" names the customer and the product, and the lines of the orders lead to both, over the order. Whoever names a table in front of a column need not join it:
+
+```sql
+select customer.region, product.group, sum(order_line.pieces) from order_line group by 1, 2
+```
+
+- The tables in between are brought along as with `left join`, so no row is lost and none counts twice. The answer names them.
+- Only over the shortest way, and only where each row leads to at most one behind it. Where two ways are equally short, the map does not say which one is meant, and the answer asks for the `join`.
+- A column without its table is never looked for in another one. Somebody who writes `created_on` for orders that have no such day would get the day on which their customers were created. The answer says where there is one: `customer.created_on`.
 
 ### Days of the week, and months of every year
 

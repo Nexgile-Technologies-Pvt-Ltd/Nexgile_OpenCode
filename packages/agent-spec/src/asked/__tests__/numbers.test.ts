@@ -364,6 +364,18 @@ describe('the largest and the smallest value of a field beside a number', () => 
     expect([of(query, true), of(query, false)]).toEqual([[], ['Nothing may be grouped by "account_no"']])
     expect(of('SELECT region FROM customer GROUP BY region HAVING turnover > max(credit)', true)).toEqual(['Nothing may be grouped by "region"'])
   })
+  test('a day that may be shown puts the rows together by its year, and not by itself', () => {
+    const of = (query: string, rights: Record<string, unknown>): string[] => {
+      const map = company()
+      const account = map.objects['account']!
+      map.objects['account'] = { ...account, fields: { ...account.fields, since: { type: 'string', format: 'date', ...rights } } } as typeof account
+      const found = checkQuestion(query, askable(map), TODAY)
+      return found.ok ? [] : found.problems.map(({ message }) => message.split('.')[0]!)
+    }
+    expect(of('SELECT year(since), turnover FROM customer GROUP BY 1', { agents_may: ['show'] })).toEqual([])
+    for (const [query, rights] of [['SELECT since, turnover FROM customer GROUP BY 1', { agents_may: ['show'] }], ['SELECT year(since), turnover FROM customer GROUP BY 1', { agents_may: ['show'], personal: true }], ['SELECT year(since), turnover FROM customer GROUP BY 1', { agents_may: ['join'] }]] as const)
+      expect([query, of(query, rights)]).toEqual([query, ['Nothing may be grouped by "since"']])
+  })
   test('need the rights that they need alone, and a source that may be asked', () => {
     const over = (more: (map: ReturnType<typeof company>) => void) => { const map = company(); more(map); return askable(map) }
     const may = (rights: unknown) => over((map) => { const buyer = map.objects['buyer']!; map.objects['buyer'] = { ...buyer, fields: { ...buyer.fields, credit: { ...buyer.fields['credit'], agents_may: rights } } } as typeof buyer })

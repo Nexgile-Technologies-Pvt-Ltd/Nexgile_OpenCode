@@ -421,6 +421,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfGone = false
     let isToldOfTimes = false
     let isToldOfNames = false
+    /** The query that had an answer, before another column was proposed for its lines. */
+    let answered: string | null = null
     let isToldOfCodes = false
     let isToldOfPast = false
     let isToldOfCents = false
@@ -742,7 +744,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const counted = await countMapPlan(plan, { isAgain: false, mark, leavesOutCheck: wrongChecks > 0 || isLast, seen: seenThere })
       const otherYear = (days: string): string => `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.`
       if ('no' in counted) {
-        const { no, isForModel, isTooMuch } = counted
+        const { no, isForModel, isTooMuch, fewer } = counted
         // that there was nothing yet in another year than the one that was asked about answers nothing
         if (!isLast && !isToldOfTime && counted.days !== undefined && isOfOtherYear(look.question, `${daysIn(query)} ${counted.days}`)) {
           isToldOfTime = true
@@ -758,6 +760,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         // two ways that differ leave nobody sure; a question that was not understood says nothing about the number
         isUnsure ||= no.why === 'other' && checkQuery !== null && no.message.startsWith('The two ways')
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
+        if (isTooMuch && answered !== null && answered !== query) return { tell: `${told ?? 'It could not be counted.'} The query before this one had an answer. Send it again as it was: ${answered}` }
+        if (fewer !== undefined) return { tell: `${told ?? 'It could not be counted.'} ${fewer}` }
         if (!counted.isOfCheck) return { tell: `${told?.replace(SAY_WHERE_FROM, OTHER_ROWS) ?? 'It could not be counted.'}${no.why === 'no_rows' ? noneFits(query, 'send the same query again with row: how_many') : ''}` }
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
@@ -910,8 +914,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfTimes = true
           hints.push(`${isEveryTime} When the question is about now, or names a day, choose the rows of that day, also in check_query. When every time is meant, count again as it is.`)
         }
-        if (!isToldOfNames && isElsewhere !== null) {
+        if (!isToldOfNames && !isToldOfMuch && isElsewhere !== null) {
           isToldOfNames = true
+          answered = query
           hints.push(`${isElsewhere} When these fit the question better, such as its language or a name in it, group by that column in place of this one. When not, or when this cannot be counted by it, count again as it is.`)
         }
         if (!isToldOfCodes && isUnclear.length > 0) {
@@ -1012,7 +1017,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfPercent && (card.unit === '%' || OUT_OF_A_HUNDRED.test(query)) && asksHowMany(question)) {
           isToldOfPercent = true
-          hints.push('The question asks how many or how much, and query gives a part of a hundred. Count them themselves, with the same conditions in WHERE. When a share is what was asked for, count again as it is.')
+          hints.push('The question asks how many or how much, and query gives a part of a hundred. Count them themselves, with the same conditions in WHERE. By how many or how much something changed is a difference: turnover FILTER (WHERE during(\'2026\')) - turnover FILTER (WHERE during(\'2025\')). When a share is what was asked for, count again as it is.')
         }
         if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
           isToldOfShare = true

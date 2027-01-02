@@ -111,6 +111,10 @@ one of its other words. The model hears the same of every other question. When i
 
 **A share, an average, a median or a sum so far that was forgotten.** When the person asks for one of them and the model wants to count plain amounts, it is told once how it is written
 ([out of the lines of an answer](../agents/questions.md#out-of-the-lines-of-an-answer)). When it means the amounts after all, it stays with them. The card says of how many lines its number is made.
+The other way round too: "by how many did our orders change?" asks for a number of orders, and a percentage is no answer to it.
+
+**Too many lines, and a shorter way.** "The best product group in each region", with the region that the CRM has for each customer, needs a line for each customer and group from the ERP, and that can be more than one question may
+read. When the map knows a nearer table with the same groups, such as the sales office of the order, the model is told that way once. Otherwise the person reads which limit it was and who can change it.
 
 **A question in another language than the map.** People ask in their own language, and the map stays as the company wrote it (`packages/shared/src/databases/asked-in.ts`).
 

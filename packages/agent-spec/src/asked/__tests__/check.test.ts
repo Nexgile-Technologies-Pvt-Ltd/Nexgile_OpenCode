@@ -111,7 +111,7 @@ describe('names', () => {
   test('that nobody knows are said with the nearest one and with those that there are', () => {
     expect(said('select region from ordr')).toEqual(['unknown_table: There is no table "ordr". Did you mean order? The tables are order, order_line, customer, product, invoice, complaint.'])
     expect(said('select regoin from order')).toEqual(['unknown_field: There is no column "regoin" in order. Did you mean region? order has order_no, order_day, customer, region, net_amount, state, promised_day, shipped_day.'])
-    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. customer has one. order has ')
+    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. There is customer.segment. order has ')
     expect(said('select x.region from order o')).toEqual(['unknown_table: "x" is no table of this query. It has o.'])
     // the name that the database has for a column is no name here
     expect(said('select ctry_cd from order')[0]).toStartWith('unknown_field: There is no column "ctry_cd" in order.')
@@ -190,6 +190,13 @@ describe('what agents may do with a column', () => {
     // a limit or a price beside what is added up: the same in all rows of a group
     expect(said('select list_price, count(*) from product group by list_price')[0]).toBe('not_allowed: Nothing may be grouped by "list_price". It may only be shown. Leave it out of GROUP BY. When all rows of a group have the same one, write max(product.list_price), also in HAVING.')
     expect(said('select min(list_price), max(list_price), count(distinct product_no) from product')).toEqual([])
+    // whoever may see each day may see how many there are in a month, and not when it is the day of a person
+    const sinceWith = (rights: Record<string, unknown>) => askableOf({ ...FIGURES, objects: { ...FIGURES.objects, customer: { ...FIGURES.objects.customer!, fields: { ...FIGURES.objects.customer!.fields, since: { type: 'string' as const, format: 'date' as const, ...rights } } } } } as typeof FIGURES, TABLES, TODAY)
+    const byQuarter = "select date_trunc('quarter', since) as q, count(*) from customer group by 1"
+    expect([said(byQuarter, sinceWith({ agents_may: ['show'] })), said('select weekday(since), count(*) from customer group by 1', sinceWith({ agents_may: ['show'] }))]).toEqual([[], []])
+    expect(said('select since, count(*) from customer group by since', sinceWith({ agents_may: ['show'] }))).toEqual(['not_allowed: Nothing may be grouped by "since". It may only be shown. A line for each month of it is possible: GROUP BY date_trunc(\'month\', customer.since), also day, week, quarter and year.'])
+    expect(said(byQuarter, sinceWith({ agents_may: ['show'], personal: true }))).toEqual(['not_allowed: Nothing may be grouped by "since". It may only be shown.'])
+    expect(said(byQuarter, sinceWith({ agents_may: ['join'] }))[0]).toStartWith('not_allowed: Nothing may be grouped by "since".')
     const quiet = { ...FIGURES, objects: { ...FIGURES.objects, customer: { ...FIGURES.objects.customer!, fields: { ...FIGURES.objects.customer!.fields, customer_no: { type: 'string' as const, column: 'cust_id', agents_may: ['show' as const] }, city: { type: 'string' as const, column: 'ort01' } } } } }
     const own = askableOf(quiet, TABLES, TODAY)
     expect(said('select o.region from order o join customer c on o.customer = c.customer_no', own)[0]).toBe('not_allowed: Tables may not be brought together by c.customer_no: its table does not say "join" for it.')

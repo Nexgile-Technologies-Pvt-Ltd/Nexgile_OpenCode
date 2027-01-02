@@ -29,6 +29,7 @@ import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
+import { oneOfEach, withWays } from './ways.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -190,6 +191,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
   if (split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
+  if (split.each === null && split.one === null) return checkLines(text, { ok: true, query: split.query }, askable, options)
   const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines, ...(split.one !== null && { isCounted: true }) })
   if (!checked.ok) return checked
   const { question } = checked
@@ -236,7 +238,11 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
-  const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
+  const asItStands = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
+  const along = asItStands.ok ? [] : withWays(query, askable).map((one) => checkParsed(text, one, askable, options))
+  // when nothing but tables or their links was missing, what is wrong with those brought along helps more
+  const isTable = (one: QuestionCheck): boolean => !one.ok && one.problems.some(({ code }) => code === 'unknown_table' || code === 'unknown_link')
+  const checked = along.find(({ ok }) => ok) ?? (isTable(asItStands) ? along.find((one) => !isTable(one)) : undefined) ?? asItStands
   if (!checked.ok) return checked
   const sorted = sortedAlone(query, checked.question, askable, options.overLines !== undefined)
   if (sorted !== null) return { ok: false, problems: [sorted] }
@@ -399,10 +405,9 @@ class Check {
     // `product_name` has a row for each language. With `language = 'E'` a product has one name
     const isMany = (to: UsedTable, own: UsedTable, by: JoinedBy): boolean => {
       const names = new Set([...(by.keys ? [] : by.pairs.map(([mine, theirs]) => (to === own ? mine : theirs))), ...[...always, ...onlyOneIn(tables.find(({ as }) => as === own.as)?.on?.only ?? null)].filter((path) => path.startsWith(`${to.as}.`)).map((path) => path.slice(to.as.length + 1))])
-      const open = to.table.key.filter((name) => !names.has(name))
-      const field = to.table.fields[open[0]!]
-      if (open.length === 1 && to.table.key.length > 1 && field && 'enum' in field && field.enum) this.splitBy.set(to, { name: open[0]!, first: field.type === 'string' ? `'${String(field.enum[0])}'` : String(field.enum[0]) })
-      return to.table.key.length === 0 || open.length > 0
+      const each = oneOfEach(to.table, [...names])
+      if (each) this.splitBy.set(to, each)
+      return to.table.key.length === 0 || to.table.key.some((name) => !names.has(name))
     }
     const next = (from: UsedTable): Array<{ to: UsedTable; isMany: boolean }> => [...joins].flatMap(([own, by]) => [
       ...(own === from ? [{ to: by.other, isMany: by.isManyOther && isMany(by.other, own, by) }] : []),
@@ -507,11 +512,10 @@ class Check {
   }
 
   private keyOf(expr: AskedExpr, isGroup: boolean): { key: CheckedKey } & Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal' | 'words' | 'tax' | 'measure' | 'unitFrom' | 'currencyFrom'> {
-    const right = isGroup ? 'group' : 'show'
     if (expr.kind === 'case') return { key: this.choice(expr), title: '', kind: 'text', unit: null, isPersonal: false }
     const part = dayPartOf(this.rows, expr)
     if (part) {
-      const { name, field, path } = this.scope.may(part.column, right, expr)
+      const { name, field, path } = isGroup ? this.scope.mayByTime(part.column, expr) : this.scope.may(part.column, 'show', expr)
       return { key: { kind: 'part', part: part.part, field: path }, title: field.title ?? name, kind: part.part, unit: null, isPersonal: field.personal === true }
     }
     if (expr.kind === 'name') {

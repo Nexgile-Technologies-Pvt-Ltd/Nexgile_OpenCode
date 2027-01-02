@@ -27,6 +27,7 @@ export { COUNTS_BACK, meaningInWords, MOST_TOLD, QUERY_RULES, rulesFor, tellName
 export { MAX_QUERY } from './tokens.ts'
 export { fold, inWords, isFormOf, Question, sayWords, wordsOf, type Term } from './words.ts'
 export { EVERY_TIME, type History, historyOf, saysHowLong } from './histories.ts'
+export { nearerGroup } from './ways.ts'
 export { CHOSEN_BY, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, isDay, LEFT_OUT, ONE_CURRENCY, OWN_NAMES } from './slips.ts'
 export { type FlagColumn, flagsUnsaid, type KindColumn, kindsBehind, kindsCounted, kindsIn, valueSaid, wordsApart, wordsLeft } from './kinds.ts'
 export { IN_ORDER_OF, ONE_UNIT } from './units.ts'

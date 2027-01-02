@@ -2,7 +2,7 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, type CentsLimit, centsLimits, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsBehind, kindsCounted, kindsIn, type LedElsewhere, ledElsewhere, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { asItStandsIn, type CentsLimit, centsLimits, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsBehind, kindsCounted, kindsIn, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
 import { closedInPlace, codeChosen, ofItsKind } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits } from '@nexgile/shared/databases/given-numbers'
@@ -156,3 +156,15 @@ const tellInPlace = ({ by, of, closed, isNames }: InPlaceOf): string => {
   return isNames ? `The question names "${of}", and query groups by "${by}", which several of them have in common. ${why}` : `The question asks by ${inWords(closed.map((one) => `"${one}"`))}, and query groups by "${by}" of "${of}" in place of it. ${why}`
 }
 const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
+
+/** What the model hears of a question that needs too many lines, when a nearer table has the same groups. */
+export async function fewerLines(env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: string): Promise<string | null> {
+  const found = await env.db.withOrg(orgId, async (tx) => {
+    const standing = await memberNow(tx, userId)
+    if (!standing) return null
+    const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
+    const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
+    return checked.ok ? nearerGroup(checked.question, askable) : null
+  }, { name: 'map_ask.fewer_lines' })
+  return found && `${found.column} lies further away than another column for the same: JOIN ${found.by} ON ${found.on}, group by a name of ${found.by} in place of ${found.column}, and leave ${found.without} out. That needs far fewer lines. Do so when it means the same for this question.`
+}

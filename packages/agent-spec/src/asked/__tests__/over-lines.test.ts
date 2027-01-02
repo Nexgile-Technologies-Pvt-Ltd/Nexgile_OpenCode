@@ -67,6 +67,124 @@ describe('the share of each line in all of them', () => {
   })
 })
 
+describe('which lines stay, by what is worked out of all of them', () => {
+  const MONTH = "date_trunc('month', order_day)"
+  /** The best of each region: `%s` is how it is said. */
+  const LINES: Lines = [['N', '2026-01', '10'], ['N', '2026-02', '30'], ['S', '2026-01', '5'], ['S', '2026-02', null], ['S', '2026-03', '5.00'], ['W', '2026-01', null], [null, '2026-01', '7']]
+  const BEST: Lines = [['N', '2026-02', '30'], ['S', '2026-01', '5'], ['S', '2026-03', '5.00'], [null, '2026-01', '7']]
+  const PLACE = 'rank() OVER (PARTITION BY region ORDER BY turnover DESC)'
+  const ASKED = `SELECT region, ${MONTH} AS m, turnover FROM order GROUP BY region, ${MONTH}`
+  const WITH_PLACE = `SELECT region, ${MONTH} AS m, turnover, ${PLACE} AS place FROM order GROUP BY 1, 2`
+
+  test('the best one of each region, however it is written, and two with the same value both', () => {
+    for (const query of [
+      `${ASKED} QUALIFY ${PLACE} = 1`, `${ASKED} QUALIFY ${PLACE.replace('rank()', 'row_number()')} <= 1`, `${ASKED} QUALIFY ${PLACE.replace('rank()', 'DENSE_RANK()')} < 2`,
+      `${ASKED} QUALIFY turnover = max(turnover) OVER (PARTITION BY region)`, `SELECT region, m, turnover FROM (${WITH_PLACE}) WHERE place = 1`, `SELECT t.region, t.m, t.turnover FROM (${WITH_PLACE}) AS t WHERE t.place = 1`,
+      `WITH t AS (${WITH_PLACE}) SELECT region, m, turnover FROM t WHERE place IN (1)`, `SELECT region, m, turnover FROM (${WITH_PLACE}) WHERE place BETWEEN 0 AND 1`, `SELECT region, m, turnover FROM (${WITH_PLACE}) WHERE NOT place > 1`,
+    ]) expect([query, rows(query, LINES)]).toEqual([query, BEST])
+    // the source is asked for all of them, and for nothing that it cannot know
+    expect([titles(`${ASKED} QUALIFY ${PLACE} = 1`), of(`${ASKED} QUALIFY ${PLACE} = 1 LIMIT 3`).limit, of(`${ASKED} QUALIFY ${PLACE} = 1 LIMIT 3`).over!.isOfAll]).toEqual([['Region', 'm', 'Turnover'], 50_000, true])
+    expect(() => workOnLines(of(`${ASKED} QUALIFY ${PLACE} = 1`), LINES, true)).toThrow(TooManyLines)
+  })
+  test('the place itself: with a gap behind two of the same, without one, and none for a line without a value', () => {
+    const query = `SELECT region, ${MONTH} AS m, turnover, rank() OVER (ORDER BY turnover DESC) AS place, dense_rank() OVER (ORDER BY turnover) AS d FROM order GROUP BY 1, 2 ORDER BY place, m`
+    expect(rows(query, LINES).map(([region, m, , ...places]) => [region, m, ...places])).toEqual([['N', '2026-02', '1', '4'], ['N', '2026-01', '2', '3'], [null, '2026-01', '3', '2'], ['S', '2026-01', '4', '1'], ['S', '2026-03', '4', '1'], ['W', '2026-01', null, null], ['S', '2026-02', null, null]])
+    expect(heads(worked(query, LINES)).slice(3)).toEqual([['place', 'whole', null], ['d', 'whole', null]])
+    // a second column decides between two of the same
+    expect(rows(`${ASKED} QUALIFY row_number() OVER (PARTITION BY region ORDER BY turnover DESC, m DESC) = 1`, LINES)).toEqual([BEST[0]!, BEST[2]!, BEST[3]!])
+  })
+  test('those with more than a share, and how many there are of them', () => {
+    const shares = `SELECT region, ${MONTH} AS m, 100 * turnover / sum(turnover) OVER () AS share FROM order GROUP BY 1, 2`
+    expect(rows(`${shares} QUALIFY share > 15 ORDER BY share DESC`, LINES)).toEqual([['N', '2026-02', '52.6316'], ['N', '2026-01', '17.5439']])
+    expect(rows(`SELECT count(*) AS n, sum(share) AS together FROM (${shares}) WHERE share > 15`, LINES)).toEqual([['2', '70.1754']])
+    expect(worked(`SELECT count(*) FROM (${shares}) WHERE share > 15`, LINES).notes).toEqual(['Worked out of 2 lines, one for each "Region" and "m".'])
+    expect(rows(`SELECT count(*) FROM (${shares}) WHERE share > 99`, LINES)).toEqual([['0']])
+  })
+  test('what is empty is neither more nor less, and can be asked for itself', () => {
+    expect([rows(`${ASKED} QUALIFY turnover > 6`, LINES).length, rows(`${ASKED} QUALIFY NOT turnover > 6`, LINES).length, rows(`${ASKED} QUALIFY turnover IS NULL`, LINES).length, rows(`${ASKED} QUALIFY turnover IS NOT NULL`, LINES).length]).toEqual([3, 2, 2, 5])
+    expect(rows(`${ASKED} QUALIFY turnover IS NULL OR turnover > 20`, LINES).length).toBe(3)
+    expect(rows(`${ASKED} QUALIFY turnover IS NULL AND turnover > 20`, LINES)).toEqual([])
+  })
+  test('one SELECT around another one that says what one alone says', () => {
+    const plain = `SELECT region, m AS month, turnover FROM (${ASKED} ORDER BY turnover)`
+    expect([of(plain).over, titles(plain), of(plain).order, of(`${plain} ORDER BY turnover DESC LIMIT 2`).limit, of(`SELECT TOP 2 * FROM (${ASKED})`).limit]).toEqual([undefined, ['Region', 'month', 'Turnover'], of(`${ASKED} ORDER BY turnover`).order, 2, 2])
+    // what is not shown still makes the lines
+    expect(rows(`SELECT m FROM (${ASKED}) WHERE turnover > 20`, LINES.map(([region, m, turnover]) => [m!, turnover!, region!]))).toEqual([['2026-02']])
+  })
+  test('what some of them have of all: the two largest, however it is written', () => {
+    const lines: Lines = [['N', '40.00'], ['S', '30'], ['W', '20'], ['O', '9.5'], [null, '0.5'], ['X', null]]
+    const placed = 'SELECT region, turnover, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region'
+    for (const query of [
+      `SELECT 100 * sum(turnover) FILTER (WHERE place <= 2) / sum(turnover) AS share FROM (${placed}) t`, `SELECT 100.0 * sum(CASE WHEN place <= 2 THEN turnover END) / nullif(sum(turnover), 0) AS share FROM (${placed})`,
+      `SELECT sum(CASE WHEN place < 3 THEN turnover ELSE 0 END) / sum(turnover) * 100 AS share FROM (${placed})`, `WITH t AS (${placed}) SELECT round(100 * sum(turnover) FILTER (WHERE place <= 2) / sum(turnover), 2) AS share FROM t`,
+      'SELECT 100 * sum(t) FILTER (WHERE place <= 2) / sum(t) AS share FROM (SELECT region, t, rank() OVER (ORDER BY t DESC) AS place FROM (SELECT region, turnover AS t FROM order GROUP BY region) x) y',
+      'WITH a AS (SELECT region, turnover AS t FROM order GROUP BY region), b AS (SELECT t, rank() OVER (ORDER BY t DESC) AS place FROM a) SELECT 100 * sum(t) FILTER (WHERE place <= 2) / sum(t) AS share FROM b',
+      'SELECT sum(share) AS share FROM (SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM order GROUP BY region ORDER BY share DESC LIMIT 2)',
+      'SELECT sum(share) AS share FROM (SELECT region, share, rank() OVER (ORDER BY share DESC) AS place FROM (SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM order GROUP BY region)) WHERE place <= 2',
+    ]) expect([query, rows(query, titles(query)[0] === 'Region' ? lines : lines.map(([region, t]) => [t!, region!])).map(([value]) => Number(value)), heads(worked(query, []))]).toEqual([query, [70], [['share', 'number', '%']]])
+    const both = `SELECT count(*) FILTER (WHERE turnover > 10) AS large, count(*) AS of_all, avg(turnover) FILTER (WHERE turnover > 10) AS middle, max(turnover) FILTER (WHERE turnover < 10) AS next, sum(turnover) FILTER (WHERE turnover > 99) AS none FROM (${placed})`
+    expect(rows(both, lines)).toEqual([['3', '6', '30', '9.5', null]])
+    expect(() => worked(both, lines, ASKABLE, true)).toThrow(TooManyLines)
+  })
+  test('a place by what is worked out of the lines itself, and QUALIFY around a SELECT', () => {
+    const shares = `SELECT region, ${MONTH} AS m, 100 * turnover / sum(turnover) OVER (PARTITION BY m) AS share FROM order GROUP BY 1, 2`
+    const best: Lines = [['N', '2026-01', '45.4545'], ['N', '2026-02', '100'], ['S', '2026-03', '100']]
+    for (const query of [
+      `${shares} QUALIFY rank() OVER (PARTITION BY m ORDER BY share DESC) = 1`, `SELECT region, m, share FROM (${shares}) t QUALIFY rank() OVER (PARTITION BY m ORDER BY share DESC) = 1`,
+      `SELECT region, m, share FROM (SELECT region, m, share, rank() OVER (PARTITION BY m ORDER BY share DESC) AS place FROM (${shares}) t) x WHERE place = 1`,
+    ]) expect([query, rows(query, LINES)]).toEqual([query, best])
+    expect(no(`SELECT region FROM (${ASKED} QUALIFY turnover > 3) WHERE rank() OVER (ORDER BY turnover) = 1`)).toContain('one among those that stay')
+    expect(no(`SELECT region FROM (${ASKED}) WHERE turnover > 3 QUALIFY rank() OVER (ORDER BY turnover) = 1`)).toContain('either WHERE or QUALIFY')
+    expect(rows(`SELECT region, m, turnover / 2 AS half FROM (${ASKED}) WHERE turnover > 20`, LINES.map(([region, m, turnover]) => [region!, m!, turnover === null ? null : String(Number(turnover) / 2), turnover!]))).toEqual([['N', '2026-02', '15']])
+  })
+  test('the place of one of them: among all, and never of a line that stands there alone', () => {
+    const lines: Lines = [['N', '40.00'], ['S', '30'], ['W', '50'], [null, '60']]
+    const placed = 'SELECT region, turnover, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region'
+    for (const query of [`SELECT region, place FROM (${placed}) WHERE region = 'S'`, `SELECT region, place FROM (${placed}) WHERE region IN ('S', 'X')`, `SELECT region, place FROM (${placed}) WHERE NOT region <> 'S'`, `SELECT region, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region QUALIFY region = 'S'`])
+      expect([query, rows(query, lines)]).toEqual([query, [['S', '4']]])
+    expect(rows(`SELECT max(place) AS place FROM (${placed}) WHERE region = 'S'`, lines)).toEqual([['4']])
+    expect(rows(`SELECT 100 * sum(turnover) FILTER (WHERE region = 'S') / sum(turnover) AS share FROM (${placed})`, lines)).toEqual([['16.6667']])
+    // what is empty is neither the South nor another one
+    expect(rows(`SELECT region, place FROM (${placed}) WHERE region <> 'S'`, lines)).toEqual([['N', '3'], ['W', '2']])
+    for (const query of [
+      "SELECT region, rank() OVER (ORDER BY turnover DESC) AS place FROM order WHERE region = 'S' GROUP BY region", "SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM order WHERE during('2026') AND region = 'S' GROUP BY region",
+      `SELECT region, place FROM (${placed.replace('GROUP BY', "WHERE region = 'S' GROUP BY")})`, "SELECT region, turnover FROM order WHERE region = 'S' GROUP BY region QUALIFY rank() OVER (ORDER BY turnover DESC) = 1",
+    ]) expect([query, no(query)]).toEqual([query, expect.stringContaining('WHERE leaves one line here')])
+    expect(no("SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM customer WHERE region = 'North' GROUP BY region", ALL)).toContain('WHERE leaves one line here')
+    // among the months of one region there are several
+    expect(no(`SELECT region, ${MONTH} AS m, turnover FROM order WHERE region = 'S' GROUP BY 1, 2 QUALIFY ${PLACE} = 1`)).toBe('asked')
+  })
+  test('what shows one line of a personal number is personal itself', () => {
+    const private_ = { ...ASKABLE, tables: ASKABLE.tables.map((one) => (one.id === 'order' ? { ...one, fields: { ...one.fields, net_amount: { ...one.fields['net_amount']!, personal: true } } } : one)) } as Askable
+    const made = (of_: string): boolean => of(`SELECT ${of_} AS x FROM (SELECT order_no, net_amount AS t, rank() OVER (ORDER BY t DESC) AS place FROM order WHERE region = 'DE')`, private_).over!.one![0]!.column.isPersonal
+    expect(['sum(t)', 'max(t)', 'sum(t) FILTER (WHERE place = 1)', 'count(*) FILTER (WHERE place = 1)'].map(made)).toEqual([false, true, true, false])
+  })
+  test('over numbers of the company too', () => {
+    const query = 'SELECT region, country, turnover FROM customer GROUP BY region, country QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) = 1'
+    expect([of(query, ALL).across !== undefined, rows(query, [['N', 'a', '1'], ['N', 'b', '2'], ['S', 'a', '3']], ALL)]).toEqual([true, [['N', 'b', '2'], ['S', 'a', '3']]])
+  })
+  test('what means nothing is refused with a word that helps', () => {
+    for (const [query, words] of [
+      [`${ASKED} QUALIFY region > 'N'`, 'Lines are chosen by numbers'], [`${ASKED} QUALIFY region IN ('N', 3)`, 'Lines are chosen by numbers'], [`${ASKED} QUALIFY m = '2026-01'`, 'Lines are chosen by numbers'], [`${ASKED} QUALIFY ${MONTH} > DATE '2026-01-01'`, 'Lines are chosen by numbers'], [`${ASKED} QUALIFY m = 3`, 'Lines are chosen by numbers'],
+      [`${ASKED} QUALIFY turnover LIKE '3%'`, 'Lines are chosen by numbers'], [`${ASKED} QUALIFY rank() OVER (ORDER BY region) = 1`, '"Region" says nothing about who is first'],
+      [`${ASKED} QUALIFY rank() OVER () = 1`, 'Say what gives the first place'], [`${ASKED} QUALIFY rank(turnover) OVER (ORDER BY turnover) = 1`, 'Nothing stands in the brackets of rank()'],
+      ['SELECT turnover FROM order QUALIFY rank() OVER (ORDER BY turnover) = 1', 'The query gives one line, of everything'], [`SELECT region FROM (${ASKED} LIMIT 5) WHERE turnover > 3`, 'takes only its first lines already'],
+      [`SELECT nix FROM (${ASKED}) WHERE turnover > 3`, 'has no column "nix"'], [`SELECT region FROM (${ASKED}) WHERE nix > 3`, 'has no column "nix"'], [`SELECT DISTINCT region FROM (${ASKED})`, 'Joins, groups and the order stand inside'],
+      [`SELECT sum(place) FROM (${WITH_PLACE})`, 'cannot be added up'], [`${ASKED} QUALIFY sum(rank() OVER (ORDER BY turnover)) OVER () > 1`, 'One OVER does not stand in another one'],
+      ['SELECT order_no, net_amount FROM order QUALIFY net_amount > 5 AND region', 'Lines are chosen by numbers'],
+    ] as const) expect([query, no(query)]).toEqual([query, expect.stringContaining(words)])
+    const found = checkQuestion(`${ASKED} QUALIFY ${PLACE} = 1`, ASKABLE, { today: TODAY, limit: 100 })
+    expect(found.ok).toBe(false)
+  })
+  test('50,000 lines in many groups are done in a moment', () => {
+    const many: Lines = Array.from({ length: 50_000 }, (_, at) => [`r${at % 9_000}`, `2026-${String(1 + (at % 12)).padStart(2, '0')}`, String((at * 7_919) % 100_003)])
+    const began = performance.now()
+    const { rows: found, more } = worked(`${ASKED} QUALIFY ${PLACE} = 1`, many)
+    expect([found.length, more]).toEqual([1000, true])
+    expect(performance.now() - began).toBeLessThan(3_000)
+  })
+})
+
 describe('a sum that grows', () => {
   const query = "SELECT date_trunc('month', order_day) AS month, sum(turnover) OVER (ORDER BY date_trunc('month', order_day)) AS so_far FROM order WHERE during('2026') GROUP BY 1"
   test('adds each line to those before it, in whatever order the lines stand', () => {
@@ -180,20 +298,24 @@ describe('what would be a wrong number is refused', () => {
   })
   test('and the other words of SQL say what helps', () => {
     for (const [query, words] of [
-      ['SELECT region, rank() OVER (ORDER BY turnover DESC) FROM order GROUP BY region', 'sort with ORDER BY and take LIMIT'],
+      ['SELECT region, lag(turnover) OVER (ORDER BY turnover DESC) FROM order GROUP BY region', 'sort with ORDER BY and take LIMIT, and for the first ones of each group write QUALIFY rank() OVER'],
       ["SELECT date_trunc('month', order_day), turnover - lag(turnover) OVER (ORDER BY date_trunc('month', order_day)) FROM order GROUP BY 1", 'the answer says by itself'],
-      ['SELECT region, turnover FROM order GROUP BY region HAVING turnover > avg(turnover) OVER ()', 'OVER stands behind SELECT and ORDER BY alone'],
+      ['SELECT region, turnover FROM order GROUP BY region HAVING turnover > avg(turnover) OVER ()', 'OVER stands behind SELECT, QUALIFY and ORDER BY alone'],
       ['SELECT region, sum(turnover) FILTER (WHERE region = \'DE\') OVER () FROM order GROUP BY region', 'so no FILTER stands in front of it'],
       ['SELECT region, sum(sum(turnover) OVER ()) OVER () FROM order GROUP BY region', 'One OVER does not stand in another one'],
       ['SELECT region, sum(turnover) OVER w FROM order GROUP BY region', 'Window functions are not possible'],
-      ['SELECT region FROM (SELECT region, turnover FROM order GROUP BY region)', 'has another value in each line'],
+      ['SELECT region, avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region)', 'has another value in each line'],
       ['SELECT avg(t) FROM (SELECT region, turnover FROM order GROUP BY region)', 'The SELECT inside has no column "t". It has region, turnover.'],
-      ['SELECT avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region) WHERE region = \'DE\'', 'Conditions, groups and the order stand inside'],
-      ['SELECT avg(x) FROM (SELECT avg(turnover) AS x FROM (SELECT region, turnover FROM order GROUP BY region))', 'Only one SELECT stands inside of another one'],
+      ['SELECT avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region) WHERE region LIKE \'D%\'', 'A condition about a day or a part of a name stands in WHERE, before GROUP BY: in the SELECT inside'],
+      ['SELECT region, avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region) GROUP BY region', 'Joins, groups and the order stand inside'],
+      ['SELECT avg(x) FROM (SELECT avg(turnover) AS x FROM (SELECT region, turnover FROM order GROUP BY region))', 'The SELECT inside gives one line already'],
+      ['SELECT avg(turnover) FROM (SELECT turnover FROM (SELECT turnover FROM (SELECT turnover FROM (SELECT region, turnover FROM order GROUP BY region))))', 'at most three around one'],
       ['SELECT avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region', 'The SELECT inside of the query has no end.'],
       ['SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY turnover) FROM (SELECT region, turnover FROM order GROUP BY region)', 'Only the middle one can be asked for'],
-      ['SELECT avg(turnover) FILTER (WHERE turnover > 3) FROM (SELECT region, turnover FROM order GROUP BY region)', 'put the condition into HAVING of the SELECT inside'],
-      ['WITH a AS (SELECT region, turnover FROM order GROUP BY region), b AS (SELECT 1) SELECT avg(turnover) FROM a', 'Only one SELECT stands inside of another one'],
+      ["SELECT avg(turnover) FILTER (WHERE region LIKE 'D%') FROM (SELECT region, turnover FROM order GROUP BY region)", 'Lines are chosen by numbers'],
+      ["SELECT avg(CASE WHEN turnover > 3 THEN turnover ELSE 0 END) FROM (SELECT region, turnover FROM order GROUP BY region)", 'Around another SELECT stand sum, avg'],
+      ['WITH a AS (SELECT region, turnover FROM order GROUP BY region), b AS (SELECT turnover FROM order) SELECT avg(turnover) FROM a', 'Two SELECTs never stand beside each other'],
+      ['WITH a AS (SELECT region, turnover FROM order GROUP BY region) SELECT avg(turnover) FROM a JOIN a ON TRUE', 'Joins, groups and the order stand inside'],
     ] as const) expect([query, no(query)]).toEqual([query, expect.stringContaining(words)])
   })
   test('whoever does not work on the lines is never given such a question', () => {

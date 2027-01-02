@@ -87,6 +87,8 @@ export function exampleOf(askable: Askable, question: CheckedQuestion, options: 
   return null
 }
 
+/** `share > 5` and `share > 10` choose among the lines in the same way. */
+const withoutValues = (over: unknown): unknown => JSON.parse(JSON.stringify(over, (key, value: unknown) => (key === 'value' || key === 'values' ? undefined : value)))
 /** What is left of a question without its values. */
 export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order, across, over }: CheckedQuestion): string =>
   JSON.stringify([
@@ -100,7 +102,7 @@ export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order
     // in a formula a number over several sources stands by its place alone
     ...(across ? [across.asked.map(({ number: { id }, wanted }) => [id, wanted.days !== null, wanted.where && ofExpr(wanted.where.expr)])] : []),
     // what is worked out of the lines, and not how many of them are shown
-    ...(over ? [[over.isOfAll, over.each && [over.each.columns.map(({ from }) => from), over.each.order.map(({ by, isDescending }) => [by, isDescending])], over.one?.map(({ from }) => from)]] : []),
+    ...(over ? [withoutValues([over.isOfAll, over.each && [over.each.columns.map(({ from }) => from), over.each.order.map(({ by, isDescending }) => [by, isDescending]), ...(over.each.kept ? [over.each.kept] : [])], over.one?.map(({ from }) => from)])] : []),
   ])
 function ofKey(key: CheckedKey): unknown {
   switch (key.kind) {

@@ -27,7 +27,7 @@ import { saysByCalendar } from './business-year.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
 import { isOfSomeTime, isOneAtTimes } from './its-time.ts'
 import { neverLeft, neverThere, withoutLine } from './never-there.ts'
-import { hasWords, type SeenThere, type StandsThere, whatStandsThere } from './what-stands-there.ts'
+import { fewerLines, hasWords, type SeenThere, type StandsThere, whatStandsThere } from './what-stands-there.ts'
 import { type Counted, firstDayOfAll, lastDayOf } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
@@ -78,7 +78,7 @@ export interface MapQuestion {
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
   | { card: DataAnswerCard; part: RowsPart[]; /** The second way was not understood and is left out. It is not tried again when the same is counted once more. */ hasNoCheck: boolean; /** The tables of the map that the query and its numbers read. */ reads: string[]; numbers: string[]; /** What the query has beside the number that the card shows, and the card does not. */ besides: string[]; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** Its days were worked out from the business year of the company. */ isOfYear: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** That a number with conditions of its own, held against a field, decides which lines there are. */ isChosenBy: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null; /** That amounts of one currency are in it, and those of another one are not. */ isOne: string | null; /** That its lines stand in the order of amounts in several currencies, or of quantities in several units. */ isInOrder: string | null; /** That the company has what the query works out by itself, and leaves rows out that are in here. */ ownNumber: string | null; /** That a number in it leaves out what has come to an end since the time of the query. */ isGone: string | null; /** That it takes every row of a table that keeps one for each time. */ isEveryTime: string | null; /** What it lists has other names in another system. */ isElsewhere: string | null; /** Which codes nobody has explained, of each table that is counted. */ isUnclear: string[]; /** What the map says of rows that do not count, where nothing looks at it. */ isPast: string[]; /** Amounts that are kept in cents, and that nobody divided by 100. */ isInCents: string[]; /** Why it counts to 0: texts of the query that stand in no row. */ never: string[]; /** What stands in the columns at which the query did not look. */ stands: StandsThere; /** The same of what it leaves out, for any other number. */ leftIn: string[] }
-  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; /** The question itself was understood, and the second way was not. */ isOfCheck?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** Which source that was. */ broken?: string; /** Too many rows of one source are not in another one. */ isWithoutPartner?: true; /** It was counted in these days, and there was nothing yet. */ days?: string }
+  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; /** Where it needs too many lines: what gives the same groups with fewer of them, in words for the model. */ fewer?: string; /** The question itself was understood, and the second way was not. */ isOfCheck?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** Which source that was. */ broken?: string; /** Too many rows of one source are not in another one. */ isWithoutPartner?: true; /** It was counted in these days, and there was nothing yet. */ days?: string }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
 const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
@@ -109,7 +109,12 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const isWrong = twice.value !== null && (twice.value.question.state === 'ok' ? isNoCount(twice.value, other?.isCount) : noNumber(twice.value).isForModel)
   const hasNoCheck = leavesOutCheck && isWrong
   const checked = isNeedless || hasNoCheck ? null : twice.value
-  for (const one of [asked, checked]) if (one && one.question.state !== 'ok') return { ...noNumber(one), ...(one === checked && { isOfCheck: true as const }) }
+  for (const one of [asked, checked]) {
+    if (!one || one.question.state === 'ok') continue
+    const no = noNumber(one)
+    const fewer = no.isTooMuch ? await fewerLines(env, asking, one === checked ? second!.query : query) : null
+    return { ...no, ...(fewer !== null && { fewer }), ...(one === checked && { isOfCheck: true as const }) }
+  }
   if (asked.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
 
   if (isCount && look.unit !== null && isInCurrency(look.unit)) return { no: { why: 'other', message: ROWS_ARE_NO_AMOUNT(look.unit, asked.answer.rows.length) }, isForModel: true }
@@ -315,7 +320,7 @@ function eachIn(query: string, numbers: readonly string[], isOfOne: boolean): st
 /** What the query itself calls its columns, in their order. */
 function namesIn(query: string): Array<string | null> {
   const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
-  return parsed.ok ? (parsed.query.around ?? parsed.query.items).map(({ as, expr }) => as ?? (expr.kind === 'name' ? expr.name : null)) : []
+  return parsed.ok ? (parsed.query.around?.items ?? parsed.query.items).map(({ as, expr }) => as ?? (expr.kind === 'name' ? expr.name : null)) : []
 }
 /** What each row is does not have to be said: these are the columns by which the question groups. Of two, one is the colour. */
 function withNames(look: DataAnswerLook, { answer: given, question: { question } }: AskedAcross, check: AskedAcross | null): DataAnswerLook {

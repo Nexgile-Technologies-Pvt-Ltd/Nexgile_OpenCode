@@ -244,7 +244,7 @@ export class Scope {
     return fail('unknown_field', [
       `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}${TODAY.has(wordOf(name)) ? ' The day of today is today().' : ''}`,
       ...(near === null ? [] : [`Did you mean ${near}?`]),
-      ...(elsewhere.length > 0 ? [`${elsewhere.map((one) => one.name).join(' and ')} has one.`] : []),
+      ...(elsewhere.length > 0 ? [`There is ${elsewhere.map((one) => `${one.name}.${name}`).join(' and ')}.`] : []),
       ...elsewhere.flatMap((whole) => tables.filter(({ table }) => isPartOf(table, whole)).map(({ called }) => `${whole.name} is made of ${called} and other tables: ask ${whole.name} in place of ${called}.`)),
       ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
     ].join(' '), spot)
@@ -267,13 +267,18 @@ export class Scope {
     return hits.length === 1 ? hits[0]! : null
   }
 
+  /** A line for each month, quarter or weekday. Whoever may see each day may see how many there are of them in a month too; a day that belongs to a person needs the right to group. */
+  mayByTime(column: UsedColumn, spot: Spot): UsedColumn {
+    return column.field.personal !== true && rightsOf(column.field).includes('show') ? column : this.may(column, 'group', spot)
+  }
+
   may(column: UsedColumn, right: ColumnRight, spot: Spot): UsedColumn {
     const rights = rightsOf(column.field)
     if (rights.includes(right) || (right === 'group' && this.isCounted && rights.includes('show'))) return column
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
-    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}${right === 'group' && this.mayWorkOn && rights.includes('show') ? ` For one number out of all of them it may: SELECT max(turnover) FROM (SELECT ${column.used.called}.${name}, turnover FROM … GROUP BY ${column.used.called}.${name}), also avg, median and count(*).` : ''}`, spot)
+    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}${right === 'group' && isOfTime(column.field) && column.field.personal !== true && rights.includes('show') ? ` A line for each month of it is possible: GROUP BY date_trunc('month', ${column.used.called}.${name}), also day, week, quarter and year.` : right === 'group' && this.mayWorkOn && rights.includes('show') ? ` For one number out of all of them it may: SELECT max(turnover) FROM (SELECT ${column.used.called}.${name}, turnover FROM … GROUP BY ${column.used.called}.${name}), also avg, median and count(*).` : ''}`, spot)
   }
 
   /** The average of a column: whoever may see each price may see the average price too, although a sum of prices means nothing (#2534). */
@@ -301,6 +306,8 @@ export class Scope {
     return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') ? ` Leave it out of GROUP BY. When all rows of a group have the same one, write max(${used.called}.${name}), also in HAVING.` : ''
   }
 }
+
+const isOfTime = (field: ObjectField): boolean => field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 
 /** Whether a column that may be shown has an average that means something. A number that says which row it is, or leads to another table, has none. */
 export function hasAverage({ links }: Pick<Askable, 'links'>, table: AskableTable, name: string): boolean {

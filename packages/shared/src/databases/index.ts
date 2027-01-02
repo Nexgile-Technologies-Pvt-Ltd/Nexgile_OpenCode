@@ -191,6 +191,14 @@ export function tablesText(database: AgentDatabase, { schemas, items, isMore }: 
   return [head, text, ...(isMore || left > 0 ? ['There are more tables. Use query with a word of the name or the comment.'] : []), 'Ask for the columns with table before you write a statement.', ...noted(notes), DATABASE_RULES].join('\n\n');
 }
 
+/** How a name is written that these systems would else look for in other letters: `VBELN` is `vbeln` for PostgreSQL, and `"createdAt"` is the column. */
+const PLAIN_NAMES: Readonly<Record<string, { is: RegExp; letters: string }>> = { postgresql: { is: /^[a-z_][a-z0-9_$]*$/, letters: 'small letters' }, snowflake: { is: /^[A-Z_][A-Z0-9_$]*$/, letters: 'capital letters' } };
+function inQuotes({ system }: AgentDatabase, named: readonly AgentDatabaseColumns[]): string[] {
+  const plain = PLAIN_NAMES[system];
+  if (plain === undefined || named.every((table) => [table.schema, table.name, ...table.columns.map(({ name }) => name)].every((name) => plain.is.test(name)))) return [];
+  return [`Write each of these names in double quotes, in the same letters as above, when it is not all in ${plain.letters}: without the quotes ${SYSTEMS[system]} looks for it in ${plain.letters} and finds nothing.`];
+}
+
 /** `database_describe` with a table. */
 export function columnsText(database: AgentDatabase, named: readonly AgentDatabaseColumns[], asked: { table: string; query?: string }, notes: AgentDatabaseNotes = NO_NOTES, isBare = false): string {
   if (database.state !== 'ready') return `"${oneLine(database.name)}" cannot be asked now: ${STATES[database.state]}.`;
@@ -212,6 +220,7 @@ export function columnsText(database: AgentDatabase, named: readonly AgentDataba
       ...(left > 0 ? [`${count(left)} more columns are left out.${isBare ? '' : ' Use query with a word of their names.'}`] : []),
     ].join('\n');
   });
+  parts.push(...inQuotes(database, named));
   if (isBare) return parts.join('\n\n');
   return [...parts, ...(named.length > 1 ? ['Several tables have this name: write the schema in front of it.'] : []), ...noted(notes), DATABASE_RULES].join('\n\n');
 }

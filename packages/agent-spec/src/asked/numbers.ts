@@ -21,6 +21,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf, wordsUsed } from './rows.ts'
 import { found, listOf, outOfEach, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
+import { oneOfEach } from './ways.ts'
 import { saysTax } from './tax.ts'
 import { saysUnit } from './units.ts'
 import { wordsFor } from './words.ts'
@@ -467,12 +468,12 @@ class Numbers {
     const own = unit ?? partOfOwnDay(expr)
     if (own !== null) return ofOwnDay(own)
     const ofDay = (by: DaySplit, column: UsedColumn): ReturnType<Numbers['keyOf']> => {
-      const at = this.fieldAt(this.scope.may(column, 'group', expr))
+      const at = this.fieldAt(column)
       if (this.isOwnDay(at, isCycle(by) ? `${by.split('_')[0]!}()` : `date_trunc('${by}')`, expr, [...this.numbers.values()])) return ofOwnDay(by)
       return { key: { kind: 'part', part: by, field: column.path }, of: { ...at, by }, column: { title: at.title, kind: by, unit: null, isPersonal: column.field.personal === true } }
     }
     const part = dayPartOf(this.rows, expr)
-    if (part) return ofDay(part.part, part.column)
+    if (part) return ofDay(part.part, this.scope.mayByTime(part.column, expr))
     if (expr.kind !== 'name') return this.fail('not_allowed', expr.kind === 'case' ? 'Groups of your own are not possible beside a number of several sources. Group by the column itself.' : 'A line stands for a column here, or for a part of a day such as date_trunc(\'month\').', expr)
     const column = this.scope.may(this.scope.column(expr.table, expr.name, expr), 'group', expr)
     const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
@@ -622,8 +623,9 @@ class Numbers {
       const wanted: AskedNumber['wanted'] = {
         splits: splits.map(({ of, spot }) => {
           const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
-          const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted)
-          if (why !== null) this.fail('counted_twice', `${why}${this.linesOf(number, at, known)} Ask for it without "${title}", or split it by something else.`, spot)
+          // (that a day may be split by its months was looked at with its rights, in mayByTime)
+          const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted || by !== undefined)
+          if (why !== null) this.fail('counted_twice', `${why}${this.oneOf(at.object) ?? `${this.linesOf(number, at, known)} Ask for it without "${title}", or split it by something else.`}`, spot)
           return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),
         day: day ?? null, days, where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
@@ -676,6 +678,12 @@ class Numbers {
       more += Math.max(0, lines.length - 1)
     }
     return more
+  }
+  /** What helps when a table has a row for each language: one of them. */
+  private oneOf(object: string): string | null {
+    const used = this.scope.used.find(({ table }) => table.id === object)
+    const each = used && this.scope.askable.links.flatMap(({ from, to }) => [from, to]).flatMap(({ table, fields }) => (table === object ? (oneOfEach(used.table, fields) ?? []) : []))[0]
+    return each ? ` ${used.called} has a row for each ${each.name}. Take one of them with ${used.called}.${each.name} = ${each.first}.` : null
   }
   private leadsFor(only: Expr | null): Leads {
     const fixed = new Map<string, Set<string>>()
