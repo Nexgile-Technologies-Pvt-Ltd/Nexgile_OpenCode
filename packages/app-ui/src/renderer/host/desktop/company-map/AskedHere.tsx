@@ -12,6 +12,7 @@ import { budgetEndedWords } from '@nexgile/ui/budget-ended'
 import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import type { MapAnswer, OwnMapAsked, OwnMapCall, OwnMapProblem, OwnMapStep } from '@nexgile/shared/cloud/company-map'
+import { pointInWords } from '@nexgile/shared/databases/point-words'
 import { SignIn } from '@/components/chat-to-cloud/parts'
 import { cannotWords, exampleLabel, exampleQuestion, numberWords, problemWords, refusedWords, stepWords } from '@/components/company-map/asked-words'
 import { noAnswerWords } from '@/components/databases/no-answer-words'
@@ -186,7 +187,8 @@ function Answer({ answer, asked, onAsk, onAgain }: { answer: MapAnswer; asked: O
       </div>
     )
   }
-  const why = no && noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language)
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const why = no && noAnswerWords(no, t, language, (text) => pointInWords(text, language, (key, values) => t(key, values)))
   return (
     <div className={TINTED} data-asked-none={no ? no.why : reasons.map((one) => one.why).join(' ')}>
       {why ? <div role="alert" className="text-label wrap-anywhere">{why.said}{why.more !== null && <span className="block text-secondary">{why.more}</span>}</div> : <p className="m-0 text-label wrap-anywhere">{cannotWords(reasons, t)}</p>}

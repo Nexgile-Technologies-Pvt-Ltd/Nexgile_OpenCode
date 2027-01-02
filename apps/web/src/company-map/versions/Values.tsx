@@ -4,7 +4,9 @@
  */
 import { useEffect, useRef } from 'react'
 import type { CompanyMapValue, CompanyMapValueOf, CompanyMapValues } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { useAnswer } from '../../cloud/use-answer'
+import { activeLanguage } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { useMapText } from '../../studio/ontology/map-text'
@@ -114,7 +116,7 @@ function Why({ of: { why, message } }: { of: CompanyMapValue }) {
   const t = useMapText()
   return (
     <span className="text-secondary" data-no-value={why ?? 'none'}>
-      {t(`companyMap.values.why.${why ?? 'none'}`)}{message !== null && SAYS_MORE.has(why) && <>. <span dir="auto">{written(message)}</span></>}
+      {t(`companyMap.values.why.${why ?? 'none'}`)}{message !== null && SAYS_MORE.has(why) && <>. <span dir="auto">{noteInWords(written(message), activeLanguage(), (key, values) => t(key, values))}</span></>}
     </span>
   )
 }

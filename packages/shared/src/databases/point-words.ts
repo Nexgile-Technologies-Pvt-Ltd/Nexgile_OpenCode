@@ -1,5 +1,6 @@
 /**
  * What a draft of the company map asks, and why it was guessed (docs/cloud/company-map-drafts.md): "declares no key. Is it …?", "It was worked out, and not compared: nobody counts it anywhere yet."
+ * And why an entry was stopped, when its source or its document changed (docs/cloud/company-map-changes.md): "The column "LAND1" of the table "dbo.KNA1" is gone."
  * The programs that draft an entry keep it with the entry, in English. Whoever decides reads it in the language of the app. What a person, a paper or a model wrote is left as it is.
  * Browser-safe: no Node imports.
  *
@@ -52,6 +53,14 @@ const LEADS: ReadonlyArray<readonly [RegExp, string]> = [
 const KINDS: Readonly<Record<string, string>> = { 'a text': 'text', 'a number': 'number', 'true or false': 'boolean', 'a day': 'day', 'a time': 'time', 'a document of its own': 'document', 'a list': 'list', 'something else': 'other' };
 const SAME: Readonly<Record<string, string>> = { 'have the word that stands for it': 'sameWord', 'say the same': 'same', 'say nearly the same': 'nearly', 'say the same or nearly the same': 'sameOrNearly' };
 
+/** What a column holds, as `evidence/database.ts` of agent-ontology calls it. Another word is the type as the database writes it. */
+const TYPES: Readonly<Record<string, string>> = { text: 'text', 'whole number': 'whole', decimal: 'decimal', 'true or false': 'boolean', date: 'day', 'date-time': 'moment', time: 'time', binary: 'file' };
+function typeOf(text: string, language: string, say: Say): string {
+  const [, ofList] = /^list of (.+)$/.exec(text) ?? [];
+  if (ofList !== undefined) return say('type.list', { type: typeOf(ofList, language, say) });
+  return Object.hasOwn(TYPES, text) ? say(`type.${TYPES[text]!}`) : text;
+}
+
 const ANSWERS: Readonly<Record<string, string>> = { 'Yes, it counts': 'answer.counts', 'No, leave it out': 'answer.leaveOut' };
 
 /** How each `{name:kind}` of a sentence is found and shown. */
@@ -69,6 +78,8 @@ const KIND: Readonly<Record<string, { is: string; shown: Shown }>> = {
   share: { is: SHARE, shown: share },
   and: { is: LIST, shown: (found, language, say) => names(found, language, say, 'conjunction') },
   or: { is: LIST, shown: (found, language, say) => names(found, language, say, 'disjunction') },
+  /** `"decimal"`, `a whole number` or `a list of text` */
+  type: { is: '".+?"|a [a-z][a-z -]*?', shown: (found, language, say) => marked(typeOf(found.startsWith('"') ? found.slice(1, -1) : found.slice(2), language, say), language) },
   kind: { is: 'word|number|thing', shown: (found, _, say) => say(`kind.${found}`) },
   leads: {
     is: '.+?', shown: (found, language, say) => each(found, /, (?!and the other one|so it is)| and (?!the other one)/, (part) => {
@@ -275,6 +286,25 @@ export const SAYS: Readonly<Record<string, string>> = {
   onlyJoined: '[The model|The query there] leaves a row out when it has no partner in the other table: {table}. Here it counts when its key is filled.',
   hidden: '[The model|The query there] hides this number from people. It may be only a step of another one.',
   sameName: 'This file has another number with the same name: {title}.',
+  // why an entry that counts was stopped (agent-ontology `evidence/source.ts` and `evidence/change.ts`, `PARTNERS_GONE` and `reasonOf` of the daily look, `FACTS` of the look at the documents). A name can have a quotation mark in it
+  /** What an answer says of a number that gives none now: `noAnswerNow` of platform-api, `answers.ts` */
+  about: '“{title:words}”: {why:said}',
+  columnGone: 'The column "{column:words}" of the [table|view] "{table:words}" is gone.',
+  columnCannotHold: 'The column "{column:words}" of the [table|view] "{table:words}" cannot hold {words:and} any more.',
+  columnClock: 'The column "{column:words}" of the [table|view] "{table:words}" was {was} and is {is} now, so each day begins at another hour.',
+  columnType: 'The [column|field] "{column:words}" of the [table|view] "{table:words}" was {was:type} and is {is:type} now.',
+  columnTypeKnown: 'The [column|field] "{column:words}" of the [table|view] "{table:words}" is described as {is:type} now. Before, nothing said what it is.',
+  columnTypeUnknown: 'The [column|field] "{column:words}" of the [table|view] "{table:words}" was {was:type}, and nothing says any more what it is.',
+  columnForbidden: 'The account of the connection may not read the column "{column:words}" of the [table|view] "{table:words}" any more.',
+  tableGone: 'The [table|view] "{table:words}" is gone, or the account of the connection may not see it any more.',
+  fewerPartners: 'Many of its keys find no partner in another source any more.',
+  paperWords: 'A sentence on which this entry rests says something else in its document now.',
+  paperAround: 'The words around a sentence on which this entry rests are others in its document now.',
+  paperGone: 'A sentence on which this entry rests is not in its document any more.',
+  paperDeleted: 'The document on which this entry rests was deleted.',
+  paperReplaced: 'Another document counts instead of the one on which this entry rests.',
+  paperEnded: 'The document on which this entry rests does not count any more.',
+  moreChanges: 'And {number:number} more like that.',
 };
 
 interface Sentence { key: string; is: RegExp; values: ReadonlyArray<{ name: string; shown: Shown }> }

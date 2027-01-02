@@ -19,7 +19,14 @@ import type { Finding, KeyCount, KnownTable, Watched } from './store.ts'
 export const ASK_FOR_MS = 7 * DAY
 
 /** Without the names that could be the new ones: everybody who may see the entry reads this, and a table that Cowork keeps to itself can be among them. */
-export const reasonOf = (changes: readonly Pick<SourceChange, 'fact'>[]): string => [...new Set(changes.map(({ fact }) => fact))].join(' ').slice(0, L.note)
+export function reasonOf(changes: readonly Pick<SourceChange, 'fact'>[]): string {
+  const facts = [...new Set(changes.map(({ fact }) => fact))]
+  // whole sentences: half of one says nothing, and nobody could say it in another language (`SAYS` of packages/shared/src/databases/point-words.ts)
+  const more = (left: number): string => (left === 0 ? '' : ` And ${left} more like that.`)
+  let [kept, length] = [0, -1]
+  while (kept < facts.length && length + 1 + facts[kept]!.length + more(facts.length - kept - 1).length <= L.note) length += 1 + facts[kept++]!.length
+  return kept === 0 ? (facts[0] ?? '').slice(0, L.note) : `${facts.slice(0, kept).join(' ')}${more(facts.length - kept)}`
+}
 
 /** An entry with the text that counts, or that counted until it was stopped. */
 export interface WatchedText {

@@ -8,16 +8,21 @@ import { Glob } from 'bun'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
+import { COMPANY_MAP_LIMITS } from '@nexgile/platform-client'
 import { pointSaid, SAYS } from '@nexgile/shared/databases/point-words'
 import { sayAgainst, sayFor } from '../../packages/agent-ontology/src/across/say-proposal.ts'
 import { numberToFind, type NumberToPut } from '../../packages/agent-ontology/src/drafting/numbers/find.ts'
 import { rowsToFind, thingToFind } from '../../packages/agent-ontology/src/drafting/numbers/rows.ts'
 import type { Find } from '../../packages/agent-ontology/src/entry/merge.ts'
+import { sourceChanges, type SourceTable } from '../../packages/agent-ontology/src/evidence/index.ts'
 import { NOTES, type NoteCode } from '../../packages/agent-ontology/src/from-models/why.ts'
+import { paperChange } from '../../apps/platform-api/src/company-map/papers/changes/judge.ts'
+import { reasonOf } from '../../apps/platform-api/src/company-map/watch/judge.ts'
+import { PARTNERS_GONE } from '../../apps/platform-api/src/company-map/watch/partners.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
 /** Who writes a point beside an entry of the company map. The others (services, rules out of a document) write for a project of Studio, which is English until its turn (docs/translations.md). */
-const WRITERS = ['packages/agent-ontology/src/{across,drafting,from-models,from-sql,papers,sayings}/**/*.ts', 'packages/agent-ontology/src/checks/say.ts', 'apps/platform-api/src/company-map/**/*.ts']
+const WRITERS = ['packages/agent-ontology/src/{across,drafting,from-models,from-sql,papers,sayings}/**/*.ts', 'packages/agent-ontology/src/checks/say.ts', 'packages/agent-ontology/src/evidence/{source,change,database}.ts', 'apps/platform-api/src/company-map/**/*.ts']
 const code = WRITERS.flatMap((glob) => [...new Glob(glob).scanSync({ cwd: ROOT })]).filter((path) => !/__tests__|\.integration\./.test(path)).map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }))
 const everything = code.map(({ text }) => text).join('\n')
 
@@ -75,4 +80,27 @@ test('what the programs say for and against two tables of two systems is known w
     { sign: 'model_says_no' }, { sign: 'model_not_sure' }, { sign: 'model_prefers', table: 'firms' }, { sign: 'only_a_part', side: 'left' },
   ] as never
   for (const text of [...signs.map((one) => sayFor(one, names)), ...against.map((one) => sayAgainst(one, names))]) expect([text, pointSaid(text, 'ja', (key) => key) !== null]).toEqual([text, true])
+})
+test('why the daily look stops an entry is known whole, also when more changed than fits', () => {
+  const was = { no: 'int', name: 'nvarchar(35)', day: 'timestamp with time zone', open: 'boolean', amount: 'decimal(13,2)', own: 'our_type', parts: 'text[]', picture: 'bytea', from: 'date', at: 'time' }
+  const source = (columns: Record<string, string>, more: Partial<SourceTable> = {}) => ({ engine: 'postgresql' as const, tables: [{ schema: 'shop', name: '受注', kind: 'table' as const, columns: Object.entries(columns).map(([name, type]) => ({ name, type })), ...more }] })
+  const need = (columns: string[]) => ({ kind: 'database', ref: 'erp', query: null, tables: [{ table: 'shop.受注', columns: columns.map((name) => ({ name, where: name })) }] }) as unknown as Parameters<typeof sourceChanges>[0]
+  const facts = (from: Record<string, string>, to: ReturnType<typeof source>) => sourceChanges(need(Object.keys(from)), source(from), to, 'object/orders').map(({ fact }) => fact)
+  const all = Object.keys(was).flatMap((name) => [
+    ...facts({ [name]: was[name as keyof typeof was] }, source({ other: 'int' })),
+    ...facts({ [name]: was[name as keyof typeof was] }, source({ other: 'int' }, { others: [name] })),
+    ...Object.values(was).flatMap((type) => facts({ [name]: was[name as keyof typeof was] }, source({ [name]: type }))),
+  ])
+  all.push(...facts({ day: 'timestamp with time zone' }, source({ day: 'timestamp without time zone' })), ...facts({ state: "enum('open','new','void')" }, source({ state: "enum('open')" })))
+  for (const kind of ['table', 'view'] as const) all.push(...sourceChanges(need(['no']), source({ no: 'int' }, { kind }), { engine: 'postgresql', tables: [] }, 'object/orders').map(({ fact }) => fact))
+  const starts = new Set(all.map((fact) => fact.replace(/"[^"]+"/g, '"…"')))
+  expect(starts.size).toBeGreaterThan(12)
+  all.push(PARTNERS_GONE, ...(['words', 'around', 'gone', 'deleted', 'replaced', 'ended'] as const).map((code) => paperChange(code, 'x').fact))
+  for (const fact of all) expect([fact, pointSaid(fact, 'ja', (key) => key) !== null]).toEqual([fact, true])
+  const many = Array.from({ length: 4_000 }, (_, at) => ({ fact: `The column "F${at}" of the table "dbo.WIDE" is gone.` }))
+  const reason = reasonOf(many)
+  expect(reason.length).toBeLessThanOrEqual(COMPANY_MAP_LIMITS.note)
+  expect(reason).toEndWith(`of the table "dbo.WIDE" is gone. And ${4_000 - reason.split(' is gone.').length + 1} more like that.`)
+  expect(pointSaid(reason, 'ja', (key) => key)).not.toBeNull()
+  expect([reasonOf([]), reasonOf([...many.slice(0, 2), ...many.slice(0, 2)]), reasonOf([{ fact: 'x'.repeat(9_000) }, many[0]!]).length]).toEqual(['', `${many[0]!.fact} ${many[1]!.fact}`, COMPANY_MAP_LIMITS.note])
 })

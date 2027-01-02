@@ -42,7 +42,7 @@ Write a date, a number and the order of a list with `shownLocale()` (`@nexgile/s
 
 Some texts are not in the code of a page: an error of the AI service, which a workspace says in English because it cannot know who reads it, an entry of the directory, a recipe, a skill that comes with the app. Show such a text with `builtIn(text)` (`@nexgile/shared/i18n/built-in`), and name its place in `scripts/i18n/built-in-words.ts`. The translation is looked up by the text itself, so what a person wrote stays as it is, and a text that has changed is shown in English until somebody runs the tool.
 
-A question or a reason that a program writes beside a draft of the company map has names and numbers in it, so it cannot be looked up whole. Write the sentence into `SAYS` of `packages/shared/src/databases/point-words.ts` and its text into `en.json`.
+A question or a reason that a program writes beside a draft of the company map, and what it says when a source changed and an entry is stopped, has names and numbers in it, so it cannot be looked up whole. Write the sentence into `SAYS` of `packages/shared/src/databases/point-words.ts` and its text into `en.json`.
 
 ## Translate what is new
 

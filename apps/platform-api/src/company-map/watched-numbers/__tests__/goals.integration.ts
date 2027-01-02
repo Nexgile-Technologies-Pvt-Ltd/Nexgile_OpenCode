@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { NumberGoal } from '@nexgile/platform-client'
 import { type GoalOfNumbers, RunnerDataMapNumbers, RunnerDataNumberLine, type WorkstreamGoalNumberData } from '@nexgile/platform-client/internal'
+import { isKnownNote } from '@nexgile/shared/databases/answer-notes'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { RunnerEventSinks } from '../../../modules/runners/event-sinks.ts'
 import { goalStands, registerNumberGoalSink } from '../goals.ts'
@@ -64,6 +65,8 @@ describe('which numbers can be a goal', () => {
     expect((await finds('on time')).numbers).toEqual([{ id: 'on-time', title: 'Delivered on time', unit: '%', noDays: null }])
     // one that has no day is there, and says why it cannot be asked for some days
     expect((await finds('complaints')).numbers).toMatchObject([{ id: 'complaints', noDays: expect.any(String) }])
+    // what the program says of it has its words in every language
+    expect(isKnownNote((await finds('complaints')).numbers[0]!.noDays!)).toBe(true)
     expect((await finds('nobody calls it so')).numbers).toEqual([])
   })
   test('none for somebody without the right, somebody who is not in the workspace, and another organisation', async () => {

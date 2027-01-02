@@ -4,6 +4,7 @@ import type { DataNoAnswer } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { usePointWords } from '../../studio/ontology/point-code'
 import { useStep } from '../use-step'
 import { keptProblem, noAnswerWords } from './kept'
 
@@ -14,7 +15,8 @@ export class NoNumber extends Error {
 
 export function WhyNot({ no }: { no: DataNoAnswer }) {
   const { t, i18n } = useTranslation()
-  const { said, more } = noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language)
+  const inWords = usePointWords(no.why === 'stopped')
+  const { said, more } = noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language, inWords)
   return <div role="alert" className="text-label-sm wrap-anywhere" data-no-number={no.why}>{said}{more !== null && <span className="block text-secondary">{more}</span>}</div>
 }
 

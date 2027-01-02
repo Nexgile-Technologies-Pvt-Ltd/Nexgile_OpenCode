@@ -161,6 +161,15 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.open', is: /^"(.+)" of (.+) stands in (".+"), and nobody has decided which of them counts\. This answer has the value of "(.+)"\.$/, read: ([, field, of, sources, taken], language) => ({ field: field!, of: of!, sources: quotedList(sources!, language), taken: taken! }) },
   { key: 'dataAnswer.says.elsewhere', is: /^"(.+)" of (.+) is the one of "(.+)" here\.$/, read: ([, field, of, source]) => ({ field: field!, of: of!, source: source! }) },
   { key: 'dataAnswer.says.rowsWith', is: /^The person who asks may see only some rows of "(.+)": those with (.+)\. This answer is about those rows alone\. Say so in a few words, so that nobody takes it for all of ".+"\.$/, read: ([, of, rule]) => ({ of: of!, rule: rule! }) },
+  // why a number has no months, as `agent-spec/src/meanings/across/{days,splits}.ts` and the page of a version say it: an agent writes files, and whoever reads a page has a form
+  { key: 'dataAnswer.says.noDays.nobody', is: /^Nobody has said on which day a row of "(.+)" counts, so there are no months of it\. Write "day" into its file\.$/, read: ([, title]) => ({ title: title! }) },
+  { key: 'dataAnswer.says.noDays.noClock', is: /^"(.+)" has times, and nobody has said by which clock a day begins there\. So its months are not the ones of the other sums in this number\. Write "time_zone" .+$/, read: ([, table]) => ({ table: table! }) },
+  {
+    key: 'dataAnswer.says.noDays.clocks', is: /^A day of "(.+)" begins by the clock of (\S+), and one of "(.+)" by the clock of (\S+)\. So their months are not the same time\. Write the same "time_zone" into both of their files\.$/,
+    read: ([, first, zone, second, other]) => ({ first: first!, zone: zone!, second: second!, other: other! }),
+  },
+  { key: 'dataAnswer.says.noDays.nothingAdded', is: /^Nothing is added up in this number\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.noDays.chooseDay', is: /^Name the field with the day, and there is a value for a month and for a year\.$/, read: () => ({}) },
   // a card says it once, for all of its sources (`ownRows` of `answer.ts`)
   { key: 'dataAnswer.ownRows', isBeside: true, is: /^(?:.{1,200}?: )?Only the rows that you may see: .+\. There can be others, and nothing here counts them\.$/, read: () => ({}) },
   {
