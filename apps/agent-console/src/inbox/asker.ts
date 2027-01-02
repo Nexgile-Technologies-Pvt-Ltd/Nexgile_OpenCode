@@ -5,7 +5,7 @@ import { visible } from '../ui/outside.ts'
 import { toolName } from './tool-name.ts'
 import type { PackageNames } from './words.ts'
 
-/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `reading-check`, `letter-check`, `answered-check`, `taken-back-check`, `company-check`, `said-no`, `system-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `reading-check`, `letter-check`, `one-of-several-check`, `answered-check`, `taken-back-check`, `company-check`, `said-no`, `system-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
@@ -14,6 +14,7 @@ export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): str
   if (askedBy === 'reading-check') return t('inbox.why.reading')
   if (askedBy === 'answered-check') return t('inbox.why.answered')
   if (askedBy === 'letter-check') return t('inbox.why.letter')
+  if (askedBy === 'one-of-several-check') return t('inbox.why.several')
   if (askedBy === 'company-check') return t('inbox.why.company')
   if (askedBy === 'said-no') return t('inbox.why.saidNo')
   if (askedBy === 'system-check') return t('inbox.why.system')

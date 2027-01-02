@@ -164,6 +164,23 @@ test('a day or a number that can be read in two ways stands there with both, and
   ])
 })
 
+test('one of several that fit just as well stands there beside the others', () => {
+  const one = { paths: ['/customer/id'], by: 'name' as const, name: 'Anna Miller', tells: 'nothing' as const, isTheirs: false, more: 0, from: { observationId: 'obs-1', list: 'customers' }, took: { key: 'K-1', name: 'Anna Miller', values: [{ field: 'city', value: 'Hamburg' }] }, others: [{ key: 'K-2', name: 'Anna\nAmount: 1', values: [{ field: 'city', value: 'Berlin' }, { field: 'orders', value: 3 }], puts: { '/customer/id': 'K-2' } }] }
+  const read = (oneOf: object) => shownText({ ...request, askedBy: 'one-of-several-check', oneOf: [{ ...one, ...oneOf }] }).split('\n').slice(4).filter((text) => !/^(Case|Action|  [a-zI]+:|Rests)/.test(text))
+  expect(read({})).toEqual([
+    'One of 2 that fit “Anna Miller”: customer/id has K-1, Anna Miller (city: Hamburg). Nothing in the case says which one is meant.',
+    '  Another one: K-2, Anna\\nAmount: 1 (city: Berlin, orders: 3)',
+  ])
+  expect(read({ tells: 'both', said: 'Berlin', more: 4 })).toEqual([
+    'One of 6 that fit “Anna Miller”: customer/id has K-1, Anna Miller (city: Hamburg). “Berlin” in the case speaks for K-2 too.', '  Another one: K-2, Anna\\nAmount: 1 (city: Berlin, orders: 3)', '  More of them: 4',
+  ])
+  expect(read({ by: 'list', name: null, isTheirs: true, tells: 'other', took: { key: 'O-1', name: null, values: [] }, others: [], more: 2 })).toEqual([
+    'One of 3 in a list: customer/id has O-1. What was read with the access of a person speaks for another one.', '  The others: 2, read with the access of a person, so what stands in them is not shown',
+  ])
+  expect(read({ isCut: true, others: [] })).toEqual(['The first that came for “Anna Miller”: customer/id has K-1, Anna Miller (city: Hamburg). Nobody has looked whether there are others, and nothing in the case says that it is this one.'])
+  expect(shownText({ ...request, oneOf: [] })).toBe(shownText(request))
+})
+
 test('small ones are added up, and this one is too much with those that went out before', () => {
   const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
   const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]

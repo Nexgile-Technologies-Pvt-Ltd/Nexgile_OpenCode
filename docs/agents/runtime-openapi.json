@@ -250232,6 +250232,202 @@
                         ]
                       }
                     },
+                    "oneOf": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "by": {
+                            "type": "string",
+                            "enum": [
+                              "name",
+                              "list"
+                            ]
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "took": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "values": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "description": "Anything."
+                                }
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name",
+                              "values"
+                            ]
+                          },
+                          "others": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "values": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "description": "Anything."
+                                  }
+                                },
+                                "puts": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "path": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "value": {}
+                                    },
+                                    "required": [
+                                      "path",
+                                      "value"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "name",
+                                "values",
+                                "puts"
+                              ]
+                            }
+                          },
+                          "more": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "tells": {
+                            "type": "string",
+                            "enum": [
+                              "other",
+                              "both",
+                              "nothing"
+                            ]
+                          },
+                          "said": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isTheirs": {
+                            "type": "boolean"
+                          },
+                          "isCut": {
+                            "type": "boolean"
+                          },
+                          "fields": {
+                            "type": "object",
+                            "properties": {
+                              "titles": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "forms": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "decimal",
+                                        "date-time"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "currencyField": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "format",
+                                    "currency",
+                                    "currencyField"
+                                  ]
+                                }
+                              },
+                              "people": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "titles",
+                              "forms"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "paths",
+                          "by",
+                          "name",
+                          "took",
+                          "others",
+                          "more",
+                          "tells",
+                          "said",
+                          "isTheirs",
+                          "isCut",
+                          "fields"
+                        ]
+                      }
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -251503,6 +251699,7 @@
                     "farAbove",
                     "mailSender",
                     "twoWays",
+                    "oneOf",
                     "unfinished",
                     "answered",
                     "isAnswer",
@@ -254552,6 +254749,202 @@
                             ]
                           }
                         },
+                        "oneOf": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "paths": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "list"
+                                ]
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "took": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "description": "Anything."
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "name",
+                                  "values"
+                                ]
+                              },
+                              "others": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "values": {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "description": "Anything."
+                                      }
+                                    },
+                                    "puts": {
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ],
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "path": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "value": {}
+                                        },
+                                        "required": [
+                                          "path",
+                                          "value"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "name",
+                                    "values",
+                                    "puts"
+                                  ]
+                                }
+                              },
+                              "more": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "other",
+                                  "both",
+                                  "nothing"
+                                ]
+                              },
+                              "said": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isTheirs": {
+                                "type": "boolean"
+                              },
+                              "isCut": {
+                                "type": "boolean"
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ]
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "paths",
+                              "by",
+                              "name",
+                              "took",
+                              "others",
+                              "more",
+                              "tells",
+                              "said",
+                              "isTheirs",
+                              "isCut",
+                              "fields"
+                            ]
+                          }
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -255823,6 +256216,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "oneOf",
                         "unfinished",
                         "answered",
                         "isAnswer",
@@ -257890,6 +258284,202 @@
                             ]
                           }
                         },
+                        "oneOf": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "paths": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "list"
+                                ]
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "took": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "description": "Anything."
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "name",
+                                  "values"
+                                ]
+                              },
+                              "others": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "values": {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "description": "Anything."
+                                      }
+                                    },
+                                    "puts": {
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ],
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "path": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "value": {}
+                                        },
+                                        "required": [
+                                          "path",
+                                          "value"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "name",
+                                    "values",
+                                    "puts"
+                                  ]
+                                }
+                              },
+                              "more": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "other",
+                                  "both",
+                                  "nothing"
+                                ]
+                              },
+                              "said": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isTheirs": {
+                                "type": "boolean"
+                              },
+                              "isCut": {
+                                "type": "boolean"
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ]
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "paths",
+                              "by",
+                              "name",
+                              "took",
+                              "others",
+                              "more",
+                              "tells",
+                              "said",
+                              "isTheirs",
+                              "isCut",
+                              "fields"
+                            ]
+                          }
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -259161,6 +259751,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "oneOf",
                         "unfinished",
                         "answered",
                         "isAnswer",
@@ -261209,6 +261800,202 @@
                             ]
                           }
                         },
+                        "oneOf": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "paths": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "name",
+                                  "list"
+                                ]
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "took": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "values": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "description": "Anything."
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "name",
+                                  "values"
+                                ]
+                              },
+                              "others": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "values": {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "description": "Anything."
+                                      }
+                                    },
+                                    "puts": {
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ],
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "path": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "value": {}
+                                        },
+                                        "required": [
+                                          "path",
+                                          "value"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "name",
+                                    "values",
+                                    "puts"
+                                  ]
+                                }
+                              },
+                              "more": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "other",
+                                  "both",
+                                  "nothing"
+                                ]
+                              },
+                              "said": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isTheirs": {
+                                "type": "boolean"
+                              },
+                              "isCut": {
+                                "type": "boolean"
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ]
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "paths",
+                              "by",
+                              "name",
+                              "took",
+                              "others",
+                              "more",
+                              "tells",
+                              "said",
+                              "isTheirs",
+                              "isCut",
+                              "fields"
+                            ]
+                          }
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -262480,6 +263267,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "oneOf",
                         "unfinished",
                         "answered",
                         "isAnswer",

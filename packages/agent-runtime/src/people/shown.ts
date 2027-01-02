@@ -126,6 +126,18 @@ const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number
   gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
 }
 
+function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
+  const where = paths.map((path) => line(path.slice(1))).join(', ')
+  const of = ({ key, name: its, values }: typeof took): string => `${line(key)}${its === null ? '' : `, ${line(its)}`}${values.length === 0 ? '' : ` (${values.map(({ field, value }) => `${line(field)}: ${valueLine(value)}`).join(', ')})`}`
+  if (isCut) return [`The first that came for “${line(name ?? '')}”: ${where} has ${of(took)}. Nobody has looked whether there are others, and nothing in the case says that it is this one.`]
+  const why = tells === 'nothing' ? 'Nothing in the case says which one is meant.' : `${said === undefined ? 'What was read with the access of a person' : `“${line(said)}” in the case`} speaks for ${others[0] ? line(others[0].key) : 'another one'}${tells === 'both' ? ' too' : ''}.`
+  return [
+    `One of ${others.length + more + 1} ${by === 'name' ? `that fit “${line(name ?? '')}”` : 'in a list'}: ${where} has ${of(took)}. ${why}`,
+    ...others.map((other) => `  Another one: ${of(other)}`),
+    ...(more > 0 ? [`  ${others.length === 0 ? 'The others' : 'More of them'}: ${more}${isTheirs ? ', read with the access of a person, so what stands in them is not shown' : ''}`] : []),
+  ]
+}
+
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
@@ -141,6 +153,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   for (const { path, written: there, took, other, tells, by } of request.twoWays ?? []) {
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
+  for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)

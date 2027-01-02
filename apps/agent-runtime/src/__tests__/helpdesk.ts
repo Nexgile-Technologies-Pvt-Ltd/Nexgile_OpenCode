@@ -61,6 +61,9 @@ export class HelpdeskWorld {
   readonly refunds: Array<{ invoiceId: string; amount: string; key: string | null }> = []
   /** What was sent to customers, for an action of a test. */
   readonly letters: string[] = []
+  /** The customers that a search finds by their name, and whose address was changed, for a test that has such tools. */
+  customers: Array<{ id: string; name: string } & JsonObject> = []
+  readonly moved: Array<{ customer: string; street: string }> = []
   /** What was sold, by month and product, for the example "turnover". Amounts as the system writes them. */
   turnover: Array<{ month: string; product: string; amount: string }> = []
   /** It books what it is asked to, and nobody hears of it. */
@@ -107,6 +110,8 @@ export class HelpdeskWorld {
       return Response.json({ refundId: `R-${refund.invoiceId}` })
     }
     if (kind === 'letters' && request.method === 'POST') return Response.json({ letterId: `L-${this.letters.push(((await request.json()) as { text: string }).text)}` })
+    if (kind === 'customers') return Response.json({ customers: this.customers.filter(({ name }) => name === url.searchParams.get('name')).slice(0, Number(url.searchParams.get('limit') ?? 100)) })
+    if (kind === 'addresses' && request.method === 'POST') return Response.json({ changeId: `A-${this.moved.push((await request.json()) as { customer: string; street: string })}` })
     if (kind === 'refunds' && this.isSilent) return Response.json({ error: 'away' }, { status: 503 })
     if (kind === 'refunds') return Response.json(this.refunds.some(({ invoiceId }) => invoiceId === url.searchParams.get('invoiceId')) ? { refundId: `R-${url.searchParams.get('invoiceId')}`, status: 'booked' } : { status: 'none' })
     return Response.json({ error: 'not_found' }, { status: 404 })

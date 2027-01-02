@@ -395,6 +395,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'answered-check', because: null }) }))).toContain('Somebody else has answered the customer already, so a person decides')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
     expect(words(show({ ask: approval({ askedBy: 'letter-check', because: null }) }))).toContain('it has a gap such as [Customer Name]')
+    expect(words(show({ ask: approval({ askedBy: 'one-of-several-check', because: null }) }))).toContain('Several records fit what was said, and this names one of them.')
     expect(words(show({ ask: approval({ askedBy: 'said-no', because: null }) }))).toContain('Somebody whom it is about has said no to what agents do with them.')
     expect(words(show({ ask: approval({ askedBy: 'system-check', because: null }) }))).toContain('The system wants a person to say yes first,')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')

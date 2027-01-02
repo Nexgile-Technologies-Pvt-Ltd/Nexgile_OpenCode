@@ -18,6 +18,7 @@ import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
@@ -367,6 +368,8 @@ export interface GatewayParts {
   taken?: Pick<TakenFromTexts, 'look'>
   /** Without it, a text that nobody has finished goes out as it is. */
   unfinished?: Pick<UnfinishedTexts, 'look'>
+  /** Without it, nobody hears that a record was taken out of several that fit just as well. */
+  several?: Pick<SeveralRecords, 'look'>
   clock: Clock
   log: GatewayLog
 }

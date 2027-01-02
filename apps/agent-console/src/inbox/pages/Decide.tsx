@@ -18,6 +18,7 @@ import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
 import { otherReadings } from '../other-reading.ts'
+import { otherRecords } from '../other-record.ts'
 import { deedOf } from '../own-title.ts'
 import { pace } from '../pace.ts'
 import { SAY_NO } from '../say-no.ts'
@@ -247,6 +248,9 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
         )}
         {you.may && otherReadings(view, language).map(({ written, value, wanted }) => (
           <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.reason', { written, value }), wanted)}>{t('inbox.decide.other', { value })}</Button>
+        ))}
+        {you.may && otherRecords(view).map(({ key, name, took, wanted }) => (
+          <Button key={`${took} ${key}`} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.record', { value: key, took }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value: visible(name) })}</Button>
         ))}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}

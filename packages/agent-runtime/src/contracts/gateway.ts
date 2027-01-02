@@ -22,6 +22,8 @@ export interface ActionRequest extends AskedAsHelper {
    * An agent that asks writes its input itself, and nobody has to say it.
    */
   aiWords?: true
+  /** For an action that a step asks for: the fields of its input in which something stands that a model has given, such as the customer whom an agent has chosen. */
+  chosenByAi?: readonly string[]
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
   /**
@@ -169,6 +171,7 @@ export const REFUSALS = {
   not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, or says something to whoever works with the agent',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
+  one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   over_limit: 'The limit does not leave this amount',
   unavailable: 'A check could not be made, so nothing is allowed',
   cannot_undo: 'This action cannot be taken back',

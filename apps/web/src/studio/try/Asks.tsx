@@ -45,7 +45,7 @@ interface AskProps {
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
 
 /** Who asks when it is not the action of the package. */
-const CHECKS: Readonly<Record<string, string>> = { 'answered-check': 'studio.try.ask.byAnswered', 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'letter-check': 'studio.try.ask.byLetter', 'reading-check': 'studio.try.ask.byReading', 'said-no': 'studio.try.ask.bySaidNo', 'system-check': 'studio.try.ask.bySystem', 'taken-back-check': 'studio.try.ask.byTakenBack' }
+const CHECKS: Readonly<Record<string, string>> = { 'answered-check': 'studio.try.ask.byAnswered', 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'letter-check': 'studio.try.ask.byLetter', 'one-of-several-check': 'studio.try.ask.bySeveral', 'reading-check': 'studio.try.ask.byReading', 'said-no': 'studio.try.ask.bySaidNo', 'system-check': 'studio.try.ask.bySystem', 'taken-back-check': 'studio.try.ask.byTakenBack' }
 
 /** Why a person has to say yes before an agent presses something on its computer. */
 const PRESSES: Readonly<Record<TryPress['for'], string>> = { send: 'studio.try.press.send', buy: 'studio.try.press.buy', delete: 'studio.try.press.delete', terms: 'studio.try.press.terms' }

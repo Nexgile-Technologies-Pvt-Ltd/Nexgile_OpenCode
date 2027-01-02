@@ -911,9 +911,17 @@ export class WorkflowRun {
   holdsAiText(step: Step, frame: Frame, form: 'value' | 'expression', field: string, name?: string): boolean {
     const part = this.checked.partOf(form, step, field)
     if (!part) return false
-    this.aiWords ??= aiWordsIn(this.checked.workflow, this.checked.pkg.workflows, (input) => (input === undefined ? this.wordsAbove.length > 0 : this.wordsAbove.includes(input)))
+    const words = this.wordsOfAi()
     const checked = name === undefined || !('kind' in part.checked) || part.checked.kind !== 'object' ? part.checked : part.checked.fields.find(([one]) => one === name)?.[1]
-    return checked !== undefined && holdsAiText(checked, this.values(frame), (text) => this.aiWords!.expression(step, text))
+    return checked !== undefined && holdsAiText(checked, this.values(frame), (text) => words.expression(step, text))
+  }
+  /** The fields of a `with` in which something stands that a model has given: a whole letter, or only the number of the customer whom an agent has chosen. */
+  fieldsByAi(step: Extract<Step, { with?: unknown }>): string[] {
+    const words = this.wordsOfAi()
+    return Object.entries((step.with ?? {}) as JsonObject).flatMap(([name, value]) => (words.value(step, value) ? [name] : []))
+  }
+  private wordsOfAi(): AiWords {
+    return (this.aiWords ??= aiWordsIn(this.checked.workflow, this.checked.pkg.workflows, (input) => (input === undefined ? this.wordsAbove.length > 0 : this.wordsAbove.includes(input))))
   }
   private aiWords: AiWords | null = null
   private get wordsAbove(): readonly string[] {

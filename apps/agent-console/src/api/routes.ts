@@ -32128,6 +32128,39 @@ export interface ApiRoutes {
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
       }>
+      oneOf: Array<{
+        paths: Array<Array<string>>
+        by: "name" | "list"
+        name: string | null
+        took: {
+          key: string
+          name: string | null
+          values: Record<string, unknown>
+        }
+        others: Array<{
+          key: string
+          name: string | null
+          values: Record<string, unknown>
+          puts: Array<{
+            path: Array<string>
+            value: unknown
+          }> | null
+        }>
+        more: number
+        tells: "other" | "both" | "nothing"
+        said: string | null
+        isTheirs: boolean
+        isCut: boolean
+        fields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+          people?: Record<string, string>
+        }
+      }>
       unfinished: Array<{
         path: Array<string>
         kind: "gap" | "attachment" | "to_us"
@@ -32800,6 +32833,39 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        oneOf: Array<{
+          paths: Array<Array<string>>
+          by: "name" | "list"
+          name: string | null
+          took: {
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+          }
+          others: Array<{
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+            puts: Array<{
+              path: Array<string>
+              value: unknown
+            }> | null
+          }>
+          more: number
+          tells: "other" | "both" | "nothing"
+          said: string | null
+          isTheirs: boolean
+          isCut: boolean
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+            people?: Record<string, string>
+          }
+        }>
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us"
@@ -33342,6 +33408,39 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        oneOf: Array<{
+          paths: Array<Array<string>>
+          by: "name" | "list"
+          name: string | null
+          took: {
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+          }
+          others: Array<{
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+            puts: Array<{
+              path: Array<string>
+              value: unknown
+            }> | null
+          }>
+          more: number
+          tells: "other" | "both" | "nothing"
+          said: string | null
+          isTheirs: boolean
+          isCut: boolean
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+            people?: Record<string, string>
+          }
+        }>
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us"
@@ -33881,6 +33980,39 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+        }>
+        oneOf: Array<{
+          paths: Array<Array<string>>
+          by: "name" | "list"
+          name: string | null
+          took: {
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+          }
+          others: Array<{
+            key: string
+            name: string | null
+            values: Record<string, unknown>
+            puts: Array<{
+              path: Array<string>
+              value: unknown
+            }> | null
+          }>
+          more: number
+          tells: "other" | "both" | "nothing"
+          said: string | null
+          isTheirs: boolean
+          isCut: boolean
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+            people?: Record<string, string>
+          }
         }>
         unfinished: Array<{
           path: Array<string>

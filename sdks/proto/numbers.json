@@ -831,7 +831,8 @@
       "is_answer": [68,"bool"],
       "never_by": [69,"list string"],
       "is_about_you": [70,"bool"],
-      "unfinished": [71,"list .Approval.Unfinished"]
+      "unfinished": [71,"list .Approval.Unfinished"],
+      "one_of": [72,"list .Approval.OneOf"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1540,6 +1541,37 @@
       "path": [1,"list string"],
       "kind": [2,"string"],
       "written": [3,"string"]
+    },
+    "Approval.OneOf": {
+      "paths": [1,"Value"],
+      "by": [2,"string"],
+      "name": [3,"string"],
+      "took": [4,".Approval.OneOf.Took"],
+      "others": [5,"list .Approval.OneOf.Other"],
+      "more": [6,"int64"],
+      "tells": [7,"string"],
+      "said": [8,"string"],
+      "is_theirs": [9,"bool"],
+      "fields": [10,".Approval.InputFields"],
+      "is_cut": [11,"bool"]
+    },
+    "Approval.OneOf.Took": {
+      "key": [1,"string"],
+      "name": [2,"string"],
+      "values": [3,"Struct"]
+    },
+    "Approval.OneOf.Other": {
+      "key": [1,"string"],
+      "name": [2,"string"],
+      "values": [3,"Struct"],
+      "puts": [4,".Approval.OneOf.Other.PutsList"]
+    },
+    "Approval.OneOf.Other.Put": {
+      "path": [1,"list string"],
+      "value": [2,"Value"]
+    },
+    "Approval.OneOf.Other.PutsList": {
+      "items": [1,"list .Approval.OneOf.Other.Put"]
     }
   },
   "calls": {

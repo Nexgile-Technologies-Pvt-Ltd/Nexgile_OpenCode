@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'approvals' | 'sources' | 'lists' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'approvals' | 'sources' | 'lists' | 'chosen' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -49,6 +49,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   workbenches: { title: 'Agents with a workbench', about: 'An agent can have a computer of its own with a shell, a folder and named packages, in a sealed box that reaches only what the package and the area both name ([A workbench for an agent](workbench.md)).' },
   approvals: { title: 'Approvals and branches that a word decides', about: 'An approval can depend on what stands in the input of its action, and a branch on what an agent has answered. A number or a choice says clearly what happens. A free text of a model does not.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
+  chosen: { title: 'One record out of several', about: 'A search finds several records, and an action works with one of them. Where an agent chooses, the Runtime looks at it ([One of several](one-of-several.md)). Where a step takes the first one, this check says so.' },
   lists: { title: 'Lists in a short form', about: 'With `lists`, long lists stand in what a model reads with their names once ([Long lists in a short form](short-lists.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
@@ -989,6 +990,11 @@ export const CODES = codes({
     group: 'approvals', severity: 'warning',
     says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',
     why: 'The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.',
+  },
+  FIRST_OF_FOUND: {
+    group: 'chosen', severity: 'warning',
+    says: 'An action works with the first record that a search has found, and nothing looks at how many there are.',
+    why: 'Three customers are called Anna Miller, and the address is changed at the one that stands first in the answer. Nobody sees a mistake: one Anna Miller was looked for, and one was found.',
   },
   ACTS_ON_CALCULATION: {
     group: 'calculations', severity: 'warning',

@@ -1023,6 +1023,16 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS}`)],
   },
   {
+    code: 'FIRST_OF_FOUND', name: 'the-first-invoice-of-a-customer', base: 'complaints', at: { file: COMPLAINT, path: 'steps[2].items' },
+    changes: [
+      swap(COMPLAINT, '    kind: each\n    items: ${steps.read-it.output.invoiceIds}\n    at_once: 1\n    max: 20\n    steps:\n      - id: mark\n', '    kind: each\n    items: first(${steps.invoices.output}, 1)\n    at_once: 1\n    max: 20\n    steps:\n      - id: mark\n'),
+      swap(COMPLAINT, 'action: mark-invoice\n        with: { invoiceId: "${item}" }', 'action: mark-invoice\n        with: { invoiceId: "${item.invoiceId}" }'),
+      swap(COMPLAINT, '  - id: mark-all\n', '  - id: invoices\n    title: Which invoices does the customer have?\n    kind: read\n    read: find-invoices\n    with: { customerId: "${input.customerId}" }\n\n  - id: mark-all\n'),
+      swap('policies/service.cedar', 'action in [Action::"mark-invoice", Action::"unmark-invoice"]', 'action in [Action::"find-invoices", Action::"mark-invoice", Action::"unmark-invoice"]'),
+    ],
+    repair: [swap(COMPLAINT, '    kind: each\n    items: first(${steps.invoices.output}, 1)\n', '    kind: each\n    when: len(${steps.invoices.output}) == 1\n    items: first(${steps.invoices.output}, 1)\n')],
+  },
+  {
     code: 'PARTS_DO_NOT_MEET', name: 'a-voucher-for-each-order', base: 'refund', at: { file: VOUCHER, path: 'approval.in_parts.same' },
     changes: [
       swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS.replace(' }', ', name: money-back }')}`),

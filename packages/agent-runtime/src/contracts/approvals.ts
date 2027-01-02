@@ -142,6 +142,41 @@ export interface TwoWays {
   by?: string
 }
 
+/** One of several records that an answer held: what tells it from the others, and what it is called. */
+export interface FoundRecord {
+  key: string
+  name: string | null
+  /** What is another one at each of them. `address.city`: it stands in the address. */
+  values: Array<{ field: string; value: string | number }>
+}
+
+/**
+ * The action names a record that stood beside others that fit just as well, such as three customers with one name, and nothing in the case says that it is
+ * this one. `oneOfSeveral` of `@nexgile/agent-spec/claims` finds them.
+ */
+export interface OneOfSeveral {
+  /** Where it stands in the input: `/customer_id`. */
+  paths: string[]
+  /** `name`: they have the name that the case says. `list`: they stand in one list, such as the orders of a customer. Nobody is asked because of a list alone. */
+  by: 'name' | 'list'
+  name: string | null
+  took: FoundRecord
+  /** The first one is the one for which most speaks. `puts`: what stands in the input with this one, by its place. Null: the answer did not hold it. */
+  others: Array<FoundRecord & { puts: Record<string, Json> | null }>
+  /** So many more that are not in `others`. */
+  more: number
+  /** What the case says: something that only another one has, something of both, or nothing. */
+  tells: 'other' | 'both' | 'nothing'
+  /** The words of the case that speak for the first of `others`. Left out also when they only stand in what was read with the access of a person. */
+  said?: string
+  /** It was read with the access of a person, and what stands in it is for nobody else: `took` and `others` are without values then. */
+  isTheirs: boolean
+  /** Only one with this name was asked for, or the answer says that there are more: nobody knows how many. `others` is empty and `more` is 0 then. */
+  isCut?: true
+  /** The answer that held them, and the fields on the way to their list: `customers`, or nothing when the answer is the list. */
+  from: { observationId: string; list: string }
+}
+
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
 export interface AnsweredMeanwhile {
   /** Its number in that system. */
@@ -203,6 +238,10 @@ export interface ApprovalRequest {
    * model for whoever works with it. `askedBy` is `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
+  /**
+   * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
+   */
+  oneOf?: OneOfSeveral[]
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */

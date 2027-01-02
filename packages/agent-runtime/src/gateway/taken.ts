@@ -62,7 +62,7 @@ export class TakenFromTexts {
   async look(scope: RunScope, observationIds: readonly string[], values: readonly TakenValue[], isAnswered: boolean): Promise<Taken | null> {
     let possible = values.filter(canBeTwo)
     if (possible.length > 0 && !isAnswered) {
-      const said = await this.saidByPeople(scope)
+      const said = await saidByPeople(this.parts, scope)
       possible = possible.filter(({ kind, value }) => !said.has(kind === 'day' ? value : plain(value)))
     }
     if (possible.length === 0) return null
@@ -70,18 +70,19 @@ export class TakenFromTexts {
     const all = readTwoWays(possible, await this.parts.said.texts(scope, observationIds), { ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
     return { all, asks: all.some(({ kind, tells }) => tells !== 'nothing' || (kind === 'day' ? days : numbers) === 'ask') }
   }
-
-  /** The days and numbers to which somebody has said yes in this run, and those that they wanted in the place of what they refused. Nobody is asked about one of them twice. */
-  private async saidByPeople({ areaId, runId }: RunScope): Promise<Set<string>> {
-    const decisions = await this.parts.store.inArea(areaId, (tx) => listDecisionsOfRun(tx, runId), 'gateway.decided')
-    const said = new Set<string>()
-    for (const { about, answer, wanted } of decisions) {
-      const values = answer === 'yes' ? (await this.parts.approvals.get(areaId, about))?.request.input : answer === 'no' ? wanted : null
-      for (const value of scalarsOf(values as Json | undefined)) said.add(/^\d{4}-\d{2}-\d{2}T/u.test(value) ? value.slice(0, 10) : value)
-    }
-    return said
-  }
 }
 
-const scalarsOf = (value: Json | undefined): string[] =>
-  typeof value === 'number' ? [plain(String(value))] : typeof value === 'string' ? [/^[-+]?\d+(?:\.\d+)?$/u.test(value) ? plain(value.replace(/^[-+]/u, '')) : value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(scalarsOf) : []
+/** The values to which somebody has said yes in this run, and those that they wanted in the place of what they refused. Nobody is asked about one of them twice. */
+export async function saidByPeople({ store, approvals }: Pick<TakenParts, 'store' | 'approvals'>, { areaId, runId }: RunScope): Promise<Set<string>> {
+  const decisions = await store.inArea(areaId, (tx) => listDecisionsOfRun(tx, runId), 'gateway.decided')
+  const said = new Set<string>()
+  for (const { about, answer, wanted } of decisions) {
+    const values = answer === 'yes' ? (await approvals.get(areaId, about))?.request.input : answer === 'no' ? wanted : null
+    for (const value of sayable(values as Json | undefined)) said.add(/^\d{4}-\d{2}-\d{2}T/u.test(value) ? value.slice(0, 10) : value)
+  }
+  return said
+}
+
+/** Every value of an input in the form in which `saidByPeople` has it. */
+export const sayable = (value: Json | undefined): string[] =>
+  typeof value === 'number' ? [plain(String(value))] : typeof value === 'string' ? [/^[-+]?\d+(?:\.\d+)?$/u.test(value) ? plain(value.replace(/^[-+]/u, '')) : value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(sayable) : []
