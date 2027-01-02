@@ -630,7 +630,11 @@ export class Gateway implements ActionGateway {
   private async change(p: Passage): Promise<ActionResult> {
     const { request, release } = p
     // Whatever was decided since: what this request did already is told, and never as a refusal. Unless a person takes it back: then it is not done
-    const before = await this.parts.ledger.findRequest(request.scope.areaId, { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id })
+    const { attempt: before, before: earlier } = await this.parts.ledger.requestAndBefore(
+      request.scope.areaId,
+      { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id },
+      p.undoes === null ? release.takenBackWith(request.tool.id) : [],
+    )
     if (before && before.state !== 'claimed' && this.parts.ledger.inputs.isSame(noteOf(before).asked, request.input) && !(await this.undoOfDone(p, before))) {
       const end = await this.outcome(p, before)
       if (!(await this.stillAsks(p, end))) return this.answer(p, end)
@@ -721,7 +725,7 @@ export class Gateway implements ActionGateway {
       const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
 
-      const makesUpFor = await this.madeUpFor(p, tool, own.key, who.timeZone)
+      const makesUpFor = this.madeUpFor(p, tool, own.key, earlier, who.timeZone)
       const { part: _, ...agreed } = claim // what somebody has said yes to is not added up
       const taken = await this.parts.ledger.claim(approval ? agreed : claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor)) // 10
       if (taken.kind === 'adds_up') { // somebody else was faster, and with theirs it is too much
@@ -1557,10 +1561,8 @@ export class Gateway implements ActionGateway {
    * the key: an undo of a person would have the same. It changes nothing of what may happen, it only says later that the first one does not stand there any more. Null: there
    * is none, or nobody can tell.
    */
-  private async madeUpFor(p: Passage, tool: PreparedAction, key: readonly string[], timeZone: string): Promise<string | null> {
-    const actions = p.undoes === null ? p.release.takenBackWith(tool.id) : []
-    if (actions.length === 0) return null
-    for (const first of await this.parts.ledger.doneBefore(p.request.scope, actions)) {
+  private madeUpFor(p: Passage, tool: PreparedAction, key: readonly string[], earlier: readonly LedgerAttempt[], timeZone: string): string | null {
+    for (const first of earlier) {
       try {
         const input = plainAmounts(tool.input, undoInput(first, tool)) as JsonObject
         const other = ownKeyOf(p, tool, { input, run: runOf(p.request, p.run, timeZone, p.worksFor) })

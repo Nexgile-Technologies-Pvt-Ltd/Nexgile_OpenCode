@@ -208,23 +208,23 @@ export class PostgresLedger implements Ledger {
 
   /** The attempt that this request of the run made, unless it failed. */
   async findRequest(areaId: string, request: { runId: string; requestKey: string; actionId: string }): Promise<LedgerAttempt | null> {
-    const row = await this.store.inArea(areaId, (tx) => findAttemptOfRequest(tx, { ...request, action: request.actionId }), 'ledger.find_request')
-    return row && this.whole(areaId, row)
+    return (await this.requestAndBefore(areaId, request, [])).attempt
+  }
+
+  /** The same, and what of the actions `of` was done for the same piece of work, the newest first. Both are one question to the database: each action asks it. */
+  async requestAndBefore(areaId: string, request: { runId: string; requestKey: string; actionId: string }, of: readonly string[]): Promise<{ attempt: LedgerAttempt | null; before: LedgerAttempt[] }> {
+    const { row, rows } = await this.store.inArea(areaId, async (tx) => {
+      const [row, ids] = await Promise.all([findAttemptOfRequest(tx, { ...request, action: request.actionId }), of.length > 0 ? listDoneBefore(tx, request.runId, of) : []])
+      return { row, rows: await Promise.all(ids.map((id) => getAttempt(tx, id))) }
+    }, 'ledger.find_request')
+    const [attempt, ...before] = await Promise.all([row && this.whole(areaId, row), ...rows.filter((one) => one !== null).map((one) => this.whole(areaId, one))])
+    return { attempt: attempt ?? null, before: before.filter((one) => one !== null) }
   }
 
   /** The attempt that takes this one back, unless it failed. */
   async undoOf(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {
     const row = await this.store.inArea(areaId, (tx) => findUndoOf(tx, attemptId), 'ledger.undo_of')
     return row && this.whole(areaId, row)
-  }
-
-  /** What of these actions was done for the same piece of work as the run `runId`, the newest first. */
-  async doneBefore({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[]): Promise<LedgerAttempt[]> {
-    const rows = await this.store.inArea(areaId, async (tx) => {
-      const found = await listDoneBefore(tx, runId, actions)
-      return Promise.all(found.map((id) => getAttempt(tx, id)))
-    }, 'ledger.done_before')
-    return Promise.all(rows.filter((row) => row !== null).map((row) => this.whole(areaId, row)))
   }
 
   async send(areaId: string, attemptId: string, options: SendOptions = {}): Promise<LedgerAttempt> {
