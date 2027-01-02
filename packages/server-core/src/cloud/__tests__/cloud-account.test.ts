@@ -22,6 +22,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { getSourceCredentialManager, loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
 import { CLOUD_SIGN_IN_MISMATCH, CloudNotSignedInError, CloudTokenRefusedError, NexgileCloudAccount, type CloudCallbackServer, type CloudProfile } from '../cloud-account'
+import { CloudOAuthError } from '../cloud-oauth'
 import { CloudSpecsService } from '../cloud-specs-source'
 import { cloudWorkspaceChoiceOf } from '../../handlers/rpc/cloud-specs'
 
@@ -494,6 +495,16 @@ describe('the workspaces of the account', () => {
       address: base,
       organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev', workspaces: [{ id: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1', name: 'hello-world', state: 'running', role: 'owner' }] }],
     })
+  })
+
+  it('no gateway token while the cloud is away: the error says so, and only a sign-in that is missing or refused asks for one (#2305)', async () => {
+    setCloudSettings({ address: base })
+    const said = (error: unknown) => new CloudSpecsService({ account: { getGatewayToken: async () => { throw error } } as unknown as NexgileCloudAccount, env: {}, notAllowed: () => null })
+      .gatewayToken(base).then(() => null, (e: Error & { data?: unknown }) => [e.message, e.data])
+    for (const away of [new TypeError('fetch failed'), new DOMException('The operation timed out.', 'TimeoutError'), new CloudOAuthError('Renewing failed: HTTP 503', undefined, 503), new CloudOAuthError('Renewing failed', undefined, 429)]) {
+      expect(await said(away)).toEqual([`Could not reach Nexgile Cloud at ${base}.`, { isAway: true }])
+    }
+    for (const missing of [new CloudNotSignedInError(), new CloudOAuthError('Renewing failed', 'invalid_target', 400)]) expect(await said(missing)).toEqual([missing.message, undefined])
   })
 
   it('opening a cloud workspace (HND-05): the account signs in alone, a gateway token only for the address in force, and one local entry per cloud workspace', async () => {

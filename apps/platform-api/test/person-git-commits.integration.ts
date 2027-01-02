@@ -179,8 +179,13 @@ describe('what a workspace tells of', () => {
       { data: { commits: [{ sha: 'main', at }] } },
       { data: { as: 'root', commits: [{ sha: sha(), at }] } },
       { data: { commits: [] } },
-      { data: { commits: [{ sha: sha(), at, message: 'Fix the total' } as never] } },
-    )).toEqual({ accepted: 0, rejected: ['invalid_data', 'invalid_data', 'invalid_data', 'invalid_data'] })
+    )).toEqual({ accepted: 0, rejected: ['invalid_data', 'invalid_data', 'invalid_data'] })
+    // a field that only a later release knows is left out, and the commit counts
+    const later = sha()
+    expect(await tell(mias, { userId: mia.userId, data: { commits: [{ sha: later, at, message: 'Fix the total' } as never] } })).toEqual({ accepted: 1, rejected: [] })
+    const all = (await admin()`select * from agent_commits`) as { sha: string }[]
+    expect([all.map((row) => row.sha), JSON.stringify(all).includes('Fix the total')]).toEqual([[later], false])
+    await admin()`delete from agent_commits`
     await tell(eddies, { title: `Token ghp_${'a1B2'.repeat(9)} works`, data: { as: 'bot', why: 'moon_phase', commits: [{ sha: sha(), at: new Date(w.clock.now + 30 * DAY).toISOString() }] } })
     const [row] = await admin()`select title, why, committed_at from agent_commits`
     expect(row).toMatchObject({ why: null, committed_at: new Date(w.clock.now) })

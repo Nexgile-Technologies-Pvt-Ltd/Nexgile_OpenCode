@@ -3,62 +3,12 @@
  * colleague changed was there only after a reload.
  */
 import { randomUUID } from 'node:crypto'
-import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
-import type { Browser, Page } from '@playwright/test'
-import { clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import type { Page } from '@playwright/test'
+import { pageOverWay } from '../support/dead-lines.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
-const web = new URL(process.env.NEXGILE_E2E_WEB_URL ?? 'http://localhost:5180')
 /** `GET …/spec-projects/:id/events`, and not the questions of a page that has no stream. */
 const isStream = (url: URL) => /\/spec-projects\/[^/]+\/events$/.test(url.pathname) && !url.searchParams.has('once')
-
-/** The owner's page over a way to the web app on which a connection can die without a word: the far side goes on believing in it. */
-async function pageOverWay(browser: Browser, team: SpecsTeam) {
-  const pairs = new Set<{ from: Socket; to: Socket; isDead: boolean }>()
-  const relay = createServer((from) => {
-    const to = connect(Number(web.port), web.hostname)
-    const pair = { from, to, isDead: false }
-    pairs.add(pair)
-    const pass = (one: Socket, other: Socket) => {
-      one.on('data', (data) => void (pair.isDead || other.write(data)))
-      one.on('close', () => void (pair.isDead || other.destroy()))
-      one.on('error', () => undefined)
-    }
-    pass(from, to)
-    pass(to, from)
-  })
-  await new Promise<void>((done) => relay.listen(0, web.hostname, done))
-  const origin = `${web.protocol}//${web.hostname}:${(relay.address() as AddressInfo).port}`
-  const context = await browser.newContext({ baseURL: origin, storageState: await team.owner.page.context().storageState() })
-  // the platform takes what somebody writes from its own address only, which is not the one of this way
-  await context.route(
-    (url) => url.origin === origin,
-    async (route) => {
-      const asked = route.request()
-      if (asked.method() === 'GET') return route.continue()
-      return route.fulfill({ response: await route.fetch({ url: asked.url().replace(origin, web.origin), headers: { ...asked.headers(), origin: web.origin } }) })
-    },
-  )
-  return {
-    page: await context.newPage(),
-    /** The browser says that it is offline, and a moment later that it is not. */
-    async comesBack() {
-      await context.setOffline(true)
-      await context.setOffline(false)
-    },
-    /** `isHeard`: the browser hears that the line is down; the service never does. */
-    breaks(isHeard: boolean) {
-      for (const pair of pairs) {
-        pair.isDead = true
-        if (isHeard) pair.from.destroy()
-      }
-    },
-    async close() {
-      await context.close()
-      relay.close()
-      for (const { from, to } of pairs) for (const one of [from, to]) one.destroy()
-    },
-  }
-}
 
 async function projectOf(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Dead lines', key: 'DED' })
@@ -77,7 +27,7 @@ test('the network goes away again and again: each time the page follows what oth
   test.slow()
   const team = await specsTeam(browser, [])
   const { at, isFollowedBy } = await projectOf(team)
-  const way = await pageOverWay(browser, team)
+  const way = await pageOverWay(browser, await team.owner.page.context().storageState())
   const { page } = way
   try {
     const refused: string[] = []
@@ -99,10 +49,49 @@ test('the network goes away again and again: each time the page follows what oth
   }
 })
 
+test('the same for the bell: each time it counts what is new for its person', async ({ browser, specsTeam }) => {
+  test.slow()
+  // somebody of their own: the places for streams are counted for a person, whatever else runs
+  const email = `train-${randomUUID().slice(0, 8)}@acme.test`
+  const team = await specsTeam(browser, [{ email, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Dead lines', key: 'DED' })
+  await addProjectMember(team, project.id, email, 'editor')
+  const person = team.people[email]!
+  const way = await pageOverWay(browser, await person.page.context().storageState())
+  const { page } = way
+  const isBell = (url: URL) => url.pathname.endsWith('/me/notifications/stream')
+  try {
+    const refused: string[] = []
+    page.on('response', (answer) => {
+      if (isBell(new URL(answer.url())) && answer.status() !== 200) refused.push(`${answer.status()} ${answer.url()}`)
+    })
+    const open = page.waitForResponse((answer) => isBell(new URL(answer.url())))
+    await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/items`)
+    await open
+    const bell = page.getByRole('button', { name: /^Notifications/ })
+    const isCounted = async (drop: number) => {
+      const before = (await bell.getAttribute('aria-label'))!
+      await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: `For you ${drop}`, assigneeId: person.userId } }, { idempotencyKey: randomUUID() })
+      await expect(bell, `after drop ${drop}`).not.toHaveAccessibleName(before)
+    }
+    await isCounted(0)
+    for (let drop = 1; drop <= 8; drop++) {
+      const again = page.waitForResponse((answer) => isBell(new URL(answer.url())))
+      way.breaks(true)
+      await way.comesBack()
+      await again
+      await isCounted(drop)
+    }
+    expect(refused).toEqual([])
+  } finally {
+    await way.close()
+  }
+})
+
 test('the line dies and nobody says so: the page finds out by itself', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const { at, isFollowedBy } = await projectOf(team)
-  const way = await pageOverWay(browser, team)
+  const way = await pageOverWay(browser, await team.owner.page.context().storageState())
   const { page } = way
   try {
     await page.clock.install()

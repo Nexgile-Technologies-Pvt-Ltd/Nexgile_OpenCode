@@ -461,7 +461,9 @@ export class GitHubHostClient implements GitHostClient {
 
   async getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
     try {
-      const b = await this.call<{ commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } }>(repo, { endpoint: 'repos.branch', path: `/branches/${enc(branch)}` })
+      const b = await this.call<{ name?: unknown; commit?: { sha?: unknown; commit?: { tree?: { sha?: unknown } } } }>(repo, { endpoint: 'repos.branch', path: `/branches/${enc(branch)}` })
+      // GitHub sends whoever asks for the earlier name of a renamed branch on to the present one, for as long as no other branch takes that name
+      if (typeof b.name === 'string' && b.name !== branch) return null
       const commitSha = b.commit?.sha
       const treeSha = b.commit?.commit?.tree?.sha
       if (typeof commitSha !== 'string' || !SHA.test(commitSha) || typeof treeSha !== 'string' || !SHA.test(treeSha)) throw new GitHubRequestError('repos.branch', 200, 'the branch has no commit and tree', false)

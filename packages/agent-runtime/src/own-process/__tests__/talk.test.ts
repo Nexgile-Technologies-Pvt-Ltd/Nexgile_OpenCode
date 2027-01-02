@@ -221,6 +221,18 @@ describe.skipIf(process.platform === 'win32')('ended by somebody else', () => {
     })
     expect(answer).toEqual({ ok: false, why: 'no_room' })
   })
+  test('while much is written to it, and nobody has heard yet that it is gone', async () => {
+    const answer = await talking().talk(async (one) => {
+      process.kill(Number(await ask(one, 'pid')), 'SIGKILL')
+      // it is gone, and this program has not looked yet
+      Bun.sleepSync(50)
+      await one.send(new Uint8Array(MB))
+      return one.hear()
+    })
+    expect(answer).toEqual({ ok: false, why: 'no_room' })
+    // a write that failed and that nobody hears makes this test fail here, and ended a whole Runtime
+    await Bun.sleep(10)
+  })
 })
 
 describe.skipIf(process.platform !== 'linux')('the memory', () => {

@@ -11,7 +11,7 @@
  * onOpenFileExternal and onRevealInFinder come from PlatformContext — no per-overlay callbacks.
  */
 
-import { useState, useCallback, type CSSProperties, type ReactNode } from 'react'
+import { useState, useCallback, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Check, ChevronDown, Copy, ExternalLink, FolderOpen, X, type LucideIcon } from 'lucide-react'
@@ -25,6 +25,7 @@ import {
 } from '../ui/StyledDropdown'
 import { usePlatform } from '../../context/PlatformContext'
 import { cn } from '../../lib/utils'
+import { copyAnswer } from '../../lib/copy-answer'
 
 /** Structured type badge — tool/format indicator (e.g. "Read", "Image", "Bash") */
 export interface OverlayTypeBadge {
@@ -210,10 +211,10 @@ export function FullscreenOverlayBaseHeader({
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = useCallback(async () => {
+  const handleCopy = useCallback(async (event: MouseEvent<HTMLButtonElement>) => {
     if (!copyContent) return
     try {
-      await navigator.clipboard.writeText(copyContent)
+      await copyAnswer(copyContent, event.currentTarget.closest('[role="dialog"]'))
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch (err) {

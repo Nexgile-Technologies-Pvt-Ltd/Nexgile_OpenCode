@@ -209,7 +209,9 @@ describe('it is the same', () => {
 })
 
 describe('an entry that somebody writes by hand with a name that the last list cannot know', () => {
+  const told = async () => (await w.sql`select 1 from notifications where type = 'company_map.source_changed' and payload->>'source' = ${erp}`).length
   const nameAmount = async (column: string): Promise<void> => {
+    const before = await told()
     const { revision, content } = await w.entry(invoice)
     const { fields } = content as unknown as ReturnType<typeof INVOICE>
     await w.decide(invoice, { decision: 'change', revision, note: '', content: { ...content, fields: { ...fields, amount: { ...fields.amount, column } } } as never }, w.editor)
@@ -219,7 +221,7 @@ describe('an entry that somebody writes by hand with a name that the last list c
     // it and the number over it go on, nobody hears of anything, and the source is read at once
     expect([await states(), await w.checks()]).toEqual([['approved', 'approved', 'approved', 'approved'], 1])
     expect((await now()).changes).toMatchObject([{ code: 'gone', column, state: 'waiting', hits: { total: 2 } }])
-    expect(await w.sql`select 1 from notifications where type = 'company_map.source_changed' and payload->>'source' = ${erp}`).toHaveLength(0)
+    expect(await told()).toBe(before)
     w.pass(5_000)
   }
   test('the column came today: the source has it, and nothing was ever wrong', async () => {
@@ -227,6 +229,24 @@ describe('an entry that somebody writes by hand with a name that the last list c
     await w.tells(erp, tables({ invoices: renamed(INVOICES, { amount: 'net' }) }))
     await w.look()
     expect([await states(), (await changes()).items]).toEqual([['approved', 'approved', 'approved', 'approved'], []])
+  })
+  test('what else had changed before they approved it is answered with the approval, also while the source is read again', async () => {
+    const other = { ...INVOICES, paid: 'made_up' }
+    await w.tells(erp, tables({ invoices: other }))
+    await w.look()
+    expect((await now()).changes).toMatchObject([{ column: 'paid', state: 'asked' }])
+    w.pass(60_000)
+    await nameAmount('net')
+    for (const _ of [1, 2]) {
+      await w.tells(erp, tables({ invoices: renamed(other, { amount: 'net' }) }))
+      await w.look()
+      expect([await states(), (await changes()).items]).toEqual([['approved', 'approved', 'approved', 'approved'], []])
+      w.pass(DAY)
+    }
+    // another type again is another question
+    await w.tells(erp, tables({ invoices: renamed(INVOICES, { amount: 'net' }) }))
+    await w.look()
+    expect((await now()).changes).toMatchObject([{ column: 'paid', was: 'made_up', state: 'asked' }])
   })
   test('it is a slip of the pen: the source does not have it, and the entry gives no answer', async () => {
     await nameAmount('nett')

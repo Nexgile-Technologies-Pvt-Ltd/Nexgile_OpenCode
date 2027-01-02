@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { OVER, type Followed } from '../../runs/follow.ts'
 import { caseInWords } from '../../runs/name.ts'
-import { StateMark } from '../../runs/pages/StateMark.tsx'
+import { CameBack, StateMark } from '../../runs/pages/StateMark.tsx'
 import { Story } from '../../runs/pages/Story.tsx'
 import { useRunEvents } from '../../runs/pages/useRunEvents.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -63,6 +63,7 @@ export function OneCase({ area, me, id }: Pick<WorkPageProps, 'area' | 'me'> & {
         <div className="max-w-3xl space-y-4">
           <div className="space-y-1 text-label">
             <StateMark state={run.state} />
+            <CameBack run={run} />
             <p className="break-words text-secondary">
               {visible(run.names.workflows[run.workflow] ?? run.workflow)} · {t('work.cases.began', { at: times.moment(run.createdAt) })}
               {run.endedAt !== null && ` · ${t('work.cases.ended', { at: times.moment(run.endedAt) })}`}

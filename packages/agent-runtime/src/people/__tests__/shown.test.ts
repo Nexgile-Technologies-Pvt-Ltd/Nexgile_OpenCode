@@ -211,6 +211,15 @@ test('one of several that fit just as well stands there beside the others', () =
   expect(shownText({ ...request, oneOf: [] })).toBe(shownText(request))
 })
 
+test('the day on which something came in stands there beside the one that the request says', () => {
+  const read = (cameIn: Partial<NonNullable<ApprovalRequest['cameIn']>>) => shownText({ ...request, askedBy: 'received-check', cameIn: { says: [], late: [], came: ['2026-11-30'], ...cameIn } }).split('\n').slice(4, -1).filter((line) => /came in|2026-12-02|late/u.test(line))
+  expect(read({ says: [{ path: '/received_on', written: null, day: '2026-12-02' }, { path: '/text', written: 'We received it\non 2 December.', day: '2026-12-02' }] })).toEqual([
+    'Something of this case came in on 2026-11-30. The request says another day:', '  received_on: 2026-12-02', '  “We received it\\non 2 December.”: 2026-12-02',
+  ])
+  expect(read({ late: ['Your letter came too late.'], came: ['2026-11-30', '2026-12-01'] })).toEqual(['Something of this case came in on 2026-11-30 and on 2026-12-01. The request says that somebody was too late:', '  “Your letter came too late.”'])
+  expect(read({ says: [{ path: '/received_on', written: null, day: '2026-12-02' }], came: [] })[0]).toBe('On which day something of this case came in was read with the access of a person, so it is not shown. The request says another day:')
+})
+
 test('what it takes from a text that holds on other days stands there with both days', () => {
   const terms = { title: 'Terms\nof sale', address: 'https://docs.acme.test/terms', from: '2027-01-01', until: null }
   const read = (otherDay: Partial<NonNullable<ApprovalRequest['otherDay']>>) => shownText({ ...request, askedBy: 'day-check', otherDay: { says: ['14 days'], documents: [terms], of: { kind: 'order', day: '2026-12-28' }, day: '2026-12-28', ...otherDay } }).split('\n').slice(4, -1).filter((line) => !line.startsWith('Case') && /holds|order|asked on|from|until/u.test(line))
@@ -236,6 +245,17 @@ test('what somebody writes that we have promised stands there with its words, an
     'Case: case-1',
   ])
   expect(shownText({ ...request, promised: null } as never)).toBe(shownText(request))
+})
+
+test('what a letter says is attached and is not here stands there with its words, and the text that thanks for it', () => {
+  const missing = (change: object) => shownText({ ...request, notAttached: { sentences: ['The receipt is\nattached.'], more: 0, isTheirs: false, why: 'none', ...change } as never }).split('\n').slice(4)
+  expect(missing({})[0]).toBe('A letter says that something is attached, and no file came with it: “The receipt is\\nattached.”')
+  expect(missing({ why: 'link', more: 2, isTheirs: true }).slice(0, 3)).toEqual([
+    'A letter says that something is attached, and only the address of a file stands in it, and nobody here has opened it: “The receipt is\\nattached.”', '  2 more such sentences',
+    'A letter says that something is attached, and only the address of a file stands in it, and nobody here has opened it. It was read with the access of a person, so what was written is not shown',
+  ])
+  expect(shownText({ ...request, notAttached: null } as never)).toBe(shownText(request))
+  expect(shownText({ ...request, askedBy: 'letter-check', unfinished: [{ kind: 'not_attached', path: '/text', written: 'Thank you for the receipt.' }] })).toContain('It reads as if they had attached it, and nothing came with their letter: Thank you for the receipt.')
 })
 
 test('small ones are added up, and this one is too much with those that went out before', () => {

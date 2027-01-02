@@ -44,21 +44,21 @@ async function keep(page: Page, name: string, reason = 'We want to know', meanwh
   await dialog(page).getByRole('button', { name: 'Keep it now' }).click()
 }
 
-test('ten alerts with one press, one of them tells a chat and a webhook, somebody takes it, and it is over', async ({ context, bench }) => {
+test('eleven alerts with one press, one of them tells a chat and a webhook, somebody takes it, and it is over', async ({ context, bench }) => {
   test.slow()
   const { page, api } = await open(bench, context, 'penny')
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Alerts' })).toHaveAttribute('aria-current', 'page')
   await expect(main(page)).toContainText('Somebody is told when agents fail, cost too much or get worse.')
-  await expect(box(page, 'Nobody is told yet. Begin with these 10').getByRole('listitem')).toHaveCount(10)
+  await expect(box(page, 'Nobody is told yet. Begin with these 11').getByRole('listitem')).toHaveCount(11)
   await expect(told(page)).toContainText('Nobody was told of anything in this time.')
   await expectAccessible(page)
-  await main(page).getByRole('button', { name: 'Turn on all 10' }).click()
+  await main(page).getByRole('button', { name: 'Turn on all 11' }).click()
   await dialog(page).getByLabel(REASON).fill('We want to know')
   await expectAccessible(page)
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Turn on now' }).click()
-  await hears(page, '10 alerts are on.')
-  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(10)
+  await hears(page, '11 alerts are on.')
+  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(11)
 
   // one of them gets a chat and a signed webhook, and the email only if the webhook does not work
   await main(page).getByRole('link', { name: 'More than 5 % of runs fail' }).click()

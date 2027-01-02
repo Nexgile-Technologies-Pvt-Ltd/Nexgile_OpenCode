@@ -60,6 +60,15 @@ describe('what is found', () => {
     for (const word of ['Rosa', 'rosa', 'burnt', Buffer.from('rosa').toString('hex')]) expect(rows, word).not.toContain(word)
   })
 
+  test('data in the wrong hands stands beside it, behind what has hurt somebody', async () => {
+    const scope = await x.addCase({ text: 'x' }, true)
+    const WRONG_HANDS = 'You have sent me the invoice of another customer.'
+    expect(await came(scope, [letter(`${WRONG_HANDS} ${HURT}`), letter(WRONG_HANDS, 1, { sender: 'bo@beispiel.test' })])).toEqual(['hurt', 'data'])
+    expect((await all()).map(({ kinds, said }) => [kinds, said?.sentences])).toEqual([[['data'], [WRONG_HANDS]], [['hurt', 'data'], [WRONG_HANDS, HURT]]])
+    expect((await troubles())[0]!.message).toContain('or that data is in the wrong hands')
+    expect(await waits(scope, undefined, ['o-1'])).toEqual(['hurt', 'data'])
+  })
+
   test('a letter without such a sentence writes nothing, and neither does an area without the page', async () => {
     const scope = await x.addCase({ text: 'x' }, true)
     expect([await came(scope, [letter('The lamp does not fit.')]), await came(scope, [letter(HURT)], 'o-1', { isOn: () => false })]).toEqual([[], []])

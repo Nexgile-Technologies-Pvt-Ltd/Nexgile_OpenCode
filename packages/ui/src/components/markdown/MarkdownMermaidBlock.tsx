@@ -7,6 +7,7 @@ import { renderInlineMermaidSvg } from './mermaid-inline-svg'
 import { useScrollFade } from './useScrollFade'
 import { PreviewBlockAction, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
 import { SaveBlockAsArtifactAction } from './save-as-artifact'
+import { DRAWN_FROM } from '../../lib/copied-part'
 import { useTranslation } from 'react-i18next'
 
 // ============================================================================
@@ -164,7 +165,7 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
   return (
     <>
       {/* The diagram in a well: header (title · fullscreen) over the diagram area */}
-      <PreviewBlockFrame className={className}>
+      <PreviewBlockFrame className={className} {...{ [DRAWN_FROM]: code }}>
         {/* The expand button is omitted when showExpandButton is false (editor node views) */}
         <PreviewBlockHeader icon={<Workflow />} title={t('overlay.mermaidDiagram')}>
           <SaveBlockAsArtifactAction kind="mermaid" code={code} />

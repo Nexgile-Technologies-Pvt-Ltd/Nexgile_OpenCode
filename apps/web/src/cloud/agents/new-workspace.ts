@@ -37,6 +37,8 @@ export const SEARCH_DEBOUNCE_MS = 300
 export const FIRST_SYNC_WAIT_MS = 120_000
 /** How often that empty first page is read again. */
 export const FIRST_SYNC_POLL_MS = 2_000
+/** After "Refresh list" is queued the job asks the host: soon after it the list is read again, and once more for a host that takes longer. */
+export const SYNC_REREADS_MS = [3_000, 12_000] as const
 export const REPOSITORIES_PAGE_SIZE = 100
 
 export type NameFault = 'required' | 'tooLong' | 'invalid'
@@ -326,6 +328,7 @@ export class RepositoryBrowser {
   private generation = 0
   private controller: AbortController | null = null
   private timer: unknown = null
+  private rereads: unknown[] = []
   /** Until when an empty first page is read again (the installation's `createdAt` + FIRST_SYNC_WAIT_MS). */
   private syncWaitUntil = 0
   private seenUrl: string | undefined
@@ -376,6 +379,17 @@ export class RepositoryBrowser {
     return this.read(false)
   }
 
+  /** "Refresh list" is queued: what the host answers comes into the list by itself. `onDone`: after the last look. */
+  synced(onDone: () => void): Promise<void> {
+    this.cancelRereads()
+    this.rereads = SYNC_REREADS_MS.map((ms, n) => this.setTimer(() => {
+      // further pages that were loaded meanwhile stay, and so does what is being read just now
+      const isReread = this.snapshot.status === 'ready' && !this.snapshot.loadingMore && this.snapshot.items.length <= REPOSITORIES_PAGE_SIZE
+      void (isReread ? this.read(false, true) : Promise.resolve()).then(() => { if (n === SYNC_REREADS_MS.length - 1) onDone() })
+    }, ms))
+    return this.reload()
+  }
+
   loadMore(): Promise<void> {
     if (!this.snapshot.more || this.snapshot.loadingMore || this.snapshot.status === 'loading') return Promise.resolve()
     return this.read(true)
@@ -384,11 +398,13 @@ export class RepositoryBrowser {
   /** Stops timers and requests (the page closed). */
   dispose(): void {
     this.cancelTimer()
+    this.cancelRereads()
     this.controller?.abort()
     this.listeners.clear()
   }
 
-  private async read(append: boolean): Promise<void> {
+  /** `isReread`: nobody asked for it, so it says nothing of itself, and when it fails the list stays. */
+  private async read(append: boolean, isReread = false): Promise<void> {
     const installationId = this.snapshot.installationId
     if (!installationId) return
     this.controller?.abort()
@@ -397,7 +413,7 @@ export class RepositoryBrowser {
     const generation = ++this.generation
     const query = this.snapshot.query.trim().slice(0, 100)
     // A read again while waiting for the first sync keeps its status line instead of flashing "Loading"
-    const quiet = !append && this.snapshot.waitingForSync
+    const quiet = isReread || (!append && this.snapshot.waitingForSync)
     if (!quiet) this.set(append ? { loadingMore: true, problem: null } : { status: 'loading', items: [], more: false, problem: null, loadingMore: false })
     try {
       const answer = await this.deps.client.call(
@@ -422,10 +438,15 @@ export class RepositoryBrowser {
         }, FIRST_SYNC_POLL_MS)
       }
     } catch (error) {
-      if (generation !== this.generation || controller.signal.aborted) return
+      if (generation !== this.generation || controller.signal.aborted || isReread) return
       const problem = agentsProblem(error)
       this.set(append ? { loadingMore: false, problem } : { status: 'error', loadingMore: false, problem, waitingForSync: false })
     }
+  }
+
+  private cancelRereads(): void {
+    for (const reread of this.rereads) this.clearTimer(reread)
+    this.rereads = []
   }
 
   private cancelTimer(): void {

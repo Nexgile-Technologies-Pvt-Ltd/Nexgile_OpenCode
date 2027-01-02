@@ -47,10 +47,12 @@ describe('the grid', () => {
   })
 
   test('on paper each column has room for its longest word, and the widest give way first where the sheet is full', () => {
-    const least = (texts: string[][]) => [...paperColumnsOf(texts.map(() => 186), texts).matchAll(/minmax\((\d+)px, 186fr\)/g)].map(([, width]) => Number(width))
-    expect(least([['any', ''], ['The contract holds.', 'no'], ['not-covered']])).toEqual([44, 75, 68])
+    const least = (texts: string[][], letter = 7.5) => [...paperColumnsOf(texts.map(() => 186), texts, (word) => letter * word.length).matchAll(/minmax\((\d+)px, 186fr\)/g)].map(([, width]) => Number(width))
+    expect(least([['any', ''], ['The contract holds.', 'no'], ['not-covered']])).toEqual([44, 70, 63])
+    // a browser without our typeface writes wider letters, and the columns follow them
+    expect(least([['any', ''], ['The contract holds.', 'no'], ['not-covered']], 9)).toEqual([44, 82, 73])
     const full = least(Array.from({ length: 10 }, (_, index) => [index < 5 ? 'paid' : 'extraordinarily']))
-    expect(full.slice(0, 5)).toEqual([45, 45, 45, 45, 45])
+    expect(full.slice(0, 5)).toEqual([44, 44, 44, 44, 44])
     expect(new Set(full.slice(5)).size).toBe(1)
     expect(full.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(690)
     expect(full[9]).toBeGreaterThan(90)

@@ -4,12 +4,14 @@
  * `map`, because nobody knows what they missed. Each stream has a name (`window`), with which the graph says that its person looks at it (graph/lookers.ts). A page in the background lets go of its stream: a browser keeps six connections to a server, for all its tabs.
  *
  * The network may go away without a word, and something on the way may hold a stream back (notifications/stream-way.ts). So each stream also names its page (`page`), and the service ends the
- * one which that page had before; and a page that has no stream for half a minute has everything read again each half minute, while somebody looks at it (#2563).
+ * one which that page had before; and a page that has no stream for half a minute has everything read again each half minute, while somebody looks at it (#2563). What the page could not
+ * read, because nobody answered, is read once more when somebody does (shell/missed-reads.ts).
  */
 import { useEffect, useRef } from 'react'
 import { CompanyMapEvent, type COMPANY_MAP_ROUTES, type PlatformClient } from '@nexgile/platform-client'
 import { onComesBack } from '@nexgile/spec-editor/collab/comes-back'
 import { streamWay, type StreamWay } from '../notifications/stream-way'
+import { watchMissedReads } from '../shell/missed-reads'
 
 export type EventsClient = Pick<PlatformClient<typeof COMPANY_MAP_ROUTES>, 'events'>
 /** What changed in the map. Who looks at it hears only whoever asks for it (`hearLine`). */
@@ -106,6 +108,13 @@ export class MapLive {
       this.letGo()
       // a computer that wakes up, or is online again, with this tab in the background: nobody looks yet
       if (document.visibilityState !== 'hidden') this.follow()
+    }), watchMissedReads(() => {
+      // the questions found no way either, so it was not about streams
+      if (this.way.isHeld() && !this.stream && document.visibilityState !== 'hidden') {
+        this.way.free()
+        this.follow()
+      }
+      this.tell({ type: 'map' })
     })]
     this.watch()
     this.follow()

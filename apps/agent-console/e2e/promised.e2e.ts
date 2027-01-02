@@ -84,7 +84,7 @@ test('the letter itself says that it was promised: whoever is asked reads that, 
   const right = text.replace(confirms, 'A colleague looks at your wish this week.')
   await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
   await main.getByRole('button', { name: 'Give the agent this text' }).click()
-  await expect(page.getByText('the agent has your text')).toBeVisible()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
   const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'promised', written: confirms }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })

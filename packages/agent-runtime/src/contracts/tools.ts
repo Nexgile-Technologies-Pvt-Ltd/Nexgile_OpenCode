@@ -30,6 +30,23 @@ export interface AnsweredSince {
   /** When this piece of work has written there last. Not there: never. */
   oursAt?: Time
 }
+/** Why something that went out did not arrive. `no_address`: there is no such mailbox, or it is closed. `other`: the system does not say it. */
+export const CAME_BACK_WHYS = ['no_address', 'full', 'too_large', 'refused', 'not_reached', 'other'] as const
+export type CameBackWhy = (typeof CAME_BACK_WHYS)[number]
+/** Something that an action has sent, each in the words of its own package. */
+export type SentBefore = OwnWrite & Pick<ToolCall, 'operation' | 'person'>
+/** Of these, one that did not arrive. */
+export interface CameBackThen {
+  attemptId: string
+  at: Time
+  /** The system still tries, so it can arrive after all. */
+  isLate: boolean
+  why: CameBackWhy
+  /** Whom it did not reach, as far as the system says it. */
+  who: string[]
+  /** In the words of the other side. */
+  said: string
+}
 
 export interface TimeSpan {
   from: Time
@@ -759,7 +776,7 @@ export interface ToolConnector {
      * - Restart: call again.
      * - Cancel: ends the reads.
      */
-    look(call: ToolCall, asked: { ours(): Promise<readonly OwnWrite[]> }, signal?: AbortSignal): Promise<ToolOutcome>
+    look(call: ToolCall, asked: { ours(): Promise<readonly SentBefore[]> }, signal?: AbortSignal): Promise<ToolOutcome>
   }
 
   /** For a write that answers a customer: an answer can wait a day for a yes, and meanwhile a colleague has written by hand. */
@@ -774,7 +791,25 @@ export interface ToolConnector {
      * - Restart: call again.
      * - Cancel: ends the reads.
      */
-    since(call: ToolCall, asked: { since: Time; ours: () => Promise<readonly OwnWrite[]> }, signal?: AbortSignal): Promise<ToolOutcome>
+    since(call: ToolCall, asked: { since: Time; ours: () => Promise<readonly SentBefore[]> }, signal?: AbortSignal): Promise<ToolOutcome>
+  }
+
+  /** For a write that sends something to somebody: whether it arrived is known minutes or days later, and the run is over by then. */
+  cameBack?: {
+    /**
+     * Whether its system can say later that it did not arrive. Null: it cannot. It only looks at the call and asks no system.
+     * `place` stands for the place that is asked: those with the same words can be asked about in one call. `to` is what stands in the fields that say who gets it: a package can
+     * have names of its own for them, which say nothing.
+     */
+    letterOf(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): { place: string; to: Json[] } | null
+    /**
+     * Which of `sent` did not arrive (`{ back: CameBackThen[] }`, as the output). All of them have the same place, and `call` is one of them. Only for one with a place.
+     *
+     * - Repeat: only reads, and gives the same again.
+     * - Restart: call again.
+     * - Cancel: ends the reads.
+     */
+    look(call: ToolCall, asked: { since: Time; sent: readonly SentBefore[] }, signal?: AbortSignal): Promise<ToolOutcome>
   }
 
   /**

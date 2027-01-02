@@ -6,7 +6,7 @@
  * count, and neither does what whoever decides here has read or a person has seen. For the rest the run looks at the conversation again and decides
  * again, as with every other data that has changed. Where nobody can look, a person decides. (docs/agents/observations.md)
  */
-import type { AnsweredMeanwhile, AnsweredSince, Json, JsonObject, OwnWrite, RunScope, Time } from '../contracts/index.ts'
+import type { AnsweredMeanwhile, AnsweredSince, Json, JsonObject, RunScope, SentBefore, Time } from '../contracts/index.ts'
 import type { Asking, NotSeen, Systems } from './systems.ts'
 import type { GatewayParts } from './parts.ts'
 import type { Holder, PreparedAction, PreparedRead, PreparedRelease } from './release.ts'
@@ -59,9 +59,12 @@ export class AnsweredByOthers {
     const kept = async () => (reads ??= await this.reads(asked))
     // what an answer before this one has read is older than the message that asks for this
     const since = isTalk ? (await kept()).reduce((first, { at }) => (at < first ? at : first), began) : began
-    const ours = async (): Promise<OwnWrite[]> =>
-      (await this.parts.ledger.writtenSince(scope, release.actionsOf(tool.connection.name), new Date(Date.parse(since) - CLOCKS_MS)))
-        .map(({ attemptId, sentKey, claimedAt, input: wrote, output }) => ({ attemptId, key: sentKey, at: claimedAt, input: wrote, output }))
+    const ours = async (): Promise<SentBefore[]> =>
+      (await this.parts.ledger.writtenSince(scope, release.actionsOf(tool.connection.name), new Date(Date.parse(since) - CLOCKS_MS))).map(({ attemptId, actionId, sentKey, claimedAt, input: wrote, output }) => {
+        // each action has names of its own for the fields, so the connector needs the operation to read what it has sent
+        const { operation } = release.tool({ kind: 'action', id: actionId })!
+        return { attemptId, key: sentKey, at: claimedAt, operation, input: wrote, output }
+      })
     const seen = await this.systems.answered(asking, tool, input, forPerson, { since, ours })
     if (seen === null || seen.kind !== 'done') return seen
     const there = seen.output

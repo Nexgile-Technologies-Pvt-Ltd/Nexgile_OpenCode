@@ -7,7 +7,7 @@ import { ROUTES_NOT_LOADED, type PlatformClient } from '@nexgile/platform-client
 import { codeOf, isBusyNow, isUnanswered, reasonOf, tookTooLong } from './errors'
 
 let listener: (() => void) | null = null
-let missed: ((isSlow: boolean) => void) | null = null
+const missed = new Set<(isSlow: boolean) => void>()
 
 /** The app's host installs what hears of them; null when it goes. */
 export function onUnreadAnswer(next: (() => void) | null): void {
@@ -16,13 +16,11 @@ export function onUnreadAnswer(next: (() => void) | null): void {
 
 /**
  * A reading of the page found no server, or one that was too slow or too busy for it (`isSlow`), and is over. A page that read for the first time says so. One that
- * reads again after somebody else's change stays as it is, so `specs/hooks/use-missed-reads.ts` listens here.
+ * reads again after somebody else's change stays as it is, so `missed-reads.ts` listens here, for each of the streams that the page follows.
  */
 export function onMissedReading(next: (isSlow: boolean) => void): () => void {
-  missed = next
-  return () => {
-    if (missed === next) missed = null
-  }
+  missed.add(next)
+  return () => void missed.delete(next)
 }
 
 type Call = (...of: unknown[]) => Promise<unknown>
@@ -35,8 +33,8 @@ export function noticingClient(client: PlatformClient): PlatformClient {
       return await call(...of)
     } catch (error) {
       if (codeOf(error) === 'invalid_response' || reasonOf(error) === ROUTES_NOT_LOADED) listener?.()
-      if (isUnanswered(error)) missed?.(false)
-      else if (tookTooLong(error) || isBusyNow(error)) missed?.(true)
+      const isSlow = tookTooLong(error) || isBusyNow(error)
+      if (isSlow || isUnanswered(error)) for (const one of [...missed]) one(isSlow)
       throw error
     }
   }

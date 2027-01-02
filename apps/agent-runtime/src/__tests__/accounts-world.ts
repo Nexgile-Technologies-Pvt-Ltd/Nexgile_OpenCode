@@ -5,7 +5,7 @@
 import { expect } from 'bun:test'
 import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
-import type { Program } from '../program.ts'
+import type { Program, ProgramOptions } from '../program.ts'
 import { TestBrowser, type Visit } from './browser.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
@@ -24,10 +24,12 @@ export class AccountsWorld {
   /** Where the program is right now. */
   private behind = ''
   private env: Record<string, string | undefined> = {}
+  private options: ProgramOptions = {}
 
   /** `connections`: the lines of the area `finance`, where `settings` writes those of one with an account of the made-up Todoist. `more` stands behind all settings, and `area` what else the area has. */
-  static async open(connections: (settings: (signIn: string, more?: string) => string, apps: FakeApps) => string, env: Record<string, string> | ((apps: FakeApps) => Promise<Record<string, string>>) = {}, more = '', area = 'features: [connections]'): Promise<AccountsWorld> {
+  static async open(connections: (settings: (signIn: string, more?: string) => string, apps: FakeApps) => string, env: Record<string, string> | ((apps: FakeApps) => Promise<Record<string, string>>) = {}, more = '', area = 'features: [connections]', options: ProgramOptions = {}): Promise<AccountsWorld> {
     const world = new AccountsWorld()
+    world.options = options
     world.proxy = Bun.serve({
       port: 0,
       hostname: 'localhost',
@@ -71,7 +73,7 @@ ${connections(settings, world.apps)}
   }
 
   private async begin(): Promise<void> {
-    this.program = await this.t.start({ fetch: (url, init) => fetch(url, init), env: this.env })
+    this.program = await this.t.start({ ...this.options, fetch: (url, init) => fetch(url, init), env: this.env })
     this.behind = this.program.url
   }
 

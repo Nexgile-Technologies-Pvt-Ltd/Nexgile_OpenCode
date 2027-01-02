@@ -227,6 +227,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `connector_failed` | warn | A call to a system ended with a mistake in our connector | The run shows it as an action without a clear end: [runbook](../runbooks/agent-action-unknown.md). Tell us |
 | `action_answer_does_not_fit` | warn | The answer of a system is not as the tool describes it: `problem` says where. The action was done, and the agent gets no answer | Correct `output` of the tool in the package |
 | `answered_not_known` | warn | Before an answer went out to a customer, the system could not say whether a colleague has answered already (`code`) | Nothing for one: the answer goes its way, and whoever has to say yes reads that it is not known. When it goes on, look at the connection |
+| `hours_not_known` | warn | Before an [appointment](appointments.md) was made or moved, the system could not say who is busy then (`code`) | Nothing for one: the appointment is made as before. When it goes on, look at the connection, and whether its account may read the calendar |
 | `action_answer_not_checked` | warn | The answer of a system came, and could not be looked at before the agent reads it | Look at `problem`. The action was done, the agent gets no answer, and nobody does it again |
 | `place_not_read` | warn | Where the last action of a kind went could not be read, so whoever is asked about [another place](approvals.md#another-bank-account-than-before) does not see the one of before beside it. They are asked all the same | Look at `problem`. When it goes on, the database is the cause |
 | `night_rest_not_asked_again` | warn | The rule [when nothing makes a telephone ring](night-rest.md) was changed, and the actions that wait for the morning could not be asked at once whether they may go out now | Nothing. They look at the clock again by themselves when their time has come. Whoever cannot wait uses “Send it now” on the page of the run |
@@ -354,6 +355,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `decision_without_package` | warn | The page of an answer for a program shows less, because its release was not read | Nothing |
 | `start_list_waits` | warn | The next line of a [list of starts](start-lists.md) could not begin: `area`, `list`. It is tried again in a moment | Nothing. When it comes again and again, `code` says why |
 | `start_lists_wait` | warn | The lists of an `area` could not be looked at | Nothing |
+| `letters_came_back` | info | The Runtime has asked [whether mails arrived](came-back.md#when-the-runtime-looks): `asked` so many, `back` came back, `late` are still tried, and of `notAsked` nobody can say it | Nothing. The page **Mails that came back** has them |
+| `letters_not_looked_for` | warn | That went wrong for an `area`, with a `code`. It is asked again in a quarter of an hour | Nothing. When it comes again and again, `code` says why |
 | `start_list_unreadable` | warn | The lines of a list cannot be read, because the `encryptionKeys` of the settings have no key for them. The list waits | Put the key back into the settings ([change-secrets.md](change-secrets.md)). Without it, somebody stops the list and begins another one with the table |
 
 ## Files and documents

@@ -25,6 +25,8 @@ import { filled, inAnswer, isSameText, isText, textOrNull } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, bytesOfBase64, wholeOf } from './files.ts'
 import { type Answered, answersOf } from './answered.ts'
+import { isAddress } from './asking.ts'
+import type { CameBack, CameBackThere } from './came-back.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { htmlIn } from './texts/letter.ts'
 import { saidApart } from './texts/mail.ts'
@@ -582,6 +584,24 @@ const answeredSince: Answered = async (parts) => {
   })), parts)
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
+/** Dynamics 365 takes the mail first and sends it a little later: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/entities/email#BKMK_StatusCode */
+const FAILED = 8
+const MAILS_AT_ONCE = 50
+const cameBack: CameBack = async (parts) => {
+  const ours = new Map(parts.sent.flatMap((one) => { const id = (one.output as JsonObject | null)?.mail ?? (one.output as JsonObject | null)?.message; return isText(id) ? [[id.toLowerCase(), one] as const] : [] }))
+  const found: CameBackThere[] = []
+  const ids = [...ours.keys()]
+  for (let at = 0; at < ids.length; at += MAILS_AT_ONCE) {
+    const some = ids.slice(at, at + MAILS_AT_ONCE).map((id) => `activityid eq ${idOf(id, 'message')}`).join(' or ')
+    for (const row of await rowsOf(parts, { set: 'emails', select: 'activityid,torecipients,modifiedon', filter: `statuscode eq ${FAILED} and (${some})`, order: 'modifiedon' }, MAILS_AT_ONCE)) {
+      const one = ours.get(String(row.activityid).toLowerCase())
+      if (one) found.push({ attempt: one.attempt, at: new Date(Date.parse(String(row.modifiedon))).toISOString(), isLate: false, why: 'other', who: isText(row.torecipients) ? row.torecipients.split(';').map((to) => to.trim()).filter(isAddress) : [], said: 'Dynamics 365 could not send it.' })
+    }
+  }
+  return found
+}
+export const CAME_BACK: Readonly<Record<string, CameBack>> = { 'came-back': cameBack }
 
 const [DRAFT, CANNOT_REPEAT] = [1, ['0x80040237', '0x80060892']] as const
 /**

@@ -100,7 +100,7 @@ It reads numbers as they are written in English and on the continent: `1,234.50`
 - "in two weeks, on 18 January": the day is a day of the week of its own, and nobody counts the weeks;
 - two amounts in different currencies, and units that differ, such as "2 × 500 g = 1 kg".
 
-A day that was right when the letter was written and is another one when it goes out, such as "tomorrow", is [looked at too](days-that-move.md).
+A day that was right when the letter was written and is another one when it goes out, such as "tomorrow", is [looked at too](days-that-move.md). So is the day on which the letter says that [something came in](came-in.md).
 
 Let a [rule](decision-tables.md) or [code](calculate.md) do the sums that matter. This only finds what a model has worked out without them.
 

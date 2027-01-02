@@ -248,6 +248,7 @@ message Run {
   optional int64 more_children = 39;
   CameCount came_again = 40;
   optional string held_at = 41;
+  optional int64 came_back = 42;
 
   message Connection {
     string name = 1;
@@ -550,6 +551,7 @@ message RunPage {
     optional string workflow_title = 15;
     RunFacts facts = 16;
     repeated .nexgile.runtime.v1.Run.Connection connections = 17;
+    optional int64 came_back = 18;
   }
 }
 
@@ -1335,7 +1337,9 @@ message Approval {
   OtherDay other_day = 86;
   repeated Phone phones = 87;
   repeated string also_by = 88;
-  Appointment appointment = 89;
+  NotAttached not_attached = 89;
+  CameIn came_in = 90;
+  Appointment appointment = 91;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1708,6 +1712,18 @@ message Approval {
     }
   }
 
+  message CameIn {
+    repeated Say says = 1;
+    repeated string late = 2;
+    repeated string came = 3;
+
+    message Say {
+      repeated string path = 1;
+      optional string written = 2;
+      string day = 3;
+    }
+  }
+
   message OtherDay {
     repeated string says = 1;
     repeated Document documents = 2;
@@ -1726,6 +1742,14 @@ message Approval {
       string kind = 1;
       optional string day = 2;
     }
+  }
+
+  message NotAttached {
+    repeated string sentences = 1;
+    int64 more = 2;
+    bool is_theirs = 3;
+    // One of: none, unknown, link.
+    string why = 4;
   }
 
   message Appointment {
@@ -1756,7 +1780,7 @@ message Approval {
   message Unfinished {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
-    // for_colleagues, known, signed, human.
+    // for_colleagues, known, signed, human, not_attached.
     string kind = 2;
     string written = 3;
     optional string read = 4;
@@ -1796,7 +1820,7 @@ message Approval {
 
   message Danger {
     string id = 1;
-    // One of: hurt, gas, fire, shock, could.
+    // One of: hurt, gas, fire, shock, could, data.
     repeated string says = 2;
     optional string came = 3;
     Strings sentences = 4;

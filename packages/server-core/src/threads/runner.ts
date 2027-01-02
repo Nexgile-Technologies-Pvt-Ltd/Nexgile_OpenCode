@@ -102,7 +102,7 @@ import {
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
 import { takesPlace, threadState, waitsForBudget, waitsForProvider } from '@nexgile/shared/threads/state'
-import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
+import { setupBlocksStart, threadIdKey, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   doneWhenOverLimit,
   lastReportMetEveryLine,
@@ -200,6 +200,8 @@ import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models
 import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
 import { firstToGo, git, gitEnvOfApp, gitText, ThreadWorktrees, type ThreadWorktreeRemoval, type UpdateFromBaseResult } from './worktrees'
 import { workAfter, type LaterWork } from './later-work'
+import { takeOthersCommits } from './others-commits'
+import { branchChangeNote } from '@nexgile/shared/threads/branch-changes'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
 import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
@@ -469,6 +471,8 @@ export const GO_ON_MESSAGE = 'Your last answer had no words and no tool call, so
 
 /** How long a Restore or Edit in a thread's chat waits for the turn it stopped to end. */
 const STOP_SETTLE_MS = 7000
+/** How long whoever writes to a thread waits for what others did to its branch at the host; the message itself waits for all of it. */
+const OTHERS_WAIT_MS = 2000
 /** On a short disk an open thread keeps its worktree for so long after the last thing that happened in it. */
 const OPEN_IDLE_MS = 24 * 60 * 60_000
 /** How long after a step the runner checks whether the thread waits on the person. */
@@ -2254,15 +2258,43 @@ export class ThreadRunner {
   private async beforeTurn(workspaceId: string, project: LoadedProject, threadId: string): Promise<{ ready: Promise<void> }> {
     await this.resolving.get(`${project.config.id}/${threadId}`)
     const thread = this.threadOf(project, threadId)
+    const start = () => this.takeOthers(project, threadId).then(() => this.markTurnStart(workspaceId, project, threadId))
     if (thread.worktree && thread.worktreeRemovedAt) {
-      return { ready: this.worktreeBack(workspaceId, project, threadId).then(() => this.markTurnStart(workspaceId, project, threadId)) }
+      return { ready: this.worktreeBack(workspaceId, project, threadId).then(start) }
     }
     // Its setup command still runs (Reopen brought its worktree back a moment ago): the turn waits
     // for it too, so no message reaches a worktree being set up.
     const settingUp = this.settingUp.get(`${project.config.id}/${threadId}`)
-    if (settingUp) return { ready: settingUp.then(() => this.markTurnStart(workspaceId, project, threadId)) }
-    await this.markTurnStart(workspaceId, project, threadId)
-    return { ready: Promise.resolve() }
+    if (settingUp) return { ready: settingUp.then(start) }
+    // A host that is slow to answer holds the message, and not whoever sent it
+    const started = start()
+    const isStarted = await Promise.race([started.then(() => true), new Promise<boolean>(resolve => { setTimeout(resolve, OTHERS_WAIT_MS, false).unref?.() })])
+    return { ready: isStarted ? Promise.resolve() : started }
+  }
+
+  /**
+   * LST: what other people did to its branches at the host since its last turn comes into its worktree where nothing of its own is in the way, and its note says it either
+   * way (`others-commits.ts`). Before the turn's start is kept, so that no commit of theirs counts as the turn's. A part of a stack has its own way (`stacks.ts`).
+   * Never fails the turn: the agent finds it out at its next push.
+   */
+  private async takeOthers(project: LoadedProject, threadId: string): Promise<void> {
+    try {
+      const thread = this.threadOf(project, threadId)
+      if (!thread.worktree || thread.worktreeRemovedAt || thread.stack || onOwnMachine(thread)) return
+      const places = [thread, ...(thread.repos ?? []).filter(repo => !repo.removedAt)]
+      const notes = await Promise.all(places.map(async ({ worktree, branch, base, pushed, pr }) => {
+        if (!worktree || !branch || !(pushed || pr)) return undefined
+        const change = await takeOthersCommits(worktree, {
+          branch, ...(base ? { base: prBaseBranch(base) } : {}), keepUnder: `refs/nexgile/rewritten/${threadIdKey(threadId)}`, options: this.worktrees.noHooks(),
+        })
+        if (change) this.host.log?.info(`[threads] ${project.config.slug}: others changed the branch of thread ${threadId}: ${change.kind}, ${change.count} commit(s)`)
+        return change && branchChangeNote(branch, change)
+      }))
+      const told = notes.filter(note => note !== undefined)
+      if (told.length > 0) this.patch(project, threadId, th => { th.pendingNotes = [...(th.pendingNotes ?? []).filter(note => !told.includes(note)), ...told].slice(-20) })
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${project.config.slug}: whether others changed the branch of thread ${threadId} is not known: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   /**

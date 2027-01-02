@@ -779,6 +779,8 @@ them is, delete it, and say what the person was told. Auditors read it. [How it 
 
 **Promises and deadlines** (`areas/<area>/promises`) has what agents have promised by a day, such as "a colleague will call you on Friday", and what letters want by one, and nobody has in hand. [How it works](promises.md).
 
+**Mails that came back** (`areas/<area>/came-back`) has the mails of agents that could not be delivered after their run was done, such as because there is no such address. An operator says that somebody has seen to it, or that the address is right. [How it works](came-back.md).
+
 **Who has said no to agents** (`areas/<area>/requests/said-no`) is the list that agents ask before each action: who does not want that a program decides about them alone, that an agent writes to them, or that an agent does anything about them. It
 shows no name and no address, and finds somebody by their whole address or number. [How it works](said-no.md).
 

@@ -52,13 +52,13 @@ describe('above the buttons', () => {
     expect(read('en', { ...view, goesAt: AT, moving: moving({ written: '5 January', says: 'date', shift: null, reads: null }) })).toStartWith('When it goes out, a day in it is over')
     const same = moving({ isMoved: false, reads: '2027-01-05' })
     expect([read('en', { ...view, moving: same }), read('en', { ...view, moving: null })]).toEqual(['', ''])
-    const first = { danger: [], farAbove: [], elsewhere: null, mailSender: null, notNow: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', cameAgain: null, wanted: null, promised: null, otherDay: null, appointment: null }
+    const first = { danger: [], farAbove: [], elsewhere: null, mailSender: null, notNow: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', cameAgain: null, wanted: null, promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null }
     expect([view.moving, same, null].map((one) => standsOut({ ...first, moving: one } as never))).toEqual([true, false, false])
   })
 
   test('a word that turns the text around does nothing here, and the text with the day can be changed', () => {
     expect(read('en', { ...view, moving: moving({ written: 'tomor\u202ewor' }) })).not.toContain('\u202e')
-    const of = { agent: 'writer', takesBack: false, input: { text: 'We come tomorrow.', on: '2027-01-05' }, shows: null, unfinished: [], otherDay: null, moving: view.moving } as Parameters<typeof textsOf>[0]
+    const of = { agent: 'writer', takesBack: false, input: { text: 'We come tomorrow.', on: '2027-01-05' }, shows: null, unfinished: [], otherDay: null, notAttached: null, cameIn: null, moving: view.moving } as Parameters<typeof textsOf>[0]
     expect([textsOf(of), textsOf({ ...of, moving: moving({ isMoved: false }) }), textsOf({ ...of, agent: null })]).toEqual([['text'], [], []])
   })
 })

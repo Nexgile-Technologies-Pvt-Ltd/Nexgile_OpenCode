@@ -7,6 +7,7 @@
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Copy, Download, FileText } from 'lucide-react'
+import { copyPage } from '../../lib/copy-words'
 import { cn } from '../../lib/utils'
 import {
   DropdownMenu,
@@ -27,14 +28,14 @@ export function TableExportDropdown({ columns, rows, filename }: TableExportDrop
   const { t } = useTranslation()
   const [copiedFormat, setCopiedFormat] = useState<string | null>(null)
 
-  const handleExport = useCallback(async (format: 'markdown' | 'csv' | 'xlsx') => {
+  const handleExport = useCallback(async (format: 'page' | 'markdown' | 'csv' | 'xlsx') => {
     if (format === 'xlsx') {
       tableToXlsx(columns, rows, filename)
       return
     }
-    const text = format === 'markdown' ? tableToMarkdown(columns, rows) : tableToCsv(columns, rows)
     try {
-      await navigator.clipboard.writeText(text)
+      if (format === 'page') await import('./table-page').then(({ tableToPage }) => copyPage(tableToPage(columns, rows)))
+      else await navigator.clipboard.writeText(format === 'markdown' ? tableToMarkdown(columns, rows) : tableToCsv(columns, rows))
       setCopiedFormat(format)
       setTimeout(() => setCopiedFormat(null), 2000)
     } catch (err) {
@@ -61,6 +62,10 @@ export function TableExportDropdown({ columns, rows, filename }: TableExportDrop
         </button>
       </DropdownMenuTrigger>
       <StyledDropdownMenuContent sideOffset={6} align="end" style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
+        <StyledDropdownMenuItem onSelect={() => handleExport('page')}>
+          {copiedFormat === 'page' ? <Check className="text-success" /> : <Copy />}
+          {t('table.copy')}
+        </StyledDropdownMenuItem>
         <StyledDropdownMenuItem onSelect={() => handleExport('markdown')}>
           {copiedFormat === 'markdown' ? <Check className="text-success" /> : <FileText />}
           {t('table.copyAsMarkdown')}

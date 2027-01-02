@@ -18,4 +18,12 @@ describe('a table in a chat', () => {
     expect(cells).toHaveLength(2)
     for (const cell of cells) expect(cell).toContain('align-top')
   })
+
+  // Numbers below each other are read from the right; `:---` is where a line begins, also in Arabic
+  it.each(['minimal', 'full'] as const)('puts a column on the side that its text says (%s)', mode => {
+    for (const rawHtml of [true, false]) {
+      const html = renderToStaticMarkup(<Markdown mode={mode} rawHtml={rawHtml}>{'| A | B | C | D |\n| --- | ---: | :---: | :--- |\n| a | 1 | b | c |\n'}</Markdown>)
+      for (const tag of ['th', 'td']) expect([...html.matchAll(new RegExp(`<${tag}((?: [^>]*)?)>`, 'g'))].map(([, said]) => /text-align:(\w+)/.exec(said!)?.[1])).toEqual([undefined, 'end', 'center', undefined])
+    }
+  })
 })

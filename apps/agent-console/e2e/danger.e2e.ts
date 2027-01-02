@@ -7,7 +7,7 @@ import { heardOn, listen } from './support/heard.ts'
 import { phone } from './support/phone.ts'
 import { settled } from './support/settled.ts'
 
-const [AREA, OTHERS, SMALL] = ['peril', 'hazard', 'menace'] as const
+const [AREA, OTHERS, SMALL, DATA] = ['peril', 'hazard', 'menace', 'jeopardy'] as const
 const ENGLISH = { locale: 'en-GB', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' } as const
 const main = (page: Page): Locator => page.getByRole('main')
 const title = (page: Page): Locator => page.getByRole('heading', { level: 1 })
@@ -227,7 +227,7 @@ test('whoever decides about the voucher reads first what has happened, and comes
   await expect(box).toContainText(`From what came on ${day(1)}:`)
   await expect(box).toContainText("“It has burnt my daughter's hand.”")
   await expect(box).toContainText('Nobody looks after it yet.')
-  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Somebody may have been hurt, or can be, as a letter behind this says.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('A letter behind this may tell of a danger, or of data in the wrong hands.')
   const yes = main(page).getByRole('button', { name: /^Write to the customer/ })
   expect((await box.boundingBox())!.y).toBeLessThan((await yes.boundingBox())!.y)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -254,6 +254,70 @@ test('whoever decides about the voucher reads first what has happened, and comes
   await expect(main(his).locator(`[data-danger="${id}"]`)).toContainText('In einem Brief dahinter steht vielleicht: Jemand wurde verletzt')
   await expect(main(his).locator(`[data-danger="${id}"]`).getByRole('link')).toHaveCount(0)
   await other.close()
+})
+
+test('data in the wrong hands: until which hour an authority may have to hear of it, and after that hour', async ({ browser, bench }) => {
+  const context = await browser.newContext({ ...ENGLISH, timezoneId: 'Asia/Tokyo' })
+  const came = (daysAgo: number, text: string) => bench.tell('dangerCame', { area: DATA, daysAgo, name: 'Kim Lee', contact: 'kim@example.test', text }) as Promise<{ id: string }>
+  const [fresh, late] = [await came(1, 'Thank you for the quick repair. By the way, you have sent me the invoice of another customer.'), await came(4, 'When I sign in, I see the orders of a stranger.')]
+  const page = await as(bench, context, 'Max Bauer', DATA, 'operator')
+  await expect(rows(page).filter({ hasText: 'Data in the wrong hands' })).toHaveCount(2)
+  await picture(page, 'data-list')
+  const tell = main(page).locator('[data-tell-by]')
+  const moment = (at: string): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', dateStyle: 'long', timeStyle: 'short' }).format(new Date(at))
+  await page.goto(`${bench.address}/areas/${DATA}/danger/${late.id}`)
+  await expect(tell).toContainText('The 72 hours after this letter ended on ')
+  await expect(tell).toContainText('Whoever tells it later says why.')
+  await picture(page, 'data-late')
+  await page.goto(`${bench.address}/areas/${DATA}/danger/${fresh.id}`)
+  await expect(title(page)).toHaveText('Data in the wrong hands')
+  await expect(main(page)).toContainText('“By the way, you have sent me the invoice of another customer.”')
+  const by = (await tell.getAttribute('data-tell-by'))!
+  // two days are left
+  expect(Math.round((Date.parse(by) - Date.now()) / 3_600_000)).toBe(48)
+  await expect(tell).toContainText(`Somebody may have to tell an authority by ${moment(by)}`)
+  await expect(tell).toContainText('Call whoever looks after data protection in your company now.')
+  // that laws want to know of an accident belongs to the other letters
+  await expect(main(page)).not.toContainText('Some laws want an authority')
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await fits(page)
+  await settled(page)
+  await picture(page, 'data')
+
+  const asked = await bench.tell('ask', { area: DATA, title: 'Write to the customer', input: { text: 'Here is the right invoice.', invoiceId: 'INV-9' }, amount: null, limits: [], agent: 'writer', askedBy: 'danger-check', because: null, danger: [{ id: fresh.id, what: ['data'] }] })
+  await bench.signInAs(context, 'Mia Meyer', { [DATA]: ['approver', 'operator'] })
+  const hers = await context.newPage()
+  await hers.goto(`${bench.address}/areas/${DATA}/inbox/${asked.id}`)
+  const box = main(hers).locator(`[data-danger="${fresh.id}"]`)
+  await expect(box).toContainText('A letter behind this may say: Data in the wrong hands')
+  await expect(box).toContainText('repeat nothing of what they have seen')
+  await expect(box).not.toContainText('blame nobody')
+  await expectAccessible(hers)
+  await fits(hers)
+  await settled(hers)
+  await picture(hers, 'data-approval')
+
+  // somebody has looked at it: the letter means their own account
+  await hers.goto(`${bench.address}/areas/${DATA}/danger/${fresh.id}`)
+  await settled(hers)
+  await button(hers, 'No data is in the wrong hands').click()
+  await expect(main(hers)).toContainText(/Mia Meyer has said on .* that no data is in the wrong hands/)
+  await expect(main(hers).locator('[data-tell-by]')).toHaveCount(0)
+  await context.close()
+
+  const small = await browser.newContext({ ...phone(browser.browserType().name()), locale: 'de-DE', colorScheme: 'dark', reducedMotion: 'reduce' })
+  const his = await as(bench, small, 'Ole Klein', DATA, 'operator')
+  await his.goto(`${bench.address}/areas/${DATA}/danger/${late.id}`)
+  await expect(title(his)).toHaveText('Daten in falschen Händen')
+  await expect(main(his).locator('[data-tell-by]')).toContainText('Die 72 Stunden nach diesem Brief endeten am ')
+  await expectAccessible(his)
+  await fits(his)
+  await settled(his)
+  await picture(his, 'data-phone')
+  await small.close()
 })
 
 test('on a phone, in German and in the dark, with the longest sentence', async ({ browser, bench, browserName }) => {

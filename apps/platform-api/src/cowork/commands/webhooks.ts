@@ -2,7 +2,8 @@
  * DOR-9: the commands' subscriber of the Git event bus (worker role, where the jobs of the webhooks run). A new comment whose first line is a command to us
  * enqueues `cowork.comment_command`, with ids and a hash of what it says: that job reads the comment again and decides, and begins nothing when it says something
  * else by then. A comment that is changed later starts nothing, at no host.
- * A pull request that is closed or merged ends what commands started on it: nobody needs the work any more.
+ * A pull request that is closed or merged ends what commands started on it: nobody needs the work any more. A message may come late, after somebody opened the
+ * pull request again, so `cowork.comment_command_over` asks the host first.
  */
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { AZURE_COMMENT_EVENT } from '../../modules/git/azure-devops/events.ts'
@@ -11,11 +12,9 @@ import { askingNoteOf, GITLAB_NOTE_EVENT } from '../../modules/git/gitlab-note.t
 import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf } from '../../modules/git/host-pull-requests.ts'
 import { askedOf, objectOf, type HostEvent } from '../../modules/git/ref-updates.ts'
 import { azureCommentId } from '../../review/hosts/azure-devops.ts'
-import { stopAtDoor } from '../threads/service.ts'
-import { hasEnded, readThreadRow } from '../threads/store.ts'
 import type { CommandsEnv } from './job.ts'
 import { saidThen } from './read.ts'
-import { enqueueCommand, threadsAtWork, type CommentPlace } from './store.ts'
+import { enqueueCommand, enqueueOver, threadsAtWork, type CommentPlace } from './store.ts'
 
 export const COMMANDS_SUBSCRIBER = 'dor-9.comment_commands'
 const GITLAB_EVENT = 'Merge Request Hook'
@@ -94,17 +93,11 @@ export async function handleCommandDelivery(env: Env, e: GitEvent): Promise<numb
   return closed === null ? 0 : endWork(env, orgId, repositoryId, closed, e.deliveryId)
 }
 
+/** Only what works there has an end: most pull requests have none, and nobody is asked about them. */
 async function endWork(env: Env, orgId: string, repositoryId: string, prNumber: number, deliveryId: string): Promise<number> {
-  return env.db.withOrg(orgId, async (tx) => {
-    let n = 0
-    for (const id of await threadsAtWork(tx, { repositoryId, prNumber, conversation: null })) {
-      const thread = await readThreadRow(tx, id, { lock: true })
-      if (!thread || hasEnded(thread)) continue
-      await stopAtDoor(tx, thread, { webhook: deliveryId }, 'The pull request was closed while it worked.')
-      n++
-    }
-    return n
-  }, { name: 'comment_commands.closed' })
+  const atWork = await env.db.withOrg(orgId, (tx) => threadsAtWork(tx, { repositoryId, prNumber, conversation: null }), { name: 'comment_commands.closed' })
+  if (atWork.length > 0) await enqueueOver(env, orgId, { repositoryId, prNumber, deliveryId })
+  return atWork.length
 }
 
 /** Subscribes to the bus (worker role). Returns the function that removes the subscription. */

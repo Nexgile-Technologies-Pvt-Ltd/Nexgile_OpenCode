@@ -10,6 +10,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { BadCommand, filesIn, isRecord, mediaType, onlyFields, PEOPLE, textIn, typeOf, type Answer, type Input, type Refusal } from '../core.ts'
+import { undelivered, undeliveredAt, type Undelivered } from '../undelivered.ts'
 import { DEV_ENTRA, GRAPH } from './entra.ts'
 import { DOCS, GraphError, OWNERS, ownerIn, ownerOf, type Area, type GraphBase, type GraphCall, type Owner, type Route } from './graph.ts'
 import { fieldsIn, ordersOf, sorted } from './odata.ts'
@@ -65,6 +66,8 @@ export interface Mail {
   proof: 'good' | 'none' | 'bad'
   marks: { id: string; value: string }[]
   attachments: Attachment[]
+  /** What a report that a mail did not arrive is made of, as it goes over the net. */
+  report?: { type: string; bytes: Buffer }
   /** Fields that only an invitation has. */
   more: Record<string, unknown>
 }
@@ -259,6 +262,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     const text = `Content-Type: text/${mail.body.contentType === 'html' ? 'html' : 'plain'}; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${folded(Buffer.from(mail.body.content))}`
     const sealed = mail.attachments.find(a => /pkcs7-mime|^multipart\/signed/.test(a.contentType ?? ''))
     if (sealed) return `${head}\r\n${sealed.contentType === 'multipart/signed' ? Buffer.from(sealed.bytes).toString('utf8') : `Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"\r\nContent-Transfer-Encoding: base64\r\n\r\n${folded(sealed.bytes)}`}`
+    if (mail.report) return `${head}\r\nContent-Type: ${mail.report.type}\r\n\r\n${mail.report.bytes.toString('latin1')}`
     if (mail.attachments.length === 0) return `${head}\r\n${text}`
     const line = `_000_${hashed(mail.messageId).slice(0, 24)}_`
     const parts = mail.attachments.filter(a => a.kind !== 'referenceAttachment').map(a => a.item
@@ -382,8 +386,15 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   function arrive(owner: Owner, given: Partial<Mail> & Pick<Mail, 'subject' | 'from'>): Mail {
     return put(owner, { ...fresh(owner, 'inbox'), sender: given.from, to: [addressOf(owner)], ...given })
   }
-  function comesBack(owner: Owner, mail: Mail, address: string, why: string): void {
-    arrive(owner, { subject: `Undeliverable: ${mail.subject}`, from: { name: 'Microsoft Outlook', address: `postmaster@${DEV_ENTRA.domain}` }, body: { contentType: 'text', content: `Your message to ${address} couldn't be delivered.\r\n\r\n${why}` }, conversation: mail.conversation, references: [mail.messageId], headers: [{ name: 'X-Failed-Recipients', value: address }, { name: 'Auto-Submitted', value: 'auto-replied' }] })
+  /** Exchange makes a mail of this class of each report: https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxcmail/d0b2d172-ec08-4c01-b43f-377b860cba1b */
+  function comesBack(owner: Owner, mail: Mail, address: string, why: Undelivered): void {
+    const report = undelivered(why, address, headersOf(mail).map(h => `${h.name}: ${h.value}`).join('\r\n'), around.now())
+    const text = /\r\n\r\n([\s\S]*?)\r\n--/.exec(report.bytes.toString('latin1'))![1]!
+    arrive(owner, {
+      subject: `${why === 'slow' ? 'Delivery delayed' : 'Undeliverable'}: ${mail.subject}`, from: { name: 'Microsoft Outlook', address: `postmaster@${DEV_ENTRA.domain}` }, body: { contentType: 'text', content: text }, report,
+      conversation: mail.conversation, references: [mail.messageId], headers: [{ name: 'X-Failed-Recipients', value: address }, { name: 'Auto-Submitted', value: 'auto-replied' }],
+      marks: [{ id: 'String 0x001A', value: `REPORT.IPM.Note.${why === 'slow' ? 'DR' : 'NDR'}` }],
+    })
   }
   /** `box`: whose Sent Items it lies in then. */
   function send(c: GraphCall, box: Owner, mail: Mail, saves = true): void {
@@ -423,10 +434,14 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
       if (owner) {
         if (reached.has(owner)) continue
         reached.add(owner)
-        if (boxOf(owner).full) comesBack(box, mail, address, "The recipient's mailbox is full and can't accept messages now. (554 5.2.2 mailbox full)")
+        if (boxOf(owner).full) comesBack(box, mail, address, 'full')
         else put(owner, copy(owner))
-      } else if (DOMAINS.some(domain => address.toLowerCase().endsWith(`@${domain}`))) comesBack(box, mail, address, `${address} wasn't found at ${address.split('@')[1]}. (550 5.1.10 RESOLVER.ADR.RecipientNotFound)`)
-      else away.push(address)
+      } else if (DOMAINS.some(domain => address.toLowerCase().endsWith(`@${domain}`))) comesBack(box, mail, address, 'nobody')
+      else {
+        away.push(address)
+        const why = undeliveredAt(address)
+        if (why) comesBack(box, mail, address, why)
+      }
     }
     if (away.length > 0) outside.push({ at, from: mail.from!.address, to: away, subject: mail.subject, text: textOf(mail.body), message_id: mail.messageId, files: mail.attachments.map(a => a.name) })
   }
@@ -972,6 +987,7 @@ export const MAIL_REFUSALS: readonly Refusal[] = [
   { what: 'A file of 3 MB or more without an upload session, and a smaller one with a session', answer: '413, and 400 ErrorAttachmentSizeShouldNotBeLessThanMinimumSize', document: `${DOCS}/outlook-large-attachments#errors` },
   { what: 'More than 35 MB in one mail, or more than 500 recipients', answer: '413 ErrorMessageSizeExceeded, 400 ErrorExceededMessageLimit', document: `${DOCS}/api/attachment-createuploadsession` },
   { what: '`contentId` of a file in `$select` without `microsoft.graph.fileAttachment/` before it', answer: '400 RequestBroker--ParseUri', document: `${DOCS}/api/resources/fileattachment` },
+  { what: 'A mail to somebody of the company who is not there or whose mailbox is full, or outside to `nobody@…`, `full@…` or `slow@…`', answer: 'it is sent, and the report that it did not arrive, or that it is late, comes into the mailbox', document: 'https://learn.microsoft.com/en-us/exchange/mail-flow/non-delivery-reports-and-bounce-messages/non-delivery-reports-and-bounce-messages' },
   { what: 'Sending for somebody else without the right', answer: '403 ErrorSendAsDenied', document: `${DOCS}/outlook-send-mail-from-other-user` },
   { what: 'A mail that was moved, by its old id', answer: '404 ErrorItemNotFound', document: `${DOCS}/outlook-immutable-id` },
   { what: 'An own header that does not begin with `x-`, or one that is added later', answer: '400 InvalidInternetMessageHeader', document: `${DOCS}/api/resources/message` },

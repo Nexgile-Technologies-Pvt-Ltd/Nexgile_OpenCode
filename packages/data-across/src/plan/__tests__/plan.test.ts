@@ -415,7 +415,8 @@ describe('the plan itself', () => {
     const questions = Array.from({ length: 3_000 }, (_, seed) => checkQuestion(askThree(seed), BOSS, { today: THREE_TODAY, limit: 200 })).flatMap((found) => (found.ok ? [found.question] : []))
     const times = questions.map((question) => { const from = performance.now(); planQuestion({ question, tables: BOSS.tables, rowsOf: (id) => ROWS[id]! }); return performance.now() - from }).sort((a, b) => a - b)
     expect(times[Math.floor(times.length * 0.95)]!).toBeLessThan(20)
-  })
+    // to check 3,000 questions first takes more than 5 seconds on a busy machine
+  }, 30_000)
 })
 
 describe('a list for a program that compares it with texts', () => {

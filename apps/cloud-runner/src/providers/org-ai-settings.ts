@@ -52,6 +52,9 @@ export const POLICY_FILE = '/run/nexgile/managed-settings.json'
 export const APPLIED_STATE_FILE_NAME = 'org-ai-settings.json'
 export const RETRY_FIRST_MS = 1_000
 export const RETRY_MAX_MS = 60_000
+/** A shared key that is refused sends the runner to the platform once in this time. */
+export const KEY_REFUSED_GAP_MS = 5_000
+const KEY_REFUSED_WAIT_MS = 5_000
 export const UNAVAILABLE_WARNING = 'org_ai_settings_unavailable'
 export const MANAGED_CONNECTION_MESSAGE = 'This connection is managed by your organisation.'
 export const WORKSPACE_CONNECTIONS_OFF_MESSAGE = 'Your organisation only allows its shared AI connections.'
@@ -129,6 +132,12 @@ export interface OrgAiSettings {
   restore(): void
   /** Fetches and applies once; throws on a failure (what was applied stays). */
   refresh(): Promise<void>
+  /**
+   * A provider refused the key of a connection. Whoever replaced a shared one may have done so since the last heartbeat, so the settings are fetched
+   * now, but not at each refusal: a key that nobody replaced fails every request. Nothing for a connection of the workspace's own.
+   * Never throws, and waits 5 s at most.
+   */
+  keyRefused(slug: string): Promise<void>
   /** The first fetch at start: never throws; a failure is retried in the background. */
   start(): Promise<boolean>
   /** The heartbeat answer's `aiSettingsVersion` (absent: 0): fetches again when it differs from the applied one. */
@@ -323,6 +332,7 @@ export function createOrgAiSettings(opts: OrgAiSettingsOptions): OrgAiSettings {
   let nextDelay = 0
   let warned = false
   let stopped = false
+  let askedForKeyAt = -Infinity
 
   const writePolicy = (policy: RunnerAiPolicy) => {
     atomicWriteJson(opts.policyFile, managedPolicyFile(policy))
@@ -478,6 +488,17 @@ export function createOrgAiSettings(opts: OrgAiSettingsOptions): OrgAiSettings {
       }
     },
     refresh: run,
+    async keyRefused(slug) {
+      if (!isOrgConnectionSlug(slug)) return
+      const at = now().getTime()
+      if (running === null) {
+        if (stopped || retryTimer !== null || at - askedForKeyAt < KEY_REFUSED_GAP_MS * scale) return
+        askedForKeyAt = at
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([run().catch(() => {}), new Promise<void>(done => { timer = setTimeout(done, KEY_REFUSED_WAIT_MS) })])
+      clearTimeout(timer)
+    },
     async start() {
       try {
         await run()

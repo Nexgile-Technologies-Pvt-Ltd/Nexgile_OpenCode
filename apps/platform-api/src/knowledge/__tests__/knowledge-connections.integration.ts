@@ -717,6 +717,34 @@ describe('who may open the files there (SRC-6.3)', () => {
     expect((await call(P.admin, 'POST', `${base()}/${mine.id}/check`)).body.connection.state).toBe('failing')
     expect(await due()).toEqual([false, null, false])
   })
+
+  test('LST: what failed with the old credential goes on at once with the new one, or when the right is there again; while it works, and with one that is refused, nothing changes', async () => {
+    const [mine, other] = [await connection(sharepoint(full())), await connection(sharepoint(full()))]
+    const tomorrow = new Date(w.clock.now + 86_400_000)
+    const all = [await sourceOf(mine.id), await sourceOf(mine.id), await sourceOf(other.id)]
+    const wait = async () => w.t.admin`update knowledge_sources set next_sync_at = ${tomorrow} where id = any(${`{${all.map(({ id }) => id).join(',')}}`}::uuid[])`
+    // a person paused the second one
+    await wait()
+    await w.t.admin`update knowledge_sources set state = 'paused', next_sync_at = null where id = ${all[1]!.id}`
+    const due = async () => Promise.all(all.map(async ({ id }) => (await sourceRow(id))!.next_sync_at?.getTime() ?? null))
+    const later = [tomorrow.getTime(), null, tomorrow.getTime()]
+    const put = (body: { credential: unknown; clientId?: string }) => call(P.admin, 'PUT', `${base()}/${mine.id}/credential`, body)
+    const again = full()
+    expect((await put({ credential: again.credential, clientId: again.clientId })).status).toBe(200)
+    expect(await due()).toEqual(later)
+
+    await noteConnection(deps, A, mine.id, 'credential_refused')
+    expect((await put({ credential: { secret: made('wrong') } })).status).toBe(400)
+    expect(await due()).toEqual(later)
+    expect((await put({ credential: again.credential, clientId: again.clientId })).body.connection.state).toBe('ok')
+    expect(await due()).toEqual([w.clock.now, null, tomorrow.getTime()])
+
+    await wait()
+    await w.t.admin`update knowledge_sources set next_sync_at = null where id = ${all[1]!.id}`
+    await noteConnection(deps, A, mine.id, 'places_closed')
+    expect((await call(P.admin, 'POST', `${base()}/${mine.id}/check`)).body.connection.state).toBe('ok')
+    expect(await due()).toEqual([w.clock.now, null, tomorrow.getTime()])
+  })
 })
 
 describe('the credential', () => {

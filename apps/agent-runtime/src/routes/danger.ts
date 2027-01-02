@@ -20,11 +20,13 @@ import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const FEATURE = 'organization_rules'
 const LIMIT = 50
+/** Article 33 of the GDPR counts from the moment in which a company knows of it. That is the letter at the earliest. */
+const HOURS_FOR_DATA = 72
 const READERS = { kind: 'roles', roles: DANGER_READERS } as const
 
 const Report = {
   id: z.uuid(),
-  /** What it may say, the worst in front. `could`: nothing has happened yet, as its words go. */
+  /** What it may say, the worst in front. `could`: nothing has happened yet, as its words go. `data`: data of somebody came into the wrong hands. */
   says: z.array(z.enum(DANGERS)),
   /** The sentences. Null: this caller may not read what stands there (`words`), or the data of its case is deleted. */
   sentences: z.array(z.string()).nullable(),
@@ -39,6 +41,8 @@ const Report = {
   cameAt: Time,
   /** When the program has found it. */
   foundAt: Time,
+  /** 72 hours after it came, when it may say that data is in the wrong hands. Where the GDPR holds, an authority has to hear of most of these by then. Null: it says nothing of data. */
+  tellBy: Time.nullable(),
   by: z.enum(['email', 'page']),
   file: InFile,
   run: z.object({ id: z.string(), package: z.string(), /** Null: nobody knows its title now. */ packageTitle: z.string().nullable(), workflow: z.string() }),
@@ -64,7 +68,7 @@ async function reportsOf(runtime: Runtime, area: string, caller: Caller, reports
     // whoever has written it reads it, also of a letter that only somebody else can read
     const mayNote = may === 'shown' || (caller.kind === 'person' && caller.id === decidedBy)
     const { sentences = null, name = null, contact = null } = (may === 'shown' && said) || {}
-    return { id, says: kinds, sentences, name, contact, words: may, person: personOfId(whose(one)), came: todayIn(zone, cameAt), cameAt, foundAt, by: cameBy, file: fileView(file, may), run: { id: runId, package: pkg, packageTitle: titles.package(pkg), workflow }, state, note: mayNote ? note : null, isNoteHidden: note !== null && !mayNote, decidedBy: personOfId(decidedBy), decidedAt }
+    return { id, says: kinds, sentences, name, contact, words: may, person: personOfId(whose(one)), came: todayIn(zone, cameAt), cameAt, foundAt, tellBy: kinds.includes('data') ? new Date(cameAt.getTime() + HOURS_FOR_DATA * 3_600_000) : null, by: cameBy, file: fileView(file, may), run: { id: runId, package: pkg, packageTitle: titles.package(pkg), workflow }, state, note: mayNote ? note : null, isNoteHidden: note !== null && !mayNote, decidedBy: personOfId(decidedBy), decidedAt }
   })
 }
 const zoneOf = (runtime: Runtime, area: string): string => runtime.settings.areas.find(({ id }) => id === area)!.timeZone
@@ -80,7 +84,7 @@ export const dangerRoutes = [
     path: REPORTS,
     who: READERS,
     feature: FEATURE,
-    summary: 'Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.',
+    summary: 'Letters, messages and forms that may say that somebody was hurt or can be, or that data is in the wrong hands. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.',
     query: z.object({ state: z.enum(DANGER_STATES).default('open'), after: UuidCursor.optional() }),
     answer: z.object({
       reports: z.array(z.object(Report)),
@@ -126,7 +130,7 @@ export const dangerRoutes = [
     path: `${REPORTS}/:report/state`,
     who: { kind: 'roles', roles: ['operator'], people: true },
     feature: FEATURE,
-    summary: 'Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of a danger (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.',
+    summary: 'Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of the kind (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.',
     params,
     body: z.strictObject({ /** As it stood when this person read it. It stands in another way by now: `changed`. */ was: z.enum(DANGER_STATES), state: z.enum(DANGER_STATES), /** What was done about it: for `looked_after` and `done`. Without it, what stands there stays. Null: nothing stands there any more. */ note: z.string().trim().min(1, 'is empty').max(500, 'is longer than 500 characters').nullable().optional() })
       .refine(({ state, note }) => note == null || state === 'looked_after' || state === 'done', { path: ['note'], message: 'belongs to "looked_after" or "done"' }),

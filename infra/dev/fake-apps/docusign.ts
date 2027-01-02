@@ -12,6 +12,7 @@ import { createHmac, createPublicKey, generateKeyPairSync, type KeyObject } from
 import { appAddress, BadCommand, bearerOf, formOf, isRecord, jsonOf, onlyFields, partsOf, PEOPLE, personOf, textIn, uuidOf, type Answer, type AppCall, type AppService, type Around, type Input, type Person } from './core.ts'
 import { DeskSignIn, deskToken, maybeText, sizeOf } from './desk.ts'
 import { readJwt, signedBy } from './oauth.ts'
+import { refusedAt } from './undelivered.ts'
 
 const SIGN_IN = 'account-d.docusign.com'
 const API = 'demo.docusign.net'
@@ -195,6 +196,9 @@ export function createDocusign(around: Around): AppService {
       for (const one of next) {
         mails.push({ to: one.email, about: envelope.subject, envelope: envelope.id, at: iso(time()) })
         Object.assign(one, { sentAt: time(), status: one.kind === 'carbonCopies' ? 'completed' : 'sent', ...(one.kind === 'carbonCopies' && { doneAt: time() }) })
+        // the mail comes back, and the envelope goes on waiting for this person
+        const reason = refusedAt(one.email)
+        if (reason !== null && one.kind !== 'carbonCopies') Object.assign(one, { status: 'autoresponded', reason })
       }
       if (open.some(({ order, kind }) => order === turn && kind !== 'carbonCopies')) return
     }
@@ -702,6 +706,7 @@ export function createDocusign(around: Around): AppService {
         { what: 'Voiding an envelope that is over, or a draft', answer: '400 ENVELOPE_CANNOT_VOID_INVALID_STATE', document: TROUBLE },
         { what: 'A change of an envelope that somebody else has locked', answer: '400 EDIT_LOCK_NOT_LOCK_OWNER', document: TROUBLE },
         { what: 'A document that the envelope does not have', answer: '404 DOCUMENT_DOES_NOT_EXIST', document: TROUBLE },
+        { what: 'A mail to `nobody@…` or `full@…`', answer: 'it is sent, and the person in the envelope is "autoresponded"', document: `${REFERENCE}/envelopes/envelopes/liststatuschanges` },
         { what: 'More than 200 calls in 30 seconds', answer: '429 BURST_APIINVOCATION_LIMIT_EXCEEDED', document: LIMITS },
       ],
     },

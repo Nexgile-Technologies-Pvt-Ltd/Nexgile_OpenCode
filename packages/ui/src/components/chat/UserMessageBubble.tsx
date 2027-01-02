@@ -5,7 +5,8 @@
  * - bubble fill (5.5% foreground), radius 16, copy 15/24, 9/14px padding
  * - Max width 82% (90% in compact layouts)
  * - Markdown rendering for links and code; HTML the person typed shows as text, never as elements
- *   (`rawHtml={false}`, WEB-05: in the cloud others read the same chat)
+ *   (`rawHtml={false}`, WEB-05: in the cloud others read the same chat). Pasted code keeps its
+ *   indentation and its stars (`AS_TYPED`)
  * - Optional file attachments with thumbnails
  * - Content badges for @mentions (sources, skills)
  * - Pending/queued states (Electron only)
@@ -30,6 +31,7 @@ import { cn } from '../../lib/utils'
 import { sendsMessage } from '../../lib/send-key'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { Markdown, type FileOpenHandler } from '../markdown'
+import { AS_TYPED } from '../markdown/remarkAsTyped'
 import { FileTypeIcon, getFileTypeLabel } from './attachment-helpers'
 import { formatMessageTime, MessageTime } from './MessageTime'
 import { ImageContextMenu } from '../overlay/ImageContextMenu'
@@ -294,6 +296,7 @@ function renderContentWithBadges(
       <Markdown
         mode="minimal"
         rawHtml={false}
+        asTyped={AS_TYPED}
         onUrlClick={onUrlClick}
         onFileClick={onFileClick}
         className={BUBBLE_MARKDOWN}
@@ -319,6 +322,7 @@ function renderContentWithBadges(
             key={`text-${i}`}
             mode="minimal"
             rawHtml={false}
+            asTyped={AS_TYPED}
             onUrlClick={onUrlClick}
             onFileClick={onFileClick}
             className={cn(BUBBLE_MARKDOWN, "inline [&_p]:inline")}
@@ -356,6 +360,7 @@ function renderContentWithBadges(
           key="text-end"
           mode="minimal"
           rawHtml={false}
+          asTyped={AS_TYPED}
           onUrlClick={onUrlClick}
           onFileClick={onFileClick}
           className={cn(BUBBLE_MARKDOWN, "inline [&_p]:inline")}
@@ -648,6 +653,7 @@ export function UserMessageBubble({
                 <Markdown
                   mode="minimal"
                   rawHtml={false}
+                  asTyped={AS_TYPED}
                   onUrlClick={onUrlClick}
                   onFileClick={onFileClick}
                   className={BUBBLE_MARKDOWN}

@@ -43,6 +43,7 @@ import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
 import type { LettersInFiles } from '../letter-files/look.ts'
+import type { NotAttachedLetter } from '../not-attached/letters.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
@@ -421,6 +422,14 @@ export interface ConfirmedPromises {
   unfounded(scope: RunScope, texts: readonly WrittenText[], observationIds: readonly string[]): Promise<Unfinished[]>
 }
 
+/** Finds the sentences of an answer that speak of a photo or a receipt as if it were here, when it did not come with the letter that says so (docs/agents/not-attached.md). */
+export interface FindsNotAttached {
+  /** The sentences of these letters for which no file has come to the case since. `isTalk`: a file of before can be the one that they mean. */
+  stillWithout(letters: readonly NotAttachedLetter[], asked: { scope: RunScope; isTalk: boolean }): Promise<string[]>
+  /** As `unfounded` of `ConfirmedPromises`. `known`: letters of the conversation, or of the input, that the step has looked at. */
+  inTexts(texts: readonly WrittenText[], asked: { scope: RunScope; observationIds: readonly string[]; known?: readonly NotAttachedLetter[] }): Promise<Unfinished[]>
+}
+
 export interface AgentStepServices {
   ctx: DurableContext
   models: ModelClient
@@ -450,6 +459,8 @@ export interface AgentStepServices {
   papers?: PapersOfValues
   /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */
   confirmed?: ConfirmedPromises
+  /** Whether a letter speaks of a file that did not come, and its answer of what is in it. Left out: nobody looks. */
+  notAttached?: FindsNotAttached
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
   telephones?: Pick<Telephones, 'homeOf'>
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */

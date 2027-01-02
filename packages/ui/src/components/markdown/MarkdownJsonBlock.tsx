@@ -140,7 +140,7 @@ export function MarkdownJsonBlock({ code, className }: MarkdownJsonBlockProps) {
     <JsonErrorBoundary fallback={fallback}>
       <div className={cn('relative overflow-hidden rounded-md border border-subtle bg-sunken', className)}>
         {/* Header — matches the CodeBlock well (32px, language · Copy) */}
-        <div className="flex h-8 items-center gap-2 border-b border-subtle pl-3 pr-1 text-label-sm text-tertiary">
+        <div className="flex h-8 items-center gap-2 border-b border-subtle pl-3 pr-1 text-label-sm text-tertiary select-none">
           <span className="min-w-0 truncate font-mono text-secondary">json</span>
           <span className="flex-1" />
           <TurnIconButton

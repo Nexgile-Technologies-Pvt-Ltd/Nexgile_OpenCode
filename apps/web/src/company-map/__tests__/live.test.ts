@@ -1,11 +1,13 @@
 /** The stream of changes of the company map (CMP-4). */
-import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
-import type { CompanyMapEvent } from '@nexgile/platform-client'
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from 'bun:test'
+import { PlatformApiError, type CompanyMapEvent, type PlatformClient } from '@nexgile/platform-client'
 import { StreamWay } from '../../notifications/stream-way'
+import { platform } from '../../shell/platform'
+import { noticingClient } from '../../shell/unread-answers'
 import { MapLive } from '../live'
 
 /** A server whose streams a test writes into and ends. `isHeld`: something on the way keeps to itself what it says. */
-function server(answers: (() => never)[] = [], { isHeld = false } = {}) {
+function server(answers: (() => never)[] = [], on: { isHeld?: boolean } = {}) {
   const opened: { lastEventId: string | null; window: string; page: string | null; signal: AbortSignal; send(text: string): void; end(): void }[] = []
   const asked: (string | null)[] = []
   const open = async ({ lastEventId, window, page }: { lastEventId: string | null; window: string; page: string | null }, signal: AbortSignal) => {
@@ -16,11 +18,20 @@ function server(answers: (() => never)[] = [], { isHeld = false } = {}) {
     const body = new ReadableStream<Uint8Array>({ start: (controller) => { out = controller } })
     opened.push({ lastEventId, window, page, signal, send: (text) => out.enqueue(new TextEncoder().encode(text)), end: () => out.close() })
     // as the service greets each stream
-    if (!isHeld) opened.at(-1)!.send('retry: 3000\n: connected\n\n')
+    if (!on.isHeld) opened.at(-1)!.send('retry: 3000\n: connected\n\n')
     return new Response(body)
   }
-  return { opened, asked, live: new MapLive(open, new StreamWay()) }
+  const live = new MapLive(open, new StreamWay())
+  const subscribe = live.subscribe.bind(live)
+  live.subscribe = (listener) => {
+    const end = subscribe(listener)
+    ends.push(end)
+    return end
+  }
+  return { opened, asked, live }
 }
+/** What still listens when a test is over, so that the next one is alone. */
+const ends: (() => void)[] = []
 const no = (status: number) => () => { throw Object.assign(new Error('no'), { status }) }
 const changed = (id: string, revision = 2): CompanyMapEvent => ({ type: 'entry', kind: 'number', id, change: 'written', revision, by: null })
 const line = (event: unknown, id?: number) => `${id === undefined ? '' : `id: ${id}\n`}data: ${JSON.stringify(event)}\n\n`
@@ -30,7 +41,7 @@ const settle = async () => { for (let at = 0; at < 20; at++) await Promise.resol
 const page = new EventTarget() as EventTarget & { visibilityState: string }
 const before = globalThis.document
 beforeEach(() => { jest.useFakeTimers(); page.visibilityState = 'visible'; globalThis.document = page as unknown as Document })
-afterEach(() => { jest.useRealTimers(); globalThis.document = before })
+afterEach(() => { for (const end of ends.splice(0)) end(); jest.useRealTimers(); globalThis.document = before })
 
 describe('the stream of the map', () => {
   test('is one for everybody who listens, and ends with the last of them', async () => {
@@ -212,6 +223,50 @@ describe('the stream of the map', () => {
     page.visibilityState = 'visible'
     page.dispatchEvent(new Event('visibilitychange'))
     expect(heard).toHaveLength(5)
+  })
+
+  test('what the page could not read, because nobody answered, is read again once somebody does, and not after the last one went', async () => {
+    const windowBefore = globalThis.window
+    globalThis.window = new EventTarget() as never
+    const answers = spyOn(platform, 'call').mockRejectedValue(new Error('away'))
+    const unread = noticingClient({ call: () => Promise.reject(new PlatformApiError({ message: 'no', status: 0, code: 'network', method: 'GET' })) } as unknown as PlatformClient)
+    const reads = () => (unread.call as unknown as () => Promise<unknown>)().catch(() => {})
+    const pass = async (seconds: number) => { for (let at = 0; at < seconds; at++) { jest.advanceTimersByTime(1_000); await settle() } }
+    try {
+      const way = { isHeld: false }
+      const { opened, live } = server([], way)
+      const heard: string[] = []
+      const end = live.subscribe((event) => heard.push(event.type))
+      await settle()
+      opened[0]!.send(line(changed('turnover'), 7))
+      await reads()
+      await pass(20)
+      expect(heard).toEqual(['entry'])
+      answers.mockResolvedValue({} as never)
+      await pass(5)
+      expect(heard).toEqual(['entry', 'map'])
+      // the line is dead and nobody says so: the next stream says nothing either, which is not because streams are held back
+      way.isHeld = true
+      await pass(50)
+      expect(opened).toHaveLength(2)
+      await pass(10)
+      heard.length = 0
+      way.isHeld = false
+      await reads()
+      await pass(15)
+      expect([opened.length, heard.includes('map')]).toEqual([3, true])
+      opened[2]!.send(line(changed('turnover', 3), 8))
+      await settle()
+      expect(heard.at(-1)).toBe('entry')
+      await reads()
+      end()
+      heard.length = 0
+      await pass(60)
+      expect(heard).toEqual([])
+    } finally {
+      answers.mockRestore()
+      globalThis.window = windowBefore
+    }
   })
 
   test('nobody who may not read the map any more is asked to read it again', async () => {

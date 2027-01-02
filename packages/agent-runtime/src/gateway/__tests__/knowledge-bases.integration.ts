@@ -759,7 +759,7 @@ describe('A search for one day (#2215)', () => {
     w.people.clock.forward(3 * DAY)
     try {
       const after = w.people.clock.now().toISOString().slice(0, 10)
-      scope = await run()
+      scope = await run('workflow')
       expect(whyOf(await decideOn(after))).toEqual({ 'Terms of sale': 'not_now' })
       expect(whyOf(await decide('lantern goes back'))).toEqual({ 'Terms of sale': 'not_now' })
       const then = await decideOn('2026-12-28')
@@ -781,11 +781,11 @@ describe('A search for one day (#2215)', () => {
     const { steps } = w.package.workflows.refund!
     steps.push({ id: 'find', title: 'Find the rule', kind: 'read', read: 'find-rules', with: { question: 'lantern goes back', day: '${input.ordered_on}' } } as (typeof steps)[number])
     w.restart()
-    scope = await run()
+    scope = await run('workflow')
     expect(await book(scope, receiptOf(await decideOn('2026-12-28', { agentId: null })))).toMatchObject({ kind: 'done' })
     steps.pop()
     w.restart()
-    scope = await run()
+    scope = await run('workflow')
     const asked = await book(scope, receiptOf(await decideOn('2026-12-28')))
     expect(asked).toMatchObject({ kind: 'waiting' })
     expect((await w.people.approvals.get('finance', (asked as { approvalId: string }).approvalId))!.request).toMatchObject({ askedBy: 'day-check', otherDay: { of: null, documents: [{ title: 'Terms of sale', from: null, until: '2026-12-31' }] } })

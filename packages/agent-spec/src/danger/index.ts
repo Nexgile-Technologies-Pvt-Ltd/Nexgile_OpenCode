@@ -5,11 +5,18 @@
  */
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
+import { saysDataIsElsewhere } from './data.ts'
 import { LANGUAGES_OF_DANGER, withoutAccents, type WordsOfDanger } from './words.ts'
 
-/** From the worst. `could`: nothing has happened yet: "a piece of glass was in the yoghurt", "the brakes do not work". */
-export const DANGERS = ['hurt', 'gas', 'fire', 'shock', 'could'] as const
+/**
+ * From the worst. `could`: nothing has happened yet: "a piece of glass was in the yoghurt", "the brakes do not work". `data`: nobody is hurt, but what is known
+ * about a person came into the wrong hands: "you have sent me the invoice of somebody else". Where the GDPR holds, 72 hours begin (`data.ts`).
+ */
+export const DANGERS = ['hurt', 'gas', 'fire', 'shock', 'could', 'data'] as const
 export type Danger = (typeof DANGERS)[number]
+/** What a thing does. Each has its own words in `words.ts`. */
+export type DangerOfAThing = Exclude<Danger, 'data'>
+const OF_A_THING = DANGERS.filter((one): one is DangerOfAThing => one !== 'data')
 
 export interface FoundDanger {
   what: Danger
@@ -40,7 +47,7 @@ function dangersOf(sentence: string, { near, finds, surely, not, no, almost, onl
     const match = one.exec(sentence)
     if (match && !isOnlyAsked(match)) found.add('could')
   }
-  for (const what of DANGERS) {
+  for (const what of OF_A_THING) {
     if (not[what]?.some((one) => one.test(sentence))) continue
     for (const one of finds[what]) {
       const match = one.exec(sentence)
@@ -62,6 +69,7 @@ export function dangersIn(text: string): FoundDanger[] {
     const plain = withoutAccents(sentence)
     if (IN_A_STORY.test(plain)) continue
     for (const one of LANGUAGES_OF_DANGER) for (const what of dangersOf(one.read(plain), one)) if (!found.has(what)) found.set(what, cut(sentence))
+    if (!found.has('data') && saysDataIsElsewhere(plain, TELLS)) found.set('data', cut(sentence))
   }
   return [...found].map(([what, sentence]) => ({ what, sentence }))
 }

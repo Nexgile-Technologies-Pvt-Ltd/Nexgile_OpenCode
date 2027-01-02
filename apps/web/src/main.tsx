@@ -95,6 +95,8 @@ if (!import.meta.env.DEV) void import('./host/broken-page').then(({ hearBrokenPa
 // Behind it too: what the browser kept of an organisation that the person does not belong to any longer goes
 void import('./security/places').then(({ watchPlaces }) => watchPlaces(), () => {})
 const cleanupPlainCopy = installPlainCopy()
+// What somebody marks and copies arrives in a mail without the colours of the page: not needed before the first page is there
+void import('@nexgile/ui/copied-part').then(({ installCopiedPart }) => installCopiedPart(), () => {})
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()

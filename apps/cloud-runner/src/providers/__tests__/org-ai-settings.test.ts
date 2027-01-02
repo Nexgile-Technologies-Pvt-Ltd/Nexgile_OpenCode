@@ -19,6 +19,7 @@ import { PlatformApiError, type PlatformApi, type PlatformRequest } from '../../
 import { MetricsRegistry, setMetricsRegistry } from '../../telemetry/metrics.ts'
 import {
   createOrgAiSettings,
+  KEY_REFUSED_GAP_MS,
   managedPolicyFile,
   orgLlmConnection,
   policyFilePath,
@@ -472,5 +473,35 @@ describe('restore and the heartbeat', () => {
     current = answer({ version: 3 })
     await Promise.all([t.settings.onHeartbeat(3), t.settings.onHeartbeat(3)])
     expect(requests).toHaveLength(3)
+  })
+
+  it('a shared key that the provider refuses: the settings are fetched at once, and not again at each refusal (LST, #2305)', async () => {
+    const m = memoryStore()
+    let current: unknown = answer()
+    let clock = 1_800_000_000_000
+    const { api, requests } = fakeApi(() => current)
+    const t = settingsFor(m.store, api, { now: () => new Date(clock) })
+    await t.settings.start()
+    const slug = 'org-acme-deepseek'
+    expect(m.keys.has(slug)).toBe(true)
+    current = answer({ version: 4, connections: [deepseek({ apiKey: 'sk-replaced-a-moment-ago' }), custom()] })
+    await t.settings.keyRefused('anthropic-api')
+    expect(requests).toHaveLength(1)
+    await Promise.all([t.settings.keyRefused(slug), t.settings.keyRefused(slug)])
+    expect([requests.length, m.keys.get(slug), t.settings.version]).toEqual([2, 'sk-replaced-a-moment-ago', 4])
+    await t.settings.keyRefused(slug)
+    expect(requests).toHaveLength(2)
+    clock += KEY_REFUSED_GAP_MS
+    await t.settings.keyRefused(slug)
+    expect(requests).toHaveLength(3)
+    // the platform is away: nothing is thrown, and its own next try is waited for
+    current = new Error('away')
+    clock += KEY_REFUSED_GAP_MS
+    await t.settings.keyRefused(slug)
+    expect([requests.length, t.timers.filter(timer => !timer.cleared).length]).toEqual([4, 1])
+    clock += KEY_REFUSED_GAP_MS
+    await t.settings.keyRefused(slug)
+    expect(requests).toHaveLength(4)
+    expect(m.keys.get(slug)).toBe('sk-replaced-a-moment-ago')
   })
 })

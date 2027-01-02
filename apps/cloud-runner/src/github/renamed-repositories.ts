@@ -16,8 +16,8 @@ export interface RenameFollowers {
   chats: (renamed: RenamedRepository) => void
   /** Forgets the index of the name, when no repository has it now. */
   index: ((fullName: string) => Promise<void>) | null
-  /** The threads and projects that name the default branch which is gone. */
-  branch: (renamed: RenamedDefaultBranch) => void
+  /** The threads, projects and tasks that name the default branch which is gone. */
+  branch: (renamed: RenamedDefaultBranch) => void | Promise<void>
   /** Development: where the made-up GitHub has its pages, which is another port than the one it is cloned from. */
   githubPages?: string
 }
@@ -43,7 +43,7 @@ export async function followRenames(checkouts: Pick<Checkouts, 'renamed' | 'foll
   }
   for (const branch of checkouts.renamedBranches()) {
     try {
-      followers.branch(branch)
+      await followers.branch(branch)
       checkouts.followedBranch(branch)
     } catch (error) {
       logEvent('github.checkout', { action: 'follow_branch', result: 'error', reason: reasonOf(error) }, 'warn')

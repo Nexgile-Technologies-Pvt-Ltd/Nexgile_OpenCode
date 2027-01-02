@@ -1,4 +1,5 @@
 /** Runs of an agent that calculates, with the real gateway, the real check of amounts, and programs that run as processes of this machine. */
+import { LettersWithoutFile } from '../../not-attached/index.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { ProcessBoxes } from '../../box/testing/index.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
@@ -6,7 +7,7 @@ import { asksFirstOf, seeEachOther } from '@nexgile/agent-connectors/calls'
 import { type CameAlong, type Json, type JsonObject, KINDS_FOR_WORK, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
-import { attemptEvents, DaysThatMove, type ConfirmedParts, Gateway, LettersForColleagues, LettersOfOthers, PromisedByUs, PromisesConfirmed, Recipients, SaidAmounts, SeveralRecords, StoredFacts, TakenFromTexts, TheirLanguage, UnfinishedTexts, ValuesOfPapers, WhichDayCounts, type WrittenInArea } from '../../gateway/index.ts'
+import { attemptEvents, DaysOfReceipt, DaysThatMove, type ConfirmedParts, Gateway, LettersForColleagues, LettersOfOthers, PromisedByUs, PromisesConfirmed, Recipients, SaidAmounts, SeveralRecords, StoredFacts, TakenFromTexts, TheirLanguage, UnfinishedTexts, ValuesOfPapers, WhichDayCounts, type WrittenInArea } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { NightRests, NO_NIGHT_REST, type NightRest } from '../../night-rest/index.ts'
 import { NO_TELEPHONES, Telephones, type TelephonesOfArea } from '../../telephones/index.ts'
@@ -109,10 +110,11 @@ export class CalculatingWorld {
     const saidAmounts = new SaidAmounts({ store, keys: KEYS, observations, files: files! })
     this.confirms = { store, keys: KEYS, approvals, said: saidAmounts }
     const confirmed = (this.w.outside.confirmed = new PromisesConfirmed(this.confirms))
+    const notAttached = (this.w.outside.notAttached = new LettersWithoutFile({ store, keys: KEYS, said: saidAmounts }))
     this.w.outside.gateway = new Gateway({
-      packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers,
+      notAttached, packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), papers: new ValuesOfPapers({ files: files!, observations, store }),
+      saidAmounts, cameIn: new DaysOfReceipt(this.confirms), taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), papers: new ValuesOfPapers({ files: files!, observations, store }),
       telephones, nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients: new Recipients({ store, said: saidAmounts }), theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals: this.w.approvals }), moving: new DaysThatMove({ store, keys: KEYS }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: KEYS, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: KEYS, observations, said: saidAmounts }), promised: new PromisedByUs({ store, keys: KEYS, approvals: this.w.approvals, said: saidAmounts }), confirmed, whichDay: new WhichDayCounts({ store, keys: KEYS, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })

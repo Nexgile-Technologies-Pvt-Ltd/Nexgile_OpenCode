@@ -33,8 +33,8 @@ export const PROOFS = {
   classes: ['case.classed', 'case.class_decided'],
   /** Texts in which the content checks found something. */
   texts: ['content.checked'],
-  /** An action of which nobody knew whether it had happened, one that was looked for so that it is not sent twice, and work that was tried again. */
-  faults: ['action.unknown', 'action.looked_for', 'step.retried'],
+  /** An action of which nobody knew whether it had happened, one that was looked for so that it is not sent twice, a mail that came back, and work that was tried again. */
+  faults: ['action.unknown', 'action.looked_for', 'action.came_back', 'step.retried'],
   /** Releases that came into use, each with its tests and who approved it. */
   releases: ['release.activated'],
   /** Who got a role and who lost it. */

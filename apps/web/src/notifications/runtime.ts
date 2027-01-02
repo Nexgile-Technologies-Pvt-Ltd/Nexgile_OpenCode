@@ -80,7 +80,7 @@ function breadcrumb(message: string, data: Record<string, string | number>): voi
 
 /** The tab's notification center. */
 export const notificationCenter = new NotificationCenter({
-  open: (lastEventId, signal) => platform.events('me.notifications.stream', {}, { signal, ...(lastEventId ? { lastEventId } : {}) }),
+  open: (lastEventId, signal, page) => platform.events('me.notifications.stream', { query: page === undefined ? {} : { page } }, { signal, ...(lastEventId ? { lastEventId } : {}) }),
   pollUnread: async () => (await platform.call('me.notifications.unreadCount', { query: {} })).count,
   locks: typeof window === 'undefined' ? null : locks(),
   channel: openChannel,

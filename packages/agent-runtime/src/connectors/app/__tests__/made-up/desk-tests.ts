@@ -9,7 +9,7 @@ import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.ts'
-import type { AnsweredSince, CallMemory, Json, JsonObject, OwnWrite, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
+import type { AnsweredSince, CallMemory, Json, JsonObject, SentBefore, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 import { lineTo } from './line.ts'
 import { REFUSALS, refusalsIn } from './refusals.ts'
@@ -176,7 +176,7 @@ export function deskTests(system: DeskSystem): void {
     const answers = Object.values(app.actions).filter((one) => one.answered !== undefined)
     for (const marked of [false, ...(answers.some(({ input }) => 'marked' in input.properties) ? [true] : [])]) test.if(answers.length > 0)(`the system says who else has answered the customer since, in words of its reads, and a note and what we have written do not count${marked ? ', with a form' : ''}`, async () => {
       const since = time.toISOString()
-      const look = async (ours: readonly OwnWrite[] = []): Promise<AnsweredSince> => {
+      const look = async (ours: readonly SentBefore[] = []): Promise<AnsweredSince> => {
         const wants = callOf(system.answer(state(), 'The second answer'))
         expect(connector.answered!.isFor(wants.operation)).toBe(true)
         const outcome = await connector.answered!.since(wants, { since, ours: async () => ours })
@@ -199,7 +199,7 @@ export function deskTests(system: DeskSystem): void {
       // the read that it names shows the message under the same number
       const [field] = Object.keys(wants.input)
       expect(JSON.stringify((await good([shownBy[0]!, { [field!]: conversation }])).output)).toContain(JSON.stringify(first!.message))
-      expect(await look([{ key: wants.key, attemptId: wants.attemptId, input: wants.input, at, output }])).toMatchObject({ answers: [], oursAt: first!.at })
+      expect(await look([{ key: wants.key, attemptId: wants.attemptId, operation: wants.operation, input: wants.input, at, output }])).toMatchObject({ answers: [], oursAt: first!.at })
     })
     test('when nobody knows whether it went out, it is looked for and not sent again', async () => {
       const before = system.sentOut(state())

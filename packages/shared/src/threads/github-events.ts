@@ -73,6 +73,23 @@ export const githubTriggerSchema = z.object({
 })
 export type GitHubTrigger = z.infer<typeof githubTriggerSchema>
 
+/** The fields that hold the name of a branch. The main one can be the `head` too: where a release is a pull request out of it. */
+const BRANCH_FIELDS: readonly string[] = ['base', 'head', 'branch'] satisfies GitHubEventField[]
+
+/**
+ * LST (#2305): a filter that names a branch which has another name now, with that one; null when it does not name it. Only a whole name
+ * follows, in any letters, as a filter compares them. A pattern ("starts with", "contains", a regular expression) says what a person wants to
+ * match, and stays as it is.
+ */
+export function filterOfRenamedBranch<T extends { field: string; op: string; value: string }>(filter: T, was: string, now: string): T | null {
+  if (!BRANCH_FIELDS.includes(filter.field)) return null
+  const isIt = (name: string) => name.toLowerCase() === was.toLowerCase()
+  if (filter.op === 'equals') return isIt(filter.value.trim()) ? { ...filter, value: now } : null
+  if (filter.op !== 'one_of' && filter.op !== 'not_one_of') return null
+  const names = filter.value.split(',').map(name => name.trim()).filter(Boolean)
+  return names.some(isIt) ? { ...filter, value: [...new Set(names.map(name => (isIt(name) ? now : name)))].join(', ') } : null
+}
+
 /** What is wrong with a filter on an event, if anything: a field the event has not, no value, a regex that does not compile. */
 export type GitHubFilterProblem = { problem: 'field' | 'value' } | { problem: 'regex'; message: string }
 

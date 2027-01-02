@@ -11,7 +11,7 @@ import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { AskShare, BelowLeast, CheckedSentences, DeedShare, HeldAsk, SentenceShare } from './sentences.ts'
-import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
+import type { CameBackWhy, ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -102,6 +102,7 @@ export type RunEvent =
   | ActionFailed
   | ActionUnknown
   | ActionLookedFor
+  | ActionCameBack
   | ActionPutOff
   | ActionLetOut
   | ApprovalAsked
@@ -1540,6 +1541,23 @@ interface ActionLookedFor {
   words: string
 }
 
+/** What an action has sent did not arrive, and its system said so minutes or days later (#2215). The run is over by then. Its result does not change. */
+interface ActionCameBack {
+  type: 'action.came_back'
+  v: 1
+  requestKey: string
+  attemptId: string
+  /** The system goes on trying, so it can arrive after all. */
+  isLate: boolean
+  why: CameBackWhy
+  /** When the system said so. */
+  at: Time
+  /** Whom it did not reach, as far as the system says it. */
+  who: string[]
+  /** In the words of the other side. */
+  said: string
+}
+
 interface ApprovalAsked1 {
   type: 'approval.asked'
   v: 1
@@ -2277,6 +2295,7 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
+  'action.came_back': [1],
   'action.put_off': [1],
   'action.let_out': [1],
   'approval.asked': [1, 2, 3, 4],

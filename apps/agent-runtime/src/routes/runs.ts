@@ -8,7 +8,7 @@
 import { type BudgetStop as BudgetStopOfRun, isOwnOf, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, heldStartOf, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor, startOfRun } from '@nexgile/agent-runtime/store'
+import { budgetRestOf, budgetWaitOf, countLettersBackOfRuns, factsOfRuns, findRuns, findSeriesOf, getArea, getOthersOfRun, getRunFacts, heldStartOf, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor, startOfRun } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choices'
@@ -78,6 +78,8 @@ export const Run = z.object({
    * the agent. `namedCase` false: the agent named no case, so the run is one call, and limits for a case do not hold for it.
    */
   door: z.object({ agent: Id, namedCase: z.boolean() }).nullable(),
+  /** So many of its mails came back as undeliverable after they had gone out, and nobody has seen to them (docs/agents/came-back.md). Its state stays what it is. Left out: none. */
+  cameBack: z.int().optional(),
   /** Which of several connections of the area it works with, as its start has chosen, or as the area says when it has not. It never changes. Left out: there was nothing to choose. */
   connections: z.array(RunChoiceToSee).optional(),
 })
@@ -115,11 +117,12 @@ export async function described(tx: AreaTx, runs: readonly RunSummary[], seesVal
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
   const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people, role, standIn }) => [...people, ...[role, standIn].flatMap((one) => personIn(one) ?? [])])])], keys: [...new Set(starters('api'))] })
   const byRun = Map.groupBy(waits, ({ runId }) => runId)
+  const back = await countLettersBackOfRuns(tx, runs.map(({ id }) => id))
   const doors = new Map((await listDoorOfRuns(tx, runs.map(({ id }) => id))).map(({ runId, agent, namedCase }) => [runId, { agent, namedCase }]))
   return runs.map((run) => {
     const { id, package: pack, workflow, state, startedBy, isTest, createdAt, endedAt, deadlineAt, costUsd } = run
     const name = startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined
-    return { id, ...runNames(run), package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null, ...(run.connections && { connections: choicesOfRun(choices, run) }) }
+    return { id, ...runNames(run), package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people, seesValues)), door: doors.get(id) ?? null, ...(back.has(id) && { cameBack: back.get(id)! }), ...(run.connections && { connections: choicesOfRun(choices, run) }) }
   })
 }
 

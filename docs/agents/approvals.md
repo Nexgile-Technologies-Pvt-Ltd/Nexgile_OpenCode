@@ -111,11 +111,15 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 ## A letter that says that somebody was hurt
 
-"The lamp has burnt my daughter's hand", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt, or can be](danger-in-a-letter.md).
+"The lamp has burnt my daughter's hand", or "you have sent me the invoice of another customer", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt or can be, or that data is in the wrong hands](danger-in-a-letter.md).
 
 ## A day that is another one by now
 
 "We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
+
+## It came in on another day
+
+A cancellation came in on 30 November, and the agent books it for 2 December, when it has read it. The agent hears the right day first. When it stays with the other one, a person decides, reads both days above the buttons, and gives the agent the right one with one press: "No, take 30 November 2026". How the Runtime knows when something came in, and which fields and sentences it looks at, stands in [It came in on 30 November, and it is booked for 2 December](came-in.md).
 
 ## A text that holds on other days
 
@@ -143,6 +147,10 @@ Five invoices lie in one scan, and the agent takes the amount of one and the acc
 
 The other way round, an agent wants to write "as my colleague promised you", and only the customer has ever said so. It hears that before its letter goes out. When it writes it again, a person reads the letter first: [when the agent itself writes that it was promised](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised).
 
+## Something was to be attached, and it is not here
+
+"The receipt is attached", and no file came with the letter. Whoever decides reads that above the buttons, before they decide on what the receipt would show. An agent that thanks for the receipt all the same hears it first. When it writes it again, a person reads the letter before it goes out. What counts as such a sentence, and when a file came after all, stands in ["the receipt is attached", and it is not](not-attached.md).
+
 ## Somebody has changed it by hand
 
 The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).
@@ -164,6 +172,8 @@ Whoever does not want that a program decides about them stands in the [list of t
 A [file that says more than its pages show](more-than-its-pages.md), such as one with changes that nobody has accepted or with a hidden sheet, goes to somebody outside only with a yes. The page names each file and what is in it.
 
 Whoever has had [many messages from agents](messages-to-one.md) within 24 hours gets the next one only with a yes, where the rules of the area or of the organization say so. The page says how many they were, and from which packages.
+
+An address at which [the last mail of an agent came back](came-back.md#the-next-mail-to-the-same-address), because there is no such address, gets the next one only with a yes, until somebody has said that the address is right.
 
 ## What would come of it
 

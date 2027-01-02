@@ -120,6 +120,31 @@ describe.skipIf(launchProblem !== null)('titles, the announcer and the skip link
     if (outDir) rmSync(outDir, { recursive: true, force: true })
   }, 30_000)
 
+  test('a page that was left open goes on with the time when somebody comes back to it, and keeps the focus', async () => {
+    const page = await browser!.newPage()
+    try {
+      await page.goto(`${origin}/o/acme-dev/settings/members`)
+      const ago = page.locator('[data-opened-ago]')
+      await ago.waitFor({ timeout: 30_000 })
+      expect(await ago.textContent()).toBe('now')
+      await page.getByRole('button', { name: 'Continue' }).focus()
+      await page.evaluate(() => {
+        const { now } = Date, { get } = Headers.prototype, ahead = 26 * 3_600_000
+        Date.now = () => now() + ahead
+        // the next day for the server too: each of its answers names its time
+        Headers.prototype.get = function (name) {
+          const value = get.call(this, name)
+          return value && name.toLowerCase() === 'date' ? new Date(Date.parse(value) + ahead).toUTCString() : value
+        }
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await page.waitForFunction(() => document.querySelector('[data-opened-ago]')?.textContent === 'yesterday')
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Continue')
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   const go = (page: Page, path: string) => page.evaluate((to) => {
     history.pushState(null, '', to)
     dispatchEvent(new PopStateEvent('popstate'))

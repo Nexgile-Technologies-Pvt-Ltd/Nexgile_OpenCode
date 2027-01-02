@@ -10,7 +10,7 @@ const day = { type: 'string', format: 'date', agents_may: ['show', 'group'] } as
 const net = { type: 'integer', agents_may: ['show', 'add_up'] } as Field
 const objects = {
   bill: { ...object('bill', 'erp', ['no'], { no: code, buyer: code, net, kind: code, storno: code, sent_on: day }), title: 'Bill' },
-  buyer: object('buyer', 'erp', ['id'], { id: code, grp: code, town: code, is_key: { type: 'boolean', agents_may: ['show', 'group'] } as Field }),
+  buyer: object('buyer', 'erp', ['id'], { id: code, grp: code, town: code, customer_since: day, seen_on: day, is_key: { type: 'boolean', agents_may: ['show', 'group'] } as Field }),
   line: object('line', 'erp', ['no', 'pos'], { no: code, pos: code, product: code, net }),
   product: object('product', 'erp', ['id'], { id: code, class: code }),
 }
@@ -63,6 +63,27 @@ test.each([
   expect(left(asking)).toEqual({ said, isSure: true })
   expect(left(asking, "SELECT turnover FROM customer WHERE EXISTS (SELECT 1 FROM bill b WHERE b.buyer = customer.id AND b.kind = 'F')")).toBeNull()
 })
+test.each([
+  'What is the town with the largest revenue in 2026?', 'The town with the lowest revenue in 2026', 'Revenue in 2026 for the biggest town', 'Die Stadt mit dem höchsten Umsatz 2026', 'La ville avec le plus grand revenue en 2026', 'La ciudad con la mayor revenue de 2026', 'La città con il maggior revenue del 2026',
+])('%s: the order of the answer names the largest', (asking) => {
+  const byTown = (rest: string) => `SELECT customer.town, turnover FROM customer WHERE during('2026') GROUP BY customer.town ${rest}`
+  expect(left(asking, byTown('ORDER BY turnover DESC LIMIT 1'), 'Stadt ville ciudad città')).toBeNull()
+  // in order by the name of the town, and in no order at all, it is still missing
+  for (const rest of ['ORDER BY customer.town', '']) expect(left(asking, byTown(rest), 'Stadt ville ciudad città')?.said).toBeString()
+})
+test.each([
+  'Umsatz mit Kunden, die 2026 Kunde geworden sind', "Chiffre d'affaires des clients qui sont devenus clients en 2026", 'Turnover from customers who signed up and joined in 2026',
+])('%s: they are told by the day on which they came', (asking) => {
+  const from = (where: string) => `SELECT turnover FROM customer WHERE ${where}`
+  for (const where of ["during(customer.customer_since, '2026')", "customer.customer_since >= '2026-01-01' AND customer.customer_since <= '2026-12-31'", "customer.customer_since BETWEEN '2026-01-01' AND '2026-12-31'"]) expect([where, left(asking, from(where))]).toEqual([where, null])
+  // the turnover of 2026 with everybody, and a day that is another one
+  for (const where of ["during('2026')", "during(customer.seen_on, '2026')"]) expect([where, left(asking, from(where))?.isSure]).toEqual([where, true])
+})
+test('what else they did is still named', () => {
+  const since = "SELECT turnover FROM customer WHERE during(customer.customer_since, '2026')"
+  expect(left('Turnover with customers who joined in 2026 and rented a crane', since)).toEqual({ said: 'customers who joined in 2026 and rented a crane', isSure: true })
+  expect(left('Umsatz für Stapler mit Kunden, die 2026 Kunde geworden sind', since)).toEqual({ said: 'für Stapler', isSure: false })
+})
 test('a part that stands beside them is still one', () => {
   expect(left('Umsatz für Stapler mit Kunden, die 2026 gekauft haben')).toEqual({ said: 'für Stapler', isSure: false })
   expect(left('Revenue for forklifts from customers who bought in 2026')).toEqual({ said: 'for forklifts', isSure: true })
@@ -70,6 +91,11 @@ test('a part that stands beside them is still one', () => {
 test.each([
   'Turnover with customers who bought in 2026', 'Umsatz mit Kunden, die bei uns kaufen', 'Umsatz mit Kunden, die 2026 gekauft haben', 'How many customers who bought did we have?', 'Customers who bought the most often from our town', 'Die Kunden, die am meisten Kräne gemietet haben', 'Turnover of customers that have a town', 'Revenue from companies that buy',
 ])('%s: names nobody by what nothing in the query has', (asking) => { expect(left(asking, "SELECT customer.town, turnover FROM customer WHERE during('2026') GROUP BY customer.town")).toBeNull() })
+test('the name of a source that the query reads is found, and that of another one is not', () => {
+  for (const asking of ['What did we invoice to the customers that ERP knows?', 'Revenue from customers that the ERP knows', 'Umsatz mit Kunden, die das ERP kennt', 'Umsatz der Kunden, die im ERP stehen']) expect([asking, left(asking)]).toEqual([asking, null])
+  expect(left('What did we invoice to the customers that Support knows?')).toEqual({ said: 'customers that Support knows', isSure: true })
+  expect(left('Revenue from customers that the ERP knows and who rented a crane')).toEqual({ said: 'customers that the ERP knows and who rented a crane', isSure: true })
+})
 test('what the answer says that it counts is no part of it', () => {
   expect([left('Nur die Kunden, bitte'), left('Nur die Kunden, bitte', ALL, 'Kunden')]).toEqual([{ said: 'Nur die Kunden', isSure: true }, null])
 })

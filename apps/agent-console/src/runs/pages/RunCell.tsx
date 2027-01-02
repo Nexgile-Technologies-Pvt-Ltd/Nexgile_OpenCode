@@ -13,7 +13,7 @@ import { amountIn, lengthIn } from '../lengths.ts'
 import { nameOfRun, workflowOfRun } from '../name.ts'
 import { isOfCall } from '../of-call.ts'
 import type { Times } from '../times.ts'
-import { StateMark } from './StateMark.tsx'
+import { CameBack, StateMark } from './StateMark.tsx'
 
 /** What a row is called: a conversation by its title, which only its person sees, and for everybody else by its agent. */
 export function nameOfRow({ run, conversation }: Row, by: RowsBy): string {
@@ -72,7 +72,7 @@ export function RunCell({ column, row, by, times, others }: CellProps) {
   const names = (all: ReadonlyArray<{ id: string; title: string | null }>): ReactNode => <First words={all.map(({ id, title }) => visible(title ?? id))} />
   switch (column) {
     case 'name': return visible(nameOfRow(row, by))
-    case 'state': return <StateMark state={run.state} />
+    case 'state': return <><StateMark state={run.state} /><CameBack run={run} /></>
     case 'begun': return moment(row.firstAt)
     case 'last': return moment(row.lastAt)
     case 'ended': return moment(run.endedAt)

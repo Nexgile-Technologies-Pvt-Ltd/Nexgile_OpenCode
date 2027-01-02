@@ -1,8 +1,8 @@
-/** A reading after somebody else's change that found no server is made up for once there is one (`use-missed-reads.ts`). */
+/** A reading after somebody else's change that found no server is made up for once there is one (`missed-reads.ts`). */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
-import { noticingClient, onMissedReading } from '../../../shell/unread-answers'
-import { MissedReads } from '../use-missed-reads'
+import { MissedReads } from '../missed-reads'
+import { noticingClient, onMissedReading } from '../unread-answers'
 
 function page() {
   let clock = 0

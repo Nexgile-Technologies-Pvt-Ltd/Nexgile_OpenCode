@@ -5,6 +5,7 @@ import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
 import type { ApprovalRequest, JsonObject } from '../../contracts/index.ts'
 import { pdfFile, type ScriptedAnswer } from '../../testing/index.ts'
 import { HEARD_FIRST } from '../heard-first.ts'
+import { dayIn } from '../taken.ts'
 
 setDefaultTimeout(60_000)
 
@@ -30,7 +31,7 @@ object: invoice
 connection: mail
 call: { action: find-mails, version: "2", limit: 10 }
 input: { type: object, properties: { words: ${TEXT} } }
-output: { type: array, items: { type: object, properties: { id: ${TEXT}, from: ${TEXT}, to: { type: array, items: ${TEXT} }, text: ${TEXT} } } }
+output: { type: array, items: { type: object, properties: { id: ${TEXT}, from: ${TEXT}, to: { type: array, items: ${TEXT} }, date: ${TEXT}, text: ${TEXT} } } }
 ${STANDS}`],
   ['ontology/reads/find-customers.yaml', `id: find-customers
 title: Find customers
@@ -75,7 +76,7 @@ const PILE = pdfFile([
   { lines: ['Lamp House Ltd', 'Invoice no. RE-2027-0812', 'Total 238.50 EUR'] },
 ])
 
-interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true }
+interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true; came?: string }
 interface Wrong {
   /** What it puts into the letter of the customer, and into the one of the agent. */
   in: (scene: Scene) => void
@@ -88,7 +89,8 @@ interface Wrong {
   isThere: (asked: ApprovalRequest) => boolean
 }
 const has = (kind: string) => ({ unfinished = [] }: ApprovalRequest) => unfinished.some((one) => one.kind === kind)
-const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal.'
+const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal. Sie müssen dafür nichts weiter tun und bekommen von uns auch keine andere Nachricht.'
+const daysAgo = (days: number): string => dayIn(new Date(c.w.clock.now().getTime() - days * 86_400_000).toISOString(), 'Europe/Berlin')
 /** Each thing that can be wrong with a letter. A check that is new belongs here. */
 const WRONG: Record<string, Wrong> = {
   'another language': { code: 'other_language', says: 'Write it in English', by: 'language-check', isThere: has('language'), in: ({ text }) => void text.splice(0, 1, GERMAN) },
@@ -103,6 +105,7 @@ const WRONG: Record<string, Wrong> = {
   'a price for colleagues': { code: 'for_colleagues', says: '31.20', by: 'letter-check', isThere: has('for_colleagues'), in: ({ text }) => void text.push('The lamp costs us 31.20 EUR.') },
   'a letter that confirms what only she says': { code: 'confirms_promise', says: 'As my colleague promised you', by: 'letter-check', isThere: has('promised'), in: ({ letter, text }) => { letter.push('Your colleague promised me a new shade.'); text.push('As my colleague promised you, you get a new shade.') } },
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
+  'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
   'a day that reads in two ways': { code: null, by: 'reading-check', isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
   'somebody was hurt': { code: null, by: 'danger-check', isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
 }
@@ -130,7 +133,7 @@ const sends = ({ input, text }: Pick<Scene, 'input' | 'text'>) => calls('send-le
 async function acts(wrong: readonly string[], { letters, pkg = {} }: { letters?: ReadonlyArray<Pick<Scene, 'input' | 'text'>>; pkg?: AnalystOptions } = {}) {
   const one = scene(wrong)
   c.customers = [ANNA, ...OTHERS]
-  c.inbox = [{ id: `M-${count}`, from: `Anna Miller <${one.from}>`, to: ['lamps@acme.test'], text: one.letter.join(' ') }]
+  c.inbox = [{ id: `M-${count}`, from: `Anna Miller <${one.from}>`, to: ['lamps@acme.test'], ...(one.came !== undefined && { date: `${one.came}T09:00:00Z` }), text: one.letter.join(' ') }]
   c.says([calls('read-mail', {}), calls('find-customers', { name: 'Anna Miller', limit: 10 }), ...(letters ?? Array.from({ length: 12 }, () => one)).map(sends), over('sent')])
   const file = one.hasPile && (await c.w.handIn('pile.pdf', PILE))
   const runId = await c.start(writer({ ...(file && WITH_FILE), ...pkg }), { invoiceId: one.letter.join(' '), ...(file && { file }) }, file ? { files: { file } } : {})
@@ -171,9 +174,10 @@ describe('a letter that is wrong in one way', () => {
 
   test('each thing that an agent hears first is among them', () => {
     // several people who do not know each other: the same look finds it, and only a system that sends mails has it (recipients.integration.ts).
+    // A file that did not come is none of these, because the scan is one that came (not-attached.integration.ts).
     // Terms of another day need documents that say on which days they hold (which-day.integration.ts), and the time of an appointment needs a calendar
     // (connectors/app/__tests__/appointments.integration.ts)
-    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['another_day', 'odd_time', 'strangers'])
+    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['another_day', 'not_attached', 'odd_time', 'strangers'])
   })
 })
 
@@ -223,7 +227,7 @@ describe('a letter with everything wrong in it', () => {
     expect(c.moved).toHaveLength(1)
     const said = c.heard().find((text) => text.includes('A person said no'))!
     expect(said).toContain('They want this instead: {')
-    expect(said).toContain('The text in it is still yours, and they want it put right too: what was odd about “[Your Name]”, “3 x 49.90 EUR, that is 139.70 EUR”, “DE02 1203 0000 0000 2020 51”, “31.20 EUR”, “As my colleague promised you, you get a new shade.”, and it is in another language than the one of whoever gets it.')
+    expect(said).toContain('The text in it is still yours, and they want it put right too: what was odd about “[Your Name]”, “3 x 49.90 EUR, that is 139.70 EUR”, “DE02 1203 0000 0000 2020 51”, “31.20 EUR”, “As my colleague promised you, you get a new shade.”, “We received your letter on 2027-01-04.”, and it is in another language than the one of whoever gets it.')
     expect(await c.w.sql`select id from approvals where run_id = ${runId}`).toHaveLength(1)
   })
 
@@ -233,7 +237,7 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'mixed_papers', 'only_promised', 'address_not_read', 'other_language'])
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'mixed_papers', 'only_promised', 'came_earlier', 'address_not_read', 'other_language'])
     expect(details.also[0]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 

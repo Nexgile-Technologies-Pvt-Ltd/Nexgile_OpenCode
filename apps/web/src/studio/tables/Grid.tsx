@@ -13,6 +13,7 @@ import { Eye, Split, TriangleAlert } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { isOfNumbers, writeSheet, writeSheetHtml, type BesideBasis, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
 import { useWhole } from '../../printing'
+import { estimate, measurer, type Measure } from '../../specs/design-map/map-text'
 import { eachRow, withRow } from '../../specs/views/model/grid-nav'
 import { chosen, completed, isOpen, newRowOf, otherwiseRowOf, textAt } from './edits'
 import { at, commandFor, edges, type Area, type Command, type Mode, type Place } from './keys'
@@ -80,15 +81,18 @@ export function widthsOf(columns: readonly TableColumn[], { rows }: TableDraft, 
   ]
 }
 
-/** In pixels: what a sheet has for a table, and a letter with its room on both sides of a cell. */
-const [SHEET, LETTER, AROUND] = [690, 7.5, 15]
+/** In pixels: what a sheet has for a table, the letters of a cell, and the room on both sides of a word. */
+const [SHEET, LETTERS, AROUND] = [690, 13, 10]
 const [PAPER_NARROWEST, PAPER_WIDEST] = [44, 100]
+/** Nothing longer makes a column wider. */
+const LONGEST_WORD = 60
 /**
  * On paper the columns share the width of the sheet, and a row is as high as its longest cell. Each column has room for its longest word, so that none is cut in two.
- * Where that is more than a sheet has, the columns with the longest words give way first.
+ * Where that is more than a sheet has, the columns with the longest words give way first. `measure` knows the letters of this browser: without our typeface they are wider.
  */
-export function paperColumnsOf(widths: readonly number[], texts: ReadonlyArray<readonly string[]>): string {
-  const longest = texts.map((column) => Math.ceil(AROUND + LETTER * Math.max(0, ...column.flatMap((text) => text.split(/[\s-]+/)).map((word) => word.length))))
+export function paperColumnsOf(widths: readonly number[], texts: ReadonlyArray<readonly string[]>, measure: Measure = estimate): string {
+  const wide = (word: string) => measure(word.slice(0, LONGEST_WORD), { size: LETTERS, weight: 500 })
+  const longest = texts.map((column) => Math.ceil(AROUND + Math.max(0, ...column.flatMap((text) => text.split(/[\s-]+/)).map(wide))))
   let most = PAPER_WIDEST
   const least = (one: number) => Math.max(PAPER_NARROWEST, Math.min(most, one))
   while (most > PAPER_NARROWEST && longest.reduce((sum, one) => sum + least(one), 0) > SHEET) most -= 1
@@ -309,9 +313,9 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
     return paperColumnsOf([HEAD_WIDTH, ...widths], [
       // the number of a row stands before its name
       [t('studio.tables.column.row'), t('studio.tables.row.otherwise'), ...some.map(({ id }) => `${id}123`)],
-      ...columns.map(({ title, schema }, index) => [title, columnWords(t, schema), draft.otherwise?.[index] ?? '', ...some.map(({ cells }) => cells[index] ?? '')]),
+      ...columns.map(({ kind, title, schema }, index) => [t(kind === 'input' ? 'studio.tables.column.when' : 'studio.tables.column.then'), title, columnWords(t, schema), draft.otherwise?.[index] ?? '', ...some.map(({ cells }) => cells[index] ?? '')]),
       [t('studio.tables.column.note'), ...some.map(({ note }) => note)],
-    ])
+    ], typeof document === 'undefined' ? estimate : measurer(getComputedStyle(document.body).fontFamily))
   }, [widths, columns, draft, t])
   const width = HEAD_WIDTH + widths.reduce((sum, one) => sum + one, 0)
   const nameOf = (row: number): string => (row === newRow ? t('studio.tables.row.new') : row === otherwiseRow ? t('studio.tables.row.otherwise') : t('studio.tables.row.number', { number: row + 1 }))

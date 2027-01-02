@@ -56,7 +56,7 @@ test('whoever is asked reads both days, and gives the agent the number that held
   const right = TEXT.replace('we are sorry, you can send a lamp back for 14 days, and your order is older', 'you can send the lamp back for 30 days after your order')
   await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
   await main.getByRole('button', { name: 'Give the agent this text' }).click()
-  await expect(page.getByText('the agent has your text')).toBeVisible()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
   const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
   expect(await said.json()).toMatchObject({ state: 'refused', otherDay: { says: ['14 days'], of: { kind: 'order', day: '2026-12-28' } }, decisions: [{ answer: 'no', wanted: { text: right, order: '4711' } }] })
 })

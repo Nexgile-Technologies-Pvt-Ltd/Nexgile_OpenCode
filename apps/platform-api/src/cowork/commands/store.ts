@@ -114,8 +114,10 @@ export async function isFinding(tx: OrgTx, repositoryId: string, prNumber: numbe
 
 export const COMMAND_JOB = 'cowork.comment_command'
 export const SHOW_JOB = 'cowork.comment_command_show'
+export const OVER_JOB = 'cowork.comment_command_over'
 export const COMMAND_MAX_ATTEMPTS = 8
 export const SHOW_MAX_ATTEMPTS = 8
+export const OVER_MAX_ATTEMPTS = 6
 
 export interface CommandPayload {
   repositoryId: string
@@ -129,6 +131,17 @@ export interface CommandPayload {
 /** A comment is read once, however often its host tells of it. */
 export async function enqueueCommand(env: { db: Db }, orgId: string, payload: CommandPayload): Promise<void> {
   await createJobQueue(env.db).enqueue({ kind: COMMAND_JOB, orgId, payload: { ...payload }, dedupeKey: `comment-command:${payload.repositoryId}:${payload.prNumber}:${payload.place}:${payload.commentId}`, maxAttempts: COMMAND_MAX_ATTEMPTS })
+}
+
+/** A host told that the pull request is closed or merged, by this message. */
+export interface OverPayload {
+  repositoryId: string
+  prNumber: number
+  deliveryId: string
+}
+
+export async function enqueueOver(env: { db: Db }, orgId: string, payload: OverPayload): Promise<void> {
+  await createJobQueue(env.db).enqueue({ kind: OVER_JOB, orgId, payload: { ...payload }, dedupeKey: `comment-command-over:${payload.repositoryId}:${payload.prNumber}:${payload.deliveryId}`.slice(0, 300), maxAttempts: OVER_MAX_ATTEMPTS })
 }
 
 const IN_TX = createJobQueue(

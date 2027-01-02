@@ -15,7 +15,7 @@ import { askedOf, pathToDanger, pathToDangers, saysIn } from '../danger.ts'
 import { whyUnread } from '../pages/Sentences.tsx'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, appointment: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
+const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
 const behind = (more: Partial<Approval['danger'][number]> = {}): Approval => ({ ...view, danger: [{ id: 'd-1', says: ['hurt'], came: '2027-01-04', sentences: ["The lamp has burnt my daughter's hand."], file: null, state: 'open', mayOpen: true, ...more }] })
 
 function read(language: Language, of: Approval): string {
@@ -39,6 +39,16 @@ test('whoever decides reads the sentence first, with the day on which it came an
   expect(words(read('de', behind({ says: ['gas', 'could'] })))).toStartWith('In einem Brief dahinter steht vielleicht: Es riecht nach Gas · Etwas kann jemanden verletzen Aus dem, was am 04.01.2027 kam:')
   // nobody says yes before it stands there
   expect([standsOut(behind()), standsOut(view)]).toEqual([true, false])
+})
+
+test('data in the wrong hands: whoever decides looks for other things, and for both where both stand there', () => {
+  const data = (more: Partial<Approval['danger'][number]> = {}) => words(read('en', behind({ says: ['data'], sentences: ['You have sent me the invoice of another customer.'], ...more })))
+  expect(data()).toBe(
+    'A letter behind this may say: Data in the wrong hands From what came on 4 Jan 2027: “You have sent me the invoice of another customer.” Nobody looks after it yet. Open the letter Before you say yes: does this thank them, repeat nothing of what they have seen, and ask them to pass it on to nobody?',
+  )
+  expect(data({ state: 'none' })).toContain('Somebody has said since that no data is in the wrong hands.')
+  const both = data({ says: ['hurt', 'data'], state: 'none' })
+  for (const one of ['Somebody was hurt · Data in the wrong hands', 'Somebody has said since that there is no danger in it.', 'blame nobody?', 'pass it on to nobody?']) expect(both).toContain(one)
 })
 
 test('who may not read it hears that it is there, and gets no link that leads nowhere', () => {

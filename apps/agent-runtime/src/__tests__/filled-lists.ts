@@ -32,7 +32,7 @@ export const LISTS = ROUTES.filter(({ method, query, answer }) => method === 'GE
 const ROWS: Record<string, string> = {
   'secrets.list': 'secrets', 'releases.list': 'releases', 'knowledge_bases.documents': 'documents', 'knowledge_bases.compare': 'documents', 'memory.list': 'memories', 'memory.entries': 'entries', 'my_memory.list': 'entries',
   'memory.proposals': 'proposals', 'kept.list': 'values', 'schedules.history': 'starts', 'inbox.list': 'entries', 'conversations.messages': 'messages', 'visitors.messages': 'messages', 'runs.events': 'events', 'conversations.events': 'events', 'events.follow': 'events',
-  'said_no.list': 'list', 'danger_reports.list': 'reports', 'person_asks.list': 'asks', 'promises.list': 'promises', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
+  'said_no.list': 'list', 'danger_reports.list': 'reports', 'person_asks.list': 'asks', 'promises.list': 'promises', 'came_back.list': 'letters', 'person_requests.list': 'requests', 'knowledge_facts.whole_facts': 'facts', 'stops.cases': 'cases',
 }
 /** Those without a field `next`: whoever reads goes on behind the last one that they have, as long as a page is full. */
 const byNumber = (rows: Json[], _: Json, limit: number): unknown => (rows.length === limit ? rows.at(-1)!.number : null)
@@ -74,6 +74,9 @@ const MORE_ROWS = [
   // the run that has promised something is over, and nothing was done since
   `update promises set (case_id, run_id) = (select r.case_id, r.id from runs r where r.area_id = 'finance' and r.ended_at is not null
     and not exists (select from runs o where o.area_id = r.area_id and o.case_id = r.case_id and o.ended_at is null) order by r.id limit 1)`,
+  // a hundred mails came back, each of an action of its own. What one of them says is encrypted for it alone
+  like('action_attempts', "(select * from action_attempts a where exists (select from letters_out l where l.area_id = a.area_id and l.attempt_id = a.id) and a.area_id = 'finance' limit 1) t, generate_series(1, 120) k", "jsonb_build_object('id', gen_random_uuid(), 'request_key', 'clone/' || k, 'key', 'clone/' || k, 'receipt', null, 'state', 'claimed', 'sends', 0, 'sent_at', null, 'ended_at', null, 'settled_by', null)"),
+  like('letters_out', "(select * from letters_out where area_id = 'finance' and state = 'back' limit 1) t, (select id, row_number() over (order by id) as n from action_attempts where area_id = 'finance' and request_key like 'clone/%') a", "jsonb_build_object('attempt_id', a.id, 'said', null, 'decision', null, 'decided_by', null, 'decided_at', null, 'came_at', date_trunc('second', now()) - a.n * interval '1 minute')"),
   // nobody has answered these yet, and they were not read for a year
   "update agent_memory_proposals set decision = null, decided_at = null, decided_by = null, expires_at = now() + interval '30 days', text = coalesce(text, 'By mail.'), kind = coalesce(kind, 'preference'), place = coalesce(place, 'person'), sentence = case when access_key is null then 'She said so.' end",
   "update agent_memory_state set idle_since = date_trunc('day', now()) - interval '800 days', until = now() + interval '300 days'",

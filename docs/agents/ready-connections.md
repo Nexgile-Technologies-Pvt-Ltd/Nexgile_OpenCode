@@ -530,6 +530,32 @@ The function stands in `ANSWERED` of the system's file in `src/run`. It gets the
 
 [Which systems have it](customer-systems.md#has-somebody-answered-already), and what each counts.
 
+#### Whether it came back
+
+An action that sends a mail names in `came_back` a function that says later which of them did not arrive ([Mails that came back](came-back.md)):
+
+```yaml
+send-mail:
+  changes: true
+  came_back: { code: came-back, same: [mailbox] }   # asked once for all that went from the same mailbox
+```
+
+The function stands in `CAME_BACK` of the system's file in `src/run`. It gets `ask`, `since`, and in `sent` what has gone out, the oldest first, each with our number, its time, its input and the answer of the system. It only reads, and gives for each that came back:
+
+| Field | Says |
+| --- | --- |
+| `attempt` | Which of them |
+| `at` | When the system said so |
+| `isLate` | `true`: the system goes on trying |
+| `why` | `no_address`, `full`, `too_large`, `refused`, `not_reached` or `other` |
+| `who` | Whom it did not reach, as far as the system says it |
+| `said` | What the other side has said, in its words |
+
+- **For a system with a mailbox** `reportIn` reads a report ([RFC 3464](https://www.rfc-editor.org/rfc/rfc3464)), and `reportedOf` says which of ours each is about (`run/came-back.ts`). A report that names another mail is left out: everybody can write our address as the sender.
+- **When the account may not read there**, throw the refusal. Nobody can look then, and the page says so. An empty answer would say that all arrived.
+- **Who gets it** stands in the fields that `bounds` holds to domains (`of: mail_domains`). By them the Runtime knows later that a mail goes to the same address again, whatever a package calls its own fields.
+- The time for it is the one of a read. An action that was there without `came_back` can get it at any time, and it holds for releases of before as well.
+
 #### What the person sees before the yes
 
 A template with its values, twenty receivers of whom two want no mail, a lead for which a customer is there already: the input of such an action does not say what comes of it. `shows` names a [function](#a-function-in-code) that does:

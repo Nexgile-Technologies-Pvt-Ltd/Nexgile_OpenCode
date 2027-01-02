@@ -69,6 +69,20 @@ describe('_dev/pulls', () => {
     expect((await activity('', await token({ metadata: 'read' }))).status).toBe(403)
   })
 
+  it('tells of every branch when none is named, each change with a number of its own that stays', async () => {
+    await dev('acme-dev/specs-demo', { title: 'One', head: 'many/one', author: 'versions[bot]', files: { 'a.md': 'a' } })
+    const reads = await token({ contents: 'read', metadata: 'read' })
+    const activity = async () => (await (await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/activity?per_page=100`, { headers: { authorization: `token ${reads}` } })).json()) as Array<{ id: number; ref: string; after: string; timestamp: string }>
+    const before = await activity()
+    const { body: made } = await dev('acme-dev/specs-demo', { title: 'Two', head: 'many/two', author: 'versions[bot]', files: { 'b.md': 'b' } })
+    const after = await activity()
+    expect(after.map((m) => m.ref)).toEqual(expect.arrayContaining(['refs/heads/many/one', 'refs/heads/many/two']))
+    expect(new Set(after.map((m) => m.id)).size).toBe(after.length)
+    expect(after.map((m) => m.timestamp)).toEqual(after.map((m) => m.timestamp).toSorted().toReversed())
+    expect(after.filter((m) => m.ref !== 'refs/heads/many/two').map((m) => m.after)).toEqual(before.map((m) => m.after))
+    expect(made.number).toBeGreaterThan(0)
+  })
+
   it('opens a pull request, making its head branch, and sends pull_request opened signed, with installation 1001', async () => {
     const res = await dev('acme-dev/specs-demo', { title: 'NEX-2 Implement the data models', head: 'nex-2-models', body: 'Closes NEX-2' })
     expect(res.status).toBe(200)

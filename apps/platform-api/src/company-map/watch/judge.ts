@@ -168,7 +168,8 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   // somebody approved it after the change was seen: then it is right as it is, and only what is missing says otherwise
   const isKnown = row?.finding != null && !isStopped && text.approvedAt > row.finding.foundAt
   const tables = underNewNames(row?.tables.flatMap((print) => prints.get(print) ?? []) ?? [], statement ? [] : same, now)
-  const before: SourceBefore | null = row?.rightAt ? { engine: now.engine, tables, wasThere: (table) => (since(table) ?? Infinity) <= row.rightAt!.getTime(), ...(isKnown && { isPast: true }), names: row.names } : null
+  const then: SourceBefore | null = row?.rightAt ? { engine: now.engine, tables, wasThere: (table) => (since(table) ?? Infinity) <= row.rightAt!.getTime(), names: row.names } : null
+  const before = then && isKnown ? { ...then, isPast: true } : then
   const need = withQuery(asWritten, statement, before, now)
   const said = isKnown ? [] : row?.right ?? []
   const than = { digest: text.digest, earlier: row?.finding?.changes ?? [], isRight: (place: string) => isKnown || said.some((one) => one.place === place) }
@@ -178,8 +179,12 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   const shares = gone === null || (Object.keys(gone.words).length === 0 && partners === null) ? partners : { ...(partners?.digest === text.digest ? partners : { digest: text.digest, of: {} }), words: gone.words }
   const fell = [...fewer, ...(gone?.changes ?? [])]
   // the share that somebody called right is the one that later ones are held against, so nothing of it is left to remember
-  const right = said.filter((one) => !isOfPartners(one) && !isOfWords(one))
-  const changes = [...sourceChanges(need, before, now, text.title).filter(({ place, is, isWhole }) => isWhole || is === null || !right.some((one) => one.place === place && one.is === is)), ...fell]
+  const answered = said.filter((one) => !isOfPartners(one) && !isOfWords(one))
+  const open = sourceChanges(need, before, now, text.title).filter(({ place, is, isWhole }) => isWhole || is === null || !answered.some((one) => one.place === place && one.is === is))
+  const changes = [...open, ...fell]
+  // whoever approved it with what is there now has answered for that, also when it goes on waiting because of something else
+  const approved = isKnown && open.length > 0 ? sourceChanges(need, then, now, text.title).flatMap(({ place, is, isWhole }) => (isWhole || is === null || open.some((one) => one.place === place) ? [] : [{ place, is }])) : []
+  const right = [...answered, ...approved]
   const earlier = row?.finding && !isKnown ? { ...row.finding, state: row.finding.state === 'back' ? ('stopped' as const) : row.finding.state, digest: row.digest } : null
   // the time to answer runs from the night in which the keys were counted. What a list says that was read before that night is not said of a later moment
   const counted = [look.counts.get(nameOf(key))?.countedAt, ...chosen.map(({ object }) => words.get(object)?.at)].flatMap((one) => (one ? [one.getTime()] : []))

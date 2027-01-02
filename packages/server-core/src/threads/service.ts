@@ -33,6 +33,7 @@ import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 import { buildProjectSnapshot } from '@nexgile/shared/threads'
 import { SIDE_QUESTION_CONTEXT_MAX_CHARS } from '@nexgile/shared/threads/chat-edits'
 import { projectPrPollMinutes, projectThreadsAtOnce } from '@nexgile/shared/threads/project-settings'
+import { defaultBranchOf, followDefaultBranch } from '../services/coding-repos/default-branch'
 import { findGitRoot } from '../services/project-folder-check'
 import { ProjectSideQuestions, type SideQuestionAsker } from './side-questions'
 import { attemptModelOf, sideBySideColumn, usageSamplesOf } from './attempts'
@@ -584,6 +585,11 @@ export class ThreadsService {
           threads: (project) => readThreadsIndex(project.workspaceRootPath, project.config.slug).threads,
           active: (project) => this.runsThreads(project),
           run: async (workspaceId, taskId, event) => this.host.runScheduledTask?.({ workspaceId, taskId, trigger: 'github', event }),
+          renamedMainBranch: async (cwd, isNamed) => {
+            const was = await defaultBranchOf(cwd)
+            const now = was && isNamed(was) ? await followDefaultBranch(cwd, was) : null
+            return was && now ? { was, now } : null
+          },
           note: (project, taskId, entry) => appendAutomationHistoryEntry(
             project.workspaceRootPath,
             createPromptHistoryEntry({ matcherId: taskId, ok: true, skipped: entry.skipped, trigger: 'github', event: entry.event }),

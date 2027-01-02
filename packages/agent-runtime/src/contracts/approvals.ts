@@ -144,8 +144,8 @@ export interface PapersLeft {
   left: PagesOfPaper[]
 }
 
-/** What a letter may say of a danger. `could`: nothing has happened yet. `dangersIn` of `@nexgile/agent-spec/danger` finds it. */
-export type LetterDanger = 'hurt' | 'gas' | 'fire' | 'shock' | 'could'
+/** What a letter may say of a danger. `could`: nothing has happened yet. `data`: data of somebody came into the wrong hands. `dangersIn` of `@nexgile/agent-spec/danger` finds it. */
+export type LetterDanger = 'hurt' | 'gas' | 'fire' | 'shock' | 'could' | 'data'
 /** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
 export interface UnfinishedText {
   /**
@@ -157,8 +157,9 @@ export interface UnfinishedText {
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
    * `known`: it asks them for something that they have written already. No person is asked because of it. `signed`: by a name that stands in nothing that
    * the agent was given, or by the one of whoever gets the text. `human`: it says that a human being has written it, and an agent has.
+   * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
@@ -263,6 +264,17 @@ export interface OneOfSeveral {
   from: { observationId: string; list: string }
 }
 
+/** A letter says that something is attached, and it is not here (docs/agents/not-attached.md). */
+export interface NotAttached {
+  /** The sentences themselves, at most three, and so many more. */
+  sentences: string[]
+  more: number
+  /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+  isTheirs: boolean
+  /** `none`: no file came with the letter. `unknown`: whoever brought the letter says nothing of files. `link`: only the address of a file stands in it. */
+  why: 'none' | 'unknown' | 'link'
+}
+
 /**
  * Somebody writes to us that somebody of ours has promised, said or approved something (`promisesSaid` of `@nexgile/agent-spec/claims`). It can be so, and it is
  * the word of whoever wants something.
@@ -275,6 +287,16 @@ export interface SaidToBePromised {
   isTheirs: boolean
   /** The amounts of this action that stand in nothing that a system, a rule or a colleague has said. */
   amounts: Array<{ value: Decimal; currency: string | null }>
+}
+
+/** The cancellation came on 30 November, and it is booked for 2 December (docs/agents/came-in.md). */
+export interface CameIn {
+  /** Where the input says another day, at most five. `written`: the sentence, with the signs for hidden values. Null: the field holds the day. */
+  says: Array<{ path: string; written: string | null; day: string }>
+  /** What its texts say about somebody who was too late, without the day on which that came in. Nobody is asked because of this alone. */
+  late: string[]
+  /** The last three days on which something of the case came in, by the clock of the workflow. Empty: only a person whose access was used may see them. */
+  came: string[]
 }
 
 /**
@@ -398,7 +420,7 @@ export interface ApprovalRequest {
   /** Its values stand in the scan of a pile. `askedBy` is `papers-check` when a person is asked because of it alone, and they are out of several papers. */
   papers?: OutOfPapers
   /**
-   * Letters that may say that somebody was hurt, or can be, and that this rests on (`../danger/reports.ts`): the number of each on the page "Danger in letters", and what it
+   * Letters that may say that somebody was hurt or can be, or that data is in the wrong hands, and that this rests on (`../danger/reports.ts`): the number of each on the page "Danger in letters", and what it
    * may say. `askedBy` is `danger-check` when a person is asked because of it alone.
    */
   danger?: Array<{ id: string; what: LetterDanger[] }>
@@ -408,12 +430,16 @@ export interface ApprovalRequest {
   oneOf?: OneOfSeveral[]
   /** What somebody says that we have promised. `askedBy` is `promise-check` when a person is asked because of it alone. */
   promised?: SaidToBePromised
+  /** A letter of the case says that something is attached, and nothing came with it. */
+  notAttached?: NotAttached
   /**
    * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
    * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`
    * is `days-check` when a person is asked because of that alone.
    */
   moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
+  /** It says another day than the one on which something of its case came in. `askedBy` is `received-check` when a person is asked because of that alone. */
+  cameIn?: CameIn
   /** What it takes from documents that hold on other days than the one that its case is of. `askedBy` is `day-check` when a person is asked because of that alone. */
   otherDay?: OtherDay
   /** What stands in the calendars at the time of the appointment that it makes or moves. `askedBy` is `time-check` when a person is asked because of that alone. */

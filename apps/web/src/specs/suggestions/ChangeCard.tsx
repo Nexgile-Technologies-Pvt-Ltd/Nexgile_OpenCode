@@ -83,7 +83,7 @@ export function ChangeCard({ record, label, sources, canDecide, deciding, busy, 
     )
   }
   return (
-    <div role="group" aria-label={label} tabIndex={-1} className="change-card" data-change-card={record.id} onMouseDown={keepSelection}>
+    <div role="group" aria-label={label} tabIndex={-1} className="change-card" data-change-card={record.id} data-at-once="" onMouseDown={keepSelection}>
       <div className="change-card-words">
         <span data-change-author="">{t('specs.suggestions.dock.author', { name: changeAuthor(record, t) })}</span>
         {sources.length > 0 && (

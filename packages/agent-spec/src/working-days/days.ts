@@ -28,9 +28,11 @@ export interface SaidDays extends WorkingDays {
   /** Nobody has approved it yet: it counts for whoever names it, and where nothing else is said. */
   isDraft?: true
 }
+/** What a word of the map says, with what counts where it says nothing. */
+export const daysOfWord = ({ week, holidays, days_off: closed }: NonNullable<MapWord['working_days']>): WorkingDays => ({ week: week ?? USUAL_DAYS.week, holidays: holidays ?? null, closed: closed ?? [] })
 /** What the words of a map say of the days on which people work. */
 export const workingDaysSaid = (words: Readonly<Record<string, Pick<MapWord, 'title' | 'working_days'>>>, isInUse: (id: string) => boolean): SaidDays[] =>
-  Object.entries(words).flatMap(([id, { title, working_days: days }]) => (days && isInUse(id) ? [{ id, title, week: days.week ?? USUAL_DAYS.week, holidays: days.holidays ?? null, closed: days.days_off ?? [] }] : []))
+  Object.entries(words).flatMap(([id, { title, working_days: days }]) => (days && isInUse(id) ? [{ id, title, ...daysOfWord(days) }] : []))
 /** Of a map that is still being written: what a draft says counts too, and what somebody stopped does not. */
 export const workingDaysIn = (words: Readonly<Record<string, Pick<MapWord, 'title' | 'working_days' | 'state'>>>): SaidDays[] =>
   workingDaysSaid(words, (id) => words[id]!.state !== 'outdated').map((one) => (words[one.id]!.state === 'approved' ? one : { ...one, isDraft: true }))

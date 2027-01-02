@@ -26,6 +26,8 @@ export interface FakeAnthropicOptions {
   nextToolUse?: (body: any) => { name: string; input: Record<string, unknown> } | undefined
   /** What the model says where it calls no tool, once it has thought about it; without an answer it does as without this. */
   say?: (body: any) => Promise<string | undefined> | string | undefined
+  /** Whether the key of a request is refused, as Anthropic does it: 401 `invalid x-api-key`. */
+  refuses?: (key: string) => boolean
 }
 
 export async function startFakeAnthropicServer(command: string, options: FakeAnthropicOptions = {}): Promise<FakeAnthropicServer> {
@@ -45,6 +47,10 @@ export async function startFakeAnthropicServer(command: string, options: FakeAnt
       }
       if (!path.endsWith('/v1/messages')) {
         res.writeHead(404).end()
+        return
+      }
+      if (options.refuses?.(String(req.headers['x-api-key'] ?? req.headers.authorization?.slice('Bearer '.length) ?? ''))) {
+        res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }))
         return
       }
       requests.push(body)

@@ -9,6 +9,7 @@
  *   place leaves room for the page.
  * - With what somebody has set for themselves it holds as well: a contrast theme of the system, less motion, lines and letters further apart, letters of twice
  *   the size, a zoom of 200 and 400 percent; and so it does in a very wide window, on paper, and read aloud, where no two controls have one name.
+ * - A page that was left open overnight says the next day what it says when it is opened anew: "2 hours ago" goes on (`support/overnight.ts`).
  *
  * The pages are read from the lists that the app itself works with, so a new page is looked at from its first day. What the pages do, and how they look with
  * much on them, is in the test of each part.
@@ -29,8 +30,10 @@ import { hasLoaded, layoutProblems } from './support/layout.ts'
 import { setLetters } from './support/letters.ts'
 import { littleRoom } from './support/little-room.ts'
 import { freshOwner } from './support/notifications.ts'
+import { overnight } from './support/overnight.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
+import { platformClient } from './support/platform.ts'
 import { sameNames } from './support/same-names.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -175,6 +178,39 @@ for (const [half, placesOf] of HALVES) {
       }
     }
     expect(lost).toEqual([])
+  })
+}
+
+for (const [half, placesOf] of HALVES) {
+  test(`a page of ${half} that was left open overnight says the next day what it says when it is opened anew @slow`, async ({ page, org, browser, browserName, consoleGuard }) => {
+    test.skip(browserName !== 'chromium', 'one browser says it for all')
+    test.setTimeout(1_200_000)
+    consoleGuard.allow(/Failed to load resource/)
+    changed = org
+    await everyPartOf(org, 'on')
+    await page.goto('/account')
+    // something that says how long ago it was, beside what the organisation has from its first day
+    await platformClient(page.request).call('me.secrets.put', { params: { orgId: org.id, name: 'MY_REGISTRY_KEY' }, body: { value: 'made-up value of a test', everywhere: true, endsAt: null, expectedVersion: null } })
+    const only = process.env.NEXGILE_WALK_ONLY?.split(',')
+    const night = await overnight(browser, { storageState: { cookies: (await page.context().storageState()).cookies, origins: [] }, viewport: WIDE })
+    const wrong: string[] = []
+    try {
+      const evening = await night.evening.newPage()
+      for (const { name, address } of placesOf()) {
+        if (only && !only.includes(name)) continue
+        const open = async (one: Page): Promise<void> => {
+          await one.goto(address.replace(':orgSlug', org.slug))
+          await expect(one.locator('main :is(h1, h2), [data-composer-mode]').filter({ visible: true }).first(), name).toBeVisible({ timeout: 90_000 })
+          await hasLoaded(one)
+        }
+        await open(evening)
+        wrong.push(...(await night.staysTrue(evening, open)).map((what) => `${name}: ${what}`))
+        if (process.env.NEXGILE_WALK_LOG) console.log(name, wrong.length)
+      }
+    } finally {
+      await night.close()
+    }
+    expect(wrong).toEqual([])
   })
 }
 

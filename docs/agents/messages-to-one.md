@@ -41,7 +41,7 @@ This is about how many. From when until when agents may make a telephone ring is
 ## What is counted
 
 Each action that goes out to somebody: an email, a message to a telephone number in a chat program, a call. The Runtime finds the email addresses and telephone numbers in the fields of the action that say who gets it, such as `to`, `cc` or `recipient`,
-and not those that only stand in the text.
+and not those that only stand in the text. Where an action of a [ready connection](ready-connections.md) sends a mail, they are also found in the fields in which its system has them, whatever the package calls them: a field `customer` that goes over as `to`, or the signers of Docusign.
 
 | | |
 | --- | --- |

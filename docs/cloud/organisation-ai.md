@@ -59,6 +59,10 @@ refused for it yet.
 four characters. It is decrypted only for the runner of a workspace in the connection's scope, for one answer. **Replace
 key** stores a new one; the old one is gone at once.
 
+**Agents that work while the key is replaced** go on. A runner hears of the new key with its next heartbeat, so for up to 30 seconds it still has the
+old one. When the provider refuses that one meanwhile (401 or 403), the runner asks the platform at once and sends the same request again with the
+new key: the chat shows no error. What stood still before, because the key had been refused, [goes on by itself](ai-connections.md#when-the-provider-does-not-answer).
+
 **The first connection is the default.** When an organisation that has no connection adds one for all workspaces, it becomes the
 [default shared connection](#policies) by itself, so that the agents of Specs can answer from then on. A later one does not, nor one for
 chosen workspaces, nor the first one while [Nexgile's model](#nexgiles-model) answers. This finishes no step of the [setup](setup.md):

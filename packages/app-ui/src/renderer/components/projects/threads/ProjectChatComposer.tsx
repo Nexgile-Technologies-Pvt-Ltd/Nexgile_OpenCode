@@ -66,7 +66,7 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, onSent, replyKey, browserDockId, coordinatorSessionId, isFirst }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, isThreadWorking, onStop, onSent, replyKey, browserDockId, coordinatorSessionId, isFirst }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
@@ -77,6 +77,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   toolbar?: React.ReactNode
   /** The coordinator is answering: Send becomes Stop while the box is empty, and Esc stops it, as in a chat. */
   working?: boolean
+  /** A thread of the workstream is at work and does not wait for anything: what it spends is gone from the same budget once it ends or waits. */
+  isThreadWorking?: boolean
   onStop?: () => void
   /** A message is in the chat. */
   onSent?: () => void
@@ -463,7 +465,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           </>
         )}
         toolbarStart={leading}
-        toolbarEnd={OwnUseSign ? <><OwnUseSign work="thread" isWorking={working} />{toolbar}</> : toolbar}
+        toolbarEnd={OwnUseSign ? <><OwnUseSign work="thread" isWorking={working || isThreadWorking} />{toolbar}</> : toolbar}
         toolbarOverlay={working && showEscapeOverlay && (
           // The chat's "Press Esc again to interrupt", over the row (ToolbarStatusSlot's look)
           <div className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden rounded-b-xl bg-raised" data-testid="project-chat-escape-hint">

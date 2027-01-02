@@ -13,7 +13,7 @@ import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { FILE_EXTRA_RULES, FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, NOT_ASKED_BEFORE, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BENCH_IMAGES, CAME_BACK_WHYS, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, NOT_ASKED_BEFORE, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { BESIDE_PAGES, CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
@@ -869,6 +869,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       person: name,
       where: personal(words),
       words: personal(words),
+    }),
+  },
+  'action.came_back': {
+    1: z.strictObject({
+      type: z.literal('action.came_back'),
+      v: v1,
+      requestKey: name,
+      attemptId: name,
+      isLate: z.boolean(),
+      why: z.enum(CAME_BACK_WHYS),
+      at: time,
+      who: personal(z.array(words)),
+      said: personal(words),
     }),
   },
   'action.put_off': {

@@ -1,4 +1,4 @@
-/** Letters that may say that somebody was hurt, or can be (#2215, docs/agents/danger-in-a-letter.md), and which of them somebody wants to see. */
+/** Letters that may say that somebody was hurt or can be, or that data is in the wrong hands (#2215, docs/agents/danger-in-a-letter.md), and which of them somebody wants to see. */
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import type { AreaOfMe } from '../pages/index.ts'
@@ -25,6 +25,9 @@ export const pathToDanger = (area: string, id: string): string => areaPath(area,
 
 /** `Somebody was hurt · Fire, smoke or heat` */
 export const saysIn = (t: Texts['t'], says: readonly Danger[]): string => says.map((one) => t(`danger.says.${one}`)).join(' · ')
+
+/** It says nothing of a thing that can hurt: then other words stand beside it. */
+export const isOnlyData = (says: readonly Danger[]): boolean => says.every((one) => one === 'data')
 
 export const mayDecide = ({ roles }: Pick<AreaOfMe, 'roles'>): boolean => roles.includes('operator')
 export const mayLeaveOut = ({ roles }: Pick<AreaOfMe, 'roles'>): boolean => roles.includes('administrator')

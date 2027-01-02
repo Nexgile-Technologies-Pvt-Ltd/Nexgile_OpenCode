@@ -295,7 +295,8 @@ A connection does not depend on the person who made it (SRC-9): it signs in with
 - **We check every connection once a day**, also when nothing is copied through it. When it is not let in any more, we tell the
   same people once.
 - **Replace sign-in** tries the new one first. It must belong to the same tenant or address and read the same places, else
-  the old one stays. The next run then copies only what changed.
+  the old one stays. The next run then copies only what changed. When the connection had stopped working, that run begins right away, also
+  after **Check now**.
 - **When the sign-in has ended**, files with **The same people as in SharePoint** (or Google Drive, or Confluence) stay readable for the people who could read
   them, for 7 days. They say **Not checked since** and the day, also in the search and in what the agent reads. After 7 days nobody can open
   them, because we can no longer ask who may. They open again by themselves once a check finds that the connection works.

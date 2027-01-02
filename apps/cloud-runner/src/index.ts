@@ -1062,6 +1062,7 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
     keyProxy = await startRunnerKeyProxy({
       connection: getLlmConnection,
       loadKey: slug => getCredentialManager().getLlmApiKey(slug),
+      keyRefused: async slug => orgAi?.keyRefused(slug),
       loadAwsCredentials: slug => getCredentialManager().getLlmIamCredentials(slug),
       loadServiceAccount: async slug => (await getCredentialManager().getLlmServiceAccount(slug))?.serviceAccountJson ?? null,
       piBaseUrls: getPiProviderBaseUrls,

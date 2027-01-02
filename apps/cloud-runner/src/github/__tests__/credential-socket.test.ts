@@ -416,6 +416,19 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket: GitLab and generic hosts (RUN
     expect(ok.stdout).toBe(`username=nexgile\npassword=${GL_TOKEN}\n`)
   })
 
+  test("what Git says of a token that the host refused reaches the connection it is of, and nobody else's (LST)", async () => {
+    const heard: string[] = []
+    const p2 = join(dir, 'gl-refused.sock')
+    const s2 = await startCredentialSocket({ path: p2, broker: { ...broker, refused: (token: string) => token === TOKEN }, host: hostOf('http://127.0.0.1:4110'), allowHttp: true, hostTokens: { forGit: tokens.forGit.bind(tokens), refused: token => heard.push(token) > 0 } })
+    try {
+      for (const password of [GL_TOKEN, TOKEN]) expect(await helper(p2, `protocol=http\nhost=127.0.0.1:4111\nusername=nexgile\npassword=${password}\n`, 'erase')).toMatchObject({ code: 0, stdout: '', stderr: '' })
+      expect(heard).toEqual([GL_TOKEN])
+      expect(lines.join('\n')).not.toContain(GL_TOKEN)
+    } finally {
+      await s2.close()
+    }
+  })
+
   test("no socket hands out a GitLab API token: op api and gh for GitLab's host are refused", async () => {
     expect(await ask(path, `${JSON.stringify({ op: 'api', host: '127.0.0.1:4111', project: 'acme/platform/api' })}\n`)).toEqual({ error: 'bad_request' })
     expect(await ask(path, `${JSON.stringify({ op: 'gh', host: '127.0.0.1:4111' })}\n`)).toEqual({ error: 'bad_request' })

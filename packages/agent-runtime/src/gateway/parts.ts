@@ -15,6 +15,7 @@ import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { LettersOut } from '../letters-out/keeper.ts'
 import type { Promises } from '../promises/keeper.ts'
 import type { WantedDays } from '../promises/wanted.ts'
 import type { ReleaseIndex } from '../search/index.ts'
@@ -28,6 +29,8 @@ import type { Telephones } from '../telephones/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
+import type { LettersWithoutFile } from '../not-attached/index.ts'
+import type { DaysOfReceipt } from './came-in.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
@@ -334,6 +337,8 @@ export interface GatewayParts {
   wanted?: Pick<WantedDays, 'find' | 'keep'>
   /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
   promises?: Pick<Promises, 'ofAction' | 'inLetters'>
+  /** Writes down what goes out over a system that can say later that it did not arrive, and knows the addresses that nobody has (`../letters-out`). Left out: nobody does. */
+  lettersOut?: Pick<LettersOut, 'ofAction' | 'noSuchAddress'>
   /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'keep' | 'forAction'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
@@ -432,8 +437,12 @@ export interface GatewayParts {
   changesBack?: Pick<ChangesBack, 'isHeard' | 'disagree'>
   /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
   confirmed?: Pick<PromisesConfirmed, 'look'>
+  /** Without it, nobody hears that a letter says that something is attached, and that nothing came. */
+  notAttached?: Pick<LettersWithoutFile, 'look' | 'ofAction'>
   /** Without it, what holds from 1 January is taken for an order of December. */
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
+  /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */
+  cameIn?: Pick<DaysOfReceipt, 'look'>
   /** Whether the time of an appointment is free, right before it is made or moved. Without it, nobody looks. */
   appointments?: Pick<Appointments, 'odd' | 'isHeard'>
   clock: Clock

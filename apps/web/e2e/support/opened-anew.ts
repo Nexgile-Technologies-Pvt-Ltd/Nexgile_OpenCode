@@ -2,9 +2,11 @@
  * For browser tests of the web app: does a page that somebody just changed say the same as the page opened anew? With
  * `NEXGILE_E2E_OPENED_ANEW=<log file>` a second tab opens the same address after each change that the server took, and the log says what
  * stands on only one of the two (`apps/web/e2e/README.md`, "The page opened anew"). The tests stay as they are.
+ * With `NEXGILE_E2E_OPEN_BESIDE=<log file>` the page that is compared is another one: a tab that has stood open at the same address since
+ * before the change, as a colleague has it, or the same person in another window. It is given twelve seconds to follow.
  */
 import { appendFileSync } from 'node:fs'
-import type { Browser, BrowserContext, Page, Request } from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import { CLOUD_CHANNELS } from '../../../../packages/protocol/src/cloud-availability.ts'
 
 /** One change, and the two pages after it. */
@@ -20,7 +22,12 @@ export interface OpenedAnew {
   here?: string[]
   anew?: string[]
   why?: string
+  /** How long the page that stood open took to follow, in seconds. */
+  followed?: number
 }
+
+/** A page that stands open may take this long to say what another one changed. */
+const MAY_TAKE_MS = 12_000
 
 /** What stays open for as long as the page does. */
 const STAYS_OPEN = /stream|\/events|\/live|\/talk\/|\/follow|\/work(\?|$)|waiting/
@@ -119,8 +126,11 @@ export function onlyIn(all: readonly string[], others: readonly string[]): strin
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
 /** Every page of the browser is compared after each change. Without a log it is the browser as it was. */
-export function withOpenedAnew(browser: Browser, titleOf: () => string, log = process.env.NEXGILE_E2E_OPENED_ANEW): Browser {
+export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog = process.env.NEXGILE_E2E_OPENED_ANEW, besideLog = process.env.NEXGILE_E2E_OPEN_BESIDE): Browser {
+  const log = besideLog || anewLog
   if (!log) return browser
+  /** The tab that stands open beside a page, and the address at which it is ready. */
+  const beside = new Map<Page, { tab: Page; at: string; tried: string }>()
   /** What a page has asked and nobody has answered yet. */
   const open = new WeakMap<Page, Set<Request | string>>()
   const comparing = new Map<Page, Promise<void>>()
@@ -139,7 +149,64 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
     }
   }
 
-  const compare = async (page: Page, after: string): Promise<void> => {
+  const openTab = async (page: Page): Promise<Page> => {
+    opening += 1
+    const tab = await page.context().newPage().finally(() => { opening -= 1 })
+    const size = page.viewportSize()
+    if (size) await tab.setViewportSize(size)
+    return tab
+  }
+
+  /** Opens `at`, until it says the same in two looks: what has arrived is not drawn yet on a computer that is busy. */
+  const read = async (tab: Page, at: string): Promise<string[]> => {
+    await tab.goto(at, { waitUntil: 'domcontentloaded', timeout: 15_000 })
+    await tab.locator('main').first().waitFor({ timeout: 10_000 })
+    await quiet(tab, 900, 8_000)
+    let lines = await words(tab)
+    for (let looks = 0, last: string[] = []; looks < 6 && lines.join('\n') !== last.join('\n'); looks += 1) {
+      await sleep(700)
+      last = lines
+      lines = await words(tab)
+    }
+    return lines
+  }
+
+  /** Before the test does something on `page`, the other tab stands where it is. */
+  const standBeside = async (page: Page): Promise<void> => {
+    const at = page.url()
+    if (page.isClosed() || second.has(page) || beside.get(page)?.tried === at || !/^https?:\/\/[^/]+\/o\//.test(at)) return
+    const one = beside.get(page) ?? { tab: await openTab(page), at: '', tried: '' }
+    beside.set(page, Object.assign(one, { at: '', tried: at }))
+    await read(one.tab, at).then(() => { one.at = at }, () => {})
+  }
+
+  /** `tab` has stood open at the address where the change was made. */
+  const compareBeside = async (page: Page, after: string): Promise<void> => {
+    const one = beside.get(page)
+    if (!one?.at || one.at !== page.url()) return
+    const { tab, at } = one
+    const of = { test: titleOf(), after, page: unnamed(at.replace(/^https?:\/\/[^/]+/, '')) }
+    const since = Date.now()
+    let other: Page | undefined
+    try {
+      await sleep(1_000)
+      other = await openTab(page)
+      let anew = await read(other, at)
+      for (const end = Date.now() + MAY_TAKE_MS; ; await sleep(500)) {
+        const stood = await words(tab)
+        anew = await words(other)
+        const [here, there] = [onlyIn(stood, anew), onlyIn(anew, stood)]
+        if (here.length + there.length === 0) return write({ what: 'same', ...of, followed: Math.round((Date.now() - since) / 1000) })
+        if (Date.now() > end) return write({ what: 'differs', ...of, here: here.slice(0, 20).map((line) => line.slice(0, 200)), anew: there.slice(0, 20).map((line) => line.slice(0, 200)) })
+      }
+    } catch (error) {
+      if (!page.isClosed()) write({ what: 'failed', ...of, why: String(error).split('\n')[0]!.slice(0, 200) })
+    } finally {
+      await other?.close()
+    }
+  }
+
+  const compareAnew = async (page: Page, after: string): Promise<void> => {
     const url = page.url()
     const of = { test: titleOf(), after, page: unnamed(url.replace(/^https?:\/\/[^/]+/, '')) }
     try {
@@ -147,21 +214,9 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
       await quiet(page, 700, 6_000)
       if (page.isClosed()) return
       const [at, before] = [page.url(), await words(page)]
-      opening += 1
-      const other = await page.context().newPage().finally(() => { opening -= 1 })
+      const other = await openTab(page)
       try {
-        const size = page.viewportSize()
-        if (size) await other.setViewportSize(size)
-        await other.goto(at, { waitUntil: 'domcontentloaded', timeout: 15_000 })
-        await other.locator('main').first().waitFor({ timeout: 10_000 })
-        await quiet(other, 900, 8_000)
-        // what has arrived is not drawn yet on a computer that is busy: two looks in a row have to say the same
-        let anew = await words(other)
-        for (let looks = 0, last: string[] = []; looks < 6 && anew.join('\n') !== last.join('\n'); looks += 1) {
-          await sleep(700)
-          last = anew
-          anew = await words(other)
-        }
+        const anew = await read(other, at)
         const now = await words(page)
         if (page.url() !== at || now.join('\n') !== before.join('\n')) return write({ what: 'moved', ...of })
         const [here, there] = [onlyIn(now, anew), onlyIn(anew, now)].map((lines) => lines.slice(0, 20).map((line) => line.slice(0, 200))) as [string[], string[]]
@@ -185,7 +240,7 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
     if (now) waits.add(page)
     const next = (now ?? Promise.resolve()).then(() => {
       waits.delete(page)
-      return compare(page, change)
+      return (besideLog ? compareBeside : compareAnew)(page, change)
     }).finally(() => { if (comparing.get(page) === next) comparing.delete(page) })
     comparing.set(page, next)
   }
@@ -237,6 +292,7 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
         const old = methods[name]!
         methods[name] = async function (this: object, ...all: unknown[]) {
           if (!second.has(this as Page)) await Promise.all(comparing.values())
+          if (besideLog && 'page' in this && typeof this.page === 'function') await standBeside((this as Locator).page())
           return old.apply(this, all)
         }
       }

@@ -38,6 +38,8 @@ export interface RunnerKeyBrokerOptions {
   connection: (slug: string) => LlmConnection | null
   /** The connection's key (its API key, or the bearer token of a `bearer_token` connection). */
   loadKey: (slug: string) => Promise<string | null>
+  /** The provider refused the key of a connection: looks whether somebody has replaced it. */
+  keyRefused?: (slug: string) => Promise<void>
   /** A Bedrock connection's AWS access keys and their region (RUN-23); without it such a connection is refused. */
   loadAwsCredentials?: (slug: string) => Promise<(AwsCredentials & { region?: string }) | null>
   /** The base URLs Pi calls a provider's models at (`@earendil-works/pi-ai` `getModels(provider)`). */
@@ -266,7 +268,7 @@ export function createRunnerKeyBroker(opts: RunnerKeyBrokerOptions): AgentKeyBro
       const isKeyless = connection.authType === 'none' && !qwenFile
       if (isKeyless && !opts.keyless?.()) return null
       const slug = req.connectionSlug
-      let credential: GrantCredential = isKeyless ? { kind: 'none' } : { kind: 'key', load: () => opts.loadKey(slug) }
+      let credential: GrantCredential = isKeyless ? { kind: 'none' } : { kind: 'key', load: () => opts.loadKey(slug), refused: async () => opts.keyRefused?.(slug) }
       let urls: (string | undefined)[]
       if (connection.vertex) {
         // The project's location on the region's host; the runner's access token in place of the agent's token

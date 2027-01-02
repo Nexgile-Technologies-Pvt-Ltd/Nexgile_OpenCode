@@ -110,9 +110,10 @@ export class TokenRefreshManager {
    * This is the single entry point for token refresh (DRY principle).
    *
    * @param source - The source to refresh
+   * @param refused - A token its server just refused: when it is still the one that is kept, it is renewed before its time
    * @returns Result with success status, token, or error reason
    */
-  async ensureFreshToken(source: LoadedSource): Promise<TokenRefreshResult> {
+  async ensureFreshToken(source: LoadedSource, refused?: string): Promise<TokenRefreshResult> {
     const slug = source.config.slug;
 
     // Check rate limiting
@@ -137,7 +138,7 @@ export class TokenRefreshManager {
     // If credential exists, has a known expiry, and isn't near expiry, return it as-is.
     // Missing expiresAt means we can't determine lifetime — fall through to refresh
     // so the new credential gets a proper expiresAt (matching needsRefresh() logic).
-    if (cred && cred.expiresAt && !this.credManager.isExpired(cred) && !this.credManager.needsRefresh(cred)) {
+    if (cred && cred.expiresAt && cred.value !== refused && !this.credManager.isExpired(cred) && !this.credManager.needsRefresh(cred)) {
       return {
         success: true,
         token: cred.value,

@@ -57,8 +57,15 @@ function bytesOf(signs: string): Uint8Array {
   return bytes
 }
 
+/** The lines of its head by their names in small letters, and what comes behind the head. Without a head all of it is a body. */
+export function headAndBody(bytes: Uint8Array): { head: Map<string, string>; body: string } {
+  const text = signsOf(bytes)
+  const end = /\r?\n\r?\n/.exec(text)
+  return { head: headOf(end ? text.slice(0, end.index) : text), body: end ? text.slice(end.index + end[0].length) : '' }
+}
+
 /** The lines of a head by their names. A line that begins with a space goes on with the one before. */
-function headOf(text: string): Map<string, string> {
+export function headOf(text: string): Map<string, string> {
   const head = new Map<string, string>()
   let last: string | null = null
   for (const line of text.split(/\r?\n/)) {

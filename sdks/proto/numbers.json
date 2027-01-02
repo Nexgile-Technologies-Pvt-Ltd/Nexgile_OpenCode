@@ -102,7 +102,8 @@
       "bases": [38,"map string"],
       "more_children": [39,"int64"],
       "came_again": [40,".CameCount"],
-      "held_at": [41,"string"]
+      "held_at": [41,"string"],
+      "came_back": [42,"int64"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -325,7 +326,8 @@
       "door": [14,".Door"],
       "workflow_title": [15,"string"],
       "facts": [16,".RunFacts"],
-      "connections": [17,"list .Run.Connection"]
+      "connections": [17,"list .Run.Connection"],
+      "came_back": [18,"int64"]
     },
     "FollowRequest": {
       "area": [1,"string"],
@@ -865,7 +867,9 @@
       "other_day": [86,".Approval.OtherDay"],
       "phones": [87,"list .Approval.Phone"],
       "also_by": [88,"list string"],
-      "appointment": [89,".Approval.Appointment"]
+      "not_attached": [89,".Approval.NotAttached"],
+      "came_in": [90,".Approval.CameIn"],
+      "appointment": [91,".Approval.Appointment"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1839,6 +1843,22 @@
       "within": [8,"string"],
       "is_talk": [9,"bool"],
       "run_id": [10,"string"]
+    },
+    "Approval.NotAttached": {
+      "sentences": [1,"list string"],
+      "more": [2,"int64"],
+      "is_theirs": [3,"bool"],
+      "why": [4,"string"]
+    },
+    "Approval.CameIn": {
+      "says": [1,"list .Approval.CameIn.Say"],
+      "late": [2,"list string"],
+      "came": [3,"list string"]
+    },
+    "Approval.CameIn.Say": {
+      "path": [1,"list string"],
+      "written": [2,"string"],
+      "day": [3,"string"]
     },
     "Approval.Appointment": {
       "from_where": [1,"string"],

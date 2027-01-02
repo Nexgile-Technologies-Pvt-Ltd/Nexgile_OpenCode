@@ -65,7 +65,7 @@ export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rul
 /** Here the time says it all, so there is always one. */
 export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 /** Here there is none: it is told at once, or at the hour of the day. */
-export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found', 'model_changed', 'request_due', 'promise_due', 'danger_reported'])
+export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found', 'model_changed', 'request_due', 'promise_due', 'danger_reported', 'came_back'])
 
 const UNITS = [['day', 86_400], ['hour', 3600], ['minute', 60], ['second', 1]] as const
 /** `10 minutes`, `1 day 2 hours`: the two largest parts, and of two days no minutes. */
@@ -135,6 +135,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'request_due': return t('alerts.when.request_due')
     case 'promise_due': return t('alerts.when.promise_due')
     case 'danger_reported': return t('alerts.when.danger_reported')
+    case 'came_back': return t('alerts.when.came_back')
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
     case 'calls_wrong': return t('alerts.when.calls_wrong')
@@ -257,6 +258,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return t(String(found.due) < today ? 'alerts.found.request_due.late' : 'alerts.found.request_due.by', { number: text('request'), day: nearDayIn(language, String(found.due), today) })
     }
     case 'danger_reported': return inWords(t, MAY_SAY, String(found.says), { day: nearDayIn(language, String(found.came), dayOf(serverNow(), timeZone)) })
+    case 'came_back': return t('alerts.found.came_back', { count: number('letters'), workflow: visible(titles.workflow ?? about.workflow ?? ''), day: nearDayIn(language, about.came!, dayOf(serverNow(), timeZone)) })
     case 'action_unknown': return t('alerts.found.action_unknown', { count: number('actions') })
     case 'tries_over': {
       const tries = triesIn(found)
@@ -321,7 +323,7 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
 
 /** What the letter may say. */
 const MAY_SAY = {
-  hurt: 'alerts.found.danger.hurt', gas: 'alerts.found.danger.gas', fire: 'alerts.found.danger.fire', shock: 'alerts.found.danger.shock', could: 'alerts.found.danger.could',
+  hurt: 'alerts.found.danger.hurt', gas: 'alerts.found.danger.gas', fire: 'alerts.found.danger.fire', shock: 'alerts.found.danger.shock', could: 'alerts.found.danger.could', data: 'alerts.found.danger.data',
 } as const satisfies Record<string, TextKey>
 /** What a person asks about their data. */
 const ASKED_FOR = {
@@ -404,6 +406,7 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     case 'promise_due': return { parts: ['promises'], text: 'alerts.to.promises' }
     case 'request_due': return { parts: ['requests', ...(known && about.request !== undefined ? [about.request] : [])], text: 'alerts.to.requests' }
     case 'danger_reported': return { parts: ['danger', ...(known && about.report !== undefined ? [about.report] : [])], text: 'alerts.to.danger' }
+    case 'came_back': return { parts: ['came-back'], text: 'alerts.to.cameBack' }
     case 'model_changed': return { parts: ['models'], text: 'alerts.to.models' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':

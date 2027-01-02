@@ -40,6 +40,7 @@ import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
 import * as shopify from './shopify.ts'
 import type { AppAnswered } from './answered.ts'
+import type { AppCameBack } from './came-back.ts'
 import type { AppAppointments } from './appointments.ts'
 import type { AppShows, ShownBefore } from './shown.ts'
 import * as slack from './slack.ts'
@@ -58,6 +59,7 @@ import * as instantly from './instantly.ts'
 export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
 export type { Answered, AnsweredParts, AnsweredThere, AppAnswered, WrittenByUs, WrittenThere } from './answered.ts'
+export { type AppCameBack, CAME_BACK_WHYS, type CameBack, type CameBackParts, type CameBackThere, type CameBackWhy } from './came-back.ts'
 export type { AppAppointments, Appointment, AppointmentParts, AppointmentTimes, CalendarThen, TimeSpan } from './appointments.ts'
 export * from './fields.ts'
 
@@ -260,6 +262,8 @@ export const FUNCTIONS: AppFunctions = { algolia: algolia.RUN, apollo: apollo.RU
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, todoist: todoist.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
 export const SHOWS: AppShows = { algolia: algolia.SHOW, apollo: apollo.SHOW, asana: asana.SHOW, confluence: confluence.SHOWS, 'confluence-data-center': confluence.OWN_SHOWS, contentful: contentful.SHOW, discord: discord.SHOWS, github: github.SHOW, hubspot: hubspot.SHOW, jira: jira.SHOWS, 'jira-data-center': jira.OWN_SHOWS, 'google-workspace': google.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, n8n: n8n.SHOW, notion: notion.SHOWS, salesforce: salesforce.SHOW, trello: trello.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW, instantly: instantly.SHOW }
+/** By the id of the system and the name in `came_back`. */
+export const CAME_BACK: AppCameBack = { docusign: docusign.CAME_BACK, dynamics: dynamics.CAME_BACK, 'google-workspace': google.CAME_BACK, hubspot: hubspot.CAME_BACK, 'microsoft-365': microsoft.CAME_BACK, salesforce: salesforce.CAME_BACK }
 /** By the id of the system and the name in `answered`. */
 export const ANSWERED: AppAnswered = { dynamics: dynamics.ANSWERED, freshdesk: freshdesk.ANSWERED, 'google-workspace': google.ANSWERED, hubspot: hubspot.ANSWERED, instagram: instagram.ANSWERED, instantly: instantly.ANSWERED, intercom: intercom.ANSWERED, 'microsoft-365': microsoft.ANSWERED, salesforce: salesforce.ANSWERED, zendesk: zendesk.ANSWERED }
 /** By the id of the system and the name in `appointment`. */

@@ -18,7 +18,9 @@
  *   environment (`NEXGILE_KEY_PROXY_URL` for Pi, `ANTHROPIC_BASE_URL` for Claude). A token taken from one session and
  *   used from another process, with or without that session's route, is `wrong_process`, 401. Sandboxed commands have
  *   their own network namespace and never reach the proxy at all.
- * - The key is read from the runner's credential store for each request (`loadKey`), so a changed key is used at once.
+ * - The key is read from the runner's credential store for each request (`loadKey`), so a changed key is used at once. When the
+ *   provider refuses it, the runner looks whether there is a newer one (`refused`: the organisation's settings come with the
+ *   heartbeat, up to 30 seconds after somebody replaced a shared key) and sends the request once more with that.
  *
  * RUN-23: a grant's `credential` says what goes in place of the token.
  * - `key` (RUN-20's, the default): the key, where the token was.
@@ -102,8 +104,11 @@ export interface KeyGrantTarget {
  * `no_key`, a `CredentialRefused` throw is `credential_refused`.
  */
 export type GrantCredential =
-  /** A key, put where the token was (the same header or query parameter). */
-  | { kind: 'key'; load: () => Promise<string | null> }
+  /**
+   * A key, put where the token was (the same header or query parameter). `refused` is asked when the provider refuses one: whoever
+   * replaced it may have done so a moment ago. When `load` has another one after it, the request goes out once more with that.
+   */
+  | { kind: 'key'; load: () => Promise<string | null>; refused?: () => Promise<void> }
   /**
    * An access token the runner mints or refreshes, sent as `Authorization: Bearer`. `rejected` is told when the
    * provider answers 401 to one (revoked, expired early), so the next `load` mints again.
@@ -209,24 +214,25 @@ const STAND_INS = [
 
 /**
  * Where the token is in a request: the header's name (or `query:key`, or `sigv4` for an AWS signature whose access
- * key id it is) and the token.
+ * key id it is) and the token. `also`: the other headers that hold the same one (Pi asks a server of one's own that speaks as
+ * Anthropic does with `Authorization` and `x-api-key`). The provider may read either.
  */
-function findToken(req: Request, url: URL): { carrier: string; token: string } | null {
+function findToken(req: Request, url: URL): { carrier: string; token: string; also: readonly string[] } | null {
   for (const name of KEY_HEADERS) {
     const value = req.headers.get(name)
     if (!value) continue
     if (name === 'authorization' && /^AWS4-HMAC-SHA256\s/i.test(value)) {
       const keyId = sigV4AccessKeyId(value)
-      if (keyId) return { carrier: 'sigv4', token: keyId }
+      if (keyId) return { carrier: 'sigv4', token: keyId, also: [] }
       continue
     }
     let token = (name === 'authorization' ? value.replace(/^Bearer\s+/i, '') : value).trim()
     // RUN-23: Pi's ChatGPT and Copilot clients send the token inside a stand-in (`keyProxyChatGptKey`, `keyProxyCopilotToken`)
     if (name === 'authorization') token = STAND_INS.map(pattern => pattern.exec(token)?.[1]).find(Boolean) ?? token
-    if (token) return { carrier: name, token }
+    if (token) return { carrier: name, token, also: KEY_HEADERS.filter(other => other !== name && req.headers.get(other)?.trim() === token) }
   }
   const key = url.searchParams.get('key')
-  return key ? { carrier: 'query:key', token: key } : null
+  return key ? { carrier: 'query:key', token: key, also: [] } : null
 }
 
 /** The inode of the client end of a loopback TCP connection from `peerPort` to `serverPort` (Linux), or null. */
@@ -496,20 +502,29 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       if (encoding === null) headers.delete('content-encoding')
       const upstreamUrl = new URL(`${target.origin}${path}`)
       for (const [name, value] of url.searchParams) upstreamUrl.searchParams.append(name, value)
+      const carriers = found ? [found.carrier, ...found.also] : []
+      const putKey = (key: string) => {
+        for (const carrier of carriers) {
+          if (carrier === 'query:key') upstreamUrl.searchParams.set('key', key)
+          else headers.set(carrier, carrier === 'authorization' ? `Bearer ${key}` : key)
+        }
+      }
+      const dropToken = () => {
+        for (const carrier of carriers) {
+          if (carrier === 'query:key') upstreamUrl.searchParams.delete('key')
+          else headers.delete(carrier)
+        }
+      }
       if (found && credential.kind === 'none') {
-        if (found.carrier === 'query:key') upstreamUrl.searchParams.delete('key')
-        else headers.delete(found.carrier)
+        dropToken()
       } else if (found && secret) {
         if (credential.kind === 'key' && typeof secret === 'string') {
-          if (found.carrier === 'query:key') upstreamUrl.searchParams.set('key', secret)
-          else headers.set(found.carrier, found.carrier === 'authorization' ? `Bearer ${secret}` : secret)
+          putKey(secret)
         } else if (credential.kind === 'bearer' && typeof secret === 'string') {
-          if (found.carrier === 'query:key') upstreamUrl.searchParams.delete('key')
-          else headers.delete(found.carrier)
+          dropToken()
           headers.set('authorization', `Bearer ${secret}`)
         } else if (credential.kind === 'sigv4' && typeof secret === 'object') {
-          if (found.carrier === 'query:key') upstreamUrl.searchParams.delete('key')
-          else headers.delete(found.carrier)
+          dropToken()
           for (const name of SIGV4_REQUEST_HEADERS) headers.delete(name)
           try {
             headers = await signAwsRequest({ method: req.method, url: upstreamUrl, headers, ...(body ? { body } : {}) }, {
@@ -549,6 +564,18 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         if (next && next !== secret) {
           await upstream.body?.cancel().catch(() => {})
           headers.set('authorization', `Bearer ${next}`)
+          try {
+            upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
+          } catch {
+            return denyFree(502, 'upstream_error')
+          }
+        }
+      }
+      if (found && (upstream.status === 401 || upstream.status === 403) && credential.kind === 'key' && credential.refused) {
+        const next = await credential.refused().then(() => credential.load()).catch(() => null)
+        if (next && next !== secret) {
+          await upstream.body?.cancel().catch(() => {})
+          putKey(next)
           try {
             upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
           } catch {

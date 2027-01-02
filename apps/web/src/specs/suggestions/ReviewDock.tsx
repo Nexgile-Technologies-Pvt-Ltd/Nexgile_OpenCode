@@ -181,7 +181,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const isWaiting = busy !== null
   const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
-    <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || (notRead === null ? props.isReading : notRead.isTrying)} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
+    <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || (notRead === null ? props.isReading : notRead.isTrying)} tabIndex={-1} className="review-dock dark" data-review-dock="" data-at-once="" data-dock-done={isDone || undefined}>
       {props.note !== null && props.note.words.length > 0 && (
         <div className="review-dock-line" data-dock-note="">
           <span>{props.note.words.join(' ')}</span>

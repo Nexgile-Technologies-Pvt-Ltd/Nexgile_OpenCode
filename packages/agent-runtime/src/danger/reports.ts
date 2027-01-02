@@ -1,5 +1,5 @@
 /**
- * "The lamp has burnt my daughter's hand", in the middle of a letter about a return (#2215, docs/agents/danger-in-a-letter.md): each letter that comes in is read
+ * "The lamp has burnt my daughter's hand" or "you have sent me the invoice of somebody else", in the middle of a letter about a return (#2215, docs/agents/danger-in-a-letter.md): each letter that comes in is read
  * for such a sentence by a program without a model. People of the company have it at once, the agent hears that they do, and what it does about that letter goes
  * out only when a person has said yes.
  */
@@ -87,7 +87,7 @@ export class LetterDangers {
       hasNews ||= isNew
       if (isWithPeople) for (const kind of kinds) withPeople.add(kind)
     }
-    if (hasNews) await addTrouble(tx, { code: DANGER_MAY_HAVE_COME, about: {}, at: now, message: 'A letter may say that somebody was hurt, or can be. Look at it on the page "Danger in letters": until a person says that it is done or none, the agent sends and pays nothing about it without a yes.' })
+    if (hasNews) await addTrouble(tx, { code: DANGER_MAY_HAVE_COME, about: {}, at: now, message: 'A letter may say that somebody was hurt or can be, or that data is in the wrong hands. Look at it on the page "Danger in letters": until a person says that it is done or none, the agent sends and pays nothing about it without a yes.' })
     return DANGERS.filter((kind) => withPeople.has(kind))
   }
 

@@ -46,6 +46,8 @@ A finding is known again by its code, not by its line:
 - **A merged pull request** carries what is still found on its branch to the branch that took it, and what the pull request repaired is repaired
   there from the merge on. So a finding is not repaired only because its branch is deleted, and one that was only ever on a deleted branch is gone
   with it. That one is in no number of repairs. A fork's branch says nothing.
+- **A main branch that gets another name** takes its findings along, also those that were repaired there. A host tells it as a branch that is deleted, and
+  nobody repaired anything ([What names the main branch](github-app.md#what-names-the-main-branch)).
 
 ## An agent repairs it
 

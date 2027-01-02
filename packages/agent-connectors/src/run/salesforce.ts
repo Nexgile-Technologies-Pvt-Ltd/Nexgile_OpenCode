@@ -13,12 +13,13 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { BadInput } from '../calls/fill.ts'
+import { BadInput, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from './files.ts'
 import { type Answered, answersOf } from './answered.ts'
+import { type CameBack, type CameBackThere, lastTo, whyOf } from './came-back.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, leftOf, like, made, merges, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
@@ -165,6 +166,40 @@ const answeredSince: Answered = async (parts) => {
   ], parts)
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
+/** To whom it went, as the answer of the action says it. */
+const wentTo = (output: Json): string[] => {
+  const { to, sent = [] } = (output ?? {}) as { to?: string | null; sent?: Array<{ to?: string }> }
+  return [to, ...sent.map((one) => one.to)].filter(isText)
+}
+const ADDRESSES_AT_ONCE = 100
+/**
+ * Salesforce writes it to the person, when the company has switched that on: https://help.salesforce.com/s/articleView?id=sales.emailadmin_deliverability_bounce_management.htm
+ * Where the account may not see these fields, nobody hears of it, and that has to be said.
+ */
+const cameBack: CameBack = async (parts) => {
+  const all = [...new Set(parts.sent.flatMap(({ output }) => wentTo(output)).map((one) => one.toLowerCase()))]
+  const found: CameBackThere[] = []
+  let canSee = false
+  for (const object of ['Contact', 'Lead']) {
+    if (!(await isSeen(parts, object, 'Email')) || !(await isSeen(parts, object, 'EmailBouncedDate')) || !(await isSeen(parts, object, 'EmailBouncedReason'))) continue
+    canSee = true
+    for (let at = 0; at < all.length; at += ADDRESSES_AT_ONCE) {
+      const rows = await rowsOf(parts, `SELECT Email, EmailBouncedReason, EmailBouncedDate FROM ${object} WHERE Email IN (${all.slice(at, at + ADDRESSES_AT_ONCE).map(quoted).join(', ')}) AND EmailBouncedDate >= ${moment(parts.since, 'since')} ORDER BY EmailBouncedDate ASC LIMIT 500`)
+      for (const { Email: address, EmailBouncedReason: reason, EmailBouncedDate: date } of rows) {
+        const when = Date.parse(String(date))
+        const ours = lastTo(parts.sent, ({ output }) => wentTo(output), String(address), when)
+        // the same person can be there twice, as a contact and as a lead
+        if (ours === undefined || found.some(({ attempt, who }) => attempt === ours.attempt && who.includes(String(address)))) continue
+        const said = isText(reason) ? startOf(reason.replace(/\s+/g, ' ').trim(), 500) : ''
+        found.push({ attempt: ours.attempt, at: new Date(when).toISOString(), isLate: false, why: whyOf(/\b5\.\d{1,3}\.\d{1,3}\b/.exec(said)?.[0] ?? '', said), who: [String(address)], said })
+      }
+    }
+  }
+  if (!canSee) throw new NotAllowed('The account of this connection may not see in Salesforce whether mail to a contact or a lead came back.')
+  return found
+}
+export const CAME_BACK: Readonly<Record<string, CameBack>> = { 'came-back': cameBack }
 
 const commented = (isPublic: boolean): AppFunction => async (parts) => {
   const text = squeezed(String(parts.input.text))

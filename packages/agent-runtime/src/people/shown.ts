@@ -159,7 +159,7 @@ function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNull
 }
 
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody' }
+const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody', data: 'data came into the wrong hands' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
 const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) => string> = {
   gap: () => 'A gap that nobody has filled in', attachment: () => 'It speaks of an attachment, and nothing is attached', to_us: () => 'Said to whoever works with the agent, and not to whoever gets it',
@@ -169,6 +169,18 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   of_another: () => 'It belongs to somebody who does not get this', for_colleagues: () => 'It is for colleagues, and somebody outside gets this',
   language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text', promised: () => 'Only somebody who wants something says that this was promised',
   known: () => 'It asks for something that they have written already', signed: () => 'Signed by a name that stands in nothing that the agent has read', human: () => 'It says that a human being has written it, and an agent has',
+  not_attached: () => 'It reads as if they had attached it, and nothing came with their letter',
+}
+
+const NOT_HERE: Record<NonNullable<ApprovalRequest['notAttached']>['why'], string> = {
+  none: 'no file came with it', unknown: 'no file came here with it, and the system that it comes from may have one', link: 'only the address of a file stands in it, and nobody here has opened it',
+}
+function notAttachedLines({ sentences, more, isTheirs, why }: NonNullable<ApprovalRequest['notAttached']>): string[] {
+  return [
+    ...sentences.map((one) => `A letter says that something is attached, and ${NOT_HERE[why]}: “${line(one)}”`),
+    ...(more > 0 ? [`  ${more} more such sentences`] : []),
+    ...(isTheirs ? [`A letter says that something is attached, and ${NOT_HERE[why]}. It was read with the access of a person, so what was written is not shown`] : []),
+  ]
 }
 
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
@@ -187,6 +199,16 @@ function otherDayLines({ says, documents, of, day }: NonNullable<ApprovalRequest
   return [
     `${whose}. ${says.length === 0 ? 'What was decided rests' : `${says.map((one) => `“${line(one)}”`).join(', ')} ${says.length === 1 ? 'rests' : 'rest'}`} on what holds on other days:`,
     ...documents.map(({ title, address, from, until }) => `  ${title === null ? 'A document that was read with the access of a person' : `“${line(title)}”${address === null ? '' : ` (${line(address)})`}`}: ${from === null ? `until ${until}` : until === null ? `from ${from} on` : `from ${from} to ${until}`}`),
+  ]
+}
+
+/** Where it says another day than the one on which something of its case came in, and that somebody was too late. */
+function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']>): string[] {
+  const days = came.length === 0 ? 'On which day something of this case came in was read with the access of a person, so it is not shown' : `Something of this case came in on ${came.join(' and on ')}`
+  return [
+    `${days}. ${says.length > 0 ? 'The request says another day' : 'The request says that somebody was too late'}:`,
+    ...says.map(({ path, written, day }) => `  ${written === null ? line(path.slice(1)) : `“${line(written)}”`}: ${day}`),
+    ...late.map((written) => `  “${line(written)}”`),
   ]
 }
 
@@ -276,10 +298,12 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
+  if (request.notAttached) lines.push(...notAttachedLines(request.notAttached))
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
+  if (request.cameIn) lines.push(...cameInLines(request.cameIn))
   if (request.appointment) lines.push(...appointmentLines(request.appointment))
   for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
-    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : kind === 'not_attached' ? 'Speaks of a file that did not come' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }
   if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {
     const { file, documents, isMixed, parts } = request.papers

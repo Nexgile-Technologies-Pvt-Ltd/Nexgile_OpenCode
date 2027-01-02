@@ -80,8 +80,8 @@ A stopped workspace is started for the sign-in (it may take a little while), and
 ### After the sign-in: refresh and signing out
 
 - **Refresh.** The runner refreshes a source's access token by itself with the refresh token the provider gave, shortly
-  before the token runs out (within its last 5 minutes, or at once when it already has), so an expired token is never
-  sent. A provider that hands out a new refresh token each time (rotation) is followed. When the provider refuses the
+  before the token runs out (within its last 5 minutes, or at once when it already has), so none that has expired is sent
+  when an answer begins; one that runs out in the middle of it is [renewed there](#when-the-key-changes-while-an-agent-works). A provider that hands out a new refresh token each time (rotation) is followed. When the provider refuses the
   refresh (the grant was revoked on its side, or ran out), the source shows as needing a new sign-in, and chats go on
   without it.
 - **Signing out** is the owner's: **Sign out** beside **Sign in again** on the source's page. The runner first revokes the
@@ -90,6 +90,22 @@ A stopped workspace is started for the sign-in (it may take a little while), and
   a `revocation_endpoint`, an API source that finds its sign-in from its `baseUrl` (the same metadata), or an API
   source whose `api.oauth` block names `revocationUrl`. Google, Microsoft and Slack sources, and providers without such
   an endpoint, are not told; the tokens are still deleted. A provider that cannot be reached does not stop the sign-out.
+
+### When the key changes while an agent works
+
+One answer can take hours, and its connections to the sources were made when it began. Somebody may replace the key of a source meanwhile, and a
+sign-in may run out.
+
+- **A server over the network (MCP).** When it refuses a request for its key (401 or 403), the runner reads the newest key of the source, or renews the
+  sign-in, and sends the same request once more. The agent hears nothing of it, and its next calls have the new key at once. A sign-in that the
+  server took back before its time is renewed too, at most once a minute. The new key goes only to the address that the connection was made with.
+- **An API.** Its tool reads the key for each request.
+- **A program in the workspace (stdio).** It got its key when it was started, and keeps it until the answer ends. With the next message it is started again with
+  the new one.
+- **Nothing else is there.** When the source has no other key and its sign-in cannot be renewed, the agent hears what the server said, and the source
+  shows that it needs a new sign-in.
+
+`packages/server-core/src/sources/newest-key.ts`; played in a real workspace by `apps/web/e2e/keys-changed-in-work.e2e.ts`.
 
 ### Your own Google client
 

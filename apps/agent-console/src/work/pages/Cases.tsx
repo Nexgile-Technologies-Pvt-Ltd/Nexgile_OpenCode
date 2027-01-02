@@ -11,7 +11,7 @@ import { Until } from '../../inbox/pages/parts.tsx'
 import { nameOfEntry } from '../../inbox/own-title.ts'
 import { type AreaOfMe, beginsAtWork, PAGES } from '../../pages/index.ts'
 import { caseInWords } from '../../runs/name.ts'
-import { StateMark } from '../../runs/pages/StateMark.tsx'
+import { CameBack, StateMark } from '../../runs/pages/StateMark.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { Waits } from '../../runs/pages/Waits.tsx'
 import { NoSuchPage } from '../../shell/NoSuchPage.tsx'
@@ -174,6 +174,7 @@ function OwnCases({ area }: { area: string }) {
                 </div>
                 <div>
                   <StateMark state={run.state} />
+                  <CameBack run={run} />
                 </div>
               </li>
             ))}

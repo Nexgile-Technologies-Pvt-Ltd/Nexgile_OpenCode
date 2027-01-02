@@ -13,6 +13,7 @@ import { HtmlPreviewButtons } from './HtmlPreviewButtons'
 import { turnOfficeFiles } from './office-files'
 import { OfficeFileCards } from './OfficeFileCards'
 import { ScreenFilmCard, turnScreenFilms } from './ScreenFilmCard'
+import { copyAnswer } from '../../lib/copy-answer'
 import { useCopyToClipboard } from '../../lib/use-copy-to-clipboard'
 import { TWEEN } from '../../motion/presets'
 import { Markdown, RunCommandProvider, useRunCommand, type FileOpenHandler } from '../markdown'
@@ -857,7 +858,7 @@ export function ResponseCard({
   })
 
   // The links to passages lead into documents of this workspace: a copy keeps their words
-  const handleCopy = useCallback(() => copy(withoutPassages(text)), [copy, text])
+  const handleCopy = useCallback(() => copy(() => copyAnswer(withoutPassages(text), contentRef.current)), [copy, text])
 
   const renderedAnnotations = useMemo(() => {
     const persisted = annotations ?? []

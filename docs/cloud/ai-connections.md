@@ -131,7 +131,8 @@ in the open form only; it is not written to the browser's storage meanwhile.
 In **Settings > AI Provider**, the connection's **···** menu > **Delete** (owner only) asks once, then deletes the connection and
 its key from the workspace. When a profile made with **Add Profile** uses the same key, the key stays with that profile,
 and the question says so. Chats and tasks that used the connection go on with the default one. The only connection can't be deleted: add another one first. The audit log records
-`llm_connection.deleted`. To change a key without removing the connection, use **Edit** > **Replace key**. Removing a
+`llm_connection.deleted`. To change a key without removing the connection, use **Edit** > **Replace key**: an agent that is
+working takes the new key with its next request. Removing a
 connection stops the workspace using the key; the key itself keeps working wherever else you use it, so revoke it at
 the provider too if you no longer want it.
 

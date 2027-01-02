@@ -18,7 +18,8 @@ export interface RenamedBranch {
   now: string
 }
 
-const isIn = (checkout: string, folder: string | undefined): boolean => !!folder?.trim() && `${resolve(expandPath(folder.trim()))}${sep}`.startsWith(`${resolve(checkout)}${sep}`)
+/** Whether a folder is the checkout, or in it. */
+export const isIn = (checkout: string, folder: string | undefined): boolean => !!folder?.trim() && `${resolve(expandPath(folder.trim()))}${sep}`.startsWith(`${resolve(checkout)}${sep}`)
 
 /** The thread with its bases as they are called now; null when none of them was the branch. */
 function threadAfter(thread: ThreadRecord, { checkout, was, now }: RenamedBranch): ThreadRecord | null {

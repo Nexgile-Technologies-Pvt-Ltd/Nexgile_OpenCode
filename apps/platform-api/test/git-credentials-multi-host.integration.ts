@@ -10,6 +10,7 @@
  *   message, and the other entries (GitHub's) are still handed out (RUN-19);
  * - `register` names GitLab subgroup projects with their provider, at `/data/workspace/<path>`, or under their host when
  *   that folder would clash with a GitHub repository's (RUN-19);
+ * - the heartbeat's `gitTokensVersion` is another one when a token is replaced or works no more;
  * - a subset of repositories names only its connections; another workspace's GitLab repository is 403;
  * - the runner's egress allow-list (PLT-07's `registerWorkspaceEgressHosts`) holds the hosts of the workspace's
  *   GitLab and generic connections and no other organisation's;
@@ -21,7 +22,7 @@ import { randomBytes } from 'node:crypto'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
-import { encryptToken, insertCredential } from '../src/modules/git/token-store.ts'
+import { encryptToken, insertCredential, replaceToken } from '../src/modules/git/token-store.ts'
 import { workspaceTokenHosts } from '../src/modules/git/token-credentials.ts'
 import { registerWorkspaceEgressHosts, runnerEnvContext, egressAllowList } from '../src/modules/runners/env.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
@@ -200,6 +201,13 @@ const issued = async (orgId: string, instanceId: string) =>
     .map((r) => r.details)
     .filter((d) => d.runner_instance_id === instanceId)
 
+/** What the heartbeat says of the workspace's Git tokens. */
+const beat = async (session: string) => {
+  const answer = await rc('heartbeat', session, { state: 'ready', busy: false, busyReasons: [], idleSince: null, activeClients: 0, busySessions: 0, lastActivityAt: null, uptimeSeconds: 1, nextWakeAt: null, watchedPullRequests: [], githubTriggers: [], diskFull: false, credentialKeyId: null, version: '1.4.0-test' })
+  expect(answer.status).toBe(200)
+  return answer.body.gitTokensVersion as string | undefined
+}
+
 describe('git-credentials with GitLab and generic connections', () => {
   test('one GitLab and one GitHub repository: two entries, each with only the workspace repositories of its host; both audited with the provider', async () => {
     const g = await githubRepos(A())
@@ -227,6 +235,35 @@ describe('git-credentials with GitLab and generic connections', () => {
     const res = await rc('git-credentials', r.session)
     expect(res.body.credentials.map((x: { provider: string }) => x.provider)).toEqual(['github'])
     handedOut.add(res.body.credentials[0].token)
+    expect(await beat(r.session)).toBeUndefined()
+  })
+
+  test('the heartbeat says that a token was replaced, or works no more, and nothing of it (LST)', async () => {
+    const g = await githubRepos(A())
+    const [c, other] = [await connection(A()), await connection(A())]
+    const r = await running(A(), [g.ids[0]!, c.repoIds[0]!])
+    const replace = async (one: Connection) => {
+      const token = `glpat-${randomBytes(15).toString('base64url')}`
+      w.clock.now += 1_000
+      await w.t.db.withOrg(A(), async (tx) => replaceToken(tx, one.id, { tokenEncrypted: await encryptToken(tx, (t, k, p) => w.deps.keys.encryptForOrg(t, k, p), one.id, token), username: 'nexgile', scopes: ['api'], canPush: true, tokenExpiresAt: null, validatedAt: new Date(w.clock.now) }))
+      return token
+    }
+    const first = await beat(r.session)
+    expect(first).toMatch(/^gt_[\w-]{22}$/)
+    expect(await beat(r.session)).toBe(first)
+    await replace(other)
+    expect(await beat(r.session)).toBe(first)
+
+    const token = await replace(c)
+    const second = await beat(r.session)
+    expect(second).not.toBe(first)
+    const given = await rc('git-credentials', r.session)
+    expect(given.body.credentials.find((x: { provider: string }) => x.provider === 'gitlab').token).toBe(token)
+    for (const x of given.body.credentials as Array<{ token: string }>) handedOut.add(x.token)
+
+    await w.t.admin`update git_token_credentials set state = 'invalid' where installation_id = ${c.id}`
+    const third = await beat(r.session)
+    expect([first, second, undefined]).not.toContain(third)
   })
 
   test('two connections and a generic server: one entry each; a subset names only its connections; another workspace repository is 403', async () => {

@@ -7,7 +7,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldDangerReports, deleteOldEventArrivals, deleteOldEventMessages, deleteOldHeardEvents, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldModelCalls, deleteOldPersonAsks, deleteOldPersonRequests, deleteOldSaidNo, deleteOldPromises, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRounds, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, endCircles, endManyFromOne, endKeysOfClosed, listAreas, MODEL_CALLS_DAYS, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldDangerReports, deleteOldEventArrivals, deleteOldEventMessages, deleteOldHeardEvents, deleteOldKept, deleteOldLetters, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldModelCalls, deleteOldPersonAsks, deleteOldPersonRequests, deleteOldSaidNo, deleteOldPromises, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRounds, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, endCircles, endManyFromOne, endKeysOfClosed, listAreas, MODEL_CALLS_DAYS, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -39,6 +39,8 @@ const KEEP_REQUESTS_MS = 1_100 * DAY
 const KEEP_ASKS_MS = 100 * DAY
 /** What was promised: after somebody has said that it is kept, or its day is over and something was done. What nobody has done is looked for longer. */
 const dayIn = (at: Date): string => at.toISOString().slice(0, 10)
+/** Who writes to an address once more has to know for so long that a mail to it came back. */
+const KEEP_CAME_BACK_MS = 180 * DAY
 const KEEP_PROMISES_MS = { decided: 100 * DAY, done: 30 * DAY, due: 400 * DAY }
 /** What was refused to agents of other platforms: whoever comes again after this is counted anew. */
 const KEEP_REFUSALS_MS = 30 * DAY
@@ -98,6 +100,7 @@ export function cleaning({ settings, store, workbenches, cleans, clock, log }: {
       await store.inArea(id, async (tx) => [await deleteOldRuleFinds(tx, before(KEEP_RULE_FINDS_MS)), await deleteOldRuleMeasures(tx, before(KEEP_RULE_FINDS_MS))], 'cleaning')
       requests += await store.inArea(id, (tx) => deleteOldPersonRequests(tx, before(KEEP_REQUESTS_MS)), 'cleaning')
       requests += await store.inArea(id, (tx) => deleteOldPersonAsks(tx, { decided: before(KEEP_ASKS_MS), gone: before(KEEP_REQUESTS_MS) }), 'cleaning')
+      requests += await store.inArea(id, (tx) => deleteOldLetters(tx, { before: before(KEEP_CAME_BACK_MS) }), 'cleaning')
       requests += await store.inArea(id, (tx) => deleteOldPromises(tx, { decided: before(KEEP_PROMISES_MS.decided), done: dayIn(before(KEEP_PROMISES_MS.done)), due: dayIn(before(KEEP_PROMISES_MS.due)) }), 'cleaning')
       requests += await store.inArea(id, (tx) => deleteOldDangerReports(tx, { decided: before(KEEP_ASKS_MS), gone: before(KEEP_REQUESTS_MS) }), 'cleaning')
       requests += await store.inArea(id, (tx) => deleteOldSaidNo(tx, before(KEEP_REQUESTS_MS)), 'cleaning')

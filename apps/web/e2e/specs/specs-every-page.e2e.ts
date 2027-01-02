@@ -25,6 +25,7 @@
  *   refused.
  * - Two teams with a part of the project each (`docs/specs/areas.md`): the same of the pages that a part has, and on none of them, nor in a tip
  *   or an address, stands a word of what is the other team's or of the rest of the project.
+ * - A page that was left open overnight says the next day what it says when it is opened anew (`support/overnight.ts`).
  * - What a person is typing, and the caret, stay where they are when a minute goes by and when they come back from another tab
  *   (`support/typed-stays.ts`).
  * - A guest has no **All tools**, and nothing on the screen leads to a place that is not for guests, in the project or outside of it.
@@ -39,6 +40,7 @@ import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { littleRoom } from '../support/little-room.ts'
 import { loadUntilShown } from '../support/load.ts'
+import { overnight } from '../support/overnight.ts'
 import { signInNew } from '../support/people.ts'
 import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
@@ -108,7 +110,7 @@ interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
   /** `widths`: only whether it fits. */
-  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'low' | 'writing' | 'styles'
+  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'low' | 'writing' | 'styles' | 'overnight'
   /** What axe says of these pages is a test of its own, whose `look` is `axe`. */
   isAxeElsewhere?: true
   /** For a person who asked the system for less motion. */
@@ -135,6 +137,7 @@ const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0
 const LOW: readonly Windows[] = [{ sizes: [{ width: 1093, height: 500 }, { width: 844, height: 390 }], look: 'low' }]
 
 const WRITING: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'writing' }]
+const OVERNIGHT: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'overnight' }]
 const STYLES: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'styles' }, { sizes: [{ width: 390, height: 844 }], look: 'styles', isPhone: true }]
 
 /** The style files of the built app that the walks came across. */
@@ -207,7 +210,7 @@ const tracesOf = (page: Page, names: readonly string[]): Promise<string[]> =>
     return names.filter((name) => all.includes(name.toLowerCase()))
   }, names)
 
-async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm, isAxeElsewhere }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm, isAxeElsewhere }: Windows, { problems, outside }: Found, notTheirs: readonly string[], night?: Awaited<ReturnType<typeof overnight>>): Promise<void> {
   const page = await context.newPage()
   const errors: string[] = []
   const refused: string[] = []
@@ -243,6 +246,11 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         // the next page comes by its address: a link would ask first what becomes of the words
         isOpen = false
         return
+      }
+      if (look === 'overnight') {
+        // its clock goes on from page to page: the next one is opened in the evening again
+        isOpen = false
+        return say(first, 'left open overnight', await night!.staysTrue(page, (next) => loadUntilShown(next, () => openStill(next, base + path), next.locator(SHOWN).filter({ visible: true }).first(), { timeout: 30_000 })))
       }
       if (look === 'styles') return say(first, 'looks different with its style files in another order', await looksDifferent(page, styles))
       for (const size of sizes) {
@@ -295,12 +303,15 @@ async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page,
   for (const one of windows) {
     const pages = new Pages(first)
     const isPhone = one.look === 'phone' || one.isPhone === true
-    await Promise.all(Array.from({ length: lanes() }, async () => {
-      const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: isPhone, isMobile: isPhone })
+    // a page that is left open overnight is there twice
+    await Promise.all(Array.from({ length: one.look === 'overnight' ? 2 : lanes() }, async () => {
+      const options = { storageState, viewport: one.sizes[0]!, hasTouch: isPhone, isMobile: isPhone }
+      const night = one.look === 'overnight' ? await overnight(browser, options) : undefined
+      const context = night?.evening ?? await browser.newContext(options)
       try {
-        await walk(context, base, pages, one, found, notTheirs)
+        await walk(context, base, pages, one, found, notTheirs, night)
       } finally {
-        await context.close()
+        await (night ?? context).close()
       }
     }))
     for (const path of pages.seen) found.seen.add(path)
@@ -350,6 +361,13 @@ test('a minute goes by, or somebody comes back from another tab: on every page w
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
   expect((await walkAs(browser, shop, 'the Owner, who writes', shop.team.owner.page, WRITING, ['/settings/general', '/feedback/connect?open=form', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+test('a page that was left open overnight says the next day what it says when it is opened anew', async ({ browser, browserName, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'one browser says it for all')
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  expect((await walkAs(browser, shop, 'the Owner, the next day', shop.team.owner.page, OVERNIGHT, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 for (const windows of CALM) {

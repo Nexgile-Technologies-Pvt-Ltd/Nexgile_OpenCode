@@ -1511,6 +1511,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    came_back: { code: came-back }
     answered: { code: answered-since, shown_by: [read-case-messages] }
     right: api
     input:
@@ -3044,6 +3045,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back }
     asks_first: &many_mails [{ because: many, when: { field: to, more_than: 1 } }]
     shows: whole-email
     right: api
@@ -3083,6 +3085,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back }
     asks_first: *many_mails
     shows: whole-email
     right: api
@@ -4009,6 +4012,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: look
+      came_back: { code: came-back }
       right: api
       input:
         type: object
@@ -4037,6 +4041,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back }
       asks_first: *many_mails
       shows: whole-email
       right: api

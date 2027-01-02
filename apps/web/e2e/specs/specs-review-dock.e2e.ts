@@ -567,6 +567,8 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await dock(ana).locator('[data-dock-retry]').click()
   await expect(dock(ana).locator('[data-dock-problem]')).toHaveCount(0)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
+  // the change leaves the text a moment before the list of the server says that it was accepted
+  await expect.poll(async () => (await waitingIn(team, merge)).length).toBe(3)
   await expect(accept(ana)).toBeFocused()
 
   // a while before the server has it: the button says so, and a second press does nothing. It is held until all was pressed and not for

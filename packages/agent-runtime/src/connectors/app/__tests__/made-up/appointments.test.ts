@@ -3,7 +3,7 @@
  * does with it stands in `appointments.integration.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import type { AppointmentTimes, JsonObject, OwnWrite, ToolCall } from '../../../../contracts/index.ts'
+import type { AppointmentTimes, JsonObject, SentBefore, ToolCall } from '../../../../contracts/index.ts'
 import type { AppConnector } from '../../index.ts'
 import { ADAM, EDDIE, googleWorld, MIA } from './google-world.ts'
 import { DESK, INVOICES, microsoftWorld, OTTO } from './microsoft-world.ts'
@@ -12,7 +12,7 @@ const BERLIN = 'room-berlin@fabrikam.test'
 const TEN = { from: '2027-03-24T10:00:00+01:00', until: '2027-03-24T11:00:00+01:00' }
 const inUtc = ([from, until]: readonly [string, string]) => ({ from: `2027-03-${from}:00Z`, until: `2027-03-${until}:00Z` })
 
-async function look(connector: AppConnector, { call }: { call: ToolCall }, ours: readonly OwnWrite[] = []): Promise<{ times: AppointmentTimes; asked: number }> {
+async function look(connector: AppConnector, { call }: { call: ToolCall }, ours: readonly SentBefore[] = []): Promise<{ times: AppointmentTimes; asked: number }> {
   expect(connector.appointment!.isFor(call.operation)).toBe(true)
   let asked = 0
   const outcome = await connector.appointment!.look(call, { ours: async () => (asked++, ours) })
@@ -24,7 +24,7 @@ describe('the calendar of Google', () => {
   const w = googleWorld()
   const busy = (person: string, start: string, end: string, more: JsonObject = {}) => w.tell('event', { person, summary: 'Customer', start: `2027-03-${start}:00`, end: `2027-03-${end}:00`, zone: 'Europe/Berlin', ...more })
   const event = (input: JsonObject, action = 'make-event') => w.callOf(action, { title: 'Consultation', ...(action === 'make-event' && TEN), ...input })
-  const seen = async (input: JsonObject, action?: string, ours?: readonly OwnWrite[]) => (await look(w.connector, event(input, action), ours)).times
+  const seen = async (input: JsonObject, action?: string, ours?: readonly SentBefore[]) => (await look(w.connector, event(input, action), ours)).times
 
   test('says what stands there, without a word of what it is, and leaves out what takes no time', async () => {
     await busy('mia', '24T10:30', '24T12:00')
@@ -111,7 +111,11 @@ describe('the calendar of Google', () => {
     await w.out('make-event', wrote)
     const input = { guests: [EDDIE], person: MIA }
     expect((await seen(input)).calendars[1]).toEqual({ of: EDDIE, kind: 'guest', busy: [inUtc(['24T09:00', '24T10:00'])] })
-    expect((await seen(input, 'make-event', [{ attemptId: '1', key: null, at: '2027-03-01T00:00:00Z', input: wrote, output: {} } as unknown as OwnWrite])).calendars[1]!.busy).toEqual([])
+    const sent: SentBefore = { attemptId: '1', key: null, at: '2027-03-01T00:00:00Z', operation: event({}).call.operation, input: wrote, output: {} }
+    expect((await seen(input, 'make-event', [{ ...sent, input: wrote }])).calendars[1]!.busy).toEqual([])
+    // the package that wrote it has names of its own for begin and end
+    const named = { ...sent, operation: { ...sent.operation, values: { title: '${input.what}', from: '${input.begins}', until: '${input.ends}' } }, input: { what: 'Visit', begins: TEN.from, ends: TEN.until } }
+    expect((await seen(input, 'make-event', [named])).calendars[1]!.busy).toEqual([])
     // and nobody is asked for it while nobody is busy
     expect((await look(w.connector, event({ guests: [ADAM], person: EDDIE, from: '2027-03-25T10:00:00+01:00', until: '2027-03-25T11:00:00+01:00' }))).asked).toBe(0)
   })

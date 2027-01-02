@@ -30,6 +30,8 @@ export const VARIED = [
   spread('danger_reports', 'id', `state = ${pickIn(['looked_after', 'done', 'none'])}, decided_by = 'otto', decided_at = now()`, "state = 'open'") + ' and n % 2 = 0',
   spread('person_asks', 'id', `state = 'none', decided_by = 'otto', decided_at = now()`, "state = 'open'") + ' and n % 2 = 0',
   spread('promises', 'id', `state = ${pickIn(['kept', 'none'])}, decided_by = 'otto', decided_at = date_trunc('second', now()) - n * interval '1 minute'`, "state = 'open'") + ' and n % 2 = 0',
+  spread('letters_out', 'attempt_id', `decision = null, decided_by = null, decided_at = null, state = ${pickIn(['back', 'late', 'back'])}`, "state <> 'out'"),
+  spread('letters_out', 'attempt_id', `decision = ${pickIn(['done', 'right'])}, decided_by = 'otto', decided_at = date_trunc('second', now()) - n * interval '1 minute'`, "state = 'back'") + ' and n % 2 = 0',
   spread('start_lists', 'id', `state = ${pickIn(['going', 'held', 'over'])}, why = (array[null, 'person', 'stopped'])[1 + n % 3], refusal = null, made_by = case when n % 2 = 0 then 'somebody-else' else made_by end,
     data_key = case when n % 3 = 2 then null else coalesce(data_key, '\\x01'::bytea) end, key_id = case when n % 3 = 2 then null else coalesce(key_id, 'k') end`),
   spread('promises', 'id', `from_them = true, is_last = n % 2 = 0, attempt_id = null, planned_by = null, answered_at = null`) + ' and n % 3 = 0',
@@ -150,6 +152,7 @@ export const ASKED: Record<string, AskedList> = {
   },
   'start_lists.list': { fits: { state: (row, state) => (row.state === 'over') === (state === 'over'), mine: ({ by }) => by.id !== 'somebody-else' } },
   'promises.list': { fits: { of: ({ isWanted }, of) => isWanted === (of === 'them') }, whole: { each: 'list', is: (row, list) => (row.state === 'open') === (list !== 'over') } },
+  'came_back.list': { fits: {}, whole: { each: 'list', is: (row, list) => (list === 'late' ? row.isLate : !row.isLate && (row.decision === null) === (list === 'open')) } },
   'danger_reports.list': { fits: {}, whole: { each: 'state', is: (row, state) => row.state === state } },
   'person_asks.list': { fits: {}, whole: { each: 'state', is: (row, state) => row.state === state } },
   'person_requests.list': {

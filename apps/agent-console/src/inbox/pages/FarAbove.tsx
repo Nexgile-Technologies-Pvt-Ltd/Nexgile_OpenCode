@@ -3,13 +3,13 @@
  * this one, that somebody has changed in the system what this would set once more, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
- * somebody writes that we have promised, which text of it holds on other days than the one of the order, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
+ * somebody writes that we have promised, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
  * read nowhere, which telephone number of it has another country than the one that was read, and what of it is far above the
  * ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { CameNotice } from '../../came/pages/CameNotice.tsx'
-import { pathToDanger, saysIn } from '../../danger/danger.ts'
+import { isOnlyData, pathToDanger, saysIn } from '../../danger/danger.ts'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -19,10 +19,12 @@ import { visible } from '../../ui/outside.ts'
 import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.ts'
 import { movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
+import { CameInThen } from './CameInThen.tsx'
 import { HoldsThen } from './HoldsThen.tsx'
+import { NotHere } from './NotHere.tsx'
 import { TakenTime } from './TakenTime.tsx'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
-import { Confirms, noticesIn, NotForThem, OpenTexts } from './OpenTexts.tsx'
+import { Confirms, NotForThem, noticesIn, OpenTexts, SeesNothing } from './OpenTexts.tsx'
 import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
@@ -34,7 +36,7 @@ import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'appointment' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'appointment' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -44,7 +46,7 @@ export interface FarAboveProps {
 const MOST_ALONE = 2
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, appointment, papers, cameAgain, wanted, run, unread } = view
+  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -57,7 +59,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
-  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(view.answered.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
+  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(view.answered.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
   return (
     <>
       {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}
@@ -86,6 +88,9 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {promised !== null && <SaidToBePromised promised={promised} />}
       <Confirms view={view} />
       {otherDay !== null && <HoldsThen otherDay={otherDay} />}
+      {notAttached !== null && <NotHere {...notAttached} />}
+      <SeesNothing view={view} />
+      {cameIn !== null && <CameInThen cameIn={cameIn} fields={inputFields} />}
       {appointment !== null && <TakenTime appointment={appointment} readersZone={times.timeZone} />}
       <MixedPapers view={view} />
       <MovedDays view={view} times={times} />
@@ -117,7 +122,7 @@ function SaidToBePromised({ promised: { sentences, more, isTheirs, amounts } }: 
   )
 }
 
-/** A letter that may say that somebody was hurt, or can be. It stands above everything else. */
+/** A letter that may say that somebody was hurt or can be, or that data is in the wrong hands. It stands above everything else. */
 function Danger({ area, danger: { id, says, came, sentences, file, state, mayOpen }, isAbove }: { area: string; danger: Approval['danger'][number]; isAbove: boolean }) {
   const { t, language } = useTexts()
   return (
@@ -131,11 +136,12 @@ function Danger({ area, danger: { id, says, came, sentences, file, state, mayOpe
       <InFile file={file} isAbove={isAbove} />
       {state !== null && (
         <p className="mt-1">
-          {t(`inbox.far.danger.${state}`)}
+          {t(state === 'none' && isOnlyData(says) ? 'inbox.far.danger.none.data' : `inbox.far.danger.${state}`)}
           {mayOpen && <> <Link to={pathToDanger(area, id)} className="font-medium underline underline-offset-2">{t('inbox.far.danger.to')}</Link></>}
         </p>
       )}
-      <p>{t('inbox.far.danger.more')}</p>
+      {!isOnlyData(says) && <p>{t('inbox.far.danger.more')}</p>}
+      {says.includes('data') && <p>{t('inbox.far.danger.more.data')}</p>}
     </Notice>
   )
 }

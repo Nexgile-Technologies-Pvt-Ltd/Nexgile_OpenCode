@@ -1,4 +1,4 @@
--- 0346_taken_hours: two customers write at the same time, and two runs give both of them ten o'clock (#2215). The calendar shows an appointment only once it stands there, so
+-- 0348_taken_hours: two customers write at the same time, and two runs give both of them ten o'clock (#2215). The calendar shows an appointment only once it stands there, so
 -- each action that makes or moves one writes down here which time it takes, before it asks the calendar for it. docs/agents/appointments.md
 
 -- One line for each calendar in which the appointment stands afterwards. Whose it is stands nowhere: `print` is a digest with a key of the Runtime that is never in the database.

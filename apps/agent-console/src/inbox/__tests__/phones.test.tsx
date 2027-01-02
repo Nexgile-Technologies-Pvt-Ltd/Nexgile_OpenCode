@@ -38,7 +38,7 @@ describe('a number that is not as the agent has read it', () => {
   })
 
   test('the number that is meant is one press away, in a list too', () => {
-    const view = { agent: 'caller', takesBack: false, input: { to: ['+43 664 1', 'whatsapp:+441712345678'], text: 'Hello' }, twoWays: [] } satisfies Partial<Approval>
+    const view = { agent: 'caller', takesBack: false, input: { to: ['+43 664 1', 'whatsapp:+441712345678'], text: 'Hello' }, twoWays: [], cameIn: null } satisfies Partial<Approval>
     const unread = [{ path: ['to', '1'], address: '+441712345678', near: ['+491712345678'], phone: { is: 'added' as const, country: 'GB', read: '0171 2345678' } }]
     expect(otherReadings({ ...view, unread }, 'en')).toEqual([{ kind: 'phone', written: '+441712345678', value: '+491712345678', along: [], wanted: { to: ['+43 664 1', 'whatsapp:+491712345678'], text: 'Hello' } }])
   })

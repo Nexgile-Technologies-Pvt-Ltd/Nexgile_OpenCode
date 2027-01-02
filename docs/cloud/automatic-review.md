@@ -89,7 +89,8 @@ Owners and Admins see all repositories. Everybody else sees those of the workspa
 - A pull request is opened, gets new commits, or stops being a draft; drafts too, where the repository's settings say so.
 - Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile: on the [page of the pull request](read-pull-requests.md), or on the card of a thread. This works for a draft too, and reads the whole change once more.
 
-A newer commit ends the review of the older one. A pull request that is closed, or becomes a draft again, ends it too.
+A newer commit ends the review of the older one. A pull request that is closed, or becomes a draft again, ends it too, when its host says so at that moment as well: messages may
+come late or in another order, and one that was opened again keeps its review.
 
 **How Nexgile hears of it.** GitHub's App tells at once. GitLab, Azure DevOps and Bitbucket tell at once when an administrator there set up the webhook of the
 connection. Without a webhook, Nexgile looks at the open pull requests every 5 minutes: at the newest 300 of a repository, with one call where nothing

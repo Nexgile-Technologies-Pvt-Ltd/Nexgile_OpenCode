@@ -20,3 +20,9 @@ export function StateMark({ state }: { state: RunStateName }) {
     </span>
   )
 }
+
+/** Below the state: a mail of the run came back as undeliverable, and nobody has seen to it. The run is done all the same. */
+export function CameBack({ run: { cameBack } }: { run: { cameBack?: number } }) {
+  const { t } = useTexts()
+  return cameBack === undefined ? null : <span className="block text-label text-destructive" data-came-back>{t('runs.state.cameBack', { count: cameBack })}</span>
+}

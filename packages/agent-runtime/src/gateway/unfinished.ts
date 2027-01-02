@@ -30,14 +30,16 @@ export class UnfinishedTexts {
 }
 
 /**
- * What an agent hears behind what a person wants instead. They have put a day or a customer right, and the text in it is still the one of the agent, with its gap:
+ * What an agent hears behind what a person wants instead. They have put a day or a customer right, and the text in it is still the one of the agent, with its gap or with the wrong day on which a letter came:
  * without this the agent would send exactly that, and they would be asked about the same gap once more. Empty: nothing of the kind.
  */
-export function stillOpen({ input, unfinished = [] }: Pick<ApprovalRequest, 'input' | 'unfinished'>, wanted: JsonObject): string {
+export function stillOpen({ input, unfinished = [], cameIn }: Pick<ApprovalRequest, 'input' | 'unfinished' | 'cameIn'>, wanted: JsonObject): string {
   const [was, now] = [input, wanted].map((one) => new Map(textsAt(one).map(({ path, text }) => [path, text])))
-  const open = unfinished.filter((one) => asksPerson(one) && was!.has(one.path) && was!.get(one.path) === now!.get(one.path))
-  if (open.length === 0) return ''
-  const signs = [...new Set(open.flatMap(({ kind, written }) => (kind === 'language' ? [] : [`“${written}”`])))]
+  const isSame = (path: string): boolean => was!.has(path) && was!.get(path) === now!.get(path)
+  const open = unfinished.filter((one) => asksPerson(one) && isSame(one.path))
+  const days = (cameIn?.says ?? []).flatMap(({ path, written }) => (written !== null && isSame(path) ? [written] : []))
+  if (open.length + days.length === 0) return ''
+  const signs = [...new Set([...open.flatMap(({ kind, written }) => (kind === 'language' ? [] : [written])), ...days].map((one) => `“${one}”`))]
   const other = open.some(({ kind }) => kind === 'language')
   return ` The text in it is still yours, and they want it put right too: ${[...(signs.length > 0 ? [`what was odd about ${signs.join(', ')}`] : []), ...(other ? ['it is in another language than the one of whoever gets it'] : [])].join(', and ')}.`
 }

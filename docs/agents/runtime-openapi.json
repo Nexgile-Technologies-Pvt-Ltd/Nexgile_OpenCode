@@ -52,6 +52,9 @@
       "name": "budgets"
     },
     {
+      "name": "came_back"
+    },
+    {
       "name": "case_sets"
     },
     {
@@ -39365,6 +39368,7 @@
                           "request_due",
                           "promise_due",
                           "danger_reported",
+                          "came_back",
                           "action_unknown",
                           "tries_over",
                           "calls_wrong"
@@ -87282,7 +87286,7 @@
           "danger_reports"
         ],
         "operationId": "danger_reports.list",
-        "summary": "Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.",
+        "summary": "Letters, messages and forms that may say that somebody was hurt or can be, or that data is in the wrong hands. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.",
         "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -87344,7 +87348,8 @@
                                 "gas",
                                 "fire",
                                 "shock",
-                                "could"
+                                "could",
+                                "data"
                               ]
                             }
                           },
@@ -87408,6 +87413,13 @@
                           },
                           "foundAt": {
                             "type": "string",
+                            "format": "date-time"
+                          },
+                          "tellBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
                             "format": "date-time"
                           },
                           "by": {
@@ -87522,6 +87534,7 @@
                           "came",
                           "cameAt",
                           "foundAt",
+                          "tellBy",
                           "by",
                           "file",
                           "run",
@@ -87760,7 +87773,8 @@
                           "gas",
                           "fire",
                           "shock",
-                          "could"
+                          "could",
+                          "data"
                         ]
                       }
                     },
@@ -87824,6 +87838,13 @@
                     },
                     "foundAt": {
                       "type": "string",
+                      "format": "date-time"
+                    },
+                    "tellBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "date-time"
                     },
                     "by": {
@@ -87938,6 +87959,7 @@
                     "came",
                     "cameAt",
                     "foundAt",
+                    "tellBy",
                     "by",
                     "file",
                     "run",
@@ -88044,7 +88066,7 @@
           "danger_reports"
         ],
         "operationId": "danger_reports.decide",
-        "summary": "Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of a danger (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.",
+        "summary": "Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of the kind (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.",
         "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -93275,6 +93297,778 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/came-back": {
+      "get": {
+        "tags": [
+          "came_back"
+        ],
+        "operationId": "came_back.list",
+        "summary": "Mails that agents have sent and that did not arrive, the newest first. `open`: nobody has seen to them. `late`: their system goes on trying. `over`: somebody has seen to them, or the address takes mail after all. `notAsked` names the connections over which something went out and where nobody can look whether it arrived.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "type": "string",
+              "enum": [
+                "open",
+                "late",
+                "over"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "letters": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "no_address",
+                              "full",
+                              "too_large",
+                              "refused",
+                              "not_reached",
+                              "other"
+                            ]
+                          },
+                          "isLate": {
+                            "type": "boolean"
+                          },
+                          "who": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "said": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "words": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "hidden",
+                              "others_data"
+                            ]
+                          },
+                          "person": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "sentAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "cameAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "package": {
+                                "type": "string"
+                              },
+                              "workflow": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "package",
+                              "workflow"
+                            ]
+                          },
+                          "decision": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "done",
+                              "right",
+                              null
+                            ]
+                          },
+                          "decidedBy": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "why",
+                          "isLate",
+                          "who",
+                          "said",
+                          "words",
+                          "person",
+                          "sentAt",
+                          "cameAt",
+                          "action",
+                          "connection",
+                          "run",
+                          "decision",
+                          "decidedBy",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "open": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "notAsked": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "connection": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "connection",
+                          "why",
+                          "count"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "letters",
+                    "next",
+                    "open",
+                    "notAsked"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/came-back/{letter}": {
+      "get": {
+        "tags": [
+          "came_back"
+        ],
+        "operationId": "came_back.get",
+        "summary": "One of these mails. Its number is the one of the attempt that has sent it.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "letter",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "why": {
+                      "type": "string",
+                      "enum": [
+                        "no_address",
+                        "full",
+                        "too_large",
+                        "refused",
+                        "not_reached",
+                        "other"
+                      ]
+                    },
+                    "isLate": {
+                      "type": "boolean"
+                    },
+                    "who": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "said": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "words": {
+                      "type": "string",
+                      "enum": [
+                        "shown",
+                        "hidden",
+                        "others_data"
+                      ]
+                    },
+                    "person": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "sentAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "cameAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "action": {
+                      "type": "string"
+                    },
+                    "connection": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "workflow": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "package",
+                        "workflow"
+                      ]
+                    },
+                    "decision": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "done",
+                        "right",
+                        null
+                      ]
+                    },
+                    "decidedBy": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "decidedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "why",
+                    "isLate",
+                    "who",
+                    "said",
+                    "words",
+                    "person",
+                    "sentAt",
+                    "cameAt",
+                    "action",
+                    "connection",
+                    "run",
+                    "decision",
+                    "decidedBy",
+                    "decidedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/came-back/{letter}/state": {
+      "put": {
+        "tags": [
+          "came_back"
+        ],
+        "operationId": "came_back.decide",
+        "summary": "Says that somebody has seen to it (`done`), or that the address takes mail after all (`right`): then nobody is asked any more before the next mail goes there. `open` takes that back.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "letter",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "done",
+                      "right"
+                    ]
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -233979,6 +234773,10 @@
                               "namedCase"
                             ]
                           },
+                          "cameBack": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
                           "connections": {
                             "type": "array",
                             "items": {
@@ -234444,6 +235242,10 @@
                         "agent",
                         "namedCase"
                       ]
+                    },
+                    "cameBack": {
+                      "type": "integer",
+                      "format": "int64"
                     },
                     "connections": {
                       "type": "array",
@@ -249746,6 +250548,10 @@
                                   "namedCase"
                                 ]
                               },
+                              "cameBack": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
                               "connections": {
                                 "type": "array",
                                 "items": {
@@ -251928,6 +252734,10 @@
                                       "agent",
                                       "namedCase"
                                     ]
+                                  },
+                                  "cameBack": {
+                                    "type": "integer",
+                                    "format": "int64"
                                   },
                                   "connections": {
                                     "type": "array",
@@ -262106,6 +262916,61 @@
                         "amounts"
                       ]
                     },
+                    "cameIn": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "says": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "written": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "day": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "written",
+                              "day"
+                            ]
+                          }
+                        },
+                        "late": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "came": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "date"
+                          }
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "late",
+                        "came"
+                      ]
+                    },
                     "otherDay": {
                       "type": [
                         "object",
@@ -262202,6 +263067,41 @@
                         "documents",
                         "of",
                         "askedOn"
+                      ]
+                    },
+                    "notAttached": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isTheirs": {
+                          "type": "boolean"
+                        },
+                        "why": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unknown",
+                            "link"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "sentences",
+                        "more",
+                        "isTheirs",
+                        "why"
                       ]
                     },
                     "appointment": {
@@ -262331,7 +263231,8 @@
                               "for_colleagues",
                               "known",
                               "signed",
-                              "human"
+                              "human",
+                              "not_attached"
                             ]
                           },
                           "written": {
@@ -262513,7 +263414,8 @@
                                 "gas",
                                 "fire",
                                 "shock",
-                                "could"
+                                "could",
+                                "data"
                               ]
                             }
                           },
@@ -264000,7 +264902,9 @@
                     "wanted",
                     "oneOf",
                     "promised",
+                    "cameIn",
                     "otherDay",
+                    "notAttached",
                     "appointment",
                     "unfinished",
                     "papers",
@@ -268025,6 +268929,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -268121,6 +269080,41 @@
                             "documents",
                             "of",
                             "askedOn"
+                          ]
+                        },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
                           ]
                         },
                         "appointment": {
@@ -268250,7 +269244,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -268432,7 +269427,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -269919,7 +270915,9 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
+                        "notAttached",
                         "appointment",
                         "unfinished",
                         "papers",
@@ -272930,6 +273928,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -273026,6 +274079,41 @@
                             "documents",
                             "of",
                             "askedOn"
+                          ]
+                        },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
                           ]
                         },
                         "appointment": {
@@ -273155,7 +274243,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -273337,7 +274426,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -274824,7 +275914,9 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
+                        "notAttached",
                         "appointment",
                         "unfinished",
                         "papers",
@@ -277834,6 +278926,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -277930,6 +279077,41 @@
                             "documents",
                             "of",
                             "askedOn"
+                          ]
+                        },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
                           ]
                         },
                         "appointment": {
@@ -278059,7 +279241,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -278241,7 +279424,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -279728,7 +280912,9 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
+                        "notAttached",
                         "appointment",
                         "unfinished",
                         "papers",
@@ -282739,6 +283925,61 @@
                             "amounts"
                           ]
                         },
+                        "cameIn": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "written": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "day": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "written",
+                                  "day"
+                                ]
+                              }
+                            },
+                            "late": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "came": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "late",
+                            "came"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -282835,6 +284076,41 @@
                             "documents",
                             "of",
                             "askedOn"
+                          ]
+                        },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
                           ]
                         },
                         "appointment": {
@@ -282964,7 +284240,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -283146,7 +284423,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -284633,7 +285911,9 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "cameIn",
                         "otherDay",
+                        "notAttached",
                         "appointment",
                         "unfinished",
                         "papers",

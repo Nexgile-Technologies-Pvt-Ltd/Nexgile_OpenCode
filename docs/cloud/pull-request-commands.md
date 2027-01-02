@@ -63,7 +63,8 @@ once and [trusts the repository](https://github.com/Nexgile-Technologies-Pvt-Ltd
 - **As a pull request into that branch**, when the branch is protected, is the default branch, or refuses the push. The answer has the link.
 - **Nowhere**, when the branch is in a fork. No task starts there, and the agent gets no secret of a workspace. The answer says which commands work.
 
-Nexgile merges and approves nothing. A pull request that is closed or merged ends the work that commands started on it.
+Nexgile merges and approves nothing. A pull request that is closed or merged ends the work that commands started on it. Its host is asked
+first: a message that comes late, after somebody opened the pull request again, ends nothing.
 
 ## The answer
 

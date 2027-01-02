@@ -58,7 +58,8 @@ import type {
   CloudWorkspaceChoice,
   CloudWorkspaceList,
 } from '@nexgile/shared/cloud/types'
-import { CloudNotSignedInError, isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
+import { CodedError } from '@nexgile/shared/protocol'
+import { CloudNotSignedInError, isCloudAway, isCloudUnreachable, nexgileCloudAccount, type NexgileCloudAccount } from './cloud-account'
 
 export type { CloudSpecsSignInResult, CloudSpecsSourceState, CloudSpecsStatus }
 
@@ -374,7 +375,8 @@ export class CloudSpecsService {
 
   /**
    * A gateway token for a cloud workspace of `apiUrl` (HND-05): only for the address the account is signed in to, which
-   * must still be the one in force; otherwise the person signs in again (CloudNotSignedInError).
+   * must still be the one in force; otherwise the person signs in again (CloudNotSignedInError). When the cloud cannot
+   * answer now, the error says so (`data.isAway`): the window then connects again by itself and asks for no sign-in.
    */
   async gatewayToken(apiUrl: string, options: { fresh?: boolean } = {}): Promise<CloudGatewayToken> {
     const address = this.resolvedAddress().address
@@ -388,8 +390,9 @@ export class CloudSpecsService {
       this.deps.log?.info(`[cloud-workspace] gateway token for ${address}${options.fresh ? ' (renewed after 4106)' : ''}, ends ${new Date(token.expiresAt).toISOString()}`)
       return token
     } catch (error) {
-      this.deps.log?.warn(`[cloud-workspace] no gateway token for ${address}: ${error instanceof Error ? error.name : 'error'}`)
-      throw error
+      const isAway = isCloudAway(error)
+      this.deps.log?.warn(`[cloud-workspace] no gateway token for ${address}: ${isAway ? 'the cloud cannot be reached' : error instanceof Error ? error.name : 'error'}`)
+      throw isAway ? new CodedError('HANDLER_ERROR', `Could not reach Nexgile Cloud at ${address}.`, { isAway }) : error
     }
   }
 

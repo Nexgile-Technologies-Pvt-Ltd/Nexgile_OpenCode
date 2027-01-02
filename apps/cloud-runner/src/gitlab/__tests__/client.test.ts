@@ -72,6 +72,15 @@ describe('GitLabClient.request', () => {
     expect(JSON.parse(seen2[0]!.body!)).toEqual({ source_branch: 'b', target_branch: 'main', title: 't' })
   })
 
+  test('says which token GitLab refused, and nothing of one that may not do it (LST)', async () => {
+    const refused: string[] = []
+    for (const status of [200, 401, 403, 404]) {
+      const c = new GitLabClient(async () => TOKEN, { fetch: (async () => json(status, { message: 'x' })) as unknown as typeof fetch, sleep: async () => {}, onRefused: token => refused.push(`${status} ${token}`) })
+      await c.request('get_project', API, 'GET', '/projects/acme%2Fx').catch(() => {})
+    }
+    expect(refused).toEqual([`401 ${TOKEN}`])
+  })
+
   test('429 waits Retry-After (seconds, then a date) and tries again; one line per try', async () => {
     const { c, seen, sleeps } = client(n => n === 1 ? json(429, { message: 'Retry later' }, { 'retry-after': '7' }) : n === 2 ? json(429, {}, { 'retry-after': 'Fri, 04 Dec 2026 10:00:03 GMT' }) : json(200, { ok: true }))
     expect((await c.request('list_mrs', API, 'GET', '/projects/a%2Fb/merge_requests')).json).toEqual({ ok: true })

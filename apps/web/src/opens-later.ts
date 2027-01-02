@@ -7,6 +7,10 @@
  * itself it waits for the button that was pressed before "Save", such as the "Change" that opened the fields. Everything else goes on at once, and whoever has gone on to another
  * place in the meantime gets no window.
  *
+ * What decides something by itself never waits (#2567). A press on a button that is off is no press: kept for later it would count once the button is on again, and "Accept all" would
+ * accept what nobody meant. A window counts while it is open and the person is in it, not one that is closed and still in the page, or open beside it. And a button whose own press
+ * changed something, as "Accept" for one suggestion after another, opens no fields.
+ *
  * What stands in something with `data-at-once` never waits: it opens an empty field, or words that the page itself keeps, and whoever pressed it writes on at once. Letters that come
  * before the field is there are lost, or are taken for the keys of the page.
  */
@@ -25,6 +29,8 @@ interface Pressed {
   name: string
 }
 const pressOf = (element: Element): Pressed => ({ element, look: `${element.tagName} ${element.className}`, name: element.getAttribute('aria-label') ?? element.textContent ?? '' })
+const wordsOf = ({ look, name }: Pressed): string => `${look} ${name}`
+const isOff = (element: Element): boolean => element.getAttribute('aria-disabled') === 'true'
 
 export function installOpensLater(): () => void {
   /** What was pressed last outside of a window, and before that. */
@@ -33,17 +39,30 @@ export function installOpensLater(): () => void {
   /** Where the last change was made, and what had opened the place. */
   let isOfWindow = false
   let opener: Pressed | null = null
+  let wasPressInWindow = false
+  /** What changes something by itself: its press was the last one before the answer. */
+  const changes = new Set<string>()
+  let hasChanged = false
+  /** One that closes with a press beside it stays in the page while it is closed, without a place on the screen. */
+  const isInOpenWindow = (): boolean => {
+    const at = document.activeElement
+    return [...document.querySelectorAll(WINDOW)].some((one) => one.getClientRects().length > 0 && (wasPressInWindow || one.contains(at) || one.matches('dialog:modal')))
+  }
   /** The press that waits, and the one that counts after the wait. */
   let waiting: Element | null = null
   let isOver = false
   const onAnswer = (status: number) => {
     if (status >= 400) return
-    const isInWindow = document.querySelector(WINDOW) !== null
+    const isInWindow = isInOpenWindow()
     // what a page sends by itself takes nothing away from a change of the person
     if (!isInWindow && isOfWindow && isCatchingUp()) return
     isOfWindow = isInWindow
+    if (!isInWindow && !wasPressInWindow && last) {
+      changes.add(wordsOf(last))
+      hasChanged = true
+    }
     // in the page itself the last press was "Save"
-    opener = isInWindow ? last : before
+    opener = isInWindow ? last : before && changes.has(wordsOf(before)) ? null : before
     noteChange()
   }
   const opensNext = (element: Element): boolean => {
@@ -52,6 +71,9 @@ export function installOpensLater(): () => void {
     return now.look === opener?.look && now.name === opener.name
   }
   const note = (pressed: Element): void => {
+    // nothing came of it before the next press: it opened something, whatever the page sent by itself another time
+    if (last && !hasChanged) changes.delete(wordsOf(last))
+    hasChanged = false
     before = last
     last = pressOf(pressed)
   }
@@ -73,7 +95,9 @@ export function installOpensLater(): () => void {
   }
   const onClick = (event: MouseEvent) => {
     const pressed = event.target instanceof Element ? event.target.closest<HTMLElement>(OPENS) : null
-    if (!pressed || isOver || pressed.closest(WINDOW)) return
+    if (isOver) return
+    wasPressInWindow = event.target instanceof Element && event.target.closest(WINDOW) !== null
+    if (!pressed || wasPressInWindow || isOff(pressed)) return
     // a press for another tab
     const isPlain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
     if (waiting === pressed || (isPlain && !pressed.matches(NEVER) && isCatchingUp() && opensNext(pressed))) {

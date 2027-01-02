@@ -302,7 +302,7 @@ import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
-import { followFindings } from './security/findings/follow.ts'
+import { followFindings, followInFindings } from './security/findings/follow.ts'
 import { findingsEnv, watchRepairs } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
 import { publicCodeEnv, registerPublicCodeJobs } from './security/public-code/index.ts'
@@ -526,6 +526,11 @@ import { registerBitbucketWebhookJob } from './modules/git/bitbucket/webhooks.ts
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 import { registerPushLook } from './modules/git/push-look.ts'
 import { registerReadAgain } from './modules/git/read-again.ts'
+import { followDeletedMainBranch, registerMainBranch } from './modules/git/main-branch.ts'
+import { followInReviews } from './review/main-branch.ts'
+import { followInAutomations } from './automations/triggers/main-branch.ts'
+import { followInTaskStarts } from './cowork/task-triggers/main-branch.ts'
+import { followInSearches } from './security/search/main-branch.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -1235,6 +1240,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPushLook(registry, () => pushLookDeps(deps))
     // QAL-1: a default branch that is another one now, and a repository that can be read again
     registerReadAgain(registry, () => pushLookDeps(deps), repositoryIsBack)
+    // LST: a main branch that got another name: what names the earlier one follows
+    registerMainBranch(registry, () => ({ ...pushLookDeps(deps), audit: deps.auditSink }), {
+      reviews: followInReviews, automations: followInAutomations, task_starts: followInTaskStarts, searches: followInSearches, findings: followInFindings,
+    })
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics, threads: { machines: deps.threadMachines, copies: deps.threadCopies } })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
@@ -1982,6 +1991,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SCN-1: the places of security findings follow merged pull requests and deleted branches
     const removeFindings = followFindings({ bus: deps.git.bus, db, now: deps.now, isOn: findingsEnv(deps).isOn })
     deps.lifecycle.onShutdown('security.findings', async () => removeFindings())
+    // LST: a main branch with another name whose earlier one is deleted later, once every open pull request goes into the new one
+    const removeMainBranch = followDeletedMainBranch({ bus: deps.git.bus, db, now: deps.now })
+    deps.lifecycle.onShutdown('git.main_branch', async () => removeMainBranch())
     // SPC-13: which documents of specs a push to the default branch changed, for the status line of the spec's page
     const removeRepoSyncPushes = registerRepoSyncPushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.repo_sync.pushes', async () => removeRepoSyncPushes())

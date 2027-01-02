@@ -102,6 +102,10 @@ describe('the key proxy', () => {
       expect(seen[0]!.body).toBe('{"model":"m"}')
       expect(JSON.stringify(seen[0]!.headers)).not.toContain(grant.token)
     }
+    // Twice, as Pi asks a server of one's own that speaks as Anthropic does: that one may read either
+    seen.length = 0
+    expect((await fetch(`${grant.baseUrl}/${upHost}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${grant.token}`, 'x-api-key': grant.token }, body: '{}' })).status).toBe(200)
+    expect([seen[0]!.headers.authorization, seen[0]!.headers['x-api-key']]).toEqual([`Bearer ${KEY}`, KEY])
     // The `key` query parameter (Google's)
     seen.length = 0
     const res = await fetch(`${grant.baseUrl}/${upHost}/v1/models?key=${grant.token}&alt=sse`)

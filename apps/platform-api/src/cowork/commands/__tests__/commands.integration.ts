@@ -10,6 +10,7 @@ import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { REVIEWED_HOSTS, type ReviewHostDriver } from '../../../review/__tests__/host-review-world.ts'
 import { wordsOfHost } from '../../../review/hosts/words.ts'
 import { showCommand } from '../job.ts'
+import { enqueueOver, OVER_JOB } from '../store.ts'
 import { CommandsWorld, LEA, OTTO, RON } from './commands-world.ts'
 
 setDefaultTimeout(60_000)
@@ -205,6 +206,25 @@ describe.each(REVIEWED_HOSTS)('%s', (_name, connect) => {
     const late = await world.ask(h, n, '/nexgile fix the total')
     expect(world.answerTo(h, n, late)).toStartWith(`The ${theirs().request} is closed`)
     expect(await world.count()).toBe(before)
+  })
+
+  test('"closed" that comes late, when somebody opened it again meanwhile: the work goes on; a host that does not answer is believed', async () => {
+    const n = await pr()
+    const id = await world.ask(h, n, '/nexgile fix the total', beside)
+    const state = async () => (await world.threads.row(await world.threadOf(h, n, id))).state
+    const told = (deliveryId: string) => enqueueOver({ db: world.w.t.db }, world.A, { repositoryId: h.repositoryId, prNumber: n, deliveryId })
+    await told('late')
+    // the host may still answer with what was before, so it is asked once more a moment later
+    expect((await world.all()).map((e) => e.message)).toEqual(['the code host says that it is open'])
+    expect(await state()).toBe('working')
+    world.skew += 11_000
+    expect(await world.all()).toEqual([])
+    expect(await state()).toBe('working')
+    await told('no-answer')
+    h.fail(/./, 500, { times: 50 })
+    expect(await world.run(OVER_JOB)).toEqual([null])
+    h.repair()
+    expect(await state()).toBe('stopped')
   })
 
   test('/nexgile review asks for the review where it is on, and says so where it is not', async () => {

@@ -5,6 +5,7 @@
  *   host here, so an event that somebody made up starts nothing. Whoever may not push gets no work: on a public repository also no answer, since anybody may
  *   write there. Whoever may gets a mark on the comment, and one answer.
  * - `cowork.comment_command_show`: that answer says how the thread stands now. It reads the row when it runs, so one that comes late or twice changes nothing.
+ * - `cowork.comment_command_over`: the host told that the pull request is closed. What works there ends when it says so itself.
  *
  * A thread and a review cost money and have the rights of a person: of the one who wrote the comment, when their account is linked in Nexgile, else of the
  * person whom an administrator named for the repository. Both have the limits that they have everywhere (`startThread`). Nothing here approves or merges.
@@ -44,11 +45,14 @@ import { commandHostOf, type CommandHost, type CommentAt } from './host.ts'
 import { commandIn, isAsItWas, type Command } from './read.ts'
 import { holdsBack, mayWrite, type RightsEnv } from './rights.ts'
 import {
-  COMMAND_JOB, COMMAND_MAX_ATTEMPTS, commandOf, commandRepository, enqueueShow, isFinding, isId, noteAnswer, noteThread, payloadOf, readCommand, SHOW_JOB, SHOW_MAX_ATTEMPTS, threadsAtWork,
-  type CommandPayload, type CommandRepository, type CommandRow,
+  COMMAND_JOB, COMMAND_MAX_ATTEMPTS, commandOf, commandRepository, enqueueShow, isFinding, isId, noteAnswer, noteThread, OVER_JOB, OVER_MAX_ATTEMPTS, payloadOf, readCommand, SHOW_JOB, SHOW_MAX_ATTEMPTS, threadsAtWork,
+  type CommandPayload, type CommandRepository, type CommandRow, type OverPayload,
 } from './store.ts'
 import { contextOf, taskOf, titleOf } from './task.ts'
 import { CHANGED, commandMark, HELD_BACK_WORDS, helpAnswer, noTask, oneLine, OUR_MARKS, threadAnswer, type Link, type Possible } from './texts.ts'
+
+/** A host may still answer with what was before when its message is here already. */
+const LAG_MS = 10_000
 
 export interface CommandsEnv {
   db: Db
@@ -359,6 +363,33 @@ async function stop(env: CommandsEnv, a: Asked): Promise<CommandOutcome> {
   return stopped === 0 ? 'answered' : 'stopped'
 }
 
+/** A host told that a pull request is closed: what commands started on it ends, unless it is open by now. Returns how many ended. */
+export async function handleOver(env: CommandsEnv, ctx: Pick<JobContext, 'attempt'>, orgId: string, { repositoryId, prNumber, deliveryId }: OverPayload): Promise<number> {
+  const repository = await env.db.withOrg(orgId, (tx) => commandRepository(tx, repositoryId, env.review.github.webUrl.replace(/\/+$/, '')), { name: 'comment_commands.repository' })
+  const host = repository ? hostOf(env.review, orgId, repository) : null
+  try {
+    if ((await host?.readPullRequest(prNumber))?.state === 'open') {
+      // the host may still answer with what was before
+      if (ctx.attempt === 1) throw new RetryJobAt(new Date(env.now() + LAG_MS), 'the code host says that it is open')
+      env.logger.info('A pull request that was said to be closed is open', { event: 'comment_commands.open_again', org_id: orgId, repository_id: repositoryId, pr_number: prNumber })
+      return 0
+    }
+  } catch (err) {
+    // who does not answer has said that it is closed
+    if (!(err instanceof HostTrouble)) throw err
+  }
+  return env.db.withOrg(orgId, async (tx) => {
+    let n = 0
+    for (const id of await threadsAtWork(tx, { repositoryId, prNumber, conversation: null })) {
+      const thread = await readThreadRow(tx, id, { lock: true })
+      if (!thread || hasEnded(thread)) continue
+      await stopAtDoor(tx, thread, { webhook: deliveryId }, 'The pull request was closed while it worked.')
+      n++
+    }
+    return n
+  }, { name: 'comment_commands.over' })
+}
+
 /** An answer that says all there is to say. */
 async function answerOnce(env: CommandsEnv, { orgId, host, at, comment, row }: Asked, body: string): Promise<void> {
   const answerId = await host.answer(at, comment.conversation, null, commandMark(at.place, at.commentId), body)
@@ -392,6 +423,14 @@ export async function showCommand(env: CommandsEnv, orgId: string, commandId: st
 }
 
 export function registerCommandJobs(registry: JobRegistry, envOf: () => CommandsEnv | null): void {
+  registry.register(OVER_JOB, {
+    maxAttempts: OVER_MAX_ATTEMPTS,
+    samplePayload: { repositoryId: '01a2273d-97a2-7000-9e62-0000000000d5', prNumber: 12, deliveryId: '72d3162e-cc78-11e3-81ab-4c9367dc0958' },
+    async handler({ repositoryId, prNumber, deliveryId }, ctx) {
+      const env = envOf()
+      if (env && ctx.orgId && isId(repositoryId) && typeof prNumber === 'number' && typeof deliveryId === 'string') await handleOver(env, ctx, ctx.orgId, { repositoryId, prNumber, deliveryId })
+    },
+  })
   registry.register(COMMAND_JOB, {
     maxAttempts: COMMAND_MAX_ATTEMPTS,
     samplePayload: { repositoryId: '01a2273d-97a2-7000-9e62-0000000000d5', prNumber: 12, place: 'line', commentId: 501 },

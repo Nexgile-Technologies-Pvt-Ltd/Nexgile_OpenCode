@@ -109,7 +109,7 @@ test('a name from outside turns no text around, and a file without a name is sai
 test('several reasons: each has its line, somebody who was hurt the first, and what stands below it in full has none', () => {
   const lines = (more: Partial<Approval>) => [...markup('en', more).matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, text]) => text!)
   const all = lines({ askedBy: 'reading-check', alsoBy: ['one-of-several-check', 'documents-check', 'danger-check'], hasOpenDocuments: true })
-  expect(all.map((line) => line.slice(0, 25))).toEqual(['Somebody may have been hu', 'A day, a time or a number', 'Several records fit what ', 'This rests on documents t'])
+  expect(all.map((line) => line.slice(0, 25))).toEqual(['A letter behind this may ', 'A day, a time or a number', 'Several records fit what ', 'This rests on documents t'])
   // what it rests on is not said a second time below the list
   expect(read('en', { askedBy: 'reading-check', alsoBy: ['documents-check'], hasOpenDocuments: true })).toEqual(['Each of these is a reason by itself:'])
   expect(lines({ askedBy: 'action:send-letter', alsoBy: ['system-check'], asksFirst: ['public'] })).toEqual([])

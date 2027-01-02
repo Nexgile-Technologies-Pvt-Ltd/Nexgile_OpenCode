@@ -1758,6 +1758,13 @@ export const AUDIT_ACTIONS = {
     description: 'The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended.',
     sample: { provider: 'github', external_id: '1001', state: 'suspended', delivery_id: '72d3162e-cc78-11e3-81ab-4c9367dc0958' },
   },
+  // LST: settings that somebody made and the platform changed, so that they go on
+  'git.main_branch_followed': {
+    targetType: 'repository',
+    details: z.strictObject({ from: z.string().max(200), to: z.string().max(200), reviews: Count, automations: Count, task_starts: Count, searches: Count, findings: Count }),
+    description: 'The main branch of a repository got another name at its Git host, and what named the earlier one names the new one now (actor system): in how many settings of reviews, automations and starts of tasks, and for how many searches and places of findings.',
+    sample: { from: 'master', to: 'main', reviews: 1, automations: 0, task_starts: 2, searches: 4, findings: 31 },
+  },
   'git.repositories.synced': {
     targetType: 'git_installation',
     details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, trigger: z.enum(['install', 'api', 'schedule', 'webhook', 'seed']), total: Count, added: Count, updated: Count, removed: Count }),

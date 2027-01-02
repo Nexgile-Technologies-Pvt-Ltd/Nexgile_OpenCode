@@ -50,8 +50,8 @@ interface Open {
   cancel(): Promise<void>
 }
 
-async function open(who: Person | null, app: WorldApp = w, headers: Record<string, string> = {}): Promise<Open> {
-  const res = await app.fetch(`${BASE}/api/v1/me/notifications/stream`, { headers: { ...(who ? { cookie: who.cookie } : {}), ...headers } })
+async function open(who: Person | null, app: WorldApp = w, headers: Record<string, string> = {}, page?: string): Promise<Open> {
+  const res = await app.fetch(`${BASE}/api/v1/me/notifications/stream${page === undefined ? '' : `?page=${page}`}`, { headers: { ...(who ? { cookie: who.cookie } : {}), ...headers } })
   const events: Event[] = []
   const waiters: Array<() => void> = []
   let seen = 0
@@ -203,6 +203,19 @@ describe('the stream', () => {
     expect(again.status).toBe(200)
     await again.cancel()
     expect((await open(null)).status).toBe(401)
+  })
+
+  test('a page that names itself has one stream, however often its network went away; another name is another page', async () => {
+    const who = await w.signIn(`train-${Date.now().toString(36)}@a.test`)
+    const [page, other] = [crypto.randomUUID(), crypto.randomUUID()]
+    const beside = await open(who, w, {}, other)
+    const all: Open[] = []
+    for (let drop = 0; drop < 8; drop++) all.push(await open(who, w, {}, page))
+    expect(all.map((s) => s.status)).toEqual(all.map(() => 200))
+    await Promise.all(all.slice(0, -1).map((s) => s.done))
+    for (const s of [beside, all.at(-1)!]) await s.next((e) => e.event === 'unread')
+    expect((await open(who, w, {}, 'no name')).status).toBe(400)
+    await Promise.all([beside, all.at(-1)!].map((s) => s.cancel()))
   })
 
   test('event: me within 2 s to every open page of whoever is out of the organisation, removed or by themselves, and to nobody else', async () => {

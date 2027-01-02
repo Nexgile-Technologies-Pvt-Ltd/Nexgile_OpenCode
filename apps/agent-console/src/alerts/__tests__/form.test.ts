@@ -4,7 +4,7 @@ import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAY
 import { newSecret } from '../shared.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'request_due', 'promise_due', 'danger_reported', 'action_unknown', 'tries_over']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'request_due', 'promise_due', 'danger_reported', 'came_back', 'action_unknown', 'tries_over']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
@@ -49,6 +49,7 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'request_due', days: 10 }, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: 1440 },
     { when: { kind: 'promise_due', days: 3 }, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: 1440 },
     { when: { kind: 'danger_reported' }, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: 60 },
+    { when: { kind: 'came_back' }, tell: [{ by: 'email', roles: ['operator'] }], againMinutes: 1440 },
     { when: { kind: 'model_changed' }, tell: [{ by: 'teams', name: 'Agents' }], againMinutes: null },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
     { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
@@ -166,6 +167,12 @@ test('of a letter that says that somebody was hurt is told at once, and each hou
   const draft = withKind({ ...emptyDraft('request_due', true), lasts: { count: '10', unit: 'minutes' } }, 'danger_reported')
   expect(ruleFrom(draft).rule).toMatchObject({ when: { kind: 'danger_reported' }, forMinutes: 0, againMinutes: 60 })
   expect([withKind(draft, 'ends_soon').again, withKind(draft, 'request_due').again, withKind(draft, 'model_changed').again]).toEqual(['240', '1440', ''])
+})
+
+test('of a mail that came back is told at once, and once a day until somebody has seen to it', () => {
+  const draft = withKind({ ...emptyDraft('request_due', true), lasts: { count: '10', unit: 'minutes' } }, 'came_back')
+  expect(ruleFrom(draft).rule).toMatchObject({ when: { kind: 'came_back' }, forMinutes: 0, againMinutes: 1440 })
+  expect([newName(draft, new Set()), withKind(draft, 'ends_soon').again, withKind(draft, 'danger_reported').again]).toEqual(['mail-came-back', '240', '60'])
 })
 
 test('that another model answers behind a name is told at once and once; another question gets back that it is repeated', () => {
