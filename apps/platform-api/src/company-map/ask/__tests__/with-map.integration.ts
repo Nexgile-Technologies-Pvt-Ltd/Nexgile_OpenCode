@@ -2232,6 +2232,13 @@ test('a question for two numbers, of which the card would show one: the model he
   const at = (month: string): string => `count(*) FILTER (WHERE during(sent_on, '2026-${month}')) AS in_${month}`
   const times = await asked('How many bills did we write in November 2026, and how many in May?', withMap({ query: `SELECT ${at('11')}, ${at('05')} FROM invoice`, no_check: 'One way.', unit: 'bills', row: 'all' }))
   expect([times.kind, times.unit, times.points?.labels]).toEqual(['rows', 'bills', ['in 11', 'in 05']])
+  // also where the model takes one of them for the name of the other, and when the same is asked again
+  const crossed = withMap({ query: "SELECT count(*) AS bills, sum(amount) AS total FROM invoice WHERE during(sent_on, '2026-11')", no_check: 'One way.', unit: 'EUR', row: 'last', label_column: 'bills', value_column: 'total' })
+  for (const calls of [[crossed], []]) {
+    if (calls.length === 0) model.reset()
+    const card = calls.length === 0 ? (await ask('How many bills were there in November 2026, and what were they worth?')).answer!.card! : await asked('How many bills were there in November 2026, and what were they worth?', ...calls)
+    expect([card.kind, card.unit, card.points?.labels, card.points?.series[0]!.values, model.asked.length]).toEqual(['rows', null, [expect.any(String), 'total (EUR)'], whole.points!.series[0]!.values, calls.length])
+  }
   // a name beside the number is the other thing that was asked for
   const named = await asked('What did the region with the most bills in November 2026 buy, and how many were they?', withMap({ query: "SELECT c.region, count(*) AS written FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE during(i.sent_on, '2026-11') GROUP BY c.region ORDER BY written DESC LIMIT 1", no_check: 'One way.', unit: 'bills', row: 'first', label_column: 'region', value_column: 'written' }))
   expect([named.kind, (named.points?.labels ?? []).length, named.says ?? []]).toEqual(['number', 1, []])

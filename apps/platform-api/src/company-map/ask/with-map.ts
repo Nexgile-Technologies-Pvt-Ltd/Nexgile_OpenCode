@@ -268,7 +268,9 @@ function numbersBeside({ columns, rows }: AcrossAnswer, { valueColumn, labelColu
   const hasKey = columns.some(({ from }) => 'key' in from)
   if (rows.length !== 1 || (isAgain && valueColumn !== null)) return null
   const numbers = columns.flatMap(({ from }, at) => ('key' in from ? [] : [at]))
-  if (row !== 'all' && (hasKey || labelColumn !== null || valueColumn !== null) && !isOneAtTimes(query, numbers)) return null
+  // a model can call the 270 orders the name of their 33,715 euros
+  const isOfBoth = asksMore && !hasKey && numbers.length === 2
+  if (row !== 'all' && !isOfBoth && (hasKey || labelColumn !== null || valueColumn !== null) && !isOneAtTimes(query, numbers)) return null
   return numbers.length > 1 && numbers.every((at) => columns[at]!.kind === 'whole' || columns[at]!.kind === 'number') && (asksMore || isOfOneUnit({ columns }, numbers)) ? numbers : null
 }
 const isOfOneUnit = ({ columns }: Pick<AcrossAnswer, 'columns'>, numbers: readonly number[]): boolean => new Set(numbers.map((at) => withoutCents(columns[at]!))).size < 2
