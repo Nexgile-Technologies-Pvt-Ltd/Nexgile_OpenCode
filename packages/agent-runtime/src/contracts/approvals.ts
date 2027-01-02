@@ -1,4 +1,3 @@
-import type { WantsFromThem } from '@nexgile/agent-spec/wants-from-them'
 import type { PackageKind } from './benches.ts'
 import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
@@ -285,8 +284,8 @@ export interface NotAttached {
 
 /** It wants something from somebody, and a letter of theirs still waits for its answer in other work (docs/agents/letters-that-wait.md). */
 export interface LetterWaits {
-  /** What it wants from them, the worst first. `sentence`: as it stands in the text. Null: only the name of the action or of its template says it. Empty: the package says for this action that somebody always looks. */
-  wants: Array<{ what: WantsFromThem; sentence: string | null }>
+  /** What it wants from them, the worst first. `sentence`: as it stands in the text. Null: only the name of the action or of its template says it. Empty: the package says for this action that somebody always looks. The words are those of `WANTS_FROM_THEM` in agent-spec, which these files may not import. */
+  wants: Array<{ what: 'threat' | 'money' | 'waiting' | 'day' | 'review' | 'advert'; sentence: string | null }>
   /** At most three, the newest first. */
   letters: Array<{
     /** The run that has it, and its workflow. */
