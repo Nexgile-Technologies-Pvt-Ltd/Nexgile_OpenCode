@@ -108,26 +108,31 @@ describe('every field of the format', () => {
     expect([...silent].sort()).toMatchSnapshot('without a sentence')
     expect([...open].sort()).toMatchSnapshot('any value')
   })
-  test('takes what a person can fill in: the file says it, and the format finds nothing wrong at this place', () => {
-    const done = new Set<string>()
+  /** Each place once, with what a person fills in there. */
+  const toFill = new Map<string, { files: PackageFiles; file: string; part: PartName; path: StepPath; value: Json }>()
+  for (const [files, forms] of shown) for (const { file, fields } of forms) for (const field of fields) {
+    const { part } = partOfPath(file)!
+    const { path, name } = field
+    const value = filled(field)
+    const what = `${part} ${path.filter((one) => typeof one === 'string').slice(-3).join('.')} ${field.input.kind}`
+    // The id of a file and of a step goes along to who uses it, and `edit` has its own tests for that
+    if (value === undefined || field.isUnknown || field.isIdle || toFill.has(what) || name === 'id' || (part === 'skills' && name === 'name')) continue
+    toFill.set(what, { files, file, part, path, value })
+  }
+  const filledParts = PARTS.filter((part) => [...toFill.values()].some((one) => one.part === part))
+  test('there are many that a person can fill in, in nearly every part', () => expect([toFill.size > 250, filledParts.length > 20]).toEqual([true, true]))
+
+  // one test for each part, because all of them together take half a minute
+  test.each(filledParts)('%s: takes what a person can fill in, the file says it, and the format finds nothing wrong at this place', (only) => {
     const wrong: string[] = []
-    for (const [files, forms] of shown) for (const { file, fields } of forms) {
-      const { part } = partOfPath(file)!
-      for (const field of fields) {
-        const value = filled(field)
-        const { path, name } = field
-        const what = `${part} ${path.filter((one) => typeof one === 'string').slice(-3).join('.')} ${field.input.kind}`
-        // The id of a file and of a step goes along to who uses it, and `edit` has its own tests for that
-        if (value === undefined || field.isUnknown || field.isIdle || done.has(what) || name === 'id' || (part === 'skills' && name === 'name')) continue
-        done.add(what)
-        const next = edit(files, { do: 'setField', file, path, value })
-        if (!next.ok) throw new Error(`${what}: ${next.problem.message}`)
-        const read = readPart(PACKAGE_PARTS[part].schema, valueOfFile(file, next.files.get(file)!))
-        for (const problem of read.ok ? [] : read.problems) if (problem.path.join('/').startsWith(path.join('/')) && !BETWEEN.test(problem.message)) wrong.push(`${what} ${JSON.stringify(value)}: ${problem.message}`)
-      }
+    for (const [what, { files, file, part, path, value }] of toFill) {
+      if (part !== only) continue
+      const next = edit(files, { do: 'setField', file, path, value })
+      if (!next.ok) throw new Error(`${what}: ${next.problem.message}`)
+      const read = readPart(PACKAGE_PARTS[part].schema, valueOfFile(file, next.files.get(file)!))
+      for (const problem of read.ok ? [] : read.problems) if (problem.path.join('/').startsWith(path.join('/')) && !BETWEEN.test(problem.message)) wrong.push(`${what} ${JSON.stringify(value)}: ${problem.message}`)
     }
     expect(wrong).toEqual([])
-    expect(done.size).toBeGreaterThan(250)
   }, 30_000)
 })
 
