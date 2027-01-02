@@ -294,18 +294,25 @@ export const daysIn = (statement: string): string => (withPlainNames(withoutComm
 /** Whether a statement counts some days alone: it names a day or a year, or goes by the date of today. The days of a label (`date_trunc('month', day)`) choose none. */
 export const choosesDays = (statement: string): boolean => daysIn(statement) !== '' || MOVES.test(withoutComments(statement))
 
+/** `NETTO_CT`, `amount_cents`, `priceCents`. */
+const NAMES_CENTS = /(?<![\p{L}])(?:cents?|ct|pfennig|rappen|centimes?|c[eé]ntimos?|centavos?|centesimi)(?!\p{L})|(?<=\p{Ll})Cents?(?!\p{Ll})/iu
+/** `amount > 5000`, `5000 < amount`, `amount between 5000 and 9000`. */
+const A_LIMIT_BEFORE = /(?:[<>=]|\bbetween|\band)\s*-?\s*$/i
+const A_LIMIT_BEHIND = /^\s*(?:[<>=]|!=)/
+const A_CONDITION_BEFORE = /(?:\(|\b(?:where|having|when|and|or|not))\s*-?\s*$/i
 /** What a statement may turn one unit into another with. */
 const USUAL = new Set(['100', '1000', '1024', '10000', '100000', '1000000', '1000000000', '360', '365', '366', '3600', '1440', '86400', '86400000', '3600000', '60000', '180', '120'])
 /**
  * A number that a statement brings along instead of counting it, such as `select 318 from orders`. Null: there is none. What stands in the question, in a note or in rows that
- * the model has seen (`known`) may be in it, and so may days.
+ * the model has seen (`known`) may be in it, and so may days. `isInCents`: an amount there is kept in cents, so `net_ct > 250000` is how "more than 2,500 euros" is written.
  */
-export function inventedIn(statement: string, known: Known): string | null {
-  const bare = withoutComments(statement).replace(/(?<=\d)_(?=\d)/g, '').replace(/'(?:[^']|'')*'/g, ' ').replace(/"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, ' ').replace(/[\p{L}_$][\p{L}\p{N}_$]*/gu, (word) => (/^(?:select|from)$/i.test(word) ? word : 'x'))
-  for (const [literal] of bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)) {
+export function inventedIn(statement: string, known: Known, isInCents = NAMES_CENTS.test(statement)): string | null {
+  const bare = withoutComments(statement).replace(/(?<=\d)_(?=\d)/g, '').replace(/'(?:[^']|'')*'/g, ' ').replace(/"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]/g, ' ').replace(/[\p{L}_$][\p{L}\p{N}_$]*/gu, (word) => (/^(?:select|from|where|having|when|between|and|or|not)$/i.test(word) ? word : 'x'))
+  for (const { 0: literal, index } of bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)) {
     const [whole = ''] = literal.split('.')
     const run = whole.replace(/^0+(?=\d)/, '')
     if (run.length < 3 || USUAL.has(run) || known.hasDigits(run) || /^(?:19|20)\d\d$/.test(run) || known.hasNumber(Number(literal))) continue
+    if (isInCents && known.hasNumber(Number(literal) / 100) && (A_LIMIT_BEFORE.test(bare.slice(0, index)) || (A_LIMIT_BEHIND.test(bare.slice(index + literal.length)) && A_CONDITION_BEFORE.test(bare.slice(0, index))))) continue
     return literal
   }
   return null

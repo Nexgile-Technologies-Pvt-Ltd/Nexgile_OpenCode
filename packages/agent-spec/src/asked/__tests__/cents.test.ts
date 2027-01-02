@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { ObjectField } from '../../schema/objects.ts'
-import { type Askable, askableOf, calledMoney, CENTS, checkQuestion, IN_CENTS, isKeptInCents } from '../index.ts'
+import { type Askable, askableOf, calledMoney, CENTS, centsLimits, checkQuestion, IN_CENTS, isKeptInCents, speaksOfCents } from '../index.ts'
 
 type Field = Parameters<typeof object>[3][string]
 const key = (title: string) => ({ type: 'string', title, agents_may: ['show', 'group', 'join'] }) as Field
@@ -66,6 +66,7 @@ describe('the unit of what is made of it', () => {
 describe('a number of the company over cents', () => {
   test('is in cents, whatever currency it names, and keeps a word of its own', () => {
     expect(units('SELECT turnover, plain, euros, rappen, bills FROM bill')).toEqual([CENTS, CENTS, 'EUR', 'Rappen', 'bills'])
+    expect(units('SELECT round(turnover FILTER (WHERE pieces > 2), 1) AS a, sum(turnover FILTER (WHERE pieces > 2)) AS b FROM bill')).toEqual([CENTS, CENTS])
     expect(units('SELECT turnover / 100 AS a, turnover / bills AS b FROM bill')).toEqual([null, CENTS])
   })
   test('over several tables too', () => {
@@ -94,4 +95,30 @@ test('a unit that is no currency is kept in what is worked out of the lines, and
   for (const [formula, is] of [['avg(bills)', 'bills'], ['sum(bills) / 2', 'bills'], ['sum(bills) / sum(n)', 'bills'], ['sum(bills) * 2', 'bills'], ['2 * sum(bills)', 'bills'], ['sum(rappen) / sum(bills)', null], ['sum(turnover) / sum(bills)', CENTS], ['sum(bills) / sum(turnover)', null], ['sum(n) / sum(bills)', null], ['max(share)', '%'], ['max(share) / 2', null], ['max(share) / max(share)', null], ['sum(n) * max(share)', null], ['sum(bills) / 100', 'bills'], ['sum(bills) * 0.01', 'bills']] as const)
     expect([formula, unit(formula)]).toEqual([formula, is])
   expect(() => unit('sum(bills) + sum(turnover)')).toThrow('One is in bills and the other one in cents')
+})
+
+describe('a limit that is held against an amount in cents', () => {
+  const limits = (query: string) => centsLimits(checked(query), all).map(({ title, cents }) => `${title} ${cents}`)
+  test('is found wherever a query can choose by it', () => {
+    const net = 'Net in cents 10000'
+    for (const where of ['netto_ct > 10000', '10000 < netto_ct', 'netto_ct >= 10000 AND pieces > 3', 'NOT netto_ct = 10000', '-netto_ct < -10000', 'netto_ct * rate > 10000', 'netto_ct > 10000 OR netto_ct < -10000', 'netto_ct + fee_ct > 10000'])
+      expect([where, limits(`SELECT count(*) AS n FROM bill WHERE ${where}`)]).toEqual([where, [net]])
+    expect(limits('SELECT count(*) AS n FROM bill WHERE netto_ct BETWEEN 10000 AND 20000 AND fee_ct > 10000')).toEqual([net, 'Net in cents 20000', 'Fee in cents 10000'])
+    expect(limits('SELECT count(*) FILTER (WHERE netto_ct > 10000) AS n FROM bill')).toEqual([net])
+    expect(limits('SELECT customer_no, sum(netto_ct) AS x FROM bill GROUP BY customer_no HAVING sum(netto_ct) > 10000')).toEqual([net])
+    expect(limits('SELECT customer_no, turnover FROM bill GROUP BY customer_no HAVING turnover > 10000')).toEqual([net])
+    expect(limits('SELECT count(*) AS n FROM customer WHERE EXISTS (SELECT 1 FROM bill WHERE bill.customer_no = customer.no AND bill.netto_ct > 10000)')).toEqual([net])
+    expect(limits('SELECT region, bought FROM customer GROUP BY region HAVING bought > 10000')).toEqual(['Boughts 10000'])
+    expect(limits('SELECT region, bought FROM customer GROUP BY region HAVING 10000 < bought AND -20000 < bought')).toEqual(['Boughts 10000', 'Boughts 20000'])
+  })
+  test('and nothing else is', () => {
+    for (const where of ['netto_ct / 100 > 10000', 'netto_ct * 0.01 > 10000', 'netto_ct > 0', 'netto_ct > fee_ct', 'pieces > 10000', 'paid > 10000', 'netto_ct IS NULL', 'netto_ct / fee_ct > 10000', 'netto_ct * fee_ct > 10000'])
+      expect([where, limits(`SELECT count(*) AS n FROM bill WHERE ${where}`)]).toEqual([where, []])
+    expect(limits('SELECT region, bought_euros FROM customer GROUP BY region HAVING bought_euros > 10000')).toEqual([])
+    expect(limits('SELECT sum(netto_ct) AS x FROM bill')).toEqual([])
+  })
+  test('is meant like this by whoever speaks of cents', () => {
+    for (const asking of ['above 500 cents', 'über 500 Cent', 'plus de 500 centimes', 'más de 500 céntimos', 'oltre 500 centesimi', 'mais de 500 centavos', '500セント以上', '500센트 이상', 'über 500 ct']) expect([asking, speaksOfCents(asking)]).toEqual([asking, true])
+    for (const asking of ['above 500 euros', '5 per cent of the orders', 'center of costs', 'in the recent weeks', 'pour cent', 'Zentrum']) expect([asking, speaksOfCents(asking)]).toEqual([asking, false])
+  })
 })

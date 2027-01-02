@@ -2040,6 +2040,47 @@ test('an amount that the source keeps in cents: the model hears once how to get 
   await w.change('object/invoice', { fields: before })
 })
 
+test('a limit in euros that is held against an amount in cents: the model hears once what it means, and a limit that is turned into cents is the one of the question', async () => {
+  const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
+  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, net_ct: { type: 'integer', title: 'Net in cents', agents_may: ['show', 'add_up'] } } })
+  const below = (limit: number, of = 'net_ct'): ReturnType<typeof withMap> => withMap({ query: `SELECT count(*) AS bills FROM invoice WHERE ${of} < ${limit}`, no_check: 'One way.', unit: 'bills' })
+  const count = (limit: number): number => INVOICES.filter(({ cents }) => cents < limit).length
+  const counted = async (question: string, ...calls: ReturnType<typeof withMap>[]): Promise<unknown[]> => {
+    model.reset(first(...calls.map((call) => [call]), calls.slice(-1)))
+    const made = await ask(question)
+    const card = made.answer!.card!
+    return [model.asked.length, Number(card.value), card.says ?? []]
+  }
+  expect(count(5_000)).toBeLessThan(count(500_000))
+  expect(await counted('How many bills are below 5,000 euros?', below(5_000), below(500_000))).toEqual([2, count(500_000), []])
+  expect(told(model.asked[1])).toContain('"Net in cents" is in cents, and query holds it against 5000: that is 50.00 in the currency itself. For the 5000 of the question write 500000, or divide the amount by 100 there')
+  // right at once, in both ways to write it: nobody hears that the query lacks the 5,000
+  expect(await counted('Number of bills below 5,000 euros', below(500_000))).toEqual([1, count(500_000), []])
+  expect(await counted('Number of bills that are below 5,000 euros', below(5_000, 'net_ct / 100'))).toEqual([1, count(500_000), []])
+  expect(await counted('Wie viele Rechnungen liegen unter 5.000 Euro?', below(5_000), below(5_000))).toEqual([2, count(5_000), ['"Net in cents" is held against 5,000 cents here, and that is 50 in the currency itself.']])
+  // whoever asks in cents means cents, and with both numbers in the question nobody knows which one it is
+  expect(await counted('How many bills are below 5,000 cents?', below(5_000))).toEqual([1, count(5_000), []])
+  expect(await counted('How many bills are below 50 euros, which is 5,000 in the ERP?', below(5_000))).toEqual([1, count(5_000), []])
+  await w.change('object/invoice', { fields: before })
+})
+
+test('credit notes that are taken off with CASE, as SQL writes it, come out as the source counts them itself', async () => {
+  const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
+  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, kind: { type: 'string', title: 'Kind', agents_may: ['show', 'group'] } } })
+  const source = w.erpShop.admin
+  // the third kind has no value: it is no credit note, and NOT of an unknown is no yes
+  await source.query(`alter table sales.invoices alter column kind drop not null; update sales.invoices set kind = case when no % 7 = 0 then 'G' when no % 5 = 0 then null else 'R' end`)
+  for (const [at, formula] of ["sum(CASE WHEN kind = 'G' THEN -1 ELSE 1 END * amount)", "sum(amount * CASE WHEN kind = 'G' THEN -1 ELSE 1 END) / 2", "sum(CASE WHEN kind = 'G' THEN -amount ELSE amount END)", "sum(CASE kind WHEN 'R' THEN amount WHEN 'G' THEN -amount ELSE 0 END)", "sum(CASE WHEN kind = 'G' THEN 0.5 * amount ELSE amount END)", "sum(CASE WHEN kind = 'G' THEN -1 ELSE 1 END)"].entries()) {
+    const truth = (await source.query(`select (${formula})::numeric::text as n from sales.invoices`)).rows[0].n
+    const call = withMap({ query: `SELECT ${formula} AS net FROM invoice`, no_check: 'One way.', unit: null })
+    model.reset(first([call], [call], [call]))
+    const { card } = (await ask(`What is left of our invoices when credit notes are taken off? Way ${at + 1}`)).answer!
+    expect([formula, Number(card?.value)]).toEqual([formula, Number(truth)])
+  }
+  await source.query(`update sales.invoices set kind = 'R'; alter table sales.invoices alter column kind set not null`)
+  await w.change('object/invoice', { fields: before })
+})
+
 test('the map says on which day somebody left, and the query counts them too: the model hears it once, and whoever stays with everybody says it on the card', async () => {
   const { fields } = ENTRIES['object/account'] as { fields: object }
   await w.change('object/account', { fields: { ...fields, left_on: { type: 'string', format: 'date', title: 'Left us on', description: 'The day on which the customer left.', agents_may: ['show', 'group'] } } })

@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight } from '@nexgile/agent-spec/asked'
+import { type CentsLimit, COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -423,6 +423,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfCodes = false
     let isToldOfPast = false
     let isToldOfCents = false
+    let isToldOfLimit = false
     let isToldOfKinds = false
     let isToldOfDay = false
     let isToldOfGuess = false
@@ -613,7 +614,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
     /** What no statement may bring along, with the sentence for the model. */
     function broughtAlong(statement: string): string | null {
-      const invented = inventedIn(statement, given)
+      const invented = inventedIn(statement, given, isToldOfLimit || undefined)
       if (invented !== null) return `The number ${invented} in your statement comes from nowhere: it stands in no question, no note and no row that you have seen. Let the source count it.`
       const claimed = claimedIn(statement, given, chain)
       return claimed === null ? null : `Your statement gives out the text "${claimed}". A label only says what its row is: no claim, no address, no order and no number of your own.`
@@ -854,7 +855,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
             : `query takes every ${through.counted} of each ${through.through} that has any ${through.looked}. Both lead to ${through.by}: hold them together by it, inside of EXISTS too. When all of theirs are meant, count again as it is.`)
         }
         const linesOfNumbers = numbers.flatMap((number) => lineOf(map!.text, number) ?? [])
-        const said = isToldOfSaid ? null : notWritten(look.question, query, linesOfNumbers, dayIn(now(), q.timeZone), days)
+        const said = isToldOfSaid ? null : notWritten(look.question, query, [...linesOfNumbers, ...stands.turned], dayIn(now(), q.timeZone), days)
         if (said !== null) {
           isToldOfSaid = true
           hints.push(`The question says "${said.said}", and query never uses it: it counts everything, also what is outside of "${said.said}". Write it into WHERE too${said.is === 'country' ? writtenAsCountry(said) : WRITTEN_AS[said.is]}. When query has it in other words, count again as it is.`)
@@ -911,6 +912,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfCodes && isUnclear.length > 0) {
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
+        }
+        if (!isToldOfLimit && stands.inCents.length > 0) {
+          isToldOfLimit = true
+          const [{ title, cents }] = stands.inCents as [CentsLimit]
+          hints.push(`"${title}" is in cents, and query holds it against ${cents}: that is ${(cents / 100).toFixed(2)} in the currency itself. For the ${cents} of the question write ${cents * 100}, or divide the amount by 100 there, also in check_query. When the question means cents, count again as it is.`)
         }
         if (!isToldOfCents && isInCents.length > 0) {
           isToldOfCents = true

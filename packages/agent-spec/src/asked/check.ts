@@ -23,6 +23,7 @@ import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type
 import type { CommonKey } from './things.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, ONE_CURRENCY, slipsIn, sortedAlone } from './slips.ts'
+import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, oneUnit, saysUnit } from './units.ts'
@@ -592,7 +593,8 @@ class Check {
     }
     if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
     if (!Object.hasOwn(FUNCTIONS, name)) return this.fail('unknown_function', `There is no function "${name}" here. Over many rows there are sum, avg, min, max, count and count(DISTINCT …), each of them with FILTER (WHERE …), and round and + - * / between them.`, expr)
-    return this.overRows(FUNCTIONS[name]!, expr)
+    const apart = FUNCTIONS[name] === 'sum' ? sumOfCases(expr) : null
+    return apart === null ? this.overRows(FUNCTIONS[name]!, expr) : this.outside(apart)
   }
 
   /** One function over the rows. `sum(CASE WHEN a THEN b END)` is `sum(b) FILTER (WHERE a)`. */

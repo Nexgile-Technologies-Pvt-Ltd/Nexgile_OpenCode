@@ -8990,6 +8990,7 @@
   "dataAnswer.says.leadsElsewhere": "“{{field}}”来自这里的“{{of}}”。你的公司已决定“{{from}}”适合它。",
   "dataAnswer.says.leftOutWith": "“{{of}}”中已填写 {{fields}} 的行未计入此处。",
   "dataAnswer.says.leftOutYes": "“{{of}}”中 {{fields}} 为“是”的行未计入此处。",
+  "dataAnswer.says.limitInCents": "这里将“{{of}}”与 {{cents}} 分进行比较，以货币本身计为 {{money}}。",
   "dataAnswer.says.linesByAllDays": "此处显示哪些行由所有天数决定：{{numbers}}。只有显示的数值属于问题中的时间范围。",
   "dataAnswer.says.linesOnly": "按所有天数统计：{{numbers}}。问题中的时间范围只决定此处显示哪些行。",
   "dataAnswer.says.lookedInMore": "在 {{of}} 的所有行中查找。公司的大多数数字只计入满足 {{where}} 的行。",

@@ -10,7 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
-import { judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
+import { heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
 import { isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
@@ -155,7 +155,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal))
   const isOfYear = asked.question.uses.some(({ kind }) => kind === 'word')
   const ofYear = await saysByCalendar(env, asking, look.question, { query, days, isOfYear })
-  const says = [...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed]
+  const says = [...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed]
   // the unit beside the number says it already, and a column that the card does not show is no matter of it
   const shown = [...says, ...(made.card.says ?? []).filter((note) => (beside !== null && made.card.unit !== CENTS) || !note.endsWith(`${IN_CENTS}.`))]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)

@@ -9930,6 +9930,7 @@
   "dataAnswer.says.leadsElsewhere": "Ici, « {{field}} » provient de « {{of}} ». Votre entreprise a décidé que « {{from}} » lui convient.",
   "dataAnswer.says.leftOutWith": "Non comptées ici : les lignes de « {{of}} » où {{fields}} est rempli.",
   "dataAnswer.says.leftOutYes": "Non comptées ici : les lignes de « {{of}} » où {{fields}} vaut oui.",
+  "dataAnswer.says.limitInCents": "« {{of}} » est comparé ici à {{cents}} centimes, soit {{money}} dans la devise elle-même.",
   "dataAnswer.says.linesByAllDays": "Les lignes qui figurent ici dépendent de tous les jours : {{numbers}}. Seul ce qui est affiché est de la période de la question.",
   "dataAnswer.says.linesOnly": "Compté sur tous les jours : {{numbers}}. La période de la question décide seulement quelles lignes figurent ici.",
   "dataAnswer.says.lookedInMore": "Recherché parmi toutes les lignes de {{of}}. La plupart des nombres de l’entreprise ne prennent que celles avec {{where}}.",

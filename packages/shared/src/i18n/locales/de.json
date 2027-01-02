@@ -9460,6 +9460,7 @@
   "dataAnswer.says.leadsElsewhere": "„{{field}}“ stammt hier aus „{{of}}“. Dein Unternehmen hat entschieden, dass „{{from}}“ dafür richtig ist.",
   "dataAnswer.says.leftOutWith": "Hier nicht gezählt: Zeilen von „{{of}}“, bei denen {{fields}} ausgefüllt ist.",
   "dataAnswer.says.leftOutYes": "Hier nicht gezählt: Zeilen von „{{of}}“, bei denen {{fields}} auf Ja steht.",
+  "dataAnswer.says.limitInCents": "„{{of}}“ wird hier mit {{cents}} Cent verglichen, und das sind {{money}} in der Währung selbst.",
   "dataAnswer.says.linesByAllDays": "Welche Zeilen hier stehen, richtet sich nach allen Tagen: {{numbers}}. Nur was gezeigt wird, ist aus dem Zeitraum in der Frage.",
   "dataAnswer.says.linesOnly": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage entscheidet nur, welche Zeilen hier stehen.",
   "dataAnswer.says.lookedInMore": "Gesucht unter allen Zeilen von {{of}}. Die meisten Zahlen des Unternehmens berücksichtigen nur die mit {{where}}.",

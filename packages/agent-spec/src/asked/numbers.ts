@@ -12,6 +12,7 @@ import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, o
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partOfOwnDay, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
+import { namesMoney } from '../names/index.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
 import { CENTS, centsOfNumber, isKeptInCents, unitOr } from './cents.ts'
 import { type Choice, choiceIn, Choices } from './choice.ts'
@@ -622,7 +623,7 @@ class Numbers {
         splits: splits.map(({ of, spot }) => {
           const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
           const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted)
-          if (why !== null) this.fail('counted_twice', `${why} Ask for it without "${title}", or split it by something else.`, spot)
+          if (why !== null) this.fail('counted_twice', `${why}${this.linesOf(number, at, known)} Ask for it without "${title}", or split it by something else.`, spot)
           return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),
         day: day ?? null, days, where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
@@ -632,6 +633,25 @@ class Numbers {
     few()
     let split = 0
     return { asked, places: this.keys.map(({ of }) => (of === 'own day' ? splits.length : split++)), objects: [...this.asked].sort() }
+  }
+
+  /**
+   * Turnover by product: an order has several, and each of its lines has one. A small model that hears only "it cannot be split" gives up, though the lines have an amount of their own. Only a table whose
+   * key begins with the one that it belongs to is a part of it: a complaint leads to an order too, and its amount is no turnover.
+   */
+  private linesOf(number: AcrossNumber, { object, over }: FieldAt, { map, reach }: Ways): string {
+    const [from, ...others] = [...new Set(number.parts.map((part) => part.object))]
+    for (const { id, name, fields, title } of from === undefined || others.length > 0 ? [] : this.scope.askable.tables) {
+      const [step, ...more] = ((way) => (isWay(way) ? way : []))(reach.to(id, from!))
+      const key = map.objects[id]?.key ?? []
+      const link = step === undefined || step.link === null || more.length > 0 ? undefined : map.links[step.link]
+      const by = [link?.from, link?.to].find((side) => side?.object === id)?.fields ?? []
+      if (by.length === 0 || by.length >= key.length || !by.every((field) => key.includes(field)) || !isWay(reach.to(id, object, over))) continue
+      const added = Object.keys(fields).filter((field) => rightsOf(fields[field]!).includes('add_up'))
+      const amount = added.find((field) => namesMoney(`${field} ${fields[field]!.title ?? ''}`)) ?? added[0]
+      if (amount !== undefined) return ` Each row of ${name} ("${title}") is a part of one "${map.objects[from!]!.title}" and has one of these. When its own amount is meant, add that up, such as sum(${name}.${amount}), and write out which rows "${this.titleOf(number.id)}" leaves out.`
+    }
+    return ''
   }
 
   /** One that looks back is asked from the last day of each line, so it needs to hear of which days somebody speaks. So many sums are asked beside those that it has anyway. */

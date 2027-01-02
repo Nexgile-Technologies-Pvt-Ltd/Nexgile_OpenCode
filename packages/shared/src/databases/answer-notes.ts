@@ -169,6 +169,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, source, fields, of], language) => ({ field: quotedList(fields!, language), of: whereOf(source, of!) }),
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
+  { key: 'dataAnswer.says.limitInCents', isBeside: true, is: /^"(.+)" is held against ([\d,.]+) cents here, and that is ([\d,.]+) in the currency itself\.$/, read: ([, of, cents, money], language) => ({ of: of!, cents: number(cents!, language), money: number(money!, language) }) },
   { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
   {
     key: 'dataAnswer.says.asItStandsUnit', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever unit "(.+?)" of "(.+)" names\.$/,
@@ -282,6 +283,8 @@ export const judged = (said: string): string => `The question says "${said}", an
 /** "How many large customers?", counted as those who are a key account: whether the two are the same, the reader knows. */
 export const onlyYes = (field: string, table: string): string => `Only rows with yes at "${field}" of "${table}" are counted, and the question does not name it.`
 /** "How many pieces of L-20?", and no condition names L-20: the number can be the one of all lamps. */
+/** "More than 10,000 euros", held against an amount that is kept in cents. */
+export const heldInCents = (title: string, cents: number): string => `"${title}" is held against ${cents.toLocaleString('en-US')} cents here, and that is ${(cents / 100).toLocaleString('en-US')} in the currency itself.`;
 export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;

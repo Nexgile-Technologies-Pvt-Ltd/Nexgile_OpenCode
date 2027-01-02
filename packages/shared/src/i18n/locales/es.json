@@ -9930,6 +9930,7 @@
   "dataAnswer.says.leadsElsewhere": "«{{field}}» viene de «{{of}}» aquí. Tu empresa ha decidido que «{{from}}» es lo correcto para ese campo.",
   "dataAnswer.says.leftOutWith": "No se cuentan aquí las filas de «{{of}}» que tienen {{fields}}.",
   "dataAnswer.says.leftOutYes": "No se cuentan aquí las filas de «{{of}}» en las que {{fields}} es sí.",
+  "dataAnswer.says.limitInCents": "«{{of}}» se compara aquí con {{cents}} céntimos, y eso son {{money}} en la propia moneda.",
   "dataAnswer.says.linesByAllDays": "Qué filas aparecen aquí depende de todos los días: {{numbers}}. Solo lo que se muestra es del periodo de la pregunta.",
   "dataAnswer.says.linesOnly": "Contado en todos los días: {{numbers}}. El periodo de la pregunta solo decide qué filas aparecen aquí.",
   "dataAnswer.says.lookedInMore": "Se buscó entre todas las filas de {{of}}. La mayoría de las cifras de la empresa toman solo las que tienen {{where}}.",

@@ -9498,6 +9498,7 @@
   "dataAnswer.says.leadsElsewhere": "“{{field}}” comes from “{{of}}” here. Your company has decided that “{{from}}” is right for it.",
   "dataAnswer.says.leftOutWith": "Not counted here: rows of “{{of}}” that have {{fields}}.",
   "dataAnswer.says.leftOutYes": "Not counted here: rows of “{{of}}” where {{fields}} is yes.",
+  "dataAnswer.says.limitInCents": "“{{of}}” is held against {{cents}} cents here, and that is {{money}} in the currency itself.",
   "dataAnswer.says.linesByAllDays": "Which rows stand here goes by all days: {{numbers}}. Only what is shown is of the period in the question.",
   "dataAnswer.says.linesOnly": "Counted over all days: {{numbers}}. The period in the question only decides which rows stand here.",
   "dataAnswer.says.lookedInMore": "Looked for among all rows of {{of}}. Most numbers of the company take only those with {{where}}.",

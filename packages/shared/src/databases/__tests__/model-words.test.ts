@@ -154,6 +154,16 @@ describe('a number that a statement brings along', () => {
   test.each(['select count(*) from orders where total > 750', "select count(*) from orders where d >= '2026-11-01'", 'select round(100.0 * count(*) / 1000, 2) from orders limit 1000', 'select count(*) from orders_2026 where y = 2026', 'select count(*) from t -- 4711', 'select c4711 from t'])('%s is fine', (statement) => expect(inventedIn(statement, given)).toBeNull())
 })
 
+test('a limit of the question that a statement turns into cents comes from the question', () => {
+  const asked = new Known().add('Invoices of more than 2,500 euros, or from 30 to 1,750.50 euros')
+  const isFine = (where: string, isInCents?: boolean): boolean => inventedIn(`select count(*) from invoices where ${where}`, asked, isInCents) === null
+  expect(['net_ct > 250000', 'amount_cents >= 250000', 'priceCents = 250000', '250000 < "NETTO_CT"', 'net_ct between 3000 and 175050', 'net_ct <> 250000', 'net_ct > -250000'].filter((where) => !isFine(where))).toEqual([])
+  // nothing there says cents, the number is another one, or it is no limit
+  expect(['net > 250000', 'net_ct > 260000', 'net_ct > 25000000', 'fact > 250000', 'centre > 250000', 'net_ct + 250000 > 2500', 'net_ct = 2500 + 250000'].filter((where) => isFine(where))).toEqual([])
+  expect(inventedIn('select 250000 as net_ct from invoices', asked)).toBe('250000')
+  // the map can say it where the name does not
+  expect([isFine('net > 250000', true), isFine('net > 260000', true)]).toEqual([true, false])
+})
 describe('a number that stands in the statement', () => {
   test.each([
     ['select 42 from orders limit 1', '42'], ['select 42::int as customers from orders', '42'], ["select '42' as n from orders", '42'], ['select cast(42 as int) n from orders', '42'], ['select max(o.id), 42 as n from orders o', '42'],
