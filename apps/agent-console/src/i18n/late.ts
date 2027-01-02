@@ -64,6 +64,7 @@ export const LATE = [
   'chat',
   'chat.delete',
   'chat.rename',
+  'chat.summary',
   'choices',
   'chosen',
   'classes',

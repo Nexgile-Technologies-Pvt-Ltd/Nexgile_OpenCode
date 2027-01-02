@@ -34,7 +34,7 @@ type Conversation = Answer<'conversations.get'>
 const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'files', 'inbox.data', 'inbox.files', 'inbox.values', 'onPaper', 'sentences')).SourcePanel }
 /** Loaded with the first chart, table or document that opens beside a conversation. */
 const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
-const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'runs.budget')).SummaryWindow }
+const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'chat.summary', 'runs.budget')).SummaryWindow }
 /** Only where work is judged, and for whoever sees all runs of the area. */
 const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).WholeTalk }
 /** From here on a source stands beside the conversation, and does not cover it. */
@@ -116,9 +116,9 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-label text-secondary">
-              <p className="min-w-0">{t('chat.summary.first', { count: summary.messages })}{summary.by === 'person' && ` ${t('chat.summary.yours')}`}</p>
+              <p className="min-w-0">{t('chat.older', { count: summary.messages })}{summary.by === 'person' && ` ${t('chat.older.yours')}`}</p>
               <Button onClick={() => setSummaryOpen(true)} className="min-h-8 border-transparent bg-transparent px-2 underline underline-offset-2">
-                {t('chat.summary.show')}
+                {t('chat.older.show')}
               </Button>
             </div>
           )}
