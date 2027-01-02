@@ -48,6 +48,8 @@ test('the folder menu opens on its folders, and Enter does what the focused butt
   // The next chat offers the folder. The menu does not open on the button that takes it off the list
   await sendPrompt(window, 'Hello')
   await newChat(window)
+  // The new chat puts the cursor into its message box, a moment later on a slow computer (a Mac of GitHub): Enter would go there
+  await expect(window.getByRole('textbox', { name: 'Describe a task or ask a question' })).toBeFocused()
   await menuButton.focus()
   await window.keyboard.press('Enter')
   const remove = window.getByRole('button', { name: 'Remove depot' })

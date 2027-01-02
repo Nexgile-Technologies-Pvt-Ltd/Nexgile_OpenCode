@@ -166,3 +166,78 @@ describe('requestPace', () => {
     expect(sent()).toEqual(['a', 'b', 'c', 'd'])
   })
 })
+
+describe('WsRpcClient whose calls wait for the connection (the desktop app and its own server)', () => {
+  const waiting = (waitForConnection: number): WsRpcClient => {
+    const c = new WsRpcClient('ws://127.0.0.1:1/rpc', { maxReconnectDelay: 20, connectTimeout: 60_000, waitForConnection })
+    clients.push(c)
+    return c
+  }
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let i = 0; i < 200 && !holds(); i++) await Bun.sleep(5)
+    expect(holds()).toBe(true)
+  }
+  /** The attempt fails as a browser reports it: an error without a word, then the close. */
+  const fails = (socket: FakeSocket): void => {
+    socket.onerror?.({})
+    socket.closedBy(1006)
+  }
+  const asked = (socket: FakeSocket): Array<{ id: string; type: string; channel?: string }> =>
+    socket.sent.map(text => JSON.parse(text)).filter(envelope => envelope.type === 'request')
+
+  test('a call between a failed first attempt and the next one is sent once, when the connection stands', async () => {
+    const c = waiting(5_000)
+    c.connect()
+    fails(FakeSocket.made[0]!)
+    const answer = c.invoke('settings:save', { key: 1 })
+    await until(() => FakeSocket.made.length === 2)
+    // The second fails too, and the call waits on
+    fails(FakeSocket.made[1]!)
+    await until(() => FakeSocket.made.length === 3)
+    const socket = FakeSocket.made[2]!
+    socket.accept('c1')
+    await until(() => asked(socket).length === 1)
+    expect(FakeSocket.made.flatMap(asked)).toHaveLength(1)
+    socket.onmessage?.({ data: JSON.stringify({ id: asked(socket)[0]!.id, type: 'response', channel: 'settings:save', result: 'saved' }) })
+    expect(await answer).toBe('saved')
+  })
+
+  test('it waits no longer than it may, and says then what was wrong', async () => {
+    const c = waiting(60)
+    c.connect()
+    fails(FakeSocket.made[0]!)
+    const from = Date.now()
+    const answer = c.invoke('settings:save').then(() => 'sent', (error: Error) => error.message)
+    const failing = setInterval(() => { const last = FakeSocket.made.at(-1)!; if (last.readyState === 0) fails(last) }, 5)
+    expect(await answer).toBe('WebSocket error during connection setup')
+    clearInterval(failing)
+    expect(Date.now() - from).toBeGreaterThanOrEqual(55)
+  })
+
+  test('without the setting a call fails at once, and a client that ends lets no call wait', async () => {
+    const c = client()
+    c.connect()
+    fails(FakeSocket.made[0]!)
+    expect(await c.invoke('a').then(() => 'sent', (error: Error) => error.message)).toBe('WebSocket error during connection setup')
+    const d = waiting(60_000)
+    d.connect()
+    fails(FakeSocket.made.at(-1)!)
+    const answer = d.invoke('a').then(() => 'sent', (error: Error) => error.message)
+    await Bun.sleep(5)
+    const from = Date.now()
+    d.destroy()
+    expect(await answer).toContain('Client destroyed')
+    expect(Date.now() - from).toBeLessThan(1_000)
+  })
+
+  test('a server that refuses the sign-in is not waited for', async () => {
+    const c = waiting(60_000)
+    c.connect()
+    const answer = c.invoke('a').then(() => 'sent', (error: Error) => error.message)
+    const socket = FakeSocket.made[0]!
+    socket.readyState = 1
+    socket.onopen?.()
+    socket.onmessage?.({ data: JSON.stringify({ id: 'x', type: 'error', error: { code: 'AUTH_FAILED', message: 'Wrong token' } }) })
+    expect(await answer).toBe('Wrong token')
+  })
+})
