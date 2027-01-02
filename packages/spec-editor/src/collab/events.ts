@@ -578,6 +578,17 @@ export function tellProjectEvent(event: ProjectEvent, orgId: string, projectId: 
 }
 
 /**
+ * What a page asked for after an event or a drop found no server, and now there is one again: whoever follows a project on this page hears
+ * what they hear after a drop, and reads again. A stream that is not open says so itself when it is.
+ */
+export function tellMissed(ES: EventSourceFactory | undefined = (globalThis as { EventSource?: EventSourceFactory }).EventSource): void {
+  for (const entry of [...((ES && shared.get(ES)?.values()) ?? [])]) {
+    if (entry.status !== 'open') continue
+    for (const status of ['reconnecting', 'open'] as const) tellEach(entry.listeners, (l) => l.onStatus(status))
+  }
+}
+
+/**
  * Calls `onEvent` for every event of the project until `close()`. Subscribers of the same project share one
  * `EventSource`, opened with the first one's options and closed with the last; a later one starts from the events that
  * arrive after it subscribed, and hears the stream's status at once. One with `lastEventId` gets a stream of its own.

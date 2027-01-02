@@ -24,6 +24,7 @@ import { standardChanged } from '../checks/id-style'
 import { SPECS_PAGE } from '../components/SpecsScreen'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import { browser, keepAsking, REOPENS_MS } from '../hooks/use-comes-back'
+import { useMissedReads } from '../hooks/use-missed-reads'
 import { useSpecsNotices } from '../hooks/use-notices'
 import { RightsHold, useOwnRights } from '../hooks/use-own-rights'
 import { type SpecsClient, useProjectAccess, useSpecsProject } from '../hooks/useSpecsProject'
@@ -94,6 +95,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
   useNow()
   const isLiveText = page !== null && LIVE_TEXT_PAGES.has(page)
   const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
+  useMissedReads()
   useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.check())
   const projectId = state.status === 'ready' ? state.project.id : null
   const { isHeld, hasWords } = rights

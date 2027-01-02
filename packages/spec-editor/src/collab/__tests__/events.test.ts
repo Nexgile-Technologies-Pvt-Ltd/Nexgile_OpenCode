@@ -9,6 +9,7 @@ import {
   sharedProjectStreams,
   STREAM_ALIVE_EVENT,
   subscribeProjectEvents,
+  tellMissed,
   tellProjectEvent,
   type EventSourceLike,
   type ProjectEvent,
@@ -704,6 +705,23 @@ describe('a download from the page (Firefox and Safari end its connections and s
       }
     }
   })
+})
+
+test('what a page asked for found no server: once there is one, everybody who follows a project on an open stream reads again', () => {
+  FakeEventSource.made = []
+  const heard: string[] = []
+  const follow = (project: string, name: string) => subscribeProjectEvents(ORG, project, () => undefined, { EventSource: FakeEventSource, onStatus: (s) => heard.push(`${name} ${s}`) })
+  const subs = [follow(PROJECT, 'list'), follow(PROJECT, 'menu'), follow(DOC, 'other project')]
+  FakeEventSource.made[0]!.open()
+  heard.length = 0
+  tellMissed(FakeEventSource)
+  // the other one's stream is not open yet: it says so itself when it is
+  expect(heard).toEqual(['list reconnecting', 'menu reconnecting', 'list open', 'menu open'])
+  for (const one of subs) one.close()
+  heard.length = 0
+  tellMissed(FakeEventSource)
+  tellMissed(undefined)
+  expect(heard).toEqual([])
 })
 
 describe('a stream that is dead, refused or held back (#2563: the page stood still and did not say so)', () => {

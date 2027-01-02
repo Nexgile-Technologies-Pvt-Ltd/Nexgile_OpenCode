@@ -145,3 +145,29 @@ for (const [what, answer] of [['held back until it is complete, which it never i
     expect(questions).toHaveLength(2)
   })
 }
+
+test('what the page reads after a change finds no server: it stays as it is, and reads again once there is one', async ({ browser, consoleGuard, specsTeam }) => {
+  consoleGuard.allow(/the server responded with a status of 503/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Dead lines', key: 'DED' })
+  const make = (title: string) => clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title } }, { idempotencyKey: randomUUID() })
+  await make('Here before')
+  const { page } = team.owner
+  const opened = page.waitForResponse((answer) => isStream(new URL(answer.url())))
+  await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/items/board`)
+  await expect(page.getByText('Here before')).toBeVisible()
+  await opened
+  let refused = 0
+  await page.route(
+    (url) => /\/spec-projects\/[^/]+\/work-items$/.test(url.pathname),
+    (route) => (refused++, route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'The service starts again.' } } })),
+  )
+  await make('Made meanwhile')
+  // the client itself tries three times
+  await expect.poll(() => refused).toBeGreaterThanOrEqual(3)
+  await expect(page.getByText('Here before')).toBeVisible()
+  await expect(page.getByText('Made meanwhile')).toHaveCount(0)
+  await page.unrouteAll()
+  await expect(page.getByText('Made meanwhile')).toBeVisible()
+  await expect(page.getByText('Here before')).toBeVisible()
+})

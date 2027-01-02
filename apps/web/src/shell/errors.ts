@@ -67,6 +67,9 @@ export function isUnanswered(error: unknown): boolean {
   return method === 'GET' && (code === 'unavailable' || code === 'network') && requestIdOf(error) === undefined
 }
 
+/** A reading was given up because its answer did not come in time. */
+export const tookTooLong = (error: unknown): boolean => asError(error).method === 'GET' && asError(error).code === 'timeout'
+
 /** Nobody answered a press so that it could be read: the line broke, or the platform restarts. What was asked for may have been done all the same. */
 export function wasMaybeDone(error: unknown): boolean {
   const { code, status } = asError(error)
