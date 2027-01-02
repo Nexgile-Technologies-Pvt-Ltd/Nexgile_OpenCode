@@ -16,7 +16,7 @@ import type { PackageNumber } from '../schema/numbers.ts'
 import { type Choice, choiceIn, Choices } from './choice.ts'
 import type { AskedExpr, AskedJoin, AskedQuery } from './parse.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
-import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf } from './rows.ts'
+import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf, wordsUsed } from './rows.ts'
 import { found, listOf, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
 import { wordsFor } from './words.ts'
@@ -255,7 +255,7 @@ class Numbers {
     const question: CheckedQuestion = {
       tables: this.named(), where: both([...(where.only ? [where.only] : []), ...(where.spans ? [inSpans(where.spans)] : [])]), keys, isGrouped: true, columns: columns.filter((one) => one !== null), having, order: sorted, ...(this.chosen.size > 0 && { chosen: [...this.chosen.values()].map(({ asked }) => asked) }),
       limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly }, notes: [...this.notes], across,
+      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) }, notes: [...this.notes], across,
     }
     return { ok: true, question }
   }

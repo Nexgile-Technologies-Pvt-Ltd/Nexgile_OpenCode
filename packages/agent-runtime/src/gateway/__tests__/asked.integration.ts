@@ -155,6 +155,32 @@ describe('what is not in use today', () => {
   })
 })
 
+test('a business year goes by the word of the map that says when it begins, as long as this word holds (#2215)', async () => {
+  const whole = w.package
+  const word = { id: 'fiscal-year', title: 'Fiscal year', description: 'The twelve months by which we count.', business_year: { begins_in: 10, called_after: 'end' }, state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
+  const has = async (own: object, work: () => Promise<void>) => {
+    w.package = { ...whole, words: { ...whole.words, 'fiscal-year': { ...word, ...own } as never } }
+    w.restart()
+    try { await work() } finally { w.package = whole; w.restart() }
+  }
+  const turnover = (words: string) => `select region, turnover from order where during('${words}') group by region`
+  // the days of the calendar that it stands for, by whoever knows them
+  const asCalendar = async (days: string) => sorted((await w.linesOf('olivia', turnover(days))) as unknown[])
+  const [ended, soFar] = [await asCalendar('2025-10 to 2026-09'), await asCalendar('2026-10 to 2027-09')]
+  expect([ended.length > 3, ended.join() === soFar.join()]).toEqual([true, false])
+  await has({}, async () => {
+    expect(sorted((await w.linesOf('olivia', turnover('last business year'))) as unknown[])).toEqual(ended)
+    expect(sorted((await w.linesOf('olivia', turnover('business year 2027'))) as unknown[])).toEqual(soFar)
+    const { scope } = await w.ask('olivia', turnover('FY26'))
+    const { sql } = (await w.asked(scope))[0]!
+    // from the first of October to the end of September, where the company is
+    expect(sql).toContain(`(t0."ord_ts" >= timestamptz '2025-09-30 22:00:00+00' and t0."ord_ts" < timestamptz '2026-09-30 22:00:00+00')`)
+  })
+  const NOBODY = /^bad_query: .*The map does not say when the business year of the company begins, so nobody knows these days\. Ask the person/
+  expect(await w.linesOf('olivia', turnover('last business year'))).toMatch(NOBODY)
+  for (const own of [{ state: 'draft' }, { valid: { from: '2027-01-01', until: '2027-05-31' } }]) await has(own, async () => { expect([own, await w.linesOf('olivia', turnover('last business year'))]).toEqual([own, expect.stringMatching(NOBODY)]) })
+})
+
 test('"last month" goes by the clock of the table: on the night after 29 February it is March in Berlin and still February in New York', async () => {
   const { clock } = w.people
   const [before, whole] = [clock.at, w.package]

@@ -41,6 +41,7 @@ function whenOf(used: UsedTable, { field, equals }: { field: string; equals: str
 /** The choices of one query. Each table in them has a name of its own, behind those of the query outside. */
 export class Choices {
   readonly periods: PeriodUsed[] = []
+  readonly words = new Set<string>()
   private readonly scopes: Scope[] = []
   private readonly by: JoinedBy[] = []
   private readonly outside: Scope
@@ -106,6 +107,7 @@ export class Choices {
     const by = this.outside.link(own, pairs, spot)
     this.by.push(by)
     this.periods.push(...rows.periods)
+    for (const word of rows.words) this.words.add(word)
     const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
     return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }

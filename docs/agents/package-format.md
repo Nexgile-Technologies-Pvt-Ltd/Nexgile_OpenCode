@@ -1716,6 +1716,9 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `stands_for` |  | fields | What of the map it stands for. Without it the word only has a meaning. |
 | `stands_for.thing` |  | text | A thing: a file in ontology/things/. |
 | `stands_for.number` |  | text | A number: a file in ontology/numbers/. |
+| `business_year` |  | fields | Only for the word of the company for its business year, such as "Fiscal year" or "Geschäftsjahr". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it. |
+| `business_year.begins_in` | yes | whole number | The month in which it begins, on its first day: 10 is October. |
+| `business_year.called_after` |  | `start`, `end` | Which one people mean by "business year 2026": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, "2025/26". |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->

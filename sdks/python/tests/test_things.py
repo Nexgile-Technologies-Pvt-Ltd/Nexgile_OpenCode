@@ -58,6 +58,21 @@ def test_a_part_says_what_an_answer_does_without_partners() -> None:
     assert dict(things.missing(no_number=0).value) == {"no_number": 0}
 
 
+def test_a_word_says_when_the_business_year_begins() -> None:
+    assert dict(things.business_year(10, called_after="end").value) == {"begins_in": 10, "called_after": "end"}
+    year = things.word(
+        "year",
+        title="Fiscal year",
+        description="The twelve months by which we count.",
+        year=things.business_year(4),
+        source=source("person", "The head of finance"),
+        owner=role("finance-head"),
+        valid_from="2027-01-01",
+    )
+    assert year.value["business_year"] == {"begins_in": 4}
+    assert "stands_for" not in year.value
+
+
 def test_a_search_for_the_documents_of_a_customer_brings_the_thing_with_it() -> None:
     crm, owner, since = source("database", "crm"), role("sales-head"), "2027-01-01"
     account = business_object(

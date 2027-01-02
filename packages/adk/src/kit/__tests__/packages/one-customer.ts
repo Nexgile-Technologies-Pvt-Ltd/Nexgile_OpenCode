@@ -196,5 +196,9 @@ export default agentPackage({
       title: 'Turnover', description: 'What we have invoiced without tax. An invoice that was cancelled does not count.', also: ['revenue', 'sales'], standsFor: { number: turnover },
       ...said('The head of finance'), owner: role('finance-head'),
     }),
+    word('fiscal-year', {
+      title: 'Fiscal year', description: 'The twelve months by which we count, from the first of October to the end of September.', also: ['business year', 'FY'], businessYear: { beginsIn: 10, calledAfter: 'end' },
+      ...said('The head of finance'), owner: role('finance-head'),
+    }),
   ],
 })

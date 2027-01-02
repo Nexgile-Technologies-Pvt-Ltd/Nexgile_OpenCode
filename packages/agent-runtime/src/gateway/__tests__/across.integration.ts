@@ -112,6 +112,26 @@ test('the record says on which entries of the map the answer rests, and from whe
   }
 })
 
+test('a word that says when the business year begins is one of them, when a question asks for such a year (#2215)', async () => {
+  const before = w.package
+  const at = '2026-12-12T09:41:00.000Z'
+  w.package = { ...before, words: { ...before.words, year: { id: 'year', title: 'Fiscal year', description: 'The twelve months by which we count.', business_year: { begins_in: 4 }, company_map: at, state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as never } }
+  w.restart()
+  try {
+    const restsOn = async (query: string) => {
+      const { result, scope } = await w.ask('olivia', query)
+      expect([query, result.kind]).toEqual([query, 'done'])
+      return (await w.together(scope)).flatMap((one) => (one.v === 1 ? [] : one.map)).filter(({ entry }) => entry.startsWith('word/'))
+    }
+    const during = (words: string) => BY_SEGMENT.replace(/( group by)/i, ` where during(o.order_day, '${words}')$1`)
+    expect(await restsOn(during('last business year'))).toEqual([{ entry: 'word/year', title: 'Fiscal year', from: at }])
+    expect(await restsOn(during('last year'))).toEqual([])
+  } finally {
+    w.package = before
+    w.restart()
+  }
+})
+
 test('a question that cannot be planned over several systems is refused, and the record says that somebody wanted to know it', async () => {
   const before = w.package
   const HEAD = { state: 'approved', source: { kind: 'person', ref: 'The head of sales' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } }

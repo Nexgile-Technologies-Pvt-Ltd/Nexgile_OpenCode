@@ -40,6 +40,17 @@ test('a thing brings its objects, and what names a thing brings the thing', () =
   expect(built.package.things.customer!.in).toEqual({ crm: { object: 'account', key: 'no', fields: { name: 'label' } }, erp: { object: 'kna1', key: 'kunnr' } })
 })
 
+test('a word can be the business year of the company, and stands for nothing else then (#2215)', () => {
+  const year = (spec: object) => word('year', { title: 'Fiscal year', description: 'The twelve months by which we count.', ...LIVE, ...spec } as never)
+  const built = of(year({ businessYear: { beginsIn: 10, calledAfter: 'end' } }))
+  if (!built.ok) throw new Error(JSON.stringify(built.problems))
+  expect(built.package.words.year!.business_year).toEqual({ begins_in: 10, called_after: 'end' })
+  expect(said(year({ businessYear: { beginsIn: 10 } }))).toBeNull()
+  expect(said(year({ businessYear: { begins_in: 10 } }))).toContain('"businessYear" has no field "begins_in". Write "beginsIn".')
+  for (const wrong of [{ beginsIn: 13 }, { beginsIn: 10, calledAfter: 'both' }, {}]) expect([wrong, said(year({ businessYear: wrong }))]).toEqual([wrong, expect.any(String)])
+  expect(said(year({ businessYear: { beginsIn: 10 }, standsFor: { thing: customer } }))).toEqual(expect.any(String))
+})
+
 test('a part whose partners a match finds', () => {
   const built = of(thing('customer', { in: { crm: { object: account, key: 'no' }, erp: { object: kna1, key: 'kunnr', match: 'debtor-account' } }, leading: 'crm', ...LIVE }))
   if (!built.ok) throw new Error(JSON.stringify(built.problems))

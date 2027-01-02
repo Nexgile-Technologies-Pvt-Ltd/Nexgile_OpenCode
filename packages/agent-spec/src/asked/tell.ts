@@ -11,6 +11,7 @@ import { sayHistory } from './histories.ts'
 import { columnsIn, type Meaning, type Meant } from './meant.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
+import { speaksOfYear, tellYear } from './business-year.ts'
 import { PERIOD_HELP } from './periods.ts'
 import { whomItCounts } from './whom.ts'
 import { placeOf } from './things.ts'
@@ -92,6 +93,7 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others${isStrange ? '. No word of the question stands in any of them: it may be written in another language than the map. Search with words of the language that you see here, such as the thing that is counted.' : ' that fit less. Search with other words to see them.'}`}`] : []),
       ...ofNoTable(askable, question),
       ...codesIn(words, askable.tables),
+      ...(askable.businessYears || words.some(speaksOfYear) ? [tellYear(askable.businessYears)] : []),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...(meant ? [...settledInWords(meant.settled), ...clearInWords(meant.clear), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),
     ].join('\n\n'),

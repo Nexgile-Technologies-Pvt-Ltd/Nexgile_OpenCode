@@ -63,7 +63,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 | Link | Order belongs to customer | the two ends, and the column by which they find each other |
 | Match | Clients of Support with Customer | two lists that have no common number, and the fields by which they are compared: name, address, phone and a few more |
 | Number | Turnover | what is counted or added up, of which rows, in which unit, by which day |
-| Word | Takings | what it stands for, and the words that nobody should use for it |
+| Word | Takings | what it stands for, and the words that nobody should use for it. Of the word for your business year, such as "Fiscal year", also in which month it begins ([what agents know then](../agents/questions.md#a-year-that-does-not-begin-in-january)) |
 | Rule | Free delivery | the cases: when this holds, then that |
 | Lookup | Look up a refund | what it needs, what it gives back, and how the system is called |
 | Action | Pay a refund | the same, and how it is checked, whether it can be taken back, how much is allowed, and when a person has to say yes |

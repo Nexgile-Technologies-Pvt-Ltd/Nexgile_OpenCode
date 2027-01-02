@@ -1883,6 +1883,26 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** "sales" means the number "turnover" and the column "net_amount". Whoever asks for "sales" can get the wrong one.
 - **Repair:** Take "sales" away from one of the two, or write a longer word: in line 30 of ontology/objects/order.yaml, or in ontology/numbers/turnover.yaml.
 
+### TWO_BUSINESS_YEARS
+
+**A warning.** Two words of the map say different things about when the business year of the company begins, or after which year people call it. A company has one business year. With two of them no agent can say which days "this business year" are, so every question about it is refused.
+
+`ontology/words/geschaeftsjahr.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: geschaeftsjahr
+-title: Geschäftsjahr
+-description: The twelve months by which we count.
+-business_year: { begins_in: 4 }
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** The words of the map say different things about the business year: "Fiscal year" says that it begins in October and is called after the year in which it ends, and "Geschäftsjahr" says that it begins in April.
+- **Repair:** Write the same month and the same "called_after" in line 4 of ontology/words/geschaeftsjahr.yaml and in ontology/words/fiscal-year.yaml, or take "business_year" out of the one that means another year, such as that of the tax office.
+
 ### NUMBER_WITHOUT_ANSWER
 
 **A warning.** A number has no known answer. With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.

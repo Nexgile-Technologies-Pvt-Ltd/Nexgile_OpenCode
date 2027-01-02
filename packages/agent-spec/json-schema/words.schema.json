@@ -72,6 +72,30 @@
           "additionalProperties": false,
           "description": "What of the map it stands for. Without it the word only has a meaning."
         },
+        "business_year": {
+          "type": "object",
+          "properties": {
+            "begins_in": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "The month in which it begins, on its first day: 10 is October."
+            },
+            "called_after": {
+              "type": "string",
+              "enum": [
+                "start",
+                "end"
+              ],
+              "description": "Which one people mean by \"business year 2026\": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, \"2025/26\"."
+            }
+          },
+          "required": [
+            "begins_in"
+          ],
+          "additionalProperties": false,
+          "description": "Only for the word of the company for its business year, such as \"Fiscal year\" or \"Geschäftsjahr\". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it."
+        },
         "company_map": {
           "type": "string",
           "format": "date-time",
