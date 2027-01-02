@@ -185,6 +185,44 @@ describe('a file that is deleted', () => {
     expect(h.folder(branch)[CLIENT]).toBe(was)
   })
 
+  test('of an entry that somebody took out, and that somebody brings back afterwards: it is a draft of the page, and nobody reads that something of the repository waits', async () => {
+    await h.decide('word/client', { decision: 'take_out', revision: (await h.entry('word/client')).revision }, h.owner)
+    await h.later()
+    await h.inStep()
+    expect(h.folder()[CLIENT]).toBeUndefined()
+    const { revision, state } = await h.entry('word/client')
+    expect(state).toBe('removed')
+    await h.decide('word/client', { decision: 'bring_back', revision }, h.admin)
+    expect([(await h.entry('word/client')).state, (await h.shown()).waits]).toEqual(['draft', 0])
+    await h.approve('word/client', h.owner)
+    await h.later()
+    expect(Object.keys(h.folder(branch))).toContain(CLIENT)
+  })
+
+  test('and is there again with other words while its entry is taken out: once somebody brings the entry back these words wait beside it, and no pull request writes over them', async () => {
+    const was = h.folder()[CLIENT]!
+    await h.decide('word/client', { decision: 'take_out', revision: (await h.entry('word/client')).revision }, h.owner)
+    await h.later()
+    await h.inStep()
+    await h.push({ [CLIENT]: was.replace(/^description: .*$/m, 'description: In other words.') })
+    await h.work()
+    await h.later()
+    expect([Object.keys(h.folder(branch)).includes(CLIENT), (await h.shown()).waits]).toEqual([false, 0])
+    await h.decide('word/client', { decision: 'bring_back', revision: (await h.entry('word/client')).revision }, h.admin)
+    await h.later()
+    const { proposals, revision, ...entry } = await h.entry('word/client')
+    expect([entry.state, entry.content.description, proposals.map(({ changes }) => changes.map((change) => (change as { after?: unknown }).after))]).toEqual(['draft', /^description: (.*)$/m.exec(was)![1]!, [['In other words.']]])
+    expect([(await h.shown()).waits, h.open()]).toEqual([1, []])
+    // heard once it is as every other one: a look without news writes nothing
+    const writes = await h.writes()
+    await h.later(16)
+    expect(await h.writes()).toBe(writes)
+    await h.decide('word/client', { decision: 'turn_down', proposal: proposals[0]!.digest, revision, note: '' }, h.admin)
+    await h.approve('word/client', h.owner)
+    await h.later()
+    expect(withoutRemarks({ [CLIENT]: h.folder(branch)[CLIENT]! })).toEqual(withoutRemarks({ [CLIENT]: was }))
+  })
+
   test('by moving it to the other ending is no change', async () => {
     const before = h.folder()[CLIENT]!
     await h.push({ [CLIENT]: null, [CLIENT.replace('.yaml', '.yml')]: before })

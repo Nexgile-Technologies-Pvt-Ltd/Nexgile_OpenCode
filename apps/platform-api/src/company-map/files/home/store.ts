@@ -59,8 +59,10 @@ export interface HomeFile {
   key: CompanyMapKey | null
   digest: string | null
   area: string | null
+  /** The digests of what the platform wrote there in a pull request and has not seen there yet. `[UNHEARD]`: read while its entry was taken out of the map, so nobody has heard of it. */
   sent: readonly string[]
 }
+export const UNHEARD = 'out'
 
 const columns = (tx: Pick<Tx, 'fragment'>) => tx.fragment`
   repository_id as "repositoryId", branch, folder, chosen_by as "chosenBy", chosen_at as "chosenAt", commit_id as commit, changes::float8 as changes, asked_at as "askedAt", next_at as "nextAt",
@@ -141,6 +143,13 @@ export async function readFiles(tx: OrgTx): Promise<Map<string, HomeFile>> {
   const rows = await tx.named('company_map_home.files')<FileRow>`select ${fileColumns(tx)} from company_map_home_files f where f.org_id = ${tx.orgId}`
   return new Map(rows.map((row) => [row.path, fromRow(row)]))
 }
+/** The files of which nobody has heard because their entries were taken out, and a person has brought those back since. */
+export async function unheardFiles(tx: OrgTx): Promise<string[]> {
+  const rows = await tx.named('company_map_home.unheard')<{ path: string }>`
+    select f.path from company_map_home_files f join company_map_entries e on e.org_id = f.org_id and e.kind = f.kind and e.entry_id = f.entry_id
+    where f.org_id = ${tx.orgId} and f.sent = array[${UNHEARD}::text] and e.state <> 'removed' order by f.path`
+  return rows.map(({ path }) => path)
+}
 const IN_PART = 1_000
 /** `gone`: their files are not there any more, or are another entry now. */
 export async function putFiles(tx: OrgTx, files: readonly HomeFile[], gone: readonly string[]): Promise<void> {
@@ -180,12 +189,13 @@ export async function areasOfFiles(tx: OrgTx): Promise<Array<CompanyMapKey & { a
     where f.org_id = ${tx.orgId} and f.kind is not null`
 }
 
-/** Of so many entries the file says something on which nobody has decided yet. */
+/** Of so many entries the file says something on which nobody has decided yet. What an entry remembers of a file that is not there any more, or says something else, waits for nobody. */
 export async function countWaiting(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('company_map_home.waiting')<{ n: number }>`
     select count(*)::int as n from company_map_entries e where e.org_id = ${tx.orgId} and e.state <> 'removed' and e.about->'inCode' is not null
-      and ((e.state in ('draft', 'tested') and e.digest = e.about->'inCode'->>'digest')
-        or exists (select 1 from json_array_elements(coalesce(e.about->'proposals', '[]'::json)) p where p->>'digest' = e.about->'inCode'->>'waits')
+      and (((e.state in ('draft', 'tested') and e.digest = e.about->'inCode'->>'digest')
+          or exists (select 1 from json_array_elements(coalesce(e.about->'proposals', '[]'::json)) p where p->>'digest' = e.about->'inCode'->>'waits'))
+          and exists (select 1 from company_map_home_files f where f.org_id = e.org_id and f.kind = e.kind and f.entry_id = e.entry_id and f.digest = e.about->'inCode'->>'digest')
         or (e.about->'inCode'->>'gone' = 'true' and e.about->'leaving' is not null))`
   return row!.n
 }

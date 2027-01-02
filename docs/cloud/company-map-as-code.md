@@ -298,7 +298,7 @@ The connection of the repository ([Git settings](git-hosts.md)) needs the right 
 | --- | --- |
 | A file is changed or new | It waits as a draft, or beside what counts |
 | A file is gone | The entry waits for somebody who takes it out, and counts until then. A draft that only the repository wrote goes |
-| A file of an entry that somebody took out is there again | Nothing. Only a person brings it back, and the next pull request takes the file away |
+| A file of an entry that somebody took out is there again | Nothing. Only a person brings it back, and the next pull request takes the file away. Once the entry is back, what the file says waits beside it |
 | The files have a mistake | Nothing of this commit comes in, and nothing goes there. The card shows each mistake with its file and line |
 | All files are gone at once | Nothing. That looks like a mistake: the card says so, and goes on when they are back |
 | `company-map.yaml` names another area | It counts for an entry that is new. Of the others the page decides, and the pull request says so |

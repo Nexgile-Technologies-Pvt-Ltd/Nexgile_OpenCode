@@ -15,7 +15,7 @@ import { approvedFor } from '../out.ts'
 import { byRepository, WHOLE } from './env.ts'
 import { mistakesOf, Stopped } from './out-of-step.ts'
 import type { Head, Look } from './run.ts'
-import { putCommit, putFiles, readFiles, type HomeFile } from './store.ts'
+import { putCommit, putFiles, readFiles, UNHEARD, type HomeFile } from './store.ts'
 
 const AT_ONCE = 8
 /** With so many new files it is worth knowing which of them the map itself wrote: they are not read. */
@@ -60,11 +60,12 @@ function isMeant(one: Filed, before: HomeFile | undefined): boolean {
   return one.becomes === 'older' && before?.digest !== undefined && before.digest !== null && before.digest !== one.digest && !before.sent.includes(one.digest)
 }
 
-export async function comeIn(at: Look, head: Head): Promise<void> {
+/** `unheard`: files that are as they were, and are news all the same (store.ts). */
+export async function comeIn(at: Look, head: Head, unheard: ReadonlySet<string>): Promise<void> {
   const { env, orgId, host, ref } = at
   const before = await at.inOrg('company_map_home.files', readFiles)
   const there = await treeOf(at, head)
-  const changed = new Map([...there].flatMap(([path, { sha }]) => (before.get(path)?.blob === sha ? [] : [[path, sha] as const])))
+  const changed = new Map([...there].flatMap(([path, { sha }]) => (before.get(path)?.blob === sha && !unheard.has(path) ? [] : [[path, sha] as const])))
   const gone = [...before.keys()].filter((path) => !there.has(path))
   const keysThere = new Set([...there.keys()].flatMap((path) => { const key = keyOfPath(path); return key ? [nameOf(key)] : [] }))
   const goneKeys = gone.flatMap((path) => { const key = before.get(path)!.key; return key && !keysThere.has(nameOf(key)) ? [key] : [] })
@@ -137,8 +138,8 @@ function filesNow({ there, before, own, found, areaOf, isAreasKnown }: { there: 
     const area = isAreasKnown ? areaOf(now.key) : old?.area ?? null
     // what the platform wrote before is no news any more once it is there
     const at = old ? old.sent.indexOf(now.digest) : -1
-    const sent = old ? old.sent.slice(at + 1) : []
-    if (old?.blob !== blob || old.area !== area || sent.length !== old.sent.length) files.push({ path, blob, ...now, area, sent })
+    const sent = one?.becomes === 'out' ? [UNHEARD] : old ? old.sent.slice(at + 1).filter((digest) => !one || digest !== UNHEARD) : []
+    if (old?.blob !== blob || old.area !== area || sent.join() !== old.sent.join()) files.push({ path, blob, ...now, area, sent })
   }
   return files
 }
