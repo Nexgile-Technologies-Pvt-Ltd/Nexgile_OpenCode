@@ -13,7 +13,7 @@ import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { FIT_BY, FIT_RULES, FOLLOWS, SENSELESS, SEVERITIES, TOPIC_FITS } from '@nexgile/agent-spec/content-rules'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BENCH_IMAGES, PACKAGE_KINDS, WORKBENCH_DOES, WORKBENCH_ENDS, BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, NOT_ASKED_BEFORE, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
@@ -246,6 +246,23 @@ const caseGivenOut = z.strictObject({
 })
 
 /** Every form that was ever written. Add a version; never change or remove one. */
+const outsideAsked2 = z.strictObject({
+  type: z.literal('outside.asked'),
+  v: v2,
+  outsideId: name,
+  about: z.enum(['approval', 'question']),
+  askedId: name,
+  address: personal(words),
+  name: personal(words.nullable()),
+  language: name,
+  until: time,
+  link: count,
+  by: name.nullable(),
+  refused: z.enum(NOT_ASKED_BEFORE).nullable(),
+  group: personal(words.nullable()),
+  insteadOf: name.nullable(),
+})
+
 export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'run.started': {
     1: z.strictObject({
@@ -963,24 +980,11 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       until: time,
       link: count,
       by: name.nullable(),
-      refused: z.enum(NOT_ASKED).nullable(),
+      refused: z.enum(NOT_ASKED_BEFORE).nullable(),
     }),
-    2: z.strictObject({
-      type: z.literal('outside.asked'),
-      v: v2,
-      outsideId: name,
-      about: z.enum(['approval', 'question']),
-      askedId: name,
-      address: personal(words),
-      name: personal(words.nullable()),
-      language: name,
-      until: time,
-      link: count,
-      by: name.nullable(),
-      refused: z.enum(NOT_ASKED).nullable(),
-      group: personal(words.nullable()),
-      insteadOf: name.nullable(),
-    }),
+    2: outsideAsked2,
+    // somebody has said no to what agents do with them
+    3: outsideAsked2.extend({ v: v3, refused: z.enum(NOT_ASKED).nullable() }),
   },
   'outside.sent': {
     1: z.strictObject({

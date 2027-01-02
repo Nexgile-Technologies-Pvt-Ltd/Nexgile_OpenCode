@@ -1597,6 +1597,8 @@ type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 /** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. `said_no`: they want no email of an agent. */
 export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content', 'said_no'] as const
 export type NotAsked = (typeof NOT_ASKED)[number]
+/** The ones that the first two versions of `outside.asked` have: a version of the Runtime from before reads no other one. */
+export const NOT_ASKED_BEFORE = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const satisfies readonly NotAsked[]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
 interface OutsideAsked1 {
@@ -1615,7 +1617,7 @@ interface OutsideAsked1 {
   /** Who made the new link. Null: the package asks. */
   by: string | null
   /** Null: they are asked. */
-  refused: NotAsked | null
+  refused: (typeof NOT_ASKED_BEFORE)[number] | null
 }
 
 /** Of several, of whom so many have to say yes, or of somebody whom a person of the area has added (STP-3): `by` with the first link says who it was. */
@@ -1626,7 +1628,13 @@ interface OutsideAsked2 extends Omit<OutsideAsked1, 'v'> {
   insteadOf: string | null
 }
 
-type OutsideAsked = OutsideAsked1 | OutsideAsked2
+/** Written when they have said no to what agents do with them. */
+interface OutsideAsked3 extends Omit<OutsideAsked2, 'v' | 'refused'> {
+  v: 3
+  refused: NotAsked | null
+}
+
+type OutsideAsked = OutsideAsked1 | OutsideAsked2 | OutsideAsked3
 
 /**
  * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
@@ -2165,7 +2173,7 @@ export const RUN_EVENTS = {
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
-  'outside.asked': [1, 2],
+  'outside.asked': [1, 2, 3],
   'outside.sent': [1, 2],
   'outside.opened': [1],
   'outside.answered': [1, 2],

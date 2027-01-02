@@ -279,6 +279,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3', channel: 'slack' },
   { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
   { type: 'outside.asked', v: 2, outsideId: 'outside-3', about: 'approval', askedId: 'approval-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: 'person-3', refused: null, group: 'Ada Example', insteadOf: 'outside-1' },
+  { type: 'outside.asked', v: 3, outsideId: 'outside-4', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: 'said_no', group: null, insteadOf: null },
   { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
   { type: 'outside.sent', v: 2, outsideId: 'outside-3', kind: 'settled', link: 1, address: 'ada@example.test', subject: 'Settled: A question to Ada Example', text: 'Dear Ada Example,\n\nthis is settled.', design: { name: 'customers', number: 3 } },
   { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },

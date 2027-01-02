@@ -33,7 +33,7 @@ export function sentencesText(event: Event, agent: string, words: Words): string
     return action === null ? words.sentence('runs.sentences.allTakenOut', { agent, who }) : words.sentence('runs.sentences.text.allTakenOut', { action, who })
   }
   if (action !== null) {
-    const values = { agent, who, action, held: event.deeds?.held ?? held, claims: event.deeds?.said ?? claims }
+    const values = { agent, who, action, held: share.deeds?.held ?? held, claims: share.deeds?.said ?? claims }
     return became in OF_TEXT ? words.sentence(OF_TEXT[became === 'stopped' && person === null ? 'nobody' : became], values) : plainWord(became)
   }
   if (isAboutWork(share) || isWorkWrong(share)) {

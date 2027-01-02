@@ -3878,6 +3878,33 @@
       },
       "private": "AAFMkA595pnsOxUB6UlR3pFvIIeSntD79cbIzMKx1XiZ69mxGZApNYIubA81FNsqzvsR5B5jZnMcJUFLgh/I1ZjyGNAt3v2c9jaRf5GrmoOVzQLxKqAsCUFo+RBq2WhpnpGrhMVo9LzC7TAoFOWeVyN9mkAhJlFJhka47qTjnAOr+4DAeOE5RSlc+0o/4r+4fNJikcUGRHLLm1agHi8F1JMbnwBZK3BUX8Mn/qvCNIepLsyp7nIrPS74qrZFPeuDmT/M+w5KQGFkdyjzkbIr1EsjZ+2Dnxuqdk1jbClj8YykieiOmmfHJqVfsFpJqSwXFf4SVzAcWeoKrgDEs+A1gszcu9qUsKW4UfxLlh+JwyLSxfmTgEA5cI0j1QhuUw0cKFZ/k/NIja6cRte2Mg1XGeLVCsXyIJ6Cn60OG43EnMNtCXQZV3taxr+jSAkPKa2MWZW8GtMgiajzb+sytH1DT+GdDjliXIdyzslLIga6n4RFoSBGWWJw5epyaWZ3nCz3ppVtuo7boPVtquV9mJHsWkTl3CC7Ea4wkX+wPhtODwq5BVI/uB67mUX4udmKlJRuQcxcI72KoF6HpxFf64K2aNcw0YeOJYtiJ6giQN38rJck0iWS15GcsOOLy+6zFhVGi6xNqO2yZ95xyyG7dXSfffhYMaV+o1U1+Fm9ixky8UtOFQ5I3RXC28X2ykiXa2185NUciGhdVKYsBOx/AMy2yixYpI4MhArxv6ORu/RiuQaurHfMrFrFn3mIQyNFs9JGHCWInOF3vts=",
       "digest": "3671c8af3144a682ed1b2eb5f580c1fbddd339924173f7756966f96cf2eff0d6"
+    },
+    {
+      "number": 138,
+      "key": "example-138",
+      "at": "2026-12-04T10:02:18.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.asked",
+      "v": 3,
+      "previousDigest": "3671c8af3144a682ed1b2eb5f580c1fbddd339924173f7756966f96cf2eff0d6",
+      "details": {
+        "type": "outside.asked",
+        "v": 3,
+        "outsideId": "outside-4",
+        "about": "question",
+        "askedId": "question-1",
+        "language": "en",
+        "until": "2026-12-04T10:30:00.000Z",
+        "link": 1,
+        "by": null,
+        "refused": "said_no",
+        "insteadOf": null
+      },
+      "private": "AAHAmTwIbwxizBqvV09dnAOQFV2PLFa++HPMsOQwhOFp/AcL5oJLhRyW6gBAk/iKYnFULnh36kWJiM6ehFy0s5DJty0uKub8EmKHioPUGFDqIZ3LuvAWkYxHJHhr/Q==",
+      "digest": "3604c0e93b49fbdc93ed12f7c5b1070050c6f40c6c320e9eeb469d3c45bd9673"
     }
   ]
 }
