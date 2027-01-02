@@ -109,6 +109,8 @@ export interface BitbucketClient {
   mergeChecks(r: BitbucketRepoRef, number: number): Promise<BitbucketMergeChecks | null>
   /** The oldest first; not those that are deleted or still being written. */
   comments(r: BitbucketRepoRef, number: number): Promise<BitbucketComment[]>
+  /** #2305: writes a comment below the pull request, or as an answer to the comment `to`; answers its address when Bitbucket says it. */
+  addComment(r: BitbucketRepoRef, number: number, body: string, to?: number): Promise<string | undefined>
   /** Merges a pull request that was read just now; the source branch stays. */
   merge(r: BitbucketRepoRef, pr: BitbucketPr, strategy: string): Promise<void>
   isPrivate(r: BitbucketRepoRef): Promise<boolean>

@@ -188,6 +188,8 @@ restricted. So nothing is pushed in a person's name to the main branch, the deve
   of a repository's settings, so put the same text into that file.
 - **Later work.** When the thread pushes again and reports, for example after a comment of a colleague, Nexgile adds the summary of that report to the description of the
   pull request. A description that people wrote anew stays as it is.
+- **Comments of a review.** What a colleague writes on the pull request of a thread reaches its agent, which repairs what is clear, pushes, and answers each comment
+  where it stands. Every answer ends with "Written by Nexgile OpenCode.". Who wrote the comment resolves the conversation; an agent never does.
 - **Why a step failed.** The card of a pull request names the failed steps of its newest pipelines, with a link to each, and **Show
   log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log.
   Passwords, tokens and keys that Nexgile knows by their form are hidden. Bitbucket deletes old logs, and then Nexgile says so.
@@ -222,6 +224,7 @@ agent does not see it; Git gets it from Nexgile when it asks.
 | Tasks that wait for what happens in a repository | Repositories: **Read** and Pull requests: **Read**; for deployments also Pipelines: **Read** |
 | Drift checks on pull requests | Pull requests: **Read**, and the webhook |
 | The automatic review of pull requests | Repositories: **Read** and Pull requests: **Read** |
+| Answers of an agent to the comments of a review | Pull requests: **Read** |
 | Commands in comments (`/nexgile` and a task) that change code | Repositories: **Write**, Pull requests: **Write**, and the webhook with **Comment created** |
 
 ## What the check does

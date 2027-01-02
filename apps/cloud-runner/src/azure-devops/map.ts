@@ -74,6 +74,9 @@ function associationOf(c: AzureComment, f: AzurePrFacts): string {
   return (f.visibility ?? '').toLowerCase() === 'private' || f.pr.votes.some(v => v.vote > 0 && v.person.id === c.author.id) ? 'MEMBER' : 'NONE'
 }
 
+/** #2305: how an answer names it: a comment has a number of its own only within its thread. */
+const placeOf = (c: AzureComment) => ({ ref: `${c.threadId}.${c.commentId}`, talk: String(c.threadId) })
+
 const pageOf = (url: string, c: AzureComment) => `${url}?discussionId=${c.threadId}`
 
 export function prViewOf(f: AzurePrFacts): PrView {
@@ -86,6 +89,7 @@ export function prViewOf(f: AzurePrFacts): PrView {
     authorAssociation: associationOf(c, f),
     body: c.body,
     url: pageOf(f.url, c),
+    ...placeOf(c),
   }))
   const reviews: PrReview[] = pr.votes.filter(v => v.vote !== 0).map(v => ({ id: `vote:${v.person.id}:${v.vote}`, author: { login: v.person.login }, authorAssociation: 'MEMBER', body: '', state: v.vote > 0 ? 'APPROVED' : 'CHANGES_REQUESTED' }))
   return {
@@ -122,6 +126,7 @@ export function inlineCommentsOf(f: AzurePrFacts): PrInlineComment[] {
     path: c.path,
     line: c.line,
     html_url: pageOf(f.url, c),
+    ...placeOf(c),
   }]))
 }
 

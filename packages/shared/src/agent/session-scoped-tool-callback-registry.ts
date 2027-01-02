@@ -257,6 +257,12 @@ export function isThreadSession(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.has(sessionId);
 }
 
+/** #2305: whether the session is offered `review_comments` and `answer_review`: a Git host other than GitHub is connected, whose requests it has no command line for. */
+export function sessionReadsReviews(sessionId: string | undefined): boolean {
+  if (!sessionId) return false;
+  return (threadReportCallbacks.get(sessionId) ?? getSessionScopedToolCallbacks(sessionId)?.prWatch)?.reviews?.isHere() === true;
+}
+
 /** Whether the session runs a thread whose cloud run has steps (CWK-2: it is offered `report_step`). */
 export function threadHasRunSteps(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.step !== undefined;

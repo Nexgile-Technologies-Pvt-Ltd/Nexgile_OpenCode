@@ -20,7 +20,7 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, sessionReadsReviews, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -463,6 +463,8 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     // AUT-6: it looks into an alarm
     includeIncident: threadLooksIntoAlarm(this.config.session?.id),
     includeMeasure: threadMeasures(this.config.session?.id),
+    // #2305: a request's comments at a host without a command line
+    includeReviews: sessionReadsReviews(this.config.session?.id),
     // CWK-4: its change can be tried out here; or this is the agent that tries one
     includeTryItOut: threadTriesOut(this.config.session?.id),
     includeTryOut: sessionTriesOut(this.config.session?.id),

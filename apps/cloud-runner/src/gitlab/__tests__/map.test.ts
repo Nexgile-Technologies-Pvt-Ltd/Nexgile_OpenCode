@@ -116,8 +116,8 @@ describe('prViewOf', () => {
     ]
     const view = prViewOf(mr(), NO_APPROVALS, notes, { visibility: 'private' })
     expect(view.comments).toEqual([
-      { id: 'note:1', author: { login: 'ana' }, authorAssociation: 'MEMBER', body: 'Please rename it', url: `${WEB}#note_1` },
-      { id: 'note:6', author: { login: 'renovate', is_bot: true }, authorAssociation: 'MEMBER', body: 'note 6', url: `${WEB}#note_6` },
+      { id: 'note:1', author: { login: 'ana' }, authorAssociation: 'MEMBER', body: 'Please rename it', url: `${WEB}#note_1`, ref: '1', talk: 'd1' },
+      { id: 'note:6', author: { login: 'renovate', is_bot: true }, authorAssociation: 'MEMBER', body: 'note 6', url: `${WEB}#note_6`, ref: '6', talk: 'd6' },
     ])
   })
 
@@ -141,8 +141,8 @@ describe('inlineCommentsOf', () => {
       note(5, { type: 'DiffNote', position: { new_line: 1 } }),
     ]
     expect(inlineCommentsOf({ web_url: WEB }, notes, NO_APPROVALS, { visibility: 'private' })).toEqual([
-      { id: 2, user: { login: 'ana', type: 'User' }, author_association: 'MEMBER', body: 'Off by one', path: 'src/a.ts', line: 12, html_url: `${WEB}#note_2` },
-      { id: 3, user: { login: 'ci', type: 'Bot' }, author_association: 'MEMBER', body: 'Removed?', path: 'src/old.ts', line: 3, html_url: `${WEB}#note_3` },
+      { id: 2, user: { login: 'ana', type: 'User' }, author_association: 'MEMBER', body: 'Off by one', path: 'src/a.ts', line: 12, html_url: `${WEB}#note_2`, ref: '2', talk: 'd2' },
+      { id: 3, user: { login: 'ci', type: 'Bot' }, author_association: 'MEMBER', body: 'Removed?', path: 'src/old.ts', line: 3, html_url: `${WEB}#note_3`, ref: '3', talk: 'd3' },
     ])
     expect(inlineCommentsOf({ web_url: WEB }, notes, NO_APPROVALS, { visibility: 'public' }).map(c => c.author_association)).toEqual(['NONE', 'NONE'])
   })

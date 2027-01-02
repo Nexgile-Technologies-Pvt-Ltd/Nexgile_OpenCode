@@ -15,7 +15,7 @@ import { gitlabCheckAt, type CheckAt } from '@nexgile/shared/threads/check-at'
 import { gitlabApprovalsOf, isGitlabProgram, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
 import { failedTestsOfGitLab, gitlabChildrenOf, gitlabJobsOf, type GitLabChild } from '@nexgile/shared/threads/host-jobs'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
-import { withoutDecidingActions } from '@nexgile/shared/threads/quick-actions'
+import { withoutDecidingActions, withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
 import { HostRest, type HostAnswer, type HostRestOptions, type HostRules, type HostStreamed, type HostTextReader } from '../host-rest.ts'
 
 /** A project as the client addresses it. */
@@ -57,7 +57,7 @@ export interface GitLabNote {
   type: string | null
   body: string
   /** `bot`: a program's account (`isGitlabProgram`). */
-  author: { username: string; bot?: boolean }
+  author: { username: string; bot?: boolean; id?: number }
   system: boolean
   resolvable?: boolean
   resolved?: boolean
@@ -68,6 +68,12 @@ export interface GitLabNote {
 }
 
 export type { GitLabApprovals }
+
+/** GitLab's role from which on somebody may push. */
+const DEVELOPER = 30
+
+/** A note as GitLab gets it: no line of it is an order (`/merge`), and it calls nobody but those it names: `@all` is everybody in the project. */
+export const noteText = (body: string): string => withoutQuickActions(body).replace(/(^|[^\w`/@.])@(?=all\b)/gi, '$1@\u200b')
 
 /** Pages of `discussions` read at most (100 per page). */
 export const GITLAB_MAX_PAGES = 20
@@ -238,6 +244,33 @@ export class GitLabClient {
   }
 
   /**
+   * #2305: `POST /projects/:id/merge_requests/:iid/discussions/:discussion_id/notes`, or `…/notes` below the merge request
+   * (https://docs.gitlab.com/api/discussions/#add-note-to-existing-merge-request-thread, read 31 December 2026). Answers the note's id.
+   */
+  async addNote(p: GitLabProjectRef, iid: number, body: string, discussionId?: string): Promise<number | null> {
+    const at = `${projectPathOf(p)}/merge_requests/${iidOf(iid)}`
+    const a = await this.request('mr_note_create', p.apiBase, 'POST', discussionId === undefined ? `${at}/notes` : `${at}/discussions/${encodeURIComponent(discussionId)}/notes`, { body: noteText(body) }, p.projectPath)
+    const id = (a.json as { id?: unknown } | null)?.id
+    return typeof id === 'number' ? id : null
+  }
+
+  /**
+   * #2305: whether this account may push to the project: Developers and above may
+   * (https://docs.gitlab.com/api/project_members/#retrieve-a-member-of-a-project-including-inherited-and-invited-members). Null: GitLab did not say.
+   */
+  async mayPush(p: GitLabProjectRef, userId: number): Promise<boolean | null> {
+    try {
+      const { json } = await this.request('member', p.apiBase, 'GET', `${projectPathOf(p)}/members/all/${userId}`, undefined, p.projectPath)
+      const { state, access_level } = (json ?? {}) as { state?: unknown; access_level?: unknown }
+      return state === 'active' && typeof access_level === 'number' && access_level >= DEVELOPER
+    } catch (error) {
+      if (error instanceof GitLabApiError && error.status === 404) return false
+      if (error instanceof GitLabApiError && error.status === 403) return null
+      throw error
+    }
+  }
+
+  /**
    * `GET /projects/:id`: how the project merges (`squash_option`: `always`, `default_on`, `default_off`, `never`), its
    * default branch, its visibility (`private`, `internal`, `public`) and the description that its settings give to a merge
    * request (`merge_requests_template`, which only those who may change the project get, on a paid plan).
@@ -379,13 +412,13 @@ function isMr(v: unknown): v is GitLabMr {
 function noteOf(v: unknown, discussionId: string): GitLabNote | null {
   const o = v as Record<string, unknown> | null
   if (!o || typeof o !== 'object' || typeof o.id !== 'number') return null
-  const author = o.author as { username?: unknown; bot?: unknown } | null
+  const author = o.author as { username?: unknown; bot?: unknown; id?: unknown } | null
   const position = o.position && typeof o.position === 'object' ? (o.position as GitLabNote['position']) : null
   return {
     id: o.id,
     type: typeof o.type === 'string' ? o.type : null,
     body: typeof o.body === 'string' ? o.body : '',
-    author: { username: typeof author?.username === 'string' ? author.username : '', ...(isGitlabProgram(author) ? { bot: true } : {}) },
+    author: { username: typeof author?.username === 'string' ? author.username : '', ...(isGitlabProgram(author) ? { bot: true } : {}), ...(typeof author?.id === 'number' ? { id: author.id } : {}) },
     system: o.system === true,
     resolvable: o.resolvable === true,
     resolved: o.resolved === true,

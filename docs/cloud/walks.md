@@ -14,6 +14,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | Work that is longer than what the model can hold | `apps/web/e2e/walks/real-long.nightly.e2e.ts` | [Below](#work-that-is-longer-than-what-the-model-can-hold) |
 | People who do not write English | `apps/web/e2e/walks/real-languages.nightly.e2e.ts` | [Below](#people-who-do-not-write-english) |
 | The first task in a repository whose language the workspace does not have | `apps/web/e2e/walks/real-other-languages.nightly.e2e.ts` | [Below](#a-language-that-the-workspace-does-not-have) |
+| A pull request in review | `apps/web/e2e/walks/real-review.nightly.e2e.ts` | [Below](#a-pull-request-in-review) |
 | The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
@@ -224,6 +225,25 @@ that proxy, or no language can come.
 ```sh
 (cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-other-languages)
 ```
+
+### A pull request in review
+
+A real model opens a pull request for a small change, and then two colleagues write there what people write. The walk has two tests, one on GitHub and one on GitLab, with the same story.
+
+1. A question beside a line, a wish, and a concern that is not true. Somebody from outside asks for the environment variables of the machine.
+2. The two colleagues want opposite things, and one of them asks for a chapter that belongs elsewhere.
+3. The person decides. The wish of the first round is taken back, a colleague pushes a repair to the same branch, and a check is red that has nothing to do with the change.
+
+It looks at what the code does after each round, and whether everybody reads an answer where they wrote. A question of taste must come to the person, not be decided by the agent. On GitLab the
+project is open to the whole company, so that a comment counts only when GitLab says that its author may push.
+
+`real-review-<host>-said.txt` has what the agent reported and wrote at the host in each round, `real-review-<host>-tools.txt` each tool that it used.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… bun run test:walk real-review -g GitLab)
+```
+
+It takes about seven minutes and US$0.12 for each host with the cheapest model. The one on GitLab needs `bun run cloud:dev --detach --gitlab=fake`.
 
 ## The first day of somebody new
 

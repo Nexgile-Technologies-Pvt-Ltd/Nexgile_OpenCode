@@ -136,6 +136,10 @@ export class BitbucketPullRequests implements PullRequestHost<BitbucketRepoRef, 
     return this.of(r).updateDescription(r, number, description)
   }
 
+  comment(r: BitbucketRepoRef, number: number, body: string, to?: string): Promise<string | undefined> {
+    return this.of(r).addComment(r, number, body, to === undefined ? undefined : Number(to))
+  }
+
   retarget(r: BitbucketRepoRef, number: number, target: string): Promise<void> {
     return this.of(r).setTargetBranch(r, number, target)
   }

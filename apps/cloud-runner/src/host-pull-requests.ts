@@ -10,6 +10,7 @@
  *   just made when it is at most 15 s old.
  * - `prMerge`: merges at the head that was read, so a push after the read is never merged unread.
  * - `prJobs` and `prJobLog` (PRQ-8): the jobs of the checks of the newest commit, and why one of them failed.
+ * - `prAnswer` (#2305): writes answers below the comments that stand on the pull request now.
  * - `checkAt` (AUT-7): one check of a commit, by its name.
  * - `prTemplate` (PRQ-11): the team's template, a file of the repository. The default description that a Bitbucket repository has in its settings is
  *   told by no address that Atlassian describes, so a team that wants it here has it as `.bitbucket/pull_request_template.md`.
@@ -17,11 +18,12 @@
  *
  * Each error is an `Error` whose message the card shows ("Could not open a pull request from <branch>: …").
  */
-import { repositoryTemplate, type CommandRunner, type PrAddress, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { repositoryTemplate, writeAnswers, type AnswerWritten, type CommandRunner, type PrAddress, type RequestAnswer, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
 import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { FailedTest, HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import { linkComments } from '@nexgile/shared/threads/pr-reviews'
 import { checkFailed, summarizePr, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { HOST_WORDS, type RequestHost, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
@@ -54,6 +56,8 @@ export interface PullRequestHost<R extends { fullName: string }, F> {
   reopen(r: R, number: number): Promise<void>
   /** Who the connection signs in as, by the name that its comments have. */
   viewerLogin(r: R): Promise<string>
+  /** #2305: writes a comment below the pull request, or below the comment `to` (its `ref` in `map.ts`) in its conversation; answers its address. */
+  comment(r: R, number: number, body: string, to?: string): Promise<string | undefined>
   /** The first way that the target branch allows, of those that GitHub's Merge button knows too. */
   mergeMethod(r: R, number: number): Promise<ThreadMergeMethod>
   /** Merges at the commit `head` or not at all. A rule of the branch is never overridden. */
@@ -138,6 +142,21 @@ export class Kept<T> {
     this.values.set(key, { at: now, value })
     value.catch(() => this.values.delete(key))
     return value
+  }
+}
+
+type Commented = Pick<PrInlineComment, 'ref' | 'talk' | 'body'> & { url?: string }
+
+/** #2305: the comments that stand open on a request, as `writeAnswers` looks them up. `sent`: how the host keeps the words that it is given. */
+export function openComments(view: PrView, inline: readonly PrInlineComment[], sent: (body: string) => string = body => body): { comment(to: string): Commented | undefined; words(body: string): string; isThere(body: string, at: Commented | undefined): boolean } {
+  const below: Commented[] = view.comments ?? []
+  const all = [...below, ...inline.map(c => ({ ...c, url: c.html_url }))]
+  // the address of a comment at Azure DevOps names its thread only: then the newest one there
+  const comment = (to: string) => all.find(c => c.ref === to) ?? all.findLast(c => c.talk === to)
+  return {
+    comment,
+    words: body => linkComments(body, ref => comment(ref)?.url),
+    isThere: (body, at) => (at ? all.filter(c => c.talk === at.talk) : below).some(c => c.body?.trim() === sent(body).trim()),
   }
 }
 
@@ -236,6 +255,20 @@ export class ThreadPullRequests<R extends { fullName: string }, F> implements Th
     const last = this.last.get(pr.url)
     const fresh = last && this.now().getTime() - last.at <= READ_FRESH_MS
     return this.host.inlineCommentsOf(fresh ? last.facts : await this.factsOf(pr, `Could not read the review comments of ${this.named(pr)}`))
+  }
+
+  async prAnswer(_cwd: string, pr: PrAddress, answers: readonly RequestAnswer[]): Promise<AnswerWritten[]> {
+    const r = this.repositoryOfPr(pr)
+    const facts = await this.factsOf(pr, `Could not read the comments of ${this.named(pr)}`)
+    try {
+      return await writeAnswers(answers, {
+        ...openComments(this.host.viewOf(facts), this.host.inlineCommentsOf(facts)),
+        write: (body, at) => this.host.comment(r, pr.number, body, at?.ref),
+        why: error => (error instanceof HostRequestError ? error : this.host.failed(error, 'It was not written')).message,
+      })
+    } finally {
+      this.last.delete(pr.url)
+    }
   }
 
   async viewerLogin(_cwd: string, pr: PrAddress): Promise<string> {

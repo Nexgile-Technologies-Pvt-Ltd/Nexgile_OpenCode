@@ -257,6 +257,25 @@ describe('reading', () => {
     expect(await t.prBody(cwd, prAt(number))).toBe('')
   })
 
+  test('answers stand below the comments that they answer, one without a comment below the pull request (#2305)', async () => {
+    const t = host()
+    const { name } = branch()
+    const { number } = await t.prCreate(cwd, { head: name, title: 'Limits', body: '' })
+    const why = repository.comment(number, 'Why 500?', mia)
+    const line = repository.comment(number, 'Use a constant.', mia, { inline: { path: 'src/limits.ts', to: 3 } })
+    const or = repository.comment(number, 'Or two.', mia, { inline: { path: 'src/limits.ts', to: 3 }, parent: line.id })
+    const answers = [{ to: String(why.id), body: 'The memory.' }, { to: String(or.id), body: 'One is enough.' }, { body: 'All is done.' }, { to: '99999', body: 'Nobody' }]
+    const written = await t.prAnswer(cwd, prAt(number), answers)
+    expect(written.map(w => w.state)).toEqual(['written', 'written', 'written', 'no_such_comment'])
+    const said = () => pullRequest(number).comments.slice(3).map(c => [c.body, c.parent ?? null, c.user === bot])
+    expect(said()).toEqual([['The memory.', why.id, true], ['One is enough.', or.id, true], ['All is done.', null, true]])
+    expect(written[0]).toEqual({ state: 'written', url: expect.stringContaining(`/pull-requests/${number}`) })
+    expect((await t.prAnswer(cwd, prAt(number), answers.slice(0, 3))).map(w => w.state)).toEqual(['was_there', 'was_there', 'was_there'])
+    expect(said()).toHaveLength(3)
+    token = READER
+    expect((await host().prAnswer(cwd, prAt(number), [{ to: String(why.id), body: 'Again' }]))[0]!.state).toBe('written')
+  })
+
   test('who the connection signs in as: a person by the name of their comments, an access token has none', async () => {
     const t = host()
     expect(await t.viewerLogin(cwd, prAt(1))).toBe('')

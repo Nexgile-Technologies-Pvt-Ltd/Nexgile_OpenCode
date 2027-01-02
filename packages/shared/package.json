@@ -228,6 +228,7 @@
     "./threads/quick-actions": "./src/threads/quick-actions.ts",
     "./threads/code-check": "./src/threads/code-check.ts",
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
+    "./threads/pr-reviews": "./src/threads/pr-reviews.ts",
     "./threads/host-checks": "./src/threads/host-checks.ts",
     "./threads/check-logs": "./src/threads/check-logs.ts",
     "./threads/failed-jobs": "./src/threads/failed-jobs.ts",

@@ -341,6 +341,38 @@ describe('watching a thread\'s pull request', () => {
     expect(told()[0]).not.toContain('Looks fine')
   })
 
+  it('at a host without a command line more than twenty comments come in two messages, none twice and none lost (#2305)', async () => {
+    const th = threadWithPr({ url: 'https://gitlab.com/acme/shop/-/merge_requests/7' })
+    github.view = { ...github.view, url: th.pr!.url, comments: Array.from({ length: 27 }, (_, n) => ({ id: `note:${n}`, author: { login: 'mia' }, authorAssociation: 'MEMBER', body: `Comment number ${n}.`, ref: `${n}`, talk: `d${n}` })) }
+    const numbers = (text = '') => [...text.matchAll(/Comment number (\d+)\./g)].map(m => Number(m[1]))
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toStartWith('GitLab: 27 new review comments on merge request !7.')
+    expect(told()[0]).toContain('…and 7 more, which come with the next message.')
+    endTurn()
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(2)
+    expect(numbers(told()[0])).toEqual(Array.from({ length: 20 }, (_, n) => n))
+    expect(numbers(told()[1])).toEqual(Array.from({ length: 7 }, (_, n) => n + 20))
+    endTurn()
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(2)
+  })
+
+  it('what an agent of ours signed is no news, also where the account of the connection has no name (#2305)', async () => {
+    const th = threadWithPr({ url: 'https://bitbucket.org/acme/shop/pull-requests/7' })
+    github.view.url = th.pr!.url
+    github.inline = [{ id: 5, user: { login: 'contoso access token', type: 'Bot' }, author_association: 'NONE', body: 'Done in 1a2b3c4.\n\nWritten by Nexgile OpenCode.', path: 'src/a.ts', line: 3, ref: '5', talk: '4' }]
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toEqual([])
+  })
+
   it('tells nothing while the card\'s switch is off, and replays nothing when it is back on', async () => {
     const th = threadWithPr()
     await watcher.setWatching('ws', projectId, th.id, false)

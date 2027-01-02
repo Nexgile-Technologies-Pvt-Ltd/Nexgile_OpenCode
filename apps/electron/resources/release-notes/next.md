@@ -42,6 +42,12 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 - Updates are checked before they are installed: the app downloads the release's signed list of files and installs an update only when its signature is Nexgile's and the download matches it. On Linux, where the package manager installs updates as root, an update that fails the check is deleted and never installed; Settings > App > About says so. Update and site addresses set through environment variables are now used only over HTTPS.
 
+- **Answers to review comments on GitLab, Azure DevOps and Bitbucket** — A thread now answers each comment of a reviewer where it was written, as it does on GitHub: what it changed and in which commit, or why nothing has to change. **Address comments** and **Fix** read the open comments there too. Every answer is signed, and an agent never resolves a conversation.
+
+- **Comments in internal and public GitLab projects reach the thread** — Nexgile asks GitLab whether the author of a comment may push to the project. Before, only comments of people who had approved the merge request counted there.
+
+- **A reply comes with what it answers** — When a reviewer writes "yes, please do" below another comment, the agent reads that comment too.
+
 ## Bug Fixes
 
 - **Voice typing and web search use models that aren't being shut down** — Voice typing on an OpenAI key uses GPT-Transcribe. Web search on OpenAI and OpenRouter keys uses GPT-6 Luna, and on a Google key Gemini 3.5 Flash-Lite.

@@ -852,9 +852,20 @@ works there). On GitLab:
   the project's settings are read once in 10 minutes, so the first read makes 4, and the jobs of a failed pipeline once
   for each state of it (2 more). With the card's **Tell the thread
   about failing checks and review comments** on, a failed pipeline (with its address) and a new note go to the thread,
-  in the same "GitHub:" message as for GitHub. GitLab does not say what a note's author may do in the project, so a
-  note counts as a member's only on a private project or when its author approved the merge request; others are never
-  passed to the thread. Diff notes are inline comments.
+  in the same message as for GitHub, which begins with "GitLab:". A note does not say what its author may do in the
+  project, so it counts as a member's on a private project, when its author approved the merge request, or when GitLab
+  says that they may push (#2305; `GET …/members/all/:id`, once in 10 minutes for each author, for the last 30 of them);
+  others are never passed to the thread. Diff notes are inline comments.
+- **Comments of a review** (#2305; `packages/shared/src/threads/pr-reviews.ts`,
+  `packages/server-core/src/threads/request-reviews.ts`). At the hosts without a command line the agent has two tools:
+  `review_comments` lists the open conversations with an id for each comment, and `answer_review` writes the answers where
+  the comments stand (`ThreadGitHost.prAnswer`): GitLab `POST …/discussions/:id/notes` or `…/notes`, Azure DevOps
+  `…/threads/{id}/comments` or `…/threads` (closed from the start), Bitbucket `…/comments` with its parent. They are
+  offered while such a host is connected, to a thread and to a Coding chat, and work on the requests of the own session
+  only. The app signs each answer, hides secrets by their form, makes GitLab's orders (`/merge`) and `@all` harmless, and
+  does not write again what stands there already. After a refusal the rest is not tried. A comment with our signature is
+  no news for the watcher, so that agents do not answer each other. A comment that answers another one comes with that
+  one; of a comment of somebody who may not write to the repository only that it is there.
 - **Merge it** and **Merge when ready** merge from the runner (`PUT …/merge` with the head that was read and the
   project's method: `squash` when the project requires it, else a merge commit); GitLab's own "merge when pipeline
   succeeds" is never asked for. A push after the read makes GitLab answer 409: "Merge request !N was not merged: its

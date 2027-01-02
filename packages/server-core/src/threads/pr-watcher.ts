@@ -55,6 +55,7 @@ import {
   prBehindRepairMessage,
   prChecksMessage,
   prConflictRepairMessage,
+  PR_FEEDBACK_MAX,
   prFeedback,
   prFeedbackMessage,
   prSignature,
@@ -523,7 +524,10 @@ export class ThreadPrWatcher {
         seen.add(key)
         return false
       })
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE, requestHostOf(pr.url))))
+      const host = requestHostOf(pr.url)
+      // `gh` reads the rest of a long list; at another host it comes with the next look
+      const told = host && watching ? freshFeedback.slice(0, PR_FEEDBACK_MAX) : freshFeedback
+      this.tell(workspaceId, projectId, thread.id, watching, seen, told, () => where(prFeedbackMessage(pr.number, freshFeedback, THREAD_PR_SIGNATURE, host)))
       if (watching && freshFeedback.some(({ key, ofReview }) => ofReview && seen.has(key))) entry.reviewRounds = [...rounds, now.toISOString()]
 
       if (freshChecks.length + freshFeedback.length > 0) {

@@ -103,10 +103,10 @@ describe('comments', () => {
       ],
     })
     expect(prViewOf(f).comments).toEqual([
-      { id: 'thread:5:1', author: { login: 'p-1@contoso.test' }, authorAssociation: 'MEMBER', body: 'Why 500?', url: `${URL_}?discussionId=5` },
-      { id: 'thread:6:1', author: { login: 'Build Service', is_bot: true }, authorAssociation: 'MEMBER', body: 'Why 500?', url: `${URL_}?discussionId=6` },
+      { id: 'thread:5:1', author: { login: 'p-1@contoso.test' }, authorAssociation: 'MEMBER', body: 'Why 500?', url: `${URL_}?discussionId=5`, ref: '5.1', talk: '5' },
+      { id: 'thread:6:1', author: { login: 'Build Service', is_bot: true }, authorAssociation: 'MEMBER', body: 'Why 500?', url: `${URL_}?discussionId=6`, ref: '6.1', talk: '6' },
     ])
-    expect(inlineCommentsOf(f)).toEqual([{ id: 70_003, user: { login: 'nexgile-app', type: 'User' }, author_association: 'MEMBER', body: 'Why 500?', path: 'src/limits.ts', line: 8, html_url: `${URL_}?discussionId=7` }])
+    expect(inlineCommentsOf(f)).toEqual([{ id: 70_003, user: { login: 'nexgile-app', type: 'User' }, author_association: 'MEMBER', body: 'Why 500?', path: 'src/limits.ts', line: 8, html_url: `${URL_}?discussionId=7`, ref: '7.3', talk: '7' }])
     expect(watchedOf(f).unresolvedThreads).toBe(2)
   })
 

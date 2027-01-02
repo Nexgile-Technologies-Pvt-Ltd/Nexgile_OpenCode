@@ -149,6 +149,11 @@ export class AzurePullRequests implements PullRequestHost<AzureRepoRef, AzurePrF
     return this.client.updateDescription(r, number, description)
   }
 
+  async comment(r: AzureRepoRef, number: number, body: string, to?: string): Promise<string | undefined> {
+    const thread = await this.client.addComment(r, number, body, to === undefined ? undefined : Number(to.split('.')[0]))
+    return thread === null ? undefined : `${azureWebUrl(r.webBase, r)}/pullrequest/${number}?discussionId=${thread}`
+  }
+
   retarget(r: AzureRepoRef, number: number, target: string): Promise<void> {
     return this.client.setTargetBranch(r, number, target)
   }

@@ -163,6 +163,30 @@ describe('reading', () => {
     expect(server.requests).toBe(10)
   })
 
+  test('answers stand in the threads of their comments; one without a comment is a thread that is closed from the start (#2305)', async () => {
+    const t = host()
+    const { name } = branch()
+    const { number } = await t.prCreate(cwd, { head: name, title: 'Limits', body: '' })
+    const pr = repository.pullRequests.find(p => p.id === number)!
+    const mia = (id: number, content: string) => ({ id, author: 'p-1', content, type: 'text' as const, by: { displayName: 'Mia', uniqueName: 'mia@contoso.test' } })
+    pr.threads.push({ id: 5, status: 'active', deleted: false, comments: [mia(1, 'Why 500?')] }, { id: 6, status: 'active', deleted: false, file: { path: 'src/limits.ts', line: 3 }, comments: [mia(1, 'Use a constant.'), mia(2, 'Or two.')] }, { id: 7, status: 'fixed', deleted: false, comments: [mia(1, 'Done with.')] })
+    const answers = [{ to: '5.1', body: 'The memory.' }, { to: '6.2', body: 'One is enough.' }, { body: 'All is done.' }, { to: '7.1', body: 'Too late' }, { to: '8.1', body: 'Nobody' }]
+    expect((await t.prAnswer(cwd, prAt(number), answers)).map(w => w.state)).toEqual(['written', 'written', 'written', 'no_such_comment', 'no_such_comment'])
+    const said = (id: number) => pr.threads.find(x => x.id === id)!.comments.map(c => c.content)
+    expect([said(5), said(6), said(7)]).toEqual([['Why 500?', 'The memory.'], ['Use a constant.', 'Or two.', 'One is enough.'], ['Done with.']])
+    // a policy of the branch may want every comment resolved: an answer must not hold the merge
+    expect(pr.threads.filter(x => x.comments[0]!.content === 'All is done.').map(x => x.status)).toEqual(['closed'])
+    expect([5, 6].map(id => pr.threads.find(x => x.id === id)!.status)).toEqual(['active', 'active'])
+    expect((await t.prAnswer(cwd, prAt(number), answers.slice(0, 2))).map(w => w.state)).toEqual(['was_there', 'was_there'])
+    // the address of a comment names its thread only
+    expect((await t.prAnswer(cwd, prAt(number), [{ to: '6', body: 'By its address.' }])).map(w => w.state)).toEqual(['written'])
+    expect(said(6).at(-1)).toBe('By its address.')
+    token = READER
+    const refused = await host().prAnswer(cwd, prAt(number), [{ to: '5.1', body: 'Again' }, { to: '5.1', body: 'And again' }])
+    expect(refused).toEqual([{ state: 'refused', why: expect.stringContaining('It was not written') }, { state: 'not_tried', why: expect.any(String) }])
+    expect(said(5)).toHaveLength(2)
+  })
+
   test('who the connection signs in as is read once in ten minutes', async () => {
     const t = host()
     const { name } = branch()

@@ -8,7 +8,9 @@
  * - `prBody` / `prEditBody`: the description. `prView`: the merge request, its approvals and its discussion in
  *   `gh pr view`'s shape (`map.ts`); `prInlineComments`: the discussion's diff notes, from the read `prView` just made
  *   when it is at most 15 s old, so a watcher read makes at most 3 calls (the project's settings, for `mergeMethod`
- *   and who may comment, are read once in 10 minutes).
+ *   and who may comment, are read once in 10 minutes). Of an internal or a public project also whether each author of a note may push,
+ *   once in 10 minutes for each (#2305): without that nobody's comment counted there but an approver's.
+ * - `prAnswer` (#2305): notes in the discussions of the comments that they answer.
  * - `viewerLogin`: the token's user (`GET /user`, its bot); `mergeMethod`: `squash` when the project requires it
  *   (`squash_option: always`), else `merge`; `prMerge`: `PUT …/merge` with the head that was read, so a push after the
  *   read is never merged unread (GitLab answers 409).
@@ -20,7 +22,7 @@
  *
  * Each error is an `Error` whose message the card shows ("Could not open a merge request from <branch>: …").
  */
-import { repositoryTemplate, type CommandRunner, type PrAddress, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { repositoryTemplate, writeAnswers, type AnswerWritten, type CommandRunner, type PrAddress, type RequestAnswer, type TemplateFor, type ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import { isToRepair, type HostJob, type JobLog, type LogLines, type RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
@@ -29,13 +31,15 @@ import type { BaseFailures, PrInlineComment, PrView } from '@nexgile/shared/thre
 import { templatePath, type PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import { readJobLog } from '@nexgile/shared/threads/read-job-log'
-import { Kept } from '../host-pull-requests.ts'
+import { Kept, openComments } from '../host-pull-requests.ts'
 import { HostRequestError } from '../host-rest.ts'
-import { GitLabApiError, type GitLabApprovals, type GitLabClient, type GitLabMr, type GitLabNote, type GitLabProjectRef } from './client.ts'
-import { inlineCommentsOf, prStateOf, prViewOf, threadPrOfMr, trainOf } from './map.ts'
+import { GitLabApiError, noteText, type GitLabApprovals, type GitLabClient, type GitLabMr, type GitLabNote, type GitLabProjectRef } from './client.ts'
+import { authorsToAsk, inlineCommentsOf, prStateOf, prViewOf, threadPrOfMr, trainOf, type MrPeople } from './map.ts'
 
 export const NOTES_FRESH_MS = 15_000
 export const PROJECT_FRESH_MS = 10 * 60_000
+/** Of so many people who commented on a project that is not private GitLab is asked what they may do. */
+const AUTHORS_ASKED_MAX = 30
 /** How deep pipelines may start others at GitLab, and how many of them are read. */
 const PIPELINES_DEEP = 3
 const PIPELINES_READ = 12
@@ -71,14 +75,16 @@ function said(error: unknown, what: string): HostRequestError {
 export class ThreadGitLab implements ThreadGitHost {
   private readonly now: () => Date
   /** The last discussion read by `prView`, by merge request address. */
-  private readonly notes = new Map<string, { at: number; notes: GitLabNote[]; approvals: GitLabApprovals; visibility: string | null }>()
+  private readonly notes = new Map<string, { at: number; notes: GitLabNote[]; approvals: GitLabApprovals; people: MrPeople }>()
   private readonly projects = new Map<string, { at: number; value: ReturnType<GitLabClient['project']> }>()
   private readonly viewers = new Map<string, { at: number; value: Promise<string> }>()
+  private readonly writers: Kept<boolean | null>
   private readonly failed: Kept<RequestJobs>
 
   constructor(private readonly o: ThreadGitLabOptions) {
     this.now = o.now ?? (() => new Date())
     this.failed = new Kept(PROJECT_FRESH_MS, () => this.now().getTime())
+    this.writers = new Kept(PROJECT_FRESH_MS, () => this.now().getTime())
   }
 
   /** The project of the folder's `origin`. */
@@ -104,6 +110,35 @@ export class ThreadGitLab implements ThreadGitHost {
     this.projects.set(key, { at: this.now().getTime(), value })
     value.catch(() => this.projects.delete(key))
     return value
+  }
+
+  /** #2305: the notes, and who of their authors may push where the project is open to more people than those who work on it. */
+  private async discussion(p: GitLabProjectRef, iid: number, visibility: string | null): Promise<{ notes: GitLabNote[]; people: MrPeople }> {
+    const notes = await this.o.client.discussions(p, iid)
+    const asked = authorsToAsk(notes, visibility).slice(-AUTHORS_ASKED_MAX)
+    const key = `${p.apiBase}\n${p.projectPath.toLowerCase()}`
+    // one that GitLab does not tell about now counts as a stranger until the next look
+    const may = await Promise.all(asked.map(id => this.writers.get(`${key}\n${id}`, () => this.o.client.mayPush(p, id)).catch(() => null)))
+    return { notes, people: { visibility, writers: new Set(asked.filter((_, i) => may[i] === true)) } }
+  }
+
+  async prAnswer(_cwd: string, pr: PrAddress, answers: readonly RequestAnswer[]): Promise<AnswerWritten[]> {
+    const p = this.projectOfPr(pr)
+    this.notes.delete(pr.url)
+    const view = await this.prView(_cwd, pr)
+    const inline = await this.prInlineComments(_cwd, pr)
+    try {
+      return await writeAnswers(answers, {
+        ...openComments(view, inline, noteText),
+        write: async (body, at) => {
+          const id = await this.o.client.addNote(p, pr.number, body, at?.talk)
+          return id === null ? undefined : `${pr.url}#note_${id}`
+        },
+        why: error => said(error, 'It was not written').message,
+      })
+    } finally {
+      this.notes.delete(pr.url)
+    }
   }
 
   async prForBranch(cwd: string, branch: string): Promise<ThreadPr | undefined> {
@@ -179,13 +214,13 @@ export class ThreadGitLab implements ThreadGitHost {
       const info = await this.projectInfo(p)
       const mr = await this.o.client.getMergeRequest(p, pr.number)
       const hasTrain = info.hasTrains && prStateOf(mr) === 'OPEN'
-      const [approvals, notes, { jobs, lacks }, isInTrain] = await Promise.all([
-        this.o.client.approvals(p, pr.number), this.o.client.discussions(p, pr.number), this.failedJobs(p, mr),
+      const [approvals, { notes, people }, { jobs, lacks }, isInTrain] = await Promise.all([
+        this.o.client.approvals(p, pr.number), this.discussion(p, pr.number, info.visibility), this.failedJobs(p, mr),
         // a token that may not see the train: as if there were none, and GitLab says so when it merges
         hasTrain ? this.o.client.isInTrain(p, pr.number).catch(() => undefined) : undefined,
       ])
-      this.notes.set(pr.url, { at: this.now().getTime(), notes, approvals, visibility: info.visibility })
-      return { ...prViewOf(mr, approvals, notes, { visibility: info.visibility }, jobs, isInTrain === undefined ? undefined : trainOf(isInTrain, notes)), ...(lacks ? { logsLack: lacks } : {}) }
+      this.notes.set(pr.url, { at: this.now().getTime(), notes, approvals, people })
+      return { ...prViewOf(mr, approvals, notes, people, jobs, isInTrain === undefined ? undefined : trainOf(isInTrain, notes)), ...(lacks ? { logsLack: lacks } : {}) }
     } catch (error) {
       throw said(error, `Could not read merge request !${pr.number}`)
     }
@@ -194,10 +229,11 @@ export class ThreadGitLab implements ThreadGitHost {
   async prInlineComments(_cwd: string, pr: PrAddress): Promise<PrInlineComment[]> {
     const p = this.projectOfPr(pr)
     const read = this.notes.get(pr.url)
-    if (read && this.now().getTime() - read.at <= NOTES_FRESH_MS) return inlineCommentsOf({ web_url: pr.url }, read.notes, read.approvals, { visibility: read.visibility })
+    if (read && this.now().getTime() - read.at <= NOTES_FRESH_MS) return inlineCommentsOf({ web_url: pr.url }, read.notes, read.approvals, read.people)
     try {
-      const [info, approvals, notes] = await Promise.all([this.projectInfo(p), this.o.client.approvals(p, pr.number), this.o.client.discussions(p, pr.number)])
-      return inlineCommentsOf({ web_url: pr.url }, notes, approvals, { visibility: info.visibility })
+      const { visibility } = await this.projectInfo(p)
+      const [approvals, { notes, people }] = await Promise.all([this.o.client.approvals(p, pr.number), this.discussion(p, pr.number, visibility)])
+      return inlineCommentsOf({ web_url: pr.url }, notes, approvals, people)
     } catch (error) {
       throw said(error, `Could not read the review comments of !${pr.number}`)
     }

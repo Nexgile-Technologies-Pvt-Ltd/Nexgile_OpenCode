@@ -1542,6 +1542,8 @@ export interface ThreadReportToolCallbacks {
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
   failedChecks?(input: FailedChecksToolInput): Promise<{ message: string }>;
+  /** #2305: the comments of the thread's requests, at a host that it has no command line for. */
+  reviews?: ReviewToolCallbacks;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1934,6 +1936,27 @@ export interface PrWatchToolCallbacks {
   setAutoMerge(input: { ref: string; enabled: boolean; method?: PrToolMergeMethod }): Promise<PrAutoMergeToolResult>;
   /** PRQ-8: `failed_checks`: why the checks of one of the session's pull requests failed. */
   failedChecks(input: FailedChecksToolInput): Promise<{ message: string }>;
+  /** #2305: the comments of the session's requests, at a host that it has no command line for. */
+  reviews?: ReviewToolCallbacks;
+}
+
+/** #2305: `review_comments` and `answer_review`. */
+export interface ReviewToolCallbacks {
+  /** Whether a Git host other than GitHub is connected, so that the tools are offered. */
+  isHere(): boolean;
+  comments(input: ReviewCommentsToolInput): Promise<{ message: string }>;
+  answer(input: AnswerReviewToolInput): Promise<{ message: string; isError?: boolean }>;
+}
+
+export interface ReviewCommentsToolInput {
+  /** The number of the pull or merge request, when the session has several. */
+  pr?: number | null;
+}
+
+export interface AnswerReviewToolInput {
+  pr?: number | null;
+  /** `comment`: the id of the comment that it answers; without it one below the request itself. */
+  answers: Array<{ comment?: string | null; text: string }>;
 }
 
 /** PRQ-8: what `failed_checks` is given. */

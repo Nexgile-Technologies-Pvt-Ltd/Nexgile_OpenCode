@@ -1,6 +1,6 @@
 /**
  * PR watcher tool callbacks — backend implementation of the agent-facing PR tools (pr_status,
- * pr_bind, pr_unbind, pr_set_auto_merge, failed_checks). SessionManager wires one instance per session, bound to the
+ * pr_bind, pr_unbind, pr_set_auto_merge, failed_checks, review_comments, answer_review). SessionManager wires one instance per session, bound to the
  * invoking session, into the session-scoped tool callback registry.
  *
  * All orchestration (verify-before-persist, aggregate, auto-merge, cross-session cache) lives in the
@@ -14,9 +14,11 @@ import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { PrWatchRegistry } from '../services/pr-watch/registry'
 import type { AutoFixMonitor } from './auto-fix'
-import { failedChecksAnswer } from '../threads/failed-checks'
+import { hasExtraRemoteHosts } from '../services/pr-watch/remote-url'
+import { failedChecksAnswer, type OwnRequest } from '../threads/failed-checks'
 import { defaultThreadGitHost, type ThreadGitHost } from '../threads/git-host'
 import { putOpenedUnderTemplate } from '../threads/pr-template'
+import { answerReviews, reviewCommentsAnswer } from '../threads/request-reviews'
 import { createPrWatchOps } from './operations'
 
 export interface PrWatchToolCallbacksDeps {
@@ -44,6 +46,13 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
 
   const workingDirectory = () => deps.sessionManager.getSessionWorkingDirectory(deps.sessionId) ?? deps.sessionManager.getSessionSnapshot(deps.sessionId)?.workingDirectory
 
+  const ownRequests = async (): Promise<OwnRequest[]> => {
+    const { prs, reason } = await ops().status(deps.sessionId, { forceFetch: true })
+    const cwd = workingDirectory()
+    if (reason && prs.length === 0) throw new Error(`The pull requests of this session cannot be read: ${reason}.`)
+    return cwd ? prs.map(({ number, url }) => ({ cwd, pr: { number, url, repo: prRepoOf(url) ?? '' } })) : []
+  }
+
   return {
     async status(input) {
       const target = input.sessionId ?? deps.sessionId
@@ -63,10 +72,16 @@ export function buildPrWatchToolCallbacks(deps: PrWatchToolCallbacksDeps): PrWat
       return ops().setAutoMerge(deps.sessionId, input.ref, input.enabled, input.method)
     },
     async failedChecks(input) {
-      const { prs, reason } = await ops().status(deps.sessionId, { forceFetch: true })
-      const cwd = workingDirectory()
-      if (reason && prs.length === 0) throw new Error(`The pull requests of this session cannot be read: ${reason}.`)
-      return { message: await failedChecksAnswer(gitHost, cwd ? prs.map(({ number, url }) => ({ cwd, pr: { number, url, repo: prRepoOf(url) ?? '' } })) : [], input) }
+      return { message: await failedChecksAnswer(gitHost, await ownRequests(), input) }
+    },
+    reviews: {
+      isHere: hasExtraRemoteHosts,
+      async comments(input) {
+        return { message: await reviewCommentsAnswer(gitHost, await ownRequests(), input) }
+      },
+      async answer(input) {
+        return answerReviews(gitHost, await ownRequests(), input)
+      },
     },
   }
 }

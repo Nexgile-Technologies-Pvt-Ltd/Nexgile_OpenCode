@@ -14,9 +14,10 @@
  *   Merge when ready waits for GitLab, and what it waits for is said (`wants`, #2305).
  * - the merge train (#2305): whether it waits there, and when and why it was taken out, which GitLab writes into a system note.
  * - comments: the discussion's notes that are not system notes nor resolved: diff notes (a path and a line) as inline
- *   comments, the others as comments, each with `<web_url>#note_<id>`. GitLab does not say what a note's author may do
- *   in the project, so an author counts as one who can write to it (`MEMBER`) only on a private project, or when they
- *   approved it; a note on an internal or public project from anyone else is never passed to the thread.
+ *   comments, the others as comments, each with `<web_url>#note_<id>`. A note does not say what its author may do in the
+ *   project, so an author counts as one who can write to it (`MEMBER`) on a private project, when they approved it, or when
+ *   GitLab says that they may push (`writers`, which `thread-gitlab.ts` asks for); a note on an internal or public project
+ *   from anyone else is never passed to the thread.
  *   Approvals are reviews without words.
  */
 import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
@@ -58,9 +59,14 @@ export const reviewDecisionOf = (mr: Pick<GitLabMr, 'detailed_merge_status'>, ap
 export interface MrPeople {
   /** The project's visibility (`private`, `internal`, `public`); unknown counts as public. */
   visibility?: string | null
+  /** #2305: the accounts that may push to a project that is not private, by their ids; the others of them are strangers. */
+  writers?: ReadonlySet<number>
 }
 
 const noteUrl = (mr: Pick<GitLabMr, 'web_url'>, note: GitLabNote) => `${mr.web_url}#note_${note.id}`
+
+/** #2305: how an answer names it, and the discussion that it stands in. */
+const placeOf = (note: GitLabNote) => ({ ref: String(note.id), talk: note.discussionId })
 
 /** The notes the thread may hear about: not system notes, not resolved, not empty. */
 function liveNotes(notes: readonly GitLabNote[]): GitLabNote[] {
@@ -68,9 +74,13 @@ function liveNotes(notes: readonly GitLabNote[]): GitLabNote[] {
 }
 
 function associationOf(note: GitLabNote, approvals: GitLabApprovals, people: MrPeople): string {
-  if ((people.visibility ?? '').toLowerCase() === 'private') return 'MEMBER'
+  if ((people.visibility ?? '').toLowerCase() === 'private' || (note.author.id !== undefined && people.writers?.has(note.author.id))) return 'MEMBER'
   return approvals.approved_by.some(a => a.user.username.toLowerCase() === note.author.username.toLowerCase()) ? 'MEMBER' : 'NONE'
 }
+
+/** #2305: whose rights GitLab has to be asked for: nobody in a private project, and no program. */
+export const authorsToAsk = (notes: readonly GitLabNote[], visibility: string | null): number[] =>
+  visibility?.toLowerCase() === 'private' ? [] : [...new Set(liveNotes(notes).flatMap(n => (n.author.bot || n.author.id === undefined ? [] : [n.author.id])))]
 
 const isDiffNote = (n: GitLabNote) => !!n.position && !!(n.position.new_path ?? n.position.old_path)
 
@@ -93,6 +103,7 @@ export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS
     authorAssociation: associationOf(n, approvals, people),
     body: n.body,
     url: noteUrl(mr, n),
+    ...placeOf(n),
   }))
   const reviews: PrReview[] = approvals.approved_by.map(a => ({ id: `approval:${a.user.username}`, author: { login: a.user.username }, authorAssociation: 'MEMBER', body: '', state: 'APPROVED' }))
   const merge = mergeStateOf(mr)
@@ -129,6 +140,7 @@ export function inlineCommentsOf(mr: Pick<GitLabMr, 'web_url'>, notes: readonly 
     path: (n.position!.new_path ?? n.position!.old_path)!,
     line: n.position!.new_line ?? n.position!.old_line ?? null,
     html_url: noteUrl(mr, n),
+    ...placeOf(n),
   }))
 }
 

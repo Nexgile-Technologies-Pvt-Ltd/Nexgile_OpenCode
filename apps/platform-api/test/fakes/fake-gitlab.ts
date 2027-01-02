@@ -1271,6 +1271,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         : {}),
     }
   }
+  /** An answer beside a line stands at the line of its thread (`DiffDiscussion#reply_attributes` of GitLab). */
+  const answering = (talk: FakeGitLabMergeRequest['discussions'][number], n: FakeGitLabNote): void => {
+    const { position } = talk.notes[0] ?? {}
+    talk.notes.push(position && !n.position ? { ...n, position } : n)
+  }
   const touch = (mr: FakeGitLabMergeRequest) => {
     mr.updatedAt = new Date().toISOString()
   }
@@ -1626,7 +1631,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     obey(tok, p, mr, b.body)
     touch(mr)
     if (found) {
-      found.notes.push(n)
+      answering(found, n)
       return json(noteJson(mr, n, true), { status: 201 })
     }
     const made = { id: randomBytes(20).toString('hex'), notes: [n] }
@@ -1678,7 +1683,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const publish = (d: (typeof mine)[number]) => {
       mr.drafts = mr.drafts.filter((x) => x !== d)
       const answered = d.replyTo === null ? undefined : mr.discussions.find((x) => x.id === d.replyTo)
-      if (answered) answered.notes.push(d.note)
+      if (answered) answering(answered, d.note)
       else mr.discussions.push({ id: randomBytes(20).toString('hex'), notes: [d.note] })
     }
     // all of them in one answer, whichever page was asked for: this list has no pages
@@ -2033,7 +2038,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const mr = mrOrThrow(projectId, iid)
       const talk = mr.discussions.find((d) => d.notes.some((n) => n.id === noteId))
       if (!talk) throw new Error(`fake GitLab: no note ${noteId}`)
-      talk.notes.push({ ...note, id: nextNoteId, createdAt: new Date().toISOString() })
+      answering(talk, { ...note, id: nextNoteId, createdAt: new Date().toISOString() })
       touch(mr)
       return nextNoteId++
     },

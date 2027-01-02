@@ -2217,6 +2217,8 @@ export function shouldAllowToolInMode(
         includeRunSteps: true,
         // …and what a thread found out about an alarm (AUT-6).
         includeIncident: true,
+        // review_comments only reads; answer_review is not among the safe ones (#2305).
+        includeReviews: true,
         // …and the numbers of a repair, which the app reads itself (SCN-5).
         includeMeasure: true,
         // What a try says is only recorded, and its commands run without a network in a folder they cannot change (CWK-4).

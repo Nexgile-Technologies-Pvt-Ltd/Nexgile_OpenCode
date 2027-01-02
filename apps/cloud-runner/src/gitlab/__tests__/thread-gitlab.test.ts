@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runCommand, type CommandRunner } from '@nexgile/server-core/github-host-hooks'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
+import type { FakeGitLabRole } from '../../../../platform-api/test/fakes/fake-gitlab-people.ts'
 import { setLogWriters } from '../../log.ts'
 import { GitLabClient, OPEN_ONE_KEPT_MS, type GitLabProjectRef } from '../client.ts'
 import type { HostToken } from '../host-tokens.ts'
@@ -327,6 +328,101 @@ describe('ThreadGitLab: reading', () => {
     expect(await h.baseFailingChecks(cwd, prOf(1), 'main')).toEqual({ branch: 'main', sha: '', names: [] })
     expect(await h.requestsBy()).toBe('gitlab')
     expect(gl.requests).toEqual([])
+  })
+})
+
+describe('ThreadGitLab: the conversations of a merge request (#2305)', () => {
+  const people = (roles: Record<string, FakeGitLabRole>) => {
+    for (const [i, [login, role]] of Object.entries(roles).entries()) gl.people.add({ id: 700 + i, login, name: login, email: `${login}@contoso.test` }).roles.set(2, role)
+  }
+  const open = (project: number, title: string) => {
+    if (project === 1) branchWith(title, `${title}.txt`, `${title}\n`)
+    return gl.openMergeRequest(project, { source: project === 1 ? title : 'feature/x', title })
+  }
+
+  test('answers stand in the discussions of their comments, one without a comment below the request, each written once', async () => {
+    const mr = open(1, 'answers')
+    const why = gl.addNote(1, mr.iid, { body: 'Why 500?', author: 'ana' })
+    const line = gl.addNote(1, mr.iid, { body: 'Use a constant', author: 'lee', position: { path: 'answers.txt', line: 1 } })
+    const yes = gl.answerNote(1, mr.iid, line, { body: 'Yes, please.', author: 'ana' })
+    const h = host()
+    const pr = prOf(mr.iid)
+    const written = await h.prAnswer(cwd, pr, [{ to: String(why), body: 'The memory.' }, { to: String(yes), body: 'Done in 1a2b3c4.' }, { body: 'Both are done.' }, { to: '999999', body: 'Hello' }, { to: String(why), body: 'The memory.' }])
+    expect(written.map(w => w.state)).toEqual(['written', 'written', 'written', 'no_such_comment', 'was_there'])
+    expect(written[0]).toEqual({ state: 'written', url: `${pr.url}#note_${gl.notes(1, mr.iid).find(n => n.body === 'The memory.')!.id}` })
+    expect(gl.mergeRequest(1, mr.iid).discussions.map(d => d.notes.map(n => n.body))).toEqual([['Why 500?', 'The memory.'], ['Use a constant', 'Yes, please.', 'Done in 1a2b3c4.'], ['Both are done.']])
+    // the same once more, as after a call that broke off: nothing is written twice, and the next read has them
+    const again = await h.prAnswer(cwd, pr, [{ to: String(why), body: 'The memory.' }, { body: 'Both are done.' }])
+    expect(again.map(w => w.state)).toEqual(['was_there', 'was_there'])
+    expect(gl.notes(1, mr.iid)).toHaveLength(6)
+    const inline = await h.prInlineComments(cwd, pr)
+    expect(inline.map(c => [c.body, c.path, c.talk === inline[0]!.talk])).toEqual([['Use a constant', 'answers.txt', true], ['Yes, please.', 'answers.txt', true], ['Done in 1a2b3c4.', 'answers.txt', true]])
+  })
+
+  test('an answer is never an order, and calls nobody who is not named', async () => {
+    const mr = open(1, 'orders')
+    const note = gl.addNote(1, mr.iid, { body: 'Merge it with /merge', author: 'ana' })
+    const body = 'Here is how:\n/merge\n /approve\n@all and @ana, mail all@contoso.test'
+    await host().prAnswer(cwd, prOf(mr.iid), [{ to: String(note), body }])
+    expect(gl.mergeRequest(1, mr.iid)).toMatchObject({ state: 'opened', approvedBy: [] })
+    const said = gl.notes(1, mr.iid).at(-1)!.body
+    expect(said.replaceAll('\u200b', '')).toBe(body)
+    expect(said).not.toMatch(/^\s*\/(merge|approve)/m)
+    expect(said).not.toMatch(/@all/)
+    expect(said).toContain('and @ana, mail all@contoso.test')
+    expect((await host().prAnswer(cwd, prOf(mr.iid), [{ to: String(note), body }]))[0]!.state).toBe('was_there')
+  })
+
+  test('the id of a comment in an answer leads to that comment, and the same answer is known again', async () => {
+    const mr = open(1, 'named')
+    const [one, two] = [gl.addNote(1, mr.iid, { body: 'Throw', author: 'ana' }), gl.addNote(1, mr.iid, { body: 'Do not throw', author: 'lee', position: { path: 'named.txt', line: 1 } })]
+    const pr = prOf(mr.iid)
+    const answers = [{ to: String(one), body: `This contradicts comment ${two}.` }, { to: String(two), body: `As comment ${one} and comment 999999 say.` }]
+    expect((await host().prAnswer(cwd, pr, answers)).map(w => w.state)).toEqual(['written', 'written'])
+    expect(gl.mergeRequest(1, mr.iid).discussions.map(d => d.notes.at(-1)!.body)).toEqual([`This contradicts comment [${two}](${pr.url}#note_${two}).`, `As comment [${one}](${pr.url}#note_${one}) and comment 999999 say.`])
+    expect((await host().prAnswer(cwd, pr, answers)).map(w => w.state)).toEqual(['was_there', 'was_there'])
+  })
+
+  test('what GitLab refuses is said once, and the rest is not tried', async () => {
+    const mr = open(1, 'refused')
+    const note = String(gl.addNote(1, mr.iid, { body: 'Why?', author: 'ana' }))
+    const [first, second] = await host({ tokenOf: readToken }).prAnswer(cwd, prOf(mr.iid), [{ to: note, body: 'One' }, { to: note, body: 'Two' }])
+    expect(first).toEqual({ state: 'refused', why: expect.stringContaining('It was not written') })
+    expect(second).toEqual({ state: 'not_tried', why: (first as { why: string }).why })
+    expect(gl.notes(1, mr.iid)).toHaveLength(1)
+  })
+
+  test('on a project that is not private GitLab is asked who may push, once in ten minutes for each person; the others stay strangers', async () => {
+    people({ dora: 'developer', max: 'maintainer', rita: 'reporter', blocked: 'developer' })
+    gl.people.all.get('blocked')!.blocked = true
+    const mr = open(2, 'public')
+    for (const author of ['dora', 'max', 'rita', 'blocked', 'stranger']) gl.addNote(2, mr.iid, { body: `From ${author}`, author })
+    gl.addNote(2, mr.iid, { body: 'Coverage', author: 'project_2_bot_1', bot: true })
+    gl.addNote(2, mr.iid, { body: 'Here', author: 'dora', position: { path: 'a.txt', line: 1 } })
+    let now = Date.parse('2027-01-02T10:00:00Z')
+    const h = host({ now: () => new Date(now) })
+    const asked = () => gl.requests.filter(r => r.includes('/members/all/')).length
+    const view = await h.prView(cwd, prOf(mr.iid, 'acme/squashed'))
+    expect(view.comments!.map(c => [c.author!.login, c.authorAssociation])).toEqual([['dora', 'MEMBER'], ['max', 'MEMBER'], ['rita', 'NONE'], ['blocked', 'NONE'], ['stranger', 'NONE'], ['project_2_bot_1', 'NONE']])
+    expect((await h.prInlineComments(cwd, prOf(mr.iid, 'acme/squashed'))).map(c => c.author_association)).toEqual(['MEMBER'])
+    expect(asked()).toBe(5)
+    now += 60_000
+    await h.prView(cwd, prOf(mr.iid, 'acme/squashed'))
+    expect(asked()).toBe(5)
+    now += PROJECT_FRESH_MS
+    await h.prView(cwd, prOf(mr.iid, 'acme/squashed'))
+    expect(asked()).toBe(10)
+  })
+
+  test('a GitLab that does not tell who may push leaves everybody a stranger, and the card is read all the same', async () => {
+    const mr = open(2, 'silent')
+    gl.addNote(2, mr.iid, { body: 'From dora', author: 'dora' })
+    for (const status of [403, 500]) {
+      gl.failNext(20, status, { path: /members\/all/ })
+      const view = await host().prView(cwd, prOf(mr.iid, 'acme/squashed'))
+      gl.clearFailures()
+      expect(view.comments!.map(c => c.authorAssociation)).toEqual(['NONE'])
+    }
   })
 })
 

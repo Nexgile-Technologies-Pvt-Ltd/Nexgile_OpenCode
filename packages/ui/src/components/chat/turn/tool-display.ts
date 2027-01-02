@@ -195,6 +195,8 @@ export function getToolDisplayName(name: string): string {
     'data_ask': i18n.t('toolNames.askTheSources'),
     'company_map_ask': i18n.t('toolNames.askTheCompanyMap'),
     'failed_checks': i18n.t('toolNames.readFailedChecks'),
+    'review_comments': i18n.t('toolNames.readReviewComments'),
+    'answer_review': i18n.t('toolNames.answerReviewComments'),
     'fetch_large_file': i18n.t('toolNames.fetchLargeFile'),
     'save_in_editor': i18n.t('toolNames.saveInEditor'),
     'look_at_3d_model': i18n.t('toolNames.lookAt3dModel'),

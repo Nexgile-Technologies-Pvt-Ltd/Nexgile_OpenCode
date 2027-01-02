@@ -50,6 +50,9 @@ export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
   extraHosts = (hosts ?? []).map(h => ({ host: h.host.toLowerCase(), ...(h.ports ? { ports: [...h.ports] } : {}), pathPrefix: h.pathPrefix.replace(/^\/+|\/+$/g, ''), kind: h.kind }))
 }
 
+/** #2305: whether one is connected, so that an agent can work on a request that it has no command line for. */
+export const hasExtraRemoteHosts = (): boolean => extraHosts.length > 0
+
 const ANY_SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(\S+?)\/?$/
 const ANY_URL = /^(?:ssh|https?|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+?)\/?$/
 

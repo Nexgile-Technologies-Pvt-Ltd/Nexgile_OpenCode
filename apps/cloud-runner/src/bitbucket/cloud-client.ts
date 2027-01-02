@@ -156,6 +156,12 @@ export class BitbucketCloudClient implements BitbucketClient {
     })
   }
 
+  /** https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/#api-repositories-workspace-repo-slug-pullrequests-pull-request-id-comments-post */
+  async addComment(r: BitbucketRepoRef, number: number, body: string, to?: number): Promise<string | undefined> {
+    const { json } = await this.request('pr_comment_create', r, 'POST', `/pullrequests/${numberOf(number)}/comments`, { content: { raw: body }, ...(to === undefined ? {} : { parent: { id: to } }) })
+    return text(obj(obj(obj(json).links).html).href) ?? undefined
+  }
+
   async merge(r: BitbucketRepoRef, pr: BitbucketPr, strategy: string): Promise<void> {
     const a = await this.request('pr_merge', r, 'POST', `/pullrequests/${pr.number}/merge`, { type: 'pullrequest_merge_parameters', close_source_branch: false, merge_strategy: strategy })
     const task = a.status === 202 ? a.headers.get('location') : null

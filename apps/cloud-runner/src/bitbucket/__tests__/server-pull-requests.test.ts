@@ -224,6 +224,22 @@ describe('reading', () => {
     expect(await read()).toEqual(['GET', ...usual, 'GET /<pr>/activities', 'GET /settings/pull-requests'].sort())
   })
 
+  test('answers stand in the threads of their comments, one without a comment below the pull request (#2305)', async () => {
+    const t = host()
+    const { name } = branch()
+    const { number } = await t.prCreate(cwd, { head: name, title: 'Limits', body: '' })
+    const why = repository.comment(number, 'Why 500?', mia)
+    const line = repository.comment(number, 'Use a constant.', mia, { anchor: { path: 'src/limits.ts', line: 3, lineType: 'ADDED' } })
+    const or = repository.comment(number, 'Or two.', mia, { answers: line })
+    const answers = [{ to: String(why.id), body: 'The memory.' }, { to: String(or.id), body: 'One is enough.' }, { body: 'All is done.' }, { to: '99999', body: 'Nobody' }]
+    expect((await t.prAnswer(cwd, prAt(number), answers)).map(w => w.state)).toEqual(['written', 'written', 'written', 'no_such_comment'])
+    expect([why.answers, or.answers].map(a => a.map(c => c.text))).toEqual([['The memory.'], ['One is enough.']])
+    expect((await t.prAnswer(cwd, prAt(number), answers.slice(0, 3))).map(w => w.state)).toEqual(['was_there', 'was_there', 'was_there'])
+    const view = await t.prView(cwd, prAt(number))
+    expect(view.comments!.map(c => c.body)).toEqual(['Why 500?', 'The memory.', 'All is done.'])
+    expect(new Set((await t.prInlineComments(cwd, prAt(number))).map(c => c.talk)).size).toBe(1)
+  })
+
   test('comments on more than one page, the oldest first', async () => {
     const t = host()
     const { name } = branch()

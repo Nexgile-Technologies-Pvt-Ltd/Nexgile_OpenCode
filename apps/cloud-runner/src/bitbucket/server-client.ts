@@ -164,6 +164,12 @@ export class BitbucketServerClient implements BitbucketClient {
     return out.sort((a, b) => a.at - b.at || a.id - b.id).map(({ at: _, ...c }) => c)
   }
 
+  async addComment(r: BitbucketRepoRef, number: number, body: string, to?: number): Promise<string | undefined> {
+    const { json } = await this.request('pr_comment_create', r, 'POST', `${this.pr(number)}/comments`, { text: body, ...(to === undefined ? {} : { parent: { id: to } }) })
+    const { id } = obj(json)
+    return typeof id === 'number' ? `${pageOf(r, number)}/overview?commentId=${id}` : undefined
+  }
+
   async merge(r: BitbucketRepoRef, pr: BitbucketPr, strategy: string): Promise<void> {
     try {
       await this.request('pr_merge', r, 'POST', `${this.pr(pr.number)}/merge?version=${pr.version}`, { version: pr.version, strategyId: strategy })

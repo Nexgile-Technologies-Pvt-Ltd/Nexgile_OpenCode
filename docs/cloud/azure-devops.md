@@ -178,6 +178,9 @@ policy that blocks, also when this person could pass by it: a pull request is th
   target branch in `pull_request_template/branches`.
 - **Later work.** When the thread pushes again and reports, for example after a comment of a colleague, Nexgile adds the summary of that report to the description of the
   pull request. A description that people wrote anew stays as it is.
+- **Comments of a review.** What a colleague writes on the pull request of a thread reaches its agent, which repairs what is clear, pushes, and answers each comment
+  where it stands. Every answer ends with "Written by Nexgile OpenCode.". Who wrote the comment resolves the conversation; an agent never does. A comment of
+  the agent that answers nobody is closed from the start, so that it does not hold the completion where every comment must be resolved.
 - **Why a job failed.** The card of a pull request names the failed jobs of its newest builds in Azure Pipelines, with a link to
   each, and **Show log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more
   of a log. A job that may fail (`continueOnError`) is left out. Passwords, tokens and keys that Nexgile knows by their form are
@@ -207,6 +210,7 @@ repository as organisation, project and repository, with a slash between them.
 | Why a job of a build failed | **View builds** (Readers have it); a personal access token also needs the scopes **Build (Read)** and **Test Management (Read)** |
 | Drift checks on pull requests | **Contribute to pull requests**, and the service hooks |
 | The automatic review of pull requests | **Contribute to pull requests** |
+| Answers of an agent to the comments of a review | **Contribute to pull requests** |
 | Commands in comments (`/nexgile` and a task) that change code | **Contribute**, **Contribute to pull requests**, and the service hook **Pull request commented on** |
 | Tasks that wait for what happens in a repository | **Read**; for builds **View builds**, for deployments **View** on the environments, for work items **View work items in this node**; a personal access token also needs **Build (Read)**, **Environment (Read & manage)** and **Work Items (Read)** |
 

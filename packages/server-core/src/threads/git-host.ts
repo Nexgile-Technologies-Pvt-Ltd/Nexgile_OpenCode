@@ -11,8 +11,9 @@
 import type { CodeCheck } from '@nexgile/shared/threads/code-check'
 import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
-import { ThreadGitHub } from './github'
+import { ThreadGitHub, type PrAddress } from './github'
 import type { TemplateFor } from './pr-template'
+import type { AnswerWritten, RequestAnswer } from './request-reviews'
 
 /** SCN-7: the new code of which branch is compared with public code. */
 export interface CodeToCheck {
@@ -36,6 +37,8 @@ export type ThreadGitHost = Pick<
     requestsBy?(cwd: string): Promise<RequestsBy>
     /** SCN-7: whether the new lines of a change are like public code, and what the organisation wants then; undefined where nobody looks. */
     codeCheck?(cwd: string, change: CodeToCheck): Promise<CodeCheck | undefined>
+    /** #2305: writes these answers to the comments of a pull request, one after the other; absent where the agent answers with a command line (`gh`). */
+    prAnswer?(cwd: string, pr: PrAddress, answers: readonly RequestAnswer[]): Promise<AnswerWritten[]>
     /** PRQ-10: throws, in words, when one of these people may not write to the repository at `cwd` (CTL-5); absent where nobody is asked. */
     mayWrite?(cwd: string, people: readonly string[]): Promise<void>
   }
@@ -95,6 +98,11 @@ export function routedThreadGitHost(fallback: ThreadGitHost): ThreadGitHost {
       const host = pick()
       if (!host.prReopen) throw new Error('This Git host cannot open a closed pull request again.')
       return host.prReopen(cwd, pr)
+    },
+    prAnswer: async (cwd, pr, answers) => {
+      const host = pick()
+      if (!host.prAnswer) throw new Error('This Git host cannot be answered from here.')
+      return host.prAnswer(cwd, pr, answers)
     },
     mayWrite: async (cwd, people) => pick().mayWrite?.(cwd, people),
     prTemplate: async (cwd, change) => pick().prTemplate?.(cwd, change),

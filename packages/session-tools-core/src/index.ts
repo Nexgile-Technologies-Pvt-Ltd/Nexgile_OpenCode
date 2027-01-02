@@ -286,6 +286,9 @@ export type {
   DecisionToolResult,
   // PR watcher tool types
   PrWatchToolCallbacks,
+  ReviewToolCallbacks,
+  ReviewCommentsToolInput,
+  AnswerReviewToolInput,
   PrToolMergeMethod,
   PrToolStatus,
   PrToolStatusResult,

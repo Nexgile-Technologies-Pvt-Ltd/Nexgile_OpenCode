@@ -68,6 +68,9 @@ const live = (comments: readonly BitbucketComment[]) => comments.filter(c => !c.
 
 const associationOf = (person: BitbucketPerson, f: BitbucketPrFacts): string => (!person.program && (f.private || f.pr.reviewers.includes(person.id)) ? 'MEMBER' : 'NONE')
 
+/** #2305: how an answer names it, and the conversation that it stands in. */
+const placeOf = (c: BitbucketComment) => ({ ref: String(c.id), talk: String(c.threadId) })
+
 export function prViewOf(f: BitbucketPrFacts): PrView {
   const { pr } = f
   const comments: PrComment[] = live(f.comments).filter(c => c.path === null).map(c => ({
@@ -76,6 +79,7 @@ export function prViewOf(f: BitbucketPrFacts): PrView {
     authorAssociation: associationOf(c.author, f),
     body: c.body,
     url: c.url ?? pr.url,
+    ...placeOf(c),
   }))
   const reviews: PrReview[] = pr.verdicts.map(v => ({
     id: `verdict:${v.person.id}:${v.approved ? 'approved' : 'changes_requested'}`,
@@ -113,6 +117,7 @@ export function inlineCommentsOf(f: BitbucketPrFacts): PrInlineComment[] {
     path: c.path,
     line: c.line,
     html_url: c.url ?? f.pr.url,
+    ...placeOf(c),
   }]))
 }
 

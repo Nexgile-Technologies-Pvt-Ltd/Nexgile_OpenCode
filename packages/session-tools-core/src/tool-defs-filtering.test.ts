@@ -14,7 +14,7 @@ import {
   DATABASE_TOOL_NAMES,
   COMPANY_MAP_TOOL_NAMES,
   OFFICE_TOOLS,
-  THREAD_ONLY_TOOLS,
+  REVIEW_TOOLS, THREAD_ONLY_TOOLS,
   TRY_OUT_ONLY_TOOLS,
   NOT_FOR_THREADS_TOOLS,
   TEAM_TOOLS,
@@ -218,11 +218,11 @@ describe('session tool filtering helpers', () => {
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includePhones: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeCompanyMap: true, includeMapQuestions: true, includeComputers: true, includeLargeFiles: true, includeEditor: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true, includeStacks: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includePhones: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeCompanyMap: true, includeMapQuestions: true, includeComputers: true, includeLargeFiles: true, includeEditor: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true, includeStacks: true, includeReviews: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'company_map_ask' && name !== 'computer_use' && name !== 'phone_tool' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && !COMPANY_MAP_TOOL_NAMES.has(name) && !COMPUTER_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && name !== 'save_in_editor' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks' && name !== 'stack_threads'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'company_map_ask' && name !== 'computer_use' && name !== 'phone_tool' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && !COMPANY_MAP_TOOL_NAMES.has(name) && !COMPUTER_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && name !== 'save_in_editor' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks' && name !== 'stack_threads' && !REVIEW_TOOLS.has(name)));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
       expect(names({ profile: 'coding' })).not.toContain('team_message');
@@ -235,6 +235,17 @@ describe('session tool filtering helpers', () => {
       // PRQ-8: why a check failed, for who has a pull request: a thread and a Coding chat. It only reads.
       expect(names({ includeThreadReport: true })).toContain('failed_checks');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'failed_checks')).toMatchObject({ safeMode: 'allow', readOnly: true });
+      // #2305: the comments of a request only where a Git host other than GitHub is connected, and only for who has a request.
+      // Reading them goes in every mode; an answer is seen by others, so never in the mode that only reads.
+      for (const name of REVIEW_TOOLS) {
+        expect(names({ includeThreadReport: true })).not.toContain(name);
+        expect(names({ includeReviews: true })).not.toContain(name);
+        expect(names({ includeThreadReport: true, includeReviews: true })).toContain(name);
+        expect(names({ profile: 'coding', includeReviews: true })).toContain(name);
+      }
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'review_comments')).toMatchObject({ safeMode: 'allow', readOnly: true });
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'answer_review')?.safeMode).toBe('block');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'answer_review')?.readOnly).not.toBe(true);
       // CWK-2: report_step only where the thread's cloud run has steps.
       expect(names({ includeThreadReport: true })).not.toContain('report_step');
       expect(names({ includeRunSteps: true })).not.toContain('report_step');

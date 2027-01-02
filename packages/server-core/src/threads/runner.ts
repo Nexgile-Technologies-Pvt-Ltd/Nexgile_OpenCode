@@ -214,6 +214,8 @@ import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, 
 import { keepCodeCheck } from './code-check'
 import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
+import { answerReviews, reviewCommentsAnswer } from './request-reviews'
+import { hasExtraRemoteHosts } from '../services/pr-watch/remote-url'
 import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
 import { StackGit } from './stack-git'
@@ -1696,6 +1698,11 @@ export class ThreadRunner {
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
       failedChecks: async (input) => ({ message: await failedChecksAnswer(this.github, this.ownRequests(live), input) }),
+      reviews: {
+        isHere: hasExtraRemoteHosts,
+        comments: async (input) => ({ message: await reviewCommentsAnswer(this.github, this.ownRequests(live), input) }),
+        answer: (input) => answerReviews(this.github, this.ownRequests(live), input),
+      },
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),

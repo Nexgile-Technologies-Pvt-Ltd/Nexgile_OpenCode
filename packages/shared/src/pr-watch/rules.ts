@@ -6,7 +6,7 @@
  */
 
 import type { PrDetails, PrEntry, PrSummary } from '@nexgile/protocol/pr-watch'
-import { requestHostOf, requestName } from '../threads/pull-requests.ts'
+import { HOST_WORDS, requestHostOf, requestName } from '../threads/pull-requests.ts'
 
 /**
  * The card footer's one action slot, by priority:
@@ -181,15 +181,19 @@ export function fixReviewMessage(summary: PrSummary, details: PrDetails | undefi
   if (requesters.length > 0) feedback.push(`changes requested by ${requesters.join(', ')}`)
   else if (summary.reviewDecision === 'changes_requested') feedback.push('changes requested')
 
+  // #2305: there is no command line for the comments of GitLab, Azure DevOps and Bitbucket
+  const host = requestHostOf(summary.url)
   return [
-    `Fix the open review comments on pull request #${summary.number} (${summary.url})${feedback.length ? `: ${feedback.join('; ')}` : ''}.`,
+    `Fix the open review comments on ${host ? requestName(summary.url, summary.number) : `pull request #${summary.number}`} (${summary.url})${feedback.length ? `: ${feedback.join('; ')}` : ''}.`,
     '',
-    `1. Read the review feedback with the GitHub CLI: \`gh pr view ${summary.url} --comments\` for the reviews, and the GraphQL \`reviewThreads\` of the PR (only \`isResolved: false\`) for the inline comments.`,
+    host
+      ? '1. Read the open review comments with the tool `review_comments`.'
+      : `1. Read the review feedback with the GitHub CLI: \`gh pr view ${summary.url} --comments\` for the reviews, and the GraphQL \`reviewThreads\` of the PR (only \`isResolved: false\`) for the inline comments.`,
     `2. Make the changes each comment asks for on \`${summary.headRef}\`. If a comment is unclear or you disagree with it, say so instead of guessing.`,
     '3. Run the relevant tests and type checks.',
     '4. Summarize what you changed for each comment.',
     '',
-    "Don't push, reply on GitHub or resolve threads unless I ask.",
+    host ? `Don't push, answer on ${HOST_WORDS[host].name} or resolve threads unless I ask; when I ask you to answer, use the tool \`answer_review\`.` : "Don't push, reply on GitHub or resolve threads unless I ask.",
   ].join('\n')
 }
 

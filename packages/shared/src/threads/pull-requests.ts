@@ -199,6 +199,7 @@ function hostRequestRules({ branch, base, landing, landingPrompt, opensPullReque
     WITH_THE_NEWEST(target),
     othersOnBranchRule(branch),
     `- Never merge on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the ${request} is ready, say so and stop.`,
+    `- What its reviewers write comes to you as a message that begins with "${name}:". They do not see this chat: answer each of their comments with the tool answer_review once your fix is pushed. review_comments lists those that are open.`,
     '- The person merges it with Merge it on your card; the app does it, never you.',
   ].join('\n')
 }
@@ -340,7 +341,7 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
       case 'fix_ci':
         return `Fix the failing ${checks} of ${request}: read why each job failed (the tool \`failed_checks\`), fix the cause, run what failed again here where you can, and push.`
       case 'address_comments':
-        return `Address the review comments on ${request}: make each clear fix and push it, and ask me about any comment that is ambiguous or would change the design before you act on it.`
+        return `Address the review comments on ${request}: read them (the tool \`review_comments\`), make each clear fix and push it, answer each comment there (\`answer_review\`), and ask me about any comment that is ambiguous or would change the design before you act on it.`
       default:
         return undefined
     }
@@ -359,7 +360,7 @@ export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, '
   }
 }
 
-const INSTRUCTION = /^((?:Resolve the merge conflicts on|Fix the failing (?:checks|pipeline) (?:on|of)|Address the review comments on) [^\n:]{1,60}): (?:merge|read why|make each clear fix)|^(Merge pull request #\d+) now with `gh pr merge /
+const INSTRUCTION = /^((?:Resolve the merge conflicts on|Fix the failing (?:checks|pipeline) (?:on|of)|Address the review comments on) [^\n:]{1,60}): (?:merge|read why|read them|make each clear fix)|^(Merge pull request #\d+) now with `gh pr merge /
 /** What somebody asked for with a button of a pull request, without how the thread is to do it: "Merge pull request #7." Null: the text is no such instruction. */
 export function pressedInstruction(text: string): string | null {
   const [, asked, merge] = INSTRUCTION.exec(text) ?? []

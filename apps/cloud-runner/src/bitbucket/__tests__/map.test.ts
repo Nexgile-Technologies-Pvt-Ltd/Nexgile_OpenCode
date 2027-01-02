@@ -74,10 +74,10 @@ describe('comments', () => {
       comment({ id: 11, threadId: 11, body: 'Two links moved.\n\n[//]: # (nexgile-drift-check)' }),
     ] })
     expect(prViewOf(f).comments).toEqual([
-      { id: 'comment:5', author: { login: 'mia' }, authorAssociation: 'MEMBER', body: 'Why 500?', url: URL_ },
-      { id: 'comment:6', author: { login: 'CI', is_bot: true }, authorAssociation: 'NONE', body: 'Why 500?', url: `${URL_}#comment-6` },
+      { id: 'comment:5', author: { login: 'mia' }, authorAssociation: 'MEMBER', body: 'Why 500?', url: URL_, ref: '5', talk: '5' },
+      { id: 'comment:6', author: { login: 'CI', is_bot: true }, authorAssociation: 'NONE', body: 'Why 500?', url: `${URL_}#comment-6`, ref: '6', talk: '6' },
     ])
-    expect(inlineCommentsOf(f)).toMatchObject([{ id: 7, path: 'src/limits.ts', line: 8, author_association: 'MEMBER', user: { login: 'mia', type: 'User' }, html_url: URL_ }, { id: 8, body: 'Or two.' }])
+    expect(inlineCommentsOf(f)).toMatchObject([{ id: 7, path: 'src/limits.ts', line: 8, author_association: 'MEMBER', user: { login: 'mia', type: 'User' }, html_url: URL_, ref: '7', talk: '7' }, { id: 8, body: 'Or two.', ref: '8', talk: '7' }])
     expect(watchedOf(f).unresolvedThreads).toBe(1)
   })
 

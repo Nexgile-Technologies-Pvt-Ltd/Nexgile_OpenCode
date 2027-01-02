@@ -15,7 +15,7 @@
  * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`);
  * `azureRepositoryOf` and `bitbucketRepositoryOf` a repository of those hosts from its clone URL or a pull request's address.
  */
-import type { CodeToCheck, CommandRunner, PrAddress, PrToCreate, PullRequestBy, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { AnswerWritten, CodeToCheck, CommandRunner, PrAddress, PrToCreate, PullRequestBy, RequestAnswer, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
@@ -262,6 +262,11 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
   async prInlineComments(cwd: string, pr: PrAddress) {
     return this.of(pr).prInlineComments(cwd, pr)
+  }
+  async prAnswer(cwd: string, pr: PrAddress, answers: readonly RequestAnswer[]): Promise<AnswerWritten[]> {
+    const host = this.of(pr)
+    if (!host.prAnswer) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prAnswer(cwd, pr, answers)
   }
   async viewerLogin(cwd: string, pr: PrAddress) {
     return this.of(pr).viewerLogin(cwd, pr)

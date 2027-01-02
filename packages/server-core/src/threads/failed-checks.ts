@@ -37,6 +37,17 @@ const LOGS_JOBS = 3
 const LOGS_CHARS = 3_000
 const LOGS_MS = 45_000
 
+/** The request that an agent means. Throws a sentence for one that is none of the session's. */
+export function ownRequestOf(own: readonly OwnRequest[], number: number | null | undefined, none: string): OwnRequest {
+  if (own.length === 0) throw new Error(none)
+  const names = own.map(o => `${o.pr.number} (${o.pr.repo})`).join(', ')
+  const wanted = number ?? (own.length === 1 ? own[0]!.pr.number : null)
+  if (wanted === null) throw new Error(`This session has several pull requests. Say which one with "pr": ${names}.`)
+  const mine = own.find(o => o.pr.number === wanted)
+  if (!mine) throw new Error(`#${wanted} is no pull request of this session. It has: ${names}.`)
+  return mine
+}
+
 const wordsOf = (url: string): { name: string; request: string; sign: string } => {
   const host = requestHostOf(url)
   return host ? HOST_WORDS[host] : { name: 'GitHub', request: 'pull request', sign: '#' }
@@ -64,13 +75,7 @@ function listText(w: ReturnType<typeof wordsOf>, pr: PrAddress, { jobs, lacks }:
 /** What the tool answers. Throws a sentence for a request or a job that is none of the session's. */
 export async function failedChecksAnswer(host: JobsHost, own: readonly OwnRequest[], input: FailedChecksInput): Promise<string> {
   if (!host.prJobs || !host.prJobLog) throw new Error('This Git host cannot tell why a check failed.')
-  if (own.length === 0) throw new Error('This session has no pull request yet, so there are no checks to read. Push your branch and open one first.')
-  const wanted = input.pr ?? (own.length === 1 ? own[0]!.pr.number : null)
-  const mine = own.filter(o => o.pr.number === wanted)
-  const names = own.map(o => `${o.pr.number} (${o.pr.repo})`).join(', ')
-  if (wanted === null) throw new Error(`This session has several pull requests. Say which one with "pr": ${names}.`)
-  if (mine.length === 0) throw new Error(`#${wanted} is no pull request of this session. It has: ${names}.`)
-  const { cwd, pr } = mine[0]!
+  const { cwd, pr } = ownRequestOf(own, input.pr, 'This session has no pull request yet, so there are no checks to read. Push your branch and open one first.')
   const w = wordsOf(pr.url)
   const found = await host.prJobs(cwd, pr)
   const failed = found.jobs.filter(isToRepair)

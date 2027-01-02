@@ -294,6 +294,20 @@ export class AzureDevOpsClient {
   }
 
   /**
+   * #2305: an answer in a thread, or a thread of its own below the pull request, which is closed from the start: an open one can hold the merge where a policy
+   * wants every comment resolved (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-thread-comments/create, read 31 December 2026).
+   */
+  async addComment(r: AzureRepoRef, number: number, body: string, threadId?: number): Promise<number | null> {
+    const said = { parentCommentId: threadId === undefined ? 0 : 1, content: body, commentType: 'text' }
+    const threads = `/pullRequests/${numberOf(number)}/threads`
+    const a = threadId === undefined
+      ? await this.request('pr_thread_create', r.webBase, 'POST', this.at(r, r.repository, threads), r, { comments: [said], status: 'closed' })
+      : await this.request('pr_comment_create', r.webBase, 'POST', this.at(r, r.repository, `${threads}/${threadId}/comments`), r, said)
+    const id = threadId ?? obj(a.json).id
+    return typeof id === 'number' ? id : null
+  }
+
+  /**
    * Completes a pull request at the commit that was read; Azure DevOps refuses it when the branch moved since. It merges
    * after it answered, so the pull request is read until it is done. The source branch stays.
    */

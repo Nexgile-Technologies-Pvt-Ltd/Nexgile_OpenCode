@@ -76,6 +76,27 @@ describe('Fix CI (PRQ-8)', () => {
   })
 })
 
+describe('Fix review comments at the other hosts (#2305)', () => {
+  it('names the request as its host does, and the tools instead of a command line that is not there', () => {
+    const github = fixReviewMessage(summary({}), undefined)
+    expect(github).toContain('on pull request #481 (')
+    expect(github).toContain('`gh pr view ')
+    expect(github).toContain("Don't push, reply on GitHub or resolve threads unless I ask.")
+    expect(github).not.toMatch(/review_comments|answer_review/)
+    for (const [url, request, name] of [
+      ['https://gitlab.example.test/acme/app/-/merge_requests/481', 'merge request !481', 'GitLab'],
+      ['https://dev.azure.com/acme/app/_git/app/pullrequest/481', 'pull request !481', 'Azure DevOps'],
+      ['https://bitbucket.org/acme/app/pull-requests/481', 'pull request #481', 'Bitbucket'],
+    ] as const) {
+      const message = fixReviewMessage(summary({ url }), undefined)
+      expect(message).toStartWith(`Fix the open review comments on ${request} (${url}).`)
+      expect(message).toContain('1. Read the open review comments with the tool `review_comments`.')
+      expect(message).toContain(`Don't push, answer on ${name} or resolve threads unless I ask; when I ask you to answer, use the tool \`answer_review\`.`)
+      expect(message).not.toMatch(/`gh|GitHub|GraphQL/)
+    }
+  })
+})
+
 describe('actions on a pinned PR', () => {
   const pinned = summary({ number: 9, url: 'https://github.com/acme/lib/pull/9', headRef: 'fix/y' })
 
