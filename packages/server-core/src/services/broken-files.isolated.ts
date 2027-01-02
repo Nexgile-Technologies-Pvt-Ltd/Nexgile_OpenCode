@@ -14,7 +14,7 @@ afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 const { addWorkspace, ensureConfigDir, saveConfig } = await import('@nexgile/shared/config')
 const { createWorkspaceAtPath } = await import('@nexgile/shared/workspaces')
-const { forgetBrokenFiles, noteBrokenFile } = await import('@nexgile/shared/utils/broken-files')
+const { forgetBrokenFiles, noteBrokenFile, noteLeftBehind } = await import('@nexgile/shared/utils/broken-files')
 const { saveFileSync } = await import('@nexgile/shared/utils/files')
 const { brokenFilesFor } = await import('./broken-files')
 
@@ -49,4 +49,14 @@ test('a window hears of the files of the app and of its own workspace, by their 
   expect(brokenFilesFor(inside.id).map(({ name }) => name)).toEqual(['preferences.json'])
   forgetBrokenFiles()
   expect(brokenFilesFor(inside.id)).toEqual([])
+})
+
+test('a window hears of what stayed in the folder of an earlier version, with its whole path', () => {
+  const [left, gone] = [broken(base, '.earlier', 'notes.md'), join(base, '.earlier', 'gone.md')]
+  forgetBrokenFiles()
+  noteLeftBehind([left, gone])
+  expect(brokenFilesFor(inside.id)).toEqual([{ name: left, path: left, isReplaced: false, isOfEarlier: true }])
+  broken(home, 'preferences.json')
+  expect(brokenFilesFor(inside.id).map(({ name }) => name)).toEqual(['preferences.json', left])
+  noteLeftBehind([])
 })

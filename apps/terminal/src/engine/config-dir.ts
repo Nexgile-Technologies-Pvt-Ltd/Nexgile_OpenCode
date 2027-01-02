@@ -48,7 +48,7 @@ export function findConfigPlace(env: NodeJS.ProcessEnv = process.env, home: stri
   return null
 }
 
-function homeOf(env: NodeJS.ProcessEnv): string | undefined {
+export function homeOf(env: NodeJS.ProcessEnv): string | undefined {
   if (env.HOME) return env.HOME
   try {
     return homedir()

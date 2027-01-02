@@ -7,9 +7,11 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { createCallbackServer } from '@nexgile/shared/auth/callback-server'
 import { createLocalSourceSignIn } from '@nexgile/app-ui/transport/source-oauth'
 import { UsageError } from './args'
-import { findConfigPlace } from './engine/config-dir'
+import { findConfigPlace, homeOf } from './engine/config-dir'
 import { EngineConnection } from './engine/connection'
+import { takeOverEarlierFolder } from './engine/earlier-folder'
 import type { StartOptions } from './engine/start'
+import { note } from './output'
 import { openPage } from './page'
 
 export interface Here {
@@ -87,6 +89,7 @@ export function openHere({ folder, env, start }: HereOptions): Here {
     throw new UsageError(env.NEXGILE_CONFIG_DIR ? `The folder ${env.NEXGILE_CONFIG_DIR} (NEXGILE_CONFIG_DIR) cannot be written.` : NO_PLACE)
   }
   const configDir = place.dir
+  if (!place.isTemporary) takeOverEarlierFolder({ env, home: homeOf(env) }, note)
   mkdirSync(configDir, { recursive: true, mode: 0o700 })
   // The parts that are shared with the app ask the environment
   process.env.NEXGILE_CONFIG_DIR = configDir

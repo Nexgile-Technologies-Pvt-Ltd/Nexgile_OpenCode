@@ -32,6 +32,18 @@ copy from the one that was kept what you miss. A repaired file counts at once, o
 A file that is whole and only cannot be opened at that moment (a virus scanner holds it, too many files are open) is not written over: the change is refused with a
 message, and works when you try it again.
 
+## When an earlier version is taken over
+
+An app from before its new name kept everything in another folder. The app of today copies it once, at its first start, and so does `nexgile`, the program for the
+terminal, when that one is started first. The old folder stays as it is.
+
+- **Something in it cannot be read**, because it belongs to somebody else or another program holds it: everything else comes along, and a notice names what stayed there.
+- **The copy does not work at all**, for example because the disk is full: the app says why and ends, and so does `nexgile`. Nothing was changed. Make room and open it
+  again. To begin without the old chats, give the old folder another name first.
+- **The computer went off in the middle:** the next start takes the half copy away and begins anew.
+
+An app from before the new name that you still use goes on with the old folder. What you do there after the copy does not come along, so update it.
+
 ## For those who change the app
 
 - Read a file that the app keeps with `readOwnJson` (`packages/shared/src/utils/files.ts`), and call `noteBrokenFile` when it is JSON but not what you need. Never let

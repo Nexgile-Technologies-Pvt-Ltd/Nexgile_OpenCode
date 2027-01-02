@@ -30,6 +30,7 @@ describe('workspace storage: config normalization', () => {
         permissionMode: 'explore',
         cyclablePermissionModes: ['explore', 'ask', 'execute'],
       },
+      permissionDefaultsVersion: CHOSEN_CYCLE_VERSION,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -76,11 +77,13 @@ describe('workspace storage: config normalization', () => {
       return loadWorkspaceConfig(workspaceRoot)?.defaults?.cyclablePermissionModes;
     };
 
-    const oldList: PermissionMode[] = ['safe', 'ask', 'guarded', 'allow-all'];
-    expect(cycleOf(oldList)).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
-    expect(cycleOf(oldList, 1)).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
-    expect(cycleOf(oldList, CHOSEN_CYCLE_VERSION)).toEqual(oldList);
-    expect(cycleOf(['ask', 'allow-all'])).toEqual(['ask', 'allow-all']);
+    // The second is from before Auto: whoever took the app over from then had Bypass permissions in the list and none of the two new modes
+    for (const oldList of [['safe', 'ask', 'guarded', 'allow-all'], ['safe', 'ask', 'allow-all']] satisfies PermissionMode[][]) {
+      expect(cycleOf(oldList)).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+      expect(cycleOf(oldList, 1)).toEqual(['ask', 'accept-edits', 'safe', 'guarded']);
+      expect(cycleOf(oldList, CHOSEN_CYCLE_VERSION)).toEqual(oldList);
+    }
+    for (const chosen of [['ask', 'allow-all'], ['safe', 'ask', 'guarded'], ['ask', 'guarded', 'allow-all']] satisfies PermissionMode[][]) expect(cycleOf(chosen)).toEqual(chosen);
   });
 
   it('normalizes legacy defaults.thinkingLevel=think on read', () => {

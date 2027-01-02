@@ -21,6 +21,9 @@ export interface Output {
   readonly isTerminal: boolean
 }
 
+/** Words for a person, beside the answer */
+export const note = (text: string): void => { process.stderr.write(`${harmless(text)}\n`) }
+
 export function openOutput(env: Record<string, string>): Output {
   const isTerminal = process.stdout.isTTY === true
   const paint: (text: string, style?: Style) => string = styler(colorDepth(env, isTerminal), isLightGround(null, env) === true ? 'light' : 'dark')
@@ -31,7 +34,7 @@ export function openOutput(env: Record<string, string>): Output {
   return {
     text,
     out: (text) => { process.stdout.write(`${isTerminal ? harmless(text) : text}\n`) },
-    note: (text) => { process.stderr.write(`${harmless(text)}\n`) },
+    note,
     lines: (lines) => { if (lines.length) process.stdout.write(`${text(lines)}\n`) },
     get cells() { return isTerminal ? Math.min(process.stdout.columns || 80, 100) : 100 },
     isTerminal,

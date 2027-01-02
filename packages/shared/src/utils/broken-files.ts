@@ -61,6 +61,18 @@ export function noteWholeFile(file: string): void {
   if (broken.size > 0 && !broken.get(file)?.copy) broken.delete(file);
 }
 
+/** Files of an earlier version that could not be read when its folder was copied: they are still there, and the app does not have them. */
+let leftBehind: readonly string[] = [];
+export const noteLeftBehind = (files: readonly string[]): void => { leftBehind = files; };
+export const filesLeftBehind = (): string[] => leftBehind.filter((file) => {
+  try {
+    return statSync(file, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    // Its folder cannot be entered, which is why it stayed
+    return true;
+  }
+});
+
 /** The files that could not be read since the app started and are still so, and the ones that something took the place of, each with where it is kept. */
 export const brokenFiles = (): BrokenFile[] => [...broken.values()]
   .filter(({ file, copy, look }) => (copy ? existsSync(copy) : lookOf(file) === look))

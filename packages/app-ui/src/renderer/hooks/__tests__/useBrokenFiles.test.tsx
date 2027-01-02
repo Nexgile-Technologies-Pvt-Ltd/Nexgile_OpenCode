@@ -50,6 +50,9 @@ test('the notice names three files and says what becomes of them', () => {
   const text = (files: BrokenFileNotice[]) => renderToStaticMarkup(<BrokenFilesText files={files} t={t} />).replace(/<\/(?:li|ul|p)>/g, '|').replace(/<[^>]+>/g, '')
   expect(text([file('a.json')])).toBe('a.json||toast.brokenFiles.still|')
   expect(text([file('a.json', true)])).toBe('a.json||toast.brokenFiles.replaced|')
+  const ofEarlier = { ...file('c.json'), isOfEarlier: true } as const
+  expect(text([ofEarlier])).toBe('c.json||toast.brokenFiles.earlier|')
+  expect(text([ofEarlier, file('b.json')])).toBe('c.json|b.json||toast.brokenFiles.still|')
   expect(text([file('a.json', true), file('b.json')])).toBe('a.json|b.json||toast.brokenFiles.still|')
   expect(text(['a', 'b', 'c', 'd', 'e'].map(name => file(name)))).toBe('a|b|c|toast.brokenFiles.more 2||toast.brokenFiles.still|')
 })

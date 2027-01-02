@@ -26,6 +26,11 @@ export function calledInNotice(file: string, t: TFunction, nameOf: (chat: string
   return name ? t('toast.brokenFiles.chat', { name }) : file
 }
 
+function whatBecomesOfThem(files: readonly BrokenFileNotice[]) {
+  if (files.every(({ isOfEarlier }) => isOfEarlier)) return 'toast.brokenFiles.earlier'
+  return files.every(({ isReplaced }) => isReplaced) ? 'toast.brokenFiles.replaced' : 'toast.brokenFiles.still'
+}
+
 export function BrokenFilesText({ files, t }: { files: readonly BrokenFileNotice[]; t: TFunction }) {
   return (
     <>
@@ -33,7 +38,7 @@ export function BrokenFilesText({ files, t }: { files: readonly BrokenFileNotice
         {files.slice(0, SHOWN).map(({ name, path }) => <li key={path} className="break-words">{name}</li>)}
         {files.length > SHOWN && <li>{t('toast.brokenFiles.more', { count: files.length - SHOWN })}</li>}
       </ul>
-      <p>{t(files.every(({ isReplaced }) => isReplaced) ? 'toast.brokenFiles.replaced' : 'toast.brokenFiles.still')}</p>
+      <p>{t(whatBecomesOfThem(files))}</p>
     </>
   )
 }

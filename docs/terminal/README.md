@@ -233,6 +233,7 @@ To keep the chats, name a folder that stays with `NEXGILE_CONFIG_DIR`. The image
 |---|---|
 | The engine does not start | its record is `~/.nexgile-opencode/logs/terminal-engine.log`; `nexgile doctor` names the file |
 | "This program is older than the desktop app that runs" | the two are of versions that do not understand each other: `nexgile update` |
+| "They could not be taken over" | the chats of a desktop app from before its new name could not be copied; the line says why, and [what to do](../desktop/files-that-break.md#when-an-earlier-version-is-taken-over) |
 | The keys are locked | [Keys and the sign-in](#keys-and-the-sign-in) |
 | Shift+Enter sends | the terminal does not tell it from Enter: use Alt+Enter, Ctrl+J, or `\` at the end of the line |
 | The screen looks broken | Ctrl+L. If it stays so, `--plain`, and please write an issue with the name of the terminal |

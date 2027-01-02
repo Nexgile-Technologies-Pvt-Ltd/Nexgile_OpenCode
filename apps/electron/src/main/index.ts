@@ -94,6 +94,7 @@ Sentry.init({
 // the main process silently stayed at English — breaking session title language,
 // the system prompt's "Preferred language" line, and the native menu.
 import { setupI18n, i18n, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '@nexgile/shared/i18n'
+import { bestLanguage } from '@nexgile/shared/i18n/app-languages'
 import { getPersistedUiLanguage, setPersistedUiLanguage } from '@nexgile/shared/config'
 import { editionSentinel, NEXGILE_EDITION } from '@nexgile/shared/config/taa'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -152,6 +153,7 @@ import { initializeReleaseNotes } from '@nexgile/shared/release-notes'
 import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
 import { ensureToolIcons, ensurePresetThemes } from '@nexgile/shared/config'
 import { setBundledAssetsRoot } from '@nexgile/shared/utils'
+import { noteLeftBehind } from '@nexgile/shared/utils/broken-files'
 import { initializeBackendHostRuntime } from '@nexgile/shared/agent/backend'
 import { setPowerShellValidatorRoot } from '@nexgile/shared/agent'
 import { handleDeepLink, isSharedArtifactPath, openSharedArtifactFile } from './deep-link'
@@ -190,6 +192,7 @@ if (legacyConfigMigrationResult.status === 'failed') {
   mainLog.error('[config] legacy config dir migration failed; the old directory is untouched', legacyConfigMigrationResult)
 } else if (legacyConfigMigrationResult.status === 'migrated') {
   mainLog.info('[config] migrated legacy config dir', legacyConfigMigrationResult)
+  noteLeftBehind((legacyConfigMigrationResult.leftBehind ?? []).map(place => join(legacyConfigMigrationResult.from, place)))
 } else {
   mainLog.info('[config] legacy config dir migration skipped', legacyConfigMigrationResult)
 }
@@ -517,7 +520,18 @@ async function createInitialWindows(): Promise<void> {
   mainLog.info(`Created window for first workspace: ${workspaces[0].name}`)
 }
 
+/**
+ * The chats of an earlier version could not be copied: no start with an empty app. Its folder would count as used from then on, and the old chats would never come.
+ * The language is that of the computer, because the one that was chosen stands in what could not be copied.
+ */
+async function endWithoutEarlierData({ from, error }: typeof legacyConfigMigrationResult): Promise<void> {
+  await i18n.changeLanguage(bestLanguage(app.getPreferredSystemLanguages()) ?? 'en')
+  dialog.showErrorBox(i18n.t('dialog.earlierData.title'), i18n.t('dialog.earlierData.text', { folder: from, reason: error }))
+  app.exit(1)
+}
+
 app.whenReady().then(async () => {
+  if (legacyConfigMigrationResult.status === 'failed') return endWithoutEarlierData(legacyConfigMigrationResult)
   limitPermissionsOfFrames(session.defaultSession)
   // Credentials: encrypt with the OS keychain (safeStorage) before anything reads them,
   // and migrate a machine-key credentials file on first launch (issue #10).
