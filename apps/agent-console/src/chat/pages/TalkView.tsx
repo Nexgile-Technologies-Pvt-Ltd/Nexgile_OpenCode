@@ -9,6 +9,7 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { deedOf, titleOfQuestion } from '../../inbox/own-title.ts'
 import { EVERY_MS, useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { ForNow } from '../../stopped/ForNow.tsx'
+import { OF_A_MESSAGE } from '../../stopped/of-a-message.ts'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -122,7 +123,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
             </div>
           )}
           {sheets.line}
-          {about.state !== 'ended' && !messages.some((one) => one.role === 'agent' && one.state === 'held') && <Said className="empty:hidden"><ForNow stopped={stopped} of="chat" /></Said>}
+          {about.state !== 'ended' && !messages.some((one) => one.role === 'agent' && one.state === 'held') && <Said className="empty:hidden"><ForNow stopped={stopped} words={OF_A_MESSAGE} /></Said>}
           {about.state === 'ended' ? (
             <div data-tour-at="ended" className="flex flex-wrap items-start justify-end gap-2">
               <p className="min-w-0 flex-1 basis-32 text-label text-secondary">{t('chat.ended')}</p>
