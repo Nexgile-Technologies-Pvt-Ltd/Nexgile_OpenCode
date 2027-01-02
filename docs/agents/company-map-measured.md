@@ -450,7 +450,9 @@ One run of twelve questions says little. Three more on the same code gave fewer 
 | Three runs of the twelve | Right, of 27 | Wrong without a word | A wrong one with a sentence | No number, though it can be counted | What nobody can know, of 9 |
 | --- | --- | --- | --- | --- | --- |
 | `7a6fab12db` | 22 | 3 | 1 | 1 | 8 refused, and 1 with a sentence |
-| With the repairs below | 25 | 0 | 0 | 2, one of them with eleven of the twelve months | 6 refused, and 3 with a sentence |
+| `8a8967b8a3`, with the repairs below | 27 | 0 | 0 | 0 | 7 refused, and 2 with a sentence |
+
+Six rounds of three runs before the last one, while the repairs came one after the other, had between 23 and 26 of 27. So the last round is a good one and no promise: now and then the list of the months still ends with November, or a day is read as its morning and not as its evening (47 open claims in place of 48).
 
 - **A pair of brackets** was missing in "overdue on 1 December": 3,540,597.96 EUR. AND binds before OR, so everything that is unpaid counted. Now it is refused before a source is asked, in every question.
 - **Only what came on that one day**: 4 open claims in place of 70, and 56 customers in place of 9,063.
@@ -460,6 +462,8 @@ One run of twelve questions says little. Three more on the same code gave fewer 
 - **A state after that day**: the open opportunities that close after September, for what was open at its end.
 - **The same day as the first one and the last one**: 0 open opportunities, because no row can close before a day and after it. Now that is refused.
 - **"Now" as everything there ever was**: 1,884 claims beside the 47 of three months ago, where 82 are open.
+- **Now and three months ago as two groups of one list**: 82 and 38 in place of 82 and 47, because what was open on both days stands in one group only. Now it is refused.
+- **The number of today with its own last day beside it**: 8,893 products on sale a year ago in place of 9,234. The card says that the number goes by today.
 - **The last day of a month** in both conditions is the evening before it, 46 in place of 47 in January. And a day that counts on both sides gave 9,236 products in place of 9,234.
 - **Our own new hint misled too.** It told "How many active customers did we have in France on 31 December 2026?" how customers are counted for a day: 1,873 in place of 775 in one of three runs, and no answer in another one. It is silent now when only the name of a thing stands in the question, or a longer name of another number. The 100 questions were 92 and 97 before that, and 97 and 95 after it, as many as on `f8cb4e7f6`. Together with the repairs of #2557 one run gave 98.
 
