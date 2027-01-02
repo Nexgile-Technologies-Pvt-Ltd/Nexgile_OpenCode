@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ExtensionAPI, InlineExtension } from '@earendil-works/pi-coding-agent'
+import type { ContextEvent, ExtensionAPI, InlineExtension } from '@earendil-works/pi-coding-agent'
 import type { PiAfterSummaryRequest } from '../../shared/src/agent/backend/pi/protocol.ts'
 import { afterSummaryCharacters } from '../../shared/src/agent/core/after-summary.ts'
 
@@ -22,6 +22,8 @@ export const AFTER_SUMMARY_WAIT_MS = 10_000
 export const SAID_AGAIN_RULE = `# What the assistant is told again
 Right after this summary the app itself tells the assistant again, word for word: the rules of the folder (\`<steering_context>\`), the list of its skills, the state of its session, and, where it works for a project, its task with the rules for it. Do not copy those. Write only what came of them: what was decided, and which of their points are done.
 That is not true of what a person said in this chat: keep each rule, wish and decision of a person as exactly as before.`
+
+const isSaidAgain = (message: ContextEvent['messages'][number]): boolean => message.role === 'custom' && message.customType === AFTER_SUMMARY_MESSAGE
 
 export interface AfterSummary {
   extension: InlineExtension
@@ -75,6 +77,11 @@ export function createAfterSummary({ send, windowOf, append, waitMs = AFTER_SUMM
       isSaid = true
     })
     pi.on('session_compact_failed', () => { text = null })
+    // Two shortenings close together: the newest messages, kept word for word, begin with the words behind the last one
+    pi.on('context', ({ messages }) => {
+      const last = messages.findLastIndex(isSaidAgain)
+      return { messages: messages.filter((message, at) => at === last || !isSaidAgain(message)) }
+    })
   }
 
   return {

@@ -225,6 +225,9 @@ describe('Pi tool set after the MCP tool settings', () => {
     expect(estimateToolDefinitionTokens(own)).toBeGreaterThan(20_000)
     expect(declared(32_000)).toBeLessThan(3_000)
     expect(declared(64_000)).toBeLessThan(3_000)
+    // With 100,000 tokens the tools and the instructions took half of it, and a chat was shortened with every other file (#2305)
+    expect(declared(100_000)).toBeLessThan(3_000)
+    expect(declared(128_000)).toBeGreaterThan(20_000)
     expect(declared(200_000)).toBeGreaterThan(20_000)
   })
 

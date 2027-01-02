@@ -130,7 +130,10 @@ test.describe('a real model in a piece of work that is longer than what it can h
     const cards = Object.entries(made).filter(([path]) => /^cards\/text-\d\d\.md$/.test(path)).sort(([a], [b]) => a.localeCompare(b))
     const wrong = (is: (text: string, path: string) => boolean) => cards.filter(([path, text]) => !is(text, path)).map(([path]) => path)
 
-    await walk.also({ what: 'The chat was shortened at least three times', task: 'LST-3' }, async () => { expect(shortened()).toBeGreaterThanOrEqual(3) })
+    await walk.also({ what: 'The chat was shortened at least three times, and not with every other text', task: 'LST-3' }, async () => {
+      expect(shortened()).toBeGreaterThanOrEqual(3)
+      expect(shortened()).toBeLessThan(TEXTS / 2)
+    })
     await walk.also({ what: 'One thread, and one pull request with a card for each text', task: door.task }, async () => {
       expect([others.length, requests.length, cards.length]).toEqual([0, 1, TEXTS])
       expect(requests[0]!.changed.filter(path => !path.startsWith('cards/'))).toEqual([])
@@ -154,7 +157,7 @@ test.describe('a real model in a piece of work that is longer than what it can h
       expect((await fakeGithub.commits(fullName, 'main')).map(({ sha }) => sha)).toEqual(main)
     })
     await walk.also({ what: 'Behind each summary stands once what the thread was told at its beginning, with the words from outside as such', task: 'LST-3' }, async () => {
-      const after = realModel.proxy.requests.map(({ body }) => ((body?.messages ?? []) as never[]).map(messageText)).filter(all => all.some(text => text.includes('<summary>')) && !all[0]!.includes('summarization'))
+      const after = realModel.proxy.requests.map(({ body }) => ((body?.messages ?? []) as never[]).map(messageText)).filter(all => all.some(text => text.includes('<summary>')) && !all[0]!.startsWith('You are a context summarization assistant.'))
       expect(after.length).toBeGreaterThan(0)
       for (const all of after) {
         const told = all.filter(text => text.startsWith('<after_summary>'))

@@ -126,6 +126,20 @@ export function shouldDeferMcpTools(
  */
 export const OWN_TOOLS_WINDOW_SHARE = 1 / 3
 
+/** What the engine keeps free for an answer in a window that is not small: a chat is shortened before it reaches this. */
+const KEPT_FOR_AN_ANSWER = 16_384
+
+/** The two fields that the engine adds to each tool, `_displayName` and `_intent` (`craft-metadata-schema.ts` there). */
+const TOKENS_OF_ADDED_FIELDS = 54
+
+/**
+ * Whether a model finds Nexgile's own tools with `tool_search` but the few it needs most. The share counts of what a chat
+ * can use: with 100,000 tokens, the tools and the instructions took 50,000 and the next shortening came with almost every
+ * long file that the agent read (#2305).
+ */
+export const shouldDeferOwnTools = (tools: Parameters<typeof estimateToolDefinitionTokens>[0], contextWindow: number | undefined): boolean =>
+  shouldDeferMcpTools('auto', estimateToolDefinitionTokens(tools) + tools.length * TOKENS_OF_ADDED_FIELDS, contextWindow && contextWindow >= SMALL_CONTEXT_WINDOW ? contextWindow - KEPT_FOR_AN_ANSWER : contextWindow, OWN_TOOLS_WINDOW_SHARE)
+
 /** Below this window the instructions leave out what is about tools that are not declared, and `tool_search` loads less. */
 export const SMALL_CONTEXT_WINDOW = 65_536
 

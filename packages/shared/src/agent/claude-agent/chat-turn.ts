@@ -888,7 +888,7 @@ export async function* chatTurn(
           hooks: saidByHooks(async input => {
             // A sub-agent's own chat was shortened: it has not heard of any of this
             if ('agent_id' in input && input.agent_id) return null;
-            const text = await this.contextAfterSummary(afterSummaryCharacters(this.usageTracker.getContextWindow() ?? 200_000));
+            const text = await this.contextAfterSummary(afterSummaryCharacters(Math.min(this.usageTracker.getContextWindow() ?? 200_000, this.config.autoCompactWindow ?? Infinity)));
             this.isSaidAgain = text !== null;
             return text;
           }),

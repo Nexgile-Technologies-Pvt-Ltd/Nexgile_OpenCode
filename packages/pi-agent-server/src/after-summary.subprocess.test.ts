@@ -45,13 +45,14 @@ afterEach(async () => {
 
 type Body = Record<string, any>;
 const textOf = (message: Body): string => (typeof message.content === 'string' ? message.content : (message.content ?? []).map((part: Body) => part.text ?? '').join(''));
-const answer = (delta: Body, finish: string) => new Response(
-  [{ role: 'assistant', ...delta }, {}].map((part, i) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', created: 1, model: 'endpoint-model', choices: [{ index: 0, delta: part, finish_reason: i ? finish : null }] })}\n\n`).join('') + 'data: [DONE]\n\n',
+/** `sent`: what the model counts of the request, the instructions and the tools with it. Without it Pi counts the messages by itself. */
+const answer = (delta: Body, finish: string, sent?: number) => new Response(
+  [{ role: 'assistant', ...delta }, {}].map((part, i) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', created: 1, model: 'endpoint-model', choices: [{ index: 0, delta: part, finish_reason: i ? finish : null }], ...(i && sent ? { usage: { prompt_tokens: sent, completion_tokens: 1, total_tokens: sent + 1 } } : {}) })}\n\n`).join('') + 'data: [DONE]\n\n',
   { headers: { 'content-type': 'text/event-stream' } },
 );
 
 /** One run that reads `files` files. `said` is the host's answer before each summary: a text, null, or `undefined` for none at all. */
-async function run(said: (asked: Body, n: number) => string | null | undefined, { files = FILES, isRefused = (_: number) => false } = {}) {
+async function run(said: (asked: Body, n: number) => string | null | undefined, { files = FILES, isRefused = (_: number) => false, instructions = '' } = {}) {
   const requests: Body[] = [];
   const summaries: string[] = [];
   const asked: Body[] = [];
@@ -67,9 +68,10 @@ async function run(said: (asked: Body, n: number) => string | null | undefined, 
         return answer({ content: `Summary ${summaries.length}.` }, 'stop');
       }
       requests.push(body);
-      if (read >= files) return answer({ content: 'All read.' }, 'stop');
+      const sent = instructions ? Math.ceil(JSON.stringify(body).length / 4) : undefined;
+      if (read >= files) return answer({ content: 'All read.' }, 'stop', sent);
       read += 1;
-      return answer({ tool_calls: [{ index: 0, id: `call-${read}`, type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: `text-${read}.md` }) } }] }, 'tool_calls');
+      return answer({ tool_calls: [{ index: 0, id: `call-${read}`, type: 'function', function: { name: 'read', arguments: JSON.stringify({ path: `text-${read}.md` }) } }] }, 'tool_calls', sent);
     },
   });
   child = spawn(process.execPath, [serverPath], {
@@ -114,7 +116,7 @@ async function run(said: (asked: Body, n: number) => string | null | undefined, 
     autoCompactWindow: 40_000,
   });
   await waitFor(m => m.type === 'ready', 'ready');
-  send({ type: 'prompt', id: 'turn-1', message: 'Read the texts.', systemPrompt: 'You are a test.' });
+  send({ type: 'prompt', id: 'turn-1', message: 'Read the texts.', systemPrompt: instructions || 'You are a test.' });
   await waitFor(m => m.type === 'event' && m.event.type === 'agent_end' && !m.event.willRetry, 'the run to end');
   const ended = messages.filter(m => m.type === 'event' && m.event.type === 'compaction_end').map(m => m.event);
   return { requests, summaries, asked, ended, send, waitFor };
@@ -136,6 +138,18 @@ it('the next request after a summary in the middle of a run has the words of the
   }
   // The model that writes the summary is told that they follow
   for (const text of summaries) expect(text).toContain('# What the assistant is told again');
+}, WAIT_MS * 2);
+
+it('where a summary comes with almost every file, the words behind the one before it are gone', async () => {
+  // About 4,000 tokens: less than what stays word for word, so the words behind the last summary are among the newest messages
+  for (let n = 1; n <= FILES; n++) writeFileSync(join(folder, `text-${n}.md`), `Text ${n}: ${'what stood in it '.repeat(900)}`);
+  const words = `${RULES} ${'And so on. '.repeat(700)}`;
+  const { requests, ended } = await run((_, n) => `<after_summary>${n}. ${words}</after_summary>`, { instructions: 'You are a test. '.repeat(7_600) });
+  expect(ended.length).toBeGreaterThan(5);
+  const told = shortened(requests).map(body => (body.messages.map(textOf) as string[]).filter(text => text.includes(RULES)).map(text => Number.parseInt(text.replace('<after_summary>', ''), 10)));
+  // Always those behind the newest summary
+  expect(told.every((numbers, at) => numbers.length === 1 && numbers[0]! >= (told[at - 1]?.[0] ?? 1))).toBe(true);
+  expect(told.at(-1)).toEqual([ended.length]);
 }, WAIT_MS * 2);
 
 it('the host is told how much there may be: a sixteenth of the room of this chat', async () => {
