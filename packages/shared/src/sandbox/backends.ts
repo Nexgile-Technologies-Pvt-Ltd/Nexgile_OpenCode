@@ -386,6 +386,12 @@ export function buildSeatbeltProfile(input: SandboxPlanInput, resolvePath?: (pat
     }
   }
   if (input.ownMac) lines.push(...input.ownMac.rules);
+  // Apple's `git`, `make`, `python3` and `cc` look up where Xcode has the real one, and keep the answer where the system says that the temporary folder is, whatever TMPDIR says
+  // (/var/folders/…/T). That stays closed: whoever writes there decides what these names start for everybody of the account. Each said an error at every call. Where the folder
+  // above cannot be asked for, the system says what TMPDIR says (confstr(3)), and they keep the answer there
+  const isInside = [...input.writable, ...input.readable, input.tmpDir].flatMap(p => seatbeltPaths(p, resolvePath)).some(p => /^\/private\/var\/folders\/[^/]+\/[^/]+\//.test(p));
+  // who works in there asks for each folder on the way
+  if (!isInside) lines.push('(deny file-read-metadata (regex #"^/private/var/folders/[^/]+/[^/]+$"))');
   return lines.join('\n');
 }
 

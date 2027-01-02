@@ -217,14 +217,15 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     })
 
     test.skipIf(isWindows)("the Mac's own programs work in a workspace without a word about what is closed there, also in the shell of the agent's commands", async () => {
-      const tried = await bash('git --version; make --version | head -1; python3 --version; nohup echo goes on')
+      // its own ones by their whole names: a Mac of GitHub has others before them in the path
+      const tried = await bash('cd "$(mktemp -d)"; printf "int main(void){return 0;}" > a.c; for name in git make python3 cc swiftc; do /usr/bin/$name --version 2>&1 | head -2; done; /usr/bin/cc a.c -o a 2>&1 && ./a && echo it builds; nohup echo goes on')
       const shells = await Promise.all(['zsh', 'bash'].map((shell) => bash(`/bin/${shell} -lc 'command -v gh node nohup' | tr '\\n' ' '`)))
       console.log(`[native] programs of the Mac: ${[tried, ...shells].join('\n')}`)
       // what each way says by itself, for whoever reads this after it came back
-      console.log(`[native] ${await bash('for with in A=1 xcrun_nocache=1 xcrun_log=1; do echo "- $with"; env -u xcrun_nocache "$with" /usr/bin/git --version 2>&1 | head -5; done; echo "- nohup"; /usr/bin/nohup echo goes on; xcode-select -p; cat /etc/paths.d/*')}`)
+      console.log(`[native] ${await bash('getconf DARWIN_USER_TEMP_DIR; echo "$TMPDIR"; ls "$TMPDIR"; echo "- nohup"; /usr/bin/nohup echo goes on; xcode-select -p; cat /etc/paths.d/*')}`)
       for (const words of shells) expect(words).toMatch(/^\S+\/helpers\/gh \S+\/bin\/node \S+\/helpers\/nohup/)
       expect(tried).not.toMatch(/xcrun|cache file|not permitted/i)
-      expect(tried).toEndWith('goes on\nexit 0')
+      expect(tried).toEndWith('it builds\ngoes on\nexit 0')
     })
 
     test('cannot read the files of the person whose computer it is, what this program keeps, or change the system', async () => {
