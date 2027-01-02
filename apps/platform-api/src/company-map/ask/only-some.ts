@@ -31,8 +31,16 @@ const NO_PART = list('me us you them it its this these those that their there he
   + 'noi voi loro nostro nostra primi primo secondo terzo quarto prima metà ultimo ultimi migliori più meno numero somma importo valore percentuale quota variazione crescita tendenza confronto tabella elenco grafico nome nomi dettagli rapporto riunione azienda società anno anni mese mesi settimana settimane giorno giorni trimestre periodo esempio vendita '
   + 'mim nós vocês nosso nossa primeiros primeiro terceiro metade últimos melhores mais número soma montante porcentagem percentagem mudança crescimento tendência comparação tabela gráfico nome nomes detalhes relatório reunião ano anos mês semana semanas dia dias trimestre exemplo venda '
   + 'हमें मुझे संख्या कुल राशि प्रतिशत साल वर्ष महीने महीना तिमाही दिन सप्ताह आज नाम لنا عدد مجموع إجمالي مبلغ نسبة سنة عام شهر ربع يوم أسبوع اليوم اسم')
+/** "The customer with the largest turnover": the order of the answer names it. `NO_PART` has some of them for every query. */
+const LARGEST = list('largest biggest highest greatest smallest lowest fewest longest shortest newest oldest '
+  + 'höchsten höchste höchster niedrigsten niedrigste niedrigster wenigsten geringsten geringste längsten längste kürzesten kürzeste größte größter kleinste kleinster '
+  + 'grand grande grands grandes élevé élevée élevés élevées petit petite petits petites faible mayor mayores menor menores alto alta bajo baja grandi maggior maggiore maggiori minore minori alti basso bassa maior maiores baixo baixa')
+/** "Customers who became customers in 2026" are chosen by a day and by nothing else. */
+const BECAME = list('become becomes became becoming signed up geworden devenu devenue devenus devenues devient deviennent sont convertido convertida convertidos convertidas hecho diventato diventata diventati diventate sono tornou tornaram')
 /** Beside what somebody did. */
 const DID = list('have has had did do does done got get gets can could would will been being haben hat hatte hatten habt wird werden wurde wurden worden kann können ont avait avaient été peuvent han había habían tienen tiene tenían hanno aveva avevano stati state avuto têm tem tinha tinham foram')
+/** How a map calls the day on which somebody became a customer: `customer_since`, `signup_date`, `Kunde seit`. "Created" is written at every bill too, so it says nothing. */
+const SINCE = list('since joined joining registered registration signup onboarded onboarding acquired acquisition became seit angemeldet anmeldung registriert registrierung depuis inscrit inscription desde registro iscrizione registrazione registado 登録日 登録 注册 가입')
 /** Written without spaces. What stands between it and the next small word of the sentence. */
 const JOINED = [
   /(?:^|[はがをにでとのも、。\s])((?:(?![はがをにでとのもへや、。])[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ーA-Za-z]){2,12})(?:だけ|のみ)(?!教|を教|知|表示|見せ|で)/u,
@@ -129,6 +137,15 @@ function choosesSome(text: string, question: CheckedQuestion, { tables }: Askabl
   return (query.where !== null && chooses(query.where)) || query.joins.some(({ on }) => on !== null && chooses(on)) || query.items.some(({ expr }) => inside(expr))
 }
 
+/** The query takes those who came in some time. `customer_since >= '2026-01-01' OR …` lets others through, so only what always holds counts. */
+function takesWhoCame(text: string, { tables }: Askable): boolean {
+  const parsed = parseQuery(text, { mayChoose: true, mayWorkOn: true })
+  if (!parsed.ok || parsed.query.where === null) return false
+  const all = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...all(expr.left), ...all(expr.right)] : [expr])
+  const isSince = (side: AskedExpr | undefined): boolean => side?.kind === 'name' && tables.some(({ fields }) => { const field = fields[side.name]; return field !== undefined && wordsOf(`${side.name.replace(/_|(?<=\p{Ll})(?=\p{Lu})/gu, ' ')} ${field.title ?? ''}`).some((word) => SINCE.has(word)) })
+  return all(parsed.query.where).some((one) => (one.kind === 'compare' ? isSince(one.left) || isSince(one.right) : one.kind === 'between' ? isSince(one.of) : one.kind === 'call' && one.name.toLowerCase() === 'during' && isSince(one.args[0])))
+}
+
 const BY_LINES = / Or (?:count them in|add up the amounts of) [^\n]*$/u
 /**
  * "Turnover by quarter with customers who rented a crane": a query that brings the cranes along with JOIN hears how the turnover is counted by the lines of the invoices, and only what the cranes brought
@@ -156,11 +173,17 @@ export function partLeftOut(asking: string, text: string, question: CheckedQuest
   const times = new Set([...timesIn(asking), ...monthsIn(asking).map(({ said }) => said)].flatMap(wordsOf))
   // "customers that Support knows": Support is the source that the query reads
   const sources = askable.tables.filter(({ id }) => question.tables.some((one) => one.id === id)).flatMap(({ connection }) => wordsOf(connection))
-  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && ![...counted, ...sources].some((one) => isFormOf(one, word))
+  // in order by what is worked out, and not by the month or the name beside it
+  const isInOrder = question.order.some(({ by }) => 'formula' in by)
+  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && !(isInOrder && LARGEST.has(word)) && ![...counted, ...sources].some((one) => isFormOf(one, word))
   // "turnover with customers who rented a tower crane" came as the turnover of everybody (#2558)
   if (whom !== null && !IN_ORDER.test(whom[1]!)) {
     const isOne = [...whom[1]!.matchAll(ONE_OF)].some(([, named]) => wordsOf(named!).some(isOpen))
-    if (isOne || new Set(wordsOf(whom[1]!).filter((word) => isOpen(word) && !DID.has(word) && !BESIDE.has(word))).size > 1) return { said: whom[0].trim(), isSure: true }
+    const [who] = wordsOf(whom[0])
+    const told = new Set(wordsOf(whom[1]!).filter((word) => isOpen(word) && !DID.has(word) && !BESIDE.has(word)))
+    // "Kunden, die 2026 Kunde geworden sind" are told by the day alone, and the card of a query that looks at that day said that it never names them (#2558)
+    const isByDay = [...told].every((word) => BECAME.has(word) || SINCE.has(word) || isFormOf(who!, word) || isFormOf(word, who!)) && takesWhoCame(text, askable)
+    if (!isByDay && (isOne || told.size > 1)) return { said: whom[0].trim(), isSure: true }
   }
   // "only forklift revenue": the revenue is counted, and one word that nothing has is enough
   const part = parts.find(({ said, words }) => !(whom !== null && isOnlyThem(asking, whom, said)) && words.some(isOpen))
