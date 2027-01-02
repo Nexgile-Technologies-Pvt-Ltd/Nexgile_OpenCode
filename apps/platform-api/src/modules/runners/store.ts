@@ -701,6 +701,8 @@ export interface RunningWorkspace {
   /** The active runner instance's last heartbeat (PLT-15), and when it became ready. */
   lastHeartbeatAt: Date | null
   readyAt: Date | null
+  /** Why it was asked to run last. */
+  desiredReason: string | null
   /** An agent's workspace whose runner started before the organisation's list of allowed hosts last changed (resting-agents.ts). */
   oldNetwork: boolean
   /** On a machine of a customer (MCH-9), which may be away for days. */
@@ -721,10 +723,11 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         state_changed_at: Date
         last_heartbeat_at: Date | null
         ready_at: Date | null
+        desired_reason: string | null
         old_network: boolean
         elsewhere: boolean
       }>`
-        select w.org_id, w.id, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at,
+        select w.org_id, w.id, w.desired_reason, w.idle_stop_minutes, w.last_active_at, w.next_wake_at, w.state_changed_at, i.last_heartbeat_at, i.ready_at,
           coalesce(w.kind not in ('interactive', 'thread') and i.created_at < (o.settings->'egress'->>'changedAt')::timestamptz, false) as old_network,
           w.own_machine_id is not null as elsewhere
         from workspaces w
@@ -742,6 +745,7 @@ export async function runningWorkspaces(db: Db): Promise<RunningWorkspace[]> {
         stateChangedAt: r.state_changed_at,
         lastHeartbeatAt: date(r.last_heartbeat_at),
         readyAt: date(r.ready_at),
+        desiredReason: r.desired_reason,
         oldNetwork: r.old_network,
         isElsewhere: r.elsewhere,
       }))

@@ -4,6 +4,8 @@
  * `idle_stop_minutes` (the later of `last_active_at` and the time it became `running`). The stop reason is `idle`.
  * A workspace whose scheduled wake (`next_wake_at`) is due within `IDLE_WAKE_GUARD_SECONDS` is not stopped either: it
  * would be started again at once, and the task it wakes for could come before it runs again.
+ * One that woke up by itself, for its schedule or for news at the Git host, and that nobody has looked at since, waits for
+ * `ALONE_STOP_MINUTES` only: the longer time is for a person who comes back, and at night there is none.
  *
  * The inputs come through `WorkspaceActivitySource`, so this issue does not wait for the issues that know them:
  * PLT-08 registers `openConnections` (its `gateway_connections`), PLT-15 registers `runnerBusy` (the runner's
@@ -16,6 +18,7 @@
  * last activity rather than from the last check that saw it.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { StartReason } from './index.ts'
 
 export interface WorkspaceActivitySource {
   /**
@@ -45,6 +48,18 @@ export const IDLE_WAKE_GUARD_SECONDS = 2 * IDLE_CHECK_SECONDS
  * (resting-agents.ts): longer than the 30 seconds between two heartbeats, by which the runner says that it works.
  */
 export const AGENT_NETWORK_REST_MINUTES = 0.75
+
+/** The idle time of a workspace that woke up by itself and that nobody has used since. */
+export const ALONE_STOP_MINUTES = 5
+
+/** The reasons of a start that nobody asked for just then (`workspaces.desired_reason`). A heartbeat that tells of a person takes them away (heartbeat.ts). */
+export const WAKES_BY_ITSELF = ['scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event'] as const satisfies readonly StartReason[]
+
+/** How long a running workspace rests before the idle check stops it. */
+export function idleMinutes(w: { idleStopMinutes: number; desiredReason: string | null; oldNetwork: boolean }): number {
+  if (w.oldNetwork) return Math.min(AGENT_NETWORK_REST_MINUTES, w.idleStopMinutes)
+  return (WAKES_BY_ITSELF as readonly (string | null)[]).includes(w.desiredReason) ? Math.min(ALONE_STOP_MINUTES, w.idleStopMinutes) : w.idleStopMinutes
+}
 
 const DEFAULTS: WorkspaceActivitySource = {
   openConnections: async () => 0,

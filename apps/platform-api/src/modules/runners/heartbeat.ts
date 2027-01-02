@@ -6,6 +6,8 @@
  *   it), and `workspaces.next_wake_at` follows `nextWakeAt` (PLT-07 wakes the stopped workspace then, with reason
  *   `scheduled`); a time that has already passed is stored as none, since a running runner does that work itself and
  *   a past wake would start the workspace again right after an idle stop;
+ * - a workspace that woke up by itself and has a person now counts as started by them (`desired_reason`), so it waits as
+ *   long for them as any other (idle.ts);
  * - `diskFull: true` writes one `runner.warning` activity row per instance (nobody is notified; RUN-09 owns disk limits).
  *
  * `runnerBusyFrom` is PLT-07's `WorkspaceActivitySource.runnerBusy`: the active instance's last heartbeat, busy when
@@ -26,6 +28,7 @@ import { recordActivity } from '../../audit/activity.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { WAKES_BY_ITSELF } from './idle.ts'
 
 /** A heartbeat older than this means the runner's state is unknown. */
 export const HEARTBEAT_STALE_MS = 90_000
@@ -120,6 +123,11 @@ export function heartbeatActive(hb: Pick<RunnerHeartbeat, 'busy' | 'activeClient
   return hb.busy || hb.activeClients > 0
 }
 
+/** Somebody is in the workspace, or was a moment ago. */
+function hasPerson(hb: Pick<RunnerHeartbeat, 'busyReasons' | 'activeClients'>): boolean {
+  return hb.activeClients > 0 || hb.busyReasons.includes('person_active')
+}
+
 export interface StoreHeartbeatInput {
   workspaceId: string
   runnerInstanceId: string
@@ -138,7 +146,8 @@ export async function storeHeartbeat(tx: OrgTx, i: StoreHeartbeatInput, activity
     await tx.named('runners.heartbeat_workspace_update')`
       update workspaces set
         last_active_at = case when ${active}::boolean and (last_active_at is null or last_active_at < ${i.at}::timestamptz) then ${i.at}::timestamptz else last_active_at end,
-        next_wake_at = ${wake}::timestamptz
+        next_wake_at = ${wake}::timestamptz,
+        desired_reason = case when ${hasPerson(hb)}::boolean and desired_state = 'running' and desired_reason in ${tx.sql([...WAKES_BY_ITSELF])} then 'connect' else desired_reason end
       where org_id = ${tx.orgId} and id = ${i.workspaceId}`
   }
   const cut = (v: string | null) => (v === null ? null : new Date(v))

@@ -22,7 +22,7 @@ import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
 import type { BudgetWait, ChatMoveMark, SpecReviewRecord } from '@nexgile/shared/sessions'
 import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
-import type { TurnInFlight, UnheardMessages } from './unfinished-turn'
+import type { TurnCutOff, TurnInFlight, UnheardMessages } from './unfinished-turn'
 import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -468,8 +468,8 @@ export interface ManagedSession {
   // Whether the previous turn was interrupted (for context injection on next message).
   // Ephemeral — not persisted to disk. Cleared after one-shot injection.
   wasInterrupted?: boolean
-  // Whether the previous turn was cut off by a stop of the app or workspace (unfinished-turn.ts); told the same way.
-  cutOffByStop?: boolean
+  /** The previous turn was cut off by a stop of the app or workspace (unfinished-turn.ts), and the agent was not told yet. */
+  turnCutOff?: TurnCutOff
   /** Main-agent tool calls that failed in a row in this request (the profile's error limit, PRV-04). */
   consecutiveToolErrors?: number
   /** The error limit stopped the turn: how many calls had failed in a row. Taken once, when the turn's end is told. */

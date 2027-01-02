@@ -4,7 +4,9 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import type { Principal } from '@nexgile/server-core/transport'
-import { ActivityTracker, BUSY_REASONS, PERSON_ACTIVE_MS, type ActivitySources, type ActivityState } from '../activity.ts'
+import {
+  ActivityTracker, BUSY_REASONS, FORGOTTEN_AFTER_MS, JOB_AT_MOST_MS, JOB_QUIET_MS, PERSON_ACTIVE_MS, WAITS_FOR_ANSWER_MS, type ActivitySources, type ActivityState,
+} from '../activity.ts'
 
 const person: Principal = { sub: 'usr_1', orgId: 'org_1', workspaceId: 'ws_1', role: 'editor', name: 'Ada', kind: 'person', tokenId: 'tok_1' }
 const platform: Principal = { sub: 'platform:scheduler', orgId: 'org_1', workspaceId: 'ws_1', role: 'platform', name: 'scheduler', kind: 'platform', tokenId: 'tok_2', actingFor: { sub: 'usr_1' } }
@@ -44,7 +46,7 @@ describe('RUN-08 activity tracker', () => {
   })
 
   it('each source reason, in the fixed order, and a source that throws counts as not busy', () => {
-    const on = { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0, build: false }
+    const on = { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0, build: false, waiting: 0 }
     const { t } = tracker({
       threadsWorking: () => on.threads,
       coordinatorTurns: () => on.coordinator,
@@ -55,14 +57,15 @@ describe('RUN-08 activity tracker', () => {
       specTasksRunning: () => on.spec,
       workflowRuns: () => on.workflows,
       environmentBuild: () => on.build,
+      threadsWaiting: () => on.waiting,
     })
     expect(t.state().busy).toBe(false)
-    Object.assign(on, { threads: 1, coordinator: 1, cloning: true, terminals: 2, devServers: 1, debugSessions: 1, spec: true, workflows: 1, build: true })
+    Object.assign(on, { threads: 1, coordinator: 1, cloning: true, terminals: 2, devServers: 1, debugSessions: 1, spec: true, workflows: 1, build: true, waiting: 1 })
     t.sessionStarted()
     t.touch('person_active')
     expect(t.state().reasons).toEqual([...BUSY_REASONS])
     t.sessionStopped()
-    Object.assign(on, { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0, build: false })
+    Object.assign(on, { threads: 0, coordinator: 0, cloning: false, terminals: 0, devServers: 0, debugSessions: 0, spec: false, workflows: 0, build: false, waiting: 0 })
     t.setSources({ threadsWorking: () => { throw new Error('threads.json unreadable') } })
     expect(t.state().reasons).toEqual(['person_active'])
   })
@@ -77,6 +80,8 @@ describe('RUN-08 activity tracker', () => {
     ['spec_tasks', { specTasksRunning: () => true }],
     ['workflow_run', { workflowRuns: () => 1 }],
     ['environment_build', { environmentBuild: () => true }],
+    ['session_processing', { backgroundAgents: () => 1 }],
+    ['waits_for_answer', { threadsWaiting: () => 1 }],
   ] as const) {
     it(`${reason} alone makes it busy`, () => {
       const { t } = tracker(sources as ActivitySources)
@@ -173,5 +178,100 @@ describe('RUN-08 activity tracker', () => {
     await Bun.sleep(120)
     expect(changes.at(-1)).toMatchObject({ busy: false })
     t.stop()
+  })
+})
+
+describe('what only stands there for a person', () => {
+  const MINUTE = 60_000
+
+  it('a test server or a paused program that nobody uses counts for two hours after it came, and after the last request of a person', () => {
+    const on = { servers: 0, debug: 0 }
+    const { t, advance } = tracker({ devServers: () => on.servers, debugSessions: () => on.debug })
+    advance(30 * 60 * MINUTE)
+    on.servers = 1
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(FORGOTTEN_AFTER_MS - 1)
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(1)
+    expect(t.state().busy).toBe(false)
+
+    // somebody looks in: as long again
+    t.touch('person_active')
+    advance(FORGOTTEN_AFTER_MS - 1)
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(1)
+    expect(t.state().busy).toBe(false)
+
+    // so does one more of them; one fewer does not
+    on.servers = 2
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(FORGOTTEN_AFTER_MS)
+    on.servers = 1
+    expect(t.state().busy).toBe(false)
+    on.debug = 1
+    expect(t.state().reasons).toEqual(['debug_session'])
+    advance(FORGOTTEN_AFTER_MS)
+    expect(t.state().busy).toBe(false)
+  })
+
+  it('a task that works each hour does not keep a forgotten test server up', () => {
+    let works = 0
+    const { t, advance } = tracker({ devServers: () => 1, threadsWorking: () => works })
+    for (let hour = 0; hour < 5; hour++) {
+      works = 1
+      expect(t.state().reasons).toContain('thread_working')
+      advance(5 * MINUTE)
+      works = 0
+      expect(t.state().busy).toBe(hour < 2)
+      advance(55 * MINUTE)
+    }
+  })
+
+  it('a program that still writes or computes is a job: it counts for a day, in a shell too', () => {
+    let signAt = 0
+    const on = { servers: 1, shells: 0 }
+    const { t, advance, at } = tracker({ devServers: () => on.servers, openShells: () => on.shells, jobSignAt: () => signAt })
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(FORGOTTEN_AFTER_MS)
+    expect(t.state().busy).toBe(false)
+    signAt = at()
+    advance(JOB_QUIET_MS - 1)
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(1)
+    expect(t.state().busy).toBe(false)
+    advance(JOB_AT_MOST_MS - FORGOTTEN_AFTER_MS - JOB_QUIET_MS - 1)
+    signAt = at()
+    expect(t.state().reasons).toEqual(['dev_server'])
+    advance(1)
+    signAt = at()
+    // a server that writes a line each minute is no job of somebody who has not been there for a day
+    expect(t.state().busy).toBe(false)
+
+    Object.assign(on, { servers: 0, shells: 1 })
+    expect(t.state().reasons).toEqual(['terminal'])
+    advance(JOB_QUIET_MS)
+    // an open shell in which nothing goes on
+    expect(t.state().busy).toBe(false)
+  })
+
+  it('a turn that only waits for somebody counts for eight hours, and is no work', () => {
+    const on = { sessions: 1, threads: 0, working: 0 }
+    const { t, advance } = tracker({ sessionsWaiting: () => on.sessions, threadsWaiting: () => on.threads, threadsWorking: () => on.working })
+    t.sessionStarted()
+    t.keepThreadsAwake(true)
+    on.threads = 1
+    expect(t.state().reasons).toEqual(['waits_for_answer'])
+    advance(WAITS_FOR_ANSWER_MS - 1)
+    expect(t.state().reasons).toEqual(['waits_for_answer'])
+    advance(1)
+    expect(t.state().busy).toBe(false)
+
+    // beside it an agent works, and then it has its answer
+    t.sessionStarted()
+    expect(t.state().reasons).toEqual(['session_processing'])
+    t.sessionStopped()
+    expect(t.state().busy).toBe(false)
+    Object.assign(on, { sessions: 0, threads: 0, working: 1 })
+    expect(t.state().reasons).toEqual(['session_processing', 'thread_working'])
   })
 })

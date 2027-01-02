@@ -59,6 +59,14 @@ export const SHORT_STREAMS = 24
 export const LONG_STREAMS = 36
 /** How long a plain request waits for its turn. */
 export const TURN_WAIT_MS = 20_000
+/** So long after somebody opened a page its requests are the use of the workspace: one that asks for news by itself in a tab that somebody forgot does not keep it running for a weekend. */
+export const LEFT_OPEN_MS = 12 * 60 * 60_000
+/** Somebody came to a page or went on to the next, and not the page that loads itself again. */
+function opensPage({ headers }: IncomingMessage): boolean {
+  const to = headers['sec-fetch-dest']
+  if (to === undefined) return /text\/html/.test(headers.accept ?? '')
+  return (to === 'document' || to === 'iframe') && (headers['sec-fetch-user'] === '?1' || headers['sec-fetch-site'] !== 'same-origin')
+}
 /** Plain requests of one app that wait at once; more are refused at once. */
 export const MOST_WAITING = 512
 
@@ -160,6 +168,7 @@ export interface RunnerPreviewsOptions {
   commandOf?: (owner: string) => string | null
   /** A visitor's request came: the workspace is in use. */
   used?: () => void
+  now?: () => number
   /** Where the chats are kept whose app was shared, over a restart. */
   chatsFile?: string
   emit?: (events: RunnerEventEntry[]) => void
@@ -295,6 +304,9 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     }
   }
 
+  /** When somebody last opened a page (ms). */
+  let openedAt: number | null = null
+
   /** The claims of the call, or why it goes no further. */
   const check = async (req: IncomingMessage): Promise<PreviewCallClaims | PreviewCallProblem> => {
     const token = req.headers[PREVIEW_CALL_TOKEN_HEADER]
@@ -305,7 +317,9 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     if (isFeatureDisabled(editor === null ? PREVIEWS_FEATURE : WEB_EDITOR_FEATURE)) return 'off'
     if (options.ready && !options.ready()) return 'busy'
     if (claims.chat && !options.chatExists(claims.chat)) return 'thread_ended'
-    options.used?.()
+    const now = (options.now ?? Date.now)()
+    if (opensPage(req) || openedAt === null) openedAt = now
+    if (now - openedAt < LEFT_OPEN_MS) options.used?.()
     return claims
   }
 

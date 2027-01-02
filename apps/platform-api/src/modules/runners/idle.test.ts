@@ -3,7 +3,7 @@
  * `last_active_at`, races) is in test/runner-housekeeping.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { IDLE_CHECK_SECONDS, IDLE_WAKE_GUARD_SECONDS, idleVerdict, registerWorkspaceActivitySource, workspaceActivitySource, type IdleInputs } from './idle.ts'
+import { AGENT_NETWORK_REST_MINUTES, ALONE_STOP_MINUTES, IDLE_CHECK_SECONDS, IDLE_WAKE_GUARD_SECONDS, WAKES_BY_ITSELF, idleMinutes, idleVerdict, registerWorkspaceActivitySource, workspaceActivitySource, type IdleInputs } from './idle.ts'
 
 const T0 = new Date('2026-11-29T10:00:00.000Z')
 const minutes = (n: number) => new Date(T0.getTime() + n * 60_000)
@@ -49,6 +49,20 @@ describe('idleVerdict', () => {
   test('the check runs every minute, and a wake holds the stop for two checks', () => {
     expect(IDLE_CHECK_SECONDS).toBe(60)
     expect(IDLE_WAKE_GUARD_SECONDS).toBe(120)
+  })
+})
+
+describe('idleMinutes', () => {
+  const ws = { idleStopMinutes: 30, desiredReason: 'connect', oldNetwork: false }
+
+  test('the time that the workspace is set to, and five minutes for one that woke up by itself', () => {
+    for (const desiredReason of ['connect', 'api_start', 'created', 'platform_call', null]) expect(idleMinutes({ ...ws, desiredReason })).toBe(30)
+    for (const desiredReason of WAKES_BY_ITSELF) expect(idleMinutes({ ...ws, desiredReason })).toBe(ALONE_STOP_MINUTES)
+  })
+
+  test('never longer than it is set to; an old list of hosts goes first', () => {
+    expect(idleMinutes({ ...ws, idleStopMinutes: 3, desiredReason: 'scheduled' })).toBe(3)
+    expect(idleMinutes({ ...ws, desiredReason: 'scheduled', oldNetwork: true })).toBe(AGENT_NETWORK_REST_MINUTES)
   })
 })
 

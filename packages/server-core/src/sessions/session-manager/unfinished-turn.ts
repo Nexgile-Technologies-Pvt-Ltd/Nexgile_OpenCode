@@ -13,12 +13,18 @@
  * the chat goes on with an agent that never read what it was asked. So the file also names the messages that are on their way
  * (`unheard`), until the agent has them, and the next turn gives it those too. The same goes for a Stop of the person that comes before
  * the agent has read anything: the chat shows the message, so "go on" means it.
+ *
+ * A turn may also stand there because the agent asked the person something (`waitedFor`, written at the stop). That question is gone with
+ * the process, so the chat repeats it: an answer goes on from there, and the agent knows what it belongs to.
  */
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
+import type { Session } from '@nexgile/shared/protocol'
 import type { AgentEvent } from '@nexgile/shared/agent'
 import { aboutAttached } from '@nexgile/shared/utils/attached-file'
+import type { TurnWaitedFor } from '@nexgile/shared/sessions'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { ManagedSession } from './managed-session'
 import { processIsGone, thisProcess, type ProcessMark, type ProcessProbe } from './process-mark'
 import { outsideNoteOf } from './turn-helpers'
@@ -28,12 +34,45 @@ import { sessionLog } from './runtime'
 export const UNFINISHED_TURN_NOTICE = 'This answer is not finished: Nexgile stopped while the agent was working. Send a message to continue from here.'
 export const UNFINISHED_TURN_NOTICE_CLOUD = 'This answer is not finished: the workspace stopped while the agent was working. Send a message to continue from here.'
 
+export const unansweredNotice = (question: string): string => `Nexgile stopped while the agent waited for your answer. It had asked: “${question}” Write your answer, and it goes on from here.`
+export const unapprovedNotice = (what: string): string => `Nexgile stopped while the agent waited for your permission for this: “${what}”. Nothing of it was done. Write “go on”, and it asks you again.`
+
 /** What the model is told with the next message (in <system-reminder> tags, not part of the stored message). */
 export const UNFINISHED_TURN_REMINDER = 'Your previous turn was cut off because the application stopped, not by the user: its answer is incomplete, and a command that was running then did not finish. If the new message asks you to go on, first check what was already done.'
 
 export interface TurnInFlight extends ProcessMark {
   /** When the turn began (ms). The mark names the process that runs it. */
   startedAt: number
+  /** What it waited for when its process stopped. */
+  waitedFor?: TurnWaitedFor
+}
+
+/** A turn that was cut off. */
+export type TurnCutOff = Pick<TurnInFlight, 'waitedFor'>
+
+const WAITED_FOR_MAX = 300
+
+/** What a chat asks the person just now, in one line; nothing when it only works. */
+export function waitedForOf({ pendingPermissions, pendingUserQuestions, pendingElicitations }: Pick<Session, 'pendingPermissions' | 'pendingUserQuestions' | 'pendingElicitations'>): TurnWaitedFor | undefined {
+  const line = (text: string) => {
+    const clean = redactSecretsInText(text).replace(/\s+/g, ' ').trim()
+    return clean.length > WAITED_FOR_MAX ? `${clean.slice(0, WAITED_FOR_MAX - 1).trimEnd()}…` : clean
+  }
+  const [permission] = pendingPermissions ?? []
+  if (permission) return { id: permission.requestId, kind: 'approval', text: line(permission.command || permission.description || permission.toolName) }
+  const [question] = pendingUserQuestions ?? []
+  if (question) return { id: question.requestId, kind: 'question', text: line(question.kind === 'followup' ? question.question : question.questions.map(one => one.question).join(' ')) }
+  const [form] = pendingElicitations ?? []
+  return form && { id: form.requestId, kind: 'question', text: line(form.message) }
+}
+
+/** For the model, beside the next message: how its last turn ended. */
+export function unfinishedTurnReminder({ waitedFor }: TurnCutOff): string {
+  if (!waitedFor) return UNFINISHED_TURN_REMINDER
+  const what = JSON.stringify(waitedFor.text)
+  return `${UNFINISHED_TURN_REMINDER} ${waitedFor.kind === 'question'
+    ? `You had asked the user this and waited for the answer: ${what}. Read the new message as the answer if it can be one, and otherwise ask again if you still need it.`
+    : `You waited for the user's permission for this: ${what}. It was neither given nor refused, and the new message does not give it by itself: if you still need it, do the same call again, and the user is asked.`}`
 }
 
 /** Whether the stored turn was cut off: this process does not run it, and no other one can. */
@@ -64,19 +103,24 @@ export function turnNeverBegan(
  */
 export function noteUnfinishedTurn(managed: ManagedSession, now: () => number): boolean {
   if (!turnWasCutOff(managed) && !turnNeverBegan(managed)) return false
+  const waitedFor = managed.turnInFlight?.waitedFor
   managed.turnInFlight = undefined
-  managed.cutOffByStop = true
+  managed.turnCutOff = { ...(waitedFor && { waitedFor }) }
   sessionLog.info(`Session ${managed.id}: its last turn was cut off when the process that ran it stopped`)
   if (managed.hidden || managed.modeLocked) return true
-  const text = isSandboxForced()
-    ? translated('chat.unfinishedTurn.cloud', UNFINISHED_TURN_NOTICE_CLOUD)
-    : translated('chat.unfinishedTurn.app', UNFINISHED_TURN_NOTICE)
-  const notice: Message = { id: generateMessageId(), role: 'info', content: text, timestamp: now(), infoLevel: 'warning' }
+  const notice: Message = { id: generateMessageId(), role: 'info', content: noticeOf(waitedFor), timestamp: now(), infoLevel: 'warning' }
   // Before messages that were waiting for the turn to end: they are sent next
   const waiting = managed.messages.findIndex(m => m.role === 'user' && m.isQueued === true)
   if (waiting < 0) managed.messages.push(notice)
   else managed.messages.splice(waiting, 0, notice)
   return true
+}
+
+function noticeOf(waitedFor: TurnWaitedFor | undefined): string {
+  const inCloud = isSandboxForced()
+  if (waitedFor?.kind === 'question') return translated(inCloud ? 'chat.unfinishedTurn.questionCloud' : 'chat.unfinishedTurn.questionApp', unansweredNotice(waitedFor.text), { question: waitedFor.text })
+  if (waitedFor) return translated(inCloud ? 'chat.unfinishedTurn.approvalCloud' : 'chat.unfinishedTurn.approvalApp', unapprovedNotice(waitedFor.text), { what: waitedFor.text })
+  return inCloud ? translated('chat.unfinishedTurn.cloud', UNFINISHED_TURN_NOTICE_CLOUD) : translated('chat.unfinishedTurn.app', UNFINISHED_TURN_NOTICE)
 }
 
 /** The mark names the process that gives them. */

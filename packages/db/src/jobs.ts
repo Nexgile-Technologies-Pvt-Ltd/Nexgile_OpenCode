@@ -220,8 +220,11 @@ export interface JobQueue {
    * until it is a day old, and from then on its attempts count.
    */
   fail(id: string, workerId: string, error: unknown, opts?: { retryAt?: Date; isNotCounted?: boolean }): Promise<FailResult | null>
-  /** Delete `done` and `dead` jobs that finished before `before`. Returns how many. */
-  deleteFinished(before: Date): Promise<number>
+  /**
+   * Delete `done` and `dead` jobs that finished before `before`. Returns how many. `ticks`: of these kinds, which the clock queues every few
+   * seconds or minutes, those that went well go earlier. Their period must be over by then, or the clock would queue it a second time.
+   */
+  deleteFinished(before: Date, ticks?: { kinds: readonly string[]; before: Date }): Promise<number>
   /** Queued and failed (waiting for a retry) jobs by kind. */
   depth(): Promise<Record<string, number>>
 }
@@ -403,10 +406,13 @@ export function createJobQueue(db: Db): JobQueue {
       const r = rows[0]
       return r ? { status: r.status as 'failed' | 'dead', attempts: r.attempts as number, runAt: new Date(r.run_at as string) } : null
     },
-    async deleteFinished(before) {
+    async deleteFinished(before, ticks = { kinds: [], before }) {
       const rows = await db.system(
         'retention.sweep',
-        (tx) => tx.sql`delete from jobs where status in ('done', 'dead') and finished_at < ${before} returning id`,
+        (tx) => tx.sql`
+          delete from jobs where status in ('done', 'dead') and finished_at < greatest(${before}::timestamptz, ${ticks.before}::timestamptz)
+            and (finished_at < ${before} or (status = 'done' and kind = any(${ticks.kinds}::text[]) and dedupe_key like 'schedule:%'))
+          returning id`,
         { name: 'jobs.retention' },
       )
       return rows.length

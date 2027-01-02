@@ -21,6 +21,7 @@ export type {
   SpecReviewRecord,
   BudgetWait,
   ChatMoveMark,
+  TurnWaitedFor,
 } from './types.ts';
 
 // Field constants

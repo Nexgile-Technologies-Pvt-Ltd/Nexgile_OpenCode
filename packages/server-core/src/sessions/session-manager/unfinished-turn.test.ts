@@ -6,7 +6,9 @@ import { listSessions, loadSession, sessionPersistenceQueue } from '@nexgile/sha
 import { SessionManager, createManagedSession } from '../SessionManager.ts'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
-import { turnNeverBegan, turnWasCutOff, UNFINISHED_TURN_NOTICE } from './unfinished-turn'
+import {
+  turnNeverBegan, turnWasCutOff, unansweredNotice, unapprovedNotice, UNFINISHED_TURN_NOTICE, UNFINISHED_TURN_REMINDER, unfinishedTurnReminder, waitedForOf,
+} from './unfinished-turn'
 
 /** No process has this id (Linux's largest is 4,194,304). */
 const GONE = 2 ** 30
@@ -68,12 +70,58 @@ describe('a turn cut off by a stop of the app or workspace', () => {
       ['assistant', 'The tests need Java, which I am '],
       ['info', UNFINISHED_TURN_NOTICE],
     ])
-    expect(next.managed.cutOffByStop).toBe(true)
+    expect(next.managed.turnCutOff).toEqual({})
     await next.sm.flushSession('chat')
 
     const later = await restart('chat')
     expect(later.managed.messages.filter(m => m.role === 'info')).toHaveLength(1)
-    expect(later.managed.cutOffByStop).toBeUndefined()
+    // The agent was not told yet
+    expect(later.managed.turnCutOff).toEqual({})
+  })
+
+  it('repeats what the agent had asked when nobody answered before the stop, and tells the agent what an answer belongs to', async () => {
+    const question = { requestId: 'q1', sessionId: 'asks', kind: 'followup' as const, question: 'Which port may I\nuse for the test server?', suggestions: [] }
+    const permission = { requestId: 'p1', sessionId: 'may', toolName: 'Bash', command: 'npm publish', description: 'Publish it' }
+    const sm = new SessionManager()
+    for (const id of ['asks', 'may', 'works']) sm.setProcessing(open(sm, id), true)
+    sm.pendingUserQuestions.set('q1', { sessionId: 'asks', request: question } as never)
+    sm.pendingPermissionRequests.set('p1', { sessionId: 'may', request: permission } as never)
+    const inTurn = () => Object.fromEntries(sm.chatsNow('ws').map(c => [c.id, [c.isProcessing, Object.values(c.asks).flat().filter(Boolean).length, c.waitedFor?.id ?? null]]))
+    expect(inTurn()).toEqual({ asks: [true, 1, null], may: [true, 1, null], works: [true, 0, null] })
+    await sm.endSessionsForQuit(10)
+    await sm.flushAllSessions()
+    // The last that the list of all work hears: these wait for a next message, and no longer for an answer in the middle of a turn
+    expect(inTurn()).toEqual({ asks: [false, 0, 'q1'], may: [false, 0, 'p1'], works: [true, 0, null] })
+    sm.cleanup()
+
+    const unread = new SessionManager()
+    unread.ingestWorkspaceSessions(workspace, listSessions(root))
+    const told = new Map(unread.chatsNow('ws').map(c => [c.id, c.waitedFor]))
+    expect(told.get('asks')).toEqual({ id: 'q1', kind: 'question', text: 'Which port may I use for the test server?' })
+    expect(told.get('may')).toEqual({ id: 'p1', kind: 'approval', text: 'npm publish' })
+    expect(told.get('works')).toBeNull()
+
+    const notes = new Map<string, string>()
+    for (const id of ['asks', 'may', 'works']) {
+      const { sm: next, managed } = await restart(id)
+      notes.set(id, managed.messages.at(-1)!.content)
+      expect(next.chatsNow('ws').find(c => c.id === id)!.waitedFor).toEqual(told.get(id)!)
+      await next.flushSession(id)
+      // Also when it stops once more before somebody writes
+      expect((await restart(id)).managed.turnCutOff).toEqual(told.get(id) ? { waitedFor: told.get(id)! } : {})
+    }
+    expect(Object.fromEntries(notes)).toEqual({ asks: unansweredNotice('Which port may I use for the test server?'), may: unapprovedNotice('npm publish'), works: UNFINISHED_TURN_NOTICE })
+
+    expect(unfinishedTurnReminder({})).toBe(UNFINISHED_TURN_REMINDER)
+    expect(unfinishedTurnReminder({ waitedFor: told.get('asks')! })).toContain('"Which port may I use for the test server?"')
+    expect(unfinishedTurnReminder({ waitedFor: told.get('may')! })).toContain('neither given nor refused')
+  })
+
+  it('is one line of at most 300 characters, in which a secret is masked', async () => {
+    expect(waitedForOf({})).toBeUndefined()
+    expect(waitedForOf({ pendingElicitations: [{ requestId: 'f1', message: 'x'.repeat(400) } as never] })?.text).toHaveLength(300)
+    const secret = `ghp_${'a1B2'.repeat(9)}`
+    expect(waitedForOf({ pendingPermissions: [{ requestId: 'p', command: `curl -H "Authorization: Bearer ${secret}" https://x.test` } as never] })?.text).not.toContain(secret)
   })
 
   it('stays marked when the stop makes the turn end with an error, but not when its answer came', async () => {

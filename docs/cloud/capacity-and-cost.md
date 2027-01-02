@@ -95,7 +95,8 @@ once OPS-02's staging base is applied.
 | Runners at once | `PLATFORM_MAX_RUNNING_RUNNERS` | this page |
 | Runners of one organisation at once | `PLATFORM_DEFAULT_MAX_RUNNING` (3), or `runners.running.max` of its plan | [workspaces-and-runners.md](workspaces-and-runners.md) |
 | One runner's size | its resource class (`small`, `medium`, `large`) | [workspaces-and-runners.md](workspaces-and-runners.md) |
-| A forgotten runner | the workspace's idle stop (`idleStopMinutes`, 5 to 240, default 30) | [workspaces-and-runners.md](workspaces-and-runners.md) |
+| A forgotten runner | the workspace's idle stop (`idleStopMinutes`, 5 to 240, default 30; 5 after a wake by the clock or a Git event that nobody saw) | [workspaces-and-runners.md](workspaces-and-runners.md) |
+| A forgotten page, test server, debug session or question | 10 minutes, 2 hours, 2 hours, 16 hours | [what only stands there](workspaces-and-runners.md#what-only-stands-there) |
 | One runaway turn | `RUNNER_MAX_TURN_MINUTES` | this page |
 | Host pool | `runner_hosts.max_hosts` | [runner-hosting.md](runner-hosting.md) |
 | Spend alerts | `monthly_budget_usd`; a day that cost more than 150 percent of the 7 days before (`EnvironmentCostAnomaly`, ticket, [cost.md](../runbooks/cost.md)) | `infra/tofu/modules/budgets`; `infra/observability/alerts/cost.yaml` |

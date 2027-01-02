@@ -225,10 +225,11 @@ export class ConnectionWatch {
   }
 
   // An open socket counts as workspace activity. Hold connection attempts
-  // while away, allowing pending writes and brief switches to finish first.
+  // while away (in another product, or nobody has touched the page for a while),
+  // allowing pending writes and brief switches to finish first.
   // pauseSocket saves the replay position and closes the socket. The held
-  // client opens its replacement only after this product becomes visible.
-  pauseForProductSwitch(): () => void {
+  // client opens its replacement only when somebody is back.
+  letRest(): () => void {
     const { client } = this.deps
     client.hold()
     const timer = this.setTimer(() => {

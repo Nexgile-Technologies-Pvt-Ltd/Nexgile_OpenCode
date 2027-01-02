@@ -663,6 +663,11 @@ export class WsRpcClient implements RpcClient {
     return this.connected
   }
 
+  /** A request was sent and has no answer yet: it would be lost with the connection. */
+  get waitsForAnswer(): boolean {
+    return this.pending.size > 0
+  }
+
   // -------------------------------------------------------------------------
   // Message handling
   // -------------------------------------------------------------------------

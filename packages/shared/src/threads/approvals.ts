@@ -54,7 +54,8 @@ export function threadWaitNow(thread: ThreadRecord): ThreadWaitNow | null {
   const question = threadQuestionNow(thread)
   // an ask for a command or a folder came later than the report with the question, and stands before it on the page too
   if (question && asks.length === 0) return { id: `question:${thread.lastReport!.at}`, question: { text: question.text, suggestions: [...(question.suggestions ?? [])] } }
-  return { id: (asks.length > 0 ? asks.join('|') : `setup:${thread.setup?.state ?? ''}`).slice(0, 200), question: null }
+  const other = thread.stopped ? `stopped:${thread.stopped.at}` : `setup:${thread.setup?.state ?? ''}`
+  return { id: (asks.length > 0 ? asks.join('|') : other).slice(0, 200), question: null }
 }
 
 /** The answers a thread's ask takes. */

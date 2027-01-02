@@ -62,7 +62,7 @@ import { costLimitRefusal, translated } from './project-usage'
 import { ABOUT_SIGNS, messageRulesOf } from '@nexgile/shared/message-rules'
 import { askAboutMessages, dropGivenFiles, isGivenTo, lookAtMessage, sayRefused, saysUnderRules } from './message-rules'
 import { chatCostRefusal } from './chat-cost-limit'
-import { missedMessagesNote, noteGiven, noteHeard, noteJoined, showsHeard, UNFINISHED_TURN_REMINDER } from './unfinished-turn'
+import { missedMessagesNote, noteGiven, noteHeard, noteJoined, showsHeard, unfinishedTurnReminder } from './unfinished-turn'
 import { bringBackThreadFolder } from './thread-folder'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
@@ -963,9 +963,9 @@ export async function sendAdmittedMessage(
       turnContext.push('<system-reminder>The previous assistant response was interrupted by the user and may be incomplete. Do not repeat or continue the interrupted response unless asked. Focus on the new message above.</system-reminder>')
       managed.wasInterrupted = false
     }
-    if (managed.cutOffByStop && !isCompactCommand) {
-      turnContext.push(`<system-reminder>${UNFINISHED_TURN_REMINDER}</system-reminder>`)
-      managed.cutOffByStop = false
+    if (managed.turnCutOff && !isCompactCommand) {
+      turnContext.push(`<system-reminder>${unfinishedTurnReminder(managed.turnCutOff)}</system-reminder>`)
+      managed.turnCutOff = undefined
     }
     const missedNote = isCompactCommand ? null : missedMessagesNote(managed, sentMessageIds)
     if (missedNote) turnContext.push(missedNote)

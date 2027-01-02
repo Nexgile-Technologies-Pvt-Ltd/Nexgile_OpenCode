@@ -43,3 +43,59 @@ export function lookEvery(ms: number, look: () => void, { isLeft, onReturn: when
     off()
   }
 }
+
+/** How often a page that nobody touches looks whether it may rest. */
+const REST_LOOK_MS = 30_000
+
+interface RestParts extends Pick<LastUse, 'isLeft' | 'onReturn'> {
+  /** Calls `listener` when the page comes to the front: another tab or window was there before. Gives what ends it. */
+  onFront(listener: () => void): () => void
+  now(): number
+  everyMs: number
+}
+
+const restParts: RestParts = {
+  ...lastUse,
+  onFront(listener) {
+    const front = (): void => { if (document.visibilityState === 'visible') listener() }
+    window.addEventListener('focus', front)
+    document.addEventListener('visibilitychange', front)
+    return () => {
+      window.removeEventListener('focus', front)
+      document.removeEventListener('visibilitychange', front)
+    }
+  },
+  now: steadyNow,
+  everyMs: REST_LOOK_MS,
+}
+
+/**
+ * Calls `rest` once nobody has touched the page for ten minutes and `mayRest` agrees, and what `rest` gave back with the first sign of somebody. A computer that wakes up
+ * with the page open is no such sign: some do at night, for their own updates. Gives what ends it, and the rest with it.
+ */
+export function restWhenLeft(rest: () => () => void, mayRest: () => boolean, parts: RestParts = restParts): () => void {
+  const { isLeft, onReturn: whenBack, onFront, now, everyMs } = parts
+  let wake: (() => void) | null = null
+  // who brings the page to the front may only read it
+  let inFrontSince = -Infinity
+  const back = (): void => {
+    wake?.()
+    wake = null
+  }
+  const timer = setInterval(() => {
+    if (wake || !isLeft() || now() - inFrontSince < 600_000 || !mayRest()) return
+    wake = rest()
+  }, everyMs)
+  const offs = [
+    whenBack(() => { if (!isLeft()) back() }),
+    onFront(() => {
+      inFrontSince = now()
+      back()
+    }),
+  ]
+  return () => {
+    clearInterval(timer)
+    for (const off of offs) off()
+    back()
+  }
+}

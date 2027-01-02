@@ -225,6 +225,9 @@ export const HEARTBEAT_MAX_MISSED = 2
 /** The reason of the close (code 1006) that the web app's client gives a connection when the browser goes offline. */
 export const OFFLINE_CLOSE_REASON = 'offline'
 
+/** The reason of the close (code 1006) when the web app lets a connection rest that nobody looks at. It comes back by itself, so nothing is said about it. */
+export const RESTING_CLOSE_REASON = 'resting'
+
 /** Default request timeout in ms. */
 export const REQUEST_TIMEOUT_MS = 30_000
 

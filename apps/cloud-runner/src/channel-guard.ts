@@ -52,12 +52,16 @@ export interface ChannelGuardOptions {
   route?: (channel: string, here: HandlerFn) => HandlerFn
   /** MCH-2: hears what a handler sends to the pages, besides them. */
   onPush?: (channel: string, target: PushTarget, args: unknown[]) => void
+  /** Somebody answers what an agent here asked them, from outside the workspace. */
+  onAnswer?: () => void
 }
 
 export const MAX_REFUSALS_LOGGED = 10_000
 
 /** MCH-2: calls that come several times in a second while threads work on machines of their own. Only a refused one is logged. */
 const OFTEN: ReadonlySet<string> = new Set(['machine:thread', 'machine:home'])
+
+const ANSWERS: ReadonlySet<string> = new Set(['allWork:answer', 'threads:answerWait', 'threads:answerOutsideAsk', 'sharedChats:answer'])
 
 /** A channel name as it goes into a log line: an unknown name a client sent is cut. */
 const forLog = (channel: string) => (channel.length > 128 ? `${channel.slice(0, 128)}…` : channel)
@@ -143,6 +147,7 @@ export function createChannelGuard(table: ChannelTable = CLOUD_CHANNELS, options
       const held = oneChatRefusal(channel, args ?? [], principal.actingFor?.chat)
       if (held) refuse(ctx, channel, held === 'channel' ? 'NOT_OFFERED_IN_CLOUD' : 'FORBIDDEN_ROLE', `${channel} is not a call that somebody with one chat may make${held === 'chat' ? ' for another chat' : ''}`)
       if (!OFTEN.has(channel)) logEvent('runner.platform_request', { service: serviceOf(principal), channel, actingFor: principal.actingFor?.sub ?? null, result: 'allowed' })
+      if (ANSWERS.has(channel) && principal.actingFor) options.onAnswer?.()
       return
     }
     if (entry.callers === 'platform') refuse(ctx, channel, 'NOT_OFFERED_IN_CLOUD', `${channel} is only for platform services`)

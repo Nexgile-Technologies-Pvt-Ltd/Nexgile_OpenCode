@@ -128,6 +128,10 @@ export class WorkHere {
       const isLabel = asked?.kind === 'questions' && asked.questions[0]?.options.some(({ label }) => label.trim() === text)
       return this.o.answer(chat.id, askId, { action: 'answer', ...(isLabel ? { answers: [[text]] } : { text }) })
     }
+    if (chat?.waitedFor?.id === askId) {
+      await this.o.say(workspaceId, chat.id, text, { ...(author ? { author } : {}), sentAs: `${TOLD}${askId}` })
+      return true
+    }
     if (entry.kind !== 'thread' || !askId.startsWith(THREAD_WORDS)) return false
     await this.o.tellThread(workspaceId, entry.project!.id, entry.id, text, author)
     return true

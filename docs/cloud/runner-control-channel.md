@@ -194,7 +194,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 | Field | Meaning, and what platform-api does with it |
 |---|---|
 | `state` | `ready`, `busy`, `draining` or `stopping` (stored) |
-| `busy`, `busyReasons` (≤ 20, ≤ 40 characters each) | RUN-08's busy state. `busy` or `activeClients > 0` moves `workspaces.last_active_at` to now and makes `runnerBusy` true, so the idle stop waits |
+| `busy`, `busyReasons` (≤ 20, ≤ 40 characters each) | RUN-08's busy state ([the reasons](../../apps/cloud-runner/README.md#idle-wake-and-durable-work-run-08)). With a person there (`activeClients > 0` or `person_active`) the reason of a wake by the clock or a Git event becomes `connect`, and the workspace's own idle time holds. `busy` or `activeClients > 0` moves `workspaces.last_active_at` to now and makes `runnerBusy` true, so the idle stop waits |
 | `idleSince`, `lastActivityAt`, `uptimeSeconds`, `busySessions` | stored for on-call |
 | `activeClients` | connections the runner has (counts as in use) |
 | `nextWakeAt` | RUN-08's earliest scheduled work: becomes `workspaces.next_wake_at`, so PLT-07 wakes the stopped workspace then (reason `scheduled`). A time already passed, or null, clears it |

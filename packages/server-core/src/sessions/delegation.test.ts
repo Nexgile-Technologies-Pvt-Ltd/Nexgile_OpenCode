@@ -462,6 +462,25 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     stopDelegationsOf(h.sm, reviewer)
   })
 
+  it('a turn that only waits for somebody, itself or through a sub-task, is no work, and keeps at a stop what was asked (#2305)', async () => {
+    const h = harness()
+    const parent = h.internals.sessions.get('parent')!
+    void delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review the diff' })
+    await until(() => h.sent.length === 1)
+    const child = h.internals.sessions.get(h.created[0]!.id)!
+    for (const managed of [parent, child]) h.sm.setProcessing(managed, true)
+    expect(h.sm.workNow()).toEqual({ waiting: 0, backgroundAgents: 0 })
+    h.sm.pendingPermissionRequests.set('r1', { sessionId: child.id, type: 'bash', toolName: 'Bash', command: 'npm test', description: '', request: { requestId: 'r1', sessionId: child.id, toolName: 'Bash', command: 'npm test', description: '' } } as never)
+    expect(h.sm.workNow().waiting).toBe(2)
+    await h.sm.endSessionsForQuit(10)
+    expect([parent, child].map(managed => managed.turnInFlight?.waitedFor)).toEqual([{ id: 'r1', kind: 'approval', text: 'npm test' }, { id: 'r1', kind: 'approval', text: 'npm test' }])
+    // The turn of the chat is over, and an agent of it goes on
+    h.sm.setProcessing(parent, false)
+    parent.backgroundTaskRegistry.set('b1', { status: 'running', kind: 'agent' } as never)
+    expect(h.sm.workNow()).toEqual({ waiting: 1, backgroundAgents: 1 })
+    stopDelegationsOf(h.sm, 'parent')
+  })
+
   it("counts a thread's sub-tasks, at any depth, as sessions the thread waits on (their installs ask the person)", async () => {
     const h = harness()
     void delegateNewTask.call(h.sm, 'parent', { mode: 'reviewer', message: 'Review the diff' })

@@ -5,9 +5,11 @@ import { setupI18n } from '@nexgile/shared/i18n/setupI18n'
 // component-under-test so its top-level i18n.t() calls return real strings.
 setupI18n()
 
+import { RESTING_CLOSE_REASON } from '@nexgile/shared/protocol'
 import {
   GATEWAY_CLOSE,
   getTransportBannerCopy,
+  isConnectionGone,
   shouldShowTransportConnectionBanner,
 } from '../TransportConnectionBanner'
 import type { TransportConnectionState } from '../../../../shared/types'
@@ -42,6 +44,14 @@ describe('shouldShowTransportConnectionBanner', () => {
 
   it('is shown when remote connection failed', () => {
     expect(shouldShowTransportConnectionBanner(state({ status: 'failed' }))).toBe(true)
+  })
+
+  it('says nothing of a connection that the page let rest itself, until it does not come back', () => {
+    const resting = state({ status: 'reconnecting', lastClose: { code: 1006, reason: RESTING_CLOSE_REASON, wasClean: false } })
+    expect(shouldShowTransportConnectionBanner(resting)).toBe(false)
+    expect(shouldShowTransportConnectionBanner({ ...resting, status: 'connecting' })).toBe(false)
+    expect(isConnectionGone(resting)).toBe(true)
+    expect(shouldShowTransportConnectionBanner({ ...resting, status: 'failed', lastError: { kind: 'timeout', message: 'Connection timeout after 10000ms' } })).toBe(true)
   })
 })
 

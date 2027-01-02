@@ -229,6 +229,11 @@ export class TerminalManager {
     }
   }
 
+  /** When a program that still runs in a terminal wrote something last (ms); 0: none has */
+  lastOutputAt(): number {
+    return Math.max(0, ...[...this.terminals.values()].filter(t => t.running).map(t => t.lastOutputAt))
+  }
+
   /** Whether an open or restart of this terminal is still under way (its shell may not exist yet) */
   isStarting(terminalId: string): boolean {
     return this.pendingCalls.has(terminalId)

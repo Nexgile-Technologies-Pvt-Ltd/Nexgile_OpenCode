@@ -41,6 +41,9 @@ export const RESUME_TEXT_STARTS = {
   runner_restarted: 'The cloud runner stopped while you were working, before you reported, and started again by itself.',
 } as const
 
+/** It had asked somebody something when it stopped. */
+const RESUME_WAITED = 'When you were stopped, you had asked the person something and waited. No answer came: nothing was allowed and nothing was decided. If you still need it, ask again.'
+
 /** What an agent does in a chat; a line of the app about a stop is none of it. */
 const ANSWERS: ReadonlySet<string> = new Set(['assistant', 'tool', 'plan'])
 
@@ -58,13 +61,14 @@ export function unreadAtStop(messages: ReadonlyArray<{ type?: string; content?: 
  * What a resumed thread is told: where it stopped and that it carries on from there. `automatic`: the cloud runner
  * resumed it by itself (RUN-08), not the person. `unread`: `unreadAtStop`.
  */
-export function resumeText(reason: ThreadStopReason | undefined, options: { automatic?: boolean; unread?: readonly string[] } = {}): string {
+export function resumeText(reason: ThreadStopReason | undefined, options: { automatic?: boolean; unread?: readonly string[]; waited?: boolean } = {}): string {
   const why = reason === 'paused' || reason === 'archived' || reason === 'rules' ? RESUME_TEXT_STARTS[reason]
     : options.automatic ? RESUME_TEXT_STARTS.runner_restarted
     : RESUME_TEXT_STARTS.app_closed
   return [
     why,
     'Carry on from where you stopped: check what you had already done (your messages above, the files and their git status), finish the task, and report as before.',
+    ...(options.waited ? [RESUME_WAITED] : []),
     ...(options.unread?.length ? ['The last words in this chat may not have reached you before the stop. They were:', '', options.unread.join('\n\n')] : []),
   ].join('\n')
 }

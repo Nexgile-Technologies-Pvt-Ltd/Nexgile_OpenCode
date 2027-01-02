@@ -9,10 +9,12 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import type { RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { runSettings } from '../scripts/settings.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { TEST_MASTER_KEY, testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry } from '../src/jobs/registry.ts'
+import { storeHeartbeat } from '../src/modules/runners/heartbeat.ts'
 import type { WorkspaceActivitySource } from '../src/modules/runners/idle.ts'
 import { readRunnerImageSetting, RUNNER_IMAGE_SETTING } from '../src/modules/runners/image.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
@@ -240,6 +242,51 @@ describe('idle stop (step 8)', () => {
     w.clock.now = t0 + minutes(8)
     expect((await svc.reconciler!.idleCheck()).stopped).toEqual([id])
     busy.delete(id)
+  })
+
+  test('one that woke up for its schedule stops after five minutes of rest; once somebody was in it, it waits for them as long as it is set to', async () => {
+    const { svc } = runnerServices()
+    const org = await freshOrg()
+    const [alone, visited] = [await running(svc, org), await running(svc, org)]
+    for (const id of [alone, visited]) {
+      await stop(svc, org, id)
+      await w.t.admin`update workspaces set next_wake_at = ${new Date(w.clock.now - 1000)} where id = ${id}`
+    }
+    expect((await svc.reconciler!.pass()).woken).toBe(2)
+    for (const id of [alone, visited]) {
+      await settle(svc, org, id)
+      expect(await row(id)).toMatchObject({ state: 'running', desired_reason: 'scheduled' })
+    }
+    const beat = async (id: string, told: Partial<RunnerHeartbeat>) => {
+      const [instance] = (await instances(id)).slice(-1)
+      const heartbeat: RunnerHeartbeat = {
+        state: 'busy', busy: true, busyReasons: [], idleSince: null, activeClients: 0, busySessions: 0, lastActivityAt: null, uptimeSeconds: 60, nextWakeAt: null,
+        watchedPullRequests: [], githubTriggers: [], diskFull: false, credentialKeyId: null, version: 'test', ...told,
+      }
+      const at = new Date(w.clock.now)
+      await w.t.db.withOrg(org, (tx) => storeHeartbeat(tx, { workspaceId: id, runnerInstanceId: instance!.id, heartbeat, workspace: { desiredState: 'running', nextWakeAt: null }, at }))
+    }
+    // the task runs in both, for two minutes, and somebody looks into one of them meanwhile
+    w.clock.now += minutes(2)
+    await beat(alone, { busyReasons: ['thread_working'] })
+    await beat(visited, { busyReasons: ['thread_working', 'person_active'] })
+    expect((await row(alone)).desired_reason).toBe('scheduled')
+    expect((await row(visited)).desired_reason).toBe('connect')
+    for (const id of [alone, visited]) busy.set(id, false)
+    const t0 = w.clock.now
+
+    w.clock.now = t0 + minutes(4.9)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([])
+    w.clock.now = t0 + minutes(5)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([alone])
+    await settle(svc, org, alone)
+    expect(await row(alone)).toMatchObject({ state: 'stopped', state_reason: 'idle' })
+    w.clock.now = t0 + minutes(29.9)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([])
+    w.clock.now = t0 + minutes(30)
+    expect((await svc.reconciler!.idleCheck()).stopped).toEqual([visited])
+    await settle(svc, org, visited)
+    for (const id of [alone, visited]) busy.delete(id)
   })
 
   test("an agent's workspace with an old list of allowed hosts stops once it rests for 45 seconds, and its next start has the list of now; a person's keeps running", async () => {

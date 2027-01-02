@@ -247,6 +247,18 @@ describe('channel guard: before the handler lookup (authorizeRequest)', () => {
     expect(lines.join('\n')).not.toContain('not-in-the-log')
   })
 
+  it('hears of an answer that somebody gives from outside, and of nothing else', async () => {
+    const raw = fakeServer()
+    let heard = 0
+    const server = createChannelGuard(TABLE, { onAnswer: () => { heard++ } }).wrap(raw)
+    for (const channel of ['allWork:answer', 'allWork:tell', 'threads:answerWait']) server.handle(channel, () => heard)
+    expect(await raw.call('allWork:answer', ctx(service('all-work')))).toBe(1)
+    expect(await raw.call('threads:answerWait', ctx(service('push')))).toBe(2)
+    expect(await codeOf(() => raw.call('allWork:answer', ctx(person())))).toBe('NOT_OFFERED_IN_CLOUD')
+    await raw.call('allWork:tell', ctx(service('all-work')))
+    expect(heard).toBe(2)
+  })
+
   it('refuses an unknown service, and names that look like object properties', async () => {
     const guard = createChannelGuard(TABLE)
     guard.wrap(fakeServer())

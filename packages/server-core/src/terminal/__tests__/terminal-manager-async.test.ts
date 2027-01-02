@@ -83,6 +83,18 @@ describe('TerminalManager with an asynchronous resolveShell', () => {
     expect(manager.isStarting('s1')).toBe(false)
   })
 
+  it('says when a program that still runs in a terminal wrote something last', async () => {
+    const { manager, spawned } = setup(() => SHELL)
+    await manager.open('s1')
+    await manager.open('s2')
+    expect(manager.lastOutputAt()).toBe(0)
+    const before = Date.now()
+    spawned[1]!.emit('step 3 of 40')
+    expect(manager.lastOutputAt()).toBeGreaterThanOrEqual(before)
+    spawned[1]!.exit({ exitCode: 0 })
+    expect(manager.lastOutputAt()).toBe(0)
+  })
+
   it("adds the shell's own variables (the sandbox's) to the terminal's environment", async () => {
     const { manager, spawned } = setup(async () => ({ ...SHELL, env: { NEXGILE_SANDBOX: 'bwrap', TERM: 'screen' } }))
     await manager.open('s1')

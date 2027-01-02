@@ -1,14 +1,20 @@
 import * as React from 'react'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { OFFLINE_CLOSE_REASON } from '@nexgile/shared/protocol'
+import { OFFLINE_CLOSE_REASON, RESTING_CLOSE_REASON } from '@nexgile/shared/protocol'
 import { Button } from '@/components/ui/button'
 import type { TransportConnectionState } from '../../../shared/types'
 import { TITLE_BAR_CAPTION_INSET, TITLE_BAR_STOPLIGHT_INSET } from './TitleBar'
 
-export function shouldShowTransportConnectionBanner(state: TransportConnectionState | null): boolean {
+/** Nothing can be read from the server now. */
+export function isConnectionGone(state: TransportConnectionState | null): boolean {
   if (!state || state.mode === 'local') return false
   return state.status !== 'connected' && state.status !== 'idle'
+}
+
+/** A connection that the page let rest itself is no trouble, unless it does not come back. */
+export function shouldShowTransportConnectionBanner(state: TransportConnectionState | null): boolean {
+  return isConnectionGone(state) && (state?.lastClose?.reason !== RESTING_CLOSE_REASON || !!state.lastError)
 }
 
 export interface TransportBannerCopy {

@@ -30,6 +30,7 @@ import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useBrokenFiles } from '@/hooks/useBrokenFiles'
 import { useInputSettings } from '@/hooks/useInputSettings'
 import { useKeptRead } from '@/hooks/useKeptRead'
+import { useWaitingFor } from '@/hooks/useWaitingFor'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { FolderDialogHost } from '@/components/ui/folder-dialog'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -124,7 +125,7 @@ import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterc
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { useActiveCloudWorkspace } from '@/hooks/useActiveCloudWorkspace'
 import { useStaleSessionRecovery } from '@/hooks/useStaleSessionRecovery'
-import { TransportConnectionBanner, shouldShowTransportConnectionBanner } from '@/components/app-shell/TransportConnectionBanner'
+import { TransportConnectionBanner, isConnectionGone, shouldShowTransportConnectionBanner } from '@/components/app-shell/TransportConnectionBanner'
 import { FileLinkActionMenu } from '@/components/app-shell/FileLinkActionMenu'
 import {
   markBackgroundTaskSignal,
@@ -136,6 +137,7 @@ import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { placed } from '@/lib/local-storage'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
+import { sayWorkUnderWay } from '@/lib/work-under-way'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
@@ -466,6 +468,11 @@ export default function App() {
   useEffect(() => () => unsettled.stop(), [unsettled])
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
+  const waitingFor = useWaitingFor({ pendingPermissions, pendingCredentials })
+  useEffect(
+    () => sayWorkUnderWay(() => [...store.get(sessionMetaMapAtom).values()].some(({ id, isProcessing }) => isProcessing === true && waitingFor(id) === null)),
+    [store, waitingFor],
+  )
   // Draft composer state per session (text + attachment refs), preserved across mode
   // switches, conversation changes, and app restarts. Using a ref avoids re-renders
   // during typing; attachments are stored as lightweight refs (path + name) and
@@ -2117,16 +2124,17 @@ export default function App() {
 
   const connectionState = useTransportConnectionState()
   const showTransportConnectionBanner = shouldShowTransportConnectionBanner(connectionState)
+  const isServerGone = isConnectionGone(connectionState)
 
   // A page that stays open does not hold every chat that was ever opened in it. Without the server nothing could be read again.
   useEffect(() => {
-    if (showTransportConnectionBanner) return
+    if (isServerGone) return
     const timer = setInterval(() => {
       const onTheirWay = new Set([...failedSendsRef.current.keys(), ...sendsUnderWayRef.current.values()])
       store.set(letGoOfMessagesAtom, sessionId => onTheirWay.has(sessionId))
     }, 60_000)
     return () => clearInterval(timer)
-  }, [showTransportConnectionBanner, store])
+  }, [isServerGone, store])
 
   const handleReconnectTransport = useCallback(() => {
     void window.electronAPI.reconnectTransport().catch((error) => {

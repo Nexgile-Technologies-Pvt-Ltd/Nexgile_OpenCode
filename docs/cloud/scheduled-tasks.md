@@ -112,7 +112,8 @@ so do the schedules of the organisation's automations.
 ## While the runner is stopped
 
 PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` and wakes it at `nextWakeAt`, so a
-task's time normally finds the runner running. A workspace whose wake is due within 2 minutes is not stopped as idle,
+task's time normally finds the runner running. One that woke up for a task and that nobody used since stops again five minutes after its
+work: an hourly task of three minutes keeps the machine up for about 9 minutes of each hour. A workspace whose wake is due within 2 minutes is not stopped as idle,
 and in the last minute before a task its runner counts as busy, so the idle time never ends just before a task.
 
 A wake can take longer than the minute it has: no place is free, a big repository is opened, a new version of the runner

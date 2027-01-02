@@ -29,8 +29,9 @@
  * - **Kill switch:** while OPS-16 switches `cloud.terminal` off (RUN-08's heartbeat), `terminal:open`,
  *   `terminal:restart` and every dev-server start are refused with {@link TERMINAL_SWITCHED_OFF}, and every running
  *   shell and dev server is stopped as soon as the heartbeat's answer says so.
- * - **Activity (RUN-08):** a running dev server, or a shell with input in the last 15 minutes, keeps the runner busy;
- *   an open shell without input does not.
+ * - **Activity (RUN-08):** a shell with input in the last 15 minutes keeps the runner busy, and a dev server for two
+ *   hours after somebody used the workspace; a program that still writes or computes does for a day (`activity.ts`). An
+ *   open shell in which nothing goes on does not.
  * - **Stop:** the runner's stop ends every terminal and the pty host; after a wake none is started again.
  *
  * A development runner without the forced sandbox (no launcher) runs `/bin/bash -l` and its dev servers as the
@@ -167,6 +168,8 @@ export interface RunnerTerminals {
   register(server: RpcServer): TerminalHandlers
   /** RUN-08's `terminal`: shells that are running and had input in the last 15 minutes. */
   activeShells(): number
+  /** Shells that are running, whether or not somebody types into them. */
+  openShells(): number
   /** RUN-08's `dev_server`: dev servers that are running. */
   runningDevServers(): number
   /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. Of an own terminal, by its id: whose it is. */
@@ -698,6 +701,9 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       let count = 0
       for (const entry of tracked.values()) if (entry.kind === 'shell' && entry.running && entry.lastInputAt > 0 && entry.lastInputAt >= since) count++
       return count
+    },
+    openShells() {
+      return [...tracked.values()].filter(({ kind, running }) => kind === 'shell' && running).length
     },
     runningDevServers() {
       return manager.stats().runningTasks

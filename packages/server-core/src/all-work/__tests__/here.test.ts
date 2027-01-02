@@ -239,6 +239,32 @@ describe('an answer', () => {
     expect(await here.answer(at(), 'chat', 'c1', 'r-c1', yes)).toBe('over')
   })
 
+  test('to a question that was asked before the workspace stopped is the next message of that chat; what was to be approved is asked anew there (#2305)', async () => {
+    const waitedFor = (id: string, kind: 'question' | 'approval') => ({ id: `q-${id}`, kind, text: kind === 'question' ? 'CSV or JSON?' : 'git push' })
+    const stopped = { stopped: { reason: 'app_closed', at: '2026-12-30T11:00:00.000Z', waited: true } }
+    // The last one: its process is about to end, and the next one writes its stop
+    const asks = [{ id: 'q-s3', at: '2026-12-30T11:00:00.000Z', kind: 'bash', tool: 'Bash', command: 'git push' }]
+    project('Shop', [thread('t1', { sessionId: 's1', ...stopped }), thread('t2', { sessionId: 's2', ...stopped }), thread('t3', { sessionId: 's3', running: true, asks })])
+    chats = [
+      chat('s3', { waitedFor: waitedFor('s3', 'approval') }),
+      chat('c1', { endedWith: 'stop', waitedFor: waitedFor('c1', 'question') }), chat('c2', { endedWith: 'stop', waitedFor: waitedFor('c2', 'approval') }),
+      chat('old', { endedWith: 'stop', waitedFor: waitedFor('old', 'question'), changedAt: now - 8 * 86_400_000 }), chat('s1', { endedWith: 'stop', waitedFor: waitedFor('s1', 'question') }), chat('s2', { endedWith: 'stop' }),
+    ]
+    const here = work()
+    const entries = new Map((await here.entries(at())).map(entry => [entry.id, [entry.state, entry.isWaiting, entry.ask && [entry.ask.kind, entry.ask.text]]]))
+    expect(Object.fromEntries(entries)).toEqual({
+      c1: ['waits', true, ['question', 'CSV or JSON?']], c2: ['waits', true, ['open', 'git push']], old: ['stopped', false, null], t1: ['waits', true, ['question', 'CSV or JSON?']], t2: ['waits', true, ['open', null]], t3: ['waits', true, ['open', 'git push']],
+    })
+    // Not in the middle of a turn, so they wait also while the workspace sleeps
+    expect((await here.entries(at())).every(({ isInTurn }) => !isInTurn)).toBe(true)
+    const author = { id: 'u1', name: 'Eddie' }
+    expect(await here.answer(at(), 'chat', 'c1', 'q-c1', { text: ' CSV ' }, author)).toBe('taken')
+    expect(await here.answer(at(), 'chat', 'c1', 'q-c1', { text: 'JSON' }, author)).toBe('over')
+    expect(await here.answer(at(), 'chat', 'c2', 'q-c2', yes)).toBe('over')
+    expect(await here.answer(at(), 'thread', 't1', 'q-s1', { text: 'JSON' })).toBe('taken')
+    expect(calls).toEqual([['say', 'ws', 'c1', 'CSV', { author, sentAs: 'talk:q-c1' }], ['say', 'ws', 's1', 'JSON', { sentAs: 'talk:q-s1' }]])
+  })
+
   test('one that could not be given can be given again', async () => {
     project('Shop', [thread('t2', { sessionId: 's2', ...blocked })])
     const here = work()

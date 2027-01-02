@@ -127,6 +127,7 @@ import * as hookChats from './session-manager/hook-chats'
 import * as skillProposals from './session-manager/skill-proposals'
 import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
+import { noteWaitingTurns, workNow, type WorkNow } from './session-manager/work-now'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import { chatsOfWorkspace, chatToLookAt, type ChatInWorkspace, type ChatToLookAt } from './session-manager/look-back'
@@ -1045,6 +1046,7 @@ export class SessionManager implements ISessionManager {
    */
   async endSessionsForQuit(budgetMs: number = SESSION_END_QUIT_BUDGET_MS): Promise<void> {
     this.quitting = true
+    noteWaitingTurns.call(this)
     try {
       const count = await endSessionsForQuit(Array.from(this.sessions.values(), managed => managed.agent), budgetMs)
       if (count > 0) sessionLog.info(`Ran SessionEnd hooks for ${count} open chat(s) before quitting`)
@@ -1692,6 +1694,10 @@ export class SessionManager implements ISessionManager {
 
   countRunningBackgroundWork(managed: ManagedSession): number {
     return backgroundTasks.countRunningBackgroundWork.call(this, managed)
+  }
+
+  workNow(): WorkNow {
+    return workNow.call(this)
   }
 
   listBackgroundTasks(sessionId: string): RunningBackgroundTask[] {

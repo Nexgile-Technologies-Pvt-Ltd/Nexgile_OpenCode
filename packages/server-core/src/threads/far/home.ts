@@ -309,9 +309,10 @@ export class FarThreads {
       // What it did goes on when its machine does: until then it stands still, and Resume is there as after a stop of the workspace
       live.wantsRecord = true
       this.patch(at.project, live.threadId, (thread) => {
+        const waited = threadState(thread) === 'needs_you'
         thread.running = undefined
         thread.checking = undefined
-        thread.stopped = { reason: 'app_closed', at: new Date(this.now()).toISOString() }
+        thread.stopped = { reason: 'app_closed', at: new Date(this.now()).toISOString(), ...(waited ? { waited } : {}) }
       })
     }
     for (const id of this.chatsOf(live.threadId, live.workspaceId)) this.host.chats.restFarSession(id)

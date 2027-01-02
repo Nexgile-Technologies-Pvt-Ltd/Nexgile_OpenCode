@@ -208,6 +208,19 @@ describe('quitting the app mid-thread', () => {
     expect(wake).toContain('How is it going?')
   })
 
+  it('one that had asked somebody still needs them after the stop, and asks again once it goes on (#2305)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const asks = addThread(root, project.slug, { title: 'Asks', sessionId: 'old-session', running: true, needsYou: true })
+    await service.runner.schedule('ws', project.id)
+    const stopped = record(project.slug, asks.id)
+    expect([stopped.stopped?.reason, stopped.stopped?.waited, stopped.needsYou, threadState(stopped)]).toEqual(['app_closed', true, undefined, 'needs_you'])
+    expect(stopped.lastReport?.report.summary).toContain('It waited for an answer')
+    expect(await service.runner.resumeStopped('ws', project.id, [asks.id], { automatic: true })).toEqual([asks.id])
+    await until(() => sessions.sentTo('old-session').length > 0)
+    expect(sessions.sentTo('old-session')[0]!.text).toContain('If you still need it, ask again.')
+    expect(threadState(record(project.slug, asks.id))).toBe('working')
+  })
+
   it('RUN-08: the cloud runner\'s own resume says the runner restarted and the record keeps when', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const cut = addThread(root, project.slug, { title: 'Cut off', sessionId: 'old-session', running: true })

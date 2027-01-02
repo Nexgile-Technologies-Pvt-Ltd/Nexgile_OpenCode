@@ -60,7 +60,7 @@ describe('a chat now', () => {
     const gone = { startedAt: NOW - 60_000, pid: 2 ** 30 }
     chat('a', { turnInFlight: gone, lastMessageRole: 'user', messagesLoaded: false, messageCount: 1 })
     expect(now('a')).toMatchObject({ isProcessing: false, endedWith: 'stop', changedAt: NOW })
-    chat('a', { cutOffByStop: true, lastMessageRole: 'assistant' })
+    chat('a', { turnCutOff: {}, lastMessageRole: 'assistant' })
     expect(now('a').endedWith).toBe('stop')
     // A turn that still runs, here or in another window's process
     chat('a', { turnInFlight: { startedAt: NOW, ...thisProcess() }, isProcessing: true })

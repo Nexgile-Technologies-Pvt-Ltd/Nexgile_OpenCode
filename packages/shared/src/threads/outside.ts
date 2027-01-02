@@ -463,6 +463,8 @@ function questionOf(thread: Thread, state: ThreadState): OutsideThreadChange['qu
   if (thread.budget?.ask) return plain('budget')
   if (thread.waitFailed && !thread.sessionId) return plain('other_thread')
   if (thread.setup?.state === 'failed' || thread.setup?.state === 'timed_out') return plain('setup')
+  // It waited in the middle of its turn when its workspace stopped: whatever somebody writes carries it on
+  if (thread.stopped?.waited) return { needs: 'question', text: 'It waited for an answer when its workspace went to sleep. Write anything here, and it goes on and asks again.', choices: [] }
   const question = openThreadQuestion(thread)
   if (!question) return undefined
   return {

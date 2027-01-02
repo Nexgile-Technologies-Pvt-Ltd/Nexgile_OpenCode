@@ -70,7 +70,7 @@ export function ThreadResumeLine({ workspaceId, projectSlug, thread, held }: { w
   return (
     <div className="flex items-center gap-2 px-3 pb-2 text-label-sm text-secondary" data-testid="thread-resume-line" data-stop-reason={reason}>
       {reason !== 'paused' && <PowerOff className="size-3.5 shrink-0" aria-hidden="true" />}
-      {reason !== 'paused' && <span className="min-w-0 flex-1">{t(reason === 'archived' ? 'threads.resume.archivedStopped' : 'threads.resume.appClosedStopped')}</span>}
+      {reason !== 'paused' && <span className="min-w-0 flex-1">{t(reason === 'archived' ? 'threads.resume.archivedStopped' : thread.stopped?.waited ? 'threads.resume.waitedStopped' : 'threads.resume.appClosedStopped')}</span>}
       <Button
         size="sm"
         variant="secondary"

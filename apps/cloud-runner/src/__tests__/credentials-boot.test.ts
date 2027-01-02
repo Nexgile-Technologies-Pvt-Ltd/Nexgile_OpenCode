@@ -112,6 +112,13 @@ function platformFor(opts: FakePlatformOptions = {}): Promise<FakePlatform> {
   return startFakePlatform({ onBootstrapReissued: () => {}, ...opts })
 }
 
+/** Where its sockets lie, and for as long as it runs what its commands need of secrets: outside the volume, as /run and /tmp of the image are. */
+function socketFor(): string {
+  const dir = tempDir('runner-run-')
+  giveToChild(dir)
+  return join(dir, 'git.sock')
+}
+
 /** The bootstrap token for the next start, in a folder outside the volume (the runner deletes the file). */
 function credentialFor(platform: FakePlatform): string {
   const dir = tempDir('runner-cred-')
@@ -131,6 +138,7 @@ function platformEnv(platform: FakePlatform, scale = SCALE): Record<string, stri
     NEXGILE_RUNNER_CREDENTIAL_FILE: credentialFor(platform),
     NEXGILE_RUNNER_TEST_TIME_SCALE: String(scale),
     TMPDIR: RUNNER_TMP,
+    NEXGILE_GIT_CREDENTIAL_SOCKET: socketFor(),
   }
 }
 

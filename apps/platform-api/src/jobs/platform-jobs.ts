@@ -1,7 +1,8 @@
 /**
  * The worker's own recurring jobs (PLT-02):
- * - `retention.sweep`, daily: deletes `done` and `dead` jobs that finished more than 7 days ago (OPS-07 owns the
- *   retention policy and may change the period) and rate-limit windows that have ended;
+ * - `retention.sweep`, daily: deletes `done` and `dead` jobs that finished more than 7 days ago, those that the clock queues at least
+ *   once an hour and that went well after a day (OPS-07 owns the retention policy and may change the period), and rate-limit
+ *   windows that have ended;
  * - `rate_limit.cleanup`, every 5 minutes: deletes rate-limit windows that have ended;
  * - `idempotency.cleanup`, hourly: deletes stored Idempotency-Key answers older than 24 hours (PLT-13);
  * - `identity.cleanup`, daily: deletes sign-in attempts and codes of the sign-in by email (ADR 0013) older than a day,
@@ -18,6 +19,9 @@ import { registerOrgJobs } from '../modules/orgs/jobs.ts'
 import { defaultJobRegistry, type JobRegistry } from './registry.ts'
 
 export const FINISHED_JOB_RETENTION_DAYS = 7
+/** What the clock queues at least once an hour is nine of ten jobs, also when nobody uses the platform: of those, what went well is kept a day. */
+export const TICK_AT_LEAST_EVERY_SECONDS = 3_600
+export const TICK_RETENTION_DAYS = 1
 export const RETENTION_SWEEP_EVERY_SECONDS = 86_400
 export const RATE_LIMIT_CLEANUP_EVERY_SECONDS = 300
 export const IDENTITY_CLEANUP_EVERY_SECONDS = 86_400
@@ -39,7 +43,9 @@ export function registerPlatformJobs(registry: JobRegistry = defaultJobRegistry,
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const now = ctx.now()
-        const jobs = await createJobQueue(ctx.db).deleteFinished(new Date(now.getTime() - FINISHED_JOB_RETENTION_DAYS * 86_400_000))
+        const before = (days: number) => new Date(now.getTime() - days * 86_400_000)
+        const ticks = registry.entries().flatMap(([kind, { schedule }]) => (schedule && schedule.everySeconds <= TICK_AT_LEAST_EVERY_SECONDS ? [kind] : []))
+        const jobs = await createJobQueue(ctx.db).deleteFinished(before(FINISHED_JOB_RETENTION_DAYS), { kinds: ticks, before: before(TICK_RETENTION_DAYS) })
         const windows = await new PostgresRateLimitStore(ctx.db).deleteOld(now)
         ctx.log.info('Retention sweep done', { event: 'retention_sweep', jobs_deleted: jobs, rate_limit_windows_deleted: windows })
       },

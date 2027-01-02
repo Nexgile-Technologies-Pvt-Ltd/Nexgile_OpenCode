@@ -85,7 +85,9 @@ describe('RUN-08 threads read-outs', () => {
     thread(shop.slug, { running: true, resolvedAt: new Date().toISOString() })
     // Needs you: a thread waiting on the person is not running
     thread(shop.slug, { lastReport: { at: new Date().toISOString(), report: { outcome: 'blocked', summary: 'Which file?', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } } })
-    expect(threadsActivity(mine())).toEqual({ threadsWorking: 1, coordinatorTurns: 0 })
+    // and one whose turn goes on once somebody has answered
+    thread(shop.slug, { running: true, needsYou: true } as never)
+    expect(threadsActivity(mine())).toEqual({ threadsWorking: 1, threadsWaiting: 1, coordinatorTurns: 0 })
     updateThreadsIndex(root, shop.slug, index => { index.paused = { at: new Date().toISOString() } })
     expect(threadsActivity(mine()).threadsWorking).toBe(0)
   })

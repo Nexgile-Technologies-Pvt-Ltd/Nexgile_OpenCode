@@ -40,7 +40,7 @@ export interface FarChatState {
 /** What the workspace says of a chat, whatever the other machine says. `turnInFlight` names a process of that machine. */
 const OF_THE_WORKSPACE: ReadonlySet<string> = new Set([
   'id', 'workspaceRootPath', 'farThread', 'isFlagged', 'sessionStatus', 'labels', 'lastReadMessageId', 'hasUnread', 'sharedUrl', 'sharedId', 'isArchived', 'archivedAt',
-  'projectId', 'projectOverride', 'kanbanColumn', 'turnInFlight',
+  'projectId', 'projectOverride', 'kanbanColumn', 'turnInFlight', 'turnCutOff',
 ])
 /** Told beside the kept fields. */
 const SHOWN_IN_LISTS = ['tokenUsage', 'preview', 'lastMessageRole', 'lastFinalMessageId', 'lastTurnStopped'] as const

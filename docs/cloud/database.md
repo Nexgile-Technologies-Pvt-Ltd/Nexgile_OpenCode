@@ -3262,7 +3262,8 @@ server has none, and fail in CI if they would be.
   Payloads hold ids, never secrets. `registry.test.ts` passes each sample payload through `redactSensitiveValues` and
   expects no change.
 - Platform jobs: `retention.sweep` runs daily. It deletes `done` and `dead` jobs that finished more than 7 days ago
-  (OPS-07 owns the retention policy) and rate-limit windows that have ended. `rate_limit.cleanup` deletes ended
+  (OPS-07 owns the retention policy) and rate-limit windows that have ended. What the clock queues at least once an hour
+  is nine of ten rows, also when nobody uses the platform (about 200,000 a day): of those, what went well goes after a day. `rate_limit.cleanup` deletes ended
   windows every 5 minutes. `idempotency.cleanup` deletes `idempotency_keys` rows older than 24 hours every hour.
   `identity.cleanup` (daily) deletes sign-in attempts older than a day and sessions revoked or expired more than 30
   days ago. `keys.rotate_signing` (daily, PLT-09) rotates the signing key when the newest one is 30 days old and

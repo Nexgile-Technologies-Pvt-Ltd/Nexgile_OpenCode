@@ -727,4 +727,25 @@ describe('retention', () => {
     for (const id of [newDone, newDead, queued, oldFailed]) expect(await jobRow(id)).toBeDefined()
     expect(await queue.deleteFinished(cutOff)).toBe(0)
   })
+
+  test('deleteFinished lets go earlier of what the clock queues all the time and went well (#2305)', async () => {
+    const queue = createJobQueue(t.db)
+    const mk = async (kind: string, status: string, hoursAgo: number, dedupeKey?: string) => {
+      const id = await queue.enqueue({ kind, payload: {}, dedupeKey })
+      await t.admin`update jobs set status = ${status}, finished_at = now() - make_interval(hours => ${hoursAgo}::int) where id = ${id}`
+      return id
+    }
+    const went = await mk('test.often', 'done', 30, 'schedule:test.often:1')
+    const kept = await Promise.all([
+      mk('test.often', 'done', 20, 'schedule:test.often:2'),
+      mk('test.often', 'dead', 30, 'schedule:test.often:3'),
+      // Asked for by somebody, and one of a kind that is not due again yet: without its row the clock would queue it a second time
+      mk('test.often', 'done', 30),
+      mk('test.weekly', 'done', 30, 'schedule:test.weekly:1'),
+    ])
+    const before = (hours: number) => new Date(Date.now() - hours * 3_600_000)
+    expect(await queue.deleteFinished(before(7 * 24), { kinds: ['test.often'], before: before(24) })).toBe(1)
+    expect(await jobRow(went)).toBeUndefined()
+    for (const id of kept) expect(await jobRow(id)).toBeDefined()
+  })
 })

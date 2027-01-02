@@ -99,7 +99,13 @@ reports, their branches and their pull requests.
 A workspace that nobody has open and whose agents are not working is stopped after a while (its idle time: 30 minutes
 unless it was set to another, from 5 minutes to 4 hours; see
 [Workspaces and runners](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
-Its files, chats and threads are kept. A scheduled task wakes it at its time.
+Its files, chats and threads are kept. A scheduled task wakes it at its time, and when nobody is there it sleeps again five minutes after its work.
+
+A page that you leave open does not keep the workspace running: after ten minutes without a touch its connection rests, and it is back with the next one. What you start
+and forget, a test server for instance, has an end too ([how long each thing counts](workspaces-and-runners.md#what-only-stands-there)).
+
+**An agent asked you something, and the workspace stopped before you answered.** The chat repeats the question. Write your answer, and the agent goes on from there. If it
+wanted to run something, nothing of it was done: write "go on", and it asks you again. A thread does so by itself as soon as you open the workspace.
 
 Each chat that works takes 150 to 200 MB of the workspace's memory, so a workspace of 2 GiB has room for five to seven
 at once. When it gets short, chats that have answered give their memory back, the longest idle first; their next message

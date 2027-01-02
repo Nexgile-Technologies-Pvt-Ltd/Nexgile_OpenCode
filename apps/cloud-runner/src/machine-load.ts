@@ -34,7 +34,7 @@ export interface MachineLoadOptions {
   sleep?: (ms: number) => Promise<unknown>
 }
 
-interface CpuTime {
+export interface CpuTime {
   at: number
   /** Milliseconds of processor time. */
   used: number
@@ -63,7 +63,8 @@ export class MachineLoadReader {
     }
   }
 
-  private cpuTime(): CpuTime | null {
+  /** What the workspace has used until now. */
+  cpuTime(): CpuTime | null {
     const root = this.o.cgroupRoot ?? CGROUP_ROOT
     const own = /^usage_usec\s+(\d+)$/m.exec(this.text(`${root}/cpu.stat`) ?? '')
     if (own) return { at: this.now(), used: Number(own[1]) / 1_000 }

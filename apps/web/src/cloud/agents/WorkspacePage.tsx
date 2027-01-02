@@ -45,6 +45,8 @@ import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { hostFeatureFlags } from '../../host/feature-flags'
 import { roleChanged, standingKey, workspaceAccessOf } from '../../host/shared-app-host'
 import * as storage from '@/lib/local-storage'
+import { restWhenLeft } from '../../last-use'
+import { mayRest } from './page-rest'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -316,8 +318,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const screen = watchSnap.screen
 
   useEffect(() => {
-    if (!visible && watch && connected) return watch.pauseForProductSwitch()
+    if (!visible && watch && connected) return watch.letRest()
   }, [visible, watch, connected])
+
+  // A tab that somebody left open would keep the machine running for as long as it is open. An agent at work keeps it connected: somebody may watch
+  useEffect(() => {
+    if (visible && watch && connected && host) return restWhenLeft(() => watch.letRest(), () => mayRest(host))
+  }, [visible, watch, connected, host])
 
   // The watch's screens that leave the page. Not found once the shared app has run: a page load, so the not-found
   // page draws without the shared app's styles (and the connector checks the workspace again)

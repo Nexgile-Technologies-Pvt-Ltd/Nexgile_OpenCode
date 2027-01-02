@@ -323,10 +323,13 @@ with reason `idle` when all four hold:
 
 1. no open gateway connection (`openConnections` is 0);
 2. the runner reports `busy: false`. What the runner does for itself is not work: its refresh of the connected
-   repositories every 10 minutes runs in the background, so it neither holds a stop nor starts the idle time again;
+   repositories every 10 minutes runs in the background, so it neither holds a stop nor starts the idle time again.
+   What only stands there is work for a while ([below](#what-only-stands-there));
 3. the later of `last_active_at` and the time it became `running` is at least `idle_stop_minutes` (5 to 240, default
    30) ago. Counting from the start means a workspace that was last active before its previous stop gets its full
-   idle time after a wake;
+   idle time after a wake. One that woke up by itself (`scheduled`, `github_event` and the events of the other Git servers)
+   and that nobody used since rests for 5 minutes at the most (`ALONE_STOP_MINUTES`): nobody is there who would come back in a moment.
+   With the first connection or request of a person its reason is `connect`, and the workspace's own time holds;
 4. no scheduled wake is due: its `next_wake_at` is unset or more than 2 minutes ahead
    (`IDLE_WAKE_GUARD_SECONDS`). A workspace that would be woken within two checks keeps running, since a stop then
    could take longer than the time left until its task. From its wake time until the task starts the runner reports
@@ -344,6 +347,21 @@ running, `last_active_at` unchanged), so activity that arrived during the check 
 detector (job `abuse.detect`, every 5 minutes on the worker) stops a workspace whose runner used 90% or more of its CPU
 for 60 minutes without agent work, with reason `abuse` (audited `workspace.stopped` by the system), and suspends one
 that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
+
+### What only stands there
+
+Some things keep a workspace running although nobody uses it. Each has an end, so that a forgotten one does not cost a whole weekend:
+
+| What | Keeps the workspace running | Then |
+| --- | --- | --- |
+| A page of it that is open in a browser | While somebody uses it. After ten minutes without a touch, and with no work, upload or answer under way, the page lets its connection rest (`apps/web/src/last-use.ts`) | The workspace's idle time begins. The page connects again with the first touch, and wakes the workspace if it has stopped |
+| A preview of an app that is open in a browser | While its page asks for something, until 12 hours after somebody opened a page of it or followed a link there (`LEFT_OPEN_MS` in `apps/cloud-runner/src/previews.ts`) | What the page asks by itself is no longer use. It wakes nothing either |
+| A test server, a debug session | 2 hours after it came, or after the last request of a person | It ends with the workspace |
+| A test server or a command in a terminal that still works: it writes, or the programs of the workspace compute | A day, as long as it shows that at least every 15 minutes | The same |
+| A chat or a thread that asked somebody and waits | 16 hours: what was asked in the late afternoon still stands there the next morning | The question stays in the chat and in the [list of all work](all-work.md): an answer wakes the workspace and goes on from there. A thread that waited for an approval asks again as soon as somebody is there |
+
+The times are in `apps/cloud-runner/src/activity.ts`, which reports them. Work elsewhere in the workspace does not begin them anew: a task that runs each hour does not
+keep a forgotten server up.
 
 **Room under the limit** (`resting-agents.ts`). Agent workspaces and Studio's count toward `runners.running.max`, but
 nobody sees them in the list under Agents. When a create or a start would pass the limit, the agent workspace that rests

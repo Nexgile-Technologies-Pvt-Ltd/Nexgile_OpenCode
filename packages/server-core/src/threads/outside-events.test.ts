@@ -279,6 +279,14 @@ describe('after a restart', () => {
     expect(told.map(t => [t.change.state, t.change.stopReason])).toEqual([['stopped', 'app_closed']])
   })
 
+  it('one that waited for an answer when the stop came says after the minute that any words carry it on (#2305)', async () => {
+    await put(thread({ stopped: { reason: 'app_closed', at: iso(), waited: true } } as never))
+    events.changed('ws', projectId)
+    expect(told).toEqual([])
+    timers.advance(OUTSIDE_RESUME_MS)
+    expect(told.map(t => [t.change.state, t.change.question?.needs, t.change.question?.text])).toEqual([['needs_you', 'question', expect.stringContaining('Write anything here')]])
+  })
+
   it('a thread that a person stopped says so at once', async () => {
     await put(thread({ stopped: { reason: 'person', at: iso() } } as never))
     events.changed('ws', projectId)

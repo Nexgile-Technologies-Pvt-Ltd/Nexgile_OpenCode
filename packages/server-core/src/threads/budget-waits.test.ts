@@ -372,7 +372,12 @@ describe('the coordinator of a project', () => {
     } as unknown as CoordinatorSessions
     coordinator = new ProjectCoordinator(
       { sessions, settings: () => ({ ...DEFAULT_THREADS_SETTINGS, exploreOnFirstOpen: false }), changed: () => {}, isFolderTrusted: () => true, onThreadStarted: () => {} },
-      (_ws, name) => loadProject(root, name) ?? loadProjectById(root, name)!,
+      (_ws, name) => {
+        // As the program does: a turn that ends after its test finds no project any more
+        const found = loadProject(root, name) ?? loadProjectById(root, name)
+        if (!found) throw new Error(`no project ${name}`)
+        return found
+      },
     )
   })
   const make = () => updateProject(root, createProject(root, { name: 'Shop', workingDirectory: folder }).slug, { threadSettings: { startPolicy: 'start' } })

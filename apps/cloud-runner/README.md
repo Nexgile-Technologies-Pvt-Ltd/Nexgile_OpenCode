@@ -456,24 +456,31 @@ finished work. The runner says when it is busy and when it must be woken; PLT-07
 
 | Reason | Holds while |
 |---|---|
-| `session_processing` | a session's turn runs (server-core's `onSessionStarted` and `onSessionStopped`) |
-| `thread_working` | a thread's turn runs (its record says running) or a thread keeps the computer awake (`keepThreadsAwake`). A thread that waits on the person (Needs you) is not busy |
+| `session_processing` | a session's turn runs (server-core's `onSessionStarted` and `onSessionStopped`) and does not only wait for somebody, or an agent goes on in the background after its chat's turn |
+| `thread_working` | a thread's turn runs (its record says running) or a thread keeps the computer awake (`keepThreadsAwake`). A thread that waits on the person (Needs you) is `waits_for_answer` |
+| `waits_for_answer` | a turn of a chat or a thread, or of a sub-task that it waits for, asked somebody and waits: for 16 hours (`WAITS_FOR_ANSWER_MS`) |
 | `coordinator_turn` | a project coordinator's turn runs |
 | `clone` | RUN-03's sync clones or fetches a connected repository for somebody: at a start, when a person asks, when a repository was just connected. The refresh every 10 minutes runs in the background and is not work, or an idle stop of 10 minutes or more would never come |
-| `terminal`, `dev_server` | RUN-07's terminals and dev servers (no source until RUN-07) |
-| `debug_session` | a debug session that has not ended (RUN-13): a program paused at a breakpoint waits for the person. Open language servers do not hold the runner |
+| `terminal` | somebody typed into a shell in the last 15 minutes, or a program in an open one still works (see below), for a day |
+| `dev_server` | a dev server that runs, for 2 hours (`FORGOTTEN_AFTER_MS`), and for a day as long as it still works |
+| `debug_session` | a debug session that has not ended (RUN-13), for 2 hours: a program paused at a breakpoint waits for the person. Open language servers do not hold the runner |
 | `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |
 | `workflow_run` | a Conductor workflow run on the Tasks board: it waits between its steps, which run as sessions, and an idle stop must not cut it off |
 | `environment_build` | the build of an environment runs (MCH-3) |
 | `person_active` | 60 s after the last request of a person (the channel guard calls it after a request passes). A platform service's request never counts: it starts work that is busy by its own reasons |
 | `scheduled_run` | the last 60 s before a scheduled task or a thread's retry (`src/status-reporter.ts`): the time the runner asked to be woken for has come, so an idle stop must not take it away before that work starts |
 
+**What only stands there** (a dev server, a debug session, a question) counts from when one more came or from the last request of a
+person, whichever is later. Work elsewhere in the workspace does not renew it. That a program in a terminal still works is seen by what it
+writes, and by the processors: `src/job-signs.ts` looks each minute whether the programs of the workspace used at least a quarter of one
+processor. A sign holds for 15 minutes.
+
 **The idle rule.** The runner keeps no idle timer of its own. PLT-07 stops a running workspace when no gateway
 connection is open, the runner reports `busy: false` and `last_active_at` is older than the workspace's
-`idle_stop_minutes` (default 30). `register`'s `settings.idleStopMinutes` is logged at start (`runner.idle_settings`,
+`idle_stop_minutes` (default 30), and after 5 minutes when it woke up by itself and nobody used it since. `register`'s `settings.idleStopMinutes` is logged at start (`runner.idle_settings`,
 `appliedBy: platform`) and not applied a second time. `activeClients` counts the open connections whose principal is a
-person, so a tab left open keeps the workspace running through PLT-07's open-connection rule, not through `busy`; a
-page that polls the runner keeps it busy through `person_active`. A stop that begins with nothing busy and no person
+person, so an open tab keeps the workspace running through PLT-07's open-connection rule, not through `busy`, until its
+page lets the connection rest after ten minutes without a touch; a page that polls the runner keeps it busy through `person_active`. A stop that begins with nothing busy and no person
 connected counts `runner_idle_stop_total`.
 
 **The heartbeat** (`src/heartbeat.ts`, `src/status-reporter.ts`). Every `register`'s `heartbeatSeconds` (30 s), at once
@@ -526,9 +533,12 @@ thread's record keeps the time in `autoResumes`. Each resume is written to `<con
 again. After 3 within 24 hours a thread waits for the person's **Resume**, as on the desktop, and the platform gets
 one `thread.resume_limit` event (`{ resumes: 3, limit: 3 }`; `runner_auto_resume_total{result}`: `resumed`, `limit`,
 `not_started`). Delete the
-file to reset the counts. **What does not:** a thread stopped by the person, the coordinator, its budget
+file to reset the counts. **A thread that had asked somebody** when the runner stopped (`stopped.waited`, state Needs you) would only ask
+again, so it goes on once a person is there: one opens the workspace, or answers from a phone, a channel or the list of all
+work (`onAnswer` of the channel guard). That holds for 14 days. **What does not:** a thread stopped by the person, the coordinator, its budget
 (`cost_limit`), a pause or an archive; chats outside threads, the Specs panel's Run all Tasks and Conductor workflow
-runs, which keep the engine's interrupted state for the person to continue.
+runs, which keep the engine's interrupted state for the person to continue. A chat that had asked somebody repeats the question
+(`packages/server-core/src/sessions/session-manager/unfinished-turn.ts`).
 
 **Scheduled times that passed** (`src/schedules.ts`). PLT-07 wakes the runner 60 s before a task (`nextWakeAt`), and a
 start can take longer. The latest time of each task that passed while the runner was stopped, no longer than an hour ago

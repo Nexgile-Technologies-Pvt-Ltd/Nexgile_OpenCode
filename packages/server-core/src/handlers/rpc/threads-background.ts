@@ -6,7 +6,7 @@
  * - `startProjectsInBackground`: for every project of every workspace, what `threads:openProject` does without a
  *   client id: its PRs and GitHub event triggers are watched, its Queued threads start (and a thread a stop cut off
  *   is marked `app_closed`), and its coordinator goes on with what waited for it.
- * - `threadsActivity`: threads and coordinator turns that run now (the runner is busy while one does).
+ * - `threadsActivity`: threads and coordinator turns that run now (the runner is busy while one does), and threads whose turn waits for somebody.
  * - `threadsWatchSummary`: the watched pull requests, the GitHub event triggers and the earliest retry wait, for
  *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
  * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
@@ -30,7 +30,7 @@ import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
 import { onOwnMachine, projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
 import type { RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
-import { waitsForBudget } from '@nexgile/shared/threads/state'
+import { threadState, waitsForBudget } from '@nexgile/shared/threads/state'
 import { prBaseBranch } from '@nexgile/shared/threads/pull-requests'
 import type { RunModels } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -166,13 +166,17 @@ export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>):
 export const noticePlaces = (...chat: Parameters<ThreadsService['placesOf']>): ReturnType<ThreadsService['placesOf']> => getThreadsService().placesOf(...chat)
 
 /** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money), and coordinator turns and rounds of goals that run, in every project. */
-export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
+export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; threadsWaiting: number; coordinatorTurns: number } {
   let threadsWorking = 0
+  let threadsWaiting = 0
   for (const p of projects) {
     try {
       const index = threadsIndexOf(p)
       if (index.paused) continue
-      threadsWorking += index.threads.filter(t => t.running && !t.resolvedAt && !waitsForBudget(t) && !onOwnMachine(t)).length
+      const running = index.threads.filter(t => t.running && !t.resolvedAt && !waitsForBudget(t) && !onOwnMachine(t))
+      const waiting = running.filter(t => threadState(t) === 'needs_you').length
+      threadsWaiting += waiting
+      threadsWorking += running.length - waiting
     } catch {
       // A project whose threads cannot be read counts nothing
     }
@@ -180,7 +184,7 @@ export function threadsActivity(projects: BackgroundProject[] = threadsProjects(
   const service = threadsServiceStarted() ? getThreadsService() : null
   // AUT-7: a round of a goal measures by itself, before it asks the coordinator
   const coordinatorTurns = (service?.coordinatorIfStarted?.runningTurns() ?? 0) + (service?.goals?.underWay() ?? 0)
-  return { threadsWorking, coordinatorTurns }
+  return { threadsWorking, threadsWaiting, coordinatorTurns }
 }
 
 const GITHUB_REMOTE = /github[^/:]*[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/

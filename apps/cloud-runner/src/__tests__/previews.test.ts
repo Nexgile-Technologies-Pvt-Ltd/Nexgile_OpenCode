@@ -21,7 +21,7 @@ import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import type { JwksCache } from '../jwks.ts'
 import { clearSecretValues, setLogWriters } from '../log.ts'
-import { appHeaders, createRunnerPreviews, previewPath, previewTokenVerifier, type RunnerPreviews, type RunnerPreviewsOptions } from '../previews.ts'
+import { LEFT_OPEN_MS, appHeaders, createRunnerPreviews, previewPath, previewTokenVerifier, type RunnerPreviews, type RunnerPreviewsOptions } from '../previews.ts'
 
 const ORG = randomUUID()
 const WS = randomUUID()
@@ -189,6 +189,32 @@ describe('which requests go to an app', () => {
     expect(seen[0]!.path).toBe('/src/main.ts?t=1&u=%2F')
     expect(w.asked).toEqual([{ port: 5173, onlyOwner: CHAT, attemptMs: 10_000 }])
     expect(w.used()).toBe(1)
+  })
+
+  it('are the use of the workspace for 12 hours after somebody opened a page: a tab that somebody forgot asks on, and no longer keeps the workspace running', async () => {
+    let now = 1_000
+    const w = await start({ now: () => now })
+    const uses = async (headers: Record<string, string>) => {
+      const before = w.used()
+      expect((await call(w, '/', { headers })).status).toBe(200)
+      return w.used() - before
+    }
+    const data = { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin' }
+    const page = { 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }
+    expect(await uses(data)).toBe(1)
+    now += LEFT_OPEN_MS - 1
+    expect(await uses(data)).toBe(1)
+    now += 1
+    expect(await uses(data)).toBe(0)
+    // It loads itself again, which a server does for each saved file
+    expect(await uses(page)).toBe(0)
+    expect(await uses({ ...page, 'sec-fetch-user': '?1' })).toBe(1)
+    expect(await uses(data)).toBe(1)
+    now += LEFT_OPEN_MS
+    expect(await uses({ 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-site' })).toBe(1)
+    now += LEFT_OPEN_MS
+    expect(await uses({ accept: '*/*' })).toBe(0)
+    expect(await uses({ accept: 'text/html,*/*;q=0.8' })).toBe(1)
   })
 
   it('no token, a wrong one, and each claim that does not fit: refused, and the app hears nothing', async () => {

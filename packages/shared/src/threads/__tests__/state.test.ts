@@ -19,6 +19,9 @@ describe('threadState', () => {
     expect(threadState({ sessionId: 's', lastReport: report('blocked') })).toBe('blocked')
     expect(threadState({ sessionId: 's', lastReport: report('failed') })).toBe('failed')
     expect(threadState({ sessionId: 's', stopped: { reason: 'person', at: 'now' } })).toBe('stopped')
+    // It had asked somebody when its workspace stopped: it still needs them
+    expect(threadState({ sessionId: 's', stopped: { reason: 'app_closed', at: 'now', waited: true }, lastReport: report('stopped') })).toBe('needs_you')
+    expect(threadState({ sessionId: 's', stopped: { reason: 'app_closed', at: 'now', waited: true }, running: true })).toBe('working')
     expect(threadState({ sessionId: 's', lastReport: report('finished'), resolvedAt: 'now' })).toBe('resolved')
     // Working again after a report: the new turn shows.
     expect(threadState({ sessionId: 's', lastReport: report('finished'), running: true })).toBe('working')

@@ -12,7 +12,7 @@
  * `reconnectNow`, and a call made while nothing is connected).
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
-import { OFFLINE_CLOSE_REASON } from '@nexgile/shared/protocol'
+import { OFFLINE_CLOSE_REASON, RESTING_CLOSE_REASON } from '@nexgile/shared/protocol'
 
 /** Where the client learns whether the browser is online (the page's `navigator` and `window` by default). */
 export interface OnlineSource {
@@ -76,7 +76,7 @@ export class CloudRpcClient extends WsRpcClient {
    * strand the editor if the person comes back before the gateway replies. */
   pauseSocket(): void {
     if (!this.held || !this.isConnected || this.dead) return
-    this.loseConnection('product switch')
+    this.loseConnection(RESTING_CLOSE_REASON)
     // Save replay state and replace the normal backoff with an attempt
     // waiting for release(), without opening a socket while held.
     this.reconnectNow()

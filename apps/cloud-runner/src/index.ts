@@ -98,6 +98,7 @@ import { goOnWithoutRevocationLists, ownPaths, prepareOwnFolders, setWorkspacePl
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, followParent, installSignalHandlers } from './shutdown.ts'
+import { JobSigns } from './job-signs.ts'
 import { MachineLoadReader } from './machine-load.ts'
 import { RunnerTunnels, tunnelAsker, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
 import { VolumeHold } from './volume-hold.ts'
@@ -1660,9 +1661,11 @@ if (github && !building) {
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
 /** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
 let beatSoon: ((isOnce?: boolean) => void) | null = null
+const machineLoad = new MachineLoadReader({ dataDir: cfg.dataDir })
 const activity = new ActivityTracker({
   personActiveMs: Math.max(1_000, Math.round(PERSON_ACTIVE_MS * cfg.timeScale)),
   pollMs: Math.max(200, Math.round(ACTIVITY_POLL_MS * cfg.timeScale)),
+  timeScale: cfg.timeScale,
   onChange: () => beatSoon?.(),
 })
 /** Scheduled runs wait while OPS-16 switched `cloud.tasks.start` off, while the runner drains and once it stops. */
@@ -1699,6 +1702,7 @@ const autoResume = new AutoResume({
     eventsFlusher?.kick()
   },
   held: tasksHeld,
+  hasPerson: () => activity.state().activeClients > 0,
   // A thread is woken in its chat, which the engine may still be reading from disk just after a start (DSK-13)
   sessionsLoaded: async () => { await browserSessions?.waitForSessionsLoaded() },
 })
@@ -1736,6 +1740,7 @@ const guard = createRunnerGuard(cfg.testHandlers, {
   waitsFor: ctx => volumeHold.waitsFor(ctx),
   ...(homeSide ? { route: homeSide.route } : {}),
   ...(guestSide ? { onPush: guestSide.pushed } : {}),
+  onAnswer: () => autoResume.personCame(),
 })
 /** How long the machine of a finished thread stays for somebody who used it, unless the workspace says that another thread waits for its place. */
 const THREAD_USED_MS = 10 * 60_000
@@ -2035,7 +2040,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // `window:switchWorkspace` (`sessions:export` reads the request's workspace). Set before the client's first request.
     if (info.principal?.kind === 'platform' && info.workspaceId === null && engineWorkspaceId) rpcServer?.updateClientWorkspace?.(info.clientId, engineWorkspaceId)
     activity.clientConnected(info.clientId, info.principal)
-    if (info.principal?.kind === 'person') people.cameIn(info.principal.sub)
+    if (info.principal?.kind === 'person') {
+      people.cameIn(info.principal.sub)
+      autoResume.personCame()
+    }
   },
   onClientDisconnected: clientId => activity.clientDisconnected(clientId),
   // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
@@ -2273,7 +2281,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     volumeHold,
     threadLine: { home: homeSide ? ({ machineId, threadId, message }) => threadsBackground.takeFromThreadMachine(machineId, threadId, message) : null, guest: guestSide },
     environmentBuilds,
-    machineLoad: new MachineLoadReader({ dataDir: cfg.dataDir }),
+    machineLoad,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -2585,21 +2593,27 @@ const instance = await boot.catch((error: unknown) => {
 
 // RUN-08: the engine's read-outs for the activity tracker and the heartbeat
 {
-  let threadsRead: { at: number; value: { threadsWorking: number; coordinatorTurns: number } } | null = null
+  let threadsRead: { at: number; value: ReturnType<typeof threadsBackground.threadsActivity> } | null = null
   const threadsNow = () => {
     const at = Date.now()
     if (!threadsRead || at - threadsRead.at > 250) threadsRead = { at, value: threadsBackground.threadsActivity() }
     return threadsRead.value
   }
+  const jobSigns = new JobSigns({ lastOutputAt: () => terminals.manager.lastOutputAt(), cpuTime: () => machineLoad.cpuTime() })
   activity.setSources({
+    sessionsWaiting: () => chats?.workNow().waiting ?? 0,
+    backgroundAgents: () => chats?.workNow().backgroundAgents ?? 0,
     threadsWorking: () => threadsNow().threadsWorking,
+    threadsWaiting: () => threadsNow().threadsWaiting,
     coordinatorTurns: () => threadsNow().coordinatorTurns,
     cloning: () => (github?.checkouts.working() ?? false) || (github?.reading.busy() ?? false) || (github?.releases.busy() ?? false) || (codePacks?.busy() ?? false),
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes
     terminals: () => terminals.activeShells() + (personShells?.active(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale) ?? 0),
+    openShells: () => terminals.openShells(),
     devServers: () => terminals.runningDevServers(),
+    jobSignAt: () => jobSigns.lastAt(),
     environmentBuild: () => environmentBuilds?.busy ?? false,
     // RUN-13: a debug session that has not ended (open language servers do not keep the runner busy)
     debugSessions: () => editorServices.liveDebugSessions(),

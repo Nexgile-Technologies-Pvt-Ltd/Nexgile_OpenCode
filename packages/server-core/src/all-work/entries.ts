@@ -96,6 +96,9 @@ export function askOfChat({ pendingPermissions, pendingUserQuestions, pendingEli
   return form ? open(form.requestId, 'form', form.message) : null
 }
 
+/** What it had asked when it was stopped. In words: whatever somebody answers goes on from there. Something to approve is asked anew once it goes on. */
+const askAfterStop = ({ id, kind, text }: NonNullable<ChatNow['waitedFor']>): WorkAsk => (kind === 'question' ? questionAsk(id, text, []) : open(id, 'other', text))
+
 /** Where a chat or a thread works, as whoever makes the entries found it. */
 export interface Where {
   repository: string | null
@@ -119,6 +122,7 @@ export function chatEntry(chat: ChatNow, project: WorkEntry['project'], where: W
     const id = `${chat.endedWith}:${chat.last.id ?? chat.changedAt}`
     if (chat.endedWith === 'sign_in') ask = open(id, 'sign_in')
     else if (chat.endedWith === 'plan' && now - chat.changedAt < PLAN_WAITS_MS) ask = open(id, 'plan', lastText)
+    else if (chat.waitedFor && now - chat.changedAt < PLAN_WAITS_MS) ask = askAfterStop(chat.waitedFor)
   }
   const { pullRequest } = chat
   return {
@@ -152,6 +156,7 @@ function askOfThread(thread: ThreadRecord, chat: ChatNow | undefined): WorkAsk |
   if (thread.folderRequest && !thread.running) return open(thread.folderRequest.id, 'folder')
   if (thread.budget?.ask) return open(`budget:${thread.budget.ask.at}`, 'budget')
   if (thread.waitFailed && !thread.sessionId) return open(`wait:${thread.waitFailed.at}`, 'other', thread.waitFailed.why)
+  if (thread.stopped?.waited) return chat?.waitedFor ? askAfterStop(chat.waitedFor) : open(`waited:${thread.stopped.at}`, 'other', thread.lastReport?.report.summary)
   const question = openThreadQuestion(thread)
   if (question) return questionAsk(`${THREAD_WORDS}${threadWaitNow(thread)?.id ?? thread.lastReport!.at}`, question.text, question.suggestions)
   if (thread.setup?.state === 'failed' || thread.setup?.state === 'timed_out') return open(`setup:${thread.id}`, 'setup')
@@ -164,7 +169,14 @@ const THREAD_WORK_STATES: Readonly<Record<ReturnType<typeof threadState>, WorkSt
 
 const pullRequestOf = ({ pr }: ThreadRecord): WorkPullRequest | null => (pr ? { number: pr.number, url: pr.url, state: pr.state } : null)
 
-export function threadEntry(thread: ThreadRecord, all: readonly ThreadRecord[], project: NonNullable<WorkEntry['project']>, chat: ChatNow | undefined, where: Where, now: number): WorkEntry {
+/** The turn of its chat ended while it waited, with the process: the next one writes that down (`closeCutOff` of `threads/runner.ts`). */
+const cutOffWaiting = (thread: ThreadRecord, chat: ChatNow | undefined): ThreadRecord =>
+  thread.running && chat?.waitedFor && !chat.isProcessing
+    ? { ...thread, running: undefined, asks: undefined, needsYou: undefined, stopped: { reason: 'app_closed', at: thread.asks?.[0]?.at ?? new Date(chat.changedAt).toISOString(), waited: true } }
+    : thread
+
+export function threadEntry(record: ThreadRecord, all: readonly ThreadRecord[], project: NonNullable<WorkEntry['project']>, chat: ChatNow | undefined, where: Where, now: number): WorkEntry {
+  const thread = cutOffWaiting(record, chat)
   const state = threadState(thread)
   const report = thread.lastReport
   const isClosed = state === 'resolved'

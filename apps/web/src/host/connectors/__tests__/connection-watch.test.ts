@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
+import { RESTING_CLOSE_REASON } from '@nexgile/shared/protocol'
 import type { TransportConnectionState } from '@nexgile/app-ui/transport/client'
 import type { AgentsClient } from '../../../cloud/agents/workspaces-store'
 import { inLine, workspace } from '../../../cloud/agents/__tests__/fixtures'
@@ -180,10 +181,10 @@ describe('TIM-4: a workspace that waits in line for its start', () => {
   })
 })
 
-test('short product switches keep the connection and longer pauses do not count as transport failures', () => {
+test('a page that is not looked at keeps its connection for five seconds, and its rests do not count as transport failures', () => {
   const { watch, client, clock, screen } = setup()
   client.connected()
-  const resume = watch.pauseForProductSwitch()
+  const resume = watch.letRest()
   expect(client.holds).toBe(1)
   clock.advance(1000)
   resume()
@@ -191,10 +192,10 @@ test('short product switches keep the connection and longer pauses do not count 
   expect(client.holds).toBe(0)
   expect(client.count('pauseSocket')).toBe(0)
   for (let n = 0; n <= ERROR_AFTER_CLOSES; n++) {
-    const show = watch.pauseForProductSwitch()
+    const show = watch.letRest()
     clock.advance(5000)
     expect(client.count('pauseSocket')).toBe(n + 1)
-    client.closed(1006, true, 'product switch')
+    client.closed(1006, true, RESTING_CLOSE_REASON)
     expect(watch.getSnapshot().closesInRow).toBe(0)
     show()
     expect(client.holds).toBe(0)

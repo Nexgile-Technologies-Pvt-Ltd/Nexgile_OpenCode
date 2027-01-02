@@ -27,6 +27,9 @@ What a person sees whole there: a question with up to four suggested answers or 
 
 Secrets are masked before an entry leaves the chat. A command that holds one is not shown as it is, so it can not be approved in the list.
 
+What a chat or a thread had asked when its workspace stopped still waits in the list for seven days, and a thread's for as long as it waits. A question is answered there as ever: the answer wakes the workspace and is the next message of that
+chat. Something to approve is opened in the chat, where the agent asks it again.
+
 An answer counts once. It names the question that it answers: if somebody was first, or the chat asks for something else by now, it is `over` and changes nothing.
 
 ## From a workspace to the list

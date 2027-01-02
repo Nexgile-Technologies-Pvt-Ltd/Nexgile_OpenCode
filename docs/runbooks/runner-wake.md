@@ -13,7 +13,7 @@ starting again by itself. How scheduled tasks behave for people is in
 [scheduled-tasks.md](../cloud/scheduled-tasks.md).
 
 How waking works, in short: PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` (no open
-connection, `busy: false`). It wakes a stopped one when a person connects (`connect`), presses Start (`api_start`), at
+connection, `busy: false`), and after 5 minutes when it woke up by itself and nobody used it since. It wakes a stopped one when a person connects (`connect`), presses Start (`api_start`), at
 the runner's `nextWakeAt` (`scheduled`: the next run of a scheduled task, less 60 s), for a GitHub event a task waits
 for (`github_event`) or for a platform call (`platform_call`). The latest time of a task that passed no longer than an
 hour ago runs when the runner is up (`schedule.late`). Any other one that passed while the runner was stopped is never

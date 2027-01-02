@@ -5,6 +5,7 @@
  * Part of SessionManager. Functions that take `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 import type { BoundPr } from '@nexgile/shared/protocol'
+import type { TurnWaitedFor } from '@nexgile/shared/sessions'
 import type { ManagedSession } from './managed-session'
 import type { SessionAsks } from './far-sessions'
 import { pendingSessionInputs } from './queries'
@@ -27,6 +28,8 @@ export interface ChatNow {
   asks: SessionAsks
   /** What its last turn ended with that needs a person. */
   endedWith: 'plan' | 'sign_in' | 'error' | 'stop' | null
+  /** With `stop`: what it had asked somebody when its program or its workspace stopped. */
+  waitedFor?: TurnWaitedFor | null
   doing: string | null
   /** The last answer or error, and which one it is; `text` null while the messages are not loaded. */
   last: { id: string | null; text: string | null }
@@ -52,11 +55,11 @@ export function doingOf({ isProcessing, messages }: ManagedSession): string | nu
 
 /** A program or a workspace that stopped in the middle of a turn ended it too, also while nobody opened the chat since. */
 function endOf(managed: ManagedSession): ChatNow['endedWith'] {
-  const { isProcessing, lastMessageRole, pendingAuthRequestId, lastTurnStopped, cutOffByStop } = managed
+  const { isProcessing, lastMessageRole, pendingAuthRequestId, lastTurnStopped, turnCutOff } = managed
   if (isProcessing) return null
   if (pendingAuthRequestId) return 'sign_in'
   if (lastMessageRole === 'plan' || lastMessageRole === 'error') return lastMessageRole
-  return lastTurnStopped || cutOffByStop || turnWasCutOff(managed) || turnNeverBegan(managed) ? 'stop' : null
+  return lastTurnStopped || turnCutOff || turnWasCutOff(managed) || turnNeverBegan(managed) ? 'stop' : null
 }
 
 function lastWordsOf({ messages, lastFinalMessageId, lastMessageRole }: ManagedSession): ChatNow['last'] {
@@ -68,8 +71,10 @@ export function chatsNow(this: SessionManager, workspaceId: string): ChatNow[] {
   const chats: ChatNow[] = []
   for (const managed of this.sessions.values()) {
     if (managed.workspace.id !== workspaceId) continue
-    const { id, name, preview, moves, far, messages, turnInFlight } = managed
-    const isProcessing = managed.isProcessing || !!far?.isProcessing
+    const { id, name, preview, moves, far, messages, turnInFlight, turnCutOff } = managed
+    // While Nexgile stops, the turn that waits for somebody is over: what it waited for is kept, and the list says so before the workspace sleeps
+    const waitsNoMore = this.quitting && !!turnInFlight?.waitedFor
+    const isProcessing = !waitsNoMore && (managed.isProcessing || !!far?.isProcessing)
     const moved = moves?.at(-1)
     const createdAt = managed.createdAt ?? managed.lastMessageAt
     chats.push({
@@ -81,8 +86,9 @@ export function chatsNow(this: SessionManager, workspaceId: string): ChatNow[] {
       hasMoved: moved?.way === 'out' && (managed.lastMessageAt || 0) <= moved.at,
       isEmpty: messages.length === 0 && !managed.messageCount,
       isProcessing,
-      asks: pendingSessionInputs.call(this, id),
+      asks: waitsNoMore ? {} : pendingSessionInputs.call(this, id),
       endedWith: endOf(managed),
+      waitedFor: isProcessing ? null : (turnCutOff ?? turnInFlight)?.waitedFor ?? null,
       doing: doingOf(managed),
       last: lastWordsOf(managed),
       folder: managed.workingDirectory ?? null,

@@ -2822,10 +2822,11 @@ export class ThreadRunner {
         this.armRetry(workspaceId, project, th.id, th.sessionId, th.retry!)
         continue
       }
+      const waited = threadState(th) === 'needs_you'
       this.finish(workspaceId, project, th.id, {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
-        summary: 'Stopped when Nexgile Code stopped, before it reported.',
-      }, 'app_closed')
+        summary: waited ? 'It waited for an answer when Nexgile Code stopped. It asks again once it goes on.' : 'Stopped when Nexgile Code stopped, before it reported.',
+      }, 'app_closed', waited)
     }
   }
 
@@ -6153,7 +6154,7 @@ export class ThreadRunner {
       if (live) live.report = undefined
       // Read from its file, as `readStoredSession` above: a stop may cut a turn off before its agent has the words that began it
       const unread = unreadAtStop(readStoredSession(root, thread.sessionId!)?.messages ?? [], notes)
-      const message = [resumeText(thread.stopped?.reason, { automatic: options.automatic, unread }), ...notes].join('\n\n')
+      const message = [resumeText(thread.stopped?.reason, { automatic: options.automatic, unread, waited: thread.stopped?.waited }), ...notes].join('\n\n')
       if (!this.wake(workspaceId, project, thread, message, fromTheApp(notes, thread))) continue
       await this.turnStarted(thread.id)
       resumed.push(thread.id)
@@ -6427,7 +6428,7 @@ export class ThreadRunner {
   }
 
   /** Records a thread's report: on the thread, and under its card in the chat. */
-  protected finish(workspaceId: string, project: LoadedProject, threadId: string, written: ThreadReport, stopped?: ThreadStopReason): void {
+  protected finish(workspaceId: string, project: LoadedProject, threadId: string, written: ThreadReport, stopped?: ThreadStopReason, waited = false): void {
     const { workspaceRootPath: root, config } = project
     this.clearRetry(config.id, threadId)
     const at = new Date().toISOString()
@@ -6463,7 +6464,7 @@ export class ThreadRunner {
       // its lookup may be cut short: the PR watcher makes up for it
       // one that has ended may lack what this turn did (`keepLater`)
       th.prLookup = (th.branch && !(th.pr && openPr(th.pr))) || th.repos?.some(r => !(r.pr && openPr(r.pr))) ? 0 : undefined
-      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}), ...(model ? { model } : {}) } : undefined
+      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}), ...(model ? { model } : {}), ...(waited ? { waited } : {}) } : undefined
       // It asks nobody about its setup command any more: that runs again when the thread does
       if (stopped && !th.sessionId && setupBlocksStart(th.setup)) th.setup = undefined
       // CTL-6: only what a set of rules stopped goes on by itself

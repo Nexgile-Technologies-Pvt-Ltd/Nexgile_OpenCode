@@ -70,7 +70,7 @@ export function runnerChannelTable(testHandlers: boolean): ChannelTable {
   return testHandlers ? { ...CLOUD_CHANNELS, ...TEST_CHANNEL_ENTRIES } : CLOUD_CHANNELS
 }
 
-export function createRunnerGuard(testHandlers: boolean, options: Pick<ChannelGuardOptions, 'waitsFor' | 'route' | 'onPush'> = {}): ChannelGuard {
+export function createRunnerGuard(testHandlers: boolean, options: Pick<ChannelGuardOptions, 'waitsFor' | 'route' | 'onPush' | 'onAnswer'> = {}): ChannelGuard {
   return createChannelGuard(runnerChannelTable(testHandlers), options)
 }
 

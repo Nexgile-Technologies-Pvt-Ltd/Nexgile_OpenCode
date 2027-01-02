@@ -49,7 +49,8 @@ export function openThreadQuestion(thread: Pick<ThreadRecord, 'lastReport'> & Pa
  * - Resolved once resolved, whatever came before;
  * - Needs you while it waits on the person (it does not take a place among Threads at once), or
  *   while its worktree's failed setup waits on Retry setup or Start anyway (THR-05), at its budget
- *   (THR-10), or while a thread it waits for failed and it has not started (THR-10);
+ *   (THR-10), or while a thread it waits for failed and it has not started (THR-10), and after a stop
+ *   of the app or its workspace in the middle of that wait;
  * - Working while its turn runs;
  * - Stopped when it stopped without a report (cleared when it works again);
  * - its report's outcome (Finished, Blocked, Failed, Stopped) once it reported;
@@ -67,7 +68,7 @@ export function threadState(thread: Pick<ThreadRecord, 'resolvedAt' | 'needsYou'
   // THR-05: its worktree's setup failed or ran too long: it waits on Retry setup or Start anyway.
   if (thread.setup?.state === 'failed' || thread.setup?.state === 'timed_out') return 'needs_you'
   if (thread.running) return 'working'
-  if (thread.stopped) return 'stopped'
+  if (thread.stopped) return thread.stopped.waited ? 'needs_you' : 'stopped'
   // THR-22: it put a question to the person and waits on their answer.
   if (openThreadQuestion(thread)) return 'needs_you'
   if (thread.lastReport) return thread.lastReport.report.outcome

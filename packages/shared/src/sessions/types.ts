@@ -79,6 +79,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'specReviews',
   // A turn is under way: a start that finds it knows the turn was cut off (unfinished-turn.ts)
   'turnInFlight',
+  // It was cut off, and the agent hears so with the next message (unfinished-turn.ts)
+  'turnCutOff',
   // The agent was told the first page of its repository's wiki, and its memory still has it (stored only then)
   'isWikiTold',
   // The thread whose own machine has this chat; this one shows what that machine told (session-manager/far-sessions.ts)
@@ -128,6 +130,15 @@ export const SESSION_PERSISTENT_FIELDS = [
 ] as const;
 
 export type SessionPersistentField = typeof SESSION_PERSISTENT_FIELDS[number];
+
+/** What a turn waited for when it was cut off: the person's answer to a question, or their approval. */
+export interface TurnWaitedFor {
+  /** The id that it was asked with. */
+  id: string;
+  kind: 'question' | 'approval';
+  /** One line. */
+  text: string;
+}
 
 /**
  * Session status (user-controlled, never automatic)
@@ -246,7 +257,9 @@ export interface SessionConfig {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number; born?: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number; waitedFor?: TurnWaitedFor };
+  /** The last turn was cut off by a stop of the app or its workspace, and the agent was not told yet. */
+  turnCutOff?: { waitedFor?: TurnWaitedFor };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
   /** MCH-2: the thread whose own machine has this chat. */
@@ -439,7 +452,9 @@ export interface SessionHeader {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number; born?: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number; waitedFor?: TurnWaitedFor };
+  /** The last turn was cut off by a stop of the app or its workspace, and the agent was not told yet. */
+  turnCutOff?: { waitedFor?: TurnWaitedFor };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
   farThread?: string;
@@ -604,7 +619,9 @@ export interface SessionMetadata {
   /** Spec mode: the documents the user approved at a `spec_checkpoint`, by absolute path, as they approved them. */
   specReviews?: Record<string, SpecReviewRecord>;
   /** A turn is under way, since `startedAt` (ms), in the process `pid`; still there after a start means it was cut off. */
-  turnInFlight?: { startedAt: number; pid: number; born?: number };
+  turnInFlight?: { startedAt: number; pid: number; born?: number; waitedFor?: TurnWaitedFor };
+  /** The last turn was cut off by a stop of the app or its workspace, and the agent was not told yet. */
+  turnCutOff?: { waitedFor?: TurnWaitedFor };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
   farThread?: string;

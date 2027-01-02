@@ -9,7 +9,7 @@ import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { FollowUpDelivery } from '@nexgile/shared/threads/coordinator-actions'
 import { appClosedThreads, resumable, resumeRefusal } from '@nexgile/shared/threads/lifecycle'
-import { waitsForBudget } from '@nexgile/shared/threads/state'
+import { threadState, waitsForBudget } from '@nexgile/shared/threads/state'
 import { budgetReached } from '@nexgile/shared/threads/waits'
 import type { ThreadGoal } from '@nexgile/shared/threads/types'
 import { outsideMessageText } from '@nexgile/shared/threads/outside'
@@ -257,7 +257,7 @@ export class HomeThreadRunner extends ThreadRunner {
     const folder = thread.folder || project.config.workingDirectory || ''
     const others = await Promise.all((thread.repos ?? []).map(async repo => (await git(repo.folder, ['rev-parse', '--verify', '--quiet', `${otherChangesRef(thread.id, repo.folder)}^{commit}`])).ok))
     this.patch(project, thread.id, (th) => {
-      if (th.running) th.stopped = { reason: 'app_closed', at }
+      if (th.running) th.stopped = { reason: 'app_closed', at, ...(threadState(th) === 'needs_you' ? { waited: true } : {}) }
       th.running = undefined
       th.checking = undefined
       if (!th.worktree) return

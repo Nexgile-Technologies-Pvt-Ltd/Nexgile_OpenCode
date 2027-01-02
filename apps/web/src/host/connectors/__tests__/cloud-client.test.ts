@@ -95,6 +95,7 @@ describe('CloudRpcClient', () => {
     c.pauseSocket()
     expect(previous.readyState).toBe(3)
     expect(c.isConnected).toBe(false)
+    expect(c.getConnectionState().lastClose?.reason).toBe('resting')
     expect(c.waitingToConnect).toBe(true)
     expect(FakeSocket.made).toHaveLength(1)
     c.release()

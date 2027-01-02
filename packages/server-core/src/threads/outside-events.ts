@@ -119,7 +119,7 @@ export class ThreadEvents<Change extends TellsThread> {
     const spend = last?.key === key
     if (spend && (!this.telling.tellsCost || change.spentUsd === last.spentUsd)) return
 
-    const isCutOff = change.state === 'stopped' && change.stopReason === 'app_closed'
+    const isCutOff = (change.state === 'stopped' && change.stopReason === 'app_closed') || (change.state === 'needs_you' && !!thread.stopped?.waited)
     entry.cutOffAt = isCutOff ? entry.cutOffAt ?? now : undefined
     const isLooking = change.state === 'finished' && !(thread.pr && openPr(thread.pr)) && thread.prLookup !== undefined && last?.state !== 'finished'
     entry.looksSince = isLooking ? entry.looksSince ?? now : undefined

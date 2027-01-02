@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runnerEventRejection } from '@nexgile/platform-client/internal'
-import { AUTO_RESUME_LIMIT, AUTO_RESUME_WINDOW_MS, AutoResume, autoResumePath, type AutoResumeEngine, type AutoResumeOptions, type AutoResumeProject, type ResumableThread } from '../auto-resume.ts'
+import { AUTO_RESUME_LIMIT, AUTO_RESUME_WINDOW_MS, PERSON_STAYS_MS, WAITED_WINDOW_MS, AutoResume, autoResumePath, type AutoResumeEngine, type AutoResumeOptions, type AutoResumeProject, type ResumableThread } from '../auto-resume.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
 import { metricsSnapshot, resetMetrics } from '../runner-metrics.ts'
@@ -217,6 +217,44 @@ describe('RUN-08 automatic resume', () => {
     loaded()
     expect((await run).resumed).toEqual(['t1'])
     expect(s.calls).toEqual([['t1']])
+  })
+
+  it('one that waited for somebody goes on only once somebody is there, also after days (#2305)', async () => {
+    const t = thread('asks', 'app_closed', Date.parse('2026-11-30T09:59:00Z'))
+    t.stopped!.waited = true
+    const s = setup([t, thread('works', 'app_closed', Date.parse('2026-11-30T09:59:00Z'))])
+    let isThere = false
+    // A wake at night for a scheduled task
+    const night = s.make({ hasPerson: () => isThere })
+    expect((await night.run()).resumed).toEqual(['works'])
+    s.advance(60 * HOUR)
+    expect((await night.run()).resumed).toEqual([])
+    // Monday: somebody opens the workspace
+    isThere = true
+    night.personCame()
+    await night.run()
+    expect(s.calls).toEqual([['works'], ['asks']])
+    // Nobody waits for anybody any more
+    night.personCame()
+    await Bun.sleep(5)
+    expect(s.calls).toHaveLength(2)
+  })
+
+  it('an answer from a phone counts as somebody, also when it comes before the runner has looked', async () => {
+    const t = thread('asks', 'app_closed', Date.parse('2026-11-30T09:59:00Z'))
+    t.stopped!.waited = true
+    const s = setup([t])
+    const r = s.make({ hasPerson: () => false })
+    r.personCame()
+    expect(s.calls).toEqual([])
+    expect((await r.run()).resumed).toEqual(['asks'])
+    s.cutOff(t)
+    t.stopped!.waited = true
+    s.advance(PERSON_STAYS_MS)
+    expect((await r.run()).resumed).toEqual([])
+    s.advance(WAITED_WINDOW_MS)
+    r.personCame()
+    expect((await r.run()).resumed).toEqual([])
   })
 
   it('two runs at once are one after the other: a thread is resumed once', async () => {
