@@ -67,6 +67,25 @@ describe('what the documents of a search are', () => {
     expect(told({}, { why: 'not_read' })).toEqual(['not_read', 'support-lead'])
   })
 
+  test('the day from which its owner says that it holds counts, and not the day on which they have approved it', () => {
+    const at = { ...NOW, timeZone: 'Europe/Berlin' }
+    const holds = (of: Partial<PageApproval>, one: Partial<FoundDocument> = {}, use: 'explain' | 'decide' = 'explain') => sourcesOf([document(one)], [approval(of)], use, at)[0]!.holds ?? null
+    const own = { spans: [{ from: '2027-04-01', until: null, by: 'opening' as const }], says: ['14 days'] }
+    const owner = { from: '2027-05-01', until: null, by: 'owner' }
+    for (const use of ['explain', 'decide'] as const) expect(holds({ from: '2027-05-01', approvedAt: new Date('2027-04-20T10:00:00.000Z') }, {}, use)).toEqual({ spans: [owner], says: [] } as never)
+    expect(holds({ from: '2027-05-01', approvedAt: new Date('2027-04-20T10:00:00.000Z') }, { holds: own })).toEqual({ spans: [own.spans[0], owner], says: ['14 days'] } as never)
+    // approved on that day, or later for a day that was over: in Berlin it was the first of May already
+    expect([holds({ from: '2027-05-01', approvedAt: new Date('2027-04-30T22:30:00.000Z') }), holds({ from: '2027-05-01', approvedAt: new Date('2027-05-07T10:00:00.000Z') }), holds({ from: '2027-05-01' })]).toEqual([null, null, null])
+    // an approval that says nothing about this version or this day
+    for (const of of [{ version: '0.9' }, { until: '2027-05-31' }]) expect(holds({ from: '2027-05-01', approvedAt: new Date('2027-04-20T10:00:00.000Z'), ...of }, { holds: own })).toEqual(own)
+  })
+
+  test('what an action rests on keeps the days, and not the numbers of the document', () => {
+    const holds = { spans: [{ from: '2027-05-01', until: null, by: 'opening' as const }], says: ['14 days'] }
+    const given = sourcesOf([document({ holds }), document({ page: 'other', holds, why: 'no_room' })], [approval({ page: 'other' })], 'decide', NOW)
+    expect(pagesOf(given, 'decide')).toEqual([{ page: 'file/a/1', version: '1.0', holdsFor: null, holds: holds.spans }, { page: 'other', version: '1.0', holdsFor: {} }])
+  })
+
   test('a draft and a version that nobody knows say nothing about the page', () => {
     expect(versionsOf([document(), document({ page: 'b', why: 'draft', version: '1.1' }), document({ page: 'c', version: 'unknown' })])).toEqual([{ page: 'file/a/1', version: '1.0' }])
   })

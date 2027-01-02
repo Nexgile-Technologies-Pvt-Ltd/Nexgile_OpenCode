@@ -117,6 +117,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
 
+## A text that holds on other days
+
+The new terms hold from 1 January and say 14 days, and the order is of 28 December. The agent hears that beside the document and once more before it writes. When it stays with its "14 days", a person decides and reads both days above the buttons, also where the package asks nobody. How the Runtime knows on which days a document holds and of which day a case is, and what you can do so that nobody has to be asked, stands in [which day counts](which-day-counts.md).
+
 ## One of several
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).

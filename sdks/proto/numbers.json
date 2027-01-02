@@ -861,7 +861,8 @@
       "counts_at": [82,"string"],
       "take_back_seconds": [83,"int64"],
       "puts_back": [84,".Approval.PutsBack"],
-      "wanted": [85,".WantedDay"]
+      "wanted": [85,".WantedDay"],
+      "other_day": [86,".Approval.OtherDay"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1783,6 +1784,22 @@
     },
     "Approval.File.PapersLeftList": {
       "items": [1,"list .File.PapersLeft"]
+    },
+    "Approval.OtherDay": {
+      "says": [1,"list string"],
+      "documents": [2,"list .Approval.OtherDay.Document"],
+      "of": [3,".Approval.OtherDay.Of"],
+      "asked_on": [4,"string"]
+    },
+    "Approval.OtherDay.Document": {
+      "title": [1,"string"],
+      "address": [2,"string"],
+      "from_where": [3,"string"],
+      "until": [4,"string"]
+    },
+    "Approval.OtherDay.Of": {
+      "kind": [1,"string"],
+      "day": [2,"string"]
     }
   },
   "calls": {

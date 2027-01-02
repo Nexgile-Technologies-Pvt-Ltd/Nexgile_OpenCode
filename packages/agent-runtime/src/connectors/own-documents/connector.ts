@@ -5,13 +5,14 @@
  */
 import { createHash } from 'node:crypto'
 import { classOfDocument, highestClass, type InformationClass } from '@nexgile/agent-spec/classes'
-import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
+import { fitting, partsOfDocument, searchWords, tellingWords, valuesOf } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../../classes/index.ts'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { type ReleaseIndex, type ShelvedDocument, USUAL_PARTS } from '../../search/index.ts'
+import type { FoundDocumentRow } from '../../store/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
-import { answerOf, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
+import { answerOf, type Document, foundOf, openingOf, type ReadDocument } from '../found-documents.ts'
 import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
@@ -48,6 +49,12 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
     }
   }
 
+  /** The index has the parts of a document, and here lies all of it. */
+  const aboutOf = ({ about }: FoundDocumentRow): AboutRow => {
+    const id = Object.keys(documents).find((one) => pageOf(one) === about.page)
+    return { ...(about as unknown as AboutRow), ...(id !== undefined && { opening: openingOf(documentOf(id)) }) }
+  }
+
   const answered = async (work: () => Promise<ToolOutcome>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<ToolOutcome> => {
     try {
       return await work()
@@ -78,7 +85,7 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         const at = now().toISOString()
         const answer = by === 'words' || searched === null ? null : await searched.index.ask({ areaId: call.areaId, release: searched.release, forRelease: searched.release, question, by, limit, signal })
         const telling = tellingWords(words)
-        const found = answer ? fromIndex(answer.parts, answer.more, schema) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
+        const found = answer ? fromIndex(answer.parts, answer.more, schema, aboutOf) : await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
           notes: notesOf(NOTHING, by, answer, found),
@@ -148,13 +155,14 @@ export function* shelvedDocuments(documents: Readonly<Record<string, PackageDocu
   }
 }
 
-function documentFrom({ id, title, source, date, body }: PackageDocument): Document {
+function documentFrom({ id, title, source, date, fields, body }: PackageDocument): Document {
   const about = {
     page: pageOf(id), title,
     // a person opens the address, when there is one
     address: source !== undefined && /^https?:\/\//i.test(source) && URL.canParse(source) ? source : `${OWN_DOCUMENTS}/${id}.md`,
     version: createHash('sha256').update(JSON.stringify([title, source ?? null, date ?? null, body])).digest('hex').slice(0, 12),
     changedAt: date === undefined ? null : `${date}T00:00:00Z`,
+    ...(fields && { fields: Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []])) }),
   }
   const read = partsOfDocument({ body })
   return read.parts.length > 0 ? { ...about, ...read } : { ...about, unread: 'There is no text in it.' }

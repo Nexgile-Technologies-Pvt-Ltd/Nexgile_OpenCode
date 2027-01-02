@@ -39,6 +39,20 @@ export interface FoundDocument {
   places?: readonly string[]
   /** Its own system says that its owner has approved it for decisions, such as a knowledge base whose versions need that. Then no approval of a page counts for it. */
   approved?: Pick<DocumentApproval, 'owner' | 'until'>
+  /** Left out: nothing in it says on which days it holds. */
+  holds?: DocumentDays
+}
+
+/** From when and until when something holds. Both days count, and null is nobody's word. `by`: its owner, a field of it, its first lines, or a sentence in it. */
+export interface DocumentSpan {
+  from: string | null
+  until: string | null
+  by: 'owner' | 'field' | 'opening' | 'words'
+}
+/** On which days a document holds (docs/agents/which-day-counts.md). `says`: the numbers of it that stand in the answer, such as "14 days". */
+export interface DocumentDays {
+  spans: DocumentSpan[]
+  says: string[]
 }
 
 /** The version of a document that its owner has approved. */
@@ -60,9 +74,13 @@ export interface DocumentApproval {
 /** A document as the gateway tells it: with what its owner has said. */
 export interface SourceDocument extends FoundDocument {
   approval: DocumentApproval | null
+  /** The day for which it was searched, where the read has named one. Left out: today. */
+  on?: string
 }
 
 /** A page whose text was in the answer of a read, and for which cases its owner had approved it then. Null: nobody had approved it. */
 export interface SeenPage extends ApprovedVersion {
   holdsFor: DocumentApproval['holdsFor'] | null
+  /** On which days it holds. Left out: nobody says so, or the read has said itself which day counts. */
+  holds?: DocumentSpan[]
 }

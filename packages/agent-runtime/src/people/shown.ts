@@ -159,6 +159,15 @@ function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<Appro
   ]
 }
 
+/** What it takes from documents that hold on other days than the one that its case is of. */
+function otherDayLines({ says, documents, of, day }: NonNullable<ApprovalRequest['otherDay']>): string[] {
+  const whose = of === null ? `Nobody has said of which day this case is, and it was asked on ${day}` : of.day === null ? `The day of the ${of.kind} was read with the access of a person, so it is not shown` : `The ${of.kind} is of ${of.day}`
+  return [
+    `${whose}. ${says.length === 0 ? 'What was decided rests' : `${says.map((one) => `“${line(one)}”`).join(', ')} ${says.length === 1 ? 'rests' : 'rest'}`} on what holds on other days:`,
+    ...documents.map(({ title, address, from, until }) => `  ${title === null ? 'A document that was read with the access of a person' : `“${line(title)}”${address === null ? '' : ` (${line(address)})`}`}: ${from === null ? `until ${until}` : until === null ? `from ${from} on` : `from ${from} to ${until}`}`),
+  ]
+}
+
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
   const where = paths.map((path) => line(path.slice(1))).join(', ')
   const of = ({ key, name: its, values }: typeof took): string => `${line(key)}${its === null ? '' : `, ${line(its)}`}${values.length === 0 ? '' : ` (${values.map(({ field, value }) => `${line(field)}: ${valueLine(value)}`).join(', ')})`}`
@@ -234,6 +243,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
+  if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
     lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }

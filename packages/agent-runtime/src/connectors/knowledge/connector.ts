@@ -28,7 +28,7 @@ import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
 import { type FoundDocumentRow, getBase, getBaseDocument, readDocumentParts, type Store } from '../../store/index.ts'
 import { CallFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
-import { fromIndex, notesOf } from '../from-index.ts'
+import { type AboutRow, fromIndex, notesOf, openingsOf } from '../from-index.ts'
 import { howItWent, isAllUnder, nothingFits } from '../how-it-went.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
@@ -102,7 +102,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document?.name === name && fact.place !== '' ? [fact.place] : [])))]]))
     return {
       kind: 'done', at, version: version && `${base.id} ${version.number}`, more: answer.more, output: fitted(schema, rowsOfFacts(answer, ({ document }) => known.get(document!.name)!, schema), system),
-      documents: [...known.values()].map((document) => foundOf(document, null, [], { places })),
+      documents: [...known.values()].map((document) => foundOf(document, null, [], { places, texts: new Map() })),
       notes: [...(version ? [`Asked in version ${version.number} of ${system}.`] : []), ...notesOnFacts(answer)],
     }
   }
@@ -159,7 +159,8 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
         await classes?.tookDocuments(call.areaId, index === null ? idsIn(chosen, left) : [])
-        const about = aboutOf(addressOf, call.areaId, here)
+        const openings = index === null ? await openingsOf(store, call.areaId, chosen) : new Map<string, string>()
+        const about = (row: FoundDocumentRow): AboutRow => ({ ...aboutOf(addressOf, call.areaId, here)(row), ...(openings.has(row.id) && { opening: openings.get(row.id)! }) })
         const names = await beside.of(index === null ? chosen : [])
         // there is nothing to look for again: none of it may be used
         const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about, names.of)

@@ -13,6 +13,7 @@ import { DocumentSearch, SearchIndexer } from '../../search/index.ts'
 import { IndexAway } from '../../search/stores/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
+import { WhichDayCounts } from '../which-day.ts'
 import { book as bookAt, codeOf, gatewayWorld, type GatewayWorld } from './world.ts'
 
 const DAY = 86_400_000
@@ -587,5 +588,74 @@ describe('An agent in a base whose newer documents count more (KNW-9)', () => {
     expect(prices(got)).toEqual(['40', '45'])
     expect(JSON.stringify(got)).not.toContain(day(1).toISOString().slice(0, 10))
     withAge(undefined)
+  })
+})
+
+describe('New terms hold from a day, and the order is older (#2215)', () => {
+  const ORDER = { kind: 'read', id: 'get-invoice' } as const
+  /** What the finance system has said about the order of this case. */
+  let ordered: string | null = null
+  beforeAll(() => {
+    w.parts.whichDay = new WhichDayCounts({ store: w.people.t.store, keys: w.keys, said: { each: async () => (ordered === null ? [] : [{ by: 'system', texts: [], value: { order_number: '4711', ordered_on: ordered }, read: { tool: ORDER, forPerson: null } }]) } })
+    w.restart()
+  })
+  afterAll(() => {
+    delete w.parts.whichDay
+    w.restart()
+  })
+  beforeEach(() => void (ordered = '2026-12-28'))
+  const told = (result: ActionResult): string[] => (result.kind === 'done' ? (result.notes ?? []).filter((note) => note.includes('only from') || note.includes('only until')) : [])
+  const filler = Array.from({ length: 30 }, (_, n) => `Paragraph ${n} says how a parcel is packed, and that the box stays closed until it is there.`).join('\n\n')
+
+  test('the day stands at the top of the document, and the part that was found far below: the agent hears it beside the part', async () => {
+    await make()
+    await put({ key: 'terms', title: 'Terms of sale', text: `# Terms of sale\n\nThese terms apply to orders from 1 January 2027.\n\n## Parcels\n\n${filler}\n\n## Returns\n\nA lantern goes back within 14 days.` })
+    scope = await run()
+    const result = await ask('lantern goes back')
+    expect(textsOf(result)[0]).toContain('[Note: This document holds from 2027-01-01 on.]')
+    expect(documentsOf(result)).toMatchObject([{ title: 'Terms of sale', holds: { spans: [{ from: '2027-01-01', until: null, by: 'opening' }], says: ['14 days'] } }])
+    expect(told(result)).toEqual([expect.stringContaining('This document holds only from 2027-01-01 on, and the order of this case is of 2026-12-28.')])
+    ordered = '2027-01-02'
+    expect(told(await ask('lantern goes back'))).toEqual([])
+  })
+
+  test('the day stands in a field of the document, or in the head of a file', async () => {
+    await make()
+    await put(
+      { key: 'old', text: 'A lantern goes back within 30 days.', fields: { 'valid until': ['2026-12-31'] } },
+      { key: 'new', text: '---\ngueltig_ab: 2027-01-01\n---\n\nA lantern goes back within 14 days.' },
+    )
+    scope = await run()
+    const result = await ask('lantern goes back')
+    expect(documentsOf(result).map(({ title, holds }) => [title, holds?.spans.map(({ from, until }) => `${from} ${until}`)]).sort()).toEqual([['new', ['2027-01-01 null']], ['old', ['null 2026-12-31']]])
+    expect(told(result)).toEqual([expect.stringContaining('One of these documents holds only from 2027-01-01 on')])
+  })
+
+  test('a person who may not see a document hears nothing of its days', async () => {
+    await make({ agents: ['*'] })
+    await put({ key: 'board', text: 'Valid from 1 January 2027. A lantern goes back within 14 days.', readers: ['role:finance-head'] }, { key: 'all', text: 'A lantern goes back within 30 days.' })
+    scope = await run()
+    const result = await ask('lantern goes back')
+    expect([documentsOf(result).map(({ title }) => title), told(result), JSON.stringify(result).includes('2027-01-01')]).toEqual([['all'], [], false])
+  })
+
+  test('a step that acts by what was decided out of them asks a person, and one of January goes on by itself', async () => {
+    await make({ needsApproval: true })
+    await put({ key: 'terms', title: 'Terms of sale', text: 'Valid from 1 January 2027.\n\nA lantern goes back within 14 days.' })
+    await bases.approve('finance', CORA, base, 1, { until: '2030-12-31', note: null })
+    scope = await run()
+    const receipt = receiptOf(await decide('lantern goes back'))
+    const asked = await book(scope, receipt)
+    expect(asked).toMatchObject({ kind: 'waiting' })
+    const { request } = (await w.people.approvals.get('finance', (asked as { approvalId: string }).approvalId))!
+    expect(request).toMatchObject({ askedBy: 'day-check', otherDay: { says: [], documents: [{ title: 'Terms of sale', from: '2027-01-01', until: null }], of: { kind: 'order', day: '2026-12-28' } } })
+    expect(request).not.toHaveProperty('hasOpenDocuments')
+    ordered = '2027-01-02'
+    scope = await run()
+    expect(await book(scope, receiptOf(await decide('lantern goes back')))).toMatchObject({ kind: 'done' })
+    // nothing says of which day it is, and the terms hold today
+    ordered = null
+    scope = await run()
+    expect(await book(scope, receiptOf(await decide('lantern goes back')))).toMatchObject({ kind: 'done' })
   })
 })

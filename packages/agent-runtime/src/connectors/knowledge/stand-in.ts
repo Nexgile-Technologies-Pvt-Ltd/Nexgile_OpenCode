@@ -24,7 +24,7 @@ export function createStandIn({ base, isOneOfMany = false, documents, owner }: {
   const approved = { owner, until: AS_LONG_AS }
   let read: Document[] | null = null
   const all = (): Document[] => (read ??= documents.map(({ id, title, date, body }): Document => {
-    const about = { page: numberOfDocument(base, id), ...(isOneOfMany && { base }), title, address: `documents/${id}.md`, version: '1', changedAt: date === undefined ? null : `${date}T00:00:00Z` }
+    const about = { page: numberOfDocument(base, id), ...(isOneOfMany && { base }), title, address: `documents/${id}.md`, version: '1', changedAt: date === undefined ? null : `${date}T00:00:00Z`, fields: fields.get(numberOfDocument(base, id))! }
     const text = partsOfDocument({ body })
     return text.parts.length > 0 ? { ...about, ...text } : { ...about, unread: 'There is no text in it.' }
   }))

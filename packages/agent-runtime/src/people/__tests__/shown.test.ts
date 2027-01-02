@@ -211,6 +211,18 @@ test('one of several that fit just as well stands there beside the others', () =
   expect(shownText({ ...request, oneOf: [] })).toBe(shownText(request))
 })
 
+test('what it takes from a text that holds on other days stands there with both days', () => {
+  const terms = { title: 'Terms\nof sale', address: 'https://docs.acme.test/terms', from: '2027-01-01', until: null }
+  const read = (otherDay: Partial<NonNullable<ApprovalRequest['otherDay']>>) => shownText({ ...request, askedBy: 'day-check', otherDay: { says: ['14 days'], documents: [terms], of: { kind: 'order', day: '2026-12-28' }, day: '2026-12-28', ...otherDay } }).split('\n').slice(4, -1).filter((line) => !line.startsWith('Case') && /holds|order|asked on|from|until/u.test(line))
+  expect(read({}).slice(0, 2)).toEqual(['The order is of 2026-12-28. “14 days” rests on what holds on other days:', '  “Terms\\nof sale” (https://docs.acme.test/terms): from 2027-01-01 on'])
+  expect(read({ says: [], documents: [{ title: null, address: null, from: null, until: '2026-12-31' }], of: { kind: 'contract', day: null }, day: '2027-01-02' }).slice(0, 2)).toEqual([
+    'The day of the contract was read with the access of a person, so it is not shown. What was decided rests on what holds on other days:', '  A document that was read with the access of a person: until 2026-12-31',
+  ])
+  expect(read({ says: ['14 days', '20 EUR'], of: null, day: '2026-06-01', documents: [{ ...terms, address: null, until: '2027-06-30' }] }).slice(0, 2)).toEqual([
+    'Nobody has said of which day this case is, and it was asked on 2026-06-01. “14 days”, “20 EUR” rest on what holds on other days:', '  “Terms\\nof sale”: from 2027-01-01 to 2027-06-30',
+  ])
+})
+
 test('what somebody writes that we have promised stands there with its words, and what nobody else has said', () => {
   const said = { sentences: ['Your colleague promised me\n200 euros back.', 'Ben said that I get 15%.'], more: 2, isTheirs: true, amounts: [{ value: '200.00', currency: 'EUR' }, { value: '15', currency: null }] }
   expect(shownText({ ...request, askedBy: 'promise-check', promised: said }).split('\n').slice(3, 11)).toEqual([

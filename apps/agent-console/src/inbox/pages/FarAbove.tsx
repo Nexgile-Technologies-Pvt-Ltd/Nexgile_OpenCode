@@ -3,7 +3,7 @@
  * this one, that somebody has changed in the system what this would set once more, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
- * somebody writes that we have promised, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
+ * somebody writes that we have promised, which text of it holds on other days than the one of the order, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
  * read nowhere, and what of it is far above the
  * ones before it that got their yes.
  */
@@ -18,6 +18,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
+import { HoldsThen } from './HoldsThen.tsx'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
 import { OpenTexts } from './OpenTexts.tsx'
 import { MovedDays } from './MovedDays.tsx'
@@ -28,14 +29,14 @@ import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'danger' | 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
 }
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, cameAgain, wanted, run, unread } = view
+  const { danger, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -72,6 +73,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
       <MixedPapers view={view} />
       {promised !== null && <SaidToBePromised promised={promised} />}
+      {otherDay !== null && <HoldsThen otherDay={otherDay} />}
       <OpenTexts view={view} />
       <MovedDays view={view} times={times} />
       {unread.map(({ path, address, near }) => (

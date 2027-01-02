@@ -35,6 +35,7 @@ import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
 import type { TheirLanguage } from './their-language.ts'
 import type { DaysThatMove } from './days-that-move.ts'
+import type { WhichDayCounts } from './which-day.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -427,6 +428,8 @@ export interface GatewayParts {
   changesBack?: Pick<ChangesBack, 'isHeard'>
   /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
   confirmed?: Pick<PromisesConfirmed, 'look'>
+  /** Without it, what holds from 1 January is taken for an order of December. */
+  whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   clock: Clock
   log: GatewayLog
 }

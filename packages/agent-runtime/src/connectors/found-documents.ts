@@ -1,6 +1,8 @@
 /** From the documents that were read to the answer of a call: the parts that fit the question, each with what is needed to name it later. */
+import { startOf } from '@nexgile/agent-spec/cut'
+import { type NamedFields, saidNumbersIn, spansOfDocument, spansOfText } from '@nexgile/agent-spec/holding-days'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { DocumentPart, FoundDocument, Json, LeftOut } from '../contracts/index.ts'
+import type { DocumentDays, DocumentPart, DocumentSpan, FoundDocument, Json, LeftOut } from '../contracts/index.ts'
 import { type AboutPart, lineOfAbout, rowsOfAbout } from '../document-records/in-search.ts'
 import { chooseParts, type Part } from '../documents/index.ts'
 
@@ -20,15 +22,50 @@ export interface About {
   base?: string
   /** This person sees a draft, and its system does not say which version everybody sees. */
   isDraft?: true
+  /** What is known about it beside its text, such as the day from which it holds. */
+  fields?: NamedFields
+  /** How it begins, where its parts are not all here. */
+  opening?: string
 }
 /** With `withText: false`, `parts` is empty. */
 export type Document = About & ({ parts: Part[]; notes: string[] } | { /** Why there is no text of it, as a sentence. */ unread: string })
 
 /** `found`: the answer in which its texts stand. */
-export function foundOf(document: Document, why: LeftOut | null, parts: FoundDocument['parts'] = [], found?: Pick<Found, 'places'>): FoundDocument {
+export function foundOf(document: Document, why: LeftOut | null, parts: FoundDocument['parts'] = [], found?: Pick<Found, 'places' | 'texts'>): FoundDocument {
   const { page, title, address, version, changedAt } = document
   const places = found?.places.get(document) ?? []
-  return { page, title, address, version, changedAt, why, parts, ...(places.length > 0 && { places }) }
+  const holds = daysOf(document, found?.texts.get(document) ?? [])
+  return { page, title, address, version, changedAt, why, parts, ...(places.length > 0 && { places }), ...(holds && { holds }) }
+}
+
+/** So much of its beginning is looked at for the days on which it holds. */
+const OPENING = 3_000
+/** More numbers of one document than that say nothing any more about where one of them comes from. */
+const MOST_NUMBERS = 100
+export const openingOf = (document: Document): string => {
+  const { title, opening } = document
+  if (opening !== undefined || !('parts' in document)) return `${title}\n${opening ?? ''}`
+  let text = title
+  for (const part of document.parts) if ((text += `\n${part.text}`).length > OPENING) break
+  return startOf(text, OPENING)
+}
+const spansOf = (document: Document, shown: readonly string[] = []): DocumentSpan[] => spansOfDocument({ ...(document.fields && { fields: document.fields }), opening: openingOf(document), shown })
+const isOfAll = ({ by }: DocumentSpan): boolean => by !== 'words'
+
+/** `shown`: its texts that stand in the answer. Null: nothing says on which days it holds. */
+function daysOf(document: Document, shown: readonly string[]): DocumentDays | null {
+  const spans = spansOf(document, shown)
+  if (spans.length === 0) return null
+  // a sentence about some days speaks for the numbers beside it, and the line at the top for all of them
+  const of = spans.some(isOfAll) ? shown : shown.filter((text) => spansOfText(text).length > 0)
+  return { spans, says: [...new Set(of.flatMap((text) => saidNumbersIn(text).map(({ words }) => words)))].slice(0, MOST_NUMBERS) }
+}
+
+/** What whoever reads a part has to know, when it stands at the beginning or beside the text. Days as the Runtime writes them: an agent compares them. */
+function noteOfDays(document: ReadDocument, text: string): string[] {
+  const spans = spansOf(document).filter(isOfAll)
+  if (spans.length === 0 || spansOfText(text).some(({ from, until }) => spans.some((one) => one.from === from && one.until === until))) return []
+  return [`This document holds ${spans.map(({ from, until }) => (from === null ? `until ${until}` : until === null ? `from ${from} on` : `from ${from} to ${until}`)).join(', and ')}.`]
 }
 
 export interface Found {
@@ -37,6 +74,8 @@ export interface Found {
   shown: ReadonlySet<Document>
   /** Where these texts stand in each of them, the best one first. A copy of a document has the same places. */
   places: ReadonlyMap<Document, readonly string[]>
+  /** These texts themselves. */
+  texts: ReadonlyMap<Document, readonly string[]>
   more: boolean
   /** An agent takes them for our own words, so no title of a document stands here: anybody can give a file any name. */
   notes: string[]
@@ -87,11 +126,13 @@ export async function answerOf(question: string, documents: readonly Document[],
     return { of, alsoAt: [], place: '', text: `This document was found, and its text could not be read. ${of.unread} Do not guess what it says: name it, so that a person can open it.${others}`, isRead: false, ...(about && { about }) }
   }))
 
+  const textsOf = new Map(documents.map((one) => [one, chosen.filter(({ of }) => of.address === one.address || of.alsoAt.includes(one.address))]))
   return {
     output: writtenAs(schema, entries),
     // the copy of a document stands in "also_at"
     shown: new Set(documents.filter((one) => entries.some(({ of, alsoAt }) => of.address === one.address || alsoAt.includes(one.address)))),
     places: new Map(documents.map((one) => [one, placesIn(entries.filter(({ of, alsoAt }) => of.address === one.address || alsoAt.includes(one.address)))])),
+    texts: new Map([...textsOf].map(([one, those]) => [one, those.map(({ text }) => text)])),
     more: more || left.length > 0,
     notes: [
       ...(unread.length > 0 ? [`${unread.length === 1 ? 'One document was' : `${unread.length} documents were`} found whose text could not be read.`] : []),
@@ -104,14 +145,18 @@ export async function answerOf(question: string, documents: readonly Document[],
 export function answerWith(chosen: ReadonlyArray<{ of: ReadDocument; alsoIn: readonly ReadDocument[]; place: string; text: string; about?: AboutPart }>, more: boolean, schema: DataSchema | null): Found {
   const entries = entriesOf(chosen.map(({ of, alsoIn, place, text, about }) => ({ of, alsoAt: alsoIn.map(({ address }) => address), place, text, ...(about && { about }) })))
   const shown = new Set(chosen.flatMap(({ of, alsoIn }) => [of, ...alsoIn]))
-  return { output: writtenAs(schema, entries), shown, places: new Map([...shown].map((one) => [one, placesIn(chosen.filter(({ of, alsoIn }) => of === one || alsoIn.includes(one as ReadDocument)))])), more, notes: [] }
+  const partsOf = new Map([...shown].map((one) => [one, chosen.filter(({ of, alsoIn }) => of === one || alsoIn.includes(one as ReadDocument))]))
+  return {
+    output: writtenAs(schema, entries), shown, more, notes: [],
+    places: new Map([...partsOf].map(([one, those]) => [one, placesIn(those)])), texts: new Map([...partsOf].map(([one, those]) => [one, those.map(({ text }) => text)])),
+  }
 }
 
 /** What is missing in a document has to be read together with its text, and once is enough. */
 function entriesOf(chosen: ReadonlyArray<{ of: ReadDocument; alsoAt: string[]; place: string; text: string; about?: AboutPart }>): Entry[] {
   const told = new Set<ReadDocument>()
   return chosen.map(({ of, alsoAt, place, text, about }) => {
-    const notes = told.has(of) ? '' : of.notes.map((note) => `[Note: ${note}]\n`).join('')
+    const notes = told.has(of) ? '' : [...noteOfDays(of, text), ...of.notes].map((note) => `[Note: ${note}]\n`).join('')
     told.add(of)
     return { of, alsoAt, place, text: notes + text, isRead: true, ...(about && { about }) }
   })

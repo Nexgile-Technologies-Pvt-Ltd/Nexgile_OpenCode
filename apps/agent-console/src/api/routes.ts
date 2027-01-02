@@ -33661,6 +33661,20 @@ export interface ApiRoutes {
           currency: string | null
         }>
       } | null
+      otherDay: {
+        says: Array<string>
+        documents: Array<{
+          title: string | null
+          address: string | null
+          from: string | null
+          until: string | null
+        }>
+        of: {
+          kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+          day: string | null
+        } | null
+        askedOn: string | null
+      } | null
       unfinished: Array<{
         path: Array<string>
         kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
@@ -34532,6 +34546,20 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
@@ -35267,6 +35295,20 @@ export interface ApiRoutes {
             value: string
             currency: string | null
           }>
+        } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
         } | null
         unfinished: Array<{
           path: Array<string>
@@ -36006,6 +36048,20 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
@@ -36741,6 +36797,20 @@ export interface ApiRoutes {
             value: string
             currency: string | null
           }>
+        } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
         } | null
         unfinished: Array<{
           path: Array<string>

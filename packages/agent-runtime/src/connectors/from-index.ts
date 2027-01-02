@@ -1,12 +1,12 @@
 /** From what the index of the search has found to the answer of a call: for the documents of a package, and for those of a knowledge base. */
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { FoundPart, SearchAnswer, WithoutMeaning } from '../search/index.ts'
-import type { FoundDocumentRow } from '../store/index.ts'
+import { type FoundDocumentRow, readParts, type Store } from '../store/index.ts'
 import type { AboutPart } from '../document-records/in-search.ts'
 import { answerWith, type Found, type ReadDocument } from './found-documents.ts'
 
 /** What an answer names of a document, as it lies beside its parts in the index. */
-export type AboutRow = Pick<ReadDocument, 'page' | 'base' | 'address' | 'addressAt' | 'version' | 'changedAt' | 'notes'>
+export type AboutRow = Pick<ReadDocument, 'page' | 'base' | 'address' | 'addressAt' | 'version' | 'changedAt' | 'notes' | 'opening'>
 
 const TRY_OTHER_WORDS = 'Search once more with other words for the same thing, and once with the words translated (try English), because the documents can be in another language than the question. When that finds nothing either, say that you do not know.'
 
@@ -38,12 +38,20 @@ export function notesOf(nothing: string, by: SearchWay, answer: SearchAnswer | n
   return [why === null ? `${nothing} Neither its words nor what it means are in there. Ask once more in a whole sentence and in other words. When that finds nothing either, say that you do not know.` : `${nothing} ${why} ${TRY_OTHER_WORDS}`]
 }
 
+/** How each of these documents begins: there many say from when they hold, and the part that was found stands further below. By the number of its row. */
+export async function openingsOf(store: Store, areaId: string, parts: ReadonlyArray<Pick<FoundPart, 'of' | 'alsoIn'>>): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(parts.flatMap(({ of, alsoIn }) => [of.id, ...alsoIn.map(({ id }) => id)]))]
+  if (ids.length === 0) return new Map()
+  const first = await store.inArea(areaId, (tx) => readParts(tx, ids.map((document) => ({ document, number: 1 }))), 'search.openings')
+  return new Map(first.map(({ document, text }) => [document, text]))
+}
+
 /** The best part first. `aboutOf`: what the answer says of a document, when that does not lie beside its parts as it is. */
 export function fromIndex<Part extends Pick<FoundPart, 'of' | 'alsoIn' | 'place' | 'text'>>(parts: readonly Part[], more: boolean, schema: Parameters<typeof answerWith>[2], aboutOf = ({ about }: FoundDocumentRow): AboutRow => about as unknown as AboutRow, names?: (part: Part) => AboutPart): Found {
   const known = new Map<string, ReadDocument>()
   const documentOf = (row: FoundDocumentRow): ReadDocument => {
     let one = known.get(row.id)
-    if (!one) known.set(row.id, (one = { ...aboutOf(row), title: row.title, parts: [] }))
+    if (!one) known.set(row.id, (one = { ...aboutOf(row), title: row.title, parts: [], ...(row.fields && { fields: row.fields }) }))
     return one
   }
   return answerWith(parts.map((part) => ({ of: documentOf(part.of), alsoIn: part.alsoIn.map(documentOf), place: part.place, text: part.text, ...(names && { about: names(part) }) })), more, schema)

@@ -18,7 +18,7 @@ import type { DocumentSearch, FoundPart } from '../../search/index.ts'
 import { basesOfGroup, type FoundDocumentRow, getChoosing, USUAL_CHOOSING } from '../../store/index.ts'
 import { CallFailure } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
-import { type AboutRow, fromIndex, notesOf, whyOnlyWords } from '../from-index.ts'
+import { type AboutRow, fromIndex, notesOf, openingsOf, whyOnlyWords } from '../from-index.ts'
 import { howItWent, inFirstOrder, nothingFits, WHY_NO_MODEL } from '../how-it-went.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
@@ -89,9 +89,12 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     // what an index of the company has found says its class in its text
     const ofBases = idsIn(chosen, [...left, ...held]).filter((id) => open.get(id.slice(0, id.indexOf('/')))!.index === null).map((id) => id.slice(id.indexOf('/') + 1))
     await classes?.tookDocuments(call.areaId, ofBases)
+    const isHere = (row: FoundDocumentRow): boolean => open.get(baseOfRow(row))!.index === null
+    const plainRow = (row: FoundDocumentRow): FoundDocumentRow => ({ ...row, id: row.id.slice(row.id.indexOf('/') + 1) })
+    const openings = await openingsOf(parts.store, call.areaId, chosen.map(({ of, alsoIn }) => [of, ...alsoIn].filter(isHere).map(plainRow)).flatMap(([of, ...alsoIn]) => (of ? [{ of, alsoIn }] : [])))
     const about = (row: FoundDocumentRow): AboutRow => {
-      const one = open.get(baseOfRow(row))!
-      return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title }
+      const [one, opening] = [open.get(baseOfRow(row))!, isHere(row) ? openings.get(plainRow(row).id) : undefined]
+      return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title, ...(opening !== undefined && { opening }) }
     }
     const names = await beside.of(chosen.filter(({ of }) => open.get(baseOfRow(of))!.index === null).map((part) => ({ ...part, of: { ...part.of, id: part.of.id.slice(part.of.id.indexOf('/') + 1) } })))
     const found = fromIndex(chosen, usable.length > 0 && (answer.more || usable.length > chosen.length), schema, about, names.of && (({ of, ...part }) => names.of!({ ...part, of: { ...of, id: of.id.slice(of.id.indexOf('/') + 1) } })))
@@ -153,7 +156,7 @@ function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: Readonl
     ...(inTrouble.length > 0 ? [`${namesOf(inTrouble.map(({ base }) => base))} gave no answer${inTrouble.some(({ trouble }) => trouble!.why === 'late') ? ' in time' : ''}, so something can be missing. Say so.`] : []),
     ...there.flatMap(({ got }) => [...(got!.answer?.said ?? []), ...(got!.answer?.notAsked ?? []).map(notAsked)]),
     ...records,
-    ...(isSilent ? [] : isEmpty && under ? [nothingFits(SYSTEM, null)] : isEmpty ? notesOf(`Nothing was found in ${SYSTEM}.`, first?.by ?? 'words', first?.answer ?? null, { ...found, more: false, output: [], places: new Map() }) : [
+    ...(isSilent ? [] : isEmpty && under ? [nothingFits(SYSTEM, null)] : isEmpty ? notesOf(`Nothing was found in ${SYSTEM}.`, first?.by ?? 'words', first?.answer ?? null, { ...found, more: false, output: [], places: new Map(), texts: new Map() }) : [
       ...found.notes,
       ...(onlyWords.length > 0 ? [`In ${namesOf(onlyWords.map(({ base }) => base))} only words were compared this time, not meanings. What says the same in other words can be missing.`] : []),
     ]),

@@ -249,6 +249,21 @@ export interface SaidToBePromised {
 }
 
 /**
+ * "14 days" stands in the terms that hold from 1 January, and the order is of December (docs/agents/which-day-counts.md). `says`: what the input takes from such
+ * documents and from nowhere else. Empty: what was decided rests on them. What was read with the access of a person is for nobody else, and so its title, its
+ * address and its day are null.
+ */
+export interface OtherDay {
+  says: string[]
+  /** With the days on which each of them holds. */
+  documents: Array<{ title: string | null; address: string | null; from: string | null; until: string | null }>
+  /** What the case is about, and of which day that is. Null: nobody says so, and they do not hold on the day on which somebody was asked. */
+  of: { kind: 'order' | 'purchase' | 'contract' | 'booking' | 'trip' | 'expense' | 'damage'; day: string | null } | null
+  /** The day that counts. Of a case that only a person may see it is not for whoever decides. */
+  day: string
+}
+
+/**
  * A word of an input that holds only for some days: "tomorrow", "on Friday", "until 8 January", or a field that is a day. `movingWordsIn` of
  * `@nexgile/agent-spec/claims` finds them, and `@nexgile/agent-spec/moved-days` says what each of them is on another day.
  */
@@ -345,6 +360,8 @@ export interface ApprovalRequest {
    * is `days-check` when a person is asked because of that alone.
    */
   moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
+  /** What it takes from documents that hold on other days than the one that its case is of. `askedBy` is `day-check` when a person is asked because of that alone. */
+  otherDay?: OtherDay
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */

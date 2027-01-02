@@ -1331,6 +1331,7 @@ message Approval {
   int64 take_back_seconds = 83;
   PutsBack puts_back = 84;
   WantedDay wanted = 85;
+  OtherDay other_day = 86;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1680,6 +1681,26 @@ message Approval {
     message Amount {
       string value = 1;
       optional string currency = 2;
+    }
+  }
+
+  message OtherDay {
+    repeated string says = 1;
+    repeated Document documents = 2;
+    Of of = 3;
+    optional string asked_on = 4;
+
+    message Document {
+      optional string title = 1;
+      optional string address = 2;
+      optional string from_where = 3 [json_name = "from"];
+      optional string until = 4;
+    }
+
+    message Of {
+      // One of: order, purchase, contract, booking, trip, expense, damage.
+      string kind = 1;
+      optional string day = 2;
     }
   }
 

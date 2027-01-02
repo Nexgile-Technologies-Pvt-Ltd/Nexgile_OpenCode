@@ -3547,6 +3547,13 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00"
 ,
   
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: You have 14 days.
+    Documents: Terms of sale Nobody has approved it for decisions · version 3.0 · holds from Friday, 1 January 2027 on · Prices Nobody has approved it for decisions · holds until Thursday, 31 December 2026 · holds from Monday, 1 February 2027 to Sunday, 28 February 2027"
+,
+  
 "results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
     (plain)
     What left: Answers 2 · Entries without their values 3 · Results of steps “read” and “pay” · Files 1
@@ -7952,6 +7959,13 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
     (good)
     Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: You have 14 days.
+    Dokumente: Terms of sale Niemand hat es für Entscheidungen freigegeben · Version 3.0 · gilt ab Freitag, 1. Januar 2027 · Prices Niemand hat es für Entscheidungen freigegeben · gilt bis Donnerstag, 31. Dezember 2026 · gilt von Montag, 1. Februar 2027 bis Sonntag, 28. Februar 2027"
 ,
   
 "results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.

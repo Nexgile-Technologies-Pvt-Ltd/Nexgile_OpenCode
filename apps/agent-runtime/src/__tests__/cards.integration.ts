@@ -383,6 +383,22 @@ describe('what stands on a card', () => {
     expect(await notes({ ...said, sentences: [], isTheirs: true }, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something. It was read with the access of a person, so it is only for this person. No system, no rule and no colleague has said EUR\u00a0200.00 in this case. Ask whoever is said to have promised it.'])
   })
 
+  test('whoever is asked reads on the card on which days a text holds, and of which day the order is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const terms = { title: 'Terms of sale', address: 'https://docs.acme.test/terms', from: '2027-01-01' as string | null, until: null as string | null }
+    const otherDay = { says: ['14 days'], documents: [terms], of: { kind: 'order', day: '2026-12-28' as string | null } as { kind: 'order' | 'contract'; day: string | null } | null, day: '2026-12-28' }
+    const notes = async (change: Partial<typeof otherDay>, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { text: 'You have 14 days.' }, otherDay: { ...otherDay, ...change } })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /rests on a text|stützt sich/u.test(note))
+    }
+    expect(await notes({}, 'en')).toEqual(['The day of the order is 28 December 2026, and it rests on a text that does not hold on that day. “Terms of sale” holds from 1 January 2027 on. In nothing else that was read for this case stands “14 days”. Look what held on that day before you say yes.'])
+    expect(await notes({}, 'de')).toEqual(['Der Tag der Bestellung ist der 28. Dezember 2026, und es stützt sich auf einen Text, der an diesem Tag nicht gilt. “Terms of sale” gilt ab dem 1. Januar 2027. In nichts anderem, was für diesen Fall gelesen wurde, steht “14 days”. Sehen Sie vor dem Ja nach, was an diesem Tag galt.'])
+    expect(await notes({ says: [], of: null, day: '2026-06-01', documents: [{ ...terms, until: '2027-06-30' }] }, 'en')).toEqual(['It rests on a text that did not hold on 1 June 2026, when you were asked. Nobody has said of which day this case is. “Terms of sale” holds from 1 January 2027 to 30 June 2027. Look what held on that day before you say yes.'])
+    const [hidden] = await notes({ of: { kind: 'contract', day: null }, documents: [{ title: null, address: null, from: null, until: '2026-12-31' }] as never }, 'en')
+    expect(hidden).toContain('That day was read with the access of a person, so it is only for this person. A document that was read with the access of a person holds until 31 December 2026.')
+  })
+
   test('whoever is asked reads on the card what in the text nobody has finished', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

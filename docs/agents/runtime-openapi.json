@@ -261699,6 +261699,104 @@
                         "amounts"
                       ]
                     },
+                    "otherDay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "says": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "documents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "address": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "from": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              },
+                              "until": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "address",
+                              "from",
+                              "until"
+                            ]
+                          }
+                        },
+                        "of": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "order",
+                                "purchase",
+                                "contract",
+                                "booking",
+                                "trip",
+                                "expense",
+                                "damage"
+                              ]
+                            },
+                            "day": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "day"
+                          ]
+                        },
+                        "askedOn": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date"
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "documents",
+                        "of",
+                        "askedOn"
+                      ]
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -263278,6 +263376,7 @@
                     "wanted",
                     "oneOf",
                     "promised",
+                    "otherDay",
                     "unfinished",
                     "papers",
                     "danger",
@@ -267207,6 +267306,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -268786,6 +268983,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
                         "danger",
@@ -271701,6 +271899,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -273280,6 +273576,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
                         "danger",
@@ -276194,6 +276491,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -277773,6 +278168,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
                         "danger",
@@ -280688,6 +281084,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -282267,6 +282761,7 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
                         "danger",

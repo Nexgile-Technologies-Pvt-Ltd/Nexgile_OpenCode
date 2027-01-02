@@ -4,14 +4,16 @@
  */
 import { isDeepStrictEqual } from 'node:util'
 import type { ApprovedVersion, DocumentApproval, FoundDocument, JsonObject, LeftOut, SeenPage, SourceDocument } from '../contracts/index.ts'
+import { dayOf } from '../ledger/index.ts'
 import type { ApprovedPageRow } from '../store/index.ts'
 import { isForCase, isOnDay } from './holds.ts'
 
-export type PageApproval = Pick<ApprovedPageRow, 'page' | 'version' | 'owner' | 'from' | 'until' | 'holdsFor' | 'newerVersion'>
+export type PageApproval = Pick<ApprovedPageRow, 'page' | 'version' | 'owner' | 'from' | 'until' | 'holdsFor' | 'newerVersion'> & Partial<Pick<ApprovedPageRow, 'approvedAt'>>
 
 export interface NowAndHere {
   /** In the time zone of the area. */
   day: string
+  timeZone?: string
   /** What the work is about. */
   about: JsonObject
 }
@@ -31,11 +33,22 @@ const said = ({ owner, until, holdsFor }: PageApproval): DocumentApproval => ({ 
 export const approvalsIn = (documents: readonly FoundDocument[]): PageApproval[] =>
   documents.flatMap(({ page, version, approved }) => (approved ? [{ page, version, ...approved, from: '0001-01-01', holdsFor: {}, newerVersion: null }] : []))
 
+/**
+ * From the day on which its owner says that it holds. That of the approval itself says nothing: whoever approves a text today has not said that another one held
+ * yesterday. Nor does its last day, by which somebody has to look at it again.
+ */
+function withFirstDay<Document extends FoundDocument>(document: Document, { from, approvedAt }: PageApproval, { timeZone }: NowAndHere): Document {
+  if (approvedAt === undefined || timeZone === undefined || from <= dayOf(approvedAt, timeZone)) return document
+  const { spans = [], says = [] } = document.holds ?? {}
+  return { ...document, holds: { spans: [...spans, { from, until: null, by: 'owner' }], says } }
+}
+
 /** With what the owner of each document has said. In `explain`, only what holds is told: another version is not the one that was approved. */
 export function sourcesOf(documents: readonly FoundDocument[], approvals: readonly PageApproval[], use: 'explain' | 'decide', at: NowAndHere): SourceDocument[] {
   const byPage = new Map(approvals.map((one) => [one.page, one]))
-  return documents.map(({ approved: _, ...document }) => {
-    const approval = byPage.get(document.page)
+  return documents.map(({ approved: _, ...found }) => {
+    const approval = byPage.get(found.page)
+    const document = approval && whyNot(approval, at) === null && approval.version === found.version ? withFirstDay(found, approval, at) : found
     if (!approval) return { ...document, approval: null }
     const why = whyNot(approval, at) ?? (approval.version === document.version ? null : 'other_version')
     if (use === 'explain') return { ...document, approval: why === null ? said(approval) : null }
@@ -46,7 +59,7 @@ export function sourcesOf(documents: readonly FoundDocument[], approvals: readon
 
 /** On which pages whatever comes from this answer rests. For a decision, also approved ones for which it had no room: nobody decides before they are read too. */
 export const pagesOf = (sources: readonly SourceDocument[], use: 'explain' | 'decide'): SeenPage[] =>
-  sources.filter(({ why, approval }) => why === null || (use === 'decide' && why === 'no_room' && approval !== null)).map(({ page, version, approval }) => ({ page, version, holdsFor: approval?.holdsFor ?? null }))
+  sources.filter(({ why, approval }) => why === null || (use === 'decide' && why === 'no_room' && approval !== null)).map(({ page, version, approval, why, holds }) => ({ page, version, holdsFor: approval?.holdsFor ?? null, ...(why === null && holds && { holds: holds.spans }) }))
 
 /** Whether the owner still says about a page what was so when it was read: the same version, for the same cases, and also on this day. */
 export function isStillApproved({ page, version, holdsFor }: SeenPage, approvals: readonly PageApproval[], day: string): boolean {

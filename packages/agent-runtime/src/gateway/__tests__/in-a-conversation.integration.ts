@@ -56,6 +56,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   uses: () => import('./uses.integration.ts'),
   version: () => import('./version.integration.ts'),
   web: () => import('./web.integration.ts'),
+  'which-day': () => import('./which-day.integration.ts'),
   'words-of-models': () => import('./words-of-models.integration.ts'),
   workers: () => import('./workers.integration.ts'),
   'yes-taken-back': () => import('./yes-taken-back.integration.ts'),
