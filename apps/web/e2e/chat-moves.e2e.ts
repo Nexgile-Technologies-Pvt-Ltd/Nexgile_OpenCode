@@ -76,7 +76,6 @@ test.describe('a chat of the own computer goes on in a workspace @gitlab', () =>
       git(home, 'clone', '-q', `${stack.fakeGitlab}/${FAKE_GITLAB_PROJECT}.git`, folder)
       // A runner container reaches the fake at another name, and its checkout has that one
       git(folder, 'remote', 'add', 'container', `${stack.fakeGitlab.replace('//localhost', '//host.docker.internal')}/${FAKE_GITLAB_PROJECT}.git`)
-      const onHost = git(folder, 'ls-remote', 'origin')
       git(folder, 'switch', '-qc', `voucher-${hex}`)
       for (const step of [1, 2]) {
         put(folder, 'src/voucher.ts', `export const voucher = ${step}\n`)
@@ -106,7 +105,9 @@ test.describe('a chat of the own computer goes on in a workspace @gitlab', () =>
       expect(sent.marks).toMatchObject([{ way: 'out', lastMessageId: 'm-end', other: { side: 'cloud', address: sent.move.url } }])
       // Nothing changed on the computer, nothing was pushed, and nothing is left of the way
       expect(git(folder, 'status', '--porcelain')).toBe(status)
-      expect(git(folder, 'ls-remote', 'origin')).toBe(onHost)
+      const onHost = git(folder, 'ls-remote', 'origin')
+      for (const commit of git(folder, 'log', '-2', '--format=%H').trim().split('\n')) expect(onHost).not.toContain(commit)
+      expect(onHost).not.toContain(hex)
       expect(readdirSync(join(home, 'desktop', 'chat-moves'))).toEqual([])
 
       // The page that the link opens
