@@ -5,6 +5,8 @@
  *
  * A service without the App's keys (a developer's machine) cannot make that URL. Where the App is installed already,
  * `installedUrl` is GitHub's own page of its installations: the repositories are chosen there just as well.
+ *
+ * A dialog that asked first stays open when that is refused, with what somebody typed and the reason in it.
  */
 import { GitHubTeamAccount, PlatformApiError } from '@nexgile/platform-client'
 import { useState } from 'react'
@@ -50,16 +52,17 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
     try {
       await startInstall(client, orgId, (url) => { if (isHere()) window.location.assign(url); else setBusy(false) }, { installedUrl: installedUrl?.() ?? null, ...options })
     } catch (error) {
-      setChoosing(false)
       const found = agentsProblem(error)
       if (!found.silent) setProblem(found)
       setBusy(false)
     }
   }
+  const close = () => { setChoosing(false); setProblem(null) }
+  const refused = problem && <RequestError problem={problem} alwaysToast />
   return (
     <div className="flex flex-wrap items-center gap-2">
       {teamName && (
-        <SecondaryButton className={className} disabled={busy} aria-haspopup="dialog" onClick={() => { setAccount(''); setChoosing(true) }}>
+        <SecondaryButton className={className} disabled={busy} aria-haspopup="dialog" onClick={() => { setAccount(''); setProblem(null); setChoosing(true) }}>
           {t('cloud.github.connectExisting')}
         </SecondaryButton>
       )}
@@ -68,7 +71,7 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
         disabled={busy}
         aria-disabled={busy}
         aria-haspopup={personal ? 'dialog' : undefined}
-        onClick={() => personal ? setChoosing(true) : void start()}
+        onClick={() => { if (personal) { setProblem(null); setChoosing(true) } else void start() }}
       >
         {personal ? t('cloud.github.connect') : label}
       </Button>
@@ -78,10 +81,10 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
           title={t('cloud.github.team.title', { org: teamName })}
           description={t('cloud.github.team.description')}
           busy={busy}
-          onClose={() => setChoosing(false)}
+          onClose={close}
           onSubmit={() => { if (valid && !busy) void start({ teamAccount: login }) }}
           actions={<>
-            <SecondaryButton disabled={busy} onClick={() => setChoosing(false)}>{t('cloud.common.cancel')}</SecondaryButton>
+            <SecondaryButton disabled={busy} onClick={close}>{t('cloud.common.cancel')}</SecondaryButton>
             <PrimaryButton type="submit" disabled={busy || !valid}>{t('cloud.github.team.continue')}</PrimaryButton>
           </>}
         >
@@ -98,6 +101,7 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
             error={login && !valid ? t('cloud.github.team.invalid') : null}
           />
           <p className="break-words rounded-lg bg-sunken p-3 text-label-sm">{t('cloud.github.team.access', { org: teamName })}</p>
+          {refused}
         </SettingsDialog>
       )}
       {choosing && personal && (
@@ -106,14 +110,15 @@ export function InstallButton({ orgId, client, label, secondary = false, classNa
           title={t('cloud.github.connect')}
           description={t('cloud.github.chooseInstallation')}
           busy={busy}
-          onClose={() => setChoosing(false)}
-          actions={<SecondaryButton type="button" disabled={busy} onClick={() => setChoosing(false)}>{t('cloud.common.cancel')}</SecondaryButton>}
+          onClose={close}
+          actions={<SecondaryButton type="button" disabled={busy} onClick={close}>{t('cloud.common.cancel')}</SecondaryButton>}
         >
           <PrimaryButton type="button" disabled={busy} onClick={() => void start({ existing: 'personal' })}>{t('cloud.github.connectPersonal')}</PrimaryButton>
           <SecondaryButton type="button" disabled={busy} onClick={() => void start()}>{t('cloud.github.install')}</SecondaryButton>
+          {refused}
         </SettingsDialog>
       )}
-      {problem && <RequestError problem={problem} alwaysToast />}
+      {!choosing && refused}
     </div>
   )
 }
