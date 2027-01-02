@@ -414,6 +414,7 @@ test.describe('from the box to the answer', () => {
     await shot(page, 'trust-beside-command')
     await yes.click()
     await expect(waits(commands[1]!)).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toHaveCount(1) // it stood above the box again until this command came
     await expect(trust(page)).toBeVisible()
     await trust(page).getByRole('button', { name: en('chat.repositoryTrust.allow'), exact: true }).click()
     await expect(trust(page)).toHaveCount(0, { timeout: 30_000 })

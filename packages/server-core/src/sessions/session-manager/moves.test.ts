@@ -45,6 +45,17 @@ describe('a chat ends its step', () => {
     expect(await sm.endStep('a', 'after_step')).toBe(true)
   })
 
+  it('a command that an earlier Stop cut off has no end: this turn does not wait for it', async () => {
+    await start('cut off')
+    ;(sm as Any).setProcessing(managed, false)
+    await Bun.sleep(2)
+    ;(sm as Any).setProcessing(managed, true)
+    await sm.endStep('a', 'after_step')
+    await start('1')
+    await end('1')
+    expect(aborts).toHaveLength(1)
+  })
+
   it('a step of a helper of the agent is not its own: the helper gets to its end', async () => {
     await start('task', { toolName: 'Task' })
     await sm.endStep('a', 'after_step')

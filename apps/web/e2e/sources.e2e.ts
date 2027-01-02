@@ -464,6 +464,9 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
 
     const signInButton = page.getByRole('button', { name: en('chat.authCard.signInWith', { provider: 'OAuth' }) })
     await expect(signInButton).toBeVisible({ timeout: 180_000 })
+    // The agent pauses here. Whoever opens the chat now sees its step done, as this page does, and not at work for good
+    const saved = await owner.call<{ messages: Array<{ role: string; toolStatus?: string }> }>('sessions:getMessages', session.id)
+    expect(saved.messages.filter(({ role }) => role === 'tool').map(({ toolStatus }) => toolStatus)).toEqual(['completed'])
     // Beside the sign-in: everyone in the workspace will use it
     await expect(page.getByTestId('source-sign-in-shared').first()).toHaveText(en('web.sourceOAuth.sharedNotice'))
     await signInButton.click()

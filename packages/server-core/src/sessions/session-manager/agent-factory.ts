@@ -106,6 +106,7 @@ import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import { showsPromptSuggestions } from './prompt-suggestions'
 import { carryClaudeTurnAnchors } from './turn-anchors'
+import { finishToolsOfPause } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
 import { noteBrowserTextOnly } from './browser-text-only'
@@ -367,7 +368,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     const getRecoveryMessages = () => {
       const said = managed.messages
         .filter(m => m.role === 'user' || m.role === 'assistant')
-        .filter(m => !m.isIntermediate)
+        .filter(m => !m.isIntermediate && !m.isQueued)
       // The one that is being sent reaches the model as the message itself
       if (said.at(-1)?.role === 'user') said.pop()
       return said.map(m => ({
@@ -1219,6 +1220,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           sessionLog.info(`Interrupting for plan submission in session ${managed.id}`)
           managed.agent.interruptForHandoff(AbortReason.PlanSubmitted)
           this.recoverPendingSteers(managed)
+          finishToolsOfPause(managed.messages)
           this.setProcessing(managed, false)
 
           // Release browser overlay + session binding because the agent is no longer running.
@@ -1280,6 +1282,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         sessionLog.info(`Interrupting for auth request in session ${managed.id}`)
         managed.agent.interruptForHandoff(AbortReason.AuthRequest)
         this.recoverPendingSteers(managed)
+        finishToolsOfPause(managed.messages)
         this.setProcessing(managed, false)
 
         // Release browser overlay + session binding because the agent is paused awaiting user auth.

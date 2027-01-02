@@ -120,6 +120,19 @@ export function endWithoutComplete(messages: readonly Pick<Message, 'role'>[], s
 }
 
 /**
+ * The agent paused on purpose: for a sign-in, or for a yes to its plan. No result comes any more for the tool that asked, nor for
+ * those beside it. The pages show them as done when they hear that the turn is over (`handleComplete` in app-ui), and the saved
+ * chat has to say the same: opened anew it showed the tool at work for good. What runs on behind the chat stays as it is.
+ */
+export function finishToolsOfPause(messages: Message[]): void {
+  for (const message of messages) {
+    if (message.role !== 'tool' || message.toolStatus === 'completed' || message.toolStatus === 'error' || (message.isBackground && message.taskId)) continue
+    message.toolStatus = 'completed'
+    message.toolResult ??= ''
+  }
+}
+
+/**
  * In-process session-completion signal for the Tasks Conductor.
  *
  * Emitted once per turn from `onProcessingStopped` when the session's message

@@ -95,7 +95,9 @@ export async function endStep(this: SessionManager, sessionId: string, how: 'aft
 /** A step is done. Several commands can run at once: the last of them ends it. */
 export async function stepEnded(this: SessionManager, managed: ManagedSession): Promise<void> {
   if (!managed.endsAfterStep || !managed.isProcessing || managed.stopRequested) return
-  if (managed.messages.some(message => message.role === 'tool' && !message.parentToolUseId && (message.toolStatus === 'pending' || message.toolStatus === 'executing'))) return
+  // Only of this turn: a command that an earlier Stop cut off stays without an end
+  const since = managed.turnInFlight?.startedAt ?? 0
+  if (managed.messages.some(message => message.role === 'tool' && message.timestamp >= since && !message.parentToolUseId && (message.toolStatus === 'pending' || message.toolStatus === 'executing'))) return
   managed.endsAfterStep = undefined
   await this.cancelProcessing(managed.id)
 }
