@@ -22,7 +22,7 @@ export const broughtRoutes = [
         return inputOfRun(runtime, tx, run)
       }, 'runs.brought')
       const schema = await inputOfCase(runtime, area, run)
-      const shows = input !== null && (await maySeeValuesOf(runtime, area, run, { event: { type: 'run.started', v: 1, workflow: '', startedBy: { kind: 'api', id: '' }, input }, number: 1 }, caller))
+      const shows = input !== null && (await maySeeValuesOf(runtime, area, run, { event: { type: 'run.started', v: 2, workflow: '', startedBy: { kind: 'api', id: '' }, input, headers: {} }, number: 1 }, caller))
       return { input: shows ? inOrder(schema, input) : null, fields: fieldsOf(schema) }
     },
   }),
