@@ -536,7 +536,7 @@ To let agents use such a column, give the login the right to see it. Otherwise s
 | System | Rules for rows | Masks |
 | --- | --- | --- |
 | PostgreSQL | Said, also behind a view. A rule that lets everything through does not count | It has none of its own. A view that puts `'xxxx'` in a column is a column with this text |
-| SQL Server | Said, also behind a view whose tables the login may see. A table of up to 100,000 rows is counted, so a rule that hides nothing from this login is not said. A table without any statistics says nothing | Said, also behind a view |
+| SQL Server | Said, also behind a view whose tables the login may see. A table of up to 100,000 rows is counted, so a rule that hides nothing from this login is not said. A table without any statistics says nothing. 2016, 2017 and 2019 tell an ordinary login nothing of such a rule, so there the rows that it can count are held against those that the table has: up to 2,000,000 rows for the tables of a question, up to 100,000 with a check of many, and not for a table with a clustered columnstore index. With `view definition` on the policy every version says it | Said, also behind a view |
 | Oracle | Said, also behind views | Said, also behind a view, by how 1,000 rows are counted |
 | Snowflake | It tells an ordinary login nothing | It names the mask of a column, and not whether this role gets the real value. The agent then says that it can be hidden. A mask that a tag brings is not named |
 | Databricks | Said, when a filter stands at the table itself | As Snowflake. A mask or a filter of a policy for a whole catalogue is not named |
