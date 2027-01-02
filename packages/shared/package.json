@@ -385,6 +385,8 @@
     "./utils/overwrite": "./src/utils/overwrite.ts",
     "./utils/new-work-guard": "./src/utils/new-work-guard.ts",
     "./utils/front-matter-safety": "./src/utils/front-matter-safety.ts",
+    "./utils/photo": "./src/utils/photo.ts",
+    "./utils/photo-testing": "./src/utils/photo-testing.ts",
     "./utils/redaction": "./src/utils/redaction.ts",
     "./utils/program-files": "./src/utils/program-files.ts",
     "./utils/written-out": "./src/utils/written-out.ts",

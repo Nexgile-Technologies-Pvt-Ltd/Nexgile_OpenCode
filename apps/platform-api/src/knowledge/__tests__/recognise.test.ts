@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { residentBytes } from '../converter-process.ts'
 import { ExtractError, ExtractUnavailable, processExtractor } from '../extractor.ts'
 import { DOTS_PER_INCH, dotsPerInchFor, PAGE_MAX_PIXELS, pagePicture } from '../recognise/draw.ts'
-import { exifOrientation } from '../recognise/exif.ts'
+import { turnOf } from '@nexgile/shared/utils/photo'
 import { languageFile, missingLanguages, readingOrder } from '@nexgile/text-recognition/languages'
 import { linesOf, PAGE_MAX_CHARS, parsePageNumbers, parsePageResult, type PageResult } from '../recognise/pages.ts'
 import { tidyText } from '../recognise/text.ts'
@@ -133,14 +133,14 @@ function jpegWith(orientation: number, little: boolean): Uint8Array {
 describe('which way up a photo is', () => {
   test('its EXIF orientation in both byte orders; upright for anything else', () => {
     for (const little of [true, false]) {
-      expect(exifOrientation(jpegWith(6, little))).toBe(6)
-      expect(exifOrientation(jpegWith(9, little))).toBe(1)
+      expect(turnOf(jpegWith(6, little))).toBe(6)
+      expect(turnOf(jpegWith(9, little))).toBe(1)
       const whole = jpegWith(6, little)
       // cut anywhere it answers a number and does not throw
-      for (let n = 0; n < whole.length; n++) expect([1, 6]).toContain(exifOrientation(whole.slice(0, n)))
+      for (let n = 0; n < whole.length; n++) expect([1, 6]).toContain(turnOf(whole.slice(0, n)))
     }
-    expect(exifOrientation(fixture('checkout-screen.png'))).toBe(1)
-    expect(exifOrientation(fixture('whiteboard.jpg'))).toBe(1)
+    expect(turnOf(fixture('checkout-screen.png'))).toBe(1)
+    expect(turnOf(fixture('whiteboard.jpg'))).toBe(1)
   })
 })
 

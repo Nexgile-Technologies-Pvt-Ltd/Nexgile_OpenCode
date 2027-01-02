@@ -379,7 +379,8 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
             // Validate image for Claude API
             const validation = validateImageForClaudeAPI(decoded.length, imageSize!.width, imageSize!.height)
 
-            shouldResize = validation.needsResize ?? false
+            // A photo that lies on its side is turned upright: the model is not told that it does
+            shouldResize = (validation.needsResize ?? false) || (imageInspection.status === 'ok' && imageInspection.isTurned === true)
             targetSize = validation.suggestedSize
 
             if (!validation.valid && validation.errorCode === 'dimension_exceeded') {

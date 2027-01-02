@@ -61,6 +61,7 @@
     "acorn": "8.19.2",
     "i18next": "^27.2.17",
     "jotai": "^3.1.1",
+    "libheif-js": "1.23.5",
     "lucide-react": "0.561.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

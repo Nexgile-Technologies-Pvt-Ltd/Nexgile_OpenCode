@@ -69,6 +69,7 @@
     "./hidden-sign": "./src/components/markdown/HiddenSign.tsx",
     "./host-clock": "./src/lib/host-clock.ts",
     "./input-method": "./src/lib/input-method.ts",
+    "./smaller-photo": "./src/lib/smaller-photo.ts",
     "./usual-digits": "./src/lib/usual-digits.ts",
     "./typed-number": "./src/lib/typed-number.ts",
     "./translated-page": "./src/lib/translated-page.ts",

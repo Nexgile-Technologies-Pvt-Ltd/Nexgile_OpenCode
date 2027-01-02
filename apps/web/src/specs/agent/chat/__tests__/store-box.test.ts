@@ -4,9 +4,13 @@
  * them, and every refusal on the way (in the box, by createAttachment, by the send).
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { AgentChat, AgentChatAttachment, AgentChatMessage } from '@nexgile/platform-client'
-import { refOfItem, refOfPassage } from '../references'
-import { createChatStore, FILE_POLL_MS, type ChatClient, type PickedFile } from '../store'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { madeUpPhoto } from '@nexgile/shared/utils/photo-testing'
+import { fileRefusal, refOfItem, refOfPassage } from '../references'
+import { createChatStore, FILE_POLL_MS, SHOWN, type ChatClient, type PickedFile } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-000000000002'
@@ -16,6 +20,7 @@ const A = '01a2273d-97a2-7000-9e62-0000000000b2'
 const ID = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const AT = '2026-12-19T10:00:00.000Z'
 const MB = 1024 * 1024
+const HEIC = readFileSync(join(import.meta.dir, '../../../../../../../packages/text-recognition/src/__tests__/fixtures/photo.heic'))
 
 const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: '', context: null, automation: null, messageCount: 0, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, model: null, createdAt: AT, updatedAt: AT, ...over })
 const message = (over: Partial<AgentChatMessage> = {}): AgentChatMessage => ({
@@ -240,6 +245,19 @@ describe('files', () => {
     ])
     // nothing more to wait for
     expect(await runTimers()).toEqual([])
+  })
+
+  test('a photo goes without the place where it was taken; one of an iPhone that cannot be opened leaves the box and says so', async () => {
+    const { store, calls } = setup()
+    const photo = await madeUpPhoto({ tells: true })
+    await store.addFiles([new File([photo], 'IMG_1.JPG', { type: 'image/jpeg' }), new File([HEIC], 'IMG_0002.HEIC')])
+    const sent = calls.filter((c) => c.route === 'specs.agentChats.createAttachment')
+    expect(sent.map((c) => [c.input.body!.name, c.input.body!.contentType])).toEqual([['IMG_1.JPG', 'image/jpeg']])
+    expect(sent[0]!.input.body!.sizeBytes).toBeLessThan(photo.length)
+    expect(store.snapshot().files.map((f) => [f.name, f.sizeBytes])).toEqual([['IMG_1.JPG', sent[0]!.input.body!.sizeBytes as number]])
+    expect(store.snapshot().notices).toEqual([{ key: 'specs.project.errors.photoUnreadable', values: { name: 'IMG_0002.jpg', max: 25 } }])
+    expect([SHOWN.bytes, SHOWN.side]).toEqual([SPECS_MCP_LIMITS.imageModelBytes, SPECS_MCP_LIMITS.imageModelPixels])
+    expect([fileRefusal({ name: 'IMG.JPG', type: '', size: 40 * MB }, 0), fileRefusal({ name: 'IMG.JPG', type: '', size: 90 * MB }, 0)]).toEqual([null, 'tooLarge'])
   })
 
   test('the box refuses a wrong type, an empty file, one over 25 MB and the 21st, a sentence each; nothing is sent for them', async () => {

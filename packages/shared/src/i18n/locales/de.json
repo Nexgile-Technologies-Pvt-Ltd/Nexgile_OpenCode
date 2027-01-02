@@ -17373,6 +17373,7 @@
   "specs.project.errors.notOrgMember": "Nur Mitglieder dieser Organisation können hinzugefügt werden. Lade sie zuerst in die Organisation ein.",
   "specs.project.errors.offline": "Nexgile ist nicht erreichbar. Prüfe deine Verbindung und versuch es erneut.",
   "specs.project.errors.partNotLoaded": "Dieser Teil konnte nicht geladen werden. Prüfe deine Verbindung und lade die Seite dann neu.",
+  "specs.project.errors.photoUnreadable": "Dieses Foto ließ sich nicht öffnen. Wähle es noch einmal aus, oder speichere es als JPEG und wähle dieses.",
   "specs.project.errors.rateLimited": "Zu viele Anfragen. Versuche es in {{seconds, wait}} erneut.",
   "specs.project.errors.repositoryConnected": "Dieses Repository ist bereits mit diesem Projekt verbunden.",
   "specs.project.errors.specNameTaken": "Eine Spec mit diesem Namen gibt es im Projekt bereits. Wähle einen anderen Namen.",

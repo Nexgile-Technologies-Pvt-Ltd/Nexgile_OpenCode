@@ -5,7 +5,6 @@
 import {
   ATTACHMENT_CONTENT_TYPES,
   ATTACHMENT_LIMITS,
-  attachmentContentType,
   CLOSING_KINDS,
   CLOSING_LIMITS,
   closingDetailsOf,
@@ -23,6 +22,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
+import { isPickTooLarge, pickedType } from '../../editor/attachments/picked'
 import { specsProblem } from '../../specs-errors'
 import type { ParityProblem } from '../model'
 
@@ -149,8 +149,8 @@ export function pointChange(opened: ClosingPoint, form: PointForm, version: numb
  */
 export function fileFault(file: Pick<File, 'name' | 'type' | 'size'> | null): string | null {
   if (!file) return 'specs.closing.proof.fileMissing'
-  if (file.size > ATTACHMENT_LIMITS.maxBytes) return 'specs.editor.attachments.tooLarge'
-  const type = attachmentContentType(file.name, file.type)
+  if (isPickTooLarge(file, ATTACHMENT_LIMITS.maxBytes)) return 'specs.editor.attachments.tooLarge'
+  const type = pickedType(file)
   if (!(ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(type)) return 'specs.editor.attachments.typeNotAllowed'
   return file.size === 0 ? 'specs.editor.attachments.empty' : null
 }

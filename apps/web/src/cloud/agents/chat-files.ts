@@ -1,7 +1,8 @@
 /** The files a person gives with the first message of a chat: which can be sent, and how the runner gets them. */
 import type { FileAttachment } from '@nexgile/shared/protocol'
 // Not from the whole protocol: Home's first message is part of the first page, which would load all its channels
-import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes } from '@nexgile/shared/protocol/message-limits'
+import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, MAX_SENT_IMAGE_BYTES, maxAttachmentBytes } from '@nexgile/shared/protocol/message-limits'
+import { photoThatFits, typeOfPicked } from '@nexgile/ui/smaller-photo'
 import type { AgentsProblem } from './agents-errors'
 import { ChatProblem } from './chat-start'
 
@@ -27,11 +28,15 @@ export function addFiles(files: readonly File[], given: readonly File[]): { file
   return { files: next, problem }
 }
 
-const sizeOf = (file: File) => ({ name: file.name, size: file.size, ...(file.type.startsWith('image/') ? { type: 'image' } : {}) })
+/** The largest photo that is opened to make it smaller: no telephone saves a larger one. */
+const PHOTO_MAX_BYTES = 80 * 1024 * 1024
+/** A photo of a telephone that is too large for one message is made smaller when it is sent. */
+const isLargePhoto = (file: Pick<File, 'type' | 'size'>) => /^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= PHOTO_MAX_BYTES
+const sizeOf = (file: File) => ({ name: file.name, size: isLargePhoto(file) ? Math.min(file.size, MAX_SENT_IMAGE_BYTES) : file.size, ...(kindOf(file) === 'image' ? { type: 'image' } : {}) })
 
 /** What a file is for the runner; its name decides where the browser gives no type. */
 export function kindOf(file: Pick<File, 'name' | 'type'>): FileAttachment['type'] {
-  if (file.type.startsWith('image/')) return 'image'
+  if (typeOfPicked(file).startsWith('image/')) return 'image'
   if (file.type.startsWith('audio/')) return 'audio'
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return 'pdf'
   if (file.type.includes('officedocument') || /\.(docx?|xlsx?|pptx?)$/i.test(file.name)) return 'office'
@@ -40,8 +45,9 @@ export function kindOf(file: Pick<File, 'name' | 'type'>): FileAttachment['type'
 }
 
 /** The file as the runner's `file:storeAttachment` takes it. */
-export async function attachmentOf(file: File): Promise<FileAttachment> {
+export async function attachmentOf(chosen: File): Promise<FileAttachment> {
   let bytes: Uint8Array
+  const file = await photoThatFits(chosen, maxAttachmentBytes(DEFAULT_MAX_MESSAGE_BYTES), { bytes: MAX_SENT_IMAGE_BYTES, side: 8000 })
   try {
     bytes = new Uint8Array(await file.arrayBuffer())
   } catch {
@@ -53,7 +59,7 @@ export async function attachmentOf(file: File): Promise<FileAttachment> {
   let binary = ''
   for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192))
   return {
-    type, path: file.name, name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, base64: btoa(binary),
+    type, path: file.name, name: file.name, mimeType: typeOfPicked(file) || 'application/octet-stream', size: file.size, base64: btoa(binary),
     ...(type === 'text' ? { text: new TextDecoder().decode(bytes) } : {}),
   }
 }

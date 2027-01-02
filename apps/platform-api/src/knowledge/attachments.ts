@@ -13,15 +13,14 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_ATTACHMENTS_DEPTH, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote } from '@nexgile/platform-client'
+import { KNOWLEDGE_ATTACHMENTS_DEPTH, KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ServerUploadRef } from '../modules/storage/objects-service.ts'
-import type { AttachedFile } from './attached-files.ts'
+import { attachedName, type AttachedFile } from './attached-files.ts'
 import { ExtractError } from './extractor.ts'
 import { checkLimits, insertVersion, lockKnowledge, lockKnowledgeOf, nextVersion, recordAdded, usageOf, type KnowledgeContext, type SourceActor } from './files.ts'
 import type { ConversionPlaces, IngestDeps } from './ingest.ts'
-import { cutTo } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { ATTACHED, OriginalAway, readOriginal } from './originals.ts'
 import { ATTACHMENTS_JOB, enqueueIngest, INGEST_MAX_ATTEMPTS } from './queue.ts'
@@ -76,19 +75,6 @@ async function readyEmail(tx: OrgTx, fileId: string, version: number): Promise<E
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' and v.version = ${version}`
   return row && (row.objectId || row.isAtSource) ? { ...row, report: parseReadingReport(row.report) } : null
-}
-
-const EXTENSION = /\.[^.\s]{1,10}$/
-
-/** `Offer from Acme - prices.xlsx` for `prices.xlsx` attached to `Offer from Acme.msg`: at most 255 characters, the end of the name whole. */
-export function attachedName(email: string, attachment: string): string {
-  const from = email.replace(EXTENSION, '')
-  const extension = EXTENSION.exec(attachment)?.[0] ?? ''
-  // half of the characters for each, unless the other leaves some
-  const own = attachment.slice(0, attachment.length - extension.length)
-  const room = KNOWLEDGE_NAME_MAX_CHARS - 3 - extension.length
-  const first = cutTo(from, Math.max(Math.floor(room / 2), room - own.length))
-  return `${first} - ${cutTo(own, room - first.length)}${extension}`
 }
 
 interface AttachedRow {

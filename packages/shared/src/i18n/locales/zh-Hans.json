@@ -16618,6 +16618,7 @@
   "specs.project.errors.notOrgMember": "只能添加此组织的成员。请先邀请他们加入组织。",
   "specs.project.errors.offline": "无法连接 Nexgile。请检查你的连接后重试。",
   "specs.project.errors.partNotLoaded": "此部分无法加载。请检查连接，然后重新加载页面。",
+  "specs.project.errors.photoUnreadable": "无法打开这张照片。请重新选择，或将其另存为 JPEG 后再选择。",
   "specs.project.errors.rateLimited": "请求过多。请在 {{seconds, wait}} 后重试。",
   "specs.project.errors.repositoryConnected": "此代码仓库已连接到此项目。",
   "specs.project.errors.specNameTaken": "项目中已存在同名 spec。请选择其他名称。",

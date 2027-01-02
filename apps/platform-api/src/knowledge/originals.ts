@@ -22,6 +22,7 @@ import type { Db } from '@nexgile/db'
 import { ApiError } from '../http/errors.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Logger } from '../observability/logger.ts'
+import { attachedName } from './attached-files.ts'
 import { readAll } from './bytes.ts'
 import { ConnectorError, type ConnectorRegistry, type SourceFile } from './connectors/connector.ts'
 import { CannotHide, ExtractError, type KnowledgeExtractor } from './extractor.ts'
@@ -238,7 +239,8 @@ export function createOriginals(deps: OriginalsDeps): Originals {
     const email = await rowOf(db, from)
     const bytes = await bytesOf(db, from, email, opts)
     const files = await deps.extractor().attachments(bytes, email!.contentType, opts.signal ? { signal: opts.signal } : {})
-    const file = files.find((f) => digest(f.bytes) === row.sha256)
+    // a photo of which we made a JPEG is found by its name too: a newer version of the program writes the same photo with other bytes
+    const file = files.find((f) => digest(f.bytes) === row.sha256) ?? files.find((f) => f.isMade && attachedName(email!.name, f.name) === row.name)
     if (!file) throw new OriginalAway('changed')
     keep({ ...at, sha256: row.sha256 }, file.bytes)
     return file.bytes

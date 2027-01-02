@@ -31,7 +31,7 @@ import { wholeText } from '@nexgile/db'
 import { fileURLToPath } from 'node:url'
 import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
-import { ATTACHED_TO_PDF_MAX_BYTES, unpackFiles, type AttachedFile } from './attached-files.ts'
+import { ATTACHED_TO_PDF_MAX_BYTES, PHOTOS_MAX_BYTES, unpackFiles, type AttachedFile } from './attached-files.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
 import { CANNOT_HIDE_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
 import { converterOutput, EXTRACT_FAILURES, ExtractUnavailable, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
@@ -192,7 +192,7 @@ const failureOf = (code: number | null): ExtractFailure => KNOWLEDGE_LOCKED_REAS
 /** Hiding makes a file larger at most by its markers, and what is attached to an email is a part of it; twice the size and a megabyte is no answer. */
 const partCap = (bytes: number) => bytes * 2 + 1024 * 1024
 /** What is attached to a PDF is packed in it, and the converter keeps to a limit of its own. */
-const attachedCap = (bytes: number, contentType: string) => (contentType === 'application/pdf' ? partCap(ATTACHED_TO_PDF_MAX_BYTES / 2) : partCap(bytes))
+const attachedCap = (bytes: number, contentType: string) => PHOTOS_MAX_BYTES + (contentType === 'application/pdf' ? partCap(ATTACHED_TO_PDF_MAX_BYTES / 2) : partCap(bytes))
 
 export function processExtractor(options: ProcessExtractorOptions): KnowledgeExtractor {
   const { command = [process.execPath, INGEST_WORKER_PATH], maxChars, timeoutMs, recognise, ...limits } = options

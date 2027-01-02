@@ -16,7 +16,6 @@
 import {
   ATTACHMENT_HTML_TYPE,
   ATTACHMENT_LIMITS,
-  attachmentContentType,
   attachmentMaxBytes,
   createIdempotencyKey,
   isAttachmentEmbedType,
@@ -32,7 +31,9 @@ import {
 import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
 import { sendsFile } from '../../../host/files/on-their-way'
+import { PhotoUnreadable } from '../../../host/files/photos'
 import { SignedPutError, xhrPut, type UploadFile } from '../../../host/files/signed-request'
+import { isPickTooLarge, pickedToSend, pickedType } from './picked'
 
 /** What the person is told: `specs.editor.attachments.<reason>` (`attachmentFailureKey`). */
 export type AttachmentFailure =
@@ -50,6 +51,7 @@ export type AttachmentFailure =
   | 'runCompleted'
   | 'uploadFailed'
   | 'fileGone'
+  | 'photoUnreadable'
   | 'cancelled'
 
 export class AttachmentUploadError extends Error {
@@ -82,6 +84,7 @@ const FAILURE_KEYS: Record<AttachmentFailure, string> = {
   runCompleted: 'specs.editor.attachments.runCompleted',
   uploadFailed: 'specs.editor.attachments.uploadFailed',
   fileGone: 'specs.project.errors.fileGone',
+  photoUnreadable: 'specs.project.errors.photoUnreadable',
   cancelled: 'specs.editor.attachments.cancelled',
 }
 
@@ -96,7 +99,7 @@ export function attachmentFailureKey(reason: AttachmentFailure): string {
  * takes; anything else as `attachmentFailureKey`.
  */
 export function uploadFailureKey(reason: AttachmentFailure, file: Pick<UploadFile, 'name'> & { type?: string }): string {
-  const type = attachmentContentType(file.name, file.type ?? '')
+  const type = pickedType(file)
   if (reason === 'tooLarge' && type === ATTACHMENT_HTML_TYPE) return 'specs.editor.embeds.tooLargeHtml'
   if (reason === 'tooLarge' && isAttachmentVideoType(type)) return 'specs.editor.embeds.tooLargeVideo'
   if (reason === 'typeNotAllowed') return 'specs.editor.embeds.typeNotAllowed'
@@ -109,7 +112,7 @@ export function uploadFailureKey(reason: AttachmentFailure, file: Pick<UploadFil
  */
 export function evidenceFailureKey(reason: AttachmentFailure, file: Pick<UploadFile, 'name'>): string {
   if (reason === 'typeNotAllowed') return 'specs.tests.execution.typeNotAllowed'
-  if (reason === 'tooLarge' && isAttachmentVideoType(attachmentContentType(file.name, ''))) return 'specs.editor.embeds.tooLargeVideo'
+  if (reason === 'tooLarge' && isAttachmentVideoType(pickedType({ name: file.name }))) return 'specs.editor.embeds.tooLargeVideo'
   return FAILURE_KEYS[reason]
 }
 
@@ -118,6 +121,7 @@ export function attachmentFailure(error: unknown, signal?: AbortSignal): Attachm
   if (error instanceof AttachmentUploadError) return error
   if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) return new AttachmentUploadError('cancelled')
   if (error instanceof FileGone) return new AttachmentUploadError('fileGone')
+  if (error instanceof PhotoUnreadable) return new AttachmentUploadError('photoUnreadable')
   if (error instanceof SignedPutError) return new AttachmentUploadError('uploadFailed', { code: `storage_${error.status}` })
   if (!isPlatformApiError(error)) return new AttachmentUploadError('uploadFailed')
   const detail = {
@@ -233,10 +237,13 @@ const defaultSleep = (ms: number, signal?: AbortSignal) =>
     )
   })
 
-/** Uploads `file` to `target` and waits until it is ready; the ready attachment, or an `AttachmentUploadError`. */
-export async function uploadAttachment(deps: AttachmentUploadDeps, target: UploadTarget, file: UploadFile, options: UploadOptions = {}): Promise<AttachmentSummary> {
+/**
+ * Uploads `picked` to `target` and waits until it is ready; the ready attachment, or an `AttachmentUploadError`. A photo goes as the server takes it,
+ * and without the place where it was taken (`host/files/photos.ts`).
+ */
+export async function uploadAttachment(deps: AttachmentUploadDeps, target: UploadTarget, picked: UploadFile, options: UploadOptions = {}): Promise<AttachmentSummary> {
   const { signal, onProgress } = options
-  const contentType = attachmentContentType(file.name, file.type ?? '')
+  let contentType = pickedType(picked)
   // refused here, before any byte is read (the server would answer the same)
   if (options.embedOnly && !isAttachmentEmbedType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
   // a document takes prototypes and videos, an execution's evidence videos (TST-3.2), a screen of a program without source
@@ -250,14 +257,18 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
           ? !isAttachmentImageType(contentType) && !isAttachmentVideoType(contentType)
           : isAttachmentEmbedType(contentType)
   if (refused) throw new AttachmentUploadError('typeNotAllowed')
-  if (file.size > attachmentMaxBytes(contentType)) throw new AttachmentUploadError('tooLarge')
-  if (file.size === 0) throw new AttachmentUploadError('empty')
+  if (isPickTooLarge(picked)) throw new AttachmentUploadError('tooLarge')
+  if (picked.size === 0) throw new AttachmentUploadError('empty')
   const sleep = deps.sleep ?? ((ms: number) => defaultSleep(ms, signal))
   const now = deps.now ?? Date.now
   let attachmentId: string | undefined
   const over = sendsFile()
   try {
     onProgress?.({ phase: 'hashing' })
+    const file = await pickedToSend(picked)
+    contentType = pickedType(file)
+    if (signal?.aborted) throw new AttachmentUploadError('cancelled')
+    if (file.size > attachmentMaxBytes(contentType)) throw new AttachmentUploadError('tooLarge')
     const sha256 = await (deps.hash ?? ((f: UploadFile) => hashInWorker(f, signal ? { signal } : {})))(file)
     const created = await deps.client.call(
       'specs.attachments.create',

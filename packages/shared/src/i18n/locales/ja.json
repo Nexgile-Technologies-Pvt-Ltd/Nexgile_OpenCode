@@ -16617,6 +16617,7 @@
   "specs.project.errors.notOrgMember": "追加できるのはこの組織のメンバーだけです。先に組織へ招待してください。",
   "specs.project.errors.offline": "Nexgile に接続できません。接続を確認して再試行してください。",
   "specs.project.errors.partNotLoaded": "この部分を読み込めませんでした。接続を確認してから、ページを再読み込みしてください。",
+  "specs.project.errors.photoUnreadable": "この写真を開けませんでした。もう一度選択するか、JPEG として保存してそのファイルを選択してください。",
   "specs.project.errors.rateLimited": "リクエストが多すぎます。{{seconds, wait}}後に再試行してください。",
   "specs.project.errors.repositoryConnected": "このリポジトリはすでにこのプロジェクトに接続されています。",
   "specs.project.errors.specNameTaken": "この名前の Spec はプロジェクトにすでに存在します。別の名前を選択してください。",

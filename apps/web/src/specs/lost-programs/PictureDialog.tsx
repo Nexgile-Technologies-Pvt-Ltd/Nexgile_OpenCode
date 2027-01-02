@@ -6,12 +6,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp, SquarePlus, Undo2 } from 'lucide-react'
-import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, attachmentContentType, attachmentMaxBytes, createIdempotencyKey, isAttachmentImageType, isAttachmentVideoType, type ProgramScreenJson } from '@nexgile/platform-client'
+import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, attachmentMaxBytes, createIdempotencyKey, isAttachmentImageType, isAttachmentVideoType, type ProgramScreenJson } from '@nexgile/platform-client'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { formatNumber } from '../../format'
+import { photoEndings } from '../../host/files/photos'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { isPickTooLarge, pickedToSend, pickedType } from '../editor/attachments/picked'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment } from '../editor/attachments/upload'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { boxAfterKey, boxBetween, coverPicture, type Box } from './cover'
@@ -21,16 +23,16 @@ import type { Words } from './model'
 /** As it is painted into the file, in the light and in the dark theme. */
 const COVER = '#000'
 const megabytes = (bytes: number): string => formatNumber(bytes / (1024 * 1024))
-const ACCEPT = [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_VIDEO_TYPES].join(',')
+const ACCEPT = `${[...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_VIDEO_TYPES].join(',')}${photoEndings()}`
 
 /** Why a file cannot be a picture of a screen; null when it can. */
 export function pictureFault(file: Pick<File, 'name' | 'type' | 'size'> | null): Words | null {
   if (!file) return { key: 'specs.lostPrograms.picture.missing' }
-  const type = attachmentContentType(file.name, file.type)
+  const type = pickedType(file)
   if (!isAttachmentImageType(type) && !isAttachmentVideoType(type)) return { key: 'specs.lostPrograms.picture.wrongType' }
   if (file.size === 0) return { key: 'specs.lostPrograms.picture.empty' }
   const max = attachmentMaxBytes(type)
-  return file.size > max ? { key: 'specs.lostPrograms.picture.tooLarge', values: { max: megabytes(max) } } : null
+  return isPickTooLarge(file, max) ? { key: 'specs.lostPrograms.picture.tooLarge', values: { max: megabytes(max) } } : null
 }
 
 /** The picture with its covers. Dragging makes one; each one can be moved, sized and taken away with the keyboard. */
@@ -106,21 +108,33 @@ export function PictureDialog({ client, params, screen, onClose, onSaved }: { cl
   const abort = useRef<AbortController | null>(null)
   /** The same file with the same covers keeps its key, so one that got through although its answer was lost is not there twice. */
   const key = useRef(createIdempotencyKey())
-  const isImage = file !== null && isAttachmentImageType(attachmentContentType(file.name, file.type))
+  const isImage = file !== null && isAttachmentImageType(pickedType(file))
   const url = useMemo(() => (file && isImage && file.size > 0 ? URL.createObjectURL(file) : null), [file, isImage])
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
   useEffect(() => () => abort.current?.abort(), [])
 
   const fault: Words | null = broken ? { key: 'specs.lostPrograms.picture.broken' } : pictureFault(file)
   const shown = fault && (touched || file) ? t(fault.key, fault.values) : null
-  const choose = (picked: File) => {
+  const choose = async (picked: File) => {
     key.current = createIdempotencyKey()
     image.current = null
     setBoxes([])
     setLooked(false)
     setBroken(false)
     setProblem(null)
-    setFile(picked)
+    if (pictureFault(picked)) return setFile(picked)
+    // the person looks at the picture as it is sent: the photo of an iPhone can be shown in few browsers
+    setFile(null)
+    setBusy(true)
+    setStep({ key: 'specs.lostPrograms.picture.preparing' })
+    try {
+      setFile(await pickedToSend(picked))
+    } catch (error) {
+      setProblem({ key: attachmentFailureKey(attachmentFailure(error).reason) })
+    } finally {
+      setBusy(false)
+      setStep(null)
+    }
   }
   const cover = (next: Box[]) => {
     key.current = createIdempotencyKey()
@@ -134,7 +148,7 @@ export function PictureDialog({ client, params, screen, onClose, onSaved }: { cl
       const picked = copiedFiles(event.clipboardData).find((f) => isAttachmentImageType(f.type))
       if (!picked || busy) return
       event.preventDefault()
-      choose(picked)
+      void choose(picked)
     }
     document.addEventListener('paste', paste)
     return () => document.removeEventListener('paste', paste)
@@ -200,7 +214,7 @@ export function PictureDialog({ client, params, screen, onClose, onSaved }: { cl
             const picked = event.target.files?.[0]
             // the same file can be chosen again after it was changed
             event.target.value = ''
-            if (picked) choose(picked)
+            if (picked) void choose(picked)
           }}
           data-lost-file=""
         />
