@@ -70,6 +70,15 @@ test('an answer on paper has its question, its number, its sources with the day 
   await expect(one.locator('[data-answer-statement]:not([data-print-hide]) pre').first()).toBeVisible()
   const open = (await paperOf(page, 'ask-open')).text
   for (const said of [number, 'Support: Complaint', 'ERP: Invoice', en('dataAnswer.question'), 'sum(i.amount)']) expect(open, `the sheet says "${said}"`).toContain(said)
+
+  // the page that somebody keeps of it, with when it comes to them alone
+  await one.locator('[data-keep-page]').click()
+  await one.locator('[data-open-page]').click({ timeout: 30_000 })
+  await expect(page.locator('[data-page-answer="now"] [data-answer-number]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-change-page], [data-each-monday]')).toHaveCount(2)
+  const keptPage = (await paperOf(page, 'kept')).text
+  for (const said of [QUESTION, number, en('dataAnswer.from.title'), day]) expect(keptPage, `the sheet says "${said}"`).toContain(said)
+  for (const key of ['web.data.page.delete', 'web.data.answer.eachMonday', 'web.data.answer.again']) expect(keptPage, `"${en(key)}" helps on a screen only`).not.toContain(en(key))
 })
 
 test('an entry and the list on paper have everything that they say, without the buttons', async ({ page, org }) => {
