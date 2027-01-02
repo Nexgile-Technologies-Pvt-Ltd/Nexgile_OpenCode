@@ -52,6 +52,7 @@ import { allMembers } from '../all-members'
 import { namesToldApart } from '../../specs/people-order'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
+import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
@@ -557,17 +558,19 @@ export default function MembersPage() {
           }
         }}
       />
-      {requests.items.length > 0 && (
+      {(requests.items.length > 0 || requests.error !== null) && (
         <SettingsCard id="settings-handover-requests" icon={Plug} title={t('specs.handover.requests.title')} subtitle={t('specs.handover.requests.description')}>
-          <HandoverRequestsList
-            client={platform}
-            orgId={org.orgId}
-            items={requests.items}
-            onAnswered={(request, accepted) => {
-              requests.refresh()
-              setNotice(t(accepted ? 'specs.handover.requests.accepted' : 'specs.handover.requests.declined', { title: request.title ?? '' }))
-            }}
-          />
+          {requests.error !== null ? <LoadFailed error={requests.error} onRetry={requests.refresh} name="handover-requests" /> : (
+            <HandoverRequestsList
+              client={platform}
+              orgId={org.orgId}
+              items={requests.items}
+              onAnswered={(request, accepted) => {
+                requests.refresh()
+                setNotice(t(accepted ? 'specs.handover.requests.accepted' : 'specs.handover.requests.declined', { title: request.title ?? '' }))
+              }}
+            />
+          )}
         </SettingsCard>
       )}
       <LeftBehindBlock

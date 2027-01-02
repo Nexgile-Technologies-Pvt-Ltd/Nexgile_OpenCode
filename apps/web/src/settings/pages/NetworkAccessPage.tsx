@@ -10,7 +10,7 @@
  * The rules and the words for each wrong entry are in `network-model.ts`; each shows under the list before anything
  * is sent, and a refusal of the server is shown for the entry its `details[].path` names.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Clock3, Globe, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
@@ -24,8 +24,10 @@ import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
+import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { useLoaded } from '../components/use-loaded'
 import { settingsPath } from '../registry'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
@@ -58,19 +60,7 @@ export default function NetworkAccessPage() {
   const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const ownNetwork = useFlagOffByDefault(PRIVATE_NETWORK_FLAG, org.orgId)
   const hasSystems = ownNetwork === 'on' && controls.canEdit
-  const [saved, setSaved] = useState<string[] | null>(null)
-  const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
-
-  useEffect(() => {
-    let current = true
-    setSaved(null)
-    setLoadProblem(null)
-    platform.call('orgs.egress.get', { params: { orgId: org.orgId } }).then(
-      (answer) => { if (current) setSaved(answer.allowedHosts) },
-      (error: unknown) => { if (current) setLoadProblem(settingsProblem(error)) },
-    )
-    return () => { current = false }
-  }, [org.orgId])
+  const { state, reload, set } = useLoaded(org.orgId, async () => (await platform.call('orgs.egress.get', { params: { orgId: org.orgId } })).allowedHosts)
 
   return (
     <SettingsColumn>
@@ -78,11 +68,11 @@ export default function NetworkAccessPage() {
       {ownNetwork === 'wait' && controls.canEdit && <div data-answer-waits="" />}
       {hasSystems && <PrivateNetworkCard key={org.orgId} />}
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
-        {loadProblem && <ProblemNotice problem={loadProblem} inline />}
-        {!loadProblem && saved === null && <SettingsLoading />}
-        {saved !== null && (controls.canEdit
-          ? <HostsForm key={org.orgId} saved={saved} onSaved={setSaved} />
-          : <HostsReadOnly hosts={saved} />)}
+        {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="network" />}
+        {state.status === 'loading' && <SettingsLoading />}
+        {state.status === 'ready' && (controls.canEdit
+          ? <HostsForm key={org.orgId} saved={state.data} onSaved={set} />
+          : <HostsReadOnly hosts={state.data} />)}
       </SettingsCard>
       <SettingsCard icon={ShieldCheck} id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
         <AlwaysReached isOwnInstallation={isOwnInstallation} slug={org.slug} />

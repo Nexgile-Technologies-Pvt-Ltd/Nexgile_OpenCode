@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { FLAG_KEYS } from '@nexgile/platform-client'
-import { FLAGS_REFRESH_MS, FlagsStore } from '../flags'
+import { FLAGS_REFRESH_MS, flagsRetryMs, FlagsStore } from '../flags'
 import { createWebPlatformClient } from '../platform'
 import { SHELL_ROUTES } from '../routes'
 import { ACME, BETA, errorAnswer, fakeFetch, IDS, meBody, type Answer } from './fake-fetch'
@@ -22,8 +22,14 @@ function setup(answer: (path: string, index: number) => Answer | Promise<Answer>
   const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
   const timers: Array<{ fn: () => void; ms: number; cleared: boolean }> = []
   const warnings: string[] = []
+  const soon: Array<{ fn: () => void; ms: number; isOff: boolean }> = []
   const store = new FlagsStore({
     client,
+    after: (fn, ms) => {
+      const one = { fn, ms, isOff: false }
+      soon.push(one)
+      return () => void (one.isOff = true)
+    },
     ...(isWriting ? { isWriting } : {}),
     setInterval: (fn, ms) => {
       const t = { fn, ms, cleared: false }
@@ -39,7 +45,7 @@ function setup(answer: (path: string, index: number) => Answer | Promise<Answer>
     for (const t of timers.filter(x => !x.cleared)) t.fn()
     await new Promise(r => setTimeout(r, 0))
   }
-  return { store, requests, timers, warnings, tick }
+  return { store, requests, timers, warnings, tick, soon }
 }
 
 const settle = () => new Promise(r => setTimeout(r, 0))
@@ -272,6 +278,52 @@ describe('readOffByDefault (STU-1)', () => {
     await tick()
     expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('off')
     stop()
+  })
+
+  test('a first read that fails is made again within seconds, longer apart each time, for the menu is too short until then', async () => {
+    let fail = true
+    const { store, requests, soon } = setup(() => (fail ? errorAnswer(500, 'internal') : { status: 200, body: { flags: { 'cloud.voice_talk': true } } }))
+    const run = async () => {
+      soon.at(-1)!.fn()
+      await settle()
+    }
+    const stop = store.watch(IDS.acme)
+    await settle()
+    expect(soon).toHaveLength(1)
+    await run()
+    await run()
+    expect(soon).toHaveLength(3)
+    for (const [misses, { ms }] of soon.entries()) {
+      expect(ms).toBeGreaterThanOrEqual(flagsRetryMs(misses, 0))
+      expect(ms).toBeLessThanOrEqual(flagsRetryMs(misses, 1))
+    }
+    fail = false
+    await run()
+    expect(store.hasAnswer(IDS.acme)).toBe(true)
+    expect([requests.length, soon.length]).toEqual([4, 3])
+    // what is known may be a minute old: a refresh that fails waits for the next one
+    fail = true
+    await store.load(IDS.acme)
+    expect(soon).toHaveLength(3)
+    stop()
+  })
+
+  test('nobody asks again for a page that is gone, nor after a "no"', async () => {
+    let status = 500
+    const { store, soon } = setup(() => errorAnswer(status, status === 500 ? 'internal' : 'forbidden'))
+    const stop = store.watch(IDS.acme)
+    await settle()
+    stop()
+    expect(soon.map(({ isOff }) => isOff)).toEqual([true])
+    status = 403
+    const stopBeta = store.watch(IDS.beta)
+    await settle()
+    expect(soon).toHaveLength(1)
+    stopBeta()
+  })
+
+  test('the wait for the next question grows to a minute and no further', () => {
+    expect([0, 1, 2, 5, 6, 40].map((misses) => flagsRetryMs(misses, 0))).toEqual([1_000, 2_000, 4_000, 32_000, FLAGS_REFRESH_MS, FLAGS_REFRESH_MS])
   })
 })
 

@@ -160,6 +160,16 @@ NEXGILE_WALK_LOG=1 NEXGILE_E2E_PICTURES=/tmp/pages bun run test:e2e:web -- every
 is delivered off on, and with all of them off. It reads the pages from the lists of the app, so a new one is looked at from its first day. Pages of one test alone:
 `NEXGILE_WALK_ONLY='searches,settings git'`. With `NEXGILE_WALK_LOG` each finding is said at once, and the pictures are for your own eyes.
 
+### Every page, when one question has no answer
+
+```bash
+NEXGILE_WALK_LOG=1 NEXGILE_WALK_ONLY='wiki,settings git' bun run test:e2e:web -- every-request.e2e.ts --project=chromium
+```
+
+`every-request.e2e.ts` opens the same pages (`support/every-place.ts`) in an organisation that has something of most kinds, and lets each thing that a page asks the platform
+fail once. The page is as before then, or it says so and has a button that brings everything back. What a page may leave out without a word stands in the list `EXTRAS` of the
+test, with the reason: a new page belongs there only for something that nobody misses, never for a list that looks empty when it could not be read.
+
 ### What stands out
 
 ```bash
