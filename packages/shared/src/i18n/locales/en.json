@@ -73217,6 +73217,7 @@
   "studio.try.ask.byPapers": "Its values stand in several documents of one scan: the amount of one invoice and the account of another.",
   "studio.try.ask.byPhone": "A telephone number in it costs more than an ordinary call, is in a country that the area has not named, or is not as the agent has read it.",
   "studio.try.ask.byPromised": "Somebody writes that the company has promised this, and nothing that the company has said itself names the amount.",
+  "studio.try.ask.byReach": "Whoever this reaches has written that they want to be reached in another way.",
   "studio.try.ask.byReading": "A day, a time or a number in it comes from a text where it can mean something else, such as 03/04/2027, or 3 pm by another clock.",
   "studio.try.ask.byReadsAlike": "The same was done for a number that reads like this one, such as RE 2027 O815 and RE-2027-0815.",
   "studio.try.ask.bySaidNo": "Somebody whom it is about has said no to what agents do with them.",

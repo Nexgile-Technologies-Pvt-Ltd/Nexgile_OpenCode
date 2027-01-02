@@ -279,6 +279,16 @@ test('for whom somebody writes stands there, and what of the customer this tells
   expect(shownText({ ...request, speaksFor: null } as never)).toBe(shownText(request))
 })
 
+test('how somebody wants to be reached stands there with their words, and what this does', () => {
+  const wish = { what: 'call', sentence: 'Please do not\ncall me.', isForGood: false, hours: null }
+  const lines = (change: object) => shownText({ ...request, askedOtherwise: { wishes: [wish], more: 0, isTheirs: false, time: null, ...change } as never }).split('\n').slice(4).join('\n')
+  expect(lines({})).toStartWith('They have asked for no call, and this calls them: “Please do not\\ncall me.”')
+  expect(new Set(['call', 'text', 'email', 'there', 'hours', 'secret'].map((what) => lines({ wishes: [{ ...wish, what }] }))).size).toBe(6)
+  expect(lines({ wishes: [{ ...wish, what: 'hours', hours: { from: '17:00', until: '00:00', isNot: false } }], time: '14:05' })).toContain('(it was 14:05 there)')
+  expect(lines({ more: 2, isTheirs: true })).toContain('2 more such sentences\nThey have written how they want to be reached. It was read with the access of a person')
+  expect(shownText({ ...request, askedOtherwise: null } as never)).toBe(shownText(request))
+})
+
 test('small ones are added up, and this one is too much with those that went out before', () => {
   const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
   const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]

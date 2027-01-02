@@ -10,7 +10,7 @@ import type { CaseFiles } from '../agent-step/index.ts'
 import type { Json, Observations, RunScope, SeenThrough } from '../contracts/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, startOfRun, type Store } from '../store/index.ts'
+import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, publicIdOf, startOfRun, type Store } from '../store/index.ts'
 import { plain } from './amounts.ts'
 import { datedIn, datedText, dayOf, isOfProgram, momentsSaidIn } from './written-when.ts'
 
@@ -84,7 +84,7 @@ export interface SaidAmountsParts {
 
 /**
  * What somebody has said in a case. `value` is there when it came as one, and `at` when somebody knows when it was written. `read`: the answer of a system,
- * and with whose access. `isOutside`: nobody of the company has given this answer.
+ * and with whose access. `isOutside`: nobody of the company has given this answer, or a visitor of an agent of ours has written this.
  */
 export interface Said {
   by: 'system' | 'rule' | 'person' | 'agent' | 'answer' | 'others'
@@ -213,7 +213,7 @@ export class SaidAmounts {
       for (const id of firstRunIds) {
         const [run, turn, start] = [await getRun(tx, id), await getTurnOfRun(tx, id), await startOfRun(tx, id)]
         if (run) first.push({ input: run.input, at: start?.happenedAt ?? run.createdAt })
-        if (turn) turns.push({ runId: id, said: turn.said, saidAt: turn.saidAt, answered: turn.answered })
+        if (turn) turns.push({ runId: id, said: turn.said, saidAt: turn.saidAt, answered: turn.answered, isOutside: publicIdOf(turn.personId) !== null })
       }
       return { key: await readCaseKey(keys, tx, scope), events, first, turns, given: (await listFilesBehind(tx, runId)).filter(({ step }) => step === null) }
     }, 'gateway.said')
@@ -231,8 +231,8 @@ export class SaidAmounts {
       const value = await store.load(areaId, input)
       yield { by: 'others', texts: textsOf(value), value, at }
     }
-    for (const { runId: of, said, saidAt, answered } of turns) {
-      yield { by: 'person', texts: [(await this.talk.openSaid({ areaId, runId: of }, key, said))?.text ?? ''], at: saidAt }
+    for (const { runId: of, said, saidAt, answered, isOutside } of turns) {
+      yield { by: 'person', texts: [(await this.talk.openSaid({ areaId, runId: of }, key, said))?.text ?? ''], at: saidAt, ...(isOutside && { isOutside: true as const }) }
       if (answered) yield { by: 'agent', texts: [(await this.talk.openAnswer({ areaId, runId: of }, key, answered))?.text ?? ''] }
     }
     for (const { id } of given) {

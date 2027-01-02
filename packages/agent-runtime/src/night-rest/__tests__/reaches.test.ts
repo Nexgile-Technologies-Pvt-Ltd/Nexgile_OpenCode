@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../contracts/index.ts'
-import { type ActionNames, mayReach, phonesAt, phonesInText, reachedBy, reachesPhones, sendsText, writersIn } from '../reaches.ts'
+import { type ActionNames, mayReach, phonesAt, phonesInText, reachedBy, reachesPhones, sendsText, wayTo, writersIn } from '../reaches.ts'
 
 const action = (id: string, more: Partial<ActionNames> = {}): ActionNames => ({ id, title: 'Do it', connection: 'shop', operation: { operation: id }, ...more })
 const of = (names: ActionNames, input: JsonObject): string => {
@@ -114,4 +114,14 @@ test('a package reaches telephones only when one of its actions does', () => {
   const pack = (id: string, title: string, fields: object) => ({ actions: { [id]: { title, connection: 'shop', call: { operation: id }, input: { type: 'object', properties: fields } } }, connections: null }) as unknown as Parameters<typeof reachesPhones>[0]
   expect(reachesPhones(pack('send-sms', 'Send a text message', { to: { type: 'string' }, text: { type: 'string' } }))).toBe(true)
   expect(reachesPhones(pack('create-customer', 'Save a customer', { name: { type: 'string' }, phone: { type: 'string' } }))).toBe(false)
+})
+
+test('whether a telephone rings until somebody answers, or shows something to read', () => {
+  const ways = (...ids: string[]) => ids.map((id) => wayTo(action(id)))
+  expect(ways('call-customer', 'start-call', 'anruf', 'leave-voicemail')).toEqual(['call', 'call', 'call', 'call'])
+  expect(ways('send-text', 'send-sms', 'send-whatsapp', 'send-message')).toEqual(['text', 'text', 'text', 'text'])
+  expect(wayTo(action('tell-them', { title: 'Call the customer' }))).toBe('call')
+  expect(wayTo(action('reach-out', { connection: 'sms-gateway' }))).toBe('text')
+  // the names say nothing of it, or both
+  expect([...ways('notify', 'save-customer'), wayTo(action('send-it', { title: 'Call them or send a text message' }))]).toEqual([null, null, null])
 })

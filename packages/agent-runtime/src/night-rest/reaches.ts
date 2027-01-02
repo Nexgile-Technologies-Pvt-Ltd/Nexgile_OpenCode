@@ -137,6 +137,18 @@ export function sendsText(action: ActionNames): boolean {
   return has(all, AS_TEXT) && !has(all, AS_CALL)
 }
 
+const SPEAKS = new Set([...AS_CALL].filter((word) => word !== 'whatsapp' && word !== 'fax'))
+const WRITES = new Set([...AS_TEXT, 'whatsapp', 'viber', 'imessage', 'message', 'messages', 'messaging', 'nachricht', 'nachrichten'])
+/** Whether a telephone rings until somebody answers it, or shows something to read. Null: the names of the action do not say it. */
+export function wayTo(action: ActionNames): 'call' | 'text' | null {
+  const { does, all } = wordsOfAction(action)
+  for (const words of [does, all]) {
+    const [speaks, writes] = [has(words, SPEAKS), has(words, WRITES)]
+    if (speaks !== writes) return speaks ? 'call' : 'text'
+  }
+  return null
+}
+
 /** `+49 (0)170 1234567`, `0049 170 1234567` and `whatsapp:+491701234567` are one telephone. */
 function bare(value: string): string {
   const phone = phoneIn(value)

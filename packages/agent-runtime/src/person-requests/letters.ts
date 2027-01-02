@@ -115,19 +115,40 @@ const namesIn = (groups: readonly Fields[]): string[] => groups.flatMap((fields)
   return text === null || text.length > 200 || /\s/u.test(text) || /^\d{4}-\d{2}-\d{2}(?:T|$)/u.test(text) ? [] : [text.toLowerCase()]
 })).slice(0, MOST_NAMES)
 
-/** With `names`: by what something else can name it, such as the number of its ticket. */
-export const namedLettersOfAnswer = (shown: Json, raw: Json = shown): Array<Letter & { names: string[] }> => [...upTo<Letter & { names: string[] }>((function* () {
+export interface NamedLetter extends Letter {
+  /** By what something else can name it, such as the number of its ticket. */
+  names: string[]
+}
+/** Also what only a look at who has written it needs. Nothing of that is kept or shown. */
+export interface WholeLetter extends NamedLetter {
+  /** As the head of a mail calls its sender: "Anna Miller" of "Anna Miller <anna@hill.test>". Null: it says an address alone. */
+  called: string | null
+  /** Its text with what the area hides, to find a number in it again. */
+  rawText: string
+}
+function calledIn(fields: Fields): string | null {
+  const text = textOf(fields.from) ?? ''
+  const end = text.lastIndexOf('<')
+  const name = end > 0 && end <= 200 ? text.slice(0, end).replaceAll('"', ' ').trim() : ''
+  return /\p{L}/u.test(name) && !/[@<>]/u.test(name) ? name : null
+}
+const named = ({ called: _called, rawText: _raw, ...letter }: WholeLetter): NamedLetter => letter
+const withoutNames = ({ names: _, ...letter }: NamedLetter): Letter => letter
+
+export const wholeLettersOfAnswer = (shown: Json, raw: Json = shown): WholeLetter[] => [...upTo<WholeLetter>((function* () {
   for (const { shown: fields, raw: true_, around, among } of groupsIn(shown, raw)) {
     if (!isLetter(fields)) continue
     const contact = addressIn(fields.from)
     yield {
       text: titled(textOf(fields.subject), wordsOf(fields)!), at: timeIn(fields), by: 'email', sender: senderOf(true_),
       name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact, ...(isAnsweredIn(among, fields) && { isAnswered: true as const }), names: namesIn([true_, ...around]),
+      called: calledIn(true_), rawText: titled(textOf(true_.subject), wordsOf(true_) ?? ''),
     }
   }
 })())]
+export const namedLettersOfAnswer = (shown: Json, raw: Json = shown): NamedLetter[] => wholeLettersOfAnswer(shown, raw).map(named)
 /** The letters in the answer of a ready connection, which says of each who has written it. What the company has written itself is none of them. */
-export const lettersOfAnswer = (shown: Json, raw: Json = shown): Letter[] => namedLettersOfAnswer(shown, raw).map(({ names: _, ...letter }) => letter)
+export const lettersOfAnswer = (shown: Json, raw: Json = shown): Letter[] => namedLettersOfAnswer(shown, raw).map(withoutNames)
 
 const SENDERS = /^(?:from|sender|absender|von|reply_?to)$/iu
 /** Without a field for the sender, the only address there is theirs. Of two nobody knows which. */
@@ -139,7 +160,7 @@ const senderIn = (fields: Fields): Json | undefined => {
 const wordsOfInput = (fields: Fields): string[] => Object.entries(fields).flatMap(([key, one]) => (!NOT_NEW.has(key) && typeof one === 'string' && /\S\s+\S/u.test(one) && !(/^(?:subject|title|betreff)$/iu.test(key) && ANSWERS.test(one)) ? [one] : []))
 const NAMES = ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde'] as const
 /** What a run begins with: the fields of a mail as its package calls them, a form of a page, a message of another system. So every text counts. */
-export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Array<Letter & { names: string[] }> => [...upTo<Letter & { names: string[] }>((function* () {
+export const wholeLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): WholeLetter[] => [...upTo<WholeLetter>((function* () {
   for (const { shown: fields, raw: true_, around } of groupsIn(shown, raw)) {
     const texts = wordsOfInput(fields)
     if (texts.length === 0) continue
@@ -147,15 +168,16 @@ export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, 
     const contact = addressIn(senderIn(fields))
     yield {
       text: texts.join('\n\n'), at: timeIn(fields) ?? at, by: addressIn(sender) === null ? 'page' : 'email', sender: addressIn(sender)?.toLowerCase() ?? null,
-      name: nameIn(fields, NAMES), contact, names: namesIn([true_, ...around]),
+      name: nameIn(fields, NAMES), contact, names: namesIn([true_, ...around]), called: calledIn(true_), rawText: wordsOfInput(true_).join('\n\n'),
     }
   }
 })())]
-export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Letter[] => namedLettersOfInput(shown, raw, at).map(({ names: _, ...letter }) => letter)
+export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): NamedLetter[] => wholeLettersOfInput(shown, raw, at).map(named)
+export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Letter[] => namedLettersOfInput(shown, raw, at).map(withoutNames)
 
 const holds = (value: Json | undefined, file: string, depth = DEEPEST): boolean =>
   typeof value === 'string' ? value === file : typeof value === 'object' && value !== null && depth > 0 && Object.values(value).some((one) => holds(one, file, depth - 1))
-type Came = Letter & { names: string[] }
+type Came = NamedLetter
 /**
  * The mail or the ticket of an answer with which this file came, without its words: "see attached" can be all that stands there, or nothing. Null: nobody
  * has sent it, as what lies in a folder of a system, or the company has.

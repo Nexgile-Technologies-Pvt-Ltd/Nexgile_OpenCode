@@ -100,6 +100,16 @@ describe('a letter that came with the mail of a run', () => {
     for (const word of ['rosa', 'Rosa', 'burnt', 'lawyer', 'letter.pdf']) expect(rows, word).not.toContain(word)
   })
 
+  test('how they want to be reached goes to the agent alone: nobody keeps a list of it', async () => {
+    const { scope, file } = await mailed()
+    const { wishes, ...others } = await look(scope, file, text(paper('My lamp flickers. Please do not call me, I am at work.')))
+    expect(others).toEqual({})
+    expect(wishes).toHaveLength(1)
+    expect(wishes![0]).toContain('do not call them')
+    expect(wishes![0]).not.toContain('at work')
+    expect(await inShort()).toEqual([])
+  })
+
   test('read again by this agent, by another one of the case, or by many at once, it is one thing', async () => {
     const { scope, file } = await mailed()
     const all = text(paper(`${HURT} ${DELETE} ${LAWYER}`))

@@ -32,6 +32,7 @@ import type { Recipients } from './recipients.ts'
 import type { RightAmounts } from './right-amounts.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
+import type { HowToReach } from '../how-to-reach/index.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
 import type { SpokenFor } from '../speaks-for/index.ts'
@@ -466,6 +467,8 @@ export interface GatewayParts {
   keptBefore?: Pick<KeptBefore, 'known' | 'ahead' | 'forget' | 'isTold'>
   /** Whether the time of an appointment is free, right before it is made or moved. Without it, nobody looks. */
   appointments?: Pick<Appointments, 'odd' | 'isHeard'>
+  /** Without it, whoever writes "please do not call me" is called. */
+  howToReach?: Pick<HowToReach, 'look'>
   clock: Clock
   log: GatewayLog
 }

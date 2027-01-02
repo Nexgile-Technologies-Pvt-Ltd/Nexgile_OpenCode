@@ -49,6 +49,8 @@ function phoneForms(digits: string): string[] {
   const dialled = own.startsWith('0') ? own : `${TRUNK[country] ?? '0'}${own}`
   return [`phone:+${digits}`, `phone:${dialled}`, ...(own.length >= 8 ? [`phone:${own}`] : [])]
 }
+/** The same telephone as people at home write it, for a form that says its country. Any other form is itself. */
+export const spellingsOf = (form: string): string[] => (form.startsWith('phone:+') ? phoneForms(form.slice('phone:+'.length)) : [form])
 /** `+49 (0)170 …`: the 0 in brackets is for who dials it without the country. */
 function phoneIn(text: string): string | null {
   const written = text.trim()

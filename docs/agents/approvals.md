@@ -171,6 +171,10 @@ The other way round, an agent wants to write "as my colleague promised you", and
 
 "I am writing for my mother." Whoever decides reads that sentence above the buttons, that nothing that was read says that they may, and each thing out of the records of the customer that the letter would tell them. An agent that wants to tell them all the same, or to change something for the customer, hears it first. When it wants the same again, a person decides, also where the package asks nobody. Who counts as somebody who may, and what stays their own, stands in ["I am writing for my mother"](for-somebody-else.md).
 
+## Somebody wants to be reached in another way
+
+"Please do not call me, I am at work." Whoever decides about a call, a text message or an email reads that sentence above the buttons, what this would do, and when they can be called. An agent that calls all the same hears it first. When it wants the same again, a person decides, also where the package asks nobody, and a step of a workflow waits for a person at once. After "only after 5 pm" the yes can wait: the call goes out as soon as somebody has said yes. What counts as such a sentence, and whose number is meant, stands in ["please do not call me, I am at work"](how-to-reach.md).
+
 ## Somebody has changed it by hand
 
 The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).

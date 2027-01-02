@@ -289,7 +289,7 @@ export class RunsWorld {
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, happenedAt, isTry = false, program = PROGRAM, files = {}, startedBy = { kind: 'person', id: 'mia' }, above, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; /** What a system over there has said, with `isStart`. */ happenedAt?: Date; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ startedBy?: RunStart['startedBy']; above?: Date; beforeIt?: (tx: AreaTx) => Promise<void> } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, happenedAt, isTry = false, program = PROGRAM, files = {}, startedBy = { kind: 'person', id: 'mia' }, forPerson = null, above, beforeIt }: { /** With whose access it reads. */ forPerson?: string | null; workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; /** What a system over there has said, with `isStart`. */ happenedAt?: Date; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ startedBy?: RunStart['startedBy']; above?: Date; beforeIt?: (tx: AreaTx) => Promise<void> } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -317,7 +317,7 @@ export class RunsWorld {
       await beforeIt?.(tx)
     })
     const start: RunStart = {
-      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy, forPerson: null, input, content, startedAt: startedAt.toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: above ? `above ${runId}` : null,
+      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy, forPerson, input, content, startedAt: startedAt.toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: above ? `above ${runId}` : null,
     }
     await this.engine.start({ runId, program, input: start as unknown as Json })
     return runId

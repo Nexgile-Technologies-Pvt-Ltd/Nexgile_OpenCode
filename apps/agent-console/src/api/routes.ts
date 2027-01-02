@@ -33936,6 +33936,22 @@ export interface ApiRoutes {
         near: Array<string>
         isHidden: boolean
       }>
+      askedOtherwise: {
+        wishes: Array<{
+          what: "call" | "text" | "email" | "there" | "hours" | "secret"
+          sentence: string
+          isForGood: boolean
+          hours: {
+            from: string
+            until: string
+            isNot: boolean
+          } | null
+        }>
+        more: number
+        isTheirs: boolean
+        time: string | null
+        notesNo: "you" | "others" | "nobody"
+      } | null
       otherDay: {
         says: Array<string>
         documents: Array<{
@@ -34927,6 +34943,22 @@ export interface ApiRoutes {
           near: Array<string>
           isHidden: boolean
         }>
+        askedOtherwise: {
+          wishes: Array<{
+            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            sentence: string
+            isForGood: boolean
+            hours: {
+              from: string
+              until: string
+              isNot: boolean
+            } | null
+          }>
+          more: number
+          isTheirs: boolean
+          time: string | null
+          notesNo: "you" | "others" | "nobody"
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -35783,6 +35815,22 @@ export interface ApiRoutes {
           near: Array<string>
           isHidden: boolean
         }>
+        askedOtherwise: {
+          wishes: Array<{
+            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            sentence: string
+            isForGood: boolean
+            hours: {
+              from: string
+              until: string
+              isNot: boolean
+            } | null
+          }>
+          more: number
+          isTheirs: boolean
+          time: string | null
+          notesNo: "you" | "others" | "nobody"
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -36641,6 +36689,22 @@ export interface ApiRoutes {
           near: Array<string>
           isHidden: boolean
         }>
+        askedOtherwise: {
+          wishes: Array<{
+            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            sentence: string
+            isForGood: boolean
+            hours: {
+              from: string
+              until: string
+              isNot: boolean
+            } | null
+          }>
+          more: number
+          isTheirs: boolean
+          time: string | null
+          notesNo: "you" | "others" | "nobody"
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -37497,6 +37561,22 @@ export interface ApiRoutes {
           near: Array<string>
           isHidden: boolean
         }>
+        askedOtherwise: {
+          wishes: Array<{
+            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            sentence: string
+            isForGood: boolean
+            hours: {
+              from: string
+              until: string
+              isNot: boolean
+            } | null
+          }>
+          more: number
+          isTheirs: boolean
+          time: string | null
+          notesNo: "you" | "others" | "nobody"
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{

@@ -1358,6 +1358,7 @@ message Approval {
   Appointment appointment = 94;
   bool mail_in_copy = 95;
   repeated NobodyRead nobody_reads = 96;
+  AskedOtherwise asked_otherwise = 97;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1773,6 +1774,29 @@ message Approval {
     optional string written = 4;
     repeated string near = 5;
     bool is_hidden = 6;
+  }
+
+  message AskedOtherwise {
+    repeated Wish wishes = 1;
+    int64 more = 2;
+    bool is_theirs = 3;
+    optional string time = 4;
+    // One of: you, others, nobody.
+    string notes_no = 5;
+
+    message Wish {
+      // One of: call, text, email, there, hours, secret.
+      string what = 1;
+      string sentence = 2;
+      bool is_for_good = 3;
+      Hours hours = 4;
+
+      message Hours {
+        string from_where = 1 [json_name = "from"];
+        string until = 2;
+        bool is_not = 3;
+      }
+    }
   }
 
   message OtherDay {

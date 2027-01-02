@@ -6,12 +6,14 @@
 import { type Danger, dangersIn } from '@nexgile/agent-spec/danger'
 import { isOfOther, isToSender, type LetterInFile, writerOf } from '@nexgile/agent-spec/letters'
 import { asksAboutOwnData } from '@nexgile/agent-spec/own-data'
+import { wishesIn } from '@nexgile/agent-spec/how-to-reach'
 import { deathsIn } from '@nexgile/agent-spec/passed-away'
 import { setDaysIn } from '@nexgile/agent-spec/set-days'
 import type { FileOfCase } from '../agent-step/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject, Observations, RunScope } from '../contracts/index.ts'
 import { KINDS_FOR_WORK } from '../contracts/index.ts'
 import type { CameIn, LetterDangers } from '../danger/reports.ts'
+import { tellWishes } from '../how-to-reach/told.ts'
 import { fileOfCase } from '../people/case-files.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import { cameInAnswer, cameInInput, type Letter, namedLettersOfAnswer } from '../person-requests/letters.ts'
@@ -21,7 +23,7 @@ import { getRun, getTurnOfRun, type LetterAsk, listObservations, publicIdOf, sta
 import { lettersOfFile } from './letters-of-file.ts'
 
 /** What an agent has to know of the letters in a file that it reads. A type and no interface: a step of a run keeps it. */
-export type HeardInFile = { danger?: Danger[]; ownData?: LetterAsk[]; promised?: PromisedInWork }
+export type HeardInFile = { danger?: Danger[]; ownData?: LetterAsk[]; promised?: PromisedInWork; /** What it hears of how the writer wants to be reached (docs/agents/how-to-reach.md). */ wishes?: string[] }
 
 export interface FileLookedAt {
   scope: RunScope
@@ -63,7 +65,7 @@ export class LettersInFiles {
     const letters = lettersOfFile(file)
     const today = this.options.clock.now().toISOString().slice(0, 10)
     const year = Number(today.slice(0, 4))
-    const telling = letters.filter(({ text, day }) => dangersIn(text).length > 0 || asksAboutOwnData(text).length > 0 || deathsIn(text, { year }).length > 0 || setDaysIn(text, day ?? today).length > 0)
+    const telling = letters.filter(({ text, day }) => dangersIn(text).length > 0 || asksAboutOwnData(text).length > 0 || deathsIn(text, { year }).length > 0 || setDaysIn(text, day ?? today).length > 0 || wishesIn(text).length > 0)
     if (telling.length === 0) return {}
     const origin = await this.originOf(scope, id)
     if (origin === null) return {}
@@ -77,8 +79,10 @@ export class LettersInFiles {
     const danger = dangers.find(areaId, () => all.map(({ letter }) => letter), among)
     const asks = ownData.find(areaId, () => toUs, { among, isOfColleague })
     const days = isOfColleague ? [] : wanted.find(areaId, () => toUs)
+    const wished = isOfColleague ? null : tellWishes(toUs.flatMap(({ text }) => wishesIn(text)))
+    const wishes = wished !== null && { wishes: [wished] }
     const texts = [...new Set([...danger.flatMap(({ sentences, letter: { name } }) => [...sentences, name ?? '']), ...asks.flatMap(({ sentence, letter: { name }, died }) => [sentence, name ?? '', ...(died?.marks.map(({ is }) => is) ?? [])]), ...days.map(({ sentence }) => sentence)])].filter((text) => text !== '')
-    if (texts.length === 0) return {}
+    if (texts.length === 0) return { ...wishes }
     const hidden = await hide(texts)
     if (hidden === null) return {}
     const shown = new Map(texts.map((text, index) => [text, hidden[index]!]))
@@ -87,7 +91,7 @@ export class LettersInFiles {
     const withPeople = await dangers.keep(scope, danger.map((one) => ({ ...of(one), sentences: one.sentences.map((text) => shown.get(text)!) })), (isHere && mail.readIn) || undefined, mail ?? undefined)
     const asked = await ownData.keep(scope, asks.map((one) => ({ ...of(one), sentence: shown.get(one.sentence)!, ...(one.died && { died: { ...one.died, marks: one.died.marks.filter(({ is }) => shown.get(is) === is) } }) })))
     const promised = await wanted.keep(scope, days.map((one) => ({ ...one, sentence: shown.get(one.sentence)! })))
-    return { ...(withPeople.length > 0 && { danger: withPeople }), ...(asked.length > 0 && { ownData: asked }), ...(promised && { promised }) }
+    return { ...(withPeople.length > 0 && { danger: withPeople }), ...(asked.length > 0 && { ownData: asked }), ...(promised && { promised }), ...wishes }
   }
 
   /** Null: nobody outside has sent it. An agent has written it, it lies in a folder of a system, or somebody tries a draft. */

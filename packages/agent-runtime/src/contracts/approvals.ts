@@ -280,6 +280,19 @@ export interface NotAttached {
   why: 'none' | 'unknown' | 'link'
 }
 
+/** Whoever it reaches has written how they want to be reached, and this is another way (docs/agents/how-to-reach.md). */
+export interface AskedOtherwise {
+  /**
+   * The sentences themselves, at most three. `what` is wrong with it: it calls them, writes to them, goes to the address or number that they name (`there`), calls
+   * them at another time (`hours`), or goes to somebody else at their place who must hear nothing of it (`secret`).
+   */
+  wishes: Array<{ what: 'call' | 'text' | 'email' | 'there' | 'hours' | 'secret'; sentence: string; /** "Never call me again": it is meant for more than this case. */ isForGood: boolean; hours: { from: string; until: string; isNot: boolean } | null }>
+  more: number
+  /** One was read with the access of a person, so it stands in `wishes` for nobody. */
+  isTheirs: boolean
+  /** With `hours`: what the clock showed there when a person was asked. */
+  time: string | null
+}
 /** A letter says that its writer speaks for somebody else, and no record that was read says that they may (docs/agents/for-somebody-else.md). */
 export interface SpeaksFor {
   /** The sentences themselves, at most three, and so many more. */
@@ -473,6 +486,8 @@ export interface ApprovalRequest {
   notAttached?: NotAttached
   /** Whoever wrote speaks for somebody else. `askedBy` is `speaks-for-check` when a person is asked because of it alone. */
   speaksFor?: SpeaksFor
+  /** It reaches somebody in another way than they have asked for. `askedBy` is `reach-check` when a person is asked because of it alone. */
+  askedOtherwise?: AskedOtherwise
   /**
    * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
    * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`

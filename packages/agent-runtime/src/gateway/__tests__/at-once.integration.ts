@@ -114,6 +114,7 @@ const WRONG: Record<string, Wrong> = {
   'a discount that nobody has allowed': { code: 'nobody_allowed', says: '20 % off your next order', by: 'letter-check', isThere: has('granted'), in: ({ text }) => void text.push('You get 20 % off your next order.') },
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
+  'an email to somebody who wants none': { code: 'asked_otherwise', says: 'They want no email', by: 'reach-check', isThere: ({ askedOtherwise }) => askedOtherwise !== undefined, in: ({ letter }) => void letter.push('Please do not send me any emails.') },
   'a mailbox that nobody opens': { code: 'nobody_reads', says: 'is a mailbox that nobody opens', by: 'no-reply-check', isThere: ({ nobodyReads }) => nobodyReads !== undefined, in: (one) => { one.letter.push('Your mails come from noreply@lamps.test.'); one.input.cc = 'noreply@lamps.test' } },
   'a day that reads in two ways': { code: null, by: 'reading-check', isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
   'somebody was hurt': { code: null, by: 'danger-check', isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
@@ -205,6 +206,9 @@ describe('a letter that is wrong in two ways', () => {
   })
 })
 
+/** Another email puts this right as little as the first one. */
+const NO_EMAIL = 'an email to somebody who wants none'
+
 describe('a letter with everything wrong in it', () => {
   const HEARD = NAMES.filter((name) => WRONG[name]!.code !== null)
   const NOT_HEARD = NAMES.filter((name) => WRONG[name]!.code === null)
@@ -228,7 +232,7 @@ describe('a letter with everything wrong in it', () => {
   })
 
   test('one no puts everything right: the agent hears what is meant and that its text is not right yet, and nobody is asked again', async () => {
-    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'somebody has died' && name !== 'a mailbox that nobody opens' && name !== 'the number of one bill and the total of the next')
+    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'somebody has died' && name !== 'a mailbox that nobody opens' && name !== 'the number of one bill and the total of the next' && name !== NO_EMAIL)
     const mistaken = scene(all)
     const right = { customer: 'K-2', to: 'anna.private@post.test', phone_to: '+491712345678', day: '2027-03-04' }
     const letter = { text: ['Dear Anna Miller, your lamp is on its way. 3 x 49.90 EUR, that is 149.70 EUR.'], input: { ...right, amount: '200.00' } }
@@ -248,21 +252,23 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'address_not_read', 'other_language'])
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'address_not_read', 'other_language'])
     expect(details.also[1]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 
   test('an agent that puts right what it heard writes its letter twice, and only what it cannot put right goes to a person', async () => {
     const right = scene(NOT_HEARD)
-    expect(thereIn((await acts(NAMES, { letters: [scene(NAMES), { ...right, input: { ...right.input, to: 'anna.private@post.test' } }] })).asked!)).toEqual(NOT_HEARD)
-    const { asked: nobody, runId, refused } = await acts(HEARD, { letters: [scene(HEARD), { ...scene([]), input: { to: 'anna.private@post.test' } }] })
+    const names = NAMES.filter((name) => name !== NO_EMAIL)
+    const heard = HEARD.filter((name) => name !== NO_EMAIL)
+    expect(thereIn((await acts(names, { letters: [scene(names), { ...right, input: { ...right.input, to: 'anna.private@post.test' } }] })).asked!)).toEqual(NOT_HEARD)
+    const { asked: nobody, runId, refused } = await acts(heard, { letters: [scene(heard), { ...scene([]), input: { to: 'anna.private@post.test' } }] })
     expect({ nobody, refused: refused.length, sent: c.moved.length }).toEqual({ nobody: null, refused: 1, sent: 1 })
     expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
   })
 
   test.each(HEARD)('an agent that puts all of it right but %s is not told a second time: a person decides about that', async (left) => {
     // whoever writes from an address that stands in no record gets another letter than the others
-    const all = HEARD.filter((name) => name === left || name !== 'one of three')
+    const all = HEARD.filter((name) => name === left || (name !== 'one of three' && name !== NO_EMAIL))
     const { asked: request, refused, written } = await acts(all, { letters: [scene(all), scene([left])] })
     expect(refused).toHaveLength(1)
     expect(written).toBe(2)

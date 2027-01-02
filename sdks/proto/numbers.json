@@ -876,7 +876,8 @@
       "keeps_otherwise": [93,"list .Approval.KeepsOtherwise"],
       "appointment": [94,".Approval.Appointment"],
       "mail_in_copy": [95,"bool"],
-      "nobody_reads": [96,"list .Approval.NobodyRead"]
+      "nobody_reads": [96,"list .Approval.NobodyRead"],
+      "asked_otherwise": [97,".Approval.AskedOtherwise"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1931,6 +1932,24 @@
       "at": [1,"string"],
       "run": [2,"string"],
       "state": [3,"string"]
+    },
+    "Approval.AskedOtherwise": {
+      "wishes": [1,"list .Approval.AskedOtherwise.Wish"],
+      "more": [2,"int64"],
+      "is_theirs": [3,"bool"],
+      "time": [4,"string"],
+      "notes_no": [5,"string"]
+    },
+    "Approval.AskedOtherwise.Wish": {
+      "what": [1,"string"],
+      "sentence": [2,"string"],
+      "is_for_good": [3,"bool"],
+      "hours": [4,".Approval.AskedOtherwise.Wish.Hours"]
+    },
+    "Approval.AskedOtherwise.Wish.Hours": {
+      "from_where": [1,"string"],
+      "until": [2,"string"],
+      "is_not": [3,"bool"]
     }
   },
   "calls": {

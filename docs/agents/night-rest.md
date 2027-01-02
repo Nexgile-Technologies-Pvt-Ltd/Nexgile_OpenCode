@@ -78,6 +78,8 @@ When the time of the run is over before the morning, nothing waits. The step get
 - **It does not count.** What was ready at night for the same customer goes out together in the morning. [How many messages one person gets](messages-to-one.md) is a rule of its own, and it counts them then: of the fourth one a person is asked.
 - **It does not look into the other system.** A service for newsletters that you start at 15:00 and that sends until three in the night does so.
 
+Somebody who has written "only after 5 pm" is called at that time, and that is looked at in every area, with or without this rule: ["please do not call me, I am at work"](how-to-reach.md).
+
 ## For developers
 
 `GET /api/v1/areas/{area}/night-rest` says the rule, whose clock counts where no number says it, what the packages can send, and how many wait. The rule itself is the setting [`nightRest`](area-settings.md). The record has `action.put_off` with the time, the reason (`early`, `late`, `day`, `holiday`) and the clocks that counted, once for each time. In the answer of a run, `waitsFor` has an entry `time` with the key `not_at_this_hour`, and an approval has `notNow`. `POST /api/v1/areas/{area}/runs/{run}/let-out` with the `id` of that entry as `step`, and a `reason`, sends it now; the record then has `action.let_out`.

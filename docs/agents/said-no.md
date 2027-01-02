@@ -23,6 +23,8 @@ Somebody can have said no to more than one of these. Then the strictest holds.
 
 **Which one for somebody who wants no advertising but still gets invoices?** "No program decides about them alone": a person sees each letter before it goes out. "No agent writes to them" would refuse the invoice too.
 
+**"Please do not call me, I am at work"** is no such no. It is about one way, and mostly about this one matter, and it holds [without any entry](how-to-reach.md).
+
 ## Write it down
 
 1. Open the [request](requests-of-people.md) of the person, and press **Hold agents back** under "What agents keep to". The address, telephone number and customer number that the request knows are filled in. Without a request: press

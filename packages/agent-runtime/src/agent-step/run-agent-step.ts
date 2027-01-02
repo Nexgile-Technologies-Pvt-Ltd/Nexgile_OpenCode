@@ -80,6 +80,8 @@ import { answerConfirms } from '../gateway/told-of-promises.ts'
 import { answerGrants } from '../gateway/grants.ts'
 import { kindsOf, type NotAttachedLetter, notAttachedIn, notAttachedInWords } from '../not-attached/letters.ts'
 import { answerSeenNothing, tellNotAttached } from '../not-attached/told.ts'
+import { wishesOfInput, wishesOfWords } from '../how-to-reach/heard-in.ts'
+import { tellWishes } from '../how-to-reach/told.ts'
 import { letterInWords, lettersIn } from '../speaks-for/letters.ts'
 import { answerGivesAway, TELL_VISITOR, tellSpeaksFor } from '../speaks-for/told.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
@@ -284,7 +286,7 @@ class AgentStep {
   /** The text of the files that the input names. */
   private read: readonly SourceText[] = []
   /** What the company has to do with the matter: of the request, and what stands in the letters that came as files. */
-  private toKnow: Pick<AgentStepRequest, 'danger' | 'ownData' | 'promised'>
+  private toKnow: Pick<AgentStepRequest, 'danger' | 'ownData' | 'promised'> & Pick<HeardInFile, 'wishes'>
   private wasAsked: Letter | null = null
   /** What a sentence of the answer can rest on (SAF-5). */
   private readonly things: ReadThing[] = []
@@ -491,6 +493,15 @@ class AgentStep {
   /** Letters that say that something is attached, and nothing came with them. */
   private without: NotAttachedLetter[] = []
 
+  /** What it hears from the beginning of how whoever has written wants to be reached. A colleague who talks with it is no customer, and speaks of others. */
+  private tellOfWishes(): string[] {
+    const { agent, chat, input } = this.request
+    if (chat && !agent.isPublic) return []
+    const said = tellWishes(chat ? [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text].flatMap(wishesOfWords) : wishesOfInput(input), chat !== undefined)
+    const all = [...new Set([...(said === null ? [] : [said]), ...(this.toKnow.wishes ?? [])])]
+    return all.length === 0 ? [] : [`# How they want to be reached\n\n${all.join('\n\n')}`]
+  }
+
   /** What it hears from the beginning of a letter whose writer speaks for somebody else. Whoever has an account and talks with it is a colleague, and asks about customers all day. */
   private tellOfSpeaksFor({ texts }: ReadInput): string[] {
     const { agent, chat, input } = this.request
@@ -557,7 +568,7 @@ class AgentStep {
       const { chat, onlyThanks, mailInCopy, sameLetter, time: { timeZone } } = this.request
       const { promised } = this.toKnow
       const people = withPeople(this.toKnow)
-      const own = [...(people === null ? [] : [people]), ...(mailInCopy ? [ONLY_IN_COPY] : []), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(sameLetter ? [aboutSameLetter(sameLetter, timeZone)] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files)].map((one) => `\n\n${one}`).join('')
+      const own = [...(people === null ? [] : [people]), ...(mailInCopy ? [ONLY_IN_COPY] : []), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(sameLetter ? [aboutSameLetter(sameLetter, timeZone)] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files), ...this.tellOfWishes()].map((one) => `\n\n${one}`).join('')
       this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
       this.ofRuntime = own.length
       this.shared = shared
@@ -734,12 +745,12 @@ class AgentStep {
   }
 
   /** What stands in an attached letter it hears as what stands in its mail. */
-  private hearOfLetters({ danger = [], ownData = [], promised }: HeardInFile): void {
-    const { danger: before = [], ownData: asked = [], promised: known } = this.toKnow
+  private hearOfLetters({ danger = [], ownData = [], promised, wishes = [] }: HeardInFile): void {
+    const { danger: before = [], ownData: asked = [], promised: known, wishes: wished = [] } = this.toKnow
     const isKnown = (one: PromisedInWork['promised'][number]): boolean => known?.promised.some(({ what, dueOn, fromThem }) => what === one.what && dueOn === one.dueOn && fromThem === one.fromThem) === true
     const days = promised?.promised.filter((one) => !isKnown(one)) ?? []
     const wanted = promised && days.length > 0 ? { today: promised.today, promised: [...(known?.promised ?? []), ...days] } : known
-    this.toKnow = { danger: [...new Set([...before, ...danger])], ownData: [...new Set([...asked, ...ownData])], ...(wanted && { promised: wanted }) }
+    this.toKnow = { danger: [...new Set([...before, ...danger])], ownData: [...new Set([...asked, ...ownData])], ...(wanted && { promised: wanted }), ...(wished.length + wishes.length > 0 && { wishes: [...wished, ...wishes] }) }
   }
 
   /** The files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */

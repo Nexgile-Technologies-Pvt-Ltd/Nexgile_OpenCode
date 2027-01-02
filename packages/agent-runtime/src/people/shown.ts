@@ -255,6 +255,17 @@ function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']
 }
 
 /** What stands in the calendar at the time of the appointment, or that this time is over. */
+const OTHERWISE: Record<NonNullable<ApprovalRequest['askedOtherwise']>['wishes'][number]['what'], string> = {
+  call: 'They have asked for no call, and this calls them', text: 'They have asked for no such message, and this sends them one', email: 'They have asked for no email, and this is one',
+  there: 'They have asked that nothing goes to this address or number', hours: 'They have said when they can be called, and it is another time', secret: 'They have asked that somebody near them hears nothing of it, and this goes there',
+}
+function askedOtherwiseLines({ wishes, more, isTheirs, time }: NonNullable<ApprovalRequest['askedOtherwise']>): string[] {
+  return [
+    ...wishes.map(({ what, sentence }) => `${OTHERWISE[what]}${what === 'hours' && time !== null ? ` (it was ${time} there)` : ''}: “${line(sentence)}”`),
+    ...(more > 0 ? [`  ${more} more such sentences`] : []),
+    ...(isTheirs ? ['They have written how they want to be reached. It was read with the access of a person, so what was written is not shown'] : []),
+  ]
+}
 function appointmentLines({ from, until, isSeries, timeZone, taken, more, isPast, free }: NonNullable<ApprovalRequest['appointment']>): string[] {
   const when = (one: { from: string; until: string }): string => timeWords(one, timeZone)
   return [
@@ -348,6 +359,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))
   if (request.appointment) lines.push(...appointmentLines(request.appointment))
   if (request.nobodyReads) lines.push(...nobodyLines(request.nobodyReads))
+  if (request.askedOtherwise) lines.push(...askedOtherwiseLines(request.askedOtherwise))
   for (const { kind, path, written, read, is, inField, amountIs } of request.unfinished ?? []) {
     if (kind === 'wrong_amount') {
       lines.push(wrongAmountLine({ path, written, read, is, amountIs }))

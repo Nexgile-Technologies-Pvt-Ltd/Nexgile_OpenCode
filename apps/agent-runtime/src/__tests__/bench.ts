@@ -371,6 +371,8 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = ne
 // and those of guardrails as a service (GRD-6): in the first ones each test makes its policies, one has neither the pages that change settings nor the part "programs", and in one two people agree to each change
 for (const id of ['gauntlet', 'gorget', 'greave', 'vambrace', 'sabaton', 'pauldron']) BUDGET_AREAS[id] = { parts: ['organization_rules', 'programs', 'settings'] }
 BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
+// and of somebody who wants no call ever again: here is the list of those who have said no
+BUDGET_AREAS.baldric = { parts: ['organization_rules'] }
 // in this one a model can say what a text is about
 BUDGET_AREAS.cuisse = { parts: ['organization_rules', 'programs'] }
 // and those of rules in words (GRD-4), which a model judges

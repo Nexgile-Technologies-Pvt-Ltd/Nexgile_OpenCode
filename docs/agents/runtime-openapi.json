@@ -263777,6 +263777,98 @@
                         ]
                       }
                     },
+                    "askedOtherwise": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "wishes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "call",
+                                  "text",
+                                  "email",
+                                  "there",
+                                  "hours",
+                                  "secret"
+                                ]
+                              },
+                              "sentence": {
+                                "type": "string"
+                              },
+                              "isForGood": {
+                                "type": "boolean"
+                              },
+                              "hours": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "pattern": "^\\d{2}:\\d{2}$"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "pattern": "^\\d{2}:\\d{2}$"
+                                  },
+                                  "isNot": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "until",
+                                  "isNot"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "sentence",
+                              "isForGood",
+                              "hours"
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isTheirs": {
+                          "type": "boolean"
+                        },
+                        "time": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "pattern": "^\\d{2}:\\d{2}$"
+                        },
+                        "notesNo": {
+                          "type": "string",
+                          "enum": [
+                            "you",
+                            "others",
+                            "nobody"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "wishes",
+                        "more",
+                        "isTheirs",
+                        "time",
+                        "notesNo"
+                      ]
+                    },
                     "otherDay": {
                       "type": [
                         "object",
@@ -265777,6 +265869,7 @@
                     "cameIn",
                     "speaksFor",
                     "nobodyReads",
+                    "askedOtherwise",
                     "otherDay",
                     "notAttached",
                     "appointment",
@@ -270054,6 +270147,98 @@
                             ]
                           }
                         },
+                        "askedOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wishes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "call",
+                                      "text",
+                                      "email",
+                                      "there",
+                                      "hours",
+                                      "secret"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": "string"
+                                  },
+                                  "isForGood": {
+                                    "type": "boolean"
+                                  },
+                                  "hours": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "until": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "isNot": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "until",
+                                      "isNot"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence",
+                                  "isForGood",
+                                  "hours"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "time": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^\\d{2}:\\d{2}$"
+                            },
+                            "notesNo": {
+                              "type": "string",
+                              "enum": [
+                                "you",
+                                "others",
+                                "nobody"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "wishes",
+                            "more",
+                            "isTheirs",
+                            "time",
+                            "notesNo"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -272054,6 +272239,7 @@
                         "cameIn",
                         "speaksFor",
                         "nobodyReads",
+                        "askedOtherwise",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -275317,6 +275503,98 @@
                             ]
                           }
                         },
+                        "askedOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wishes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "call",
+                                      "text",
+                                      "email",
+                                      "there",
+                                      "hours",
+                                      "secret"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": "string"
+                                  },
+                                  "isForGood": {
+                                    "type": "boolean"
+                                  },
+                                  "hours": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "until": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "isNot": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "until",
+                                      "isNot"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence",
+                                  "isForGood",
+                                  "hours"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "time": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^\\d{2}:\\d{2}$"
+                            },
+                            "notesNo": {
+                              "type": "string",
+                              "enum": [
+                                "you",
+                                "others",
+                                "nobody"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "wishes",
+                            "more",
+                            "isTheirs",
+                            "time",
+                            "notesNo"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -277317,6 +277595,7 @@
                         "cameIn",
                         "speaksFor",
                         "nobodyReads",
+                        "askedOtherwise",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -280579,6 +280858,98 @@
                             ]
                           }
                         },
+                        "askedOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wishes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "call",
+                                      "text",
+                                      "email",
+                                      "there",
+                                      "hours",
+                                      "secret"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": "string"
+                                  },
+                                  "isForGood": {
+                                    "type": "boolean"
+                                  },
+                                  "hours": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "until": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "isNot": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "until",
+                                      "isNot"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence",
+                                  "isForGood",
+                                  "hours"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "time": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^\\d{2}:\\d{2}$"
+                            },
+                            "notesNo": {
+                              "type": "string",
+                              "enum": [
+                                "you",
+                                "others",
+                                "nobody"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "wishes",
+                            "more",
+                            "isTheirs",
+                            "time",
+                            "notesNo"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -282579,6 +282950,7 @@
                         "cameIn",
                         "speaksFor",
                         "nobodyReads",
+                        "askedOtherwise",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -285842,6 +286214,98 @@
                             ]
                           }
                         },
+                        "askedOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wishes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "call",
+                                      "text",
+                                      "email",
+                                      "there",
+                                      "hours",
+                                      "secret"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": "string"
+                                  },
+                                  "isForGood": {
+                                    "type": "boolean"
+                                  },
+                                  "hours": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "until": {
+                                        "type": "string",
+                                        "pattern": "^\\d{2}:\\d{2}$"
+                                      },
+                                      "isNot": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "until",
+                                      "isNot"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence",
+                                  "isForGood",
+                                  "hours"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "time": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^\\d{2}:\\d{2}$"
+                            },
+                            "notesNo": {
+                              "type": "string",
+                              "enum": [
+                                "you",
+                                "others",
+                                "nobody"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "wishes",
+                            "more",
+                            "isTheirs",
+                            "time",
+                            "notesNo"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -287842,6 +288306,7 @@
                         "cameIn",
                         "speaksFor",
                         "nobodyReads",
+                        "askedOtherwise",
                         "otherDay",
                         "notAttached",
                         "appointment",
