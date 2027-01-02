@@ -1,12 +1,13 @@
 /** The MCP servers that a person entered in their editor (CLI-3), with real servers: a process, and one over HTTP. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { EditorServer } from '@nexgile/shared/agent/editor'
 import { setManagedSettingsStateForTests } from '@nexgile/shared/managed-settings/loader'
 import { resetMcpServersEnabledCache } from '@nexgile/shared/mcp-config/servers-enabled'
 import { McpClientPool, proxyToolName } from '@nexgile/shared/mcp'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { setSessionEditor, takeSessionEditor, type ChatEditor } from './session-manager/editor'
 import { connectEditorServers, editorServerRefusal, editorServerSlugs } from './session-manager/editor-servers'
@@ -58,7 +59,7 @@ afterEach(async () => {
   resetMcpServersEnabledCache()
   if (before === undefined) delete process.env.NEXGILE_CONFIG_DIR
   else process.env.NEXGILE_CONFIG_DIR = before
-  rmSync(root, { recursive: true, force: true })
+  await removeFolder(root)
 })
 
 const shop = (more: string[] = [], env: Record<string, string> = { KEY: 'key-of-the-shop' }, name = 'The Shop'): EditorServer => ({ name, command: process.execPath, args: [join(root, 'server.mjs'), join(root, 'pids'), ...more], env })

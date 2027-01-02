@@ -2,13 +2,17 @@
  * Which commits changed some lines, asked of repositories built for it: a first commit, a rename, a split file, a
  * formatting commit, merges, a revert, a partial and a shallow clone. Each answer is the commits by their texts.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import { codeHistory, type CodeHistory, type CodeHistoryQuestion, type LinesAt } from '../history.ts'
 import { BuiltRepository, git } from './repository.ts'
+
+// Each of these starts dozens of programs, and Windows needs long to start one
+setDefaultTimeout(30_000)
 
 /** Git 2.45 and later end a time in UTC with "Z" (macOS has such a one), the ones before with "+00:00". */
 const midnight = (day: string): string => expect.stringMatching(new RegExp(`^${day}T00:00:00(Z|\\+00:00)$`))
@@ -328,7 +332,7 @@ describe('codeHistory in a partial clone', () => {
   beforeEach(() => {
     for (let n = 1; n <= 40; n++) repo.commit(n === 20 ? 'Pay within 37 days' : `Change ${n}`, { [FILE]: `${terms(n < 20 ? 30 : 37)}${Array.from({ length: 200 }, (_, i) => `// ${n * i}`).join('\n')}\n` })
   })
-  afterEach(() => rmSync(join(clone, '..'), { recursive: true, force: true }))
+  afterEach(() => removeFolderNow(join(clone, '..')))
 
   it('answers as a whole clone does, and does not make the clone larger', async () => {
     clone = repo.clone('--filter=blob:none')

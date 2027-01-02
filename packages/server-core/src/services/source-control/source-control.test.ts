@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,6 +23,9 @@ import {
 import { withGitEnv } from './git-exec'
 import { parsePorcelainV2 } from './status'
 import { buildCommitMessagePrompt, collectCommitContext, CONVENTIONAL_HEADER, normalizeCommitMessage } from './commit-message'
+
+// Each of these starts dozens of programs, and Windows needs long to start one
+setDefaultTimeout(30_000)
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' }
 const savedEnv: Record<string, string | undefined> = {}
@@ -149,8 +152,9 @@ describe('status, staging and commits', () => {
 
   it('names the first branch "main", or as the person set it in git', async () => {
     const config = join(base, 'person.gitconfig')
-    const before = process.env.GIT_CONFIG_GLOBAL
-    process.env.GIT_CONFIG_GLOBAL = config
+    // The whole computer may have a name too: whoever installs Git for Windows chooses one
+    const before = { GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM }
+    Object.assign(process.env, { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' })
     try {
       const branchOf = async (name: string) => {
         const dir = join(base, name)
@@ -163,8 +167,10 @@ describe('status, staging and commits', () => {
       writeFileSync(config, '[init]\n\tdefaultBranch = trunk\n')
       expect(await branchOf('named-by-them')).toBe('trunk')
     } finally {
-      if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL
-      else process.env.GIT_CONFIG_GLOBAL = before
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
     }
   })
 
@@ -512,8 +518,8 @@ describe('sync with a remote', () => {
     await createBranch(mine, 'feature/new')
     expect(await push(mine)).toEqual({ published: true })
     expect((await repoStatus(mine)).upstream).toBe('origin/feature/new')
-    // About 40 git processes: a few ms each on macOS and Linux, 100-250 ms each on Windows
-  }, 30_000)
+    // Some 120 git processes: a few ms each on macOS and Linux, 100-250 ms each on Windows
+  }, 120_000)
 })
 
 describe('AI commit message', () => {

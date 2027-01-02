@@ -427,7 +427,7 @@ describe.skipIf(!posixSockets)('connectThroughInbound (RUN-13: the debugger reac
 
 // The bridge runs only inside bubblewrap's sandbox (a limited network on Linux), with a POSIX shell for its command
 // (/bin/sh here): Windows never starts it
-describe('ports that are not for the workspace', () => {
+describe.skipIf(!posixSockets)('ports that are not for the workspace', () => {
   it('are neither listed nor reached, also when somebody names their owner (SHW-6)', async () => {
     const own = await fakeBridge('editor', { kind: 'serve', ports: [8765, 3000] })
     const listed = await fakeBridge('listed', { kind: 'says', answer: 'PORTS 3000 8765\n' })
