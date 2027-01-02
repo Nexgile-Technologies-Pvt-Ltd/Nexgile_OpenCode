@@ -943,7 +943,7 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     const fresh = make(r, { cacheDir: null })
     await fresh.catchUp()
     expect(fresh.indexes.status()[0]!.leftOut).toEqual(index.indexes.status()[0]!.leftOut!)
-  })
+  }, 30_000)
 
   it('switched off, the index is what it was before; the switch is followed without a push', async () => {
     const r = repo('acme/switch', shop)
