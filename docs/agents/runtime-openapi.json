@@ -250540,7 +250540,10 @@
                       "type": "boolean"
                     },
                     "answered": {
-                      "type": "array",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "type": "object",
                         "properties": {

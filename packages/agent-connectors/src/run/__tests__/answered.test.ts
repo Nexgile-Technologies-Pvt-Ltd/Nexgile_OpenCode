@@ -149,7 +149,7 @@ describe('Gmail', () => {
   const mail = (id: string, from: string, to: string, { at = AFTER, labels = ['INBOX'], more = {} }: { at?: string; labels?: string[]; more?: Record<string, string> } = {}): JsonObject =>
     ({ id, threadId: 't1', labelIds: labels, snippet: `Words ${id}`, internalDate: String(Date.parse(at)), payload: head({ From: from, To: to, ...more }) })
   const SENT = { labels: ['SENT'] }
-  const answers = (messages: JsonObject[], own = 'support@acme.test'): Answers => ({ '/users/me/messages/{id}': { id: 'm1', threadId: 't1' }, '/users/me/threads/{thread}': { messages }, '/userinfo': { email: own } })
+  const answers = (messages: JsonObject[], own = 'support@acme.test'): Answers => ({ '/users/me/messages/{id}': { id: 'm1', threadId: 't1' }, '/users/me/threads/{thread}': { messages }, '/users/me/profile': { emailAddress: own } })
   const INPUT = { mail: 'm1', to: ['Kim@northwind.test'], text: 'x' }
   test('what this mailbox has sent counts, and a colleague who has answered from an own address', async () => {
     const found = await look('google-workspace', INPUT, answers([

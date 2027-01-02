@@ -72,6 +72,17 @@ For weeks the refunds were of 40 euros or so, and two hundred of them got a yes.
 
 It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
 
+## A colleague has answered already
+
+An answer to a customer waits for a yes, and meanwhile a colleague answers by hand in the help desk. The page says so above the buttons: "Eddie Editor has answered the customer already", with the time and the beginning of what they wrote. So do the cards in a conversation and in a [chat program](#in-a-chat-program). While the page is open, the system is asked once a minute, and when nobody has answered, the page says that too, and when it asked.
+
+- **It was there when this was asked.** Then a person is asked because of it (`answered-check`), also where the package asks for no approval. They say yes only when this still has to be said. Such a request is never decided together with others (`approval.together`).
+- **It came afterwards.** After a yes the answer does not go out like this. The run reads the conversation and decides anew, or, where the package has no read for that, a person is asked once more with the new message on the page.
+- **Nobody can tell.** When the system does not say it, the page tells whoever decides to look there first.
+- **In the mailbox of a person** only they read what stands there. Others read that there is an answer and since when.
+
+The decision keeps what stood there. [When somebody else has answered the customer](observations.md#when-somebody-else-has-answered-the-customer) says what counts as an answer, and [which systems can tell it](customer-systems.md#has-somebody-answered-already).
+
 ## An email stands behind it
 
 Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.

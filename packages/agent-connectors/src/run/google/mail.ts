@@ -278,7 +278,8 @@ const answeredSince: Answered = async (parts) => {
   if (mail.status === 404) return { conversation: '', answers: [] }
   const { threadId: thread } = mail.value as unknown as Mail
   const { value } = await parts.ask({ method: 'GET', path: '/users/me/threads/{thread}', query: { format: 'metadata', metadataHeaders: [...HEAD, ...OF_PROGRAMS] } }, { thread: inAnswer(thread, 'the number of the conversation') })
-  const own = async (): Promise<string> => String(((await parts.ask({ method: 'GET', at: 'account', path: '/userinfo' })).value as { email?: string }).email ?? '')
+  // the rights for mail are enough for it, also where a service account acts for somebody: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile
+  const own = async (): Promise<string> => String(((await parts.ask({ method: 'GET', path: '/users/me/profile' })).value as { emailAddress?: string }).emailAddress ?? '')
   const found: FoundThere[] = []
   for (const one of (value as unknown as { messages: Mail[] }).messages) {
     const [labels, at, from] = [one.labelIds ?? [], Number(one.internalDate ?? 0), peopleIn(headOf(one, 'From'))[0]]

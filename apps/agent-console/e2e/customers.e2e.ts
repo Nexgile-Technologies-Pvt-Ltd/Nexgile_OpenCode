@@ -160,3 +160,50 @@ test('the catalogue shows the systems of the desk, and says that only an adminis
   await expect(main(page).getByText('Nur das Konto eines Administrators bekommt von Zendesk')).toHaveCount(3)
   await looksRight(page)
 })
+
+test('a colleague is faster: whoever has to say yes reads it at once, and after a yes nothing goes out before they have seen it', async ({ bench, context }) => {
+  const { api, ticket, approval, waiting, mails } = await waits(bench, context, 'tickets-two', { customer: 'kim', subject: 'Smoke again', text: 'It smokes again.' })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/tickets-two/inbox/${approval}`)
+  await expect(main(page)).toContainText('Nobody else has answered the customer so far.')
+  // the page has been open for a while when a colleague writes in the help desk by hand
+  const said = 'Dear Kim, our technician is on the way. <b>Please wait</b>'
+  await bench.tell('inSystem', { system: 'zendesk', command: 'change', input: { person: 'eddie', ticket: String(ticket), answer: said } })
+  const title = main(page).getByText('Eddie Editor has answered the customer already')
+  // for ten seconds everybody gets the answer of the last look
+  await expect(async () => {
+    await page.reload()
+    await expect(title).toBeVisible({ timeout: 2_500 })
+  }).toPass({ timeout: 30_000 })
+  await expect(main(page).getByText(said)).toBeVisible()
+  await expect(main(page)).toContainText('After a yes it does not go out like this')
+  const yes = page.getByRole('button', { name: /^Answer the customer/ })
+  expect((await title.boundingBox())!.y).toBeLessThan((await yes.boundingBox())!.y)
+  await looksRight(page)
+  await settled(page)
+  await picture(page, 'answered-since')
+
+  // somebody who has not looked says yes: the customer gets nothing more, and the same people are asked with it
+  await yes.click()
+  await expect.poll(async () => { const next = await waiting(); return next !== undefined && next !== approval }, { timeout: 30_000 }).toBe(true)
+  const again = (await waiting())!
+  expect((await mails()).map(({ text }) => text)).toEqual([said])
+  expect(await (await context.request.get(`${api}/approvals/${again}`)).json()).toMatchObject({ state: 'open', answered: [{ by: 'Eddie Editor', text: said }] })
+  await page.goto(`${bench.address}/areas/tickets-two/inbox/${again}`)
+  await expect(title).toBeVisible()
+  await expect(main(page)).toContainText('Say yes only if this still has to be said.')
+  await expect(main(page)).toContainText('There is no other answer since.')
+  await settled(page)
+  await picture(page, 'answered-before')
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main(page).getByText('Eddie Editor hat dem Kunden schon geantwortet')).toBeVisible()
+  await expect(main(page)).toContainText('Sagen Sie nur Ja, wenn das hier noch gesagt werden muss.')
+  await looksRight(page)
+  await page.getByLabel('Sprache').selectOption('en')
+  await settled(page)
+  await page.getByRole('button', { name: 'No, with a reason' }).click()
+  await page.getByLabel('Why not?').fill('Eddie has done it.')
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect.poll(async () => (await (await context.request.get(`${api}/approvals/${again}`)).json()).state, { timeout: 20_000 }).toBe('refused')
+  expect(await mails()).toHaveLength(1)
+})
