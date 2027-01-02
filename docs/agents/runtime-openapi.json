@@ -27624,7 +27624,7 @@
           "200": {
             "description": "`{ \"agents\": [{ \"url\", \"card\" }] }`, in the order of their addresses.",
             "content": {
-              "application/a2a+json": {
+              "application/json": {
                 "schema": {}
               }
             }
