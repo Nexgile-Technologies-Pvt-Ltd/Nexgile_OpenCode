@@ -1,14 +1,16 @@
 /** The password of a file that opens only with one: typed in once, used at once and forgotten (docs/agents/locked-files.md). The Runtime opens the file, and this page never sees what is in it. */
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { serverNow } from '@nexgile/ui/server-clock'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { type Answer, ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
-import { useConsole, useTexts } from '../state/console.tsx'
-import { failureOf, Lost } from '../state/lost.ts'
+import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { failureOf, isHeard, Lost } from '../state/lost.ts'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
-import { Notice } from '../ui/Notice.tsx'
+import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { visible } from '../ui/outside.ts'
 import { Field } from '../ui/PageField.tsx'
+import { useKeptFocus } from '../ui/use-kept-focus.ts'
 
 const LONGEST = 500
 export type OpenedFile = Answer<'files.open'>
@@ -39,24 +41,42 @@ export function OpenLocked({ area, file, isOff = false, onOpened }: OpenLockedPr
   const [isShown, setShown] = useState(false)
   const [isPartly, setPartly] = useState(file.isPartly)
   const [state, setState] = useState<'sends' | ApiError | Lost | null>(null)
-  const input = useRef<HTMLInputElement>(null)
+  /** When the file is open, the field goes away, and the heading of its part gets the keyboard. */
+  const input = useKeptFocus<HTMLInputElement>(isOff)
   const name = visible(file.name)
   const failure = state === 'sends' ? null : state
   const why = failure instanceof ApiError ? (WHY[failure.reason ?? ''] ?? null) : null
+  const lost = failure instanceof Lost ? failure : null
+  /** An answer that never came: the file itself says whether it is open. */
+  const asked = useAnswer('files.get', { params: { area, file: file.id } }, { waits: lost === null })
+  const sentAt = useRef(0)
+  const say = (now: OpenedFile): void => voice.say(t(now.hasPassword ? 'files.locked.opened.partly' : 'files.locked.opened', { name }))
+  const isOpened = (now: OpenedFile): void => {
+    setState(null)
+    setText('')
+    setPartly(now.hasPassword)
+    say(now)
+    onOpened(now)
+    if (now.hasPassword) input.current?.focus()
+  }
+  const wasDone = ({ lock }: OpenedFile): boolean => lock !== null && (lock.state === 'open' || (lock.state === 'partly' && (!isPartly || Date.parse(lock.openedAt ?? '') >= sentAt.current)))
+  useEffect(() => {
+    if (lost !== null && isHeard(asked.at, lost.since) && asked.data && wasDone(asked.data)) isOpened(asked.data)
+  }, [lost, asked.at])
+  /** The page can hear it first and take the field away, and then somebody still waits for the word. */
+  const waits = useRef<(() => void) | null>(null)
+  waits.current = lost && (() => void client('files.get', { params: { area, file: file.id } }).then((now) => wasDone(now) && say(now)).catch(() => {}))
+  useEffect(() => () => waits.current?.(), [])
   const open = async (): Promise<void> => {
     if (state === 'sends') return
     if (text === '') return input.current?.focus()
     setState('sends')
+    sentAt.current = serverNow()
     try {
-      const now = await client('files.open', { params: { area, file: file.id }, body: { password: text } })
-      setState(null)
-      setText('')
-      setPartly(now.hasPassword)
-      voice.say(t(now.hasPassword ? 'files.locked.opened.partly' : 'files.locked.opened', { name }))
-      onOpened(now)
-      if (now.hasPassword) input.current?.focus()
+      isOpened(await client('files.open', { params: { area, file: file.id }, body: { password: text } }))
     } catch (error) {
       setState(failureOf(error))
+      if (!(error instanceof ApiError)) void asked.refresh()
       input.current?.focus()
       input.current?.select()
     }
@@ -84,7 +104,10 @@ export function OpenLocked({ area, file, isOff = false, onOpened }: OpenLockedPr
           </div>
         )}
       </Field>
-      {failure instanceof Lost ? <Notice kind="bad">{t('files.locked.lost')}</Notice> : failure !== null && why === null && <ErrorNotice error={failure} />}
+      <div role="alert" className="empty:hidden">
+        {lost && <NoAnswer text="files.locked.unsure" at={asked.at} lost={lost} />}
+      </div>
+      {failure instanceof ApiError && why === null && <ErrorNotice error={failure} />}
     </div>
   )
 }
