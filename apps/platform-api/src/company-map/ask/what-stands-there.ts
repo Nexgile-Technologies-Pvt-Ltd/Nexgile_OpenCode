@@ -152,7 +152,8 @@ function theirsIn(asked: string, query: string, question: CheckedQuestion, askab
   const found = allOfTheirs(query, question, askable)
   if (found === null) return null
   const of = askable.tables.find(({ name }) => name === found.of)
-  const asking = asked.replace(SPLIT_BY, ' ')
+  // something stands in its place: in "customers by revenue with lifts" the lifts are not right behind the customers
+  const asking = asked.replace(SPLIT_BY, ' · ')
   const names = [found.of.replaceAll('_', ' '), ...(of === undefined ? [] : [of.title, ...(of.also ?? [])])]
   const own = new RegExp(`(?<!\\p{L})(?:${names.map((name) => RegExp.escape(name)).join('|')})`, 'iu')
   if (choosesThem(asking, own) || (names.some((name) => CUSTOMER.test(name)) && choosesThem(asking, CUSTOMER))) return null
