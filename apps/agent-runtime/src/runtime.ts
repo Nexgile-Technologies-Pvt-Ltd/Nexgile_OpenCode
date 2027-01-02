@@ -31,7 +31,7 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, WholeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { RecordDesk } from '@nexgile/agent-runtime/document-records'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
@@ -357,6 +357,8 @@ export interface Runtime {
   readonly searching: BaseSearching
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
+  /** One of them as a file, to take it along. */
+  readonly wholeBases: WholeBases
   readonly measurements: Measurements
   /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
   readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }

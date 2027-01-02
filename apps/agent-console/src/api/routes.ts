@@ -16791,6 +16791,44 @@ export interface ApiRoutes {
       at: string
     }
   }
+  /** What goes along when somebody saves this knowledge base as a file: the documents of the version that answers which people and programs have brought, and which the caller may read. For whoever reads in the base and changes its documents. */
+  'knowledge_bases.whole': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: number
+      documents: number
+      bytes: number
+      hidden: number
+      fromSources: number
+      fromCases: number
+      lost: number
+      parts: Array<{
+        after: string | null
+        to: string | null
+        documents: number
+        bytes: number
+      }>
+    }
+  }
+  /** The knowledge base as a ZIP archive: the files of its documents as somebody gave them, its known questions as a table, and `knowledge-base.json` with everything that is said about each document, and with who may read it. That somebody has taken it stands in the record of the area. */
+  'knowledge_bases.whole_file': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      version?: number
+      after?: string
+      to?: string
+    }
+    body: undefined
+    answer: unknown
+  }
   /** The facts of a knowledge base: which kinds of things and links are approved, how many facts there are and how many wait for a person, and the last readings of its documents. For whoever may search in the base or change its documents. */
   'knowledge_facts.view': {
     params: {
@@ -38297,7 +38335,9 @@ knowledge_bases.questions 1knowledge-bases/{base}/*
 .measurement_file 5file
 .people 3*
 .search_of_run 1runs/{run}/searches/{receipt}
-knowledge_facts.view 1knowledge-bases/{base}/facts
+.whole 1knowledge-bases/{base}/*
+.whole_file 4file
+knowledge_facts.view 3facts
 .set_kinds =4kinds
 .read +4readings
 .change_reading +5{number}

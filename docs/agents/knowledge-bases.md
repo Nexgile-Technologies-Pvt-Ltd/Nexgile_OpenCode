@@ -2,7 +2,7 @@
 
 A knowledge base (German: Wissensbasis) is a set of documents that an area keeps in one place, and in which the agents and workflows of many packages search. Somebody corrects a document, and all of them find the new text within a minute, without a new release. The base remembers what it said before: the record of an old run still opens the document as the agent read it.
 
-This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, how a workflow [keeps a document](#a-step-that-keeps-a-document) in it, who may do what, and how its owner answers for what it says.
+This page says how to make one, how documents come into it, how to [take one to another area](#a-base-as-a-file), how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, how a workflow [keeps a document](#a-step-that-keeps-a-document) in it, who may do what, and how its owner answers for what it says.
 
 It is a new part of the Runtime. An area has it when an administrator has [turned it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
 
@@ -22,7 +22,7 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 | Part of the page | What it does |
 | --- | --- |
 | The list | All bases that you may see, with the owner, where their documents come from (the systems, a website, uploads), how many there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
-| **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
+| **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds. Saves the base [as a file](#a-base-as-a-file), and takes a saved one in |
 | **Sources** | The [websites](#websites-as-a-source) and the places in [SharePoint, Google Drive, Confluence and Notion](#document-systems-as-a-source) that the base reads by itself: what they brought the last time, and what became of each page or file. Whoever may change documents reads them now or pauses them. The owner says which websites there are, and an administrator which places |
 | **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now. When the [known questions](#questions-whose-answer-is-known) were measured with these settings, it says how many find their answer with them and how many with those of now, and warns when that gets worse |
 | **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. After you have changed who searches or how, the list says that it is the one from before. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
@@ -97,6 +97,39 @@ A scanned contract, or a photo of a delivery note, has no text of its own. In an
 - **The page is shown beside the text.** Below the part of a document that stands on a scan, **Show it on the page** opens its picture. A source of an answer in a conversation opens it by itself, with a frame around the words that say the sentence, and a search leads to it with one press. What says something else by now has no frame, and the page says so.
 - **Editors put right what was read wrong.** **Put right what was read** opens the page of the file, where they correct a word or [a part](files.md#see-and-put-right-what-was-found). The base makes a new version of the document with it, which waits for the owner where versions are approved. Whoever only searches there looks at the page and changes nothing. The record of the area has `base.page_corrected` with the person, the page and the word or part, and not what stands there, and `base.page_asked` when somebody has one page read once more.
 - Photos that lie in [SharePoint, Google Drive, Confluence or Notion](document-systems.md), or on a [website](#websites-as-a-source), are not taken: most of them hold no text. A scanned PDF from there is read.
+
+### A base as a file
+
+A base can be saved as a file and taken in from it: into another area, into another installation of the Runtime, or from the area in which you try things out into the one that works. A release brings no documents of a base along, so this is the way for them.
+
+**Save it.** Under **Documents** press **Save as a file**. Before anything is saved the page counts what goes along and what stays out, and why. It is for whoever both reads in the base and changes its documents. That they saved it stands in the record of the area (`base.saved`), with the version and the number of documents.
+
+**Take it in.** For a new base: **New knowledge base**, then **Fill in from a saved knowledge base**. The fields are filled in, and you choose who answers for the base here. For one that is there: under **Add documents** press **Take in a saved knowledge base**, or drop the file there. The page says what comes, for whom, and what stays out. Nothing comes before you press **Take it in**.
+
+| | Goes along |
+| --- | --- |
+| The documents of the version that answers | The files as somebody gave them, with name, title, address, fields, the day of the last change and who may read each one |
+| [How it searches](#how-it-is-searched) | Yes. It is taken over when the new base has no documents yet |
+| The [known questions](#questions-whose-answer-is-known) with their right parts | Yes. They come after the documents, and when an owner has to approve the version, after that: take in the same file once more then |
+| Description, labels, example questions, `needsApproval`, how long versions are kept | They fill in the form of a new base |
+| Documents that a [source](#websites-as-a-source) brings | No. Add the same source in the other area, and it brings them with the rights of today |
+| Documents that a workflow has [kept out of a case](#when-a-case-is-deleted) | No. They are deleted with their case, and nobody would do that in a copy |
+| Documents that you may not read yourself | No. The page says how many there are, because you may change the base. Whoever may read all of them saves it instead |
+| The owner, editors and searchers of the base, and its packages | No. They are chosen where it arrives |
+| Older versions, approvals, measurements, what was asked | No |
+
+- **Nobody may read more in the new place than in the old one.** A document for some only stays for these only. When a document of the same name is there already for others, only whoever may read both gets it. If nobody is left, it stays out, and the page names it.
+- **Roles go by their names.** When the new area does not know a role, the page says so, and the role lets nobody read until somebody has it. Single people (`person:<id>`) are the same ones in every area of one installation. In another installation nobody has this number, so a document that is only for single people is found by nobody there until somebody says on its page who may read it.
+- **A document with a [class of information](classes-of-information.md) keeps it.** When the new area has no rules for the class, the document stays out.
+- **Every document goes through the same checks as one that you add by hand:** its size, viruses, what is in it, and the yes of the owner. So a file that somebody has changed brings nothing in that they could not have added themselves. A file of which a part is missing or differs from what it says about itself is not taken in at all.
+- **Once more changes nothing twice.** When the line breaks or the tab is closed, take in the same file again: documents that say the same stay as they are.
+- **The file is not encrypted.** Whoever has it can read everything in it. Keep it as you keep the documents, and delete it when you need it no more.
+- **It is an ordinary ZIP archive**, in which every document can be opened: `documents/`, `questions.csv`, and `knowledge-base.json` with what is said about each document. Some browsers, such as Safari, unpack it by themselves after the download. Pack the folder again then, and take that file in.
+- A large base becomes several files ([limits](#limits)). Save all of them, and choose them together.
+
+It takes the place of no backup: only [a backup](restore.md) keeps the versions, the approvals and the cases.
+
+For programs: `GET …/knowledge-bases/<base>/whole` says what goes along, and its `parts`. `GET …/whole/file?version=…&after=…&to=…` is the file, or one of several. They are taken in with the routes for every document: the settings (`PATCH …/settings`), each file (`POST …/files`), a change for up to 200 of them (`POST …/changes`), and the questions (`POST …/questions/file`).
 
 ## Websites as a source
 
@@ -621,6 +654,7 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | A file | [as much as the area takes](files.md#how-large-files-can-be): 50 MB, up to 100 MB |
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
+| A base in [one file](#a-base-as-a-file) | 10,000 documents or 2 GB. What is larger becomes several files |
 | Answers of a search | 50 parts |
 | Sources of a base | 20. Of [document systems](document-systems.md#limits) each with up to 50,000 files, and of websites each with up to 10 first pages and 50 entries in `take` and in `leave` |
 | Pages of one reading of a website / clicks from a first page | 10,000 / 20 |
@@ -667,6 +701,7 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | An agent that searches several bases answers from the wrong one | Ask the same under **Test a search**. When the right base stands under **Not asked**, write in its description or its example questions what people ask there, and ask again |
 | "All were asked, up to 20 at once" | Nobody could choose, and the sentence says why. The first question after a start of the Runtime can hear it, because what the bases say about themselves is still being read. A later one finds it ready |
 | A base gives "no answer" or is "too slow" in a group | It did not answer within three seconds after the first one, or its store is away. The others have answered without it. **Test a search** in this base alone says more |
+| "This is no saved knowledge base" | The browser has unpacked the file, and one part of it was chosen. Pack the whole folder into a ZIP file again, or save the base once more |
 | No drafts of questions come | `drafting.why` says it: `no_model`, `no_price`, `no_money`, `away`, or `no_text` when every text of the base was looked at |
 | A run waits at the search with "switched off in this area" | Somebody has taken `knowledge` out of `features`. The run goes on when it is there again |
 
@@ -678,6 +713,7 @@ A base in which an agent or a workflow searches, or into which a workflow brings
 | `packages/agent-runtime/src/store/knowledge-bases.ts`, `knowledge-lists.ts`, `knowledge-settings.ts` | Every query. A base is a shelf of the search, and version N of it is edition N of the shelf ([search.md](search.md#for-developers)) |
 | `packages/agent-runtime/migrations/0107_how_bases_search.sql` | The settings, the fields of a document, and the new index beside the one that answers |
 | `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
+| `packages/agent-runtime/src/knowledge-bases/whole.ts`, `src/store/knowledge-whole.ts`, `apps/agent-runtime/src/routes/knowledge-whole.ts`; `apps/agent-console/src/knowledge/saved-base.ts`, `taking-in.ts` | A base as a file: what goes along and the archive, piece by piece. The Console reads the archive in the browser and takes it in with the routes for every document |
 | `packages/agent-runtime/migrations/0123_known_questions.sql`, `src/store/known-questions.ts`, `knowledge-measurements.ts` | The known questions and what was measured |
 | `packages/agent-runtime/src/knowledge-bases` | `known.ts`: what it means that the right part was found, and the numbers. `questions.ts`: the known questions. `measurements.ts`: beginning one and reading it. `measurer.ts`: does it in the background, and has a model write drafts. `for-decision.ts`: what a read that decides may use |
 | `packages/agent-runtime/migrations/0177_documents_from_runs.sql`, `src/store/knowledge-from-runs.ts`, `src/knowledge-bases/from-runs.ts`, `src/interpreter/keeping.ts` | The step that keeps a document: one row for each step of a run, what the base allows, the change and the signal that tells the run, and the step itself with the checks of the content |

@@ -1759,6 +1759,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
   countBaseDocuments: { call: (tx) => store.countBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: 0 },
   sizeOfReadable: { call: (tx) => store.sizeOfReadable(tx, BASE_SHELF, { edition: 1 }), answer: { documents: 0, parts: 0 } },
+  // knowledge-whole.ts
+  countWhole: { call: (tx) => store.countWhole(tx, BASE_SHELF, { edition: 1, reader: ['role:builder'] }), answer: { documents: 0, bytes: 0, hidden: 0, fromSources: 0, fromCases: 0, lost: 0 } },
+  sizesOfWhole: { call: (tx) => store.sizesOfWhole(tx, BASE_SHELF, { edition: 1, reader: ['role:builder'] }, { after: null, to: null }), answer: [] },
+  listWhole: { call: (tx) => store.listWhole(tx, BASE_SHELF, { edition: 1, reader: ['role:builder'] }, { after: null, to: null }, { limit: 10 }), answer: { documents: [], next: null } },
   addRemovalOf: { call: (tx) => store.addRemovalOf(tx, BASE, BY_PERSON, { edition: 1 }, at), answer: null },
   compareEditions: { call: (tx) => store.compareEditions(tx, BASE_SHELF, { from: 0, to: 1 }), answer: { added: 0, changed: 0, removed: 0, documents: [] } },
   addVersion: { call: (tx) => store.addVersion(tx, BASE, { what: 'change', backTo: null, madeBy: BY_PERSON, at }, { closed: [], opened: [] }), answer: 'refused' },

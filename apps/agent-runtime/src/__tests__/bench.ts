@@ -735,6 +735,8 @@ BASE_AREAS.push(...SCANS_IN_BASES)
 const FACT_AREA = 'almanack'
 BASE_AREAS.push(FACT_AREA)
 BASE_AREAS.push('petition')
+/** Where a base arrives that somebody has saved as a file in another area. */
+BASE_AREAS.push('letterpress')
 BOOKING_AREAS.push(...BASE_AREAS)
 const embeddings = startEmbeddingVendors()
 /** The model of `papyrus` makes no vector while a test holds it. The one that writes there takes so long for each text. */
