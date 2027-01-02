@@ -32,7 +32,7 @@ title: Find customers
 object: invoice
 connection: ledgerly
 call: { method: GET, path: /customers }
-input: { type: object, properties: { name: { type: string } }, required: [name] }
+input: { type: object, properties: { name: { type: string }, limit: { type: integer } }, required: [name] }
 output: { type: object, properties: { customers: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, city: { type: string }, email: { type: string } }, required: [id] } } }, required: [customers] }
 ${STANDS}`],
   ['ontology/reads/get-ticket.yaml', `id: get-ticket
@@ -93,7 +93,7 @@ test('the agent hears that three have this name before anything happens, and aft
   // the agent has read the others itself, and what it hears repeats nothing of them
   expect(heard).not.toMatch(/Berlin|Munich|two\.test/)
   expect(c.changed).toEqual([])
-  expect(asked).toMatchObject({ askedBy: 'one-of-several-check', people: { role: 'role:finance-lead' }, oneOf: [{ paths: ['/customer'], by: 'name', name: 'Anna Miller', tells: 'nothing', more: 0, took: { key: 'K-1', name: 'Anna Miller' }, others: [{ key: 'K-2', values: [{ field: 'email', value: 'a.miller@two.test' }, { field: 'city', value: 'Berlin' }], puts: { '/customer': 'K-2' } }, { key: 'K-3' }] }] })
+  expect(asked).toMatchObject({ askedBy: 'one-of-several-check', people: { role: 'role:finance-lead' }, oneOf: [{ paths: ['/customer'], by: 'name', name: 'Anna Miller', tells: 'nothing', more: 0, from: { observationId: expect.stringMatching(/^obs/), list: 'customers' }, took: { key: 'K-1', name: 'Anna Miller' }, others: [{ key: 'K-2', values: [{ field: 'email', value: 'a.miller@two.test' }, { field: 'city', value: 'Berlin' }], puts: { '/customer': 'K-2' } }, { key: 'K-3' }] }] })
   await decide('yes')
   await c.w.over(runId)
   expect(c.changed).toEqual([{ customer: 'K-1', street: 'Lindenstr. 5' }])
@@ -119,6 +119,27 @@ test.each([
   expect((await acts([finds('Miller'), changes(customer)], said)).asked).toBeNull()
   expect(c.changed).toEqual([{ customer, street: 'Lindenstr. 5' }])
   expect(c.heard().join()).not.toContain('one_of_several')
+})
+
+const FIRST: ScriptedAnswer = { calls: [{ name: 'find-customers', input: { name: 'Anna Miller', limit: 1 } }] }
+
+test('whoever asks for one only hears that nobody has looked for others, and looks', async () => {
+  const { asked } = await acts([FIRST, changes('K-1'), finds(), changes('K-1'), changes('K-1')])
+  const [first, second] = c.heard().filter((text) => text.includes('one_of_several'))
+  expect(first).toContain('customer names K-1, the first record that came for “Anna Miller”. You have not seen whether there are others with this name')
+  expect(second).toBeDefined()
+  expect(asked).toMatchObject({ oneOf: [{ others: [{ key: 'K-2' }, { key: 'K-3' }] }] })
+  c.fresh()
+  c.customers = [HAMBURG]
+  // there is only one, and the second look has shown it
+  expect((await acts([FIRST, changes('K-1'), finds(), changes('K-1')])).asked).toBeNull()
+  expect(c.changed).toEqual([{ customer: 'K-1', street: 'Lindenstr. 5' }])
+})
+
+test('who takes the first one again is no proof, so a person decides', async () => {
+  const { asked } = await acts([FIRST, changes('K-1'), FIRST, changes('K-1')])
+  expect(asked).toMatchObject({ askedBy: 'one-of-several-check', oneOf: [{ name: 'Anna Miller', isCut: true, others: [], more: 0, took: { key: 'K-1' } }] })
+  expect(c.changed).toEqual([])
 })
 
 test('the letter speaks for another one: the agent hears which, and a person too', async () => {

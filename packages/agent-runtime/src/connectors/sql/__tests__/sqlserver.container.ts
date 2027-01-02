@@ -55,6 +55,7 @@ acrossByChance('sqlserver and a PostgreSQL, with strange values', besidePostgres
 acrossByChance('sqlserver and a PostgreSQL, with amounts of 14 digits', besidePostgres(openAsked), { odd: 'large' })
 acrossByChance('sqlserver and a PostgreSQL, with strange days', besidePostgres(openAsked), { odd: 'days' })
 acrossByChance('sqlserver and a PostgreSQL, with wide numbers', besidePostgres(openAsked), { odd: 'wide' })
+acrossByChance('sqlserver and a PostgreSQL, with customers whom only a match knows', besidePostgres(openAsked), { matched: 'erp' })
 acrossByChance('sqlserver and a PostgreSQL, with customers who have an old and a new number', besidePostgres(openAsked), { kind: 'moved' })
 numbersByChance('sqlserver and a PostgreSQL', besidePostgres(openAsked), { ignoresCase: true })
 

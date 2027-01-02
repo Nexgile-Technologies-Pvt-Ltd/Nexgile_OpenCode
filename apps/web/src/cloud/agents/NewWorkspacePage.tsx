@@ -205,7 +205,7 @@ function RepositoryList({
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]" {...nameProps(repo.fullName)} />
                 {repo.private && (
                   <span className="inline-flex max-w-24 items-center gap-1 rounded-md bg-sunken px-2 py-0.5 text-caption text-secondary [overflow-wrap:anywhere]">
-                    <LockKeyhole aria-hidden="true" className="size-3 shrink-0" />
+                    <LockKeyhole aria-hidden="true" className="size-3 shrink-0 max-[16rem]:hidden" />
                     {t('cloud.newWorkspace.repositories.private')}
                   </span>
                 )}

@@ -31,6 +31,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
@@ -853,6 +854,22 @@ describe('a report gets old', () => {
     // a file that was renamed counts by its old name
     await push({ ...compared([]), files: [{ path: 'db/pay.pkb', status: 'renamed', previousPath: 'db/payroll_api.pkb' }] })
     expect(await old()).toMatchObject({ why: ['files'], files: 1 })
+    expect((await report(P.ann, spec)).old).toBeNull()
+  })
+
+  test('not in a project whose system was switched off: a push does not make it old, and the next one does once it is open again', async () => {
+    await report(P.ann, spec)
+    const event = { provider: 'github', orgId: A, repositoryId: pay.repositoryId, event: 'push', action: null, deliveryId: crypto.randomUUID(), payload: { ref: 'refs/heads/main', before: COMMIT, after: HEAD, repository: { default_branch: 'main' } } } as unknown as GitEvent
+    const open = await switchOff(w.t.admin, A, pay.id)
+    try {
+      expect(await impactJobForPush({ db: w.t.db, enabled: () => true }, event)).toBe(false)
+      expect(await push(compared(['db/payroll_api.pkb'], { totalCommits: 3 }))).toEqual([])
+      expect(await old()).toBeNull()
+    } finally {
+      await open()
+    }
+    expect(await push(compared(['db/payroll_api.pkb'], { totalCommits: 4 }))).toEqual([spec.id])
+    expect(await old()).toEqual({ why: ['files'], files: 1, commits: 4 })
     expect((await report(P.ann, spec)).old).toBeNull()
   })
 

@@ -883,6 +883,7 @@ message Question {
   optional string clock = 30;
   repeated NotReached not_reached = 31;
   bool passed_on = 32;
+  repeated string never_by = 33;
 
   message Detail {
     map<string, string> options = 1;
@@ -916,7 +917,7 @@ message Question {
 
   message You {
     bool may = 1;
-    // One of: closed, not_here, not_asked, not_yet.
+    // One of: closed, not_here, not_asked, not_yet, kept_out.
     optional string why = 2;
     bool as_stand_in = 3;
   }
@@ -1096,7 +1097,7 @@ message Answered {
 }
 
 message InputProblem {
-  // One of: not_found, not_here, not_asked, not_yet, own, wanted, reason_missing, question_missing, too_long,
+  // One of: not_found, not_here, not_asked, not_yet, own, wanted, kept_out, reason_missing, question_missing, too_long,
   // bad_character, wanted_with_yes, wanted_unusable, said_before, too_many_questions, no_stand_in, no_later,
   // time_wrong, time_over, time_too_late, answer_refused, content_refused, unknown_field, unknown_group, file_empty,
   // file_too_large, file_kind, file_name, file_refused, file_not_looked_at, changed, used_before, said_no,
@@ -1213,6 +1214,10 @@ message Approval {
   InParts in_parts = 66;
   repeated Answered answered = 67;
   bool is_answer = 68;
+  repeated string never_by = 69;
+  bool is_about_you = 70;
+  repeated Unfinished unfinished = 71;
+  repeated OneOf one_of = 72;
 
   message Limit {
     string name = 1;
@@ -1447,6 +1452,51 @@ message Approval {
     optional string by = 7;
   }
 
+  message OneOf {
+    google.protobuf.Value paths = 1;
+    // One of: name, list.
+    string by = 2;
+    optional string name = 3;
+    Took took = 4;
+    repeated Other others = 5;
+    int64 more = 6;
+    // One of: other, both, nothing.
+    string tells = 7;
+    optional string said = 8;
+    bool is_theirs = 9;
+    InputFields fields = 10;
+    bool is_cut = 11;
+
+    message Took {
+      string key = 1;
+      optional string name = 2;
+      google.protobuf.Struct values = 3;
+    }
+
+    message Other {
+      string key = 1;
+      optional string name = 2;
+      google.protobuf.Struct values = 3;
+      PutsList puts = 4;
+
+      message Put {
+        repeated string path = 1;
+        google.protobuf.Value value = 2;
+      }
+
+      message PutsList {
+        repeated Put items = 1;
+      }
+    }
+  }
+
+  message Unfinished {
+    repeated string path = 1;
+    // One of: gap, attachment, to_us.
+    string kind = 2;
+    string written = 3;
+  }
+
   message Answered {
     optional string by = 1;
     string at = 2;
@@ -1474,6 +1524,7 @@ message Approval {
       optional string goes_at = 8;
       optional string channel = 9;
       string saw = 10;
+      bool is_about_them = 11;
     }
   }
 
@@ -1502,7 +1553,7 @@ message Approval {
 
   message You {
     bool may = 1;
-    // One of: closed, said_yes, not_here, not_asked, not_yet, own, wanted.
+    // One of: closed, said_yes, not_here, not_asked, not_yet, own, wanted, kept_out.
     optional string why = 2;
     bool as_stand_in = 3;
     bool may_ask_back = 4;

@@ -3,7 +3,7 @@
  * reading the address, the message key of each case, and the problems of the two consent calls.
  */
 import { isCoworkOAuthScope, isMapOAuthScope, OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
-import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, retryAfterOf, statusOf, unexpected, type Unexpected } from '../shell/errors'
 
 /** What each scope lets the app do, in plain words. */
 export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
@@ -85,7 +85,7 @@ export type ConsentProblem =
   | { kind: 'gone' }
   | { kind: 'notRequested' }
   | { kind: 'rateLimited'; seconds: number }
-  | { kind: 'unexpected'; requestId?: string }
+  | Unexpected
 
 /** A refusal of `oauth.requests.get` or `oauth.requests.decide` (a 401 is the session's: it signs the tab in again). */
 export function consentProblem(error: unknown): ConsentProblem {
@@ -93,8 +93,7 @@ export function consentProblem(error: unknown): ConsentProblem {
   if (code === 'not_found' || code === 'validation_failed') return { kind: 'gone' }
   if (code === 'scope_not_requested') return { kind: 'notRequested' }
   if (statusOf(error) === 429) return { kind: 'rateLimited', seconds: retryAfterOf(error) }
-  const requestId = requestIdOf(error)
-  return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+  return unexpected(error)
 }
 
 /** What can be wrong with a code that somebody typed (CLI-1). */
@@ -104,6 +103,12 @@ export function deviceProblem(error: unknown): DeviceProblem {
   if (codeOf(error) === 'feature_disabled') return { kind: 'off' }
   const problem = consentProblem(error)
   return problem.kind === 'rateLimited' || problem.kind === 'unexpected' ? problem : { kind: 'unknown' }
+}
+
+/** What a problem says: one of `keys`, or that nobody answered (then there is no reference for support). */
+export function problemWords(keys: Readonly<Partial<Record<string, string>>>, problem: ConsentProblem | DeviceProblem): { key: string; values?: Record<string, string | number> } {
+  if (problem.kind === 'unexpected' && !problem.words.values) return problem.words
+  return { key: keys[problem.kind]!, values: 'seconds' in problem ? { seconds: problem.seconds } : 'words' in problem ? problem.words.values : undefined }
 }
 
 export const DEVICE_PROBLEM_KEYS: Readonly<Record<DeviceProblem['kind'], string>> = {

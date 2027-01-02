@@ -15,6 +15,7 @@ import { createJobQueue, type Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
+import { findOpenProject, readOnlyRow } from '../authz.ts'
 import { repoRefOf, rootsOfRepo, type ExportEnv } from './export.ts'
 import type { GitHostClient, RepoRef } from './git-host.ts'
 import { hostFailureOf } from './host-errors.ts'
@@ -41,7 +42,7 @@ export async function lookAtPushedSpecs(o: Pick<RepoSyncPushOptions, 'db' | 'ena
       const connections = await tx.named('specs.repo_sync.pushes.connections')<{ projectId: string; repositoryId: string; defaultBranch: string | null; paths: string[] }>`
         select c.project_id as "projectId", c.id as "repositoryId", r.default_branch as "defaultBranch", array_agg(s.path) as paths
         from spec_project_repositories c
-        join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null
+        join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
         join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
         join spec_sync_states s on s.org_id = c.org_id and s.repository_id = c.id
         where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
@@ -78,6 +79,7 @@ export async function lookAtDefaultBranch(env: Pick<ExportEnv, 'db' | 'host'>, o
   const read = await env.db.withOrg(
     orgId,
     async (tx) => {
+      if (!(await findOpenProject(tx, projectId))) return null
       const states = [...(await syncStates(tx, repositoryId)).values()]
       // none any more once the repository is disconnected
       return states.length === 0 ? null : { repo: await connectedRepository(tx, projectId, repositoryId), states }

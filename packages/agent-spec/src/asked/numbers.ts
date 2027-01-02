@@ -21,6 +21,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf, wordsUsed } from './rows.ts'
 import { found, listOf, outOfEach, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
+import { byLines } from './by-lines.ts'
 import { oneOfEach } from './ways.ts'
 import { saysTax } from './tax.ts'
 import { saysUnit } from './units.ts'
@@ -174,7 +175,10 @@ class Numbers {
       return table !== undefined && table.id === number.table && !hasColumn(table, expr.name) ? number : null
     }
     const allIn = (expr: AskedExpr): Mentioned[] => { const one = oneOf(expr); return one ? [one] : insideOf(expr).flatMap(allIn) }
-    return [...items.map(({ expr }) => expr), ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(allIn)
+    // `sum(net) AS turnover … ORDER BY turnover` is about that column of the answer, also where the company has a number of this name
+    const isOfAnswer = (expr: AskedExpr): boolean => expr.kind === 'name' && expr.table === null && items.some((item) => item.as !== null && wordOf(item.as) === wordOf(expr.name))
+    const besideAnswer = (expr: AskedExpr): Mentioned[] => (isOfAnswer(expr) ? [] : oneOf(expr) ? [oneOf(expr)!] : insideOf(expr).flatMap(besideAnswer))
+    return [...items.flatMap(({ expr }) => allIn(expr)), ...[...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(besideAnswer)]
   }
 
   /** A number of the map, also one of a single table: beside the others it is worked out like them. */
@@ -297,10 +301,28 @@ class Numbers {
       if (part.kind === 'compare' && part.op === '=' && part.left.kind === 'name' && part.right.kind === 'name') pairs.push([part.left, part.right].map((side) => this.scope.column(side.table, side.name, side)) as [UsedColumn, UsedColumn])
       else others.push(part)
     }
-    const by = this.scope.link(table, join.on === null ? null : pairs, join)
+    const by = this.linked(() => this.scope.link(table, join.on === null ? null : pairs, join))
     this.scope.joins.set(table, by)
     if (join.isLeft && others.length > 0) this.fail('not_allowed', 'Behind ON of a LEFT JOIN a condition would take nothing out. Write it in WHERE.', others[0]!)
     return others
+  }
+  /** `FROM customer JOIN machine ON 1 = 1`, for the turnover by class of machine: nobody asks anything of the customers, to whom the number belongs. Whoever only hears that no link is there looks for one, and gives up. */
+  private linked<T>(link: () => T): T {
+    try {
+      return link()
+    } catch (error) {
+      if (!(error instanceof QueryError) || error.problem.code !== 'unknown_link') throw error
+      const { from, joins, items, where, groupBy, having, orderBy } = this.query
+      const all = [...items.map(({ expr }) => expr), ...(where ? [where] : []), ...groupBy, ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(insideAll)
+      const isHere = (table: string | null): boolean => table === null || this.scope.used.some(({ called }) => wordOf(called) === wordOf(table))
+      const columns = all.flatMap((expr) => (expr.kind === 'name' && !(isHere(expr.table) && this.numberOf(expr) !== null) && this.itemOf(expr) === null ? [expr.table] : []))
+      const [only, ...others] = [from!, ...joins].filter(({ name, as }) => columns.some((table) => table !== null && wordOf(table) === wordOf(as ?? name)))
+      // a column without its table can be one of any of them, and so can what stands inside of EXISTS
+      if (only === undefined || others.length > 0 || columns.includes(null) || all.some(({ kind }) => kind === 'rows')) throw error
+      const idle = [from!, ...joins].filter((one) => one !== only).map(({ as, name }) => as ?? name)
+      const { message, from: at, to } = error.problem
+      throw new QueryError('unknown_link', `${message} Nothing is asked of ${listOf(idle)} here, and a number of the company brings its own tables along: write FROM ${only.name}${only.as === null ? '' : ` ${only.as}`} without ${idle.length === 1 ? 'it' : 'them'}.`, at, to)
+    }
   }
   /** As they stand in the query, for whoever reads how it was asked. */
   private named(): CheckedTable[] {
@@ -384,7 +406,7 @@ class Numbers {
       if (choice) { chosen.push(this.chosenBy(choice)); continue }
       if (part.kind === 'call' && part.name === 'during') {
         const isNamed = part.args[0] !== undefined && part.args[0].kind !== 'text'
-        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayColumn(part.args[0]!)), 'during(\'last month\')', part, numbers)) {
+        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayOfDuring(part.args)), 'during(\'last month\')', part, numbers)) {
           this.needsDays(part, numbers)
           const days = part.args.slice(isNamed ? 1 : 0)
           if (days.length === 0) this.fail('wrong_arguments', 'Say which days: during(\'last month\').', part)
@@ -649,7 +671,8 @@ class Numbers {
     const [from, ...others] = [...new Set(number.parts.map((part) => part.object))]
     const calls = number.parts.flatMap((part) => part.calls)
     const isCount = isCountOfRows(number)
-    for (const { id, name, fields, title } of from === undefined || others.length > 0 || !(isCount || calls.every((call) => call.name === 'sum')) ? [] : this.scope.askable.tables) {
+    for (const line of from === undefined || others.length > 0 || !(isCount || calls.every((call) => call.name === 'sum')) ? [] : this.scope.askable.tables) {
+      const { id, name, fields, title } = line
       const [step, ...more] = ((way) => (isWay(way) ? way : []))(reach.to(id, from!))
       const key = map.objects[id]?.key ?? []
       const link = step === undefined || step.link === null || more.length > 0 ? undefined : map.links[step.link]
@@ -662,9 +685,13 @@ class Numbers {
       const mine = isCount && by.length === 1 && Object.hasOwn(fields, by[0]!) && rightsOf(fields[by[0]!]!).some((right) => right !== 'join') ? by[0]! : undefined
       if ((isCount ? mine : amount) === undefined) continue
       const [sum, rows] = [isCount ? `count(DISTINCT ${name}.${mine!})` : `sum(${name}.${amount!})`, this.fromOf(id, [step!, ...way])]
-      const split = `${this.nameOf(object)}.${field}`
-      const whole = `"${map.objects[from!]!.title}"`
-      return ` Or ${isCount ? 'count them in' : 'add up the amounts of'} ${name} ("${title}"): each row there is a part of one ${whole} and has one of these.${isCount ? ` One that has several of them counts in each, so these lines are no parts of a whole.` : ''} Write ${rows === '' ? sum : `SELECT ${split}, ${sum}${rows} GROUP BY ${split}`}, and into WHERE which rows "${this.titleOf(number.id)}" leaves out.`
+      const [split, called] = [`${this.nameOf(object)}.${field}`, `"${this.titleOf(number.id)}"`]
+      const begins = ` Or ${isCount ? 'count them in' : 'add up the amounts of'} ${name} ("${title}"): each row there is a part of one "${map.objects[from!]!.title}" and has one of these.${isCount ? ` One that has several of them counts in each, so these lines are no parts of a whole.` : ''} Write `
+      // with its rules written out, nobody has to find them: a small model forgets one of three
+      const all = byLines(number, this.scope.askable.tables, { line, amount: amount ?? null, count: mine ?? null })
+      const whole = all === null ? '' : this.fromOf(id, [step!, ...way, ...all.steps])
+      if (all && whole !== '') return `${begins}SELECT ${split}, ${all.sum}${whole}${all.where === null ? '' : ` WHERE ${all.where}`} GROUP BY ${split}: that is ${called} by its lines.${all.day === null ? '' : ` Its time stands in WHERE too, as in during(${all.day}, '2026').`}`
+      return `${begins}${rows === '' ? sum : `SELECT ${split}, ${sum}${rows} GROUP BY ${split}`}, and into WHERE which rows ${called} leaves out.`
     }
     return ''
   }

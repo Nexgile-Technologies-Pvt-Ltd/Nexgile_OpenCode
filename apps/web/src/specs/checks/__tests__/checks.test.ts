@@ -597,6 +597,8 @@ describe('the checks of the open document', () => {
   afterEach(() => {
     stop?.()
     stop = null
+    // one for the page's life: each test has an API of its own
+    resetSourcesStores()
   })
 
   test('AC7: a typed criterion shows its findings within 1 s of the last key, and rewriting it in EARS clears them', async () => {
@@ -1054,6 +1056,83 @@ describe('the checks of the open document', () => {
       start(standIn(TEXT), { on: false })
       await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
       expect(found()).toEqual([])
+    })
+
+    describe('a place that says one of two things which its source can mean', () => {
+      const PLACE = ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: Prices', '', '#### Acceptance Criteria', '', '1. WHEN an order is placed after 3 April 2027 THE SYSTEM SHALL take the new price.', ''].join('\n')
+      const DAY = { kind: 'day', written: '03/04/2027', readings: ['3 April 2027', '4 March 2027'], values: ['2027-04-03', '2027-03-04'] }
+      const letter = (meant?: string, id = 's') => ({ id, anchor: '1.1', anchorText: 'WHEN an order is placed after 3 April 2027 THE SYSTEM SHALL take the new price.', anchorGone: false, state: 'active', kind: 'knowledge', name: 'Letter.pdf', twoWays: { values: [{ ...DAY, ...(meant ? { meant } : {}) }] } })
+      const all = (allowed: string[], ctx: object = {}) => render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, orgId: 'o', kind: 'requirements', editor: {} as never, allowed: allowed as never, ...ctx } }))
+      let said: unknown[] = []
+      function follow(sources: () => unknown[], on = true) {
+        said = []
+        const editor = standIn(PLACE)
+        const api = {
+          call: async (route: string, input: { body?: unknown }) => {
+            if (route === 'specs.sources.list') return { items: sources(), nextCursor: null }
+            if (route === 'specs.suggestions.create') return void said.push(input.body)
+            throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+          },
+        } as never
+        stop = startSpecChecks(editor as never, { orgId: 'o', projectId: 'p-source', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => {}, debounceMs: 5, anchor, twoWaysOn: () => on })
+        return { editor, store: sourcesStoreFor(api, 'o', DOCUMENT_ID) }
+      }
+      test('asks which one is meant, and stops once somebody said that it is this one', async () => {
+        let sources: unknown[] = [letter()]
+        const { editor, store } = follow(() => sources)
+        await store.refresh()
+        await until(() => found().length === 1)
+        const [one] = found()
+        expect(one).toMatchObject({ severity: 'warning', text: 'Letter.pdf says 03/04/2027, which can be read in two ways: as 3 April 2027, as it is here, or as 4 March 2027. Say which one is meant.', sourceId: 's', underlined: true })
+        const range = checkRange(editor.state, one!.id)!
+        expect(editor.state.doc.textBetween(range.from, range.to)).toBe('3 April 2027')
+
+        const markup = all(['document.edit', 'document.suggest'])
+        expect(markup.match(/data-source-means=/g)).toHaveLength(2)
+        expect(markup).toContain('role="group" aria-label="What 03/04/2027 means"')
+        expect(textOf(markup)).toContain('4 March 2027 is meant')
+        // the readings are about the source: none of them is written into the page
+        expect(markup).not.toContain('data-check-replace')
+        await expect(checksStore.replace(DOCUMENT_ID, one!.id, '4 March 2027')).rejects.toMatchObject({ code: 'anchor_not_found' })
+        // who may not say it reads the finding
+        for (const without of [all(['document.suggest']), all(['document.edit'], { shared: true })]) {
+          expect(without).not.toContain('data-source-means')
+          expect(textOf(without)).toContain('can be read in two ways')
+        }
+
+        sources = [letter('2027-04-03')]
+        await store.refresh()
+        await until(() => found().length === 0)
+        expect(said).toEqual([])
+      })
+
+      test('is an error with the other one to write, once somebody said that it is not this one', async () => {
+        const { store } = follow(() => [letter('2027-03-04')])
+        await store.refresh()
+        await until(() => found().length === 1)
+        expect(found()[0]).toMatchObject({ severity: 'error', text: '03/04/2027 in Letter.pdf means 4 March 2027, and here it is 3 April 2027.' })
+        const markup = all(['document.edit', 'document.suggest'])
+        expect(markup).not.toContain('data-source-means')
+        expect(markup).toContain('aria-label="Replace 3 April 2027 with 4 March 2027"')
+        await checksStore.replace(DOCUMENT_ID, found()[0]!.id)
+        expect(said).toEqual([{ kind: 'replace', anchor: { quote: { exact: '3 April 2027' } }, text: '4 March 2027' }])
+      })
+
+      test('nothing while the switch is off, and nothing of a source that the reader may not open', async () => {
+        const { store } = follow(() => [letter()], false)
+        await store.refresh()
+        await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+        await wait(30)
+        expect(found()).toEqual([])
+        stop?.()
+        resetSourcesStores()
+        const { twoWays: _, ...closed } = letter()
+        const other = follow(() => [{ ...closed, name: null, readable: false }])
+        await other.store.refresh()
+        await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+        await wait(30)
+        expect(found()).toEqual([])
+      })
     })
   })
 

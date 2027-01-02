@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canBeOneOf, oneOfSeveral, type SearchedAnswer } from '../index.ts'
+import { canBeOneOf, oneOfSeveral, type SearchedAnswer, standsBesideOthers } from '../index.ts'
 
 const HAMBURG = { id: 'K-4711', name: 'Anna Miller', email: 'anna.miller@one.test', city: 'Hamburg', birthday: '1980-04-03', phone: '+49 170 1234567', status: 'active' }
 const BERLIN = { id: 'K-0815', name: 'Anna Miller', email: 'a.miller@two.test', city: 'Berlin', birthday: '1991-11-30', phone: '+49 30 7654321', status: 'closed' }
@@ -16,7 +16,7 @@ const tells = (...given: Parameters<typeof look>) => look(...given).map(({ tells
 describe('three customers with one name', () => {
   test('nothing says which one: all of them stand side by side, with what tells them apart', () => {
     expect(look([LETTER])).toEqual([{
-      paths: ['/customer_id'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0,
+      paths: ['/customer_id'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0, from: { answer: 0, list: '' },
       took: { key: 'K-4711', name: 'Anna Miller', values: [{ field: 'email', value: 'anna.miller@one.test' }, { field: 'phone', value: '+49 170 1234567' }, { field: 'city', value: 'Hamburg' }, { field: 'birthday', value: '1980-04-03' }, { field: 'status', value: 'active' }] },
       others: [
         { key: 'K-0815', name: 'Anna Miller', values: [{ field: 'email', value: 'a.miller@two.test' }, { field: 'phone', value: '+49 30 7654321' }, { field: 'city', value: 'Berlin' }, { field: 'birthday', value: '1991-11-30' }, { field: 'status', value: 'closed' }], puts: { '/customer_id': 'K-0815' } },
@@ -69,6 +69,12 @@ describe('three customers with one name', () => {
     expect(rest).toEqual([])
     expect(found).toMatchObject({ paths: ['/customer/id', '/customer/mail'] })
     expect(found!.others[0]!.puts).toEqual({ '/customer/id': 'K-0815', '/customer/mail': 'a.miller@two.test' })
+  })
+
+  test('which answer and which list of it they stood in, so that a page can call their fields what the package calls them', () => {
+    const answer = { found: 3, page: { customers: ALL } }
+    expect(look([LETTER], [search({ id: 1 }), search(answer)])[0]!.from).toEqual({ answer: 1, list: 'page.customers' })
+    expect(look([LETTER], [search({ content: [{ text: JSON.stringify(answer) }] })])[0]!.from).toEqual({ answer: 0, list: 'content.text.page.customers' })
   })
 
   test('a number stays a number, and where the other record has none nobody can put it there', () => {
@@ -215,4 +221,49 @@ test('a long case with long answers is looked at in a moment', () => {
   const long = `${'I have written to you before, and nobody has answered me. '.repeat(2_000)}\nAnna Miller`
   look([long], [search(rows.slice(0, 200)), ...Array.from({ length: 30 }, (_, at) => search({ id: `T-${at}`, body: long.slice(0, 5_000) }, { ticket: `T-${at}` }))], { id: 'K-10000' })
   expect(performance.now() - begin).toBeLessThan(3_000)
+})
+
+describe('only the first one was looked at', () => {
+  const first = (input: unknown, output: unknown = [HAMBURG]) => search(output, input)
+  const FIRST = { query: 'Anna Miller', limit: 1 }
+
+  test('one was asked for with the name, and nobody knows whether there are others', () => {
+    expect(look([LETTER], [first(FIRST)])).toEqual([{
+      paths: ['/customer_id'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, isCut: true, more: 0, others: [], from: { answer: 0, list: '' },
+      took: { key: 'K-4711', name: 'Anna Miller', values: [{ field: 'name', value: 'Anna Miller' }, { field: 'email', value: 'anna.miller@one.test' }, { field: 'phone', value: '+49 170 1234567' }, { field: 'city', value: 'Hamburg' }, { field: 'birthday', value: '1980-04-03' }] },
+    }])
+    for (const how of [{ name: 'Anna Miller', $top: '1' }, { lastName: 'Miller', firstName: 'Anna', maxResults: 1, sort: 'name' }, { q: 'miller', page_size: 1, page: 1 }]) expect(look([LETTER], [first(how)])).toMatchObject([{ isCut: true }])
+  })
+
+  test.each([
+    ['how many there are', { total: 3, customers: [HAMBURG] }],
+    ['how many there are, as a text', { '@odata.count': '12', value: [HAMBURG] }],
+    ['that there are more', { customers: [HAMBURG], has_more: true }],
+    ['where the next ones are, in one address', { '@odata.nextLink': 'https://one.test/?skip=1', value: [HAMBURG] }],
+    ['where the next ones are', { results: [HAMBURG], paging: { next: { after: '1' } } }],
+    ['it in text of a server', { content: [{ type: 'text', text: JSON.stringify({ customers: [HAMBURG], nextPageToken: 'abc' }) }] }],
+  ])('the answer says %s', (_, output) => expect(look([LETTER], [first({ query: 'Anna Miller' }, output)])).toMatchObject([{ isCut: true, more: 0 }]))
+
+  test('there is only this one', () => {
+    for (const output of [[HAMBURG], { total: 1, customers: [HAMBURG], has_more: false, next: null }, { customers: [{ ...HAMBURG, total: 120, orders: { count: 7 } }] }]) expect(look([LETTER], [first({ query: 'Anna Miller' }, output)])).toEqual([])
+    // somebody has looked again
+    expect(look([LETTER], [first(FIRST), first({ query: 'Anna Miller', limit: 20 })])).toEqual([])
+    expect(look([LETTER], [first({ query: 'Anna Miller' }), first(FIRST)])).toEqual([])
+  })
+
+  test('with the others, they stand there', () => expect(look([LETTER], [first(FIRST), search(ALL)])).toMatchObject([{ others: [{ key: 'K-0815' }, { key: 'K-9000' }] }]))
+  test('the case says that it is this one', () => {
+    expect(look(['Anna Miller, Hamburg'], [first(FIRST)])).toEqual([])
+    expect(look(['Anna Miller, K-4711'], [first(FIRST)])).toEqual([])
+    expect(look([LETTER], [first({ query: 'Anna Miller', city: 'Hamburg', limit: 1 })])).toEqual([])
+    expect(look([LETTER], [search({ from: 'anna.miller@one.test' }, { ticket: 7 }), first(FIRST)])).toEqual([])
+  })
+  test('the other town of the letter is no proof of another one, and says nothing for this one', () => expect(look(['Anna Miller, Berlin'], [first(FIRST)])).toMatchObject([{ isCut: true, tells: 'nothing' }]))
+  test('nobody has said the name', () => expect(look(['Please help me.'], [first(FIRST)])).toEqual([]))
+  test('the newest order of a customer', () => expect(look(['Where is my order? Anna Miller'], [search([{ id: 'O-1', total: 12 }], { customer: 'K-4711', limit: 1, sort: '-created' })], { order: 'O-1' })).toEqual([]))
+  test('two fields of it are one choice', () => expect(look([LETTER], [first(FIRST)], { id: 'K-4711', mail: 'anna.miller@one.test' })).toMatchObject([{ paths: ['/id', '/mail'] }]))
+  test('the program asks for the texts of the case then', () => {
+    expect(standsBesideOthers({ input: { id: 'K-4711' }, answers: [first(FIRST)] })).toBe(true)
+    expect(standsBesideOthers({ input: { id: 'K-9999' }, answers: [first(FIRST)] })).toBe(false)
+  })
 })

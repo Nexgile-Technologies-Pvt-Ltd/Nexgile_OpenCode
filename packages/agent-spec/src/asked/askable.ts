@@ -130,6 +130,8 @@ export interface AcrossSources {
   connections: readonly string[]
   /** By the id of a thing: fields for which a part counts that whoever asks may not see, and that was left out of its entry. */
   elsewhere?: Readonly<Record<string, readonly string[]>>
+  /** The ids of those things of which the part that leads was left out in the same way. */
+  ledElsewhere?: readonly string[]
 }
 
 export const queryName = (id: string): string => id.replaceAll('-', '_')
@@ -157,7 +159,7 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   const linked = (object: string): string[] => Object.entries(entries.links).flatMap(([id, { from, to }]) => (isInUse('links', id) ? [from, to].flatMap((end) => (end.object === object ? (end.fields ?? []) : [])) : []))
   for (const id of new Set(across?.things)) {
     const thing = isIn(allThings, id)
-    const table = thing && !ofObjects.has(id) && isInUse('things', id) ? thingTable(thing, queryName(id), tableOf, (connection) => across!.connections.includes(connection), linked, across!.elsewhere && isIn(across!.elsewhere, id) ? across!.elsewhere[id]! : []) : null
+    const table = thing && !ofObjects.has(id) && isInUse('things', id) ? thingTable(thing, queryName(id), tableOf, (connection) => across!.connections.includes(connection), linked, across!.elsewhere && isIn(across!.elsewhere, id) ? across!.elsewhere[id]! : [], across!.ledElsewhere?.includes(id)) : null
     if (table) tables.push(table)
   }
   const has = new Map(tables.map((table) => [table.id, table]))

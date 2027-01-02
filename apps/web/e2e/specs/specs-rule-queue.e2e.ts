@@ -350,6 +350,10 @@ test('RUL-3: sent by feature; the code on request; a correction is a suggestion 
   await editor.setViewportSize({ width: 320, height: 640 })
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
   await openShown(expert, team, at(team, '/checks/progress'), expert.locator('[data-closed-to-role="editors"]'))
+  // a rule that waits for them is no matter of their role any more, and nobody is asked to say something of it
+  await openShown(editor, team, at(team, '/checks'), editor.locator('[data-rule-check-read-only]'))
+  await expect(editor.locator('[data-rule-check-read-only]')).toHaveText(en('specs.closing.note.onlyRead'))
+  await expect(editor.getByText(en('specs.ruleChecks.intro'))).toHaveCount(0)
 })
 
 test('RUL-3: single rules from the Rules tab; who left is listed and their rules passed on; a Viewer reads and does not answer; the switch off', async ({ browser, specsTeam }) => {

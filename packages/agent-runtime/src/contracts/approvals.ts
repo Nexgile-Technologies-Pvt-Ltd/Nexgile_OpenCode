@@ -26,6 +26,11 @@ export interface AskedPeople {
    * work, they become as many working days.
    */
   ours?: true
+  /**
+   * Who must not decide (`never_by`), by their email addresses, or by the signs of those that the area hides. They are not asked, nothing lifts it, and for everybody else
+   * it stands beside the request.
+   */
+  never?: string[]
 }
 
 /** Which part of the time counts for an answer: the words of a package (docs/agents/approvals.md#only-while-people-work). */
@@ -113,6 +118,16 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
+export interface UnfinishedText {
+  /** `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it. */
+  kind: 'gap' | 'attachment' | 'to_us'
+  /** `/text`, `/lines/1/note` */
+  path: string
+  /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
+  written: string
+}
+
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
 export interface TwoWays {
   /** `/day`, `/parts/1/on` */
@@ -131,8 +146,8 @@ export interface TwoWays {
 export interface FoundRecord {
   key: string
   name: string | null
-  /** What is another one at each of them. */
-  values: Array<{ field: string; value: string }>
+  /** What is another one at each of them. `address.city`: it stands in the address. */
+  values: Array<{ field: string; value: string | number }>
 }
 
 /**
@@ -152,10 +167,14 @@ export interface OneOfSeveral {
   more: number
   /** What the case says: something that only another one has, something of both, or nothing. */
   tells: 'other' | 'both' | 'nothing'
-  /** The words of the case that speak for the first of `others`. */
+  /** The words of the case that speak for the first of `others`. Left out also when they only stand in what was read with the access of a person. */
   said?: string
   /** It was read with the access of a person, and what stands in it is for nobody else: `took` and `others` are without values then. */
   isTheirs: boolean
+  /** Only one with this name was asked for, or the answer says that there are more: nobody knows how many. `others` is empty and `more` is 0 then. */
+  isCut?: true
+  /** The answer that held them, and the fields on the way to their list: `customers`, or nothing when the answer is the list. */
+  from: { observationId: string; list: string }
 }
 
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */
@@ -215,6 +234,11 @@ export interface ApprovalRequest {
    */
   twoWays?: TwoWays[]
   /**
+   * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
+   * model for whoever works with it. `askedBy` is `letter-check` when a person is asked because of it alone.
+   */
+  unfinished?: UnfinishedText[]
+  /**
    * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
    */
   oneOf?: OneOfSeveral[]
@@ -254,6 +278,8 @@ export interface ApprovalRequest {
    * why somebody is asked.
    */
   inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
+  /** The email addresses in its input, as `keyOfAddress` gives them: whoever decides about something with their own address in it reads that, and the decision keeps it. */
+  named?: string[]
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */

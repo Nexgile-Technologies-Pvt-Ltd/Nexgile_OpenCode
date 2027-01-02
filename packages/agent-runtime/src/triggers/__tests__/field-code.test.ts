@@ -16,6 +16,7 @@ const LETTERS: ObjectData = {
     customer: { type: 'object', properties: { id: { type: 'string' }, mail: { type: 'string', format: 'email' } }, required: ['id'] },
     letters: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'object', properties: { text: { type: 'string', maxLength: 3 } }, required: ['text'] } },
     old: { type: 'string', nullable: true },
+    account: { type: 'string', format: 'iban' },
   },
   required: ['day'],
 }
@@ -24,7 +25,7 @@ const codes = (input: unknown): string[] => checkData(LETTERS, input).map((probl
 const of = (input: Record<string, unknown>): string[] => codes({ day: '2026-12-25', ...input })
 
 test('a value that fits has no word', () => {
-  expect(of({ pieces: 9, size: 38, reason: 'late', short: 'ab', amount: '10.00', express: false, customer: { id: 'c' }, letters: [{ text: 'abc' }], old: null })).toEqual([])
+  expect(of({ pieces: 9, size: 38, reason: 'late', short: 'ab', amount: '10.00', express: false, customer: { id: 'c' }, letters: [{ text: 'abc' }], old: null, account: 'DE89370400440532013000' })).toEqual([])
 })
 
 test.each<[Record<string, unknown>, string]>([
@@ -49,6 +50,9 @@ test.each<[Record<string, unknown>, string]>([
   [{ amount: 'ten' }, 'amount not_possible'],
   [{ amount: 12 }, 'amount wrong_kind'],
   [{ express: 'yes' }, 'express wrong_kind'],
+  [{ account: 'DE89 3704 0044 0532 0138 00' }, 'account wrong_digit'],
+  [{ account: 'DE89 3704 0044 0532 0130' }, 'account wrong_digit'],
+  [{ account: 'my old one' }, 'account not_possible'],
   [{ customer: {} }, 'customer.id missing'],
   [{ customer: { id: 'c', mail: 'ada' } }, 'customer.mail not_possible'],
   [{ customer: 'c' }, 'customer wrong_kind'],

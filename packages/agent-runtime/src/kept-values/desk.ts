@@ -3,7 +3,7 @@
  * who did what to which value and why, and never the value.
  */
 import { sizeOf } from '@nexgile/agent-spec/expr'
-import { checkData, type DataProblem, type KeptValue, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { checkData, type DataProblem, type KeptValue, PACKAGE_LIMITS, plainData } from '@nexgile/agent-spec/schema'
 import { HIDDEN, LONG, subjectOutside } from '../agent-memory/memory.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Json } from '../contracts/index.ts'
@@ -104,7 +104,7 @@ export class KeptDesk {
 
   /** Whether this entry stands in a long list. */
   async has(areaId: string, id: string, entry: string): Promise<{ wasThere: boolean } | 'gone'> {
-    const subject = await subjectOutside(this.options, areaId, entry)
+    const subject = await subjectOutside(this.options, areaId, await this.asInRuns(areaId, id, entry))
     return this.options.store.inArea(areaId, async (tx) => {
       const row = await this.there(tx, id)
       if (!row || row.value !== null) return 'gone'
@@ -114,7 +114,7 @@ export class KeptDesk {
   }
 
   /** Writes another value. It holds as long as the one before was to hold. */
-  async correct(areaId: string, id: string, version: number, { value, reason }: { value: Json; reason: string }, actor: AreaActor & { id: string }): Promise<KeptDeed> {
+  async correct(areaId: string, id: string, version: number, { value: given, reason }: { value: Json; reason: string }, actor: AreaActor & { id: string }): Promise<KeptDeed> {
     const { store, clock, content } = this.options
     const seen = await store.inArea(areaId, (tx) => this.there(tx, id), 'kept.read')
     if (!seen) return 'gone'
@@ -122,6 +122,7 @@ export class KeptDesk {
     const inUse = await this.options.shapeOf(areaId, seen)
     if (!inUse || inUse.shape.entries) return 'unused'
     const { shape, release } = inUse
+    const value = plainData(shape.schema!, given)
     const faults = faultsOf(shape, value)
     if (faults.length > 0) return { wrong: faults }
     const caseId = `kept-${Bun.randomUUIDv7()}`
@@ -147,7 +148,7 @@ export class KeptDesk {
   /** Takes one entry out of a long list: the next run takes it as new. */
   async drop(areaId: string, id: string, { entry, reason }: { entry: string; reason: string }, actor: AreaActor & { id: string }): Promise<{ wasThere: boolean } | 'gone'> {
     const { store, clock } = this.options
-    const subject = await subjectOutside(this.options, areaId, entry)
+    const subject = await subjectOutside(this.options, areaId, await this.asInRuns(areaId, id, entry))
     return store.inArea(areaId, async (tx) => {
       const row = await this.there(tx, id)
       if (!row || row.value !== null) return 'gone'
@@ -165,6 +166,13 @@ export class KeptDesk {
       await deleteKept(tx, id)
       return row.value === null ? { entries: row.entries } : {}
     })
+  }
+
+  /** An entry as a run writes it: an account number that somebody types in groups of four is the one that stands in the list without spaces. */
+  private async asInRuns(areaId: string, id: string, entry: string): Promise<string> {
+    const row = await this.options.store.inArea(areaId, (tx) => this.there(tx, id), 'kept.read')
+    const shape = row && (await this.options.shapeOf(areaId, row))?.shape.entries
+    return shape ? String(plainData(shape, entry)) : entry
   }
 
   /** The value as long as it holds, held until the end of the transaction. */

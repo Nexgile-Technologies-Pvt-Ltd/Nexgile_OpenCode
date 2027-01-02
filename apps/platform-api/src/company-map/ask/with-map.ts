@@ -12,7 +12,7 @@ import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, LINE_CYCLES, makeAnswer } from '@nexgile/shared/databases/answer'
 import { ASKS_MORE, heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, ofOtherRows, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
 import { BESIDE, isInTime } from '@nexgile/shared/databases/answer-words'
-import { missesEach, yearOverIn } from '@nexgile/shared/databases/model-words'
+import { asksWho, missesEach, yearOverIn } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -166,7 +166,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const isOfYear = asked.question.uses.some(({ kind }) => kind === 'word')
   const ofYear = await saysByCalendar(env, asking, look.question, { query, days, isOfYear })
   // a list answers more than one thing, and a number with a name beside it too: "which customer paid the most, and how much?"
-  const isHalf = (asksMore || missesEach(look.question, query)) && made.card.kind === 'number' && !made.card.points
+  const isHalf = (asksMore || missesEach(look.question, query) || asksWho(look.question)) && made.card.kind === 'number' && !made.card.points
   const unlike = asksMore && !isCount ? countsOtherRows(query) : null
   const says = [...(isHalf ? [ASKS_MORE] : []), ...(unlike === null ? [] : [ofOtherRows(called(columns[unlike.all.at]!), called(columns[unlike.some.at]!))]), ...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed, ...stands.wordsOut]
   // the unit beside the number says it already, and a column that the card does not show is no matter of it

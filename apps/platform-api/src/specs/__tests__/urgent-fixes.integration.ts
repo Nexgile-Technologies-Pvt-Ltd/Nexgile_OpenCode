@@ -32,6 +32,7 @@ import { bitbucketWorld, type BitbucketWorld } from '../../../test/helpers/bitbu
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../config.ts'
@@ -1031,6 +1032,25 @@ describe('after the merge the agent writes the draft', () => {
     expect((await refreshUrgentFixes({ ...env, now: () => w.clock.now + 24 * 3600_000 })).drafts).toBeGreaterThan(0)
     await settle()
     expect((await list(project.id)).items[0]!.draft).toMatchObject({ state: 'ready', pending: 1 })
+  })
+
+  test('a project whose system was switched off: the merge of its pull request changes nothing there and makes no draft; the daily look finds it once the project is open again', async () => {
+    const project = await aLabelledProject()
+    await aFeature(project.id)
+    const number = await open('Merged while closed', { labels: [project.label] })
+    await settle()
+    script = () => answer(NEW_LIMIT)
+    const again = await switchOff(w.t.admin, A, project.id)
+    await dev(`/${number}/merge`)
+    await settle()
+    await refreshUrgentFixes(env)
+    await settle()
+    expect((await list(project.id)).items[0]).toMatchObject({ pullRequest: { state: 'open' }, draft: null })
+    await again()
+    await w.t.admin`update jobs set dedupe_key = null where kind = 'specs.urgent_fix.pull_request' and status = 'succeeded'`
+    expect((await refreshUrgentFixes(env)).reads).toBeGreaterThan(0)
+    await settle()
+    expect((await list(project.id)).items[0]).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready' } })
   })
 
   test('a draft that reached the cost limit of its own job says so and is not started again every day', async () => {

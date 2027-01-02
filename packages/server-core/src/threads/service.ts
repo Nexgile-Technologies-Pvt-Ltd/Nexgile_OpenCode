@@ -54,6 +54,7 @@ import {
   type ScheduledRunTrigger,
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
+import { runsBeforeWords, runsOfThreads } from '@nexgile/shared/threads/runs-before'
 import { taskStartMark, taskStartStamp, taskStartTitle, type StampedStart, type TaskStart } from '@nexgile/shared/threads/task-starts'
 import { eventRunTitle, githubTriggerSchema, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile/shared/automations'
@@ -485,6 +486,8 @@ export class ThreadsService {
               this.coordinator.threadEvent(workspaceId, project.config.id, thread, 'thread_report', stoppedNoteText([thread], thread.stopped.reason), true)
               return
             }
+            // LST-3: a run that found nothing new is in the history of its task. Woken for it, the coordinator was asked each time to say nothing
+            if (report.nothingNew) return
             this.coordinatorIfStarted?.threadReported(workspaceId, project.config.id, thread, report)
           },
           // THR-10: a thread's message to the coordinator, or its budget reached, wakes the coordinator.
@@ -1885,6 +1888,8 @@ export class ThreadsService {
           th.scheduled = {
             ...th.scheduled, trigger: keptTrigger(input.trigger), lastRunAt: at.toISOString(),
             start: input.start ? taskStartMark(input.start) : undefined,
+            // the task began each run in a thread of its own until now
+            ownThread: undefined,
           }
           // CTL-6: the thread has read what came through each door before
           th.from = fromField([...from, ...threadFrom(th)])
@@ -1898,12 +1903,14 @@ export class ThreadsService {
       return { threadId: latest.id, continued: true, before }
     }
 
+    const before = runsBeforeWords(runsOfThreads(own, isOwnRun(input.trigger)))
     try {
       const started = this.coordinator.startScheduledThread(workspaceId, project, {
         title: input.start ? taskStartTitle(input.name, input.start)
           : input.trigger === 'github' && input.event ? eventRunTitle(input.name, input.event) : scheduledRunTitle(input.name, at),
         task: scheduledRunTask({
           name: input.name, instructions: input.prompt, trigger: input.trigger,
+          ...(before ? { before } : {}),
           ...(input.scriptText ? { scriptText: input.scriptText } : {}),
           ...(input.event ? { event: input.event } : {}),
           ...(input.start ? { start: input.start } : {}),
@@ -1912,6 +1919,7 @@ export class ThreadsService {
         scheduled: {
           taskId: input.taskId, name: input.name, trigger: keptTrigger(input.trigger),
           ...(input.start ? { start: taskStartMark(input.start) } : {}),
+          ...(input.runMode === 'inside_thread' ? {} : { ownThread: true }),
         },
         ...(input.runUsd != null ? { budgetUsd: input.runUsd } : {}),
       })

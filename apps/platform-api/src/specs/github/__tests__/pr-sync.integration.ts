@@ -773,6 +773,34 @@ describe('reconciliation, programs and concurrency', () => {
     expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github')).toHaveLength(2)
   })
 
+  test('the reconciliation does not ask GitHub for the pull requests of a project whose system was switched off, and does once it is open again', async () => {
+    const key = await newItem(project.nex, 'Merged while closed', 'ready')
+    const number = await open(REPO.alpha, `${key} closed`)
+    await deliver()
+    const again = await switchOff(w.t.admin, A, project.nex)
+    try {
+      hooks.blocked = true
+      try {
+        await dev(REPO.alpha, `/${number}/merge`)
+      } finally {
+        hooks.blocked = false
+      }
+      await reconcile(env)
+      expect(await w.t.admin`select 1 from jobs where kind = ${READ_JOB} and status = 'queued' and payload->>'number' = ${String(number)}`).toHaveLength(0)
+      await w.t.admin`
+        update work_item_links set ref = ref || jsonb_build_object('staleSince', ${new Date().toISOString()}::text)
+        where org_id = ${A} and project_id = ${project.nex} and ref->>'number' = ${String(number)}`
+      await repositoryIsBack(A, repoId.alpha)
+      expect(await w.t.admin`select 1 from jobs where kind = ${READ_JOB} and status = 'queued' and payload->>'number' = ${String(number)}`).toHaveLength(0)
+      expect((await item(key)).status).toBe('in_review')
+    } finally {
+      await again()
+    }
+    await reconcile(env)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(key)).status).toBe('done')
+  })
+
   test('AC10: an MCP client cannot set Done before the merge (403 needs_person) and can after it', async () => {
     const key = await newItem(project.ops, 'Done by a program')
     const number = await open(REPO.beta, `${key} program`)

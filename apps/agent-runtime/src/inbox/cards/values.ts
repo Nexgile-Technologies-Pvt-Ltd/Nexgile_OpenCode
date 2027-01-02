@@ -180,3 +180,7 @@ export function fitted(card: AskCard): { card: AskCard; fits: boolean } {
 /** Word for word what a person has before them, for the record. */
 export const sawOn = ({ title, asked, text, rows, notes }: AskCard): string =>
   [title, ...(asked === null ? [] : [asked]), ...(text === undefined ? [] : [text]), ...rows.map(({ name, value }) => `${name}: ${value}`), ...notes].join('\n')
+
+/** Who must not decide about it. A journey can be of a whole team. */
+export const neverOnCard = (people: readonly string[], writer: CardWriter): string[] =>
+  people.length === 0 ? [] : [people.length > 5 ? writer.say('never_many', { count: writer.number(String(people.length)) }) : writer.say('never', { who: writer.list(people.map((one) => writer.text(one))) })]

@@ -68,8 +68,8 @@ export function askOne(parts: Omit<ModelClientParts, 'settings' | 'reserveTested
   let count = 0
   const asked = new Map<string, ModelChoice>()
   const client = createModelClient({
-    ...others,
     inLineMs: IN_LINE_OF_A_TEST_MS,
+    ...others,
     settings: ({ areaId }) => ({ exchangeRates: {}, connections: connectionsOf(areaId), areas: { [areaId]: Object.fromEntries(asked) } }),
     reserveTested: () => Promise.resolve(false),
     // the test finds out by itself whether the model takes pictures. No agent lost one

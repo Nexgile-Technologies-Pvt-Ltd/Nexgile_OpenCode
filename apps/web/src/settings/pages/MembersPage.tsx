@@ -33,6 +33,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ROLES_FLAG } from '../../roles/model'
 import { PersonRightsDialog } from '../../roles/PersonRights'
 import { nameProps } from '../../shell/display'
+import { wasMaybeDone } from '../../shell/errors'
 import { useFlag, useFlagOffByDefault, useProductFlags, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
@@ -226,8 +227,10 @@ export default function MembersPage() {
   function refused(error: unknown) {
     const found = membersProblem(error)
     setProblem(found)
-    if (found.notAllowed) void sessionStore.refresh().catch(() => {})
-    if (found.gone) {
+    // without an answer nobody knows whether it was done: the list says it, and the session where it was the person's own role
+    const isOpen = wasMaybeDone(error)
+    if (found.notAllowed || isOpen) void sessionStore.refresh().catch(() => {})
+    if (found.gone || isOpen) {
       void memberList.refresh()
       tellPeople()
     }
@@ -333,7 +336,7 @@ export default function MembersPage() {
       </>
     )
   }
-  const itsYou = <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>
+  const itsYou = <span className="ml-2 inline-block whitespace-nowrap rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>
 
   const seesRightsOf = (m: Member): boolean => !m.accountDeleted && ownRolesOn && maySeeRightsOf(org, userId, m)
   /** The role, to choose where somebody may, with the roles of the organisation's own and the rights on top of it. */

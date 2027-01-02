@@ -143,6 +143,8 @@ const LONGEST_WAIT_MS = 20_000
 const IN_LINE_MS = 20_000
 /** So long for the test of a model: somebody looks at it, and a question that gets no turn says nothing about the model. */
 export const IN_LINE_OF_A_TEST_MS = 6_000
+/** So long for the check of a connection: it asks until the maker takes no more, and then finds out whether each question has its answer in the end, as at work. */
+export const IN_LINE_OF_A_CHECK_MS = 120_000
 /** So long, where another model can answer. */
 const IN_LINE_BEFORE_ANOTHER_MS = 5_000
 /** One question that is refused so often, while the maker takes those of others, is too much for the account by itself. */

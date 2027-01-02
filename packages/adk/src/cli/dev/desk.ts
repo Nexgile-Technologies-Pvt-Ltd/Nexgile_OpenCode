@@ -4,6 +4,7 @@
  */
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
+import { CHECKED_NUMBERS, NUMBER_EXAMPLES, NUMBER_WORDS } from '@nexgile/agent-spec/checked-numbers'
 import { mediaTypeOf, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { Surroundings, Typing } from '../command.ts'
 import { CommandError } from '../exit.ts'
@@ -237,6 +238,7 @@ function hintOf({ type, format, enum: values = [], items }: Field): string {
   const examples: Record<string, string> = {
     file: 'the path of a file, such as ./letter.pdf',
     decimal: 'a number, such as 12.50', date: 'a day, such as 2027-01-31', time: 'a time, such as 14:30', 'date-time': 'a moment, such as 2027-01-31T14:30:00Z', email: 'an email address', uri: 'a whole address with https://',
+    ...Object.fromEntries(CHECKED_NUMBERS.map((kind) => [kind, `${NUMBER_WORDS[kind]}, such as ${NUMBER_EXAMPLES[kind]}`])),
   }
   return `Type ${examples[format ?? ''] ?? 'a text'}.`
 }

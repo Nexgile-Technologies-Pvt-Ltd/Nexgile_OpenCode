@@ -43,6 +43,9 @@
  *
  * The workspace's phones (MCH-8): `NEXGILE_SANDBOX_PHONE_PORTS` names a folder of the same kind.
  *
+ * The servers of the chat (`chat-ports.ts`): so does `NEXGILE_SANDBOX_CHAT_PORTS`. What listens here for one of them is nobody's own server, so the
+ * inbound socket neither lists nor reaches it: two servers of a chat would lead a connection from one to the other and back for ever.
+ *
  * Databases beside the workspace (MCH-6): `NEXGILE_SANDBOX_SERVICES` names a folder with the same list of ports, and `NEXGILE_SANDBOX_DATABASE` the
  * database that the command works with (`app` without it). `PORT <n> <database>\n` to `ports/ports.sock` is answered with `AT <path of the server's
  * socket>\n`: the bridge connects there itself, and keeps the line open as long as the program is connected. `NO <kind> <why>\n` is told in the words of
@@ -74,6 +77,9 @@ delete env.NEXGILE_SANDBOX_DOCKER;
 const phonePorts = env.NEXGILE_SANDBOX_PHONE_PORTS || '';
 delete env.NEXGILE_SANDBOX_PHONE_PORTS;
 delete env.NEXGILE_SANDBOX_PHONES;
+const chatPorts = env.NEXGILE_SANDBOX_CHAT_PORTS || '';
+delete env.NEXGILE_SANDBOX_CHAT_PORTS;
+delete env.NEXGILE_SANDBOX_CHATS_PORTS;
 const services = env.NEXGILE_SANDBOX_SERVICES || '';
 delete env.NEXGILE_SANDBOX_SERVICES;
 const database = env.NEXGILE_SANDBOX_DATABASE || 'app';
@@ -86,7 +92,8 @@ const LOOK_AGAIN_MS = 2000;
 const SAY_AGAIN_MS = 10000;
 const INBOUND_LINE_MAX = 32;
 const INBOUND_LINE_MS = 1000;
-const INBOUND_MAX_OPEN = 64;
+/** Each kind has a limit of its own: a test that sends many at once to the server beside it takes none of the browser's. ASKS: the line is not there yet. */
+const INBOUND_MAX_OPEN = { ASKS: 512, PORT: 64, KEEP: 512 };
 const INBOUND_IDLE_MS = 600000;
 function fail(what, error) {
   process.stderr.write('[nexgile sandbox] ' + what + ' failed: ' + error.message + '\n');
@@ -327,15 +334,15 @@ const published = new Map();
 /** Where open ports are listed, and who serves them; the first one that has a port keeps it. */
 const portFolders = [];
 if (services) portFolders.push({ folder: services + '/ports', serve: serveDatabase });
-for (const folder of [phonePorts, dockerPorts]) if (folder) portFolders.push({ folder, serve: servePublished(folder) });
+for (const folder of [phonePorts, dockerPorts, chatPorts]) if (folder) portFolders.push({ folder, serve: servePublished(folder), isOfChat: folder === chatPorts });
 function readPorts(done) {
   const wanted = new Map();
-  for (const { folder, serve } of portFolders) {
+  for (const from of portFolders) {
     let names = [];
-    try { names = fs.readdirSync(folder); } catch (_) {}
+    try { names = fs.readdirSync(from.folder); } catch (_) {}
     for (const name of names) {
       const target = /^[1-9][0-9]{0,4}$/.test(name) ? Number(name) : 0;
-      if (target > 0 && target < 65536 && target !== Number(port) && !wanted.has(target)) wanted.set(target, serve);
+      if (target > 0 && target < 65536 && target !== Number(port) && !wanted.has(target)) wanted.set(target, from);
     }
   }
   let open = 1;
@@ -344,13 +351,13 @@ function readPorts(done) {
   for (const target of wanted.keys()) for (const host of ['127.0.0.1', '::1']) {
     const key = host + ' ' + target;
     const known = published.get(key);
-    if (known) { known.serve = wanted.get(target); continue; }
-    const mine = { target, serve: wanted.get(target), server: null };
-    const at = net.createServer({ allowHalfOpen: true }, (client) => mine.serve(client, target));
+    if (known) { known.from = wanted.get(target); continue; }
+    const mine = { target, from: wanted.get(target), server: null, isOpen: false };
+    const at = net.createServer({ allowHalfOpen: true }, (client) => mine.from.serve(client, target));
     mine.server = at;
     published.set(key, mine);
     open += 1;
-    at.once('listening', () => { at.removeAllListeners('error'); at.on('error', () => {}); at.unref(); one(); });
+    at.once('listening', () => { mine.isOpen = true; at.removeAllListeners('error'); at.on('error', () => {}); at.unref(); one(); });
     at.once('error', () => { published.delete(key); one(); });
     at.listen(target, host);
   }
@@ -364,8 +371,13 @@ function startPorts(done) {
   setInterval(again, LOOK_AGAIN_MS).unref();
   readPorts(done);
 }
+/** Whether this bridge listens there, for a server elsewhere in the chat. */
+function isOfChat(host, target) {
+  const one = published.get(host + ' ' + target);
+  return one !== undefined && one.isOpen && one.from.isOfChat === true;
+}
 function connectInside(target, options, done) {
-  const hosts = ['127.0.0.1', '::1'];
+  const hosts = ['127.0.0.1', '::1'].filter((host) => !isOfChat(host, target));
   const attempt = (i) => {
     if (i >= hosts.length) { done(null); return; }
     const upstream = net.connect(Object.assign({ port: target, host: hosts[i] }, options));
@@ -391,6 +403,7 @@ function pipeInbound(client, upstream, rest) {
   upstream.pipe(client);
   client.pipe(upstream);
 }
+const LOOPBACKS = { '0100007F': '127.0.0.1', '00000000000000000000000001000000': '::1' };
 // The kernel's own table of this network: state 0A is a socket that listens. Lower ports are not a command's.
 function listeningPorts() {
   const found = new Set();
@@ -399,8 +412,9 @@ function listeningPorts() {
     try { text = fs.readFileSync(table, 'latin1'); } catch (_) { continue; }
     for (const line of text.split('\n').slice(1)) {
       const parts = line.trim().split(/ +/);
-      const target = parts[3] === '0A' ? parseInt((parts[1] || '').split(':')[1], 16) : 0;
-      if (target >= 1024 && target !== ownPort()) found.add(target);
+      const [address, hex] = (parts[1] || '').split(':');
+      const target = parts[3] === '0A' ? parseInt(hex, 16) : 0;
+      if (target >= 1024 && target !== ownPort() && !isOfChat(LOOPBACKS[address], target)) found.add(target);
     }
   }
   return [...found].sort((a, b) => a - b).slice(0, 100);
@@ -408,13 +422,19 @@ function listeningPorts() {
 function startInbound(done) {
   if (!inboundPath) { done(); return; }
   try { fs.unlinkSync(inboundPath); } catch (_) {}
-  let open = 0;
+  const open = { ASKS: 0, PORT: 0, KEEP: 0 };
   const inbound = net.createServer((client) => {
     client.on('error', () => client.destroy());
-    if (open >= INBOUND_MAX_OPEN) { client.destroy(); return; }
-    open += 1;
-    let counted = true;
-    client.on('close', () => { if (counted) { counted = false; open -= 1; } });
+    let kind = '';
+    /** False: there are as many as there may be. */
+    const countAs = (next) => {
+      if (kind) open[kind] -= 1;
+      kind = next && open[next] < INBOUND_MAX_OPEN[next] ? next : '';
+      if (kind) open[kind] += 1;
+      return kind !== '';
+    };
+    if (!countAs('ASKS')) { client.destroy(); return; }
+    client.on('close', () => countAs(''));
     let buffered = Buffer.alloc(0);
     const timer = setTimeout(() => client.destroy(), INBOUND_LINE_MS);
     const onData = (chunk) => {
@@ -436,6 +456,7 @@ function startInbound(done) {
       const isKept = match[1] === 'KEEP';
       const target = /^[0-9]{1,5}$/.test(match[2]) ? Number(match[2]) : 0;
       if (target < 1 || target > 65535 || target === ownPort()) { client.end('ERR\n'); return; }
+      if (!countAs(match[1])) { client.destroy(); return; }
       const rest = buffered.subarray(end + 1);
       if (isKept) client.allowHalfOpen = true;
       connectInside(target, { allowHalfOpen: isKept }, (upstream) => {

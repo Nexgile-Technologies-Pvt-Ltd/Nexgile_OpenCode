@@ -17,6 +17,7 @@
  * pane, brings any of them back.
  */
 
+import { isQuietRun } from './scheduled-tasks.ts'
 import { threadState } from './state.ts'
 import { threadLineMet } from './verify.ts'
 import type { ThreadRecord } from './types.ts'
@@ -43,10 +44,12 @@ function mayResolveByItself(thread: ThreadRecord): boolean {
 /**
  * Whether a thread that just reported Finished leaves the person nothing to review or answer, as
  * far as its record shows (the runner still checks that its worktree holds no change). A scheduled
- * run is left to the 7-day rule: a task that runs inside one thread keeps adding to it.
+ * run is left to the 7-day rule: a task that runs inside one thread keeps adding to it, and what the
+ * others tell is for the person to read. Only a run with a thread of its own that found nothing new
+ * is not: a task of the night would keep seven threads with their folders, one of each ten minutes a thousand.
  */
 export function finishedWithNothingLeft(thread: ThreadRecord, threads: readonly Pick<ThreadRecord, 'waitsFor' | 'resolvedAt'>[] = []): boolean {
-  if (!mayResolveByItself(thread) || thread.scheduled) return false
+  if (!mayResolveByItself(thread) || (thread.scheduled && !isQuietRun(thread))) return false
   // Threads still wait for it (they start from it, and it and they may write to each other): it
   // stays open while they go on; the 7-day rule takes it later.
   if (threads.some(other => !other.resolvedAt && other.waitsFor.includes(thread.id))) return false

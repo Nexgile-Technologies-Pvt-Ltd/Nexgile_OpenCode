@@ -83,6 +83,14 @@ describe('an answer', () => {
     for (const mail of ['mia@example.com.', 'mia@example..com', 'mia@.example.com', 'mia @example.com', `${'m'.repeat(65)}@example.com`]) expect([mail, codes({ mail }, more)]).toEqual([mail, ['mail: not_possible']])
   })
 
+  test('an account number: as it stands on the paper, and with a wrong digit it has a word of its own', () => {
+    const more: ObjectData = { type: 'object', properties: { account: { type: 'string', format: 'iban' }, vat: { type: 'string', format: 'vat-id' }, bank: { type: 'string', format: 'bic' } } }
+    expect(codes({ account: ' IBAN DE89 3704 0044 0532 0130 00', vat: 'DE 123 456 788', bank: 'bank de ff' }, more)).toEqual([])
+    expect(checkAnswer(more, { account: 'de89 3704 0044 0532 0130 00', vat: 'DE123456788' })).toMatchObject({ answer: { account: 'DE89370400440532013000', vat: 'DE123456788' } })
+    expect(codes({ account: 'DE89 3704 0044 0532 0138 00', vat: 'DE123456789', bank: 'my bank' }, more)).toEqual(['account: wrong_digit', 'vat: wrong_digit', 'bank: not_possible'])
+    expect(codes({ account: 'the same as last time' }, more)).toEqual(['account: not_possible'])
+  })
+
   test('SQL and an OpenAPI document say what is wrong with them', () => {
     const more: ObjectData = { type: 'object', properties: { query: { type: 'string', format: 'sql', database: 'mysql', maxLength: 30 }, contract: { type: 'string', format: 'openapi' } } }
     expect(codes({ query: 'select 1 limit 5', contract: '{"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{}}' }, more)).toEqual([])

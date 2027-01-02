@@ -32,6 +32,7 @@ export const INPUT = {
   writtenTime: 'text',
   writtenAmount: 'text',
   encoded: 'text',
+  account: 'iban',
   answer: 'text',
   table: 'text',
   lines: list({ part: 'text', plant: 'text', price: 'decimal', note: optional('text') }),
@@ -40,7 +41,7 @@ export const INPUT = {
 } satisfies Shape
 
 /** A value for each field, so that the format can work each example out. */
-export const VALUES = { invoiceId: 'INV-7', letter: 'I want a refund, please.', pieces: '12', quoted: '19.90', status: 'paid', amount: '612.40', fee: '4.90', count: 3, paid: true, urgent: false, due: '2027-03-31', bought: '2027-01-31', paidAt: '2027-03-01T09:30:00Z', sentAt: '2027-03-02T10:00:00Z', tags: ['urgent', 'new'], prices: ['1.50', '2.50'], writtenDay: '01.02.2027', writtenTime: '01.02.2027 09:30', writtenAmount: '1.234,50', encoded: 'cmVmdW5k', answer: '{"ok": true}', table: 'part;Unit price\nA-1;1.50', lines: [{ part: 'A-1', plant: 'North', price: '612.40' }, { part: 'B-2', plant: 'South', price: '1.50' }], stock: [{ number: 'A-1', pieces: 3 }], customer: { id: 'C-7', country: 'DE' } }
+export const VALUES = { invoiceId: 'INV-7', letter: 'I want a refund, please.', pieces: '12', quoted: '19.90', status: 'paid', amount: '612.40', fee: '4.90', count: 3, paid: true, urgent: false, due: '2027-03-31', bought: '2027-01-31', paidAt: '2027-03-01T09:30:00Z', sentAt: '2027-03-02T10:00:00Z', tags: ['urgent', 'new'], prices: ['1.50', '2.50'], writtenDay: '01.02.2027', writtenTime: '01.02.2027 09:30', writtenAmount: '1.234,50', encoded: 'cmVmdW5k', account: 'DE89370400440532013000', answer: '{"ok": true}', table: 'part;Unit price\nA-1;1.50', lines: [{ part: 'A-1', plant: 'North', price: '612.40' }, { part: 'B-2', plant: 'South', price: '1.50' }], stock: [{ number: 'A-1', pieces: 3 }], customer: { id: 'C-7', country: 'DE' } }
 
 export type Example = readonly [method: string, code: (input: ObjectExpr<typeof INPUT>) => unknown]
 
@@ -52,6 +53,7 @@ export const EXAMPLES: readonly Example[] = [
   ['TextExpr.contains', (input) => input.letter.contains('refund')],
   ['TextExpr.startsWith', (input) => input.invoiceId.startsWith('INV-')],
   ['TextExpr.endsWith', (input) => input.invoiceId.endsWith('-7')],
+  ['TextExpr.isRightNumber', (input) => input.account.isRightNumber('iban')],
   ['TextExpr.matches', (input) => input.invoiceId.matches('^INV-[0-9]+$')],
   ['TextExpr.lower', (input) => input.letter.lower().contains('refund')],
   ['TextExpr.trimmed', (input) => input.invoiceId.trimmed().is('INV-7')],
@@ -61,6 +63,7 @@ export const EXAMPLES: readonly Example[] = [
   ['TextExpr.asDate', (input) => input.writtenDay.asDate('dd.MM.yyyy').below(input.due)],
   ['TextExpr.asMoment', (input) => input.writtenTime.asMoment('dd.MM.yyyy HH:mm', { zone: 'Europe/Berlin' }).below(input.sentAt)],
   ['TextExpr.asNumberIn', (input) => input.writtenAmount.asNumberIn('de').above('500')],
+  ['TextExpr.writtenAs', (input) => input.invoiceId.writtenAs('INV-0000').is('INV-0007')],
   ['TextExpr.asJson', (input) => input.answer.asJson()],
   ['TextExpr.asRows', (input) => input.table.asRows('part, price = Unit price: decimal', { separator: ';' }).length().above(0)],
   ['TextExpr.asShortRows', (input) => input.answer.asShortRows()],

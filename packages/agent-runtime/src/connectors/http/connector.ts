@@ -6,7 +6,7 @@
  * only the ledger may decide that. (docs/agents/http.md)
  */
 import { checkExpression, evaluateCondition, fillFromInput, typeOfData } from '@nexgile/agent-spec/expr'
-import { fitData, type DataSchema } from '@nexgile/agent-spec/schema'
+import { fitAnswer, type DataSchema } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
 import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
@@ -113,7 +113,7 @@ function withNumbers(schema: DataSchema | null, answer: Answer): Answer {
 function done(way: 'read' | 'write', call: ToolCall, schema: DataSchema | null, { value, notes, more = false }: Answer, { status, headers }: Response, at: Date, system: string): ToolOutcome {
   const said = { kind: 'done', at: at.toISOString(), version: headers.get('etag'), more: more || /;\s*rel="?next"?/i.test(headers.get('link') ?? '') } as const
   if (way === 'write' && (value === undefined || status === 202)) {
-    const fits = schema === null || value === undefined ? null : fitData(schema, value)
+    const fits = schema === null || value === undefined ? null : fitAnswer(schema, value)
     const later = status === 202 ? ['The system has taken the order and does the work later.'] : []
     return { ...said, output: fits?.ok ? fits.value : null, notes: [...later, ...notes] }
   }
@@ -130,7 +130,7 @@ function errorTest(text: string, schema: DataSchema | null): ErrorTest {
   if (!expression) throw new TypeError(`"is_error" cannot be used: ${errors[0]!.message}`)
   return (value, system) => {
     // an answer that says no often leaves out what a good one has
-    const asNamed = schema?.type === 'object' ? fitData({ ...schema, required: [] }, value) : null
+    const asNamed = schema?.type === 'object' ? fitAnswer({ ...schema, required: [] }, value) : null
     const result = evaluateCondition(expression, { output: asNamed?.ok ? asNamed.value : value })
     if (!result.ok) throw new CallFailure('unusable', 'bad_answer', `Whether the answer of ${system} is an error cannot be decided: ${result.problem.message}`)
     return result.value

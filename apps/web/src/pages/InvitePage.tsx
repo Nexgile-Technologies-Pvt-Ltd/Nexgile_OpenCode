@@ -33,7 +33,7 @@ import { loadSignInMethods } from './email-sign-in'
 import { InvitationAside, type ShownInvitation } from './first-run/InvitationAside'
 import { invitationSignInPath, otherAccountUrl } from './invitation-link'
 import { senderWords, useLinkSender } from './link-sender'
-import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
+import { InvitationAccept, lookupProblem, problemKey, problemValues, type InviteProblem } from './invite'
 import { NameForm } from './NameForm'
 import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
 
@@ -161,7 +161,7 @@ export default function InvitePage() {
     if (problem.kind === 'handled') return <LoadingScreen />
     return (
       <AuthCard title={title} step="next">
-        <Notice>{t(installationWords(problemKey(problem), session?.isSingleOrg), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)}</Notice>
+        <Notice>{t(installationWords(problemKey(problem), session?.isSingleOrg), problemValues(problem))}</Notice>
         {problem.kind !== 'noLongerValid' && problem.kind !== 'malformed' && (
           <SecondaryButton className="auth-button" onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
         )}
@@ -198,7 +198,7 @@ export default function InvitePage() {
       ) : (
         <div className="flex flex-col gap-5">
           {refusal && refusal.kind !== 'handled' && (
-            <Notice>{t(installationWords(problemKey(refusal), session?.isSingleOrg), refusal.kind === 'rateLimited' ? { seconds: refusal.seconds } : refusal.kind === 'unexpected' ? { requestId: refusal.requestId } : undefined)}</Notice>
+            <Notice>{t(installationWords(problemKey(refusal), session?.isSingleOrg), problemValues(refusal))}</Notice>
           )}
           {!gone && !session?.user.displayName && !accepting && (
             <NameForm initial="" label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} submitLabel={acceptWords} asksArea onSaved={() => void onAccept()} />

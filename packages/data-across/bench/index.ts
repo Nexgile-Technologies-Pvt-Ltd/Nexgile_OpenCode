@@ -2,6 +2,7 @@
 export { type ListsOf, type MadeLists, makeLists, type Trap } from './match/lists.ts'
 export { measure, type Measured, score } from './match/measure.ts'
 export { CLIENT, partsOf, SALE, salesAndClients, STEPS_MAP, STEPS_TODAY, STEPS_ZONE, stepsByChance } from './join/steps.ts'
+export { matchedCompany, type MatchedCompany, type MatchedKind } from './plan/firms.ts'
 export { answersOfOne, inOneDatabase, type PairsOfMatches, pairsSeen } from './plan/one-database.ts'
 export { type OddKind, oddQuestion, withOddValues } from './plan/odd.ts'
 export { askThree, choice } from './plan/questions.ts'

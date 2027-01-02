@@ -58,24 +58,26 @@ interface RowProps {
 const Row = memo(function Row({ row, href, index, isOpen, isStop, isChosen, mayChoose, mayRepair, onPick, onRepair }: RowProps) {
   const { t } = useTranslation()
   const place = placeWords(row)
+  // one rule finds the same at many places, and a list of the controls says only their names
+  const where = `finding-${row.id}-where`
   return (
     <div className={`relative flex min-w-0 gap-3 border-b border-border px-3 py-2.5 sm:px-4 ${isOpen ? 'bg-fill-selected' : 'hover:bg-fill-hover'}`} data-finding={row.id} data-row-index={index}>
       {mayChoose && (
         <label className="relative z-10 -m-2 flex size-9 shrink-0 cursor-pointer items-start justify-center p-2 pt-2.5">
-          <input type="checkbox" tabIndex={-1} checked={isChosen} onChange={() => undefined} onClick={(event) => onPick(row.id, event.shiftKey)} aria-label={t('web.security.list.choose', { title: written(row.title) })} className="size-4 accent-[color:var(--accent-solid)]" data-choose="" />
+          <input type="checkbox" tabIndex={-1} checked={isChosen} onChange={() => undefined} onClick={(event) => onPick(row.id, event.shiftKey)} aria-label={t('web.security.list.choose', { title: written(row.title) })} aria-describedby={where} className="size-4 accent-[color:var(--accent-solid)]" data-choose="" />
         </label>
       )}
       <div className={`flex min-w-0 flex-1 flex-col gap-1.5 ${COLUMNS}`}>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <ShellLink href={href} dir="auto" tabIndex={isStop ? 0 : -1} aria-current={isOpen ? 'true' : undefined} className="line-clamp-3 text-label font-semibold outline-none wrap-anywhere after:absolute after:inset-0 focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset" data-row-stop="">
+          <ShellLink href={href} dir="auto" tabIndex={isStop ? 0 : -1} aria-current={isOpen ? 'true' : undefined} aria-describedby={where} className="line-clamp-3 text-label font-semibold outline-none wrap-anywhere after:absolute after:inset-0 focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset" data-row-stop="">
             {written(row.title)}
           </ShellLink>
-          <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{[written(row.repository.fullName), place, cweWords(row.cwe)].filter(Boolean).join(' · ')}{row.amount && <> · <span data-amount={row.amount.value}>{countedWords(t, row.amount)}</span></>}</p>
+          <p id={where} dir="auto" className="text-label-sm text-secondary wrap-anywhere">{[written(row.repository.fullName), place, cweWords(row.cwe)].filter(Boolean).join(' · ')}{row.amount && <> · <span data-amount={row.amount.value}>{countedWords(t, row.amount)}</span></>}</p>
         </div>
         <p dir="auto" className="min-w-0 text-label-sm text-secondary wrap-anywhere md:text-label md:text-foreground"><span className="md:sr-only">{t('web.security.list.foundBy')}: </span>{foundByWords(t, row.foundBy)}</p>
         <p className="flex min-w-0 flex-wrap items-start gap-1.5"><SeverityMark severity={row.severity} /><StateMark finding={row} /></p>
         {mayRepair && canRepair(row)
-          ? <PrimaryButton onClick={() => onRepair(row.id)} tabIndex={isStop ? 0 : -1} className="relative z-10 min-h-8 self-start justify-self-end !px-3 max-md:hidden" aria-label={t('web.security.repair.ofRow', { title: written(row.title) })} data-repair-row="">{t('web.security.repair.short')}</PrimaryButton>
+          ? <PrimaryButton onClick={() => onRepair(row.id)} tabIndex={isStop ? 0 : -1} className="relative z-10 min-h-8 self-start justify-self-end !px-3 max-md:hidden" aria-label={t('web.security.repair.ofRow', { title: written(row.title) })} aria-describedby={where} data-repair-row="">{t('web.security.repair.short')}</PrimaryButton>
           // the whole row opens the finding: this only looks like the button that people expect here
           : <span aria-hidden="true" className="inline-flex min-h-8 items-center self-start justify-self-end rounded-lg border border-border bg-background px-3 text-label font-medium max-md:hidden">{t('web.security.list.open')}</span>}
       </div>

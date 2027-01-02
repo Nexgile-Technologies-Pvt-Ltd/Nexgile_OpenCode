@@ -382,6 +382,8 @@ const WORKSPACE_LAYOUT = [
   'max-xl:[&_td]:col-span-full max-xl:[&_td]:px-0 max-xl:[&_td]:py-0.5',
   'max-xl:[&_td:first-child]:col-span-1 max-xl:[&_td:first-child]:pr-2 max-xl:[&_td:nth-child(4)]:col-start-2 max-xl:[&_td:nth-child(4)]:row-start-1 max-xl:[&_td:nth-child(4)]:max-w-32 max-xl:[&_td:nth-child(4)>div]:items-end max-xl:[&_td:nth-child(4)]:text-right',
   'max-xl:[&_td:last-child:has(button)]:pt-3',
+  // a phone with letters of twice the size: the state stands below the name
+  'max-[16rem]:[&_tbody_tr]:grid-cols-1 max-[16rem]:[&_td]:col-start-1! max-[16rem]:[&_td]:row-auto! max-[16rem]:[&_td]:justify-self-start',
 ].join(' ')
 
 function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {

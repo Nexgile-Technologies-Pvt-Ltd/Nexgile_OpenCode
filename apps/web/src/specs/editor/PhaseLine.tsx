@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { formatNumber } from '../../format'
 import { ShellLink } from '../components/parts'
 
 export interface Phase {
@@ -45,7 +46,9 @@ export function PhaseLine({ phases, isLoading }: { phases: readonly Phase[]; isL
   return (
     <nav ref={line} aria-label={t('specs.approvals.stepsLabel')} data-phase-line="">
       <ol>
-        {phases.map(({ id, name, href, isCurrent, isDone, title, isPart, data }) => {
+        {phases.map(({ id, name, href, isCurrent, isDone, title, isPart, data }, at) => {
+          // the menu beside it has a link "Requirements" too, to those of all specs: a list of the links says which is which
+          const step = isPart ? undefined : [t('specs.approvals.stepNumber', { number: formatNumber(phases.slice(0, at + 1).filter((phase) => !phase.isPart).length) }), title].filter(Boolean).join(', ')
           const words = (
             <>
               {isDone && <Check aria-hidden="true" />}
@@ -55,7 +58,7 @@ export function PhaseLine({ phases, isLoading }: { phases: readonly Phase[]; isL
           )
           return (
             <li key={id} data-phase={id} data-done={isDone ? '' : undefined} data-part={isPart ? '' : undefined}>
-              {isCurrent ? <span aria-current="page" tabIndex={-1} dir="auto" title={title} {...data}>{words}</span> : <ShellLink href={href} title={title} {...data}>{words}</ShellLink>}
+              {isCurrent ? <span aria-current="page" tabIndex={-1} dir="auto" title={title} {...data}>{words}</span> : <ShellLink href={href} title={title} aria-description={step} {...data}>{words}</ShellLink>}
             </li>
           )
         })}

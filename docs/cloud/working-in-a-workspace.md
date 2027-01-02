@@ -188,7 +188,8 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
   your own (H2 for MySQL) do not show that a migration works on yours: the agent reads its statements and says that they did not run there.
 - **A Debian package** that a build needs (`libvips-dev`, `postgresql-client`): `apt-get install` works where your organisation has
   [system packages](docker-in-a-workspace.md#system-packages).
-- **A server** you or the agent start is reached in the Browser panel ([browser and terminal](browser-and-terminal.md)).
+- **A server** you or the agent start is reached in the Browser panel, and at `localhost` by the commands, the servers and the
+  terminal of the same chat ([browser and terminal](browser-and-terminal.md)).
 
 ### What the agent's commands can reach
 

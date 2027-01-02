@@ -13,7 +13,7 @@
  * `requestId`.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
-import { codeOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../shell/errors'
+import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, unexpected, type Unexpected } from '../shell/errors'
 
 export type InviteProblem =
   | { kind: 'noLongerValid' }
@@ -23,7 +23,7 @@ export type InviteProblem =
   | { kind: 'orgFull' }
   | { kind: 'alreadyMember'; orgId?: string }
   | { kind: 'rateLimited'; seconds: number }
-  | { kind: 'unexpected'; requestId?: string }
+  | Unexpected
   /** A 401: the session signs the tab out or in again; the page shows nothing of its own. */
   | { kind: 'handled' }
 
@@ -32,8 +32,7 @@ function common(error: unknown): InviteProblem {
   const code = codeOf(error)
   if (code === 'not_found') return { kind: 'noLongerValid' }
   if (code === 'rate_limited') return { kind: 'rateLimited', seconds: retryAfterOf(error) }
-  const requestId = requestIdOf(error)
-  return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
+  return unexpected(error)
 }
 
 export function lookupProblem(error: unknown): InviteProblem {
@@ -75,11 +74,15 @@ export function problemKey(problem: InviteProblem): string {
     case 'rateLimited':
       return 'web.common.rateLimited'
     case 'unexpected':
-      return problem.requestId ? 'web.common.unexpectedWithId' : 'web.common.unexpected'
+      return problem.words.key
     default:
       return 'web.common.unexpected'
   }
 }
+
+/** What its text is about: how long to wait, or the reference for support. */
+export const problemValues = (problem: InviteProblem | { kind: 'notAllowed' }): Record<string, string | number> | undefined =>
+  ('seconds' in problem ? { seconds: problem.seconds } : 'words' in problem ? problem.words.values : undefined)
 
 export type AcceptOutcome = { kind: 'accepted'; orgId: string } | { kind: 'busy' } | { kind: 'refused'; problem: InviteProblem }
 

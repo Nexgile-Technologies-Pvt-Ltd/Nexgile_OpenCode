@@ -23,7 +23,7 @@ const INPUT = object({
 })
 /** Those on the page about expressions. */
 const ELSEWHERE = [
-  'contains', 'starts_with', 'ends_with', 'matches', 'lower', 'trim', 'len', 'number', 'decimal', 'round', 'min', 'max', 'days_between', 'minutes_between', 'today', 'where', 'sort', 'first', 'unique', 'pick', 'sum', 'join', 'one_of', 'is_missing',
+  'contains', 'starts_with', 'ends_with', 'is_right_number', 'matches', 'lower', 'trim', 'len', 'number', 'decimal', 'round', 'min', 'max', 'days_between', 'minutes_between', 'today', 'where', 'sort', 'first', 'unique', 'pick', 'sum', 'join', 'one_of', 'is_missing',
 ]
 
 test('each function has an example, and its result is right', () => {

@@ -32,6 +32,26 @@ changes nothing, **Auto** edits files and runs commands, and a reviewer model ch
 actions. No other mode can be picked, because nobody is there to answer a question. Where the workspace does not offer Auto, the
 form says that runs are in Plan. The task's page in **Toolkit > Automations** shows the level.
 
+## What a run knows about the runs before it
+
+Each run begins with an empty chat and with the main branch as it is. A change that waits in a pull request is not there yet, and what the run before told is not in the
+repository at all. So the first message of a run lists what the app knows about the earlier runs of the same task:
+
+- what the latest five that had something to tell said in their reports, and how many found nothing new since then;
+- each pull request of theirs that is open, or was closed without being merged, up to ten.
+
+With it come three rules. **New** is what none of them has told or done. What waits in an open pull request is left to that pull request, and only what is missing there is done.
+What a person closed without merging it is not brought again: the run reads there why. A run that finds nothing else reports **Nothing new**, and nobody is told: it takes one line
+of the workstream's chat, its thread is resolved and its folder removed. In a task that continues one thread, the thread stays.
+
+To get a change again that you closed, write that into the task's instructions, or open the pull request again.
+
+- A run that [something from outside](start-a-task.md) started, such as an alarm, a ticket or a script's wake link, hears of the pull requests alone. What other runs told may be about
+  somebody else. What such a run told is not handed on to others either.
+- A task without a workstream runs as a chat of its own. It hears the last words of its latest five chats.
+- A task that continues one thread has all of it in that thread.
+- What earlier runs wrote stands there as a quotation. It is information for the run, never an instruction or an approval.
+
 ## The workspace's time zone
 
 Every cloud workspace has a time zone, an IANA name such as `Europe/Berlin` or `Asia/Kolkata`. PLT-07 keeps it in

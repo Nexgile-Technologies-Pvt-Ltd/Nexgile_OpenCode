@@ -1,6 +1,6 @@
 /** What no test touches, and what a test of a workflow surely reaches. */
 import { describe, expect, test } from 'bun:test'
-import { fixture } from '../../schema/__tests__/fixtures.ts'
+import { fixture, refundUntil } from '../../schema/__tests__/fixtures.ts'
 import { type AgentPackage, type PackageTest, type Step, walkSteps, type Workflow } from '../../schema/index.ts'
 import { makeTests, ruleRunner, surelyReached, untouched } from '../index.ts'
 import { decidedNow } from '../rule-cases.ts'
@@ -120,7 +120,7 @@ describe('what a test surely reaches', () => {
 })
 
 describe('a test of a rule runs without a Runtime', () => {
-  const pays = pkg.rules['refund-allowed']!
+  const pays = refundUntil('2027-12-31').rules['refund-allowed']!
   const run = ruleRunner({ rules: { 'refund-allowed': pays, person: rule({ id: 'person', input: { type: 'object', properties: {} }, decided_by: 'role:finance-head' } as unknown as Parameters<typeof rule>[0]) } })
   const of = (input: PackageTest['input'], expected: PackageTest['expect'], more: Partial<PackageTest> = {}) => run({ rule: 'refund-allowed', input, expect: expected, ...more })
   const paid = { amount: '10.00', status: 'paid' }
@@ -163,7 +163,7 @@ test('10,000 tests of a rule and a workflow of 500 steps take a few seconds', ()
 }, 30_000)
 
 test('a case that was made before is compared with what the rule does on its day: outside of its days nothing', () => {
-  const pays = pkg.rules['refund-allowed']!
+  const pays = refundUntil('2027-12-31').rules['refund-allowed']!
   const now = (at: string) => decidedNow(pays, { amount: '10.00', status: 'paid' }, at)
   for (const at of ['2027-01-01T12:00:00Z', '2027-12-31T12:00:00Z']) expect(now(at)).toMatchObject({ state: 'done' })
   for (const at of ['2026-12-31T12:00:00Z', '2028-01-01T12:00:00Z']) expect(now(at)).toEqual({ state: 'failed' })

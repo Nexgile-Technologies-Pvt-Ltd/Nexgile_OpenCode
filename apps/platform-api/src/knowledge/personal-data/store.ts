@@ -169,7 +169,7 @@ export async function hideInQuotes(tx: OrgTx, fileId: string, choice: Pick<Perso
   for (const r of sources) {
     const to = hidden(r.quote)
     if (!to) continue
-    await tx.named('knowledge.personal_data.quote')`update requirement_sources set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
+    await tx.named('knowledge.personal_data.quote')`update requirement_sources set quote = ${to.quote}, quote_sha256 = ${to.sha256}, read_as = null where id = ${r.id} and org_id = ${tx.orgId}`
     changed++
   }
   // TRC-6: what answers of the agent cite; the key would tell the words

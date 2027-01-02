@@ -203,6 +203,8 @@ export const PACKAGE_LIMITS = {
   /** Knowledge bases that one connection names, to search in them as in one. */
   basesAsOne: 50,
   keyParts: 10,
+  /** Who must not decide (`never_by`). Each of them can be a list out of the data. */
+  neverBy: 10,
   /** Parts of one thing: the objects in which it lies. What a key rule takes off a key or compares, in characters, how long it fills a key up, and the lines of its table. */
   partsOfThing: 20,
   keyPiece: 50,

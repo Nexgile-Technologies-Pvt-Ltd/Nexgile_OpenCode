@@ -17,7 +17,7 @@ import { INFORMATION_CLASSES } from '../classes/schemes.ts'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
 import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
-import { type AskMail, endBeforeDeadline, mailForOutside, type Outside, QuestionMailSchema, QuestionOutsideSchema, yesInForm } from './asks.ts'
+import { type AskMail, endBeforeDeadline, mailForOutside, NeverBySchema, type Outside, QuestionMailSchema, QuestionOutsideSchema, yesInForm } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { type Calculate, CalculateSchema, ToolRefSchema } from './agents.ts'
@@ -83,6 +83,7 @@ export interface AskStep extends Failing {
   stand_in?: string
   give_up?: string
   clock?: AnswerClock
+  never_by?: string[]
   mail?: AskMail
   outside?: Outside
 }
@@ -585,6 +586,7 @@ const STEP_SCHEMAS = [
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
       clock: AnswerClockSchema.optional(),
+      never_by: NeverBySchema.optional(),
       mail: QuestionMailSchema.optional(),
       outside: QuestionOutsideSchema.optional(),
       on_failure,

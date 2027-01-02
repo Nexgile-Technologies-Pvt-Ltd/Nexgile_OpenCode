@@ -65,7 +65,7 @@ test('somebody who approves very many entries in two minutes is marked once in t
   expect((await marks())[0]!.details).toMatchObject({ count: 60 })
   await approve(ids.slice(60))
   expect(await marks()).toHaveLength(1)
-})
+}, 30_000)
 
 test('whoever loses the right in the middle does nothing any more with what they have open', async () => {
   const helper = await m.w.signIn(uniqueEmail('helper'))

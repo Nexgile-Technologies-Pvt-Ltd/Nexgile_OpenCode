@@ -1,5 +1,6 @@
 /** What a system answered, in the form that the package names: other fields are left out, and an amount that came as a number is a text. */
-import { DataSchemaSchema, fitData, pathText, type DataSchema, type TextData } from '@nexgile/agent-spec/schema'
+import { NUMBER_WORDS } from '@nexgile/agent-spec/checked-numbers'
+import { DataSchemaSchema, fitAnswer, pathText, type DataSchema, type TextData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CallFailure } from './failure.ts'
 import { hasTooManyDigits } from './numbers.ts'
@@ -18,7 +19,7 @@ export function outputSchemaOf(schema: JsonObject | null): DataSchema | null {
 /** `notes`: gets what stands in the answer in the place of a field that the package names and that is not there. */
 export function fitted(schema: DataSchema | null, value: Json, system: string, notes: string[] = []): Json {
   if (schema === null) return value
-  const result = fitData(schema, value)
+  const result = fitAnswer(schema, value)
   if (result.ok) {
     notes.push(...inOtherLetters(schema, value))
     return result.value
@@ -56,7 +57,7 @@ function whyNot(field: DataSchema | undefined, value: unknown): string {
   return same === undefined ? `: it is none of ${choices}, which the package names` : `: it is "${same}" in other letters, and the package names ${choices}`
 }
 const MOST_CHOICES = 12
-const WRITTEN: Partial<Record<NonNullable<TextData['format']>, string>> = { decimal: 'an amount such as "12.50"', date: 'a day such as "2027-01-31"', 'date-time': 'a time with its zone such as "2027-01-31T09:00:00Z"', time: 'a time of day such as "09:30"', email: 'an email address', uri: 'a full address such as "https://acme.test/a"' }
+const WRITTEN: Partial<Record<NonNullable<TextData['format']>, string>> = { decimal: 'an amount such as "12.50"', date: 'a day such as "2027-01-31"', 'date-time': 'a time with its zone such as "2027-01-31T09:00:00Z"', time: 'a time of day such as "09:30"', email: 'an email address', uri: 'a full address such as "https://acme.test/a"', ...NUMBER_WORDS }
 function boundsOf(field: DataSchema | undefined): string {
   if (field === undefined || field.type === 'boolean' || field.type === 'object') return ''
   const [least, most, of] =
@@ -119,7 +120,7 @@ function envelopeOf(schema: DataSchema, value: unknown): string | null {
   return ENVELOPES.find((name) => Object.hasOwn(value, name) && hasNamed(schema, value[name], named)) ?? null
 }
 const hasNamed = (schema: DataSchema, inside: unknown, named: readonly string[]): boolean =>
-  (schema.type === 'object' ? isFields(inside) && named.some((name) => Object.hasOwn(inside, name)) : schema.type === 'array' && Array.isArray(inside)) && fitData(schema, inside).ok
+  (schema.type === 'object' ? isFields(inside) && named.some((name) => Object.hasOwn(inside, name)) : schema.type === 'array' && Array.isArray(inside)) && fitAnswer(schema, inside).ok
 
 type Path = ReadonlyArray<string | number>
 const at = (value: unknown, path: Path): unknown => path.reduce<unknown>((inside, key) => (inside as Record<string | number, unknown> | null | undefined)?.[key], value)

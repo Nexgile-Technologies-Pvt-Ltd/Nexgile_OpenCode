@@ -108,7 +108,6 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
     first.current?.focus()
   }, [step])
 
-  const unexpectedText = (requestId: string | undefined) => (requestId ? t('web.common.unexpectedWithId', { requestId }) : t('web.common.unexpected'))
 
   /** Back to the email step with nothing typed as a code; `message` says why. */
   const startOver = (message: string | null) => {
@@ -173,7 +172,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
     } else if (out.kind === 'refused') refuse(out.error)
     else if (out.kind === 'rateLimited') setProblem(t('web.common.rateLimited', { seconds: out.seconds }))
     else if (out.kind === 'sendFailed') setProblem(t('web.signIn.email.sendFailed'))
-    else setProblem(unexpectedText(out.requestId))
+    else setProblem(t(out.words.key, out.words.values))
   }
 
   /** "Use company single sign-on": the typed address decides which company, and no code is sent. */
@@ -191,7 +190,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
     setBusy(null)
     if (out.kind === 'none') setProblem(t('web.signIn.company.none', { domain: domainOf(email) }))
     else if (out.kind === 'rateLimited') setProblem(t('web.common.rateLimited', { seconds: out.seconds }))
-    else setProblem(unexpectedText(out.requestId))
+    else setProblem(t(out.words.key, out.words.values))
   }
 
   function took(out: VerifyOutcome, fromLink: boolean) {
@@ -214,7 +213,7 @@ export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep
       }
     } else if (out.kind === 'refused') refuse(out.error)
     else if (out.kind === 'rateLimited') setProblem(t('web.common.rateLimited', { seconds: out.seconds }))
-    else setProblem(unexpectedText(out.requestId))
+    else setProblem(t(out.words.key, out.words.values))
   }
 
   async function check(value: string, fromLink: boolean) {

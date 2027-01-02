@@ -168,6 +168,7 @@ export const REFUSALS = {
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
+  not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, or says something to whoever works with the agent',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',

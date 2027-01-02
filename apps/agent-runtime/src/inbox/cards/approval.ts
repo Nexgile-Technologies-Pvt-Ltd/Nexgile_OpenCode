@@ -15,7 +15,7 @@ import { type ApprovalView, approvalView } from '../approval-view.ts'
 import { type Now, whatIsNow } from '../look-again.ts'
 import { hiddenSign } from '../true-values.ts'
 import { maySayYesThere, type AnswersThere } from './settings.ts'
-import { type CardWriter, caseOnCard, fitted, LONGEST_VALUE, sawOn } from './values.ts'
+import { type CardWriter, caseOnCard, fitted, LONGEST_VALUE, neverOnCard, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 /** The name of the field for the reason, which is also what the event of the chat program has for it. */
@@ -55,10 +55,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, answered, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, answered, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
 
@@ -164,11 +164,15 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
+      ...view.oneOf.map((one) => severalOnCard(one, writer)),
+      ...view.unfinished.map(({ path, kind, written: there }) => say(`open_${kind}`, { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) })),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.inParts ? [partsOnCard(view.inParts, writer)] : []),
+      ...neverOnCard(view.neverBy, writer),
+      ...(view.isAboutYou ? [say('about_you')] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
       ...(view.goesAt ? [say('put_off', { who: writer.list([...new Set(view.decisions.filter(({ answer }) => answer === 'yes').map(({ person }) => written(person)))]), at: writer.moment(view.goesAt) })] : view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
@@ -187,6 +191,22 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     ],
     fields: [],
   }
+}
+
+/** It names one of several that fit just as well. */
+function severalOnCard({ by, name, took, others, more, tells, said, isTheirs, isCut, fields }: ApprovalView['oneOf'][number], writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  const of = ({ key, values }: typeof took): string => (Object.keys(values).length === 0 ? writer.text(key) : `${writer.text(key)} (${writer.line(values, fields)})`)
+  if (isCut) return [say('several_first', { name: written(name ?? ''), took: of(took) }), ...(isTheirs ? [say('several_theirs')] : [])].join(' ')
+  const count = writer.number(String(others.length + more + 1))
+  const other = others[0] ? writer.text(others[0].key) : say('several_another')
+  return [
+    say(`several_${by}`, { count, name: written(name ?? ''), took: of(took) }),
+    tells === 'nothing' ? say('several_nothing') : say(said === null ? 'several_hidden' : `several_${tells}`, { said: written(said ?? ''), other }),
+    ...(others.length > 0 ? [say('several_others', { others: others.map(of).join('; ') })] : []),
+    ...(more > 0 && others.length > 0 ? [say('several_more', { count: writer.number(String(more)) })] : []),
+    ...(isTheirs ? [say('several_theirs')] : []),
+  ].join(' ')
 }
 
 /** This one is small, and what went out before without a yes for the same customer makes it a large one. */

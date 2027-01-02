@@ -15,6 +15,7 @@ import {
 } from '../../store/index.ts'
 import { ALL_TIME, type AnswerTimes } from '../../work-time/index.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf, timesIn } from '../deps.ts'
+import { keyOfAddress } from '../who.ts'
 import { addressOf, type Address } from './address.ts'
 
 /** What waits for an answer: an approval or a question. */
@@ -120,7 +121,7 @@ export async function whyNotAsked(deps: Pick<PeopleDeps, 'outside'>, tx: AreaTx,
   const allowed = await getOutsideDomain(tx, to.domain)
   if (allowed === null || (allowed.packages !== null && !allowed.packages.includes(pkg))) return 'domain'
   // who has a role here answers with it, and whoever wanted something cannot approve it from outside either
-  if (await isOfArea(tx, to.address, 'notBy' in row ? row.notBy : [])) return 'account'
+  if (row.neverBy.includes(keyOfAddress(to.address)) || (await isOfArea(tx, to.address, 'notBy' in row ? row.notBy : []))) return 'account'
   if (await deps.outside!.refusesLetters?.(tx, to.address)) return 'said_no'
   return deps.outside!.sends ? null : 'no_mail'
 }
@@ -129,7 +130,7 @@ const SAYS: Record<NotAsked, (domain: string) => string> = {
   address: () => 'There is no email address that can be used.',
   twice: () => 'The same address stands there twice.',
   domain: (domain) => `This area does not let it ask people at "${domain}". An administrator allows that on the page "People outside".`,
-  account: () => 'This person has an account here, so they are asked with a role and not from outside.',
+  account: () => 'This person has an account here, or must not decide about this. So they are not asked from outside.',
   no_mail: () => 'The settings of the Runtime name no mail server, so nobody gets an email.',
   said_no: () => 'They have said that no agent writes to them.',
   content: () => 'The rules of the area for what leaves do not let the words of the email go out.',

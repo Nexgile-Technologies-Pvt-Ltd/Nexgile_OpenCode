@@ -590,15 +590,25 @@ class Reader {
     return { kind: 'name', table: null, name: token.written, from, to }
   }
 
-  /** Inside of the brackets of `sum(…)`: a FILTER there is about the sum, and not about the name before it. */
+  /** Inside of the brackets of `sum(…)`: a FILTER there is about the sum, and not about the name before it. In front of OVER it is about the name: `sum(turnover FILTER (WHERE …)) OVER ()`. */
   private isInSum = false
+  /** Behind an opening bracket: whether OVER stands behind the one that closes it. */
+  private isBeforeOver(): boolean {
+    for (let at = this.at, open = 1; at < this.tokens.length; at += 1) {
+      const token = this.tokens[at]!
+      if (this.isSign('(', token)) open += 1
+      if (this.isSign(')', token)) open -= 1
+      if (open === 0) return this.tokens[at + 1] !== undefined && this.isWord('over', this.tokens[at + 1])
+    }
+    return false
+  }
   private call(token: Extract<Token, { kind: 'word' }>): AskedExpr {
     this.need('sign', '(', 'A bracket has to stand here.')
     if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice.')
     const isDistinct = this.word('distinct')
     const isOverRows = Object.hasOwn(FUNCTIONS, token.text)
     const isInside = this.isInSum
-    this.isInSum = isOverRows
+    this.isInSum = isOverRows && !(this.mayWorkOn && this.isBeforeOver())
     const args = this.isSign(')') ? [] : this.list(() => this.expr(), 20, 'values')
     this.isInSum = isInside
     // `sum(net FILTER (WHERE …))`: one bracket too early, and it can mean nothing else

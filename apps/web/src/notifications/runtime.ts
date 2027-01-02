@@ -16,6 +16,7 @@ import { guestOrgs } from '../guest/orgs'
 import { guestItemLink } from '../guest/notification-link'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { serverNow } from '../server-clock'
+import { lastWords, wasMaybeDone } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
@@ -115,7 +116,7 @@ const FAILURE_KEYS: Record<InboxFailure, string> = {
 export const inboxStores = new InboxStores(() => ({
   client: platform,
   center: notificationCenter,
-  failed: kind => withToast(toast => toast.error(i18n.t(FAILURE_KEYS[kind]))),
+  failed: (kind, error) => toastError(wasMaybeDone(error) ? lastWords(error).key : FAILURE_KEYS[kind]),
 }))
 
 export function inboxStore(scope: InboxScope): InboxStore {

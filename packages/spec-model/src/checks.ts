@@ -30,6 +30,8 @@
  *   document says something else of a word than the map does (`SPEC_MAP_MEANING`, a warning), as far as a program can tell;
  * - `twoWays`, when the caller turns it on (#2547): a day or an amount that can be two and that nothing in the document settles
  *   (`SPEC_TWO_WAYS`, `two-ways.ts`), with both readings in `readings`, in every document but a skill;
+ * - `sourceValues`, when the caller passes the sources whose passages have such values: a place that says one of the two while nobody has said
+ *   which is meant, or the one that is not (`SPEC_SOURCE_TWO_WAYS`, `source-readings.ts`);
  * - `secrets`, when the caller passes one: ART-23's credential check (it lives in `@nexgile/shared`, which this
  *   package may not import), as `SPEC_SECRET` with the rule's name, never the value.
  *
@@ -64,6 +66,7 @@ import { writtenAnchorId } from './source-anchors.ts';
 import { mapMeaningDifferences, type CompareMeanings } from './map-meaning.ts';
 import { termsOfMap, type MapWord } from './map-words.ts';
 import { findTermUses, TERM_LANGUAGES, termLanguageOf, termMeaningDifferences, type Term } from './terms.ts';
+import { SPEC_SOURCE_TWO_WAYS, sourceValueKey, valuesTaken, type SourceWithValues } from './source-readings.ts';
 import { SPEC_TWO_WAYS, twoWaysIn } from './two-ways.ts';
 import { variantFindings } from './variant-checks.ts';
 import type { ProjectVariants } from './variant-marks.ts';
@@ -115,6 +118,8 @@ export interface SpecCheckFinding {
   qualityTopic?: QualityTopic;
   /** TRC-7: the place a source is missing at (`3`, `REQ-CHK-003`, `3~2`), where **Add source** puts one. */
   anchor?: string;
+  /** #2547: the source whose passage can be read in two ways (`SPEC_SOURCE_TWO_WAYS`); `readings` are what a person can say that it means. */
+  sourceId?: string;
 }
 
 /** A credential the caller's check found: its line and the rule's name. */
@@ -165,6 +170,8 @@ export interface SpecChecksOptions {
   featureRequirements?: boolean;
   /** #2547: days and amounts that can be two are found. Without it (`specs.two_ways` is off) nothing is said about them. */
   twoWays?: boolean;
+  /** #2547: the sources of these documents whose passages have a day or an amount that can be two, by the kind of the document. */
+  sourceValues?: ReadonlyArray<SourceWithValues & { file: SpecCheckDocumentKind }>;
 }
 
 export interface SpecFrontMatterCheck {
@@ -585,6 +592,27 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
           readings: value.readings,
         });
       }
+    }
+
+    for (const taken of valuesTaken(markdown, kind, (options.sourceValues ?? []).filter(({ file }) => file === kind), options.language)) {
+      const { value: { written: passage, meant }, readings } = taken;
+      const [says, other] = [readings[taken.says], readings[taken.says === 0 ? 1 : 0]];
+      findings.push({
+        code: SPEC_SOURCE_TWO_WAYS,
+        source: 'values',
+        severity: meant === undefined ? 'warning' : 'error',
+        file: kind,
+        line: taken.line,
+        message: meant === undefined
+          ? `${taken.name || 'The source'} says ${passage}, which can be read in two ways: ${says}, as it is here, or ${other}.`
+          : `${passage} in ${taken.name || 'the source'} means ${other}, and here it is ${says}.`,
+        messageKey: `specs.productDocs.checks.twoWays.${meant === undefined ? 'source' : 'sourceOther'}${taken.name ? '' : 'Unnamed'}`,
+        values: { passage, name: taken.name, says, other, found: taken.written, key: sourceValueKey(taken.value) },
+        column: taken.column,
+        length: taken.written.length,
+        sourceId: taken.sourceId,
+        ...(meant === undefined ? { readings } : { replacement: other }),
+      });
     }
 
     if (options.terms && options.terms.length > 0 && kind !== 'skill') {

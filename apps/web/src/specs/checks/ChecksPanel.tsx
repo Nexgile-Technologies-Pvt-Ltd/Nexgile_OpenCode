@@ -15,6 +15,9 @@
  * TRC-7: a requirement without a source has **Add source** for people who may edit the document, where the project wants
  * a source for every requirement.
  *
+ * #2547: a place that says one of two things which its source can mean has a button for each, for people who may say of a source that it is still
+ * right. Nothing is written in the page: the source keeps the answer.
+ *
  * LNG-3: a requirements document or a bug report has its language above the findings (`DocumentLanguage.tsx`).
  *
  * When the checks are unavailable the tab says so with Retry, and lists nothing (old findings would point at the
@@ -24,18 +27,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { sourceValueKey } from '@nexgile/spec-model/source-readings'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from '@nexgile/spec-model/checks'
 import type { SpecDocumentContext } from '../editor/registries'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { isDocumentKind } from '../paths'
 import type { DocumentName } from '../phase'
+import type { SpecsProblem } from '../specs-errors'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { TOPIC_KEYS } from '../quality/labels'
 import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
 import { formatNumber } from '../../format'
 import { platform } from '../../shell/platform'
-import { mayEditSources } from '../sources/rights'
-import { sourcesStoreFor } from '../sources/store'
+import { saySourceMeans, type SourceValueOfTwo } from '../sources/means'
+import { sourceProblem } from '../sources/model'
+import { mayConfirmSources, mayEditSources } from '../sources/rights'
+import { MeansButtons } from '../sources/SourceTwoWays'
+import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { startAddingSource } from '../sources/useRequirementSources'
 import { findingsAt, saidOnce, type CheckAt } from './CheckDecorations'
 import { checksStore, choicesOf, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
@@ -94,6 +103,13 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
   const addSource = orgId !== undefined && kind !== undefined && editor && mayEditSources({ allowed: allowed ?? [], locked: ctx.locked === true })
     ? (anchor: string) => startAddingSource(editor, sourcesStoreFor(platform, orgId, ctx.documentId), kind, anchor)
     : null
+  const mayMean = orgId !== undefined && mayConfirmSources({ allowed: allowed ?? [], shared: ctx.shared })
+  const [said, setSaid] = useState<{ text: string; isFocused: boolean } | null>(null)
+  const saidAt = useRef<HTMLParagraphElement>(null)
+  // the finding goes once it is answered, and the keyboard would be nowhere
+  useEffect(() => {
+    if (said?.isFocused) saidAt.current?.focus()
+  }, [said])
   // a long document's result lists the first 1,000: the number is of all there are
   const count = groups.reduce((sum, group) => sum + group.findings.length, 0) + view.omitted
   return (
@@ -111,6 +127,9 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
         </p>
       )}
       {view.status !== 'unavailable' && <DocumentLanguage ctx={ctx} view={view} />}
+      <div role="status">
+        {said && <p ref={saidAt} tabIndex={-1} className="rounded-sm text-label-sm outline-none focus:ring-2 focus:ring-accent" data-check-meant="">{said.text}</p>}
+      </div>
       {groups.map((group) => (
         <section key={group.source} aria-labelledby={`checks-group-${group.source}`} data-checks-group={group.source}>
           <h3 id={`checks-group-${group.source}`} className="mb-1 text-label-sm font-medium">
@@ -126,6 +145,17 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
                     key={`${finding.text}:${finding.line}:${finding.column}`}
                     finding={finding}
                     onReplace={(text) => checksStore.replace(ctx.documentId, finding.id, text)}
+                  />
+                )}
+                {finding.file === view.kind && finding.readings && finding.sourceId !== undefined && mayMean && (
+                  <SourceMeans
+                    key={`${finding.sourceId}:${finding.values?.key}`}
+                    orgId={orgId!}
+                    documentId={ctx.documentId}
+                    sourceId={finding.sourceId}
+                    valueKey={String(finding.values?.key ?? '')}
+                    readings={finding.readings}
+                    onSaid={(written, reading, isFocused) => setSaid({ text: t('specs.sources.twoWays.meant', { written, reading }), isFocused })}
                   />
                 )}
                 {finding.file === view.kind && finding.anchor !== undefined && addSource && (
@@ -227,6 +257,33 @@ function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onRepla
         ))}
       </div>
       {state.error && <p role="alert" className="text-label-sm text-destructive" data-check-replace-error={state.error}>{t(state.error)}</p>}
+    </div>
+  )
+}
+
+/** #2547: which of two its source means, for a place that says one of them. */
+function SourceMeans({ orgId, documentId, sourceId, valueKey, readings, onSaid }: { orgId: string; documentId: string; sourceId: string; valueKey: string; readings: readonly [string, string]; onSaid(written: string, reading: string, isFocused: boolean): void }) {
+  const { t } = useTranslation()
+  const box = useRef<HTMLDivElement>(null)
+  const store = sourcesStoreFor(platform, orgId, documentId)
+  const source = useSourcesSnapshot(store).active.find(({ id }) => id === sourceId)
+  const value = source?.twoWays?.values.find((one) => sourceValueKey(one) === valueKey)
+  const [state, setState] = useState<{ isBusy: boolean; problem: SpecsProblem | null }>({ isBusy: false, problem: null })
+  if (!source || !value) return null
+  const say = async (of: SourceValueOfTwo, which: 0 | 1) => {
+    setState({ isBusy: true, problem: null })
+    try {
+      await saySourceMeans(platform, store, source, of, which)
+      setState({ isBusy: false, problem: null })
+      onSaid(of.written, readings[which], box.current?.contains(document.activeElement) === true || isFocusLost())
+    } catch (error) {
+      setState({ isBusy: false, problem: sourceProblem(error) })
+    }
+  }
+  return (
+    <div ref={box} className="flex flex-col items-start gap-1 px-1 pb-1" data-check-source-means={sourceId}>
+      <MeansButtons value={value} readings={readings} busy={state.isBusy} onMeans={(which) => void say(value, which)} />
+      {state.problem && <p role="alert" className="text-label-sm text-destructive" data-check-means-error={state.problem.key}>{t(state.problem.key, state.problem.values)}</p>}
     </div>
   )
 }

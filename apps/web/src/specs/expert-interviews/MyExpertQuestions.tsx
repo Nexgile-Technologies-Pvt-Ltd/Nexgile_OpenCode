@@ -11,6 +11,7 @@ import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useLoaded, type Loaded } from '../../settings/components/use-loaded'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useOnlyReadWords } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -99,6 +100,7 @@ export interface ExpertQuestionsProps {
 
 export function ExpertQuestions({ client, org, project, mine, mayAnswer, onRulesFirst, onMine, onRefresh }: ExpertQuestionsProps) {
   const { t, i18n } = useTranslation()
+  const onlyRead = useOnlyReadWords()
   const [at, setAt] = useState<string | null>(null)
   const [later, setLater] = useState<readonly string[]>([])
   /** An answer that is changed: the question is asked again with what was said. */
@@ -191,7 +193,7 @@ export function ExpertQuestions({ client, org, project, mine, mayAnswer, onRules
       <p role="status" className="sr-only" data-expert-said="">{said}</p>
       {wantsSentences && !again && <h2 className="text-label-lg font-semibold" data-expert-understood="">{t('specs.expertInterviews.understood.title')}</h2>}
       {!mayAnswer && shown ? (
-        <p className="text-label-sm" data-expert-read-only="">{t('specs.expertInterviews.mayNot')}</p>
+        <p className="text-label-sm" data-expert-read-only="">{onlyRead ?? t('specs.expertInterviews.mayNot')}</p>
       ) : question ? (
         <QuestionCard
           key={`${question.id}:${again ? 'again' : ''}`}

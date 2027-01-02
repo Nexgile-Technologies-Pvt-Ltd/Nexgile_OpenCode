@@ -61,7 +61,7 @@
  * Later issues register their own object types with `registerSpecsResolver` (`spec_suggestion` SPC-04,
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
-import { forNobody, type OrgTx, type SpecProjectKind, type SqlFragment, type Tx } from '@nexgile/db'
+import { forNobody, type Db, type OrgTx, type SpecProjectKind, type SqlFragment, type Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, standingOf, type GuestRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
@@ -563,6 +563,10 @@ export async function findOpenProject(tx: OrgTx, projectId: string): Promise<Spe
   const project = await findLiveProject(tx, projectId)
   return project && !(await isReadOnly(tx, project.id)) ? project : null
 }
+
+/** #2546: whether a job that waited may still work on its project: it was not archived and its system was not switched off since it was queued. */
+export const isStillOpen = (db: Pick<Db, 'withOrg'>, orgId: string, projectId: string): Promise<boolean> =>
+  db.withOrg(orgId, async (tx) => (await findOpenProject(tx, projectId)) !== null, { name: 'specs.project.still_open' })
 
 /**
  * SPJ-2: a project of the transaction's organisation, archived or live (not purged yet), or null. Whether an archived

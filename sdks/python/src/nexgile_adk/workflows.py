@@ -27,6 +27,7 @@ from nexgile_adk.mail import Mail
 from nexgile_adk.others import OtherWorkflow
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
+    NEVER_BY,
     Amount,
     AnswerClock,
     Condition,
@@ -43,6 +44,7 @@ from nexgile_adk.part import (
     duration_text,
     expression_text,
     json_of,
+    list_of_values,
     maybe_amount,
     maybe_duration,
     maybe_expression,
@@ -1246,6 +1248,7 @@ class Steps:
         stand_in: Role | None = None,
         give_up: Duration | None = None,
         clock: AnswerClock | None = None,
+        never_by: Sequence[Value] | None = None,
         mail: Mail | None = None,
         outside: Outside | None = None,
         title: str | None = None,
@@ -1259,14 +1262,15 @@ class Steps:
         After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``clock`` says which part of the time
         counts for them: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area. ``mail`` is the email in your own words,
         and ``outside`` are people outside the company who may answer. With ``enough`` there, the output has two fields more: ``reached`` says
-        whether enough have said yes, and ``answers`` what each of them has said.
+        whether enough have said yes, and ``answers`` what each of them has said. ``never_by`` are those who must not answer, because it is
+        about them, by their email address: ``never_by=[c.input.employee]``.
         """
         return Step(
             self,
             self._add(
                 id, "ask", title, description, after, when, to=to, question=question, form=[field.value for field in form],
                 deadline=duration_text(deadline, clock), stand_in=stand_in, give_up=maybe_duration(give_up, clock), clock=clock,
-                mail=None if mail is None else mail.value, outside=None if outside is None else outside.value, on_failure=on_failure,
+                never_by=None if never_by is None else list_of_values(never_by, NEVER_BY), mail=None if mail is None else mail.value, outside=None if outside is None else outside.value, on_failure=on_failure,
             ),
         )  # fmt: skip
 

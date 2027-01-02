@@ -2,7 +2,7 @@
  * Three customers are called Anna Miller, and the agent takes the first (#2215). Whoever takes one record out of several that fit just as well has chosen, and
  * the change of an address at the wrong Anna Miller looks like every other one. What the case says decides it, such as the town in her letter. Where it says
  * nothing, or speaks for another one, the agent hears that first: it can look further, or ask. After that a person decides, with all of them side by side.
- * (docs/agents/approvals.md#one-of-several)
+ * (docs/agents/one-of-several.md)
  */
 import { canBeOneOf, oneOfSeveral, standsBesideOthers } from '@nexgile/agent-spec/claims'
 import type { Approvals, Json, JsonObject, Observations, OneOfSeveral, RunScope, SeenThrough } from '../contracts/index.ts'
@@ -58,13 +58,14 @@ export class SeveralRecords {
     const { scope, input, fields, observationIds, isAnswered, person } = asked
     if (observationIds.length === 0 || !canBeOneOf(input, fields)) return null
     const last = observationIds.slice(-MOST_ANSWERS)
-    const kept = (await this.parts.observations.answers(scope, last)).flatMap((answer) => (answer && answer.tool.kind !== 'code' ? [answer] : []))
+    const kept = (await this.parts.observations.answers(scope, last)).flatMap((answer, index) => (answer && answer.tool.kind !== 'code' ? [{ ...answer, observationId: last[index]! }] : []))
     if (kept.length === 0) return null
-    const answers = kept.sort((a, b) => a.at.localeCompare(b.at)).map(({ tool, input: question, output, forPerson }) => ({ input: question, output, keys: asked.keysOf(tool), isTheirs: asked.isTheirs(tool, forPerson) }))
+    kept.sort((a, b) => a.at.localeCompare(b.at))
+    const answers = kept.map(({ tool, input: question, output, forPerson }) => ({ input: question, output, keys: asked.keysOf(tool), isTheirs: asked.isTheirs(tool, forPerson) }))
     const from = { input, answers, ...(fields && { fields }) }
     if (!standsBesideOthers(from)) return null
     const texts = [...(await this.parts.said.besidesSystems(scope)), ...(person === null ? [] : [person])]
-    let all: OneOfSeveral[] = oneOfSeveral({ ...from, texts })
+    let all: OneOfSeveral[] = oneOfSeveral({ ...from, texts }).map((one) => ({ ...one, from: { observationId: kept[one.from.answer]!.observationId, list: one.from.list } }))
     if (all.length > 0 && !isAnswered) {
       const said = await saidByPeople(this.parts, scope)
       const isSaid = (key: string): boolean => sayable(key).some((one) => said.has(one))
@@ -73,46 +74,58 @@ export class SeveralRecords {
     }
     if (all.length === 0) return null
     const asks = all.some(({ by }) => by === 'name')
-    return { all: all.map(withoutTheirs), asks, isHeard: asks && !isAnswered && (await this.isHeard(asked, namesIn(all))) }
+    return { all: all.map((one) => withoutTheirs(one, answers.some(({ isTheirs }) => isTheirs) ? texts : null)), asks, isHeard: asks && !isAnswered && (await this.isHeard(asked, all)) }
   }
 
-  /** Whether this run, or one above it, was told of each of these names before. */
-  private async isHeard({ scope, requestKey }: SeveralAsked, names: readonly string[]): Promise<boolean> {
+  /** Whether this run, or one above it, was told of each of these names before. Who heard only that nobody has looked for others has to hear of the others too. */
+  private async isHeard({ scope, requestKey }: SeveralAsked, all: readonly OneOfSeveral[]): Promise<boolean> {
     const { store, keys } = this.parts
     const { areaId, runId } = scope
     const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
     const heard = new Set<string>()
+    const looked = new Set<string>()
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       // the same request comes again after a restart, and hears the same again
       if (event.type !== 'action.refused' || event.problem.code !== ONE_OF_SEVERAL || (row.runId === runId && event.requestKey === requestKey)) continue
-      for (const name of namesOfDetails(event.problem.details)) heard.add(name)
+      for (const name of namesOfDetails(event.problem.details, 'names')) heard.add(name)
+      for (const name of namesOfDetails(event.problem.details, 'first')) looked.add(name)
     }
-    return names.every((name) => heard.has(name))
+    return namesIn(all.filter(({ isCut }) => !isCut)).every((name) => heard.has(name)) && namesIn(all.filter(({ isCut }) => isCut)).every((name) => heard.has(name) || looked.has(name))
   }
 }
 
 const namesIn = (all: readonly OneOfSeveral[]): string[] => [...new Set(all.flatMap(({ by, name }) => (by === 'name' && name !== null ? [name.toLowerCase()] : [])))]
-/** What the record keeps of it, by which it is known the next time. */
-export const detailsOf = (all: readonly OneOfSeveral[]): JsonObject => ({ names: namesIn(all), fit: all.reduce((most, { others, more }) => Math.max(most, others.length + more + 1), 0) })
-const namesOfDetails = (details: Json | undefined): string[] => {
-  const names = typeof details === 'object' && details !== null && !Array.isArray(details) ? details.names : null
+/** What the record keeps of it, by which it is known the next time. `first`: only the first one with this name was looked at, so nobody knows how many fit. */
+export function detailsOf(all: readonly OneOfSeveral[]): JsonObject {
+  const whole = all.filter(({ isCut }) => !isCut)
+  const first = namesIn(all.filter(({ isCut }) => isCut))
+  return { names: namesIn(whole), ...(whole.length > 0 && { fit: whole.reduce((most, { others, more }) => Math.max(most, others.length + more + 1), 0) }), ...(first.length > 0 && { first }) }
+}
+const namesOfDetails = (details: Json | undefined, field: 'names' | 'first'): string[] => {
+  const names = typeof details === 'object' && details !== null && !Array.isArray(details) ? details[field] : null
   return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : []
 }
 
-/** What a person reads with their own access is for nobody else: that there are others is told, and how many. */
-function withoutTheirs(one: OneOfSeveral): OneOfSeveral {
-  if (!one.isTheirs) return one
+/**
+ * What a person reads with their own access is for nobody else: that there are others is told, and how many. `texts`: what people have said, when something
+ * was read so. Its words stand there only if somebody has said them too.
+ */
+function withoutTheirs({ said, ...one }: OneOfSeveral, texts: readonly string[] | null): OneOfSeveral {
+  const isOpen = said !== undefined && (texts === null || texts.some((text) => text.includes(said)))
+  const kept = { ...one, ...(isOpen && { said }) }
   const { took, others, more } = one
-  return { ...one, took: { ...took, values: [] }, others: [], more: others.length + more }
+  return one.isTheirs ? { ...kept, took: { ...took, values: [] }, others: [], more: others.length + more } : kept
 }
 
 /** What an agent hears before a person is asked. It has read all of it itself. */
 export function tellAgent(all: readonly OneOfSeveral[]): string {
-  const lines = all.filter(({ by }) => by === 'name').map(({ paths, name, took, others, more, tells, said }) => {
+  const lines = all.filter(({ by }) => by === 'name').map(({ paths, name, took, others, more, tells, said, isCut }) => {
+    const where = paths.map((path) => path.slice(1).replaceAll('/', '.')).join(' and ')
+    if (isCut) return `${where} names ${took.key}, the first record that came for “${name}”. You have not seen whether there are others with this name, and nothing in the case says that it is this one. Search for the name again and take up to 20, or look for something that only the right one has.`
     const many = others.length + more + 1
-    const what = `${paths.map((path) => path.slice(1).replaceAll('/', '.')).join(' and ')} names ${took.key}, and ${many} records fit “${name}”.`
-    const why = tells === 'nothing' ? 'Nothing in the case says that it is this one.' : tells === 'both' ? `The case says “${said}” too, and that is not this one.` : others[0] ? `The case says “${said}”, and that is ${others[0].key}.` : `The case says “${said}”, and that is another one.`
+    const what = `${where} names ${took.key}, and ${many} records fit “${name}”.`
+    const why = tells === 'nothing' ? 'Nothing in the case says that it is this one.' : said === undefined ? `What you have read speaks for ${others[0]?.key ?? 'another one'}.` : tells === 'both' ? `The case says “${said}” too, and that is not this one.` : others[0] ? `The case says “${said}”, and that is ${others[0].key}.` : `The case says “${said}”, and that is another one.`
     const apart = took.values.map(({ field }) => field)
     return `${what} ${why}${apart.length > 0 ? ` They differ in ${apart.join(', ')}.` : ''}`
   })

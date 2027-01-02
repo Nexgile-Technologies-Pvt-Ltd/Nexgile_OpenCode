@@ -28,7 +28,7 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { useSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
-import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, type ConsentProblem } from './consent'
+import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, problemWords, readOnlyScopes, type ConsentProblem } from './consent'
 import { AboutApp, ToolConsent } from './ToolConsent'
 
 type State =
@@ -95,11 +95,11 @@ export default function ConsentPage(_props: ShellPageProps) {
     )
   }
   if (state.status === 'failed') {
-    const p = state.problem
+    const { key, values } = problemWords(CONSENT_PROBLEM_KEYS, state.problem)
     return (
       <PageColumn>
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.oauth.consent.failedTitle')}</h1>
-        <Notice>{t(CONSENT_PROBLEM_KEYS[p.kind], p.kind === 'rateLimited' ? { seconds: p.seconds } : p.kind === 'unexpected' ? { requestId: p.requestId ?? '' } : undefined)}</Notice>
+        <Notice>{t(key, values)}</Notice>
       </PageColumn>
     )
   }

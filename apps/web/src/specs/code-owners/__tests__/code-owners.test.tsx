@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { CODE_COVERAGE_ERRORS, CODE_OWNER_LIMITS, PlatformApiError, type CodeOwner, type CodeOwnerRepository, type CodeOwners, type RecoveryArea, type SpecProjectRepository } from '@nexgile/platform-client'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { ConnectedRepositoriesList } from '../../components/ConnectedRepositories'
+import { OnlyRead } from '../../components/only-read'
 import { uid } from '../../parity/__tests__/fixtures'
 import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersAtWork, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, saidOfChoice, shownOwners, UNREAD_KEYS } from '../model'
 import { OwnerList, OWNERS_SHOWN } from '../OwnerList'
@@ -189,7 +190,7 @@ describe('words', () => {
 })
 
 describe('the settings tab of whoever may not change the repositories', () => {
-  const connected = (...items: Array<Partial<SpecProjectRepository>>) => render(createElement(ConnectedRepositoriesList, {
+  const view = (...items: Array<Partial<SpecProjectRepository>>) => createElement(ConnectedRepositoriesList, {
     project: { name: 'Payments' },
     connected: {
       status: 'ready',
@@ -200,7 +201,15 @@ describe('the settings tab of whoever may not change the repositories', () => {
     },
     onLoadMore() {},
     onRetry() {},
-  }))
+  })
+  const connected = (...items: Parameters<typeof view>) => render(view(...items))
+
+  test('#2550: once the system is switched off nobody changes them, with and without repositories', () => {
+    for (const items of [[], [{}]]) {
+      const text = textOf(render(createElement(OnlyRead.Provider, { value: true }, view(...items))))
+      expect([text.includes(en('specs.closing.note.onlyRead')), text.includes(en('specs.project.repositories.whoManages'))]).toEqual([true, false])
+    }
+  })
 
   test('names each repository with its folders, says who changes them, and has nothing to press', () => {
     const html = connected({}, { fullName: 'acme/old', removed: true }, { provider: 'import', fullName: 'upload/Card system' })

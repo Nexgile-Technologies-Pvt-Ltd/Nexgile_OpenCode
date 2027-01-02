@@ -93,7 +93,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'cloud.company_map' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.two_ways' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'cloud.company_map' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -375,6 +375,8 @@ export interface AgentJobBuildContext {
   skillRules?: boolean
   /** DPH-3: `specs.full_depth` is on for the person who asked: the project's list of cases stands under the rules of requirements. */
   fullDepth?: boolean
+  /** #2547: `specs.two_ways` is on for the person who asked: a day or an amount that can be two is asked and never chosen. */
+  twoWays?: boolean
   /**
    * DSI-4: the project's agreed terms that occur in these texts or in the features the spec changes, for the prompt
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.

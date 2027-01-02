@@ -150,16 +150,18 @@ interface HowToAsk {
   /** Another way there, on which a check sees what comes back (RDY-4). */
   fetch?: Network['fetch']
   hears?: ModelClientParts['hears']
+  /** So long a question stands in the line at the most, where a check waits longer than a test. */
+  inLineMs?: number
   /** A connection that nobody has saved yet, with the key that somebody has typed (BLD-1). */
   unsaved?: { name: string; connection: ConnectionSettings; secrets: SecretSource }
 }
 /** Asks one model of an area alone, for a test of it. */
-export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, versions, clock, machineClock, counts, beside }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> => {
+export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, versions, clock, machineClock, counts, beside }: OfOneModel) => ({ fetch = network.fetch, hears, inLineMs, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> => {
   const ask = askOne({
     connectionsOf: (area) => (unsaved ? { [unsaved.name]: unsaved.connection } : areaSettings.of(area, 'modelConnections')), secrets: unsaved?.secrets ?? secrets, network: { ...network, fetch }, azure, stops, whyNot,
     // whoever tries what is not saved sees at once what is wrong with it
     tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), ...(!unsaved && { isOver: overForOperators({ store }) }), clock: machineClock,
-    hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }), counts,
+    hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }), ...(inLineMs !== undefined && { inLineMs }), counts,
     // the name of one that is not saved yet can be the name of another one
     ...(!unsaved && { versions }),
   })

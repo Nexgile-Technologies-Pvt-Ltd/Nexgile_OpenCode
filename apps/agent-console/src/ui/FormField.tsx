@@ -1,6 +1,7 @@
 /** A field of a form that the page did not make: that of a question to a person, and that of the input of a workflow. */
 import { useId } from 'react'
 import { wordsOf, type FormField } from '@nexgile/agent-spec/answers'
+import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers/plain'
 import { numberKeys } from '@nexgile/ui/number-keys'
 import type { Language, TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
@@ -35,7 +36,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
   const days = kind === 'date' && (least !== null || most !== null)
   const hint = [
     description && visible(description), days && t(least === null ? 'inbox.field.until' : most === null ? 'inbox.field.from' : 'inbox.field.between', { least: limitText(language, field, least ?? ''), most: limitText(language, field, most ?? '') }),
-    types && t('inbox.field.types', { types: types.map(visible).join(', ') }), maxBytes !== null && t('inbox.field.size', { size: sizeOf(language, maxBytes) }), kind === 'decimal' && t('inbox.field.decimal'), kind === 'date-time' && t('inbox.field.zone', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    types && t('inbox.field.types', { types: types.map(visible).join(', ') }), maxBytes !== null && t('inbox.field.size', { size: sizeOf(language, maxBytes) }), kind === 'decimal' && t('inbox.field.decimal'), isCheckedNumber(kind) && t('inbox.field.number'), kind === 'date-time' && t('inbox.field.zone', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }),
   ].filter(Boolean).join(' ')
   const said = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const label = (
@@ -125,6 +126,9 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
         <textarea {...shared} rows={Number(field.most ?? 1000) <= 256 ? 1 : 4} value={text} onChange={write} className={`${FIELD} py-1 ${Number(field.most ?? 1000) <= 256 ? 'field-sizing-content max-h-40' : ''}`} />
       ) : kind === 'integer' || kind === 'decimal' ? (
         <input {...shared} {...numberKeys({ isWhole: kind === 'integer', least })} autoComplete="off" value={text} onChange={write} />
+      ) : isCheckedNumber(kind) ? (
+        // a program of the browser that corrects words would change it
+        <input {...shared} inputMode={kind === 'gtin' || kind === 'routing-number' ? 'numeric' : undefined} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} value={text} onChange={write} />
       ) : (
         <input {...shared} type={INPUTS[kind]} {...(kind === 'date' && { min: least ?? undefined, max: most ?? undefined })} value={text} onChange={write} />
       )}

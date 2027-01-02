@@ -371,6 +371,21 @@ describe('a question over two systems', () => {
     model.reset(first([how()]))
     const { answer } = await ask('How many customers were sent more than 50 euros?')
     expect(answer!.card).toMatchObject({ kind: 'number', value: right, unit: 'customers', points: null, check: { state: 'none' } })
+    // "which" is not answered by how many there are, where somebody can read their names: told once, and then the number is taken
+    const most = [...owes.values()].sort((a, b) => b - a)
+    const few = most.findIndex((cents, at) => at > 1 && cents > most[at + 1]!) + 1
+    expect(few).toBeLessThan(30)
+    const than = most[few]! / 100
+    const ofFew = query.replace('> 50', `> ${than}`)
+    const named = { query: ofFew.replace('SELECT c.name', 'SELECT c.name, sum(i.amount) AS sent'), row: 'all', label_column: 'name', value_column: 'sent', unit: 'EUR' }
+    model.reset(first([how({ query: ofFew })], [how(named)]))
+    expect((await ask(`Which customers were sent more than ${than} euros?`)).answer!.card).toMatchObject({ kind: 'rows', unit: 'EUR' })
+    expect(told()).toContain(`The question asks which ones, and this answer says only that there are ${few}.`)
+    model.reset(first([how({ query: ofFew })], [how({ query: ofFew })]))
+    expect((await ask(`Which of our customers were sent more than ${than} euros?`)).answer!.card).toMatchObject({ kind: 'number', value: String(few) })
+    // nobody reads 400 names
+    model.reset(first([how()]))
+    expect((await ask('Which customers were sent more than 50 euros?')).answer!.card).toMatchObject({ kind: 'number', value: right })
     // the same question, without a model
     model.reset()
     expect((await ask('How many customers were sent more than 50 euros?')).answer).toMatchObject({ isAgain: true, card: { value: right } })
@@ -617,6 +632,16 @@ describe('a question over two systems', () => {
     expect(model.asked).toHaveLength(1)
   })
 
+  test('which one it is, is a name: whoever gives only its number hears it once, and else the card says that the rest is missing', async () => {
+    const most = withMap({ query: 'SELECT max(turnover) AS most FROM (SELECT c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region) AS them' })
+    const named = withMap({ query: 'SELECT c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region ORDER BY turnover DESC', row: 'first', label_column: 'region', value_column: 'turnover' })
+    model.reset(first([most], [named]))
+    expect((await ask('Which region has the largest turnover?')).answer!.card).toMatchObject({ points: { labels: expect.arrayContaining(['North']) } })
+    expect(told()).toContain('The question asks which one it is, and the answer has only the number of it.')
+    model.reset(first([most], [most], [most]))
+    const { card } = (await ask('Which of our regions has the largest turnover?')).answer!
+    expect(card!.says).toContain('The question asks for more than this one number, and the rest is not here.')
+  })
   test('"in each region" is one number for each of them: whoever gives one of everything hears it once, and else the card says that the rest is missing', async () => {
     const all = withMap({ query: 'SELECT turnover FROM invoice' })
     model.reset(first([all], [withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })]))
@@ -1514,6 +1539,26 @@ describe('whose answer it is', () => {
     expect(partInWords(await partFor([w.owner.userId]))).toBe("region North and South's")
     await w.set(w.erp, { rows: { by: 'column', tables: [sees('invoices', 'customer_no', 'customers'), sees('debtors', null, null)] } })
     expect(partInWords(await partFor([w.editor.userId, w.owner.userId]))).toBe('region North and customer no 0000000026 and 0000000039')
+  })
+
+  test('a customer that is not among the rows of this person is not said to be nowhere', async () => {
+    await w.fields(w.editor, { region: ['North'] })
+    await w.fields(w.owner, { region: ['North', "South's"] })
+    await w.set(w.crm, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'accounts', sees: 'own', column: 'region', is: 'field', field: 'region' }, { schema: 'sales', name: 'complaints', sees: 'all', column: null, is: null, field: null }] } })
+    const count = (where: string) => withMap({ query: `SELECT count(*) AS n FROM customer WHERE ${where}`, no_check: 'One way.' })
+    // the seventh customer is in the South
+    for (const [where, value, says] of [
+      ["name = 'Customer 7'", '0', 'has "Customer 7" as "name", and so this counts to 0.'],
+      ["name IN ('Customer 7', 'Customer 9')", '0', 'has one of "Customer 7", "Customer 9" as "name", and so this counts to 0.'],
+      ["name <> 'Customer 7'", '200', 'has "Customer 7" as "name", so leaving it out changes nothing.'],
+    ] as const) {
+      for (const [who, isSaid] of [[w.editor, true], [w.owner, false]] as const) {
+        model.reset(first([count(where)], [count(where)]))
+        const { card } = (await ask(`How many customers are there where ${where}?`, { who })).answer!
+        const own = (card?.says ?? []).filter((one) => one.startsWith('No row of'))
+        expect([where, isSaid, isSaid ? card?.value : null, own]).toEqual([where, isSaid, isSaid ? value : null, isSaid ? [`No row of "Customer" that this person may see ${says}`] : []])
+      }
+    }
   })
 
   test('a right that ends, another word of the map, and another choice in the middle: no number', async () => {

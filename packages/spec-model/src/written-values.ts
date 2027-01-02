@@ -300,13 +300,22 @@ export function valuesIn(given: string): WrittenValue[] {
   if (!/[\p{N}一二三四五六七八九十百千万]|\p{L}{3}/u.test(given)) return [];
   // the wide digits and signs of a Chinese or Japanese keyboard, sign for sign
   let text = given.replace(/[０-９．，％：]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-  const hide = (from: number, to: number) => {
-    text = text.slice(0, from) + FILLER.repeat(to - from) + text.slice(to);
+  /** Takes what stands there out of the text, all of one search at once: a line of a megabyte is not written again for each. In order, and none over another. */
+  const hide = (taken: ReadonlyArray<{ from: number; to: number }>) => {
+    if (taken.length === 0) return;
+    let rest = 0;
+    const pieces: string[] = [];
+    for (const { from, to } of taken) {
+      pieces.push(text.slice(rest, from), FILLER.repeat(to - from));
+      rest = to;
+    }
+    text = pieces.join('') + text.slice(rest);
   };
-  for (const none of NO_VALUES) for (const m of text.matchAll(none)) hide(m.index, m.index + m[0].length);
+  for (const none of NO_VALUES) hide(Array.from(text.matchAll(none), (m) => ({ from: m.index, to: m.index + m[0].length })));
   const found: Bare[] = [];
 
   for (const { how, find } of DATES) {
+    const taken: Array<{ from: number; to: number }> = [];
     for (const m of text.matchAll(find)) {
       const g = m.groups!;
       const [month, day] = [g.n === undefined ? Number(g.m) : monthOf(g.n), Number(g.d)];
@@ -314,10 +323,12 @@ export function valuesIn(given: string): WrittenValue[] {
       const year = g.y === undefined ? null : Number(g.y);
       const at = { from: m.index, to: m.index + m[0].length };
       found.push({ ...at, number: at, amount: (year ?? 0) * 10_000 + month * 100 + day, unit: year === null ? 'day' : 'date', times: 1, form: { as: 'date', how, language: g.n ? languageOfMonth(g.n) : how === 'cjk' ? 'cjk' : how === 'dots' ? 'de' : 'en', hasYear: year !== null, written: m[0] } });
-      hide(at.from, at.to);
+      taken.push(at);
     }
+    hide(taken);
   }
   for (const { how, find } of CLOCKS) {
+    const taken: Array<{ from: number; to: number }> = [];
     for (const m of text.matchAll(find)) {
       const g = m.groups!;
       const [said, minutes] = [Number(g.h), Number(g.m ?? g.n ?? 0)];
@@ -325,8 +336,9 @@ export function valuesIn(given: string): WrittenValue[] {
       const hour = how === 'ampm' ? (said % 12) + (g.half!.toLowerCase() === 'p' ? 12 : 0) : said;
       const at = { from: m.index, to: m.index + m[0].length };
       found.push({ ...at, number: at, amount: hour * 60 + minutes, unit: 'clock', times: 1, form: { as: 'clock', how, written: m[0] } });
-      hide(at.from, at.to);
+      taken.push(at);
     }
+    hide(taken);
   }
 
   interface Amount {
@@ -336,12 +348,18 @@ export function valuesIn(given: string): WrittenValue[] {
     form: DigitsForm | WordsForm;
   }
   const amounts: Amount[] = [];
-  const free = (a: { from: number; to: number }) => !amounts.some((b) => a.from < b.to && b.from < a.to);
-  const words = (from: number, to: number, value: number, language: WordsForm['language']) => free({ from, to }) && amounts.push({ from, to, value, form: { as: 'words', language } });
+  /** 1 where a number stands already. */
+  const places = new Uint8Array(text.length);
+  const add = (amount: Amount) => {
+    if (places.subarray(amount.from, amount.to).includes(1)) return;
+    places.fill(1, amount.from, amount.to);
+    amounts.push(amount);
+  };
+  const words = (from: number, to: number, value: number, language: WordsForm['language']) => add({ from, to, value, form: { as: 'words', language } });
   for (const n of cjkNumbers(text)) words(n.from, n.to, n.value, 'cjk');
   for (const m of text.matchAll(DIGITS)) {
     const { value, form, length } = readDigits(m);
-    if (free({ from: m.index, to: m.index + length })) amounts.push({ from: m.index, to: m.index + length, value, form });
+    add({ from: m.index, to: m.index + length, value, form });
   }
   for (const n of spelledNumbers(text)) words(n.from, n.to, n.value, n.language);
   for (const m of text.matchAll(SMALL_WORD)) {

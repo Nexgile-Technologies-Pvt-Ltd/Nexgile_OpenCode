@@ -1023,12 +1023,35 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS}`)],
   },
   {
+    code: 'FIRST_OF_FOUND', name: 'the-first-invoice-of-a-customer', base: 'complaints', at: { file: COMPLAINT, path: 'steps[2].items' },
+    changes: [
+      swap(COMPLAINT, '    kind: each\n    items: ${steps.read-it.output.invoiceIds}\n    at_once: 1\n    max: 20\n    steps:\n      - id: mark\n', '    kind: each\n    items: first(${steps.invoices.output}, 1)\n    at_once: 1\n    max: 20\n    steps:\n      - id: mark\n'),
+      swap(COMPLAINT, 'action: mark-invoice\n        with: { invoiceId: "${item}" }', 'action: mark-invoice\n        with: { invoiceId: "${item.invoiceId}" }'),
+      swap(COMPLAINT, '  - id: mark-all\n', '  - id: invoices\n    title: Which invoices does the customer have?\n    kind: read\n    read: find-invoices\n    with: { customerId: "${input.customerId}" }\n\n  - id: mark-all\n'),
+      swap('policies/service.cedar', 'action in [Action::"mark-invoice", Action::"unmark-invoice"]', 'action in [Action::"find-invoices", Action::"mark-invoice", Action::"unmark-invoice"]'),
+    ],
+    repair: [swap(COMPLAINT, '    kind: each\n    items: first(${steps.invoices.output}, 1)\n', '    kind: each\n    when: len(${steps.invoices.output}) == 1\n    items: first(${steps.invoices.output}, 1)\n')],
+  },
+  {
     code: 'PARTS_DO_NOT_MEET', name: 'a-voucher-for-each-order', base: 'refund', at: { file: VOUCHER, path: 'approval.in_parts.same' },
     changes: [
       swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, ${IN_PARTS.replace(' }', ', name: money-back }')}`),
       copy(BOOK_REFUND, VOUCHER, ['id: book-refund', 'id: give-voucher'], ['title: Book a refund', 'title: Give a voucher'], ['same: ["${input.invoiceId}"]', 'same: ["${input.invoiceId}", "${run.caseId}"]']),
     ],
     repair: [swap(VOUCHER, ', "${run.caseId}"], name', '], name')],
+  },
+  {
+    code: 'APPROVAL_OF_OWN', name: 'an-advance-for-the-head-of-finance', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },
+    changes: [
+      swap(BOOK_REFUND, '    invoiceId: {', '    employee: { type: string, format: email, title: Who gets it }\n    invoiceId: {'),
+      swap(BOOK_REFUND, 'required: [invoiceId, ', 'required: [employee, invoiceId, '),
+      swap(REFUND, '    invoiceId: {', '    employee: { type: string, format: email, title: Who gets it }\n    invoiceId: {'),
+      swap(REFUND, 'required: [invoiceId, ', 'required: [employee, invoiceId, '),
+      swap(REFUND, '            with:\n              invoiceId: ${input.invoiceId}\n              amount:', '            with:\n              employee: ${input.employee}\n              invoiceId: ${input.invoiceId}\n              amount:'),
+      swap('tests/small-refund.yaml', '  invoiceId: INV-1\n', '  employee: mia@acme.test\n  invoiceId: INV-1\n'),
+      swap('tests/large-refund-refused.yaml', '  invoiceId: INV-2\n', '  employee: mia@acme.test\n  invoiceId: INV-2\n'),
+    ],
+    repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, never_by: ["\${input.employee}"]`)],
   },
   {
     code: 'BRANCH_BY_A_WORD', name: 'bad-in-other-letters', base: 'credit-check', at: { file: CHECK_CUSTOMER, path: 'steps[1].branches[0].when' },

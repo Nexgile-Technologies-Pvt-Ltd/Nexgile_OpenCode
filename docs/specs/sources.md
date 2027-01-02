@@ -222,6 +222,31 @@ quote alone, but the paragraph, list item or table row it stands in, sign by sig
 - An automation can start when a file has a new version: the trigger **A knowledge file has a new version**
   ([automations.md](automations.md#triggers)).
 
+### When a passage can be read in two ways
+
+A letter says "the new prices hold from 03/04/2027", and the requirement that names it as its source says "3 April 2027". The
+requirement is clear. Nobody sees that somebody, or a program, has chosen: the letter may as well mean 4 March (#2547).
+
+So the source in the tab **Sources** says which days and amounts of its passage can be two, with both readings, and a button for each:
+**3 April 2027 is meant**. And **Checks** says it at the requirement that took one of the two, with the same buttons. What can be two and
+what settles it is written down in [checks.md](checks.md#days-and-amounts-that-can-be-two); here the whole file settles it: when the letter
+says `31/03/2028` on its next page, its days are clear, and nobody is asked.
+
+- **Who says it**: who may say that a source is still right, so a person who edits the document, never an agent.
+  The source keeps the answer with their name and the date. Nothing changes in the document. Somebody else can say the other one
+  afterwards; when two say it at the same moment, the second is told.
+- **For one file once**: the answer counts for every source of the document that quotes the same version of the file, because one letter
+  writes its days in one way.
+- **When the requirement says the other one**: **Checks** calls it an error, with **Replace**, which suggests the day that is meant.
+- **What is asked about**: passages of files, pages and attachments, comments, tickets, and what somebody said. A place that says neither of
+  the two, or that is written in two ways itself, has nothing of it: the second has the finding of its own document.
+- Whoever may not open the file sees nothing of it, also not in **Checks**.
+- **Agents** that read the document or build from it are told to ask: `twoWays` of `read_spec_document` has the value with its `source`,
+  and the brief of a work item has it under **Ask before you build**, until somebody has said it.
+- The answer goes with the words: with the passage of a file that had to be deleted, and with a passage in which personal data was hidden.
+
+Kill switch: `specs.two_ways`.
+
 ### Sources to check
 
 What changed waits until a person looked at it. A project's page **Sources to check**
@@ -359,10 +384,11 @@ The number is the same in all of these places: they ask the same rule. The kill 
 
 | Route | |
 | --- | --- |
-| `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor` |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor`. A source whose words can be read in two ways has `twoWays`: `values` (`kind`, `written`, both `readings`, the same for a program in `values`, and `meant` once somebody said it) and `said` (`byName`, `at`) |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId?, replaces? }`; `replaces`: the source of the same place that goes with it (**Choose another source**); `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`; for a file whose words are the same `withdrawn.at`, or `validity.asks.since`). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| the same route with `reading` | which of two a value of the passage means: `{ reading: { written, value, instead? } }`, with `written` and one of the two `values` of the source's `twoWays`; `instead` is what somebody said before (`meant`). 409 `conflict` with `details.reason`: `no_such_value`, or `said_otherwise` with `by` |
 | `PUT /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity` | the passage's own days: `{ validity: { from, to } }` with days (`YYYY-MM-DD`) or null, or `{ validity: null }` for the file's. Answers the source with `validity`: `from`, `to`, `holds` (`now`, `not_yet`, `ended`), `own`, `asks` (the question that is open) and `found` (what its words name) |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question` | whom a question about the source would go to: `to`, `reason` (`owner`, `no_account`, `no_access`, `no_owner`), `ownerName`, and `open`, the question that waits already |
@@ -378,5 +404,5 @@ are in the activity and the audit log as `specs.source.added`, `specs.source.rem
 and the kind, never a name, a quote, a note or an address. A changed file is there once for each document, as `specs.source.changed`
 with the number of its places, and so is a push that changed lines of code; files that were withdrawn as `specs.source.withdrawn`, those that are back as
 `specs.source.returned`, and what ends or ended as `specs.source.ending` and `specs.source.ended`. Days that a person said are in the
-audit log as `specs.source.dated`. The kill switch is `specs.requirement_sources`
+audit log as `specs.source.dated`, and which of two a value means as `specs.source.meant`, without the value. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

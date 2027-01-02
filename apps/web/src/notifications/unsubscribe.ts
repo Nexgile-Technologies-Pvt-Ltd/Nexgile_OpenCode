@@ -10,6 +10,7 @@
 import type { z } from 'zod'
 import type { PlatformClient, UnsubscribeDescription } from '@nexgile/platform-client'
 import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
+import { lastWords, wasMaybeDone } from '../shell/errors'
 
 export type Description = z.infer<typeof UnsubscribeDescription>
 
@@ -48,10 +49,13 @@ export type UnsubscribeState =
   | { step: 'sending'; description: Description }
   | { step: 'done'; isFeedback?: boolean }
   | { step: 'expired'; isFeedback?: boolean }
-  | { step: 'failed'; isFeedback?: boolean }
+  /** `description`: what the person pressed for, to be tried again. `words`: nobody answered, so it may be done all the same. */
+  | { step: 'failed'; isFeedback?: boolean; description?: Description; words?: string }
   | { step: 'cancelled'; isFeedback?: boolean }
 
 export const aboutOf = (description: Description): { isFeedback?: boolean } => (description.scope === 'feedback' ? { isFeedback: true } : {})
+
+const unanswered = (error: unknown): { words?: string } => (wasMaybeDone(error) ? { words: lastWords(error).key } : {})
 
 function statusOf(error: unknown): number {
   const status = (error as { status?: unknown } | null)?.status
@@ -66,17 +70,18 @@ export async function describeToken(client: Pick<PlatformClient, 'call'>, token:
     return description.expired ? { step: 'expired', ...aboutOf(description) } : { step: 'confirm', description }
   } catch (error) {
     const status = statusOf(error)
-    return status === 400 || status === 404 || status === 410 ? { step: 'expired' } : { step: 'failed' }
+    return status === 400 || status === 404 || status === 410 ? { step: 'expired' } : { step: 'failed', ...unanswered(error) }
   }
 }
 
-/** "Unsubscribe": one POST with `{ t }` as JSON. */
-export async function unsubscribeWithToken(client: Pick<PlatformClient, 'call'>, token: string, about: { isFeedback?: boolean } = {}): Promise<UnsubscribeState> {
+/** "Unsubscribe": one POST with `{ t }` as JSON. Twice is the same as once, so it can be pressed again. */
+export async function unsubscribeWithToken(client: Pick<PlatformClient, 'call'>, token: string, description: Description): Promise<UnsubscribeState> {
+  const about = aboutOf(description)
   try {
     await client.call('notifications.unsubscribe', {}, { rawBody: { contentType: 'application/json', text: JSON.stringify({ t: token }) } })
     return { step: 'done', ...about }
   } catch (error) {
-    return { step: statusOf(error) === 400 ? 'expired' : 'failed', ...about }
+    return statusOf(error) === 400 ? { step: 'expired', ...about } : { step: 'failed', ...about, description, ...unanswered(error) }
   }
 }
 

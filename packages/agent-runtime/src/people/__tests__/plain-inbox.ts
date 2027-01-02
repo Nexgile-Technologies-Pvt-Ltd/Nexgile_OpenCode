@@ -33,6 +33,8 @@ export interface Thing {
   startedBy: string[]
   ownAllowed: boolean
   wantedBy: string[]
+  /** It is about them, and the package says that somebody else decides. */
+  neverBy: string[]
   half: number
   turn: number
   standInHalf: number | null
@@ -72,6 +74,7 @@ export interface Shape {
   startedBy: string[]
   ownAllowed: boolean
   wantedBy: string[]
+  neverBy: string[]
 }
 export interface PlainMail {
   to: string
@@ -132,7 +135,7 @@ export class PlainInbox {
 
   // ---- who
 
-  may(thing: Thing, personId: string): 'yes' | 'not_here' | 'not_asked' | 'not_yet' | 'own' | 'wanted' {
+  may(thing: Thing, personId: string): 'yes' | 'not_here' | 'not_asked' | 'not_yet' | 'own' | 'wanted' | 'kept_out' {
     const person = this.person(personId)
     if (!person.active) return 'not_here'
     if (person.roles.length === 0) return 'not_asked'
@@ -143,7 +146,10 @@ export class PlainInbox {
       if (!thing.standInAsked) return 'not_yet'
     }
     if (thing.wantedBy.includes(personId)) return 'wanted'
-    return thing.startedBy.includes(personId) && !thing.ownAllowed ? 'own' : 'yes'
+    const isOwn = thing.startedBy.includes(personId)
+    // they do not hear that something about them waits, unless they know it: they have started it, or see every case
+    if (thing.neverBy.includes(personId)) return isOwn ? 'own' : person.roles.includes('operator') ? 'kept_out' : 'not_asked'
+    return isOwn && !thing.ownAllowed ? 'own' : 'yes'
   }
 
   /** Those who can answer it now, of whom these names mean. */
@@ -157,7 +163,7 @@ export class PlainInbox {
   /** What stands in the list of this person. What they started stands there too, although they cannot approve it. */
   listOf({ id, roles }: PlainPerson): string[] {
     const isOneOf = (name: string | null) => name === `person:${id}` || (name !== null && roles.includes(name))
-    return this.things.filter((one) => one.state === 'open' && (isOneOf(one.role) || (one.standInAsked && isOneOf(one.standIn)) || one.people.includes(id))).map((one) => one.id)
+    return this.things.filter((one) => one.state === 'open' && !one.neverBy.includes(id) && (isOneOf(one.role) || (one.standInAsked && isOneOf(one.standIn)) || one.people.includes(id))).map((one) => one.id)
   }
 
   // ---- what people hear
@@ -175,7 +181,20 @@ export class PlainInbox {
   private askFirst(thing: Thing): void {
     const people = this.answerers(thing, [thing.role])
     this.tell(thing, 'asked', people)
-    if (people.length < thing.needs) this.tellOperators(thing, 'nobody')
+    if (this.isTooFewWithoutThem(thing)) this.passOn(thing)
+    else if (people.length < thing.needs) this.tellOperators(thing, 'nobody')
+  }
+
+  /** Somebody of those who are asked first is kept out, and without them they are too few: until the deadline nothing would change. */
+  private isTooFewWithoutThem(thing: Thing): boolean {
+    const { role, standIn, standInAsked, neverBy, needs, yes } = thing
+    const isKeptOut = this.people.some(({ id, active, roles }) => active && neverBy.includes(id) && (roles.length > 0 && role === `person:${id}` || roles.includes(role!)))
+    return standIn !== null && !standInAsked && isKeptOut && this.answerers(thing, [role]).length < needs - yes.length
+  }
+
+  private passOn(thing: Thing): void {
+    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end, thing.clock), standInAsked: true })
+    this.askStandIn(thing)
   }
 
   private askStandIn(thing: Thing): void {
@@ -202,7 +221,8 @@ export class PlainInbox {
     const [first, all] = [this.answerers(thing, [thing.role]), this.answerers(thing, [thing.role, thing.standInAsked ? thing.standIn : null])]
     const without = (people: string[], words: Word[]) => people.filter((person) => !this.notices.some((one) => one.about === thing.id && one.person === person && words.includes(one.word)))
     for (const person of without(all, ['asked', 'stand_in', 'remind'])) this.tell(thing, first.includes(person) ? 'asked' : 'stand_in', [person])
-    if (all.length < thing.needs - thing.yes.length) this.tell(thing, 'nobody', without(this.operators(), ['nobody', 'nobody_else']))
+    if (this.isTooFewWithoutThem(thing)) this.passOn(thing)
+    else if (all.length < thing.needs - thing.yes.length) this.tell(thing, 'nobody', without(this.operators(), ['nobody', 'nobody_else']))
   }
 
   /** Whoever has no role in the area any more has left, as far as the area knows. */
@@ -292,7 +312,7 @@ export class PlainInbox {
     return `open ${thing.id}`
   }
 
-  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock'>, newId: string): string {
+  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock' | 'neverBy'>, newId: string): string {
     const known = this.things.find((one) => one.kind === 'question' && one.run === asked.run && one.key === asked.key)
     if (known) return `${known.state} ${known.id}`
     const thing = this.newThing('question', newId, { ...asked, digest: '', retries: 0 }, { ...asked, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
@@ -354,8 +374,7 @@ export class PlainInbox {
     if (thing.state !== 'open') return 'late'
     if (thing.standIn === null) return 'no_stand_in'
     if (thing.standInAsked) return 'taken'
-    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end, thing.clock), standInAsked: true })
-    this.askStandIn(thing)
+    this.passOn(thing)
     return 'taken'
   }
 
@@ -370,7 +389,7 @@ export class PlainInbox {
     else if (this.things.filter((one) => one.about?.approval === id).length >= 20) heard = 'too_many_questions'
     else {
       const people = thing.startedBy.filter((one) => one !== person && this.isHere(one))
-      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, clock: thing.clock, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
+      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, clock: thing.clock, needs: 1, startedBy: [], neverBy: [], ownAllowed: false, wantedBy: [] })
       Object.assign(back, { about: { approval: thing.id, person }, people, role: people.length > 0 ? null : 'operator', state: 'open', reason: null, half: middle(this.now, thing.end, thing.clock), turn: thing.end, end: thing.end })
       this.askFirst(back)
     }

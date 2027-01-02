@@ -2,10 +2,11 @@
  * The form of a question to a person: which kind of field each one is, and what somebody wrote as the Runtime wants to have it. The inbox of
  * the Runtime's console and a try in Studio show the same form.
  */
+import { type CheckedNumber, isCheckedNumber, plainNumber } from '../checked-numbers/plain/index.ts'
 import type { ObjectData } from '../schema/index.ts'
 
 type FieldSchema = ObjectData['properties'][string]
-export type FieldKind = 'choice' | 'many' | 'yes_no' | 'integer' | 'decimal' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'text'
+export type FieldKind = 'choice' | 'many' | 'yes_no' | 'integer' | 'decimal' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'text' | CheckedNumber
 
 export interface FormField {
   name: string
@@ -114,7 +115,7 @@ function valueOf(kind: FieldKind, text: string): unknown {
       return Number.isNaN(at.getTime()) ? text : at.toISOString()
     }
     default:
-      return text
+      return isCheckedNumber(kind) ? plainNumber(kind, text) : text
   }
 }
 

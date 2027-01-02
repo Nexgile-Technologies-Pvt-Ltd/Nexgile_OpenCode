@@ -16,7 +16,7 @@ import type { SetupHandoverLookup } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { formatDate } from '../format'
 import { loadSignInMethods } from '../pages/email-sign-in'
-import { acceptProblem, lookupProblem, problemKey, type InviteProblem } from '../pages/invite'
+import { acceptProblem, lookupProblem, problemKey, problemValues, type InviteProblem } from '../pages/invite'
 import { invitationSignInPath, otherAccountUrl } from '../pages/invitation-link'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
@@ -135,7 +135,7 @@ export default function SetupStepPage() {
       {step && ask ? t(step.askedBy ? ask.named : ask.anonymous, { name: step.askedBy, orgName: step.orgName }) : t('web.setupStep.title')}
     </h1>
   )
-  const words = (problem: InviteProblem) => t(wordsOf(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)
+  const words = (problem: InviteProblem) => t(wordsOf(problem), problemValues(problem))
 
   if (!token && finished) {
     const { askedBy, orgName } = finished

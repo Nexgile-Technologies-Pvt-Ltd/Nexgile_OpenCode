@@ -1,6 +1,6 @@
 /** From the rows of a database to the output of a read, as its schema names it. */
 import { columnsByField, nameTwice } from '@nexgile/agent-ontology/evidence'
-import { decimalProblem, fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
+import { decimalProblem, fitAnswer, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json } from '../../contracts/index.ts'
 import { rounded } from '../numbers.ts'
 import { NOTHING_FOUND } from '../output.ts'
@@ -94,7 +94,7 @@ export function shapeRows({ columns, rows, kinds, notes: said = [] }: RawAnswer,
   if (schema === null) return { output: result, notes }
   if (schema.type !== 'array' && result.length > 1) throw new SqlFailure('refused', 'several_rows', 'This read gives one row, and the database has several. Name the row with its key, or make the output a list.')
   if (schema.type !== 'array' && result.length === 0) return { output: null, notes: [...notes, NOTHING_FOUND] }
-  const fitted = fitData(schema, schema.type === 'array' ? result : result[0])
+  const fitted = fitAnswer(schema, schema.type === 'array' ? result : result[0])
   if (fitted.ok) return { output: fitted.value, notes }
   const problem = fitted.problems[0]!
   const value = problem.path.reduce<unknown>((inside, key) => (inside as Record<string | number, unknown> | undefined)?.[key], schema.type === 'array' ? result : result[0])

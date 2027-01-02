@@ -19,8 +19,9 @@ export interface ShownFinding extends SpecCheckFinding {
   proposed?: string
 }
 
-/** What can be suggested in place of a finding's words: the agreed word, or each thing that they can mean. */
-export const choicesOf = ({ readings, replacement }: Pick<SpecCheckFinding, 'readings' | 'replacement'>): readonly string[] => readings ?? (replacement === undefined ? [] : [replacement])
+/** What can be suggested in place of a finding's words: the agreed word, or each thing that they can mean. The readings of a source are not for the page: somebody says which is meant. */
+export const choicesOf = ({ readings, replacement, sourceId }: Pick<SpecCheckFinding, 'readings' | 'replacement' | 'sourceId'>): readonly string[] =>
+  readings && sourceId === undefined ? readings : replacement === undefined ? [] : [replacement]
 
 export type ChecksStatus = 'idle' | 'running' | 'ready' | 'unavailable'
 

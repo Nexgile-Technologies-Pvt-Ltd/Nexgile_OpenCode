@@ -19,10 +19,13 @@ export const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
  */
 export async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectData | undefined, who: string): Promise<void> {
   if (takes === undefined) return
-  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value, KINDS_FOR_WORK)
+  const shown = (input as { value: JsonObject }).value
+  const { value } = await knownValues(run.services.content, run.scope, shown, KINDS_FOR_WORK)
   const [wrong] = checkData(takes, value)
-  if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}`)
+  if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.whenHidden !== undefined && at(shown, wrong.path) !== at(value, wrong.path) ? wrong.whenHidden : wrong.message}`)
 }
+
+const at = (value: unknown, path: readonly (string | number)[]): unknown => path.reduce<unknown>((inside, part) => (inside as Record<string, unknown> | undefined)?.[part], value)
 
 export function mayGoAgain(retry: Retry | undefined, result: Pick<Extract<AgentStepResult, { kind: 'failed' }>, 'code' | 'receipts'>): boolean {
   if (FINAL_FOR_AGENTS.has(result.code)) return false

@@ -1364,6 +1364,8 @@ async function reportsOf(bench: Bench, context: BrowserContext, made?: 'made') {
   const { page, get } = opened
   const card = main(page).getByRole('region', { name: 'Reports by themselves' })
   await expect(card).toBeVisible()
+  // what was used stands above it, and the card goes down when it comes
+  await page.waitForLoadState('networkidle')
   await page.waitForTimeout(800)
   const one = async (): Promise<any> => (await get('usage/planned')).reports.find((each: any) => each.report === report)
   return { ...opened, report, card, one, row: page.locator(`[data-report="${report}"]`) }

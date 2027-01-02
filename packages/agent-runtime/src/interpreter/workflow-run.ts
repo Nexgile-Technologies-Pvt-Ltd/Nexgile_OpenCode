@@ -24,6 +24,7 @@ import { keptInAnswer } from '../files/in-answer.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import type { KeptPlace } from '../kept-values/index.ts'
 import { type AskedWords, askedWords } from '../people/asked-words.ts'
+import { addressesOfNever } from '../people/never.ts'
 import { timesOfAnswer } from '../work-time/index.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -856,6 +857,16 @@ export class WorkflowRun {
     const result = evaluateTemplate(part.checked, this.values(frame))
     if (result.ok) return { value: result.value, rests: this.restsOf(part, frame) }
     return result.problem.code === 'missing' && path.at(-1) !== 'repository' ? { value: null, rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem) }
+  }
+
+  /** Who must not answer a question, by their addresses. */
+  never(step: AskStep, frame: Frame): Read<string[]> {
+    const read = (step.never_by ?? []).map((template, index) => ({ template, ...this.named(step, frame, 'never_by', index) }))
+    const broken = read.find((one) => 'problem' in one)
+    if (broken && 'problem' in broken) return { problem: broken.problem }
+    const all = read as Array<{ template: string; value: Json; rests: string[] }>
+    const found = addressesOfNever(all)
+    return 'says' in found ? { problem: new StepProblem('not_readable', found.says) } : { value: found.addresses, rests: together(...all.map(({ rests }) => rests)) }
   }
 
   /** The same, and null when the whole text is one value that is not there. */

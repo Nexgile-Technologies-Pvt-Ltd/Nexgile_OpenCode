@@ -7,7 +7,7 @@ import { addManyNotices, endAbsencesOver, giveQuestionTo, listAbsent, listEveryb
 import { askedOf, askedOfQuestion, goesOnAtOnce, insideNeeded } from './change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
 import { TESTER_ROLE } from './testers.ts'
-import { mayDecide, namesOf } from './who.ts'
+import { isKeptOut, mayDecide, namesOf } from './who.ts'
 
 /** How the roles of an area were at the last look. */
 export interface RolesSeen {
@@ -70,12 +70,14 @@ async function tellWhoCan({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, 
       continue
     }
     const ofThem = (people: readonly string[]): string[] => people.filter((one) => holders.get(role!)?.has(one) || (standIn !== null && holders.get(standIn)?.has(one))).sort()
-    const key = JSON.stringify([ofCases.get(row.caseId) ?? null, kind, role, standIn, row.standInAskedAt !== null, row.ownAllowed !== null, ofThem(row.notBy), ofThem(row.wantedBy), ofThem(row.saidYes)])
+    // of thousands of expense reports nearly each has another person, and nobody of them is asked about any
+    const keptOut = row.neverBy.length === 0 ? [] : [role!, standIn].flatMap((name) => (name === null ? [] : (byName.get(name) ?? []).filter((one) => isKeptOut(row.neverBy, one)).map(({ id }) => id)))
+    const key = JSON.stringify([ofCases.get(row.caseId) ?? null, kind, role, standIn, row.standInAskedAt !== null, row.ownAllowed !== null, ofThem(row.notBy), ofThem(row.wantedBy), ofThem(row.saidYes), ofThem([...new Set(keptOut)])])
     const same = alike.get(key) ?? { kind, can: whoCan(row, byName, ({ roles }) => sees(row.caseId, roles)), ids: [] }
     alike.set(key, same)
     alikeOf.set(id, same)
     same.ids.push(id)
-    const found = { can: same.can.size, here: [...same.can.keys()].filter((one) => !absent.has(one)).length, needed: insideNeeded(row) }
+    const found = { can: same.can.size, here: [...same.can.keys()].filter((one) => !absent.has(one)).length, needed: insideNeeded(row), isShorter: row.neverBy.length > 0 && (byName.get(role!) ?? []).some((one) => isKeptOut(row.neverBy, one)) }
     if (goesOnAtOnce(row, found)) goesOn.push({ kind, id })
     else if (found.here < found.needed) withTooFew.push(id)
   }

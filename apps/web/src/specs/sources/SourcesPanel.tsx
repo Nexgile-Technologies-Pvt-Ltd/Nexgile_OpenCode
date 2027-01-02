@@ -47,6 +47,7 @@ import { useFrameWaits } from './FrameView'
 import { groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, stillRightOf, toCheck, type SourceGroup } from './model'
 import { SourceGroups, differenceHref, nameOf, type SharedSource, type SourceItemProps } from './SourceList'
 import { coverageOf, useSourceRequired, type Coverage } from './coverage'
+import { saySourceMeans, type SourceValueOfTwo } from './means'
 import { mayConfirmSources, mayEditSources } from './rights'
 import { WithoutSource } from './WithoutSource'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
@@ -126,7 +127,7 @@ export function SourcesPanelView(props: SourcesPanelViewProps) {
         <section className="flex min-w-0 flex-col gap-2" aria-labelledby="spec-sources-waiting" data-sources-waiting={waiting.length}>
           <h3 id="spec-sources-waiting" className="text-label-sm font-semibold">{t('specs.sources.panel.waiting')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.sources.panel.waitingHint')}</p>
-          <SourceGroups groups={waiting} label={t('specs.sources.panel.waiting')} onPlace={null} onRemove={onRemove} {...item} onStillRight={null} onNoLonger={null} />
+          <SourceGroups groups={waiting} label={t('specs.sources.panel.waiting')} onPlace={null} onRemove={onRemove} {...item} onStillRight={null} onNoLonger={null} onMeans={null} />
         </section>
       )}
     </section>
@@ -269,6 +270,26 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     )
   }
 
+  /** #2547: which of two a day or an amount of the passage means. */
+  const means = (source: RequirementSource, value: SourceValueOfTwo, which: 0 | 1) => {
+    if (confirming) return
+    const focusPlace = placeToFocus(source)
+    setConfirming(source.id)
+    setConfirmProblem(null)
+    setNotice(null)
+    saySourceMeans(client, store, source, value, which).then(
+      () => {
+        setConfirming(null)
+        setNotice(t('specs.sources.twoWays.meant', { written: value.written, reading: value.readings[which] }))
+        focusPlace()
+      },
+      (error: unknown) => {
+        setConfirming(null)
+        setConfirmProblem({ sourceId: source.id, problem: sourceProblem(error) })
+      },
+    )
+  }
+
   /** QAL-2: the lines do something else now: their difference is where somebody says which side is right. */
   const noLonger = (source: RequirementSource) => {
     if (confirming) return
@@ -344,6 +365,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onRemove={mayEdit && !version ? setRemoving : null}
         onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
+        onMeans={!version && mayConfirmSources(ctx) ? means : null}
         onNoLonger={!version && !shared && differences && mayConfirmSources(ctx) ? noLonger : null}
         onAsk={!version && ownersOn && !shared && ctx.allowed.includes('document.comment') ? setAsking : null}
         onDays={!version && validityOn && mayConfirmSources(ctx) ? setDays : null}

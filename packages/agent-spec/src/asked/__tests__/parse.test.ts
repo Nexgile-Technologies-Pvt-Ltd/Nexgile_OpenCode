@@ -31,6 +31,11 @@ describe('a query', () => {
     same("select case when state = 'open' then 'x' end from order", "select case state when 'open' then 'x' end from order")
   })
 
+  test('compares also as a page writes it, and never inside of a text', () => {
+    for (const sign of ['<', '<=', '<>', '>', '>=']) expect([sign, plain(queryOf(`select a from b where c ${sign.replaceAll('<', '&lt;').replaceAll('>', '&gt;')} 3`))]).toEqual([sign, plain(queryOf(`select a from b where c ${sign} 3`))])
+    expect(queryOf("select a from b where c = '&lt;'").where).toMatchObject({ right: { kind: 'text', value: '&lt;' } })
+    for (const wrong of ['c &amp; 3', 'c & 3', 'c &lt 3']) expect([wrong, said(`select a from b where ${wrong}`)]).toEqual([wrong, expect.stringContaining('"&"')])
+  })
   test('names that are words of SQL', () => {
     // a table of orders is called "order", and a column "group"
     expect(plain(queryOf('select group, order.region from order join product group by group order by group').items)).toEqual([{ as: null, expr: { kind: 'name', table: null, name: 'group' } }, { as: null, expr: { kind: 'name', table: 'order', name: 'region' } }])

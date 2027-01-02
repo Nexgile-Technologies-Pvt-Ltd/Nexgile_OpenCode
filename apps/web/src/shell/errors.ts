@@ -98,6 +98,12 @@ export function wasDoneUnread(error: unknown): boolean {
   return code === 'invalid_response' && method !== undefined && method !== 'GET' && status !== undefined && status < 300
 }
 
+/**
+ * What somebody adds may stand on the list although the page does not show it: nobody answered, or it was refused because it is there already (`taken`,
+ * the reason). The list is read again then, so that whoever reads "already on the list" finds it there.
+ */
+export const mayStandThere = (error: unknown, taken: string): boolean => wasMaybeDone(error) || reasonOf(error) === taken
+
 /** The words for an answer that this page cannot read; null for every other fault. Another try gives the same answer: only a page of today reads it. */
 export const unreadWords = (error: unknown): { key: string } | null =>
   (codeOf(error) === 'invalid_response' ? { key: wasDoneUnread(error) ? 'web.common.unexpectedAnswerDone' : 'web.common.unexpectedAnswer' } : null)
@@ -111,6 +117,10 @@ export function lastWords(error: unknown): { key: string; values?: { requestId: 
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }
+
+/** A fault that a form has no words of its own for: `words` is what it says then. */
+export type Unexpected = { kind: 'unexpected'; words: ReturnType<typeof lastWords> }
+export const unexpected = (error: unknown): Unexpected => ({ kind: 'unexpected', words: lastWords(error) })
 
 const canceled = new WeakSet<object>()
 

@@ -27,4 +27,5 @@ chanceTests('two SQL Server databases and a PostgreSQL, with strange values', tw
 chanceTests('two SQL Server databases and a PostgreSQL, with amounts of 14 digits', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { odd: 'large' })
 chanceTests('two SQL Server databases and a PostgreSQL, with strange days', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { odd: 'days' })
 chanceTests('two SQL Server databases and a PostgreSQL, with wide numbers', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { odd: 'wide' })
+chanceTests('two SQL Server databases and a PostgreSQL, with customers whom only a match knows', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { matched: 'erp' })
 numberTests('two SQL Server databases and a PostgreSQL', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 40), { ignoresCase: true })

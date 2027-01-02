@@ -2692,7 +2692,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `made_twice` | A number comes in full, because the map knows that its source keeps cents or thousands, and the formula makes euros of it once more. | `formula: sum(net_amount) / 100` | "Net amount" comes in full, in EUR: the map knows in what its source keeps it. Take "/ 100" out. At "formula" in ontology/numbers/turnover.yaml: take "/ 100" out. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Write average(pieces), take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: write average(pieces), take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, is_right_number, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, write_as, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -3323,6 +3323,22 @@ Two actions say that they are added up with each other, and they never can be. T
 - **The check says:** A person is asked about "book-refund" when "amount" is above 500, and "amount" can also be below zero: many systems keep a credit note as -4000.00, and for that nobody is asked.
 - **Repair:** Should it never be below zero, say so at "amount" in "input": minimum: "0". Otherwise ask for both in line 23 of ontology/actions/book-refund.yaml: decimal(${input.amount}) > 500 or decimal(${input.amount}) &lt; -500.
 
+### APPROVAL_OF_OWN
+
+**A warning.** An action is for somebody of the company, and nothing keeps this person from saying yes to it. The head of finance hands in an expense report, and it waits for the head of finance. What another system sends was started by nobody, so only the data say whose it is.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, never_by: ["${input.employee}"] }
+ state: approved
+```
+
+- **The check says:** "book-refund" is for somebody of the company ("employee"), and a person with role:finance-lead says yes to it. When these two are one person, they say yes to what they get themselves.
+- **Repair:** Write beside "by" in line 24 of ontology/actions/book-refund.yaml who must not decide: never_by: ["${input.employee}"]. It has to be the email address of the person, or a list of them. When the action has only a number, hand the address on to it too. When they may decide about it themselves, write own: { reason: "..." }.
+
 ### BRANCH_BY_A_WORD
 
 **A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.
@@ -3386,6 +3402,29 @@ be reached, or where it says nothing.
 
 - **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
 - **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
+## One record out of several
+
+A search finds several records, and an action works with one of them. Where an agent chooses, the Runtime looks at it ([One of several](one-of-several.md)). Where a step takes the first one, this check says so. It is quiet where the workflow counts them, where they were put in order, and where they were looked for by something that belongs to one of them, such as an email address. What a program of a step (`script`, `code`) takes out of a list it does not see.
+
+<!-- codes: chosen -->
+
+### FIRST_OF_FOUND
+
+**A warning.** An action works with the first record that a search has found, and nothing looks at how many there are. Three customers are called Anna Miller, and the address is changed at the one that stands first in the answer. Nobody sees a mistake: one Anna Miller was looked for, and one was found.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: each
++when: len(${steps.invoices.output}) == 1
+ items: first(${steps.invoices.output}, 1)
+```
+
+- **The check says:** "mark-invoice" works with the first record that the step "invoices" has found, and nothing here looks at how many there are. Three customers can have one name, and then it is one of them by chance.
+- **Repair:** Go on only when there is one: when: len(${steps.invoices.output}) == 1. Otherwise a person chooses, in a step of the kind "ask". If the newest or the largest is meant, put them in order in line 30 of workflows/complaint.yaml, such as with first(sort(${steps.invoices.output}, "created", "down"), 1).
 
 <!-- end -->
 

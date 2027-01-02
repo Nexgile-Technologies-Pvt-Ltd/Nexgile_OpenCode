@@ -12,7 +12,7 @@ import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
 import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, moved } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
-import { beginOf, dayAfter, FAR, rulesOf, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
+import { beginOf, dayAfter, FAR, rulesOf, shiftAt, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
 import { EVERY, type DaysLeft } from './days-left.ts'
 import { commonKeySql, type KeyEngine, keyIsNear, keyIsOneOf } from './key-sql.ts'
 import { exactOf, written } from './exact.ts'
@@ -679,6 +679,21 @@ export class RowsWriter {
     const { time, isInstant } = this.ownTime(column)
     const own = this.withinTime(column, time, time, { kind: 'moment', type: isInstant ? '' : column.sort.type })
     return `(${this.sinceMonday(own, this.orNoDay(column, this.sql.dayOf(own)))} + ${this.withoutShift(column, this.shifted(column, this.clocksOf(column), this.daysOf(column)))})`
+  }
+
+  /**
+   * The same minutes by the clock of the source, and what makes those of the company out of them when they have come back. The difference of two clocks is a list of years with up to ten thousand
+   * letters, and a list with the seven times of an order had more of them than a statement may have. Null: it takes no such list.
+   */
+  minutesOfSource(name: string): { sql: string; shown: (minutes: number) => number } | null {
+    const column = this.column(name)
+    if (column.digits || this.sql.timeSort(this.timed(column)) === 'day') return null
+    const shifts = this.shiftsOf(column)
+    if (shifts.length === 1 || this.inZone(column) !== undefined) return null
+    const shift = shiftAt(shifts, FIRST_MONDAY, this.sql.dayRead)
+    const { time, isInstant } = this.ownTime(column)
+    const own = this.withinTime(column, time, time, { kind: 'moment', type: isInstant ? '' : column.sort.type })
+    return { sql: `(${this.sinceMonday(own, this.orNoDay(column, this.sql.dayOf(own)))})`, shown: (minutes) => minutes + shift(minutes) }
   }
 
   /** Whether a column holds a time and not only a day. */

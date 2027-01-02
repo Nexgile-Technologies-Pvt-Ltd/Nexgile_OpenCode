@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { GuestInvitationLookup } from '@nexgile/platform-client'
 import { isHandledBySession } from '../shell/errors'
 import { loadSignInMethods } from '../pages/email-sign-in'
-import { lookupProblem, problemKey, acceptProblem, type InviteProblem } from '../pages/invite'
+import { lookupProblem, problemKey, problemValues, acceptProblem, type InviteProblem } from '../pages/invite'
 import { invitationSignInPath, otherAccountUrl } from '../pages/invitation-link'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { nameProps } from '../shell/display'
@@ -149,7 +149,7 @@ export default function GuestInvitePage() {
   const asks = look.status === 'done' && look.invitation.questions !== null
   useShellTitle(asks ? 'web.titles.questions' : null)
   const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(asks ? 'web.guest.invite.questionsTitle' : guestInviteTitleKey(look.status === 'done' ? look.invitation : null))}</h1>
-  const words = (problem: Problem) => t(guestProblemKey(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)
+  const words = (problem: Problem) => t(guestProblemKey(problem), problemValues(problem))
 
   if (!wellFormed) {
     return (

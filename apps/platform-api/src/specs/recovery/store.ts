@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState, RecoveryRunWay } from '@nexgile/platform-client'
 import type { SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { ofClosedProject } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunMap } from './run-map.ts'
 import type { AwayModel, RunModels } from './step-models.ts'
@@ -152,7 +153,7 @@ export async function lastEndedRuns(tx: OrgTx, gitRepositoryId: string): Promise
   const rows = await tx.named('specs.recovery.last_ended')<{ id: string }>`
     select r.id from spec_project_repositories c
     cross join lateral (select id from recovery_runs where org_id = c.org_id and project_id = c.project_id and ended_at is not null and started_at is not null order by created_at desc, id desc limit 1) r
-    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId}
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and not ${ofClosedProject(tx, tx.fragment`c.org_id`, tx.fragment`c.project_id`)}
       and exists (select 1 from recovery_areas a where a.org_id = c.org_id and a.run_id = r.id and a.state = 'done' and a.commit_sha is not null)
     group by r.id order by r.id`
   return rows.map((r) => r.id)

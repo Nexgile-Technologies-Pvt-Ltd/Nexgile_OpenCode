@@ -17,9 +17,12 @@ import { reviewProblem } from '../../cloud/review/review-words'
 import { searchRefusal } from '../../cloud/searches/problems'
 import { securityProblem } from '../../cloud/security/problems'
 import { wikiRefusal } from '../../cloud/wiki/problems'
+import { CONSENT_PROBLEM_KEYS, consentProblem, DEVICE_PROBLEM_KEYS, deviceProblem, problemWords } from '../../oauth/consent'
 import { createOrgProblem } from '../../pages/create-org'
 import { unexpected as firstRunProblem } from '../../pages/first-run/first-run'
+import { acceptProblem, lookupProblem } from '../../pages/invite'
 import { personalSpaceProblem } from '../../pages/personal-space'
+import { waitlistProblem } from '../../pages/waitlist'
 import { exportProblem } from '../../privacy/privacy-errors'
 import { settingsProblem } from '../../settings/settings-errors'
 import { agentProblem } from '../../specs/agent/model'
@@ -51,6 +54,16 @@ describe.each(Object.entries(PARTS))('%s', (_part, problemOf) => {
   test.each(['network', 'timeout'])('never says that something went wrong here when nobody answered: %s', (code) => {
     expect(problemOf(refused(0, code))?.key ?? '').not.toMatch(/^web\.common\.unexpected/)
   })
+})
+
+test('a form that somebody fills in before they are signed in says it too', () => {
+  for (const problemOf of [lookupProblem, acceptProblem, waitlistProblem, consentProblem, deviceProblem]) {
+    for (const code of ['network', 'timeout']) expect(problemOf(refused(0, code))).toEqual({ kind: 'unexpected', words: { key: 'cloud.common.offline' } })
+    expect(problemOf(refused(503, 'unavailable', 'no_changes', 'req-1'))).toMatchObject({ words: { key: 'web.common.noChanges' } })
+  }
+  expect(problemWords(CONSENT_PROBLEM_KEYS, consentProblem(refused(0, 'network')))).toEqual({ key: 'cloud.common.offline' })
+  expect(problemWords(DEVICE_PROBLEM_KEYS, deviceProblem(refused(500, 'internal', undefined, 'req-1')))).toEqual({ key: 'web.oauth.consent.unexpected', values: { requestId: 'req-1' } })
+  expect(problemWords(CONSENT_PROBLEM_KEYS, { kind: 'rateLimited', seconds: 7 })).toEqual({ key: 'web.oauth.consent.rateLimited', values: { seconds: 7 } })
 })
 
 test('what is left has the id that support asks for, and a reason that is none of the service stays one that nobody expected', () => {

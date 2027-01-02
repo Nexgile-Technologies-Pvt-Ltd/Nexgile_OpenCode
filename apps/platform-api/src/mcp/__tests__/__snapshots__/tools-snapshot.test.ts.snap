@@ -4037,6 +4037,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "minItems": 2,
                         "type": "array",
                       },
+                      "source": {
+                        "maxLength": 300,
+                        "type": "string",
+                      },
                       "written": {
                         "maxLength": 100,
                         "type": "string",

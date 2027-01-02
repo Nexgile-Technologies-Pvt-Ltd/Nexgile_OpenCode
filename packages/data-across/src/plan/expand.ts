@@ -2,7 +2,7 @@
  * A question names things and objects, and a source knows tables. Here each thing becomes the tables of its parts: the one that leads says which ones there are, and each other part that the
  * question needs is put beside it by the common key. What comes out names tables of sources alone.
  */
-import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, type History, historyOf, openNote, saysWhichRow } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, type History, historyOf, ledNote, openNote, saysWhichRow } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { Missing } from '@nexgile/agent-spec/schema'
@@ -123,6 +123,8 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
     }
     const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : on?.keys && on.isOne ? onceOf({ name: as, table, key: on.keys.own }) : once ? onceOf({ name: as, table, key: once }) : null, isOptional, on: null, ...(table.thing && { called: table.title, parts: table.thing!.parts }) }
     if (table.thing) {
+      const note = ledNote(table)
+      if (note !== null) notes.add(note)
       things.set(as, { as, found: as })
       leads.set(as, table.thing.parts[0]!.key)
     }

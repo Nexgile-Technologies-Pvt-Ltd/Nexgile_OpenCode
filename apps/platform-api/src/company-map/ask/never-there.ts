@@ -110,7 +110,7 @@ const written = (text: string): string => `'${text.replaceAll("'", "''")}'`
 /** What no row has, each in a sentence. `ask` puts one small question. */
 async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: string, { textsIn, say, ask }: {
   textsIn: (question: CheckedQuestion) => Compared[]
-  say: (table: string, text: string, field: string, others: readonly string[]) => string
+  say: (table: string, text: string, field: string, /** They see only some rows of the table. */ isPartly: boolean, others: readonly string[]) => string
   ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>
 }): Promise<Array<{ column: string; isThere: boolean; says: string }>> {
   const texts = await env.db.withOrg(orgId, async (tx) => {
@@ -125,12 +125,12 @@ async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: st
     })
   }, { name: 'map_ask.never_there' })
   const one = [...new Map(texts.map((text) => [text.query, text])).values()].slice(0, MOST_TEXTS)
-  const found = await Promise.all(one.map(async ({ query }) => (await ask(query)).answer?.rows[0]?.[0]))
-  return one.map(({ of, title, text, others, column }, n) => ({ column, isThere: Number(found[n] ?? NaN) !== 0, says: say(of, text, title, others) }))
+  const found = await Promise.all(one.map(async ({ query }) => (await ask(query)).answer))
+  return one.map(({ of, title, text, others, column }, n) => ({ column, isThere: Number(found[n]?.rows[0]?.[0] ?? NaN) !== 0, says: say(of, text, title, (found[n]?.part.length ?? 0) > 0, others) }))
 }
 /** For whoever reads the 0. `inNumbers`: because of a condition of the company, which no other query of a model repairs. */
 export async function neverThere(env: DataEnv, asking: AskingMap, question: string, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<{ inQuery: string[]; inNumbers: string[] }> {
-  const look = async (textsIn: (question: CheckedQuestion) => Compared[]): Promise<string[]> => (await notFound(env, asking, question, { textsIn, say: (of, text, title, others) => (others.length === 0 ? sayNeverThere(of, text, title) : neverThereAny(of, [text, ...others], title)), ask })).flatMap(({ isThere, says }) => (isThere ? [] : [says]))
+  const look = async (textsIn: (question: CheckedQuestion) => Compared[]): Promise<string[]> => (await notFound(env, asking, question, { textsIn, say: (of, text, title, isPartly, others) => (others.length === 0 ? sayNeverThere(of, text, title, isPartly) : neverThereAny(of, [text, ...others], title, isPartly)), ask })).flatMap(({ isThere, says }) => (isThere ? [] : [says]))
   const inQuery = await look(comparedIn)
   return { inQuery, inNumbers: inQuery.length > 0 ? [] : await look(comparedInNumbers) }
 }

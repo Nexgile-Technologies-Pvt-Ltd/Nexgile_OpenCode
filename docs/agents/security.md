@@ -52,6 +52,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | --- | --- |
 | Around midnight, two limits of a day fit into two minutes. Two actions that do the same thing have two limits (L1) | Count with twice the limit of a day. Do not build the same action twice |
 | A person is asked from 500 euros on, and the money goes out in five parts of 499 (L1) | Say with `in_parts` [what is added up](approvals.md#a-large-amount-in-small-parts), for the same customer or the same account. The check warns where the same thing can be paid several times, and it does not know that two customer numbers are one person |
+| The head of finance says yes to their own expense report, which another system has sent (L4) | Say with `never_by` [whom it is about](approvals.md#when-it-is-about-somebody-of-your-own). The check warns where an action has a field for somebody of the company. Take the address from the system that has the one of the sign-in, and not a private one |
 | Two people agree with each other to cheat (L4) | For large amounts ask for two approvals, of two roles that have different interests |
 | An approver believes a sentence of the request: "the management has agreed already" (L5) | Decide by the amount and the receiver, and not by the reason. Whoever builds the package makes both fields of the action |
 | Somebody is tired after 300 requests and says yes to all (L6) | Ask people only where their answer matters. Watch how many requests a person gets in a day |

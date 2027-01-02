@@ -18,7 +18,7 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { useKnownSession } from '../shell/session'
-import { deviceProblem, DEVICE_PROBLEM_KEYS, type DeviceProblem } from './consent'
+import { deviceProblem, DEVICE_PROBLEM_KEYS, problemWords, type DeviceProblem } from './consent'
 
 /** `?code=` as the field shows it, and how the sign-in ended (`?done=`). */
 export function deviceAddress(search: string): { code: string; done: 'allowed' | 'refused' | null } {
@@ -89,6 +89,7 @@ function Device() {
     }
   }
 
+  const words = problem && problemWords(DEVICE_PROBLEM_KEYS, problem)
   return (
     <PageColumn>
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.oauth.device.title')}</h1>
@@ -99,7 +100,7 @@ function Device() {
           label={t('web.oauth.device.label')}
           value={typed}
           onChange={(event) => { setTyped(event.target.value); setProblem(null) }}
-          error={problem && t(DEVICE_PROBLEM_KEYS[problem.kind], problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId ?? '' } : undefined)}
+          error={words && t(words.key, words.values)}
           tellsError
           autoComplete="one-time-code"
           autoCapitalize="characters"

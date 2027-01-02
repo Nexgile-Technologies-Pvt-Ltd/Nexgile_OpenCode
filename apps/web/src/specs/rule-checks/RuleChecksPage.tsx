@@ -313,7 +313,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
           <SpecsProblemNotice problem={checkProblem(status.error)} onRetry={reload} />
         ) : (
           <>
-            {check && <p className="text-label-sm text-foreground/70">{t('specs.ruleChecks.intro')}</p>}
+            {check && mayAnswer && <p className="text-label-sm text-foreground/70">{t('specs.ruleChecks.intro')}</p>}
             {(check || queue.samples.length === 0) && <QueueProgress counts={queue.counts} sending={queue.sending.size} />}
             {check ? (
               <RuleCard

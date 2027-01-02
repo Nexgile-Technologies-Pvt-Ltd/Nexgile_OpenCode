@@ -42,6 +42,7 @@ import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { flagRules, SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust';
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules';
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
@@ -815,6 +816,8 @@ export interface AgentChatPromptInput {
   trustAvailable?: boolean;
   /** SOU-1: the agent is told in which order the code and what people wrote are believed (`specs.full_depth`), as in a long run. SOU-2: and that a difference is a flag of the page it writes. */
   sourceOrderAvailable?: boolean;
+  /** #2547: a day or an amount that can be two is asked with both readings and never chosen. Absent: nothing is said about them. */
+  twoWaysAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -1814,6 +1817,8 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
     if (input.knowledgeAvailable && input.sourceOrderAvailable === true) lines.push(`- ${SOURCE_ORDER_RULES}`);
+    // what an answer does that writes stands under what it may change
+    if (input.twoWaysAvailable === true && input.writesAvailable !== true) lines.push(`- ${twoWaysRules('tell')}`);
     if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
     if (input.knowledgeAvailable && input.trustAvailable === true) lines.push(`- ${KNOWLEDGE_TRUST_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
@@ -1897,6 +1902,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- add_comment writes in a work item\'s discussion.',
       ...(input.namedSourcesAvailable === true ? [agentChatNamedSourcesLine(input.attachmentsAvailable === true)] : []),
       ...(input.sourceOrderAvailable === true ? flagRules({ comments: true }) : []),
+      ...(input.twoWaysAvailable === true ? [`- ${twoWaysRules(input.sourceOrderAvailable === true ? 'flag' : 'comment')}`] : []),
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it. A proposal exists once its tool has answered: call the tools first and then write the answer, since what you only describe there nobody can create:',
       '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).' + (organises ? ' With folder, a spec, product, steering or system design document goes into that folder of the specification.' : ''),
       ...(organises ? [AGENT_CHAT_FOLDERS_TOOL_LINE] : []),
@@ -2059,6 +2065,7 @@ export function buildAgentChatHelperInstructions(input: AgentChatPromptInput, pa
     `- The Specs tools: read_spec_document for a document by its id, list_spec_documents and search_specs to find documents, comments and items, list_work_items and get_work_item for work items, list_test_cases and get_test_case for test cases, list_feedback_themes and get_feedback_item for feedback${input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files' : ''}, and the other tools you are offered. They read as the person who asks: you see what they may see, nothing more. Where a tool gives a cursor, there is more: read on until you have what your part needs.`,
     `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     ...(input.knowledgeAvailable && input.sourceOrderAvailable === true ? [`- ${SOURCE_ORDER_RULES}`] : []),
+    ...(input.twoWaysAvailable === true ? [`- ${twoWaysRules('tell')}`] : []),
     ...(input.knowledgeAvailable && input.validityAvailable === true ? [`- ${KNOWLEDGE_VALIDITY_RULES}`] : []),
     ...(input.knowledgeAvailable && input.trustAvailable === true ? [`- ${KNOWLEDGE_TRUST_RULES}`] : []),
     ...(input.knowledgeAvailable && input.outlineAvailable === true ? [`- ${LONG_KNOWLEDGE_FILE_RULES} Name the chapters of such a file that you did not read.`] : []),

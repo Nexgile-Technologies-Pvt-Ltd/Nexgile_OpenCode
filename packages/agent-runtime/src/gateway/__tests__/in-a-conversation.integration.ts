@@ -3,7 +3,7 @@
  * nothing comes out in another way (#1985): the tests of the gateway run here once more, each of them with runs that answer a person.
  */
 import { readdirSync } from 'node:fs'
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { work } from './world.ts'
 
 const FILES: Record<string, () => Promise<unknown>> = {
@@ -13,6 +13,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   answers: () => import('./answers.integration.ts'),
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
+  'checked-numbers': () => import('./checked-numbers.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),
@@ -40,6 +41,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   tries: () => import('./tries.integration.ts'),
   trips: () => import('./trips.integration.ts'),
   undo: () => import('./undo.integration.ts'),
+  unfinished: () => import('./unfinished.integration.ts'),
   uses: () => import('./uses.integration.ts'),
   version: () => import('./version.integration.ts'),
   web: () => import('./web.integration.ts'),
@@ -55,6 +57,8 @@ test('every test of the gateway is here', () => {
 })
 
 work.isTalk = true
+// a file that runs behind this one in the same program has cases again
+afterAll(() => void (work.isTalk = false))
 for (const [name, tests] of Object.entries(FILES)) {
   describe(name, async () => {
     await tests()

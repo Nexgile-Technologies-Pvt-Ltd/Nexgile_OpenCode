@@ -14,7 +14,7 @@ import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-rea
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { nameProps } from '../shell/display'
-import { isHandledBySession, lastWords, requestIdOf } from '../shell/errors'
+import { isHandledBySession, lastWords } from '../shell/errors'
 import { useOwnTranslation } from '../shell/own-installation'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
@@ -28,7 +28,7 @@ import { LanguageForm } from '../languages/LanguageForm'
 import { WorkAreaForm } from './WorkAreaForm'
 import { summariseUserAgent } from './user-agent'
 
-type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; requestId?: string }
+type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; problem: RequestProblem }
 
 export interface AccountPageProps {
   /** Inside WEB-15's account layout, which draws the column and the heading. */
@@ -67,8 +67,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       (error: unknown) => {
         // A 401 signs the tab out or in again: the page shows nothing of its own
         if (cancelled || isHandledBySession(error)) return
-        const requestId = requestIdOf(error)
-        setSessions(requestId ? { status: 'failed', requestId } : { status: 'failed' })
+        setSessions({ status: 'failed', problem: lastWords(error) })
       },
     )
     return () => {
@@ -158,7 +157,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
         {sessions.status === 'loading' && <SettingsTableSkeleton />}
         {sessions.status === 'failed' && (
           <div className="flex flex-col items-start gap-2">
-            <Notice>{sessions.requestId ? t('web.common.unexpectedWithId', { requestId: sessions.requestId }) : t('web.common.unexpected')}</Notice>
+            <RequestError problem={sessions.problem} />
             <SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
           </div>
         )}

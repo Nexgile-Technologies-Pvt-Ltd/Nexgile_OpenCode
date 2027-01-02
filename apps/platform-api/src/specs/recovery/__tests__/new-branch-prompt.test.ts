@@ -1,6 +1,7 @@
 /** WHL-7: what an agent is told that writes a branch, or the pages of the product, where nothing is built yet. */
 import { describe, expect, test } from 'bun:test'
 import type { ProductFeature } from '@nexgile/spec-model/product-tree'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import type { PromptPage } from '../branch-prompt.ts'
 import { newBranchFeatures, newBranchLines, productPagesLines, type NewBranchPrompt, type ProductPagesPrompt } from '../new-branch-prompt.ts'
 import type { ListedFile, SourceList } from '../source-lines.ts'
@@ -28,6 +29,14 @@ const prompt = (features: string[], neighbours: string[] = [], over: Partial<New
 const text = (p: NewBranchPrompt): string => newBranchLines(p).join('\n')
 
 describe('a branch of a product without code', () => {
+  test('#2547: a day that can be two is a flag at its criterion; nothing while the switch is off', () => {
+    const on = { ...sources, twoWays: true }
+    expect(text(prompt(['app'], [], { sources: on }))).toContain(`- ${twoWaysRules('flag')}`)
+    // also where the project has no file: its description can say such a day
+    expect(text(prompt(['app'], [], { sources: { ...on, files: [] } }))).toContain(`- ${twoWaysRules('flag')}`)
+    expect(text(prompt(['app']))).not.toContain('can be two in an English text')
+  })
+
   test('its features with who asks for them and what differs, the ones beside them, and nothing of code', () => {
     const s = text(prompt(['app'], ['inv', 'exp']))
     expect(s).toContain(['1. Feature app', '   To write: its page', '   The ids of its rules: REQ-APP-001, REQ-APP-002 and so on', '   What a person does with it: People do app.', '   Under: Feature inv', '   Asked for in: Brief.md', '   Differs: two documents say the opposite: the brief says 5,000 EUR, the minutes 10,000 EUR'].join('\n'))
@@ -137,6 +146,11 @@ describe('the pages of the product', () => {
       language: 'en',
       ...over,
     }).join('\n')
+
+  test('#2547: a day that can be two is asked under Open', () => {
+    expect(pages({ sources: { ...sources, twoWays: true } })).toContain(`- ${twoWaysRules('open')}`)
+    expect(pages()).not.toContain('can be two in an English text')
+  })
 
   test('WLK-1: what a person answered or decided is settled for a branch: a document that says something else is no flag any more', () => {
     const s = newBranchLines(prompt(['app'])).join('\n')

@@ -38,6 +38,8 @@ export interface AskableThing {
   shared: Readonly<Record<string, ReadonlyArray<{ part: string; field: string }>>>
   /** Fields for which somebody has decided, and the part that counts is not there for whoever asks. They hear whose value they get, and neither that there is another one nor that nobody has decided. */
   elsewhere: readonly string[]
+  /** The part that leads is not there for whoever asks, so the first of the others says which ones there are. They hear whose ones they get. */
+  isLedElsewhere?: true
 }
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, name: string): T | undefined => (all !== undefined && Object.hasOwn(all, name) ? all[name] : undefined)
@@ -68,9 +70,9 @@ const isTheirKey = (all: ReadonlyArray<{ part: AskablePart; field: string }>): b
 }
 /**
  * `tableOf`: the object as a table, or null when nobody may ask it today. `has`: whether the question can go to a connection. `linked`: the fields of an object by which links of the map find it.
- * `elsewhere`: fields of which the part that counts was left out of `thing`, because this person may not ask its source.
+ * `elsewhere`: fields of which the part that counts was left out of `thing`, because this person may not ask its source. `isLedElsewhere`: so was the part that leads.
  */
-export function thingTable(thing: MapThing, name: string, tableOf: (object: string) => AskableTable | null, has: (connection: string) => boolean, linked: (object: string) => readonly string[], elsewhere: readonly string[] = []): AskableTable | null {
+export function thingTable(thing: MapThing, name: string, tableOf: (object: string) => AskableTable | null, has: (connection: string) => boolean, linked: (object: string) => readonly string[], elsewhere: readonly string[] = [], isLedElsewhere = false): AskableTable | null {
   const leads = leadingPart(thing)
   const parts = Object.entries(thing.in).flatMap(([part, one]): Array<AskablePart & { own: ThingPart }> => {
     // whose partners a match finds: the pairs are no matter of a package
@@ -137,7 +139,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   return {
     id: thing.id, name, title: thing.title, description: thing.description ?? null, also: table.also, place: table.place, key, fields, connection: table.connection, zone: table.zone,
     ...(table.seen !== undefined && { seen: table.seen }),
-    thing: { parts: parts.map(({ own: _own, ...part }) => part), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)) },
+    thing: { parts: parts.map(({ own: _own, ...part }) => part), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)), ...(isLedElsewhere && { isLedElsewhere }) },
   }
 }
 
@@ -253,4 +255,7 @@ export function openNote({ thing, fields, title }: Pick<AskableTable, 'thing' | 
   if (!open) return null
   return `${named} stands in ${listed(open.map((part) => `"${part}"`))}, and nobody has decided which of them counts. This answer has the value of "${thing!.from[field]!.part}". Say so.`
 }
+/** Two people can get two numbers for "how many customers", when one of them may not ask the system that leads. Null: whoever asks has all of them. */
+export const ledNote = ({ thing, title }: Pick<AskableTable, 'thing' | 'title'>): string | null =>
+  (thing?.isLedElsewhere ? `Here "${thing.parts[0]!.name}" says which ones of "${title}" there are. Whoever may ask more sources can get other ones.` : null)
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)

@@ -233,8 +233,8 @@ export async function connectThroughInbound(socketPath: string, port: number, at
 /** The answer to `LIST` is a hundred ports at most. */
 const LIST_MAX_CHARS = 1024
 
-/** The ports that the command of one sandbox listens on; none for a bridge that is gone, or one from before `LIST`. */
-async function listPorts(socketPath: string, attemptMs: number): Promise<number[]> {
+/** The ports that the command of one sandbox listens on; none for a bridge that is gone, or one from before `LIST`. Null: it did not answer in time. */
+export async function listPorts(socketPath: string, attemptMs: number = PORT_ROUTER_ATTEMPT_MS): Promise<number[] | null> {
   if ((await socketAt(socketPath)) !== 'socket') return []
   return new Promise((resolve) => {
     let said = ''
@@ -246,7 +246,11 @@ async function listPorts(socketPath: string, attemptMs: number): Promise<number[
       const line = /^PORTS((?: \d{1,5})*)\n/.exec(said)
       resolve(line ? line[1]!.trim().split(' ').filter(Boolean).map(Number).filter(port => port >= 1024 && port <= 65535) : [])
     }
-    const timer = setTimeout(finish, attemptMs)
+    const timer = setTimeout(() => {
+      socket.removeAllListeners('close')
+      socket.destroy()
+      resolve(null)
+    }, attemptMs)
     socket.on('error', finish)
     socket.once('close', finish)
     socket.once('connect', () => socket.write('LIST\n'))
@@ -346,7 +350,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
   }
 
   const ports = async (): Promise<ListeningPort[]> => {
-    const found = await Promise.all(candidates(null).map(async entry => (await listPorts(entry.socket, attemptMs)).filter(port => !entry.except?.includes(port)).map(port => ({ owner: entry.owner, terminalId: entry.terminalId, port }))))
+    const found = await Promise.all(candidates(null).map(async entry => (await listPorts(entry.socket, attemptMs) ?? []).filter(port => !entry.except?.includes(port)).map(port => ({ owner: entry.owner, terminalId: entry.terminalId, port }))))
     // Two commands of one owner can listen on the same port, each in its own sandbox: the router reaches the newer one
     return [...new Map(found.flat().reverse().map(one => [`${one.owner}:${one.port}`, one])).values()]
   }

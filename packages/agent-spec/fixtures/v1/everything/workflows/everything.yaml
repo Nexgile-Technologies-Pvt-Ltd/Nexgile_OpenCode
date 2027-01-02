@@ -51,6 +51,7 @@ steps:
     stand_in: role:shop-head
     give_up: 3h
     clock: working_hours
+    never_by: ["${run.caseId}@shop.test"]
     on_failure: stop
   - id: fork
     title: Fork

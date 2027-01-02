@@ -93,6 +93,7 @@ import { shippedSkillOf } from '../builtin-skills.ts'
 import { recordJobUses, type UsingJob } from '../skill-uses/record.ts'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { houseRulesOf } from '@nexgile/spec-model/skills/house-rules'
+import { twoWaysOfJob } from '@nexgile/spec-model/two-ways'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import type { SpecAgentJobResult } from '@nexgile/spec-model'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
@@ -303,6 +304,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.openPoints ? { openPoints: true } : {}),
         // REG-4: a fact that nothing gives is an assumption, not an invented number
         ...(ctx.assumptions ? { assumptions: true } : {}),
+        // #2547: 03/04/2027 is asked with both readings
+        ...(ctx.twoWays ? { twoWays: twoWaysOfJob(language) } : {}),
         ...(writingRules ? { writingRules: writingRules.rules } : {}),
         ...(inDepth ? { inDepth } : {}),
         // DSI-4: the team's words for what the documents are about

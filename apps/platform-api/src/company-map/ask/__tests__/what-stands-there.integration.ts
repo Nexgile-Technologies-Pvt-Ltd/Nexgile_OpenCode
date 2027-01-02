@@ -181,6 +181,13 @@ test('amounts in two currencies that are added up as they stand: the model hears
   expect(lines.told[0]).toContain("currency of invoice has 'EUR', 'CHF'.")
   expect(lines.card.says).toEqual([note('Invoice item', 'Amount')])
 })
+test('a currency that the source hides: nobody looks there, and nobody is written down as refused for it', async () => {
+  await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), currency: field('Currency') } })
+  await w.set(w.erp, { hidden: [{ schema: 'sales', table: 'invoices', column: 'currency', shown: 'nothing' }] })
+  const { card, told } = await ask('What is the sum of all invoices?', NET, NET)
+  expect([Number(card.value), card.says?.includes(note()), JSON.stringify(told).includes('CHF')]).toEqual([sumOf(1), true, false])
+  expect([await howMany('(what stands there)'), Number((await w.sql`select count(*) as n from data_questions where state <> 'ok'`)[0]!.n)]).toEqual([0, 0])
+})
 const DELIVERED = 'SELECT sum(qty) AS delivered FROM delivery'
 const QUANTITY = '"Quantity" of "Delivery" is added up as it stands, whatever unit "Unit" of "Delivery" names'
 let isThere = false

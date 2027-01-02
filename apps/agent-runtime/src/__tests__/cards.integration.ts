@@ -271,6 +271,49 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that the record is one of several, with what tells them apart', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const one = {
+      paths: ['/customerId'], by: 'name', name: 'Anna Miller', tells: 'nothing', isTheirs: false, more: 0, from: { observationId: 'obs-none', list: 'customers' },
+      took: { key: 'K-1', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Hamburg' }] },
+      others: [{ key: 'K-2', name: 'Anna Miller', values: [{ field: 'address.city', value: 'Berlin' }, { field: 'orders', value: 3 }], puts: { '/customerId': 'K-2' } }],
+    }
+    const theirs = { ...one, by: 'list', name: null, tells: 'other', isTheirs: true, more: 2, took: { key: 'O-1', name: null, values: [] }, others: [] }
+    const id = await askApproval(program, { run: await openRun(program), role, input: { customerId: 'K-1' }, oneOf: [one, { ...one, tells: 'both', said: 'Berlin', more: 1200 }, theirs, { ...one, isCut: true, others: [] }] })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /records fit|in a list|more than one|Datens/u.test(note))
+    expect(await notes('en')).toEqual([
+      '2 records fit “Anna Miller”. This request takes K-1 (address › city: Hamburg). Nothing in the case says which one is meant. The others: K-2 (address › city: Berlin, orders: 3).',
+      '1,202 records fit “Anna Miller”. This request takes K-1 (address › city: Hamburg). The case says “Berlin” too, and that is K-2. The others: K-2 (address › city: Berlin, orders: 3). And 1,200 more.',
+      'It was one of 3 in a list, and nobody has named one. This request takes O-1. What was read with the access of a person speaks for another one. They were read with the access of a person, so what stands in them is only for this person.',
+      'There can be more than one “Anna Miller”. This request takes the first that came, K-1 (address › city: Hamburg). Nobody has looked whether there are others, and nothing in the case says that it is this one.',
+    ])
+    expect(await notes('de')).toEqual([
+      '2 Datensätze passen zu „Anna Miller“. Diese Anfrage nimmt K-1 (address › city: Hamburg). Nichts in dem Fall sagt, welcher gemeint ist. Die anderen: K-2 (address › city: Berlin, orders: 3).',
+      '1.202 Datensätze passen zu „Anna Miller“. Diese Anfrage nimmt K-1 (address › city: Hamburg). In dem Fall steht auch „Berlin“, und das ist K-2. Die anderen: K-2 (address › city: Berlin, orders: 3). Und 1.200 weitere.',
+      'Das war einer von 3 Datensätzen in einer Liste, und niemand hat einen davon genannt. Diese Anfrage nimmt O-1. Nach dem, was mit dem Zugang einer Person gelesen wurde, ist es ein anderer. Sie wurden mit dem Zugang einer Person gelesen. Was darin steht, ist nur für diese Person.',
+      'Es kann mehr als einen Datensatz zu „Anna Miller“ geben. Diese Anfrage nimmt den ersten, der kam: K-1 (address › city: Hamburg). Niemand hat nachgesehen, ob es andere gibt, und nichts in dem Fall sagt, dass es dieser ist.',
+    ])
+  })
+
+  test('whoever is asked reads on the card what in the text nobody has finished', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
+    expect(await notes('en')).toEqual([
+      'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
+      'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”',
+    ])
+    expect(await notes('de')).toEqual([
+      'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
+      'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“',
+    ])
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -396,6 +439,21 @@ describe('a question', () => {
     expect(again.card!.problem).toMatch(/^The right query: A program has to read this, and it cannot\. Line 1, place 12: .*Write LIMIT 10 at the end in place of TOP 10\.$/)
     await press(mia, again, 'Send the answer', { query: 'select name from customers limit 5' })
     expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+  }, 20_000)
+
+  test('an account number is taken in groups of four, and of a wrong digit the card says so', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const id = await askQuestion(program, { role, form: { type: 'object', properties: { account: { type: 'string', title: 'The right account', format: 'iban' } }, required: ['account'] } })
+    const card = await cardAt(mia, isOpen)
+    expect(card.card!.fields).toMatchObject([{ name: 'account', kind: 'text', hint: 'As it stands there, with or without spaces.' }])
+    await press(mia, card, 'Send the answer', { account: 'DE89 3704 0044 0532 0138 00' })
+    const again = await cardAt(mia, ({ card: one }) => one?.problem !== undefined)
+    expect(again.card!.problem).toBe('The right account: At least one digit or letter in this number is wrong or missing. Compare it with the paper or the message that it comes from.')
+    await press(mia, again, 'Send the answer', { account: 'DE89 3704 0044 0532 0130 00' })
+    expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+    const { answer } = (await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body
+    expect(answer.account).toMatch(/^(?:DE89370400440532013000|\[iban 1 [a-z]{5}\])$/)
   }, 20_000)
 
   test('a file that the question names is called by its name, and one of another case keeps its number', async () => {

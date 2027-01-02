@@ -169,7 +169,7 @@ export const TALK_ROUTES = {
   'talk.get': defineRoute({ id: 'talk.get', method: 'GET', path: '/api/v1/orgs/:orgId/talk', params: ORG, response: OrgTalk, auth: 'session', scope: 'org' }),
   'talk.put': defineRoute({ id: 'talk.put', method: 'PUT', path: '/api/v1/orgs/:orgId/talk', params: ORG, body: PutOrgTalkBody, response: OrgTalk, auth: 'session', scope: 'org', maxBodyBytes: 1024, idempotency: 'supported' }),
   'talk.begin': defineRoute({
-    id: 'talk.begin', method: 'POST', path: '/api/v1/orgs/:orgId/talk/calls', params: ORG, body: z.strictObject({ id: z.uuid() }), response: TalkCall, auth: 'session', scope: 'org', maxBodyBytes: 1024,
+    id: 'talk.begin', method: 'POST', repeatable: true, path: '/api/v1/orgs/:orgId/talk/calls', params: ORG, body: z.strictObject({ id: z.uuid() }), response: TalkCall, auth: 'session', scope: 'org', maxBodyBytes: 1024,
   }),
   'talk.beat': defineRoute({
     id: 'talk.beat', method: 'POST', path: '/api/v1/orgs/:orgId/talk/calls/:talkId/beat', params: CALL, body: z.strictObject({ isOver: z.boolean() }), response: TalkCall, auth: 'session', scope: 'org', maxBodyBytes: 1024,

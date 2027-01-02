@@ -10,7 +10,7 @@
  * page reads it, takes it out of the address bar and signs in.
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH, EMAIL_SIGN_IN_CODE_PATTERN, EMAIL_SIGN_IN_CODE_REASONS, EMAIL_SIGN_IN_REFUSALS, type EmailSignInCodeReason, type EmailSignInRefusal, type PlatformClient, type SignInMethods } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidFields, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, reasonOf, retryAfterOf, statusOf, unexpected, type Unexpected } from '../shell/errors'
 import { pendingLink } from '../shell/invite-token'
 import { pageLanguage } from '../languages/app-language'
 import { offerLanguages } from '../languages/offered'
@@ -63,13 +63,6 @@ export function takeCodeFromHash(win: Pick<Window, 'location' | 'history'> = win
   const code = codeFromHash(win.location.hash)
   if (code) win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}`)
   return code
-}
-
-type Unexpected = { kind: 'unexpected'; requestId?: string }
-
-function unexpected(error: unknown): Unexpected {
-  const requestId = requestIdOf(error)
-  return requestId ? { kind: 'unexpected', requestId } : { kind: 'unexpected' }
 }
 
 function refusalOf(error: unknown): EmailSignInRefusal | null {

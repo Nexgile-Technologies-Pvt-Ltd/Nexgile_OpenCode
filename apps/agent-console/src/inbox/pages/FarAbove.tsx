@@ -1,6 +1,7 @@
 /**
  * What of a request somebody does not see by themselves: that a colleague has answered the customer already, that nothing proves who has sent the email behind
- * it, which day or number of it can be read in two ways in the text that it comes from, and what of it is far above the ones before it that got their yes.
+ * it, which day or number of it can be read in two ways in the text that it comes from, which record of it is one of several that fit, what in its text nobody has finished, and what of it is far above the ones
+ * before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import type { Times } from '../../runs/times.ts'
@@ -9,16 +10,17 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
+import { OneOfSeveral } from './OneOfSeveral.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, twoWays } = view
+  const { farAbove, amount, inputFields, mailSender, twoWays, oneOf, unfinished, agent } = view
   const { t, language } = useTexts()
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
@@ -44,6 +46,19 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
           </p>
         </Notice>
       ))}
+      {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
+      {unfinished.length > 0 && (
+        <Notice title={t('inbox.far.open')}>
+          <ul className="list-disc ps-5">
+            {unfinished.map(({ path, kind, written }) => (
+              <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
+                {t(`inbox.far.open.${kind}`, { field: visible(nameOf(wayOf(path), inputFields)), written: visible(written) })}
+              </li>
+            ))}
+          </ul>
+          {agent !== null && <p>{t('inbox.far.open.agent')}</p>}
+        </Notice>
+      )}
       {far}
     </>
   )

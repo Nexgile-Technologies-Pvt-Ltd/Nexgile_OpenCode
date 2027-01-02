@@ -18,6 +18,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { DocumentRelease } from '@nexgile/platform-client'
 import { isCodeReleaseRef, type CodeReleaseRef, type CodeReleaseRefType } from '@nexgile/shared/protocol'
 import { ApiError } from '../../http/errors.ts'
+import { ofClosedProject } from '../authz.ts'
 import { readAt } from '../releases/frozen-commits.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -134,6 +135,7 @@ export async function checkDocumentsOfRef(tx: OrgTx, o: { gitRepositoryId: strin
     join spec_releases r on r.org_id = c.org_id and r.id = c.release_id and r.deleted_at is null
     join spec_documents d on d.org_id = r.org_id and d.code_release_id = r.id and d.deleted_at is null
     where p.org_id = ${tx.orgId} and p.git_repository_id = ${o.gitRepositoryId} and ${at.type} = ${o.ref.type} and ${at.name} = ${o.ref.name}
+      and not ${ofClosedProject(tx, tx.fragment`p.org_id`, tx.fragment`p.project_id`)}
     order by d.id`
   // a branch can be deleted, come back and be deleted again: a deletion is known by its delivery
   await queueChecks(tx, rows.map((r) => r.id), o.at, `ref:${o.commit ?? `gone:${o.delivery}`}`)

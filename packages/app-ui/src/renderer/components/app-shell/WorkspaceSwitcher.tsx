@@ -68,6 +68,7 @@ function HostMenuWorkspaceSwitcher({ menu, open, variant = 'sidebar', isCollapse
           type="button"
           data-workspace-switcher={variant}
           data-host-menu=""
+          title={name ?? undefined}
           aria-label={isCollapsed ? t('workspace.selectWorkspace') : undefined}
           className={cn(
             "titlebar-no-drag min-w-0 max-w-full flex items-center justify-start gap-2 rounded-md text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover cursor-pointer",

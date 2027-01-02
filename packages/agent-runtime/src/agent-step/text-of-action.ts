@@ -103,12 +103,12 @@ const tellAgain = (looked: LookedAt): string =>
   `${ITS_TEXT}\n${linesOfThem(looked, withoutSource(looked))}\nWhen one of your tools does it, and the rules that you have allow it in this case, do that first, and write the text when it is done. Otherwise write what is really so: what was not done, and who can do it. Promise nothing in the name of others. Then call this tool again.`
 
 /** The sentences that it quotes are the agent's own, and no source for the next text. */
-const told = (text: string, aside?: string): Extract<ToolOutcome, { kind: 'told' }> => ({ kind: 'told', text, ...(aside !== undefined && { aside }), isError: true, receipt: null, ms: 0 })
+export const told = (text: string, aside?: string): Extract<ToolOutcome, { kind: 'told' }> => ({ kind: 'told', text, ...(aside !== undefined && { aside }), isError: true, receipt: null, ms: 0 })
 
 /** The call never got to the gateway, which writes these two otherwise. */
-const refusal = ({ step, agentId, forPerson }: TextOfAction, requestKey: string, id: string, input: JsonObject): RunEvent[] => [
+export const refusal = ({ step, agentId, forPerson }: Pick<TextOfAction, 'step' | 'agentId' | 'forPerson'>, requestKey: string, id: string, input: JsonObject, why: { code: Refusal; message: string } = NOT_TRUE): RunEvent[] => [
   { type: 'action.asked', v: 1, requestKey, step, tool: { kind: 'action', id }, agentId, forPerson, input, undoes: null },
-  { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(NOT_TRUE), allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(why), allowedBy: [] },
 ]
 const NOT_TRUE: { code: Refusal; message: string } = { code: 'not_true', message: 'The text of the action says that something was done or will be done, and nothing shows it.' }
 

@@ -68,7 +68,7 @@ describe('the call', () => {
   })
   test('a read never calls something that changes data, whatever else is wrong with it', () => {
     expect(codes('tasks', swap(OPEN, 'action: find-tasks', 'action: make-task'))).toEqual([`READ_CHANGES_SOMETHING ${OPEN} call.action`])
-    expect(codes('tasks', swap(OPEN, 'action: find-tasks', 'action: delete-task'), swap(OPEN, 'limit: 50', 'limit: 1'))).toEqual([`READ_CHANGES_SOMETHING ${OPEN} call.action`])
+    expect(codes('tasks', swap(OPEN, 'action: find-tasks', 'action: delete-task'), swap(OPEN, 'limit: 50', 'limit: 1'))).toEqual([`READ_CHANGES_SOMETHING ${OPEN} call.action`, `FIRST_OF_FOUND ${OPEN} call.limit`])
   })
   test('says how many entries a list may have, and only a list', () => {
     expect(said(swap(OPEN, '  limit: 50\n', ''))).toEqual([`error missing ${OPEN} call: "find-tasks" of Todoist gives a list, and nobody says how long it may be. Write "limit: 100" into "call", or as many entries as the run needs. At "call" in ${OPEN}: write "limit: 100" into "call", or as many entries as the run needs.`])

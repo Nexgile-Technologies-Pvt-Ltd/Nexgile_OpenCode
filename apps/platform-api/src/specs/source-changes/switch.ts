@@ -27,6 +27,8 @@ export interface ShownSources {
   shared: boolean
   /** QAL-2: what is known to be different between a text and its lines of code, while `specs.drift_differences` is on. Left out: it is. */
   differences?: boolean
+  /** #2547: days and amounts of a passage that can be two, while `specs.two_ways` is on. Left out: they are. */
+  twoWays?: boolean
 }
 let shown: (orgId: string) => ShownSources = () => ({ sources: true, code: true, frames: true, configRows: true, measurements: true, shared: true })
 
@@ -44,4 +46,5 @@ export const frameChangesShown = (orgId: string): boolean => shown(orgId).source
 export const configChangesShown = (orgId: string): boolean => shown(orgId).sources && shown(orgId).configRows
 export const measurementChangesShown = (orgId: string): boolean => shown(orgId).sources && shown(orgId).measurements
 export const knownDifferencesShown = (orgId: string): boolean => shown(orgId).sources && shown(orgId).differences !== false
+export const sourceTwoWaysShown = (orgId: string): boolean => shown(orgId).sources && shown(orgId).twoWays !== false
 export const sharedChangesShown = (orgId: string): boolean => shown(orgId).sources && shown(orgId).shared

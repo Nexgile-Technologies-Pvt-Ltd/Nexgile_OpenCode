@@ -25,7 +25,7 @@ import type { CommonKey } from './things.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { historyOf, isOfOneTime } from './histories.ts'
 import { atLastDays, sayLastDay } from './standings.ts'
-import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn, sortedAlone } from './slips.ts'
+import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, sharesOfAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
@@ -33,7 +33,7 @@ import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysU
 import { inOwnWords } from './in-titles.ts'
 import { ONE_CURRENCY } from './unexplained.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
-import { oneOfEach, withWays } from './ways.ts'
+import { oneOfEach, withoutNumberInFrom, withWays } from './ways.ts'
 import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
@@ -197,7 +197,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
   const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
-  if (split === null) return checkLines(text, parsed, askable, options)
+  if (!parsed.ok || split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
   if (split.each === null && split.one === null) return checkLines(text, { ok: true, query: split.query }, askable, options)
   const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines, ...(split.one !== null && { isCounted: true }) })
@@ -227,7 +227,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const made = (over.one ?? over.each?.columns ?? []).map(({ column }) => column)
   // what comes out has other names than the columns of the lines
   const ofLines = new Set([...aboutTax(question.columns), ...aboutCents(question.columns)])
-  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...aboutTax(made), ...aboutCents(made)])], over } }
+  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...sharesOfAllDays(parsed.query, question, askable), ...aboutTax(made), ...aboutCents(made)])], over } }
 }
 function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
   try {
@@ -242,7 +242,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
-  const query = withoutDoubleSums(withOneMeaning(withNamesInHaving(parsed.query), askable), askable)
+  const query = withoutDoubleSums(withOneMeaning(withNamesInHaving(withoutNumberInFrom(parsed.query, askable)), askable), askable)
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote

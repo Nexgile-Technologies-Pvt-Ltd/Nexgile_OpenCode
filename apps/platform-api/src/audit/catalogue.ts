@@ -4206,6 +4206,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person said from which and until which day the passage holds that a source quotes, or that the days of its file count again (TRC-4).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
   },
+  'specs.source.meant': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A person said which of two a day or an amount means in the passage that a source quotes, such as 03/04/2027 (#2547). Neither the value nor what it means is in the entry.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
+  },
   'specs.source.returned': {
     targetType: 'requirement_source',
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),

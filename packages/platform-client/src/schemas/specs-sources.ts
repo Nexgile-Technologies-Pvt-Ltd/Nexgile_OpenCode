@@ -128,6 +128,8 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   nowQuoteChars: 2000,
   /** What a person writes when they say that a place is still right. */
   confirmNoteChars: 500,
+  /** Values of one quote that can be read in two ways. */
+  twoWays: 20,
   /** One page of the sources to check, and the names of people who can open one that the reader cannot. */
   toCheckPage: 50,
   openers: 5,
@@ -464,6 +466,25 @@ export type RequirementSourceConfirmed = z.infer<typeof RequirementSourceConfirm
 export const RequirementSourceComment = z.strictObject({ source: z.enum(SUGGESTION_SOURCES), sourceRef: SuggestionSourceRef })
 export type RequirementSourceComment = z.infer<typeof RequirementSourceComment>
 
+const TwoWaysText = z.string().min(1).max(120)
+/** #2547: what a quote says in a way that can be two things (docs/specs/sources.md#when-a-passage-can-be-read-in-two-ways). */
+export const RequirementSourceTwoWays = z.strictObject({
+  values: z.array(z.strictObject({
+    kind: z.enum(['day', 'amount']),
+    /** As the passage writes it: `03/04/2027`, `1.500`. */
+    written: TwoWaysText,
+    /** Both, each in the way that can be one only. */
+    readings: z.tuple([TwoWaysText, TwoWaysText]),
+    /** The same two for a program: `2027-04-03`, `1500 EUR`. */
+    values: z.tuple([TwoWaysText, TwoWaysText]),
+    /** Which of `values` is meant, as a person said. */
+    meant: TwoWaysText.optional(),
+  })).min(1).max(L.twoWays),
+  /** Who said it last. */
+  said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
+})
+export type RequirementSourceTwoWays = z.infer<typeof RequirementSourceTwoWays>
+
 export const RequirementSource = z.strictObject({
   id: Id,
   documentId: Id,
@@ -553,6 +574,8 @@ export const RequirementSource = z.strictObject({
   comment: RequirementSourceComment.optional(),
   /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
+  /** #2547: days and amounts of the quoted words that can be two, and which one is meant where a person said it. Absent when there are none. */
+  twoWays: RequirementSourceTwoWays.optional(),
   /** SOU-4: of a statement that is the answer to a question which a meeting left open: asked, not said. The file and the second of its decision for whoever may open it. */
   asked: z.strictObject({ fileId: Id.nullable(), second: z.number().int().min(0).nullable() }).optional(),
   createdBy: Id.nullable(),
@@ -590,10 +613,12 @@ export const ConfirmRequirementSourceBody = z
     /** In its place, of lines that no push changed and that were named for earlier words (`code.earlier`): the words of the rule that the person
      * read beside them (`anchorText`); when the rule was reworded again since, it is refused. */
     words: z.string().min(1).max(1000).optional(),
+    /** In its place: which of two `values` a value of the passage means (`twoWays`). `instead`: what somebody said before, to say something else. */
+    reading: z.strictObject({ written: TwoWaysText, value: TwoWaysText, instead: TwoWaysText.optional() }).optional(),
     /** Why it is still right, for who reads it later. */
     note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
   })
-  .refine((b) => (b.changedAt === undefined) !== (b.words === undefined), { message: 'Send changedAt, or words for lines that were named for an earlier wording.' })
+  .refine((b) => [b.changedAt, b.words, b.reading].filter((v) => v !== undefined).length === 1, { message: 'Send one of changedAt, words (for lines that were named for an earlier wording) and reading.' })
 export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSourceBody>
 
 /**

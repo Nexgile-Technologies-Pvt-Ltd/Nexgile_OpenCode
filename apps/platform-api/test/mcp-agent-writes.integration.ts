@@ -215,7 +215,7 @@ async function written(): Promise<{ suggestions: number; comments: number; itemC
     suggestions: await n(w.t.admin`select count(*)::int as n from spec_suggestions where org_id in (${A}, ${f.orgB.id})`),
     comments: await n(w.t.admin`select count(*)::int as n from spec_comments where org_id in (${A}, ${f.orgB.id})`),
     itemComments: await n(w.t.admin`select count(*)::int as n from work_item_comments where org_id in (${A}, ${f.orgB.id})`),
-    statuses: ((await w.t.admin`select string_agg(status, ',' order by number) as s from work_items where org_id = ${A}`) as Array<{ s: string }>)[0]!.s,
+    statuses: ((await w.t.admin`select string_agg(status, ',' order by number, id) as s from work_items where org_id = ${A}`) as Array<{ s: string }>)[0]!.s,
   }
 }
 

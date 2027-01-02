@@ -12,6 +12,8 @@ export interface AskedModel {
   inputTokens: number
   /** The longest answer that the request allows; null: it does not say. */
   outputTokens: number | null
+  /** It brings tools, as each step of an agent does. What is asked beside a turn (a title, the words of a pull request) brings none. */
+  hasTools: boolean
 }
 
 const BYTES_PER_TOKEN = 3
@@ -117,7 +119,7 @@ export function askedModel(method: string, path: string, body: ArrayBuffer | Uin
   const pathModel = inPath ? decoded(inPath) : null
   if (!fields) {
     const model = pathModel ?? (bytes ? (IN_FORM.exec(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)))?.[1] ?? IN_FORM.exec(new TextDecoder('latin1').decode(bytes.subarray(-4096)))?.[1] ?? null) : null)
-    return { model, inputTokens: Math.ceil(bytes ? bytes.byteLength / SOUND_BYTES_PER_TOKEN : (sent.byteLength * TIMES_PACKED) / BYTES_PER_TOKEN), outputTokens: null }
+    return { model, inputTokens: Math.ceil(bytes ? bytes.byteLength / SOUND_BYTES_PER_TOKEN : (sent.byteLength * TIMES_PACKED) / BYTES_PER_TOKEN), outputTokens: null, hasTools: false }
   }
   const model = typeof fields.model === 'string' && fields.model ? fields.model : pathModel
   // Neither a model nor anything to answer: the provider's housekeeping
@@ -130,5 +132,6 @@ export function askedModel(method: string, path: string, body: ArrayBuffer | Uin
     model,
     inputTokens: Math.ceil(tokensIn(fields, '', '')),
     outputTokens: /\/embeddings\/?$|:embedContent$|:batchEmbedContents$/i.test(path) ? 0 : most === null ? null : most * Math.max(1, many),
+    hasTools: [fields.tools, fields.functions, isObject(fields.toolConfig) ? fields.toolConfig.tools : undefined].some((tools) => Array.isArray(tools) && tools.length > 0),
   }
 }

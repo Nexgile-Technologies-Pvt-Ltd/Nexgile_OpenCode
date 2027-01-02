@@ -307,6 +307,7 @@ export const PREVIEW_ROUTES = {
     response: EndPreviewsResponse,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'previews.rules': defineRoute({
     id: 'previews.rules',

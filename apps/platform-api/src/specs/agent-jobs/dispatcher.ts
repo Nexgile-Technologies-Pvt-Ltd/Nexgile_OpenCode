@@ -99,6 +99,7 @@ import {
 } from './service.ts'
 import { allowedSpecsActions, findLiveProject, isArchived, ownsProjectRow } from '../authz.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { TWO_WAYS_FLAG } from '../two-ways.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
@@ -561,6 +562,7 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: askedBy }),
           fullDepth: env.flagEnabled(FULL_DEPTH_FLAG, { orgId, userId: askedBy }),
+          twoWays: env.flagEnabled(TWO_WAYS_FLAG, { orgId, userId: askedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
           terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, userId: askedBy }),
           allTerms: () => usableTerms(tx, env, job.projectId, askedBy),

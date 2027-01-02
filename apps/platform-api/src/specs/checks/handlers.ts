@@ -14,6 +14,7 @@
  *   target without any proof is found here as it is in the web app.
  * - TRC-7: where the project wants a source for every requirement, the places of the requirements document that have one
  *   are read for each call, so a requirement without any is found here as in the web app.
+ * - #2547: the sources whose passages can be read in two ways, as far as whoever asks may open them, so a place that chose one is found here too.
  * - SCP-11: the requirements that are "not now" are read for each call, so nobody is told that no task covers them.
  * - The result is kept per set of document revisions, terms, covered criteria, sourced places and requirements left out (`ChecksCache`): a revision is never
  *   checked twice with the same ones, and a changed document is simply a new key. Findings only, never text beyond what a finding quotes.
@@ -52,6 +53,7 @@ import { viewerOf } from '../../company-map/viewer.ts'
 import { countingWords } from '../map-words/words.ts'
 import { usableTerms } from '../terms.ts'
 import { twoWaysOn } from '../two-ways.ts'
+import { readerOf, sourceValuesOf } from '../requirement-sources.ts'
 import { variantsOn } from '../variants/flag.ts'
 import { projectVariants } from '../variants/store.ts'
 import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
@@ -114,10 +116,10 @@ export function checksKey(documents: readonly CheckedDocument[], options: Omit<S
   const sourced = options.sourced ? (options.sourced.length ? hash(options.sourced) : 'none') : ''
   const variants = options.variants?.length ? hash(options.variants) : ''
   const aiTestSets = options.aiTestSets ? hash(options.aiTestSets) : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${mapWords}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}|${aiTestSets}|${options.featureRequirements ? 'depth' : ''}|${options.twoWays ? 'two' : ''}`
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${mapWords}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}|${aiTestSets}|${options.featureRequirements ? 'depth' : ''}|${options.twoWays ? 'two' : ''}|${options.sourceValues?.length ? hash(options.sourceValues) : ''}`
 }
 
-type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'compareMeanings' | 'terms' | 'mapWords' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants' | 'aiTestSets' | 'featureRequirements' | 'twoWays'> & { specId?: string }
+type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'compareMeanings' | 'terms' | 'mapWords' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants' | 'aiTestSets' | 'featureRequirements' | 'twoWays' | 'sourceValues'> & { specId?: string }
 
 /**
  * SCP-5: the criteria an active test case covers, for the check of quality targets without a proof. None while the Tests
@@ -145,7 +147,9 @@ async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, pro
   const aiTestSets = documents.some((d) => d.kind === 'requirements') && aiChecksOn(deps.flags, tx.orgId, userId) ? await testSetFacts(tx, projectId) : undefined
   const featureRequirements = documents.some((d) => d.kind === 'feature') && fullDepthOn(deps.flags, tx.orgId, userId)
   const twoWays = twoWaysOn(deps.flags, tx.orgId, userId)
-  return { ...options, language, ...(twoWays ? { twoWays } : {}), ...(featureRequirements ? { featureRequirements } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(mapWords.length > 0 ? { mapWords } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
+  // what the sources say is for whoever may open them: an agent's token, and a person, get what their own rights show
+  const sourceValues = twoWays && userId ? (await sourceValuesOf(tx, readerOf(ctx.principal), projectId, documents)).map(({ kind, ...one }) => ({ ...one, file: kind as SpecCheckDocumentKind })) : []
+  return { ...options, language, ...(twoWays ? { twoWays } : {}), ...(sourceValues.length > 0 ? { sourceValues } : {}), ...(featureRequirements ? { featureRequirements } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(mapWords.length > 0 ? { mapWords } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
 }
 
 interface Checked {

@@ -31,7 +31,7 @@ approvals of the gateway hold also when nothing is found here.
 | Kind | How | Without a choice of the area |
 | --- | --- | --- |
 | `card` | the prefix and length of a network, and the check digit; with spaces, dashes, strokes, over two lines, in one or four cells of a table, and right behind a word such as `Visa` | hidden |
-| `iban` | the country's length and the check digits; in groups, with spaces, dashes, dots or strokes between them, and over two lines | hidden |
+| `iban` | the country's length and the check digits; in groups, with spaces, dashes, dots or strokes between them, and over two lines. [One with a wrong digit](checked-numbers.md) only behind the word IBAN | hidden |
 | `us_ssn` | `125-17-7153` in the ranges that are given out; without dashes only behind its name | hidden |
 | `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
 | `email` | every address, also `ada%40acme.test` in a link, `ada (at) acme.test`, `ada at acme dot test` and `ada @ acme.test` | goes through |

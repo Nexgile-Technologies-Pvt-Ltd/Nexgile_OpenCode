@@ -27,6 +27,9 @@ let payer: string | null
 let working: Set<string>
 /** Chats that have used what they themselves may cost. */
 let full: Set<string>
+/** Chats that may cost only so much, and what they heard of their requests. */
+let limited: Set<string>
+let costs: Array<number | null | undefined>
 let stopped: Array<[string, BudgetEndNotice]>
 let changes: number
 let events: RunnerEventEntry[]
@@ -44,14 +47,14 @@ function open(): Spending {
   made.setEngine({
     sessionIds: () => ['chat-1', 'chat-2'], has: (id) => id.startsWith('chat-'), connectionOf: () => 'org-models', modelOf: () => 'm', newChatConnection: () => 'org-models',
     spendingOf: () => ({ payer, work: 'chat' }), isWorking: (id) => working.has(id),
-    hasRoom: async (id) => !full.has(id), stopAtBudget: (id, end) => stopped.push([id, end]), budgetsChanged: () => changes++, look: () => {},
+    hasRoom: async (id) => !full.has(id) && (!limited.has(id) || { ended: (usd) => costs.push(usd) }), stopAtBudget: (id, end) => stopped.push([id, end]), budgetsChanged: () => changes++, look: () => {},
   })
   return made
 }
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'spending-'))
   platform = new FakePlatform(25_000_000)
-  payer = MIA; working = new Set(); full = new Set(); stopped = []; changes = 0; events = []
+  payer = MIA; working = new Set(); full = new Set(); limited = new Set(); costs = []; stopped = []; changes = 0; events = []
   spending = open()
 })
 afterEach(async () => {
@@ -103,6 +106,24 @@ describe('a request to a model', () => {
     expect(stopped).toEqual([])
   })
 
+  it('of a chat that may cost only so much: the chat hears what it cost, whether the organisation keeps budgets or not', async () => {
+    working.add('chat-1').add('chat-2')
+    limited.add('chat-1')
+    spending.onHeartbeat(undefined)
+    for (const hasBudgets of [false, true]) {
+      if (hasBudgets) on()
+      costs.length = 0
+      await use(50_000)
+      // one that failed, and one of a model whose price nobody knows
+      const failed = await pass()
+      if (failed?.state === 'go') failed.done(null)
+      await use(50_000, {}, 'unheard-of')
+      expect(costs).toEqual([0.5, null, undefined])
+      expect((await pass({ sessionId: 'chat-2' }))?.state).toBe(hasBudgets ? 'go' : undefined)
+      expect(costs).toHaveLength(3)
+    }
+  })
+
   it('of a chat that has used what it may cost does not leave, whether the organisation keeps budgets or not', async () => {
     working.add('chat-1').add('chat-2')
     full.add('chat-1')
@@ -122,7 +143,9 @@ describe('a request to a model', () => {
       if (hasBudgets) await use(1, { sessionId: 'chat-2' })
       else expect(await pass({ sessionId: 'chat-2' })).toBeNull()
     }
+    // the agent's own next step, sent in the moment in which its turn was stopped, does not leave either; what somebody asks for beside the turn does
     working.delete('chat-1')
+    expect(await pass({ body: new TextEncoder().encode(JSON.stringify({ model: 'm', messages: [], tools: [{ name: 'Bash' }] })) })).toMatchObject({ state: 'refused', status: 403 })
     await use(1)
     expect(stopped).toEqual([])
   })

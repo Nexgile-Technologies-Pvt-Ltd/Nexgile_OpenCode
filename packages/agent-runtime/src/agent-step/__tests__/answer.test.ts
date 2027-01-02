@@ -1,4 +1,4 @@
-import { checkData, type DataSchema, jsonSchemaOf, TEXT_FORMATS } from '@nexgile/agent-spec/schema'
+import { checkData, type DataSchema, jsonSchemaOf, plainData, TEXT_FORMATS } from '@nexgile/agent-spec/schema'
 import { isValid, randomFrom, schemaOf, valueOf } from '@nexgile/agent-spec/testing'
 import { describe, expect, test } from 'bun:test'
 import { compileSchema, readAnswer, schemaErrors } from '../answer.ts'
@@ -124,7 +124,7 @@ test('an output schema with a reference that names nothing is an error of the pa
 
 describe('what fits the schema of a package', () => {
   /** Whether a text fits as an answer, and what the package says of it alone. */
-  const both = (schema: DataSchema, value: string) => [readAnswer(JSON.stringify(value), compileSchema(jsonSchemaOf(schema)), schema).ok, checkData(schema, value).length === 0]
+  const both = (schema: DataSchema, value: string) => [readAnswer(JSON.stringify(value), compileSchema(jsonSchemaOf(schema)), schema).ok, checkData(schema, plainData(schema, value)).length === 0]
 
   test('is an answer, in every form that a text can have', () => {
     const texts = [
@@ -151,6 +151,18 @@ describe('what fits the schema of a package', () => {
       '- list.1: Line 1, place 16: Here has to be the end of the statement, and there is a name.',
     ])
     expect(read({ list: ['select id from t limit'] })).toHaveLength(1)
+  })
+
+  test('an account number: groups of four are taken, a sign stays, and for a wrong digit the agent hears what to do', () => {
+    const shape: DataSchema = { type: 'object', properties: { account: { type: 'string', format: 'iban' }, parts: { type: 'array', items: { type: 'string', format: 'gtin' } } } }
+    const read = (value: object) => readAnswer(JSON.stringify(value), compileSchema(jsonSchemaOf(shape)), shape)
+    expect(read({ account: 'IBAN: DE89 3704 0044 0532 0130 00', parts: ['4 006381 333931'] })).toMatchObject({ ok: true, value: { account: 'DE89370400440532013000', parts: ['4006381333931'] } })
+    expect(read({ account: '[iban 1 kfzqt]' })).toMatchObject({ ok: true, value: { account: '[iban 1 kfzqt]' } })
+    const wrong = read({ account: 'DE89 3704 0044 0532 0138 00', parts: ['4006381333932'] })
+    expect(wrong.ok ? [] : wrong.message.split('\n').slice(1)).toEqual([
+      '- account: The check digits of this IBAN do not fit, so at least one digit or letter in it is wrong. Look at it again where it comes from, or ask for it again. Nobody can work out which one it is.',
+      '- parts.0: The check digit of this article number does not fit, so at least one digit or letter in it is wrong. Look at it again where it comes from, or ask for it again. Nobody can work out which one it is.',
+    ])
   })
 
   test('is an answer, for made-up schemas and values', () => {

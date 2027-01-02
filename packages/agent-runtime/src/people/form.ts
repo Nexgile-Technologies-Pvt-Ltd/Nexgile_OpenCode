@@ -5,7 +5,8 @@
  *
  * Every problem is found at once, with the field it belongs to: the page shows each sentence beside its field.
  */
-import { checkData, compareDecimals, dateProblem, decimalProblem, momentProblem, timeOfDayProblem, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { hasWrongDigit, isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
+import { checkData, compareDecimals, dateProblem, decimalProblem, momentProblem, plainData, timeOfDayProblem, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, QuestionFieldDetails } from '../contracts/index.ts'
 
 export const FORM_LIMITS = {
@@ -16,7 +17,7 @@ export const FORM_LIMITS = {
   fileBytes: 50 * 1024 * 1024,
 } as const
 
-export type AnswerProblemCode = 'unknown_field' | 'missing' | 'wrong_kind' | 'not_an_option' | 'not_possible' | 'too_small' | 'too_large' | 'too_short' | 'too_long' | 'bad_character' | 'file_unknown' | 'not_taken'
+export type AnswerProblemCode = 'unknown_field' | 'missing' | 'wrong_kind' | 'not_an_option' | 'not_possible' | 'wrong_digit' | 'too_small' | 'too_large' | 'too_short' | 'too_long' | 'bad_character' | 'file_unknown' | 'not_taken'
 
 export interface AnswerProblem {
   field: string
@@ -120,6 +121,11 @@ function valueProblem(name: string, field: DataSchema, value: unknown, files: Re
       return checkData(field, value).length === 0 && value.length <= 2000 ? null : { code: 'not_possible', message: 'Write a whole address, such as https://example.com/page.' }
     case 'sql':
     case 'openapi':
+    case 'iban':
+    case 'bic':
+    case 'routing-number':
+    case 'vat-id':
+    case 'gtin':
     case undefined: {
       if (CONTROL.test(value) || HALF.test(value)) return { code: 'bad_character', message: 'This text holds a character that cannot be saved. Write it again.' }
       const most = Math.min(field.maxLength ?? FORM_LIMITS.text, FORM_LIMITS.text)
@@ -127,7 +133,7 @@ function valueProblem(name: string, field: DataSchema, value: unknown, files: Re
       if (length > most) return { code: 'too_long', message: `This text has ${length} characters. At most ${most} fit.` }
       if (field.minLength !== undefined && [...value].length < field.minLength) return { code: 'too_short', message: `At least ${field.minLength} characters are needed.` }
       const [problem] = field.format === undefined ? [] : checkData(field, value)
-      return problem ? { code: 'not_possible', message: problem.message } : null
+      return problem ? { code: isCheckedNumber(field.format) && hasWrongDigit(field.format, value) ? 'wrong_digit' : 'not_possible', message: problem.message } : null
     }
   }
 }
@@ -155,7 +161,8 @@ export function checkAnswer(form: ObjectData, sent: unknown, files: ReadonlyArra
   const problems: AnswerProblem[] = []
   const fields: Array<[string, Json]> = []
   for (const [name, field] of Object.entries(form.properties)) {
-    const value = given.get(name)
+    // an account number in groups of four, as it stands on the paper that the person holds
+    const value = plainData(field, given.get(name) as Json)
     given.delete(name)
     if (isEmpty(field, value)) {
       if (form.required?.includes(name)) problems.push({ field: name, code: 'missing', message: 'This needs an answer.' })
