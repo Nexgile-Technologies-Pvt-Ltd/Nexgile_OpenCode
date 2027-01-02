@@ -10,18 +10,18 @@ const LONG_NAME = 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt S
 test('it starts with nothing from another host, and with less than 200 KB', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
   const hosts = new Set<string>()
-  let bytes = 0
+  const sizes = new Map<string, number>()
   page.on('request', (request) => hosts.add(new URL(request.url()).host))
-  page.on('response', async (response) => {
-    if (!response.url().includes('/api/')) bytes += Number((await response.allHeaders())['content-length'] ?? 0)
-  })
+  // a file that was asked for ahead comes a second time, out of the browser's memory
+  page.on('response', (response) => void (response.url().includes('/api/') || sizes.set(response.url(), Number(response.headers()['content-length'] ?? 0))))
   await page.goto(bench.address)
   await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  const bytes = [...sizes.values()].reduce((all, one) => all + one, 0)
+  expect(bytes).toBeGreaterThan(20_000)
+  expect(bytes).toBeLessThan(200_000)
   await page.getByRole('link', { name: 'People and keys' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'People', exact: true })).toBeVisible()
   expect([...hosts]).toEqual([new URL(bench.address).host])
-  expect(bytes).toBeGreaterThan(20_000)
-  expect(bytes).toBeLessThan(200_000)
 })
 
 test('the address of the Runtime works without its slash, and so does a page that is opened by its address', async ({ page, context, bench }) => {
