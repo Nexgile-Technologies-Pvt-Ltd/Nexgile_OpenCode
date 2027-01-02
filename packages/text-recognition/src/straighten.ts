@@ -83,40 +83,120 @@ function smooth(values: Float32Array, across: number, down: number): Float32Arra
 const INK = 150
 const MOST_ANGLE = 25
 const MOST_DOTS = 60_000
+/** Fewer edges than this say nothing. */
+const LEAST_EDGES = 100
+/** In so many parts across and down, the page says how it lies, and with fewer edges a part is silent: a spot, or the end of one word. */
+const [PARTS_ACROSS, PARTS_DOWN, LEAST_IN_PART] = [4, 8, 60]
+/** An edge that goes on for this part of the width is no letter: the line of a table, the frame of a stamp, the edge of the paper on a table. */
+const LONG = 0.1
 
-/** By how many degrees the lines lie askew, 0 when there are none. It looks for the turn at which the lines and the gaps between them stand out most. */
-export function angleOf({ data, width, height }: Grey): number {
-  const step = Math.max(1, Math.round(Math.max(width, height) / 1400))
-  const [xs, ys]: [number[], number[]] = [[], []]
-  for (let y = step; y < height; y += step) {
-    for (let x = 0; x < width; x += step) {
-      // the lower edge of a stroke: a dark dot with a light one above. A filled area counts only at its edge
-      if (data[y * width + x]! < INK && data[(y - step) * width + x]! >= INK) xs.push(x / step), ys.push(y / step)
-    }
+/** Where the paper is darker than this, on a photo, there is none: only the grain and the squares of the JPEG stand out, and those lie level. */
+const NIGHT = 32
+
+/** The lower edges of what is dark, in steps of the picture. */
+interface Edges {
+  xs: number[]
+  ys: number[]
+}
+
+/**
+ * By how many degrees the lines lie askew, 0 when there are none. It looks for the turn at which the lines and the gaps between them stand out most.
+ *
+ * Only the text says it, and each part of the page has one voice. The post room puts its stamp on an invoice as the hand comes down, and the long straight
+ * lines of its frame stand out more than all lines of the text: by the whole page at once, the invoice was turned by the angle of the stamp.
+ */
+export function angleOf(picture: Grey & Partial<Pick<Even, 'light'>>): number {
+  const step = Math.max(1, Math.round(Math.max(picture.width, picture.height) / 1400))
+  const [across, down] = [Math.ceil(picture.width / step), Math.ceil(picture.height / step)]
+  const all = edgesOf(picture, step, across, down)
+  if (all.xs.length < LEAST_EDGES) return 0
+  const short = withoutLong(all, across, down)
+  const edges = short.xs.length < LEAST_EDGES ? all : short
+  const partOf = (i: number): number => Math.floor((edges.ys[i]! * PARTS_DOWN) / down) * PARTS_ACROSS + Math.floor((edges.xs[i]! * PARTS_ACROSS) / across)
+  const parts = Array.from({ length: PARTS_ACROSS * PARTS_DOWN }, (): Edges => ({ xs: [], ys: [] }))
+  for (const [i, x] of edges.xs.entries()) {
+    const part = parts[partOf(i)]!
+    part.xs.push(x)
+    part.ys.push(edges.ys[i]!)
   }
-  if (xs.length < 100) return 0
-  const each = Math.ceil(xs.length / MOST_DOTS)
-  const rows = new Uint32Array(Math.ceil((width + height) / step) * 2 + 4)
+  const look = sharpnessIn(across + down)
+  const turns = turnsBetween(-MOST_ANGLE, MOST_ANGLE, 0.5)
+  const voices = parts.filter(({ xs }) => xs.length >= LEAST_IN_PART).map((part) => ({ part, says: voiceOf(turns.map((degrees) => look(part, degrees)), part.xs.length) }))
+  const coarse = turns[highest(turns.map((_, i) => voices.reduce((sum, { says }) => sum + says[i]!, 0)))]!
+  // those that say the same, together: over the whole width, a tenth of a degree is seen
+  const near = turns.flatMap((degrees, i) => (Math.abs(degrees - coarse) < 1.1 ? [i] : []))
+  const agreed = voices.filter(({ says }) => near.includes(highest(says))).map(({ part }) => part)
+  const of = agreed.length === 0 ? edges : { xs: agreed.flatMap(({ xs }) => xs), ys: agreed.flatMap(({ ys }) => ys) }
+  const finer = turnsBetween(coarse - 0.5, coarse + 0.5, 0.1)
+  const fine = finer[highest(finer.map((degrees) => look(of, degrees)))]!
+  return Math.abs(fine) < 0.15 ? 0 : fine
+}
+
+const turnsBetween = (from: number, to: number, by: number): number[] => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by)
+const highest = (values: readonly number[]): number => values.reduce((best, value, i) => (value > values[best]! ? i : best), 0)
+/** Edges without any order give twice their number at each turn. With this much more than that, a part has lines and its voice is a full one. */
+const FULL_VOICE = 2
+/** From 0 for a turn that is like most of them to 1 for the best one, however much stands in the part. What has no lines, such as handwriting or grain, says it quietly. */
+function voiceOf(values: readonly number[], edges: number): number[] {
+  const [most, mean] = [Math.max(...values), values.reduce((a, b) => a + b, 0) / values.length]
+  const loud = Math.min(1, Math.max(0, most / (2 * edges) - 1) / FULL_VOICE)
+  return values.map((value) => (most > mean ? loud * Math.max(0, (value - mean) / (most - mean)) : 0))
+}
+
+/** How much the lines and the gaps between them stand out when the page is turned by so many degrees. */
+function sharpnessIn(size: number): (edges: Edges, degrees: number) => number {
+  const rows = new Uint32Array(size * 2 + 4)
   const middle = rows.length >> 1
-  const sharpness = (degrees: number): number => {
+  return ({ xs, ys }, degrees) => {
     rows.fill(0)
+    const each = Math.ceil(xs.length / MOST_DOTS)
     const [sin, cos] = [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)]
     for (let i = 0; i < xs.length; i += each) rows[Math.round(ys[i]! * cos - xs[i]! * sin) + middle]!++
     let sum = 0
     for (let i = 1; i < rows.length; i++) sum += (rows[i]! - rows[i - 1]!) ** 2
     return sum
   }
-  const best = (from: number, to: number, by: number): number => {
-    let [found, most] = [0, -1]
-    for (let degrees = from; degrees <= to + by / 2; degrees += by) {
-      const value = sharpness(degrees)
-      if (value > most) [found, most] = [degrees, value]
+}
+
+/** The lower edge of a stroke: a dark dot with a light one above. A filled area counts only at its edge. */
+function edgesOf({ data, width, light }: Grey & Partial<Pick<Even, 'light'>>, step: number, across: number, down: number): Edges {
+  const edges: Edges = { xs: [], ys: [] }
+  const isNight = (x: number, y: number): boolean => light !== undefined && light.shades[Math.floor((y * step) / light.tile) * light.across + Math.floor((x * step) / light.tile)]! < NIGHT
+  for (let y = 1; y < down; y++) {
+    for (let x = 0; x < across; x++) {
+      const at = y * step * width + x * step
+      if (data[at]! < INK && data[at - step * width]! >= INK && !isNight(x, y)) {
+        edges.xs.push(x)
+        edges.ys.push(y)
+      }
     }
-    return found
   }
-  const coarse = best(-MOST_ANGLE, MOST_ANGLE, 0.5)
-  const fine = best(coarse - 0.5, coarse + 0.5, 0.1)
-  return Math.abs(fine) < 0.15 ? 0 : fine
+  return edges
+}
+
+/** Without the edges that go on and on from one dot to the next one beside it, or beside and above or below it. */
+function withoutLong({ xs, ys }: Edges, across: number, down: number): Edges {
+  const most = Math.round(across * LONG)
+  /** How long the edge is up to each dot, from the left or from the right. */
+  const reach = (by: 1 | -1): Uint16Array => {
+    const long = new Uint16Array((across + 2) * (down + 2))
+    const order = xs.map((_, i) => i).sort((a, b) => (xs[a]! - xs[b]!) * by)
+    for (const i of order) {
+      const at = (ys[i]! + 1) * (across + 2) + xs[i]! + 1
+      const before = at - by
+      long[at] = 1 + Math.max(long[before]!, long[before - across - 2]!, long[before + across + 2]!)
+    }
+    return long
+  }
+  const [left, right] = [reach(1), reach(-1)]
+  const kept: Edges = { xs: [], ys: [] }
+  for (const [i, x] of xs.entries()) {
+    const at = (ys[i]! + 1) * (across + 2) + x + 1
+    if (left[at]! + right[at]! - 1 > most) continue
+    kept.xs.push(x)
+    kept.ys.push(ys[i]!)
+  }
+  return kept
 }
 
 /** A part of the level picture, in the dots of the picture that came. */
