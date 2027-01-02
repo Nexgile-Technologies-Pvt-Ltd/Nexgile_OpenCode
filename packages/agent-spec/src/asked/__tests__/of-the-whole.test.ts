@@ -64,7 +64,7 @@ describe('of other rows nothing is guessed', () => {
       "SELECT branch, 100 * sum(net) / (SELECT sum(net) FROM bill) AS share FROM bill WHERE kind = 'R' GROUP BY branch", "SELECT branch, 100 * sum(net) / (SELECT sum(net) FROM bill WHERE kind = 'X') AS share FROM bill WHERE kind = 'R' GROUP BY branch",
       "SELECT branch, 100 * sum(net) / (SELECT sum(net) FROM bill WHERE kind = 'R' OR kind = 'X') AS share FROM bill WHERE kind = 'X' OR kind = 'G' GROUP BY branch",
       'SELECT branch, 100 * sum(net) / (SELECT sum(net) FROM bill GROUP BY kind) AS share FROM bill GROUP BY branch', 'SELECT branch, sum(net) / (SELECT avg(net) FROM bill) AS x FROM bill GROUP BY branch', 'SELECT branch, count(*) / (SELECT count(DISTINCT kind) FROM bill) AS x FROM bill GROUP BY branch',
-      'SELECT branch, sum(net) / (SELECT 1) AS x FROM bill GROUP BY branch', 'SELECT branch, sum(net) / (SELECT (SELECT sum(net) FROM bill) FROM bill) AS x FROM bill GROUP BY branch', 'SELECT branch FROM bill WHERE net > (SELECT avg(net) FROM bill)', 'SELECT branch, sum(net) / (SELECT lower(kind) FROM bill) AS x FROM bill GROUP BY branch',
+      'SELECT branch, sum(net) / (SELECT 1) AS x FROM bill GROUP BY branch', 'SELECT branch, sum(net) / (SELECT (SELECT sum(net) FROM bill) FROM bill) AS x FROM bill GROUP BY branch', 'SELECT branch, sum(net) / (SELECT lower(kind) FROM bill) AS x FROM bill GROUP BY branch',
       "WITH whole AS (SELECT sum(net) AS w FROM bill WHERE kind = 'X') SELECT branch, 100 * sum(net) / (SELECT w FROM whole) AS share FROM bill GROUP BY branch", 'WITH b AS (SELECT branch, sum(net) AS t FROM bill GROUP BY branch) SELECT branch, t / (SELECT sum(net) FROM bill) AS share FROM b',
       "WITH b AS (SELECT branch, sum(net) AS t FROM bill GROUP BY branch) SELECT branch, t / (SELECT sum(t) FROM b WHERE branch = 'N') AS share FROM b", 'SELECT branch, t / (SELECT sum(net) FROM bill) AS share FROM (SELECT branch, sum(net) AS t FROM bill GROUP BY branch) x',
       "SELECT branch, sum(net) / (SELECT sum(net) FROM bill WHERE kind = 'R' OR branch = 'X') AS x FROM bill WHERE kind = 'R' AND branch = 'X' GROUP BY branch", 'SELECT no, net / (SELECT net FROM bill) AS x FROM bill',
@@ -79,6 +79,8 @@ describe('of other rows nothing is guessed', () => {
     ]) expect([query, made(query)]).toEqual([query, OF_OTHER_ROWS])
     const [both, inside] = ['SELECT o.channel, sum(l.pieces) / (SELECT sum(i.pieces) FROM order_line i', 'AS x FROM order_line l']
     for (const query of [`${both} LEFT JOIN order k ON i.order_no = k.order_no) ${inside} JOIN order o ON l.order_no = o.order_no GROUP BY o.channel`, `${both} JOIN order k ON i.order_no = k.order_no) ${inside} JOIN order o ON l.order_no = o.channel GROUP BY o.channel`, `${both}) ${inside} JOIN order o ON l.order_no = o.order_no GROUP BY o.channel`]) expect([query, made(query, ALL)]).toEqual([query, OF_OTHER_ROWS])
+    // in WHERE and HAVING it chooses rows, and a sentence about shares leads away from that
+    for (const query of ['SELECT branch FROM bill WHERE net > (SELECT avg(net) FROM bill)', 'SELECT branch, sum(net) / (SELECT sum(net) FROM bill) AS x FROM bill GROUP BY branch HAVING sum(net) > (SELECT avg(net) FROM bill)']) expect([query, made(query).startsWith('A query cannot stand in another one. Bring the tables together with JOIN')]).toEqual([query, true])
     // a column alone is no whole
     expect(made('SELECT branch, sum(net) / (SELECT net FROM bill) AS x FROM bill GROUP BY branch')).toBeString()
     // a WITH that nothing takes stays a mistake

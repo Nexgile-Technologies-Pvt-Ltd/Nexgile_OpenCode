@@ -119,6 +119,7 @@ class Reader {
   private readonly looked = new Set<string>()
   /** `(SELECT sum(net) FROM bill)` in the columns that are read, each with its place among them. Null: none can stand here. */
   private wholes: WholeAsked[] | null = null
+  private isInWhole = false
 
   private readonly tokens: readonly Token[]
   private readonly mayChoose: boolean
@@ -266,8 +267,9 @@ class Reader {
   /** `(SELECT sum(net) FROM bill WHERE …)` in a column, behind its first bracket. What it stands for is known when FROM and WHERE of the query itself are read. */
   private whole(begin: Token): AskedExpr {
     const wholes = this.wholes
-    if (wholes === null) return this.fail('more_than_one', this.mayWorkOn ? OF_OTHER_ROWS : 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
+    if (wholes === null) return this.fail('more_than_one', this.isInWhole ? OF_OTHER_ROWS : 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
     this.wholes = null
+    this.isInWhole = true
     this.take()
     const { expr } = this.item()
     if (!this.word('from')) this.fail('more_than_one', OF_OTHER_ROWS, begin)
@@ -278,6 +280,7 @@ class Reader {
     const { next } = this
     if (!this.sign(')')) this.fail('more_than_one', OF_OTHER_ROWS, begin)
     this.wholes = wholes
+    this.isInWhole = false
     const spot = { from: begin.from, to: next.to }
     return { kind: 'name', table: null, name: `${WHOLE}${wholes.push({ expr, from, joins, where, spot }) - 1}`, ...spot }
   }
