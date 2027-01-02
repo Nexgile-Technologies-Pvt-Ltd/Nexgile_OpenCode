@@ -82,7 +82,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
       </div>
       {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} /></div>}
-      {view.state === 'open' && standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
+      {view.state === 'open' && standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} onShown={first.onFar} />}
       <TrueValues kinds={view.trueValues} />
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}

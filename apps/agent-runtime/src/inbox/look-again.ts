@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { Time } from '../http/fields.ts'
 import { othersReadsOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
+import { Answered, answeredView } from './answered.ts'
 import { MOST_BYTES } from './data-behind.ts'
 import { caseForDecider, holdsSigns, withTrueValues } from './true-values.ts'
 
@@ -41,6 +42,11 @@ export const Now = z.object({
   })),
   /** There are more changes than these. */
   isCut: z.boolean(),
+  /**
+   * Others have answered the customer since this was asked, the newest first: after a yes it does not go out like this. Those that stand in the approval itself
+   * are not in it. Null: nobody can tell it, because the system does not say it or could not be asked.
+   */
+  answered: z.array(Answered).nullable(),
 })
 export type Now = z.input<typeof Now>
 
@@ -67,8 +73,13 @@ export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }:
   const { at, answer } = lookOnce(runtime, areaId, id)
   const looked = await answer
   if (looked === null) return null
-  if (looked.kind === 'refused') return { kind: 'cannot_tell', why: looked.code === 'stopped' || looked.code === 'no_access' ? looked.code : 'unavailable', at, changes: [], isCut: false }
-  if (looked.kind === 'same') return { kind: 'same', why: null, at, changes: [], isCut: false }
+  if (looked.kind === 'refused') return { kind: 'cannot_tell', why: looked.code === 'stopped' || looked.code === 'no_access' ? looked.code : 'unavailable', at, changes: [], isCut: false, answered: null }
+  async function shownOf<T extends object>(view: T): Promise<T> {
+    const caseId = !keepsSigns && holdsSigns(view) ? await caseForDecider(runtime, areaId, id, person) : null
+    return caseId === null ? view : (await withTrueValues(runtime, { area: areaId, caseId }, view)).view
+  }
+  const answered = looked.answered === null ? null : await shownOf(answeredView(looked.answered))
+  if (looked.kind === 'same') return { kind: 'same', why: null, at, changes: [], isCut: false, answered }
   const { receipts: others } = await othersReadsOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   let bytes = 0
   const changes = looked.changes.slice(0, MOST_SHOWN).map(({ observationId, before, now, ...change }): Now['changes'][number] => {
@@ -78,7 +89,5 @@ export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }:
     bytes += JSON.stringify([before, now]).length
     return bytes > MOST_BYTES ? { ...all, values: 'too_large' } : { ...all, values: 'shown', ...(before === undefined ? {} : { before }), ...(now === undefined ? {} : { now }) }
   })
-  const caseId = !keepsSigns && holdsSigns(changes) ? await caseForDecider(runtime, areaId, id, person) : null
-  const { view: shown } = caseId === null ? { view: changes } : await withTrueValues(runtime, { area: areaId, caseId }, changes)
-  return { kind: 'changed', why: null, at, changes: shown, isCut: looked.changes.length > MOST_SHOWN }
+  return { kind: 'changed', why: null, at, changes: await shownOf(changes), isCut: looked.changes.length > MOST_SHOWN, answered }
 }

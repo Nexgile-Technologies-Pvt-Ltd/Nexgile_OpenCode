@@ -1,6 +1,6 @@
 /**
- * What of a request somebody does not see by themselves: that nothing proves who has sent the email behind it, which day or number of it can be read in two
- * ways in the text that it comes from, and what of it is far above the ones before it that got their yes.
+ * What of a request somebody does not see by themselves: that a colleague has answered the customer already, that nothing proves who has sent the email behind
+ * it, which day or number of it can be read in two ways in the text that it comes from, and what of it is far above the ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import type { Times } from '../../runs/times.ts'
@@ -9,13 +9,16 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { longDayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
+import { Answered, type AnsweredProps } from './Answered.tsx'
 
 export interface FarAboveProps {
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'>
+  area: string
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'twoWays'> & AnsweredProps['view']
   times: Times
 }
 
-export function FarAbove({ view: { farAbove, amount, inputFields, mailSender, twoWays }, times }: FarAboveProps) {
+export function FarAbove({ area, view, times }: FarAboveProps) {
+  const { farAbove, amount, inputFields, mailSender, twoWays } = view
   const { t, language } = useTexts()
   const currency = amount?.currency ?? ''
   const far = farAbove.map(({ what, before, highest, half, since }) => {
@@ -28,6 +31,7 @@ export function FarAbove({ view: { farAbove, amount, inputFields, mailSender, tw
   })
   return (
     <>
+      {(view.isAnswer || view.answered.length > 0) && <Answered area={area} view={view} times={times} />}
       {mailSender !== null && (
         <Notice title={t(`inbox.far.mail.${mailSender}`)}>
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>

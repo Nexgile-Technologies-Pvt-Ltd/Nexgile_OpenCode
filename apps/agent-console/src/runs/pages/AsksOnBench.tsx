@@ -62,7 +62,7 @@ export function AsksOnBench({ area, me, approval, repositories, times, refresh, 
     <section aria-labelledby={id} className="space-y-3 rounded-xl border bg-paper p-4 text-label" data-asks={approval}>
       <h3 id={id} className="text-label-lg font-semibold break-words">{t('workbenches.asks.deed', { deed: deedOf(texts, view) })}</h3>
       {isMoreThere && <Notice title={t('workbenches.asks.newer')}><p>{t('workbenches.asks.newer.more')}</p></Notice>}
-      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
+      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={area.id} view={view} times={times} onShown={first.onFar} />}
       {view.push && <ChangeOf area={area.id} view={{ id: view.id, push: view.push }} times={times} onRead={first.onChange} />}
       {/* what everybody will read, such as the text of a pull request, is decided where it can be read */}
       {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={area.id} view={view} times={times} onShown={first.onText} />}

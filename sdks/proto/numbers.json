@@ -823,7 +823,9 @@
       "passed_on": [62,"bool"],
       "far_above": [63,"list .Approval.FarAbove"],
       "mail_sender": [64,"string"],
-      "two_ways": [65,"list .Approval.TwoWay"]
+      "two_ways": [65,"list .Approval.TwoWay"],
+      "answered": [66,"list .Approval.Answered"],
+      "is_answer": [67,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1507,6 +1509,11 @@
     "SentenceCheck.Deeds": {
       "said": [1,"int64"],
       "held": [2,"int64"]
+    },
+    "Approval.Answered": {
+      "by": [1,"string"],
+      "at": [2,"string"],
+      "text": [3,"string"]
     }
   },
   "calls": {
