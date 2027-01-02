@@ -447,7 +447,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         copies: () => checkouts.connected().flatMap(r => (r.readOnlyCopy ? [r.cloneUrl] : [])),
       })
       next.setThreadGitHost(requests)
-      // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read) or its pull request on
+      // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read, 1 more every 2 minutes) or its pull request on
       // Azure DevOps (4 calls a read, 2 more every 10 minutes) or Bitbucket (4 calls a read, 2 more now and then)
       remoteHosts(next)
       const unserved = (name: string, coords: { owner: string; repo: string }) => new Error(`No ${name} connection of this workspace serves ${coords.owner}/${coords.repo}.`)
@@ -467,7 +467,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
           }
           const project = gitLabProjectOfCoords(coords, hostTokens.current())
           if (!project) throw unserved('GitLab', coords)
-          const mr = await gitLab.mergeRequestForBranch(project, branch)
+          const mr = await gitLab.watchedMergeRequest(project, branch)
           if (!mr) return null
           const [approvals, notes] = await Promise.all([gitLab.approvals(project, mr.iid), gitLab.discussions(project, mr.iid)])
           return watchedPrOf(mr, approvals, notes)

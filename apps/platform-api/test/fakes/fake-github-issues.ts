@@ -17,6 +17,7 @@
  * Read on 27 and 28 December 2026: https://docs.github.com/en/graphql/reference, https://docs.github.com/en/rest/issues and
  * https://docs.github.com/en/webhooks/webhook-events-and-payloads. It was not compared with a real one.
  */
+import { writtenInPlace } from '../../../../infra/dev/exchanges.ts'
 import { createHmac, randomUUID } from 'node:crypto'
 import type { GraphQLSchema } from 'graphql'
 import { type GithubCode, type GithubMore, moreOfGithub } from './fake-github-more.ts'
@@ -804,7 +805,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   return {
     address, writes, more,
     answersFor: (asked, path) => asked === host && (cloud || path === undefined || path.startsWith('/api/')),
-    handle,
+    handle: writtenInPlace('github', { handle }).handle,
     failure: (status) => ({ ...problem(status, status === 403 || status === 429 ? 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' : 'Server Error') }),
     person: (login, o = {}) => person(login, o.bot, o.name ?? null).id,
     organisation: (login, has = {}) => void owners.set(login.toLowerCase(), { login, organisation: true, owners: has.owners ?? [], types: has.types ?? [], statuses: has.statuses ?? [], fields: has.fields ?? [] }),

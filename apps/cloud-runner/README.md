@@ -879,7 +879,8 @@ Free limits are in effect), Premium 15,000 an hour (1,250 a minute), Ultimate 25
 limit of 2,000 API requests a minute per user applies on every plan too. At the default 2 minutes, 50 watched merge
 requests make 75 calls a minute (3 each), 4,500 an hour: within Free's 5,000, with little left for Git and the chip.
 Merge requests unchanged for an hour are read every 10 minutes (50 make 900 an hour). The chip reads every 15 s while a
-pipeline runs (3 calls), so 50 chips open on running pipelines make 600 a minute: beyond Free's burst, and kept up,
+pipeline runs (3 calls, and the list of the branch's merge requests every 2 minutes, since a list says nothing of a
+pipeline), so 50 chips open on running pipelines make 625 a minute: beyond Free's burst, and kept up,
 every plan's hourly limit; GitLab then answers 429 and the client waits its `Retry-After`. A self-managed GitLab's
 limits are its administrator's.
 

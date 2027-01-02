@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { writtenInPlace } from '../../../../infra/dev/exchanges.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
@@ -607,7 +608,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     if (area === 'effective-branching-model' && method === 'GET') {
       const m = r.branchingModel
       if (!m) return error(404, 'No branching model')
-      const branch = (name: string) => ({ name, is_valid: r.git.head(name) !== null, use_mainbranch: name === r.mainBranch, branch: { type: 'branch', name } })
+      const branch = (name: string) => ({ name, use_mainbranch: name === r.mainBranch, branch: { type: 'branch', name } })
       return { status: 200, body: { type: 'effective_repository_branching_model', branch_types: [{ kind: 'release', prefix: m.releasePrefix }, { kind: 'feature', prefix: 'feature/' }], development: branch(m.development), ...(m.production ? { production: branch(m.production) } : {}) } }
     }
 
@@ -1114,7 +1115,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     return handle
   }
 
-  return {
+  return writtenInPlace<FakeBitbucketCloud>('bitbucket-cloud', {
     answersFor: (host) => host === API_HOST || host === WEB_HOST || host === STORE_HOST,
     async handle(request) {
       if (request.host === WEB_HOST) return gitOver(request)
@@ -1169,5 +1170,5 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     nearLimit(limit) {
       near = limit
     },
-  }
+  })
 }

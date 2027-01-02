@@ -67,6 +67,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { writtenDown } from '../../../../infra/dev/exchanges.ts'
 import { gitHttpBackend } from '../../../../infra/dev/fake-github/git-http.ts'
 import { branchMoves, git, gitEnv, isAncestor, keepMoves, listBranches, movedBy, revParse } from '../../../../infra/dev/fake-github/repos.ts'
 import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.ts'
@@ -739,7 +740,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         return issue ? json(issueJson(p, issue)) : notFound('Issue')
       }
       const sha = seeded.has(p.id) ? revParse(repoDir(p), decodeURIComponent(m[2]!)) : null
-      return sha ? page(mrsOf(p.id).filter((mr) => broughtIn(p, mr, sha)).map(mrJson), url) : notFound('Commit')
+      return sha ? page(mrsOf(p.id).filter((mr) => broughtIn(p, mr, sha)).map(mrInList), url) : notFound('Commit')
     }
     // SYNC-6: commit statuses
     m = /^\/projects\/([^/]+)\/(?:statuses\/([^/]+)|repository\/commits\/([^/]+)\/statuses)$/.exec(api)
@@ -1177,11 +1178,17 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   /** Whoever acts with a token has the number that `/user` answers. */
   const userNamed = (username: string) => {
     const own = [...tokens.values()].map(tokenUser).find((u) => u.username === username)
-    return own ? { id: own.id, username, name: username, bot: own.bot, state: 'active' } : user(username)
+    return own ? { id: own.id, username, name: username, state: 'active' } : user(username)
   }
-  const user = (username: string, bot = false) => {
+  /** Somebody as GitLab names them beside other things: that they are a bot is told at `/user` and `/users/:id` alone (`UserBasic` of its description). */
+  const user = (username: string) => {
     const known = people.all.get(username)
-    return { id: known?.id ?? 2000 + [...username].reduce((n, c) => n + c.charCodeAt(0), 0), username, name: known?.name ?? username, bot, state: 'active' }
+    return { id: known?.id ?? 2000 + [...username].reduce((n, c) => n + c.charCodeAt(0), 0), username, name: known?.name ?? username, state: 'active' }
+  }
+  /** One of a list, which says nothing of its pipeline or the commits of its diff (`MergeRequestBasic` of GitLab's description). */
+  const mrInList = (mr: FakeGitLabMergeRequest) => {
+    const { head_pipeline: _, diff_refs: __, ...basic } = mrJson(mr)
+    return basic
   }
   const mrJson = (mr: FakeGitLabMergeRequest) => {
     const p = projects.get(mr.projectId)!
@@ -1204,7 +1211,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       source_branch: mr.sourceBranch,
       target_branch: mr.targetBranch,
       labels: mr.labels,
-      author: user(mr.author, /_bot_/.test(mr.author)),
+      author: user(mr.author),
       sha: head,
       merge_commit_sha: mr.mergeCommitSha,
       squash_commit_sha: null,
@@ -1249,7 +1256,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       id: n.id,
       type: n.position ? 'DiffNote' : reply ? 'DiscussionNote' : null,
       body: n.body,
-      author: n.authorId !== undefined ? { ...user(n.author, n.bot === true), id: n.authorId } : user(n.author, n.bot === true),
+      author: n.authorId !== undefined ? { ...user(n.author), id: n.authorId } : user(n.author),
       created_at: n.createdAt,
       updated_at: n.createdAt,
       system: n.system === true,
@@ -1400,7 +1407,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
         const state = url.searchParams.get('state') ?? 'all'
         const list = [...mrsOf(p.id)].reverse().filter((mr) => (!source || mr.sourceBranch === source) && (!target || mr.targetBranch === target) && (state === 'all' || mr.state === state) && !(Date.parse(mr.updatedAt) < Date.parse(url.searchParams.get('updated_after') ?? '')))
         if (url.searchParams.get('order_by') === 'updated_at') list.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-        return page(list.map(mrJson), url)
+        return page(list.map(mrInList), url)
       }
       if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       if (!mayWrite(tok, p)) return forbidden()
@@ -1753,7 +1760,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     if (req.method === 'GET') return json(noteJson(mr, n, false))
     if (req.method !== 'PUT') return json({ message: '405 Method Not Allowed' }, { status: 405 })
     // only its author edits a note
-    if ((n.authorId ?? user(n.author, n.bot === true).id) !== me.id) return json({ message: '403 Forbidden' }, { status: 403 })
+    if ((n.authorId ?? user(n.author).id) !== me.id) return json({ message: '403 Forbidden' }, { status: 403 })
     const b = await readBody(req)
     if (typeof b.body !== 'string' || !b.body.trim()) return json({ error: 'body is missing' }, { status: 400 })
     n.body = b.body
@@ -1863,11 +1870,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     port: opts.port ?? 0,
     hostname: '127.0.0.1',
     idleTimeout: 60,
-    fetch: async (req) => {
+    fetch: writtenDown('gitlab', async (req) => {
       const response = (await opts.front?.(req)) ?? (await answer(req))
       if (req.method !== 'GET' && req.method !== 'HEAD') opts.changed?.()
       return response
-    },
+    }),
     ...(opts.tls ? { tls: { cert: Bun.file(opts.tls.certFile), key: Bun.file(opts.tls.keyFile) } } : {}),
   })
   if (typeof opts.baseUrl === 'function') setBase(opts.baseUrl(server.port!))

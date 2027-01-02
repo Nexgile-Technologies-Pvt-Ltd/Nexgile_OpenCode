@@ -6,6 +6,7 @@
  * - `pipelines?scope=finished&updated_after=…`; when one finished, and who started it, says only the pipeline itself. A child pipeline counts with its parent.
  * - `releases`, `deployments?updated_after=…`, `issues?updated_after=…` and `issues/:iid/resource_label_events`
  */
+import { isGitlabProgram } from '@nexgile/shared/threads/host-checks'
 import { gitlabReviewersOf } from '../../../specs/repo-sync/request-to-read.ts'
 import type { GitLabHostClient } from '../../../specs/repo-sync/gitlab-host-client.ts'
 import {
@@ -13,15 +14,13 @@ import {
   type Obj, type PullNow, type ReviewNow,
 } from '../shape.ts'
 
-/** Accounts that GitLab makes for the tokens of projects and groups, and for service accounts. */
-const BOT = /^(?:(?:project|group)_\d+_bot|service_account)(?:_|$)/
 /** Issues whose labels one look asks for. */
 const LABELS_READ = 30
 const ENDED: Readonly<Record<string, EndWord>> = { success: 'passed', failed: 'failed', canceled: 'stopped' }
 
 export const gitlabPerson = (v: unknown): NewsPerson | null => {
   const user = obj(v)
-  return person(user.id, user.username, user.name, user.bot === true || BOT.test(textOf(user.username) ?? ''))
+  return person(user.id, user.username, user.name, isGitlabProgram(user))
 }
 const labelsOf = (v: unknown): string[] => (Array.isArray(v) ? v : []).flatMap((l) => textOf(typeof l === 'string' ? l : (obj(l).name ?? obj(l).title)) ?? [])
 
@@ -52,7 +51,7 @@ export function gitlabNews(client: Pick<GitLabHostClient, 'send' | 'call' | 'lis
     const [approvals, reviewers] = await Promise.all(['approvals', 'reviewers'].map((what) => client.send({ op: `news.${what}`, path: `/merge_requests/${number}/${what}` })))
     const approved = approvals!.status === 200 ? obj(approvals!.json()).approved_by : null
     return gitlabReviewersOf([], reviewers!.status === 200 ? reviewers!.json() : null, approved).flatMap((r) =>
-      r.state === 'asked' ? [] : [{ by: { id: r.id, login: r.login, name: r.name, isProgram: BOT.test(r.login ?? '') }, said: r.state, text: '', id: null, at: null }],
+      r.state === 'asked' ? [] : [{ by: { id: r.id, login: r.login, name: r.name, isProgram: isGitlabProgram({ username: r.login }) }, said: r.state, text: '', id: null, at: null }],
     )
   }
 

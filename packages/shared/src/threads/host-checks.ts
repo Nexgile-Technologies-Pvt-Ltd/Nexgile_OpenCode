@@ -85,6 +85,16 @@ export function gitlabChecks(pipeline: GitLabPipeline | null | undefined): PrChe
   return [{ __typename: 'CheckRun', name: 'pipeline', workflowName: 'GitLab', ...known, detailsUrl: pipeline.web_url ?? null }]
 }
 
+/**
+ * Whether an account of GitLab belongs to a program. GitLab says so (`bot`) only of the account that asks (`/user`) and at `/users/:id`; beside a
+ * note, a merge request, a push or an approval there is the user name alone. Those that it makes itself: `project_12_bot_…` and `group_12_bot_…`
+ * for the tokens of a project or a group, `service_account_…` for a service account (docs.gitlab.com/api/service_accounts, read 2027-01-02).
+ */
+export const isGitlabProgram = (author: unknown): boolean => {
+  const { bot, username } = obj(author)
+  return bot === true || (typeof username === 'string' && /^(?:(?:project|group)_\d+_bot|service_account)(?:_|$)/.test(username))
+}
+
 /** `mergeStatus`: the merge request's `detailed_merge_status`. */
 export function gitlabReview(mergeStatus: string | null | undefined, approvals: GitLabApprovals): HostReviewDecision | null {
   if ((mergeStatus ?? '').toLowerCase() === 'requested_changes') return 'CHANGES_REQUESTED'

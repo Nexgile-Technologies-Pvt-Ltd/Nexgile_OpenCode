@@ -14,6 +14,7 @@
  * Read on 27 December 2026: https://docs.gitlab.com/api/graphql/reference/, https://docs.gitlab.com/user/project/quick_actions/ and
  * https://docs.gitlab.com/user/project/integrations/webhook_events/. The reading was compared with gitlab.com's public projects.
  */
+import { writtenInPlace } from '../../../../infra/dev/exchanges.ts'
 import type { GraphQLSchema } from 'graphql'
 import { answerGraphql, pageOf, refusal, schemaOf, type Resolvers } from './graphql-source.ts'
 import type { SourceAnswer, SourceFake, SourceRequest } from './source-server.ts'
@@ -492,7 +493,7 @@ export function createFakeGitlabIssues(options: { address?: string; age?: Gitlab
   const NO_SCOPE: SourceAnswer = { status: 403, body: { error: 'insufficient_scope', error_description: 'The request requires higher privileges than provided by the access token.', scope: 'api read_api' } }
 
   return {
-    address, writes, handle,
+    address, writes, handle: writtenInPlace('gitlab', { handle }).handle,
     answersFor: (asked, path) => asked === host && (path === undefined || path.startsWith(`${base}/api/`)),
     failure: (status) => ({ status, body: { message: status === 429 ? 'Retry later' : `${status} Something went wrong` } }),
     person: (name, username, o = {}) => person(username, name, o.bot).id,

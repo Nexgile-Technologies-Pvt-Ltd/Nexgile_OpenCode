@@ -60,7 +60,7 @@
  * message (at most 300 characters, never the token).
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
-import { gitlabApprovalsOf, gitlabChecks, gitlabReview, type GitLabPipeline } from '@nexgile/shared/threads/host-checks'
+import { gitlabApprovalsOf, gitlabChecks, gitlabReview, isGitlabProgram, type GitLabPipeline } from '@nexgile/shared/threads/host-checks'
 import { withoutDecidingActions, withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
@@ -287,9 +287,7 @@ interface GitLabText {
   author?: { username?: unknown; name?: unknown } | null
 }
 const listed = (list: unknown): GitLabText[] => (Array.isArray(list) ? list.filter((e): e is GitLabText => e !== null && typeof e === 'object') : [])
-/** The account of a project's or a group's access token. */
-const isBot = (t: GitLabText) => typeof t.author?.username === 'string' && /^(?:project|group)_\d+_bot/.test(t.author.username)
-const namesOf = (t: GitLabText) => (isBot(t) ? [] : [t.author?.username, t.author?.name].filter((n): n is string => typeof n === 'string'))
+const namesOf = (t: GitLabText) => (isGitlabProgram(t.author) ? [] : [t.author?.username, t.author?.name].filter((n): n is string => typeof n === 'string'))
 const gitlabText = (sign: '#' | '!', t: GitLabText): HostChangeText => ({ name: `${sign}${t.iid}`, title: changeText(t.title), body: changeText(t.description), url: typeof t.web_url === 'string' ? t.web_url : null, comments: [], people: namesOf(t) })
 
 const listedRequestOf = (mr: Record<string, unknown>): ListedRequest | null =>
@@ -308,7 +306,7 @@ function openRequestOf(mr: Record<string, unknown>): OpenRequest | null {
     baseRef: mr.target_branch,
     headSha: typeof mr.sha === 'string' && SHA.test(mr.sha) ? mr.sha : null,
     author: personOf(author.id, author.username, author.name),
-    isByProgram: author.bot === true || /^(?:project|group)_\d+_bot/.test(String(author.username ?? '')),
+    isByProgram: isGitlabProgram(author),
     openedAt: whenOf(mr.created_at)?.toISOString() ?? null,
     changedAt: whenOf(mr.updated_at)?.toISOString() ?? null,
   }
@@ -609,7 +607,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
       requests.slice(0, max).map(async (r) => {
         const notes = listed(await this.call<unknown>({ op: 'merge_requests.notes', path: `/merge_requests/${Number(r.iid)}/notes`, query: { sort: 'asc', order_by: 'created_at', per_page: 100 } }, 'null'))
         // GitLab's own notes, and those that not everybody with the project may read
-        const said = notes.filter((n) => n.system !== true && n.internal !== true && n.confidential !== true && !isBot(n)).slice(0, CHANGE_COMMENTS_MAX)
+        const said = notes.filter((n) => n.system !== true && n.internal !== true && n.confidential !== true && !isGitlabProgram(n.author)).slice(0, CHANGE_COMMENTS_MAX)
         return { ...gitlabText('!', r), comments: said.map((n) => changeText(n.body)), people: [r, ...said].flatMap(namesOf) }
       }),
     )

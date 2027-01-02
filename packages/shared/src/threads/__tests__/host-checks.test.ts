@@ -18,6 +18,7 @@ import {
   gitlabChecks,
   gitlabReview,
   NO_APPROVALS,
+  isGitlabProgram,
 } from '../host-checks'
 import { summarizePr, type PrCheck, type PrView } from '../pr-watch'
 import type { ThreadPr } from '../types'
@@ -111,5 +112,14 @@ describe('Bitbucket', () => {
     expect(bitbucketCloudMergeChecksOf({ values: [{ type: 'git_mergeability_check', status: 'PASSED' }, { type: 'standard_merge_check', blocking: true, check: { kind: 'minimum_approvals' } }] })).toEqual({ conflicts: false, blocked: true, approvalsMissing: true })
     expect(bitbucketServerMergeChecksOf({ canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Not enough approvals' }] })).toEqual({ conflicts: false, blocked: true, approvalsMissing: true })
     expect(bitbucketServerMergeChecksOf({ canMerge: true, conflicted: false, outcome: 'CLEAN' })).toEqual({ conflicts: false, blocked: false, approvalsMissing: false })
+  })
+})
+
+describe('accounts of programs at GitLab', () => {
+  test('by what GitLab says of the account that asks, and by the user name, which is all there is beside a note', () => {
+    for (const username of ['project_42_bot_5f0c', 'project_42_bot', 'group_7_bot_4ffca233d8298ea1', 'service_account_33', 'service_account_group_345_6018816a', 'service_account_project_345_6018816a']) expect([username, isGitlabProgram({ username })]).toEqual([username, true])
+    for (const username of ['ana', 'project_42', 'project_x_bot_1', 'my_project_42_bot_1', 'project_42_bottle', 'service_accountant', 'bot', '']) expect([username, isGitlabProgram({ username })]).toEqual([username, false])
+    expect(isGitlabProgram({ username: 'our-helper', bot: true })).toBe(true)
+    expect([isGitlabProgram({ username: 'ana', bot: false }), isGitlabProgram(null), isGitlabProgram(undefined), isGitlabProgram('project_42_bot_1')]).toEqual([false, false, false, false])
   })
 })

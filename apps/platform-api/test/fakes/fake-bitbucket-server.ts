@@ -29,6 +29,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { writtenInPlace } from '../../../../infra/dev/exchanges.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
@@ -837,5 +838,5 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (token) token.revoked = true
     },
   }
-  return server
+  return writtenInPlace('bitbucket-server', server)
 }

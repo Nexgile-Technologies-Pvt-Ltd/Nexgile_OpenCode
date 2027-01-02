@@ -37,6 +37,7 @@ import { assertionHolds, type AppCertificate } from './certificate.ts'
 import { createFakeAzureBuilds } from './fake-azure-builds.ts'
 import { azureNewsAnswer, endOfRun, RepositoryNews } from './fake-repository-news.ts'
 import { createFakeAzureBoards, type AzureMessage, type FakeAzureBoards } from './fake-azure-boards.ts'
+import { writtenInPlace } from '../../../../infra/dev/exchanges.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { answerGit, completePullRequest, look, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
@@ -706,5 +707,5 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       return { ...result, headers: { ...result.headers, ...hold.headers } }
     },
   }
-  return fake
+  return writtenInPlace('azure-devops', fake)
 }

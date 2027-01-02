@@ -10,6 +10,7 @@
  *   everybody in it, so a merge request is put into the train here, whoever presses.
  * - A line of a comment that begins with `/merge` is an order at GitLab. None of them leaves here (`withoutQuickActions`, packages/shared/src/threads/quick-actions.ts).
  */
+import { isGitlabProgram } from '@nexgile/shared/threads/host-checks'
 import type { GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
 import { HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
 import { personOf } from '../../specs/repo-sync/request-to-read.ts'
@@ -18,13 +19,11 @@ import { HeadMoved, HostAway, HostRefused, list, obj, PartRefused, placeOf, take
 
 const NAME = 'GitLab'
 const DISCUSSIONS_MAX = 3_000
-/** The accounts of a project's or a group's own access token. */
-const BOT = /^(?:project|group)_\d+_bot(?:_|$)/
 
 function commentOf(note: Obj, url: string): HostComment {
   const by = obj(note.author)
   const id = String(whole(note.id))
-  return { id, author: personOf(by.id, by.username, by.name), isProgram: BOT.test(text(by.username) ?? ''), body: text(note.body) ?? '', at: timeOf(note.created_at), url: `${url}#note_${id}`, verdict: null }
+  return { id, author: personOf(by.id, by.username, by.name), isProgram: isGitlabProgram(by), body: text(note.body) ?? '', at: timeOf(note.created_at), url: `${url}#note_${id}`, verdict: null }
 }
 
 function spotOf(position: Obj): Spot | null {

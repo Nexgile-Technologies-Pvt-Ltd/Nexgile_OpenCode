@@ -12,7 +12,7 @@
  * GitLab's documentation of each call is listed in `apps/cloud-runner/README.md`, "GitLab" (checked 2026-12-04).
  */
 import { gitlabCheckAt, type CheckAt } from '@nexgile/shared/threads/check-at'
-import { gitlabApprovalsOf, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
+import { gitlabApprovalsOf, isGitlabProgram, type GitLabApprovals } from '@nexgile/shared/threads/host-checks'
 import { failedTestsOfGitLab, gitlabChildrenOf, gitlabJobsOf, type GitLabChild } from '@nexgile/shared/threads/host-jobs'
 import type { FailedTest, HostJob } from '@nexgile/shared/threads/failed-jobs'
 import { withoutDecidingActions } from '@nexgile/shared/threads/quick-actions'
@@ -56,6 +56,7 @@ export interface GitLabNote {
   /** `DiffNote` (on a line), `DiscussionNote` (a reply) or null. */
   type: string | null
   body: string
+  /** `bot`: a program's account (`isGitlabProgram`). */
   author: { username: string; bot?: boolean }
   system: boolean
   resolvable?: boolean
@@ -70,6 +71,8 @@ export type { GitLabApprovals }
 
 /** Pages of `discussions` read at most (100 per page). */
 export const GITLAB_MAX_PAGES = 20
+/** How long an open merge request stands for its branch before the list is asked again (`watchedMergeRequest`): another one can have been opened from it. */
+export const OPEN_ONE_KEPT_MS = 2 * 60_000
 
 export class GitLabApiError extends Error {
   constructor(
@@ -143,12 +146,33 @@ export class GitLabClient {
   // ─── RUN-19 M2: merge requests (GitLab's "Merge requests API", "Merge request approvals API", "Discussions API",
   // "Projects API"; each checked 2026-12-04, listed in apps/cloud-runner/README.md) ───────────────────────────────
 
-  /** `GET /projects/:id/merge_requests?source_branch=&state=all`: the open one, else the newest; undefined for none. */
+  /** `GET /projects/:id/merge_requests?source_branch=&state=all`: the open one, else the newest; undefined for none. A list says nothing of a pipeline (`head_pipeline`) or of the diff's commits, so the one that fits is asked for by its number. */
   async mergeRequestForBranch(p: GitLabProjectRef, branch: string): Promise<GitLabMr | undefined> {
     const q = new URLSearchParams({ source_branch: branch, state: 'all', per_page: '20', order_by: 'created_at', sort: 'desc' })
     const a = await this.request('mr_for_branch', p.apiBase, 'GET', `${projectPathOf(p)}/merge_requests?${q}`, undefined, p.projectPath)
     const list = (Array.isArray(a.json) ? a.json : []).filter(isMr).filter(mr => mr.source_branch === branch)
-    return list.find(mr => mr.state === 'opened' || mr.state === 'locked') ?? [...list].sort((x, y) => y.iid - x.iid)[0]
+    const found = list.find(mr => mr.state === 'opened' || mr.state === 'locked') ?? [...list].sort((x, y) => y.iid - x.iid)[0]
+    return found && this.getMergeRequest(p, found.iid)
+  }
+
+  private readonly openOnes = new Map<string, { iid: number; at: number }>()
+
+  /** The same for a reader that asks every few seconds: the open one that it found is asked for by its number alone for a while, which saves the list. */
+  async watchedMergeRequest(p: GitLabProjectRef, branch: string, now = Date.now()): Promise<GitLabMr | undefined> {
+    const key = JSON.stringify([p.apiBase, p.projectPath, branch])
+    const isOpen = (mr: GitLabMr) => mr.source_branch === branch && (mr.state === 'opened' || mr.state === 'locked')
+    const known = this.openOnes.get(key)
+    if (known && now - known.at < OPEN_ONE_KEPT_MS) {
+      const mr = await this.getMergeRequest(p, known.iid).catch((error: unknown) => {
+        if (error instanceof GitLabApiError && error.status === 404) return null
+        throw error
+      })
+      if (mr && isOpen(mr)) return mr
+    }
+    for (const [k, { at }] of this.openOnes) if (k === key || now - at >= OPEN_ONE_KEPT_MS) this.openOnes.delete(k)
+    const mr = await this.mergeRequestForBranch(p, branch)
+    if (mr && isOpen(mr)) this.openOnes.set(key, { iid: mr.iid, at: now })
+    return mr
   }
 
   /**
@@ -361,7 +385,7 @@ function noteOf(v: unknown, discussionId: string): GitLabNote | null {
     id: o.id,
     type: typeof o.type === 'string' ? o.type : null,
     body: typeof o.body === 'string' ? o.body : '',
-    author: { username: typeof author?.username === 'string' ? author.username : '', ...(author?.bot === true ? { bot: true } : {}) },
+    author: { username: typeof author?.username === 'string' ? author.username : '', ...(isGitlabProgram(author) ? { bot: true } : {}) },
     system: o.system === true,
     resolvable: o.resolvable === true,
     resolved: o.resolved === true,

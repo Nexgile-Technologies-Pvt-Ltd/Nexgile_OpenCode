@@ -32,6 +32,7 @@
  *
  * What Atlassian's pages leave open is marked `Not documented` where it is decided here.
  */
+import { writtenInPlace } from '../../../../infra/dev/exchanges.ts'
 import { createHmac } from 'node:crypto'
 import { guidOf } from './fake-graph.ts'
 import { adfProblem } from './fake-adf.ts'
@@ -1635,5 +1636,5 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
     makeIssue: (body, who) => answerIssue({ method: 'POST', host: base.host, url: new URL(self('/issue')), headers: {}, body: Buffer.from(JSON.stringify(body)) }, undefined, '', who),
     change: (key, change) => fake.change(key, change), link: (from, type, to) => fake.link(from, type, to), makeProject: (key, name, o) => void fake.project(key, name, o), wrote: (write) => void writes.push(write), tellOf,
   })
-  return fake
+  return writtenInPlace('jira', fake)
 }

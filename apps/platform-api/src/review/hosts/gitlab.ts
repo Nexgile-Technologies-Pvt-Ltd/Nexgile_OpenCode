@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto'
 import { pullRequestDataOfMergeRequest } from '../../drift/connected-host.ts'
 import { HostAccessError, HostRequestError } from '../../specs/repo-sync/host-error-types.ts'
-import { gitlabChecks } from '@nexgile/shared/threads/host-checks'
+import { gitlabChecks, isGitlabProgram } from '@nexgile/shared/threads/host-checks'
 import { checkOf, personOf } from '../../specs/repo-sync/request-to-read.ts'
 import { gitlabMessage, type GitLabCommitState, type GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
 import { ApprovalRefused, commitOrNone, PUSH_PAGES, REVIEW_CHECK_NAME, type BranchPush, type CheckState, type OwnAccount } from '../host.ts'
@@ -28,8 +28,6 @@ const DISCUSSIONS_MAX = 3_000
 const STATUSES_MAX = 100
 /** `access_level` of a Developer, who may push. */
 const DEVELOPER = 30
-/** The accounts of a project's or a group's own access token (https://docs.gitlab.com/user/project/settings/project_access_tokens/#bot-users-for-projects). */
-const BOT = /^(?:project|group)_\d+_bot(?:_|$)/
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): Obj => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
@@ -96,7 +94,7 @@ function commentOf(note: Obj): TalkComment | null {
   return {
     id: note.id,
     body: typeof note.body === 'string' ? note.body : '',
-    writer: typeof by.id === 'number' && typeof by.username === 'string' ? { login: by.username, accountId: String(by.id), isProgram: BOT.test(by.username) } : null,
+    writer: typeof by.id === 'number' && typeof by.username === 'string' ? { login: by.username, accountId: String(by.id), isProgram: isGitlabProgram(by) } : null,
   }
 }
 
@@ -206,7 +204,7 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
         const me = obj(await client.call<unknown>({ op: 'users.current', path: '/user', absolute: true }))
         if (typeof me.id !== 'number') return null
         const login = typeof me.username === 'string' ? me.username : null
-        return { login, accountId: String(me.id), isProgram: me.bot === true || BOT.test(login ?? '') }
+        return { login, accountId: String(me.id), isProgram: isGitlabProgram(me) }
       },
       standing: async (number, us) => (approvedBy(await approvals(number), us) ? { ref: us.accountId!, commit: null } : null),
       /** https://docs.gitlab.com/api/merge_request_approvals/#approve-a-merge-request: `sha` holds it to the commit that was read. */
@@ -242,7 +240,7 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
             const after = commitOrNone(push.commit_to)
             if (after === null || push.ref_type !== 'branch' || push.ref !== headRef) continue
             const by = personOf(author.id ?? e.author_id, author.username ?? e.author_username, author.name)
-            found.push({ before: commitOrNone(push.commit_from), after, by: by && { ...by, isProgram: BOT.test(by.login ?? '') } })
+            found.push({ before: commitOrNone(push.commit_from), after, by: by && { ...by, isProgram: isGitlabProgram({ username: by.login }) } })
           }
           if (events.length < 100 || isEnough(found)) break
         }

@@ -12,8 +12,9 @@ import { join } from 'node:path'
 import { runCommand, type CommandRunner } from '@nexgile/server-core/github-host-hooks'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
 import { setLogWriters } from '../../log.ts'
-import { GitLabClient, type GitLabProjectRef } from '../client.ts'
+import { GitLabClient, OPEN_ONE_KEPT_MS, type GitLabProjectRef } from '../client.ts'
 import type { HostToken } from '../host-tokens.ts'
+import { watchedPrOf } from '../map.ts'
 import { gitLabProjectOf } from '../router.ts'
 import { HostRequestError } from '../../host-rest.ts'
 import { NOTES_FRESH_MS, PROJECT_FRESH_MS, ThreadGitLab } from '../thread-gitlab.ts'
@@ -97,7 +98,37 @@ describe('ThreadGitLab: finding and opening', () => {
     const opened = gl.openMergeRequest(1, { source: 'feature/find', title: 'Find me' })
     gl.approve(1, opened.iid, 'lee')
     const pr = await h.prForBranch(cwd, 'feature/find')
-    expect(pr).toMatchObject({ number: opened.iid, url: prOf(opened.iid).url, repo: PROJECT, title: 'Find me', state: 'open', review: 'approved' })
+    expect(pr).toMatchObject({ number: opened.iid, url: prOf(opened.iid).url, repo: PROJECT, title: 'Find me', state: 'open', checks: 'none', review: 'approved' })
+    // GitLab names the pipeline of one merge request, and none in a list
+    for (const [status, checks] of [['running', 'pending'], ['success', 'passing'], ['failed', 'failing']] as const) {
+      gl.setPipeline(1, opened.iid, status)
+      expect((await h.prForBranch(cwd, 'feature/find'))!.checks).toBe(checks)
+    }
+  })
+
+  test('the chip of the chat: its checks, the list once in two minutes, and the next one when the open one is closed or gone', async () => {
+    const client = new GitLabClient(async () => apiToken, { sleep: async () => {} })
+    const p = gitLabProjectOf(`${gl.baseUrl}/${PROJECT}.git`, entries)!
+    branchWith('feature/chip', 'chip.txt', 'chip\n')
+    const first = gl.openMergeRequest(1, { source: 'feature/chip', title: 'Chip' })
+    const read = async (at: number) => {
+      gl.requests.length = 0
+      const mr = await client.watchedMergeRequest(p, 'feature/chip', at)
+      return { iid: mr?.iid, state: mr?.state, checks: mr && watchedPrOf(mr, { approved: false, approvals_left: 0, approved_by: [] } as never, []).checks, calls: gl.requests.length }
+    }
+    expect(await read(0)).toEqual({ iid: first.iid, state: 'opened', checks: 'none', calls: 2 })
+    gl.setPipeline(1, first.iid, 'running')
+    expect(await read(15_000)).toEqual({ iid: first.iid, state: 'opened', checks: 'pending', calls: 1 })
+    gl.setPipeline(1, first.iid, 'failed')
+    expect(await read(OPEN_ONE_KEPT_MS - 1)).toEqual({ iid: first.iid, state: 'opened', checks: 'failure', calls: 1 })
+    expect(await read(OPEN_ONE_KEPT_MS)).toMatchObject({ iid: first.iid, calls: 2 })
+
+    gl.mergeRequest(1, first.iid).state = 'closed'
+    expect(await read(OPEN_ONE_KEPT_MS + 1)).toMatchObject({ iid: first.iid, state: 'closed', calls: 3 })
+    const second = gl.openMergeRequest(1, { source: 'feature/chip', title: 'Chip again' })
+    expect(await read(OPEN_ONE_KEPT_MS + 2)).toMatchObject({ iid: second.iid, state: 'opened', checks: 'none', calls: 2 })
+    gl.failNext(1, 404, { path: new RegExp(`/merge_requests/${second.iid}$`) })
+    expect(await read(OPEN_ONE_KEPT_MS + 3)).toMatchObject({ iid: second.iid, calls: 3 })
   })
 
   test('prCreate opens one on the default branch with the title and body; asking again answers the open one', async () => {
@@ -237,6 +268,7 @@ describe('ThreadGitLab: reading', () => {
     gl.addNote(1, mr.iid, { body: 'Please explain', author: 'ana' })
     gl.addNote(1, mr.iid, { body: 'Off by one', author: 'lee', position: { path: 'view.txt', line: 1 } })
     gl.addNote(1, mr.iid, { body: 'added 1 commit', author: 'ana', system: true })
+    gl.addNote(1, mr.iid, { body: 'Coverage 81 %', author: 'project_1_bot_5f0c', bot: true })
     let now = Date.parse('2026-12-04T10:00:00Z')
     const h = host({ now: () => new Date(now) })
 
@@ -244,7 +276,11 @@ describe('ThreadGitLab: reading', () => {
     const view = await h.prView(cwd, prOf(mr.iid))
     expect(view).toMatchObject({ number: mr.iid, state: 'OPEN', headRefOid: gl.mergeRequest(1, mr.iid).sha, baseRefName: 'main' })
     expect(view.statusCheckRollup).toEqual([expect.objectContaining({ name: 'pipeline', conclusion: 'FAILURE', detailsUrl: expect.stringMatching(/\/-\/pipelines\/\d+$/) })])
-    expect(view.comments).toEqual([expect.objectContaining({ body: 'Please explain', authorAssociation: 'MEMBER', url: expect.stringMatching(/#note_\d+$/) })])
+    expect(view.comments).toEqual([
+      expect.objectContaining({ author: { login: 'ana' }, body: 'Please explain', authorAssociation: 'MEMBER', url: expect.stringMatching(/#note_\d+$/) }),
+      // GitLab says beside a note no word of whether its author is a program
+      expect.objectContaining({ author: { login: 'project_1_bot_5f0c', is_bot: true }, body: 'Coverage 81 %' }),
+    ])
     const inline = await h.prInlineComments(cwd, prOf(mr.iid))
     expect(inline).toEqual([expect.objectContaining({ body: 'Off by one', path: 'view.txt', line: 1 })])
     const first = gl.requests.filter(r => r.includes('/api/v4/'))
