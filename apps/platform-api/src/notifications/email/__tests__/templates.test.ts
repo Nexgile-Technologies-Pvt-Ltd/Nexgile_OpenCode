@@ -712,6 +712,12 @@ describe('a number of the company map that somebody watches (USE-6)', () => {
     expect(html).not.toContain('<b>')
     expect(mail({ value: '0', says }, 'minimal').text).not.toContain('27 Dec')
   })
+  test('a watch that has no rows any more says up to when its table goes', () => {
+    const message = 'The newest "Day" of the rows of "Delivery" is 2026-12-27, so there is none of 2027-01-02, which was asked for. Say up to when the numbers go.'
+    const { text } = renderEmail('company_map.watch_stopped', { ...SAMPLE_PAYLOADS['company_map.watch_stopped'], why: 'no_answer', message }, { ...ctx, detail: 'full' })
+    expect(text).toContain('The newest “Day” in “Delivery” is 27 Dec 2026.')
+    expect(text).not.toContain('Say up to when')
+  })
   test('a value close to its limit is not written as if it were the limit, and one day is one day', () => {
     expect(mail({ value: '94.996', before: '95.004' }).subject).toBe('“Deliveries on time” is 94.996%, under the limit of 95%')
     expect(mail({ is: 'over', unit: 'JPY', value: '100.4', limit: '100' }).subject).toContain('¥100.4')

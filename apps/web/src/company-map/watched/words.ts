@@ -1,6 +1,7 @@
 /** The words of a number that somebody watches (USE-6): its rule, its times, who hears it, and what came of a look. */
 import type { TFunction } from 'i18next'
 import type { NumberGoal, NumberWatch, NumberWatchLook, NumberWatchRule, NumberWatchTried } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { exactInWords, heldInWords, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { whenWords as scheduleWords, zoneWords } from '../../cloud/data/kept'
 import { dataProblem, type DataProblem, type Said } from '../../cloud/data/words'
@@ -69,6 +70,8 @@ export function overDays(t: TFunction, { from, to }: Pick<NumberWatchLook, 'from
   if (from === null || to === null) return null
   return from === to ? formatDay(from) : t('companyMap.watched.fromTo', { from: formatDay(from), to: formatDay(to) })
 }
+/** Why, as the source or a program says it. What a program of ours says of a table is in the language of whoever reads. */
+export const messageWords = (t: TFunction, message: string): string => noteInWords(message, activeLanguage(), (key, values) => t(key, values))
 export const becameWords = (t: TFunction, { state, nextTryAt, message }: Pick<NumberWatchLook, 'state' | 'nextTryAt' | 'message'>): string =>
   state === 'waiting' && nextTryAt !== null && message !== null ? t('companyMap.watched.look.again', { time: formatDateTime(nextTryAt) }) : t(`companyMap.watched.look.${state}`)
 

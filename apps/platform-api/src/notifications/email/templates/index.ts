@@ -7,6 +7,7 @@
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -2265,7 +2266,7 @@ function watchStoppedEmail({ numberId, title, why, message }: NotificationPayloa
   return {
     subject, heading: subject,
     // what a source says of itself can name a table
-    paragraphs: [{ key: `${base}.${why}` }, ...(message !== null && isNamed ? [{ key: `${P}.data.answer.line`, params: { text: message } }] : [])],
+    paragraphs: [{ key: `${base}.${why}` }, ...(message !== null && isNamed ? [{ key: `${P}.data.answer.line`, params: { text: noteInWords(message, readerLocale('en-GB'), (key, values) => String(ctx.t(key, values))) } }] : [])],
     action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${numberId === null ? '/map/watched' : pathOfEntry({ kind: 'number', id: numberId })}` }, reason: reason(ctx),
   }
 }

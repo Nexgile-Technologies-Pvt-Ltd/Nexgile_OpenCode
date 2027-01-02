@@ -157,6 +157,9 @@ export function notesForReaders(notes: readonly string[] | undefined, elsewhere:
 export const isKnownNote = (note: string): boolean => ELSEWHERE.test(note) || SAID.some(({ is }) => is.test(note.replace(FOR_AGENTS, '')));
 /** So important for what the number means that it stands beside it. */
 export const isBesideNote = (note: string): boolean => SAID.some(({ is, isBeside }) => isBeside === true && is.test(note));
+const ENDS = ['dataAnswer.says.endsAt', 'dataAnswer.says.noneInAYear'];
+/** It says that a table ends before the days that were asked for. */
+export const isOfEnd = (note: string): boolean => SAID.some(({ is, key }) => { const found = is.exec(note); return found !== null && ENDS.some((one) => (typeof key === 'string' ? key : key(found)).startsWith(one)); });
 /** One of them in the language of whoever reads, or as it is where the program says something that has no key yet. */
 export function noteInWords(note: string, language: string, t: (key: string, values: Values) => string): string {
   for (const { key, is, read } of SAID) {

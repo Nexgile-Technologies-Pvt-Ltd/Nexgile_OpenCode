@@ -57,6 +57,15 @@ describe('up to when a table goes', () => {
     expect(await ask(operation(TODAY))).toEqual([])
     expect(asked).toHaveLength(3)
   })
+  test('what is known from later on, before the clock of the machine was set back, counts no more', async () => {
+    let times = ['2027-01-20 13:58']
+    const { asked, ask, later } = world((isLater) => (isLater ? [] : times))
+    expect(await ask(operation(TODAY))).toEqual([])
+    later(-120)
+    times = ['2027-01-18 01:58']
+    expect(await ask(operation(TODAY))).toEqual([expect.stringContaining('is 2027-01-18 01:58')])
+    expect(asked).toHaveLength(3)
+  })
   test('a run that writes a thousand rows on one day of each month is not late after two weeks, and is after two months', async () => {
     const run = (days: string[]) => world((isLater, until) => { const day = isLater ? undefined : days.find((one) => one <= until); return day === undefined ? [] : Array.from({ length: 100 }, () => `${day} 02:00`) })
     const month = operation("select count(*) as n from orders where ordered_at >= '2027-01-01'")

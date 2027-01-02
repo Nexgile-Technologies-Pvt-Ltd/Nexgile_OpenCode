@@ -87,7 +87,7 @@ describe('a fall is told', () => {
   test('a table that nobody filled for three nights: whoever hears of the fall reads up to when it goes', async () => {
     for (let day = -12; day <= -4; day++) await isWell(dayOf(SEVEN, day))
     await m.watch({ numberId: 'pieces', rule: { is: 'under', limit: '10' }, people: [colleague.userId, m.viewer.userId] })
-    await m.to(SEVEN)
+    await m.to(SEVEN, 3 * HOUR)
     expect(await m.work()).toEqual(['told'])
     const told = new Map((await m.told()).map(({ who, payload }) => [who, payload]))
     const newest = `The newest "done_on" of the rows of "Delivery" is ${dayOf(SEVEN, -4)}, so there is none of `
@@ -99,7 +99,7 @@ describe('a fall is told', () => {
     await m.clear()
     for (let day = -12; day <= -1; day++) await m.day(dayOf(SEVEN, day), 5, 5)
     await m.watch({ numberId: 'pieces', rule: { is: 'under', limit: '10' } })
-    await m.to(SEVEN, 2 * HOUR)
+    await m.to(SEVEN, 5 * HOUR)
     expect(await m.work()).toEqual(['told'])
     expect((await m.told()).map(({ payload }) => [payload.value, payload.says])).toEqual([['5', undefined]])
   })
@@ -244,6 +244,33 @@ describe('a fall is told', () => {
     expect((await m.work()).sort()).toEqual(['few', 'few', 'told'])
     expect((await m.told()).filter(({ payload }) => payload.watchId === none.id)).toMatchObject([{ payload: { is: 'no_value', value: null, limit: null, before: expect.stringMatching(/^33\.3/) } }])
   })
+
+  test('whoever wants more rows hears once that there are none any more, after a week and not after a weekend', async () => {
+    for (let day = -9; day <= 0; day++) await isWell(dayOf(YESTERDAY, day))
+    const one = await m.watch({ leastRows: 10 })
+    const states: string[] = []
+    // at ten, because what the tests before found in this table at seven is known for an hour
+    const until = async (from: number, to: number) => { for (let day = from; day <= to; day++) { await m.to(SEVEN, day * DAY + 3 * HOUR); states.push(...(await m.work())) } }
+    // two days without a delivery, and then one with some
+    await until(0, 2)
+    expect(await m.told()).toEqual([])
+    await isWell(dayOf(YESTERDAY, 3))
+    await until(3, 9)
+    expect(states).toEqual(['fine', 'few', 'few', 'fine', ...Array(6).fill('few')])
+    expect(await m.told()).toEqual([])
+    await until(10, 14)
+    const newest = `The newest "done_on" of the rows of "Delivery" is ${dayOf(YESTERDAY, 3)}, so there is none of `
+    expect(await m.told()).toMatchObject([{ type: 'company_map.watch_stopped', who: m.editor.userId, payload: { watchId: one.id, title: 'Delivered on time', why: 'no_answer', message: expect.stringContaining(newest) } }])
+    const { watch, looks } = await m.one(one.id)
+    expect(watch).toMatchObject({ paused: null, nextAt: plus(SEVEN, 15 * DAY) })
+    expect(looks[0]).toMatchObject({ state: 'few', rows: 0, message: expect.stringContaining(newest) })
+    // filled again it goes on as before, and the next time is another one
+    await isFall(dayOf(YESTERDAY, 15))
+    await until(15, 15)
+    expect((await m.told()).map(({ type }) => type)).toEqual(['company_map.watch_stopped', 'company_map.number_told'])
+    await until(16, 24)
+    expect((await m.told()).map(({ type }) => type)).toEqual(['company_map.watch_stopped', 'company_map.number_told', 'company_map.watch_stopped'])
+  }, 60_000)
 
   test('100 watches of the same minute are all looked at once', async () => {
     const limit = async (who: Person) => { for (let count = 0; count < 50; count++) await m.watch({ numberId: count % 2 ? 'pieces' : 'on-time', rule: count % 2 ? { is: 'over', limit: '5' } : { is: 'under', limit: '95' } }, who) }
