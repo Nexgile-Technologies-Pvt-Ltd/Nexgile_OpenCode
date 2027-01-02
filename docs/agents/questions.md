@@ -716,6 +716,11 @@ the newest reading of each tank by `rank() OVER (PARTITION BY tank ORDER BY read
 many readings in it, so it is refused as well. Where no name says what a reading is, such as `kwh` of `meter_readings`, the sum stays as it is written, and the answer says that all readings are added up and when
 that is right. A title such as "kWh used" settles it.
 
+**A copy of every order for each day.** A warehouse often writes down a whole table every night, as `order_snapshots` with the day and the number of the order as its key. There a count has each order once for each
+of these days too. When the question names no time, a count, a sum, an average and a list take the last copy, and with a time the count and the sum take the last one of it. How often one order stands there
+(`WHERE order_id = …`) is the number of its days and stays as it is, and so does `count(DISTINCT order_id)` over a month. Such a table is known by the word "snapshot" in its name or in that of its day, in the
+nine languages, together with the number of the order in its key.
+
 **A sum around the lines.** `SELECT sum(n) FROM (SELECT day, sum(pieces) AS n FROM stock GROUP BY day)` adds the days up after all, one level higher, and so does a share of `sum(sum(pieces)) OVER ()` beside a line
 for each day. Both are refused with the sentence that says what to write in their place. `avg()` and `max()` around such lines are right and go.
 

@@ -15,7 +15,11 @@ function fieldsOf({ columns }: Pick<TableDescription, 'columns'>): Record<string
 export const versionsIn = (table: TableDescription): ReturnType<typeof historyOf> => historyOf({ name: table.name, key: table.primaryKey ?? [], fields: fieldsOf(table) })
 
 /** The columns that say how much there was on a day: whoever adds up the containers of all places on one day has the containers. */
-export const amountsOfDays = (table: TableDescription): ReadonlySet<string> => new Set(standingOf({ name: table.name, title: table.name, key: table.primaryKey ?? [], fields: fieldsOf(table) })?.amounts)
+export function amountsOfDays(table: TableDescription): ReadonlySet<string> {
+  const standing = standingOf({ name: table.name, title: table.name, key: table.primaryKey ?? [], fields: fieldsOf(table) })
+  // a copy of an order has whole numbers that count nothing, such as its priority
+  return new Set(standing?.isCopy ? [] : standing?.amounts)
+}
 
 /** The columns that say together of which month a row is, as a bookkeeping has them: people ask for a line for each of them, also where they are a part of the key. */
 export const periodsOf = (table: TableDescription): ReadonlySet<string> => new Set(periodsIn(table.columns.map(({ name }) => name), fieldsOf(table))?.names)

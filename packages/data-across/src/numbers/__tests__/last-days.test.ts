@@ -37,9 +37,13 @@ const whole = { type: 'integer', agents_may: ['show', 'group'] } as const
 const ledger = object('ledger', 'erp', ['account_no', 'site', 'fiscal_year', 'period'], { account_no: text, site: text, fiscal_year: { ...whole, title: 'Fiscal year' }, period: { ...whole, title: 'Period' }, closing_balance: pieces, posted: pieces }, {
   questions: { connection: 'erp', rows: [{ who: 'role:boss', all: true }, { who: 'role:south', where: 'site == "south"' }] },
 })
+/** A copy of each order for each day. */
+const copy = object('copy', 'erp', ['day', 'order_id'], { day, order_id: text, site: text, state: text, worth: pieces }, { table: 'shop.order_snapshots', title: 'Order snapshots',
+  questions: { connection: 'erp', rows: [{ who: 'role:boss', all: true }, { who: 'role:south', where: 'site == "south"' }] },
+})
 const number = (id: string, formula: string, more: object = {}) => ({ version: 1, id, title: id, status: 'approved', formula, ...more })
 const entries = {
-  objects: { stock, item, sale, balance, rate, ledger }, things: { account: thing('account', { erp: { object: 'balance', key: ['account_no'] } }), product: thing('product', { crm: { object: 'item', key: ['item_no'] } }) }, examples: {},
+  objects: { stock, item, sale, balance, rate, ledger, copy }, things: { account: thing('account', { erp: { object: 'balance', key: ['account_no'] } }), product: thing('product', { crm: { object: 'item', key: ['item_no'] } }) }, examples: {},
   links: { 'stock-item': link('stock-item', 'stock', 'item_no', 'item', 'item_no'), 'sale-item': link('sale-item', 'sale', 'item_no', 'item', 'item_no') },
   numbers: {
     'in-stock': number('in-stock', 'sum(pieces_in_stock)', { object: 'stock', day: 'day' }), usual: number('usual', 'average(pieces_in_stock)', { object: 'stock', day: 'day' }),
@@ -74,6 +78,25 @@ function booked(seed: number): LedgerRow[] {
 const ofLastPeriod = (rows: readonly LedgerRow[]): LedgerRow[] => { const at = (one: LedgerRow): number => one.fiscal_year * 100 + one.period; const last = Math.max(...rows.map(at)); return rows.filter((one) => at(one) === last) }
 const total = (rows: readonly LedgerRow[], of: 'closing_balance' | 'posted' = 'closing_balance'): string | null => (rows.length === 0 ? null : String(rows.reduce((all, one) => all + one[of], 0)))
 const each = (rows: readonly LedgerRow[], key: (row: LedgerRow) => string, value: (rows: LedgerRow[]) => string | null): Array<Array<string | null>> => [...Map.groupBy(rows, key)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, own]) => [name, value(own)])
+interface CopyRow { day: string; order_id: string; site: string; state: string; worth: number }
+/** Orders come, are paid and go, and the last two days are missing for the south. */
+function copied(seed: number): CopyRow[] {
+  const { below, chance } = dice(seed + 200)
+  const orders = Array.from({ length: 12 }, (_, n) => ({ order_id: `O-${n}`, site: SITES[n % SITES.length]!, worth: 10 + below(90), from: below(5), paid: 2 + below(8), until: chance(0.3) ? 6 : 99 }))
+  return ['2026-10-30', '2026-10-31', '2026-11-02', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'].flatMap((day, at) => orders.flatMap(({ from, paid, until, ...one }) =>
+    (at < from || at > until || (one.site === 'south' && at > 5) ? [] : [{ ...one, day, state: at >= paid ? 'paid' : 'open' }])))
+}
+const ofLastCopy = (rows: readonly CopyRow[]): CopyRow[] => { const last = rows.map((one) => one.day).sort().at(-1); return rows.filter((one) => one.day === last) }
+const worth = (rows: readonly CopyRow[]): string => String(rows.reduce((all, one) => all + one.worth, 0))
+const COPIES: ReadonlyArray<[query: string, byHand: (rows: readonly CopyRow[]) => Array<Array<string | null>>]> = [
+  ['SELECT count(*) FROM copy', (rows) => [[String(ofLastCopy(rows).length)]]],
+  ["SELECT count(*), sum(worth) FROM copy WHERE state = 'open'", (rows) => { const open = ofLastCopy(rows).filter((one) => one.state === 'open'); return [[String(open.length), worth(open)]] }],
+  ['SELECT state, count(*), sum(worth) FROM copy GROUP BY state ORDER BY 1', (rows) => [...Map.groupBy(ofLastCopy(rows), (one) => one.state)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([state, own]) => [state, String(own.length), worth(own)])],
+  ["SELECT order_id FROM copy WHERE state = 'paid' ORDER BY order_id", (rows) => ofLastCopy(rows).filter((one) => one.state === 'paid').map((one) => [one.order_id]).sort(([a], [b]) => (a! < b! ? -1 : 1))],
+  ["SELECT count(*) FROM copy WHERE during(day, '2026-11')", (rows) => [[String(ofLastCopy(rows.filter((one) => one.day.startsWith('2026-11'))).length)]]],
+  ['SELECT day, count(*) FROM copy GROUP BY day ORDER BY 1', (rows) => [...Map.groupBy(rows, (one) => one.day)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([at, own]) => [at, String(own.length)])],
+  ["SELECT count(*) FROM copy WHERE order_id = 'O-3' AND state = 'open'", (rows) => [[String(rows.filter((one) => one.order_id === 'O-3' && one.state === 'open').length)]]],
+]
 const LEDGER: ReadonlyArray<[query: string, byHand: (rows: readonly LedgerRow[]) => Array<Array<string | null>>]> = [
   ['SELECT sum(closing_balance) FROM ledger', (rows) => [[total(ofLastPeriod(rows))]]],
   ['SELECT in_the_bank FROM ledger', (rows) => [[total(ofLastPeriod(rows))]]],
@@ -113,12 +136,13 @@ const QUESTIONS: ReadonlyArray<[query: string, byHand: (rows: readonly StockRow[
 ]
 
 for (const role of ['boss', 'south'] as const) describe(`the stock of each day, for the ${role}`, () => {
-  const askable = askableOf(entries, ['stock', 'item', 'sale', 'balance', 'rate', 'ledger'], () => true, [role], { things: ['product', 'account'], connections: ['crm', 'erp'] })
+  const askable = askableOf(entries, ['stock', 'item', 'sale', 'balance', 'rate', 'ledger', 'copy'], () => true, [role], { things: ['product', 'account'], connections: ['crm', 'erp'] })
   const company = async (seed: number) => {
     const all = made(seed)
     const ledgers = booked(seed)
+    const copies = copied(seed)
     const seen = role === 'south' ? all.stock.filter((one) => one.site === 'south') : all.stock
-    const rows: Record<string, Row[]> = { stock: all.stock.map((one) => [one.day, one.site, one.item_no, String(one.pieces_in_stock), one.stock_value]), item: ITEMS.map((one) => [one, FAMILY[one]!]), sale: all.sale, balance: BALANCES, rate: RATES, ledger: ledgers.map((one) => [one.account_no, one.site, String(one.fiscal_year), String(one.period), String(one.closing_balance), String(one.posted)]) }
+    const rows: Record<string, Row[]> = { stock: all.stock.map((one) => [one.day, one.site, one.item_no, String(one.pieces_in_stock), one.stock_value]), item: ITEMS.map((one) => [one, FAMILY[one]!]), sale: all.sale, balance: BALANCES, rate: RATES, ledger: ledgers.map((one) => [one.account_no, one.site, String(one.fiscal_year), String(one.period), String(one.closing_balance), String(one.posted)]), copy: copies.map((one) => [one.day, one.order_id, one.site, one.state, String(one.worth)]) }
     const objects = [...objectsOf(askable.tables).values()]
     const sources = await MadeUpSources.with(objects.map(({ id, fields }) => ({ id, fields, rows: rows[id]! })))
     const run = async (question: CheckedQuestion, tables: readonly AskableTable[]): Promise<{ rows: readonly Row[]; more: boolean }> => {
@@ -136,7 +160,7 @@ for (const role of ['boss', 'south'] as const) describe(`the stock of each day, 
       if (isAcross(question)) { const answer = await answerNumbers(question, askable, run); return { rows: answer.rows, notes: answer.notes, question } }
       return { rows: (await run(question, askable.tables)).rows, notes: question.notes, question }
     }
-    return { seen, rows, objects, ask, sources, ledgers: role === 'south' ? ledgers.filter((one) => one.site === 'south') : ledgers }
+    return { seen, rows, objects, ask, sources, ledgers: role === 'south' ? ledgers.filter((one) => one.site === 'south') : ledgers, copies: role === 'south' ? copies.filter((one) => one.site === 'south') : copies }
   }
   const plain = (rows: readonly Row[]) => rows.map((row) => row.map((value) => (value !== null && /^-?\d+\.0+$/.test(value) ? value.slice(0, value.indexOf('.')) : value)))
 
@@ -164,6 +188,18 @@ for (const role of ['boss', 'south'] as const) describe(`the stock of each day, 
       const fields = new Map(objects.map((one) => [one.id, one]))
       const said = answerOf(question, (id) => ({ fields: fields.get(id)!.fields, rows: rows[id]!.map((row) => Object.fromEntries(Object.keys(fields.get(id)!.fields).map((name, at) => [name, row[at]!]))), zone: 'UTC', seen: fields.get(id)!.seen!.where }) as never, { today: TODAY, person: null } as never)
       expect([seed, nothing(whole(said))]).toEqual([seed, nothing(known)])
+    }
+  })
+
+  test.each(COPIES)('%s', async (query, byHand) => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const { copies, rows, objects, ask } = await company(seed)
+      const { rows: came, question } = await ask(query)
+      const nothing = (all: ReadonlyArray<ReadonlyArray<string | null>>) => all.map((row) => row.map((value) => (value === '0' ? null : (value ?? null))))
+      expect([seed, nothing(plain(came))]).toEqual([seed, nothing(byHand(copies))])
+      const fields = new Map(objects.map((one) => [one.id, one]))
+      const said = answerOf(question, (id) => ({ fields: fields.get(id)!.fields, rows: rows[id]!.map((row) => Object.fromEntries(Object.keys(fields.get(id)!.fields).map((name, at) => [name, row[at]!]))), zone: 'UTC', seen: fields.get(id)!.seen!.where }) as never, { today: TODAY, person: null } as never)
+      expect([seed, nothing(plain(said))]).toEqual([seed, nothing(byHand(copies))])
     }
   })
 

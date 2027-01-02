@@ -11,7 +11,7 @@ import { allOf, columnOf, columnsIn, mapColumns, partsOf, rightsOf } from '../me
 import type { ObjectField } from '../schema/objects.ts'
 import type { AskableTable } from './askable.ts'
 import type { CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable } from './check.ts'
-import { historyOf } from './histories.ts'
+import { historyOf, isCalledCopy, isNumberOf } from './histories.ts'
 import { type KeptPeriods, orderAt, orderOf, periodsIn } from './kept-periods.ts'
 import { QueryError } from './problem.ts'
 import { both } from './rows.ts'
@@ -22,7 +22,15 @@ type Table = Pick<AskableTable, 'key' | 'fields' | 'name' | 'title'> & Partial<P
  * `times`: the columns that say when it stood so: a day, a year and its month, or the time of a reading. `of`: what has one row at each time, as far as the key says it. `amounts`: what nobody adds up
  * over the times.
  */
-export interface Standing { each: 'day' | 'period' | 'reading'; times: string[]; of: string[]; amounts: string[]; periods?: KeptPeriods }
+export interface Standing {
+  each: 'day' | 'period' | 'reading'
+  times: string[]
+  of: string[]
+  amounts: string[]
+  periods?: KeptPeriods
+  /** Each row is a copy of one thing, such as an order, so that counting them counts the order again and again too. `amounts` can be empty then. */
+  isCopy?: true
+}
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.split(/\s+/).filter(Boolean))
 /** What stands there at the end of a day, as a word of a column or of a table. */
@@ -82,14 +90,14 @@ const HOLDS = setOf(`
 const HOLDS_IN = /タンク|電池|バッテリー|탱크|배터리|储罐|油罐|水箱|电池/
 const ofEither = (name: string, title: string | undefined, words: ReadonlySet<string>, dense: RegExp): boolean => [spaced(name), title ?? ''].some((text) => wordsOf(text).some((word) => words.has(word)) || dense.test(text))
 
-type Said = 'added up' | 'stands' | 'moves' | 'nothing'
+type Said = 'added up' | 'stands' | 'moves' | 'of a day' | 'nothing'
 function says(words: readonly string[], text: string, isColumn: boolean): Said {
   const has = (one: ReadonlySet<string>, within?: RegExp, dense?: RegExp): boolean => words.some((word) => one.has(word) || within?.test(word)) || dense?.test(text) === true
   if (isColumn && has(ADDED_UP, undefined, DENSE.added)) return 'added up'
   if (has(MOVES, MOVES_WITHIN, DENSE.moves) || has(RATIOS)) return 'moves'
   const isPair = PAIRS.some(([one, other]) => words.some((word, at) => word === one && words[at + 1] === other))
   if (isPair || has(STANDS, STANDS_AT_END, DENSE.stands) || has(STANDS, STANDS_AT_BEGIN) || (isColumn && has(STANDS_IN_COLUMN))) return 'stands'
-  return has(OF_A_DAY, OF_A_DAY_WITHIN, DENSE.ofADay) ? 'moves' : 'nothing'
+  return has(OF_A_DAY, OF_A_DAY_WITHIN, DENSE.ofADay) ? 'of a day' : 'nothing'
 }
 const IN_OUT = new Set(['in', 'out'])
 /** "qty_in" came in. "Pieces in stock" and "Value in EUR" did not. */
@@ -98,7 +106,7 @@ function saysOf(name: string, title: string | undefined, isColumn: boolean): Sai
   const own = wordsOf(spaced(name))
   if (isColumn && wentInOrOut(own)) return 'moves'
   const all = [says(own, name, isColumn), ...(title === undefined ? [] : [says(wordsOf(title), title, isColumn)])]
-  return (['added up', 'moves', 'stands'] as const).find((one) => all.includes(one)) ?? 'nothing'
+  return (['added up', 'moves', 'of a day', 'stands'] as const).find((one) => all.includes(one)) ?? 'nothing'
 }
 
 /** A day without a time of day. Several readings of one day are another thing. */
@@ -121,13 +129,15 @@ export function standingOf(table: Table): Standing | null {
   if (!time) return null
   const ofTable = saysOf(name, title, false)
   const isOfHolder = ofEither(name, title, READS, READS_IN) && ofEither(name, title, HOLDS, HOLDS_IN)
+  const of = key.some((one) => time.times.includes(one)) ? key.filter((one) => !time.times.includes(one)) : []
+  const isCopy = [[name, title] as const, ...time.times.map((one) => [one, fields[one]!.title] as const)].some(([own, other]) => isCalledCopy(own, other)) && of.some((one) => isNumberOf(one, name) || isNumberOf(one, title))
   const amounts = Object.entries(fields).flatMap(([own, field]) => {
     if (key.includes(own) || time.times.includes(own) || !isAmount(field)) return []
     const said = saysOf(own, field.title, true)
     // the readings of a table "inventory" can be what came in each time, so there the amount has to say it itself
-    return said === 'stands' || said === 'added up' || (said === 'nothing' && (isOfHolder || (ofTable === 'stands' && time.each !== 'reading')) && !NAMES_SOMETHING.test(spaced(own))) ? [own] : []
+    return said === 'stands' || said === 'added up' || (isCopy && said === 'of a day') || (said === 'nothing' && (isCopy || isOfHolder || (ofTable === 'stands' && time.each !== 'reading')) && !NAMES_SOMETHING.test(spaced(own))) ? [own] : []
   })
-  return amounts.length === 0 ? null : { ...time, of: key.some((one) => time.times.includes(one)) ? key.filter((one) => !time.times.includes(one)) : [], amounts }
+  return amounts.length === 0 && !isCopy ? null : { ...time, of, amounts, ...(isCopy && { isCopy }) }
 }
 function timeOf({ key, fields }: Table): Pick<Standing, 'each' | 'times' | 'periods'> | null {
   const moments = key.filter((one) => isMoment(fields[one]))
@@ -143,8 +153,12 @@ function timeOf({ key, fields }: Table): Pick<Standing, 'each' | 'times' | 'peri
 export function sayStanding(table: AskableTable): string {
   const standing = standingOf(table)
   if (!standing) return ''
-  const { each, times, amounts } = standing
+  const { each, times, amounts, of, isCopy } = standing
   const [time, named] = [times.join(', '), amounts.slice(0, MOST_SAID).join(', ')]
+  if (isCopy) {
+    const begins = ` Each row is a copy of one ${of.join(', ')} ${IN_TIME[each]} (${time}), so each of them stands there again and again.`
+    return mayFind(standing) ? `${begins} A count, a sum and a list take the last ${times.at(-1)} by themselves when you name no time. So for how it is now name none. For a line for each write GROUP BY ${time}.` : `${begins} ${howToName(table.name, standing)}`
+  }
   const begins = ` Each row says how it stood ${IN_TIME[each]} (${time}), so nobody adds ${named} up over several of them.`
   if (each === 'day') return ` Each row says how it stood on one ${time}, so nobody adds ${named} up over several of them. A sum takes the last ${time} of the time that you ask for by itself, and the last one of each month with GROUP BY date_trunc('month', ${time}). So for how it is now name no time. For the average over the days write sum(${amounts[0]!}) / count(DISTINCT ${time}).`
   return mayFind(standing)
@@ -157,12 +171,14 @@ const IN_TIME: Readonly<Record<Standing['each'], string>> = { day: 'on one day',
 /** The program finds the last one by itself: a day, and a year and a month that are numbers. */
 export const mayFind = ({ each, periods }: Pick<Standing, 'each' | 'periods'>): boolean => each === 'day' || periods?.isInOrder === true
 /** How somebody asks for one of them, where no program finds the last one. */
-function howToName(name: string, { each, times, of, amounts }: Standing): string {
-  const [time, amount] = [times.join(', '), amounts[0]!]
+/** What somebody would write for how much there is. */
+const sumIn = ({ amounts: [first] }: Pick<Standing, 'amounts'>): string => (first === undefined ? 'count(*)' : `sum(${first})`)
+function howToName(name: string, { each, times, of, amounts, isCopy }: Standing): string {
+  const [time, amount, all] = [times.join(', '), amounts[0] ?? of[0]!, sumIn({ amounts })]
   if (each !== 'reading') return `Name one, as in WHERE ${times.map((one) => `${one} = …`).join(' AND ')}, or make a line for each with GROUP BY ${time}. The newest one is the first of these lines with ORDER BY ${times.map((one) => `${one} DESC`).join(', ')} LIMIT 1.`
   if (of.length === 0) return `The newest one is SELECT ${time}, ${amount} FROM ${name} ORDER BY ${time} DESC LIMIT 1, and average, min and max go over all of them.`
   const own = of.join(', ')
-  return `Take the newest reading of each: SELECT sum(${amount}) AS ${amount} FROM (SELECT ${own}, ${time}, ${amount}, rank() OVER (PARTITION BY ${own} ORDER BY ${time} DESC) AS place FROM ${name}) AS newest WHERE place = 1. Average, min and max go over all of them.`
+  return `Take the newest ${isCopy ? 'copy' : 'reading'} of each: SELECT ${all}${amounts.length === 0 ? '' : ` AS ${amount}`} FROM (SELECT ${own}, ${time}${amounts.length === 0 ? '' : `, ${amount}`}, rank() OVER (PARTITION BY ${own} ORDER BY ${time} DESC) AS place FROM ${name}) AS newest WHERE place = 1. Average, min and max go over all of them.`
 }
 /** Nobody knows which one is the last, and the sum would count the same again and again. */
 export class NoLastTime extends QueryError {
@@ -271,13 +287,13 @@ export function standsInLines(question: CheckedQuestion, tableAt: (id: string) =
     const shown = question.columns.flatMap((column, at) => { const key = keyAt(column); return key && isOfTime(key) ? [{ at, key }] : [] })
     const isSaid = question.isGrouped ? ofTime.every((key) => shown.some((one) => one.key === key)) : paths.every((path) => shown.some(({ key }) => ofKey(key).includes(path)))
     const times = isSaid ? shown.map(({ at }) => at) : null
-    const [time, amount] = [standing.times.join(', '), standing.amounts[0]!]
+    const time = standing.times.join(', ')
     const says = `Each line says how ${table.name} stood ${IN_TIME[standing.each]} (${time}), and a sum over these lines counts the same again and again. ${mayFind(standing)
-      ? `For how it stands leave ${time} out: sum(${amount}) takes the last one by itself. For the average of the lines write avg() around them.` : howToName(table.name, standing)}`
+      ? `For how it stands leave ${time} out: ${standing.isCopy ? 'a count and a sum take the last one by themselves' : `${sumIn(standing)} takes the last one by itself`}. For the average of the lines write avg() around them.` : howToName(table.name, standing)}`
     question.columns.forEach((column, at) => {
       const key = keyAt(column)
       let stands = key !== null && !isOfTime(key) && ofKey(key).some((path) => amounts.has(path))
-      if ('formula' in column.from) withFunctions(column.from.formula, (one, isAveraged) => { stands ||= one.name === 'sum' && !isAveraged && touches(one.args[0], amounts); return one })
+      if ('formula' in column.from) withFunctions(column.from.formula, (one, isAveraged) => { stands ||= !isAveraged && ((one.name === 'sum' && touches(one.args[0], amounts)) || (one.name === 'count' && standing.isCopy === true && !used.isOptional)); return one })
       if (stands) all[at] = { times, says, isNewest: (order) => times !== null && times.every((time) => order.some((one) => one.at === time && one.isDescending)) }
     })
   }
@@ -343,7 +359,7 @@ function ofTable(question: CheckedQuestion, used: Used, said: AtLastDays['said']
   if (formulas.length === 0) {
     // "which products have run out" is asked of today, and each line that shows no day would stand there once for each of them
     const isShown = keys.some((key) => (key.kind === 'field' ? amounts.has(key.field) : key.kind === 'number' && touches(key.expr, amounts)))
-    if (!mayLook || ofWhere.length > 0 || used.isOptional || !(isShown || touches(question.where, amounts))) return question
+    if (!mayLook || ofWhere.length > 0 || used.isOptional || !(standing.isCopy || isShown || touches(question.where, amounts))) return question
     const last = lastOf([])
     note()
     return { ...question, where: both([...(question.where ? [question.where] : []), last]) }
@@ -357,7 +373,10 @@ function ofTable(question: CheckedQuestion, used: Used, said: AtLastDays['said']
   const lastFor = (one: Call, isAveraged: boolean): Expr | null => {
     if (isAveraged) return null
     const [value, when] = one.name === 'count' ? [undefined, one.args[0]] : one.args
-    const isMeant = one.name === 'sum' ? touches(value, amounts)
+    // whoever names no time asks for the things as they are now, and so do an average and the highest of them
+    const isOfNow = standing.isCopy === true && !used.isOptional && parts.length === 0 && ofWhere.length === 0 && partsOnly(when, paths).length === 0 && !isOfOne(when)
+    const isMeant = isOfNow && !(value && isOnly(value, paths)) ? true : one.name === 'sum' ? touches(value, amounts)
+      : one.name === 'count' && standing.isCopy && !used.isOptional ? !isOfOne(when)
       : one.name === 'count' || one.name === 'count_different' ? !paths.includes(columnOf(value ?? one) ?? '') && mayLook && (touches(when, amounts) || touches(question.where, amounts)) && !(one.name === 'count' && isOfOne(when))
       : false
     const own = partsOnly(when, paths)
@@ -372,7 +391,7 @@ function ofTable(question: CheckedQuestion, used: Used, said: AtLastDays['said']
   if (!last) return question
   // "this month" and "last month" as texts of a CASE: each of them has a last day of its own, and only the text says which one
   if (keys.some((key) => key.kind === 'choice' && key.cases.some(({ when }) => columnsIn(when).some((one) => paths.includes(one))))) {
-    throw new NoLastTime(`${used.table.name} says how it stood ${IN_TIME[standing.each]} (${standing.times.join(', ')}), and these times are made with CASE, so nobody knows the last one of each. Take a column for each of them: sum(${standing.amounts[0]!}) FILTER (WHERE ${standing.each === 'day' ? "during('…')" : standing.times.map((one) => `${one} = …`).join(' AND ')}).`)
+    throw new NoLastTime(`${used.table.name} says how it stood ${IN_TIME[standing.each]} (${standing.times.join(', ')}), and these times are made with CASE, so nobody knows the last one of each. Take a column for each of them: ${sumIn(standing)} FILTER (WHERE ${standing.each === 'day' ? "during('…')" : standing.times.map((one) => `${one} = …`).join(' AND ')}).`)
   }
   note()
   // what holds for every function is a condition of the rows, so that an index can help and no other day is read
@@ -398,7 +417,7 @@ const withMark = (column: CheckedColumn, isOfEach: boolean): CheckedColumn => ('
 function ofChoice(choice: NonNullable<CheckedQuestion['chosen']>[number], used: Used, today: string, said: AtLastDays['said']): NonNullable<CheckedQuestion['chosen']>[number] {
   const { table, standing, paths, amounts } = used
   const conditions = [choice.where, ...choice.tables.map(({ on }) => on?.only ?? null)]
-  if (!mayFind(standing) || !conditions.some((one) => touches(one, amounts)) || conditions.some((one) => one !== null && columnsIn(one).some((path) => paths.includes(path)))) return choice
+  if (!mayFind(standing) || !(standing.isCopy || conditions.some((one) => touches(one, amounts))) || conditions.some((one) => one !== null && columnsIn(one).some((path) => paths.includes(path)))) return choice
   if (!said.some((one) => one.table === table)) said.push({ table, standing, isOfEach: false })
   return { ...choice, where: both([...(choice.where ? [choice.where] : []), onLast(used, [], untilToday(used, today))]) }
 }

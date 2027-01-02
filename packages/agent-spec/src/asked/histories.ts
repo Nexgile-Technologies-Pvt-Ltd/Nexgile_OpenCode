@@ -8,7 +8,7 @@ import type { ObjectField } from '../schema/objects.ts'
 import type { AskableTable } from './askable.ts'
 import type { CheckedQuestion, CheckedTable } from './check.ts'
 import { isDay } from './slips.ts'
-import { wordsOf } from './words.ts'
+import { spaced, wordsOf } from './words.ts'
 
 /** `of`: what its rows are about. `from` and `until`: the days between which a row held. `isToday`: the column that says yes for the row that holds now. */
 export interface History { of: string[]; from: string; until: string; isToday?: string }
@@ -23,6 +23,10 @@ const HOLDS = setOf('valid validity effective gultig gueltig gultigkeit gueltigk
 const OF_A_TOOL = setOf('dbt scd row record version')
 const IS_TODAY = setOf('current latest newest aktuell aktuelle aktueller actuel actuelle actual attuale atual')
 const KEEPS_VERSIONS = setOf('history hist histories historie historisiert historique historial historico storico versions versionen snapshot snapshots scd')
+/** A table that is written down whole again and again: each order stands in it once for each of these days. */
+const COPIES = setOf('snapshot snapshots momentaufnahme momentaufnahmen tagesabzug tagesabzuge instantane instantanes instantanea instantaneas istantanea istantanee')
+const COPIES_IN = /スナップショット|스냅샷|快照/
+export const isCalledCopy = (name: string, title = ''): boolean => [spaced(name), title].some((text) => wordsOf(text).some((word) => COPIES.has(word)) || COPIES_IN.test(text))
 const MADE_UP = setOf('key sk skey scd surrogate')
 
 const textsOf = (name: string, field: ObjectField | undefined): string[] => [name.replaceAll('_', ' '), field?.title ?? '']
@@ -34,7 +38,10 @@ export function historyOf({ key, fields, name = '' }: Pick<AskableTable, 'key' |
   if (days.length === 0 && key.length < 2) return versionsOf(key[0] ?? null, fields, name)
   if (days.length !== 1 || key.length < 2) return null
   const ends = Object.keys(fields).filter((one) => !key.includes(one) && isDay(fields[one]) && says(one, fields[one], LAST_DAY))
-  return ends.length === 1 ? { of: key.filter((one) => one !== days[0]), from: days[0]!, until: ends[0]! } : null
+  const [from] = days as [string]
+  // a copy of each contract for each day, and beside it the day on which the contract ends
+  if ([name, from].some((one) => isCalledCopy(one)) && !says(from, fields[from], FIRST_DAY) && !says(from, fields[from], HOLDS)) return null
+  return ends.length === 1 ? { of: key.filter((one) => one !== from), from, until: ends[0]! } : null
 }
 
 /**
@@ -60,8 +67,14 @@ function versionsOf(key: string | null, fields: AskableTable['fields'], name: st
 }
 /** `carrier` of `carrier_no`, and `kunden` of `kundennr`. Null: it is no number of anything. */
 const baseOf = (name: string): string | null => /^(.{2,}?)_?(?:no|nr|num|number|nummer|id|code|kennung|numero|codigo|codice|key|sk|skey)$/i.exec(name)?.[1]?.toLowerCase() ?? null
-/** "carrier" and "dim_carriers", "kunde" and "kunden". */
-const isOfSame = (own: string, base: string): boolean => own.length > 2 && base.toLowerCase().split(/_|(?<=\p{Ll})(?=\p{Lu})/u).concat(base.toLowerCase()).some((word) => word.startsWith(own) && word.length - own.length < 4)
+/** "carrier" and "dim_carriers", "kunde" and "kunden", "transport_order" and "transport_order_snapshots". */
+function isOfSame(own: string, base: string): boolean {
+  const words = base.split(/_|(?<=\p{Ll})(?=\p{Lu})/u).map((word) => word.toLowerCase())
+  const many = own.split('_').length
+  return own.length > 2 && [base.toLowerCase(), ...words.map((_, at) => words.slice(at, at + many).join('_'))].some((word) => word.startsWith(own) && word.length - own.length < 4)
+}
+/** "order_id" in a table about orders, and "vertragsnr" in one about a "Vertrag". */
+export const isNumberOf = (field: string, table: string): boolean => { const own = baseOf(field); return own !== null && [own, own.replace(/s$/, '')].some((one) => isOfSame(one, table.replaceAll(' ', '_'))) }
 
 /** The newest of these days is the one on which something changed last. It says nothing of up to when the table goes: whoever has lived there since July has no newer row. */
 export const saysHowLong = (table: Pick<AskableTable, 'key' | 'fields'> & Partial<Pick<AskableTable, 'name'>>, field: string): boolean => { const history = historyOf(table); return history !== null && [history.from, history.until].includes(field) }

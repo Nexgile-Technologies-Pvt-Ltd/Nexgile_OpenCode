@@ -3,7 +3,7 @@ import { secondAsked } from '../second-asked.ts'
 
 test('a question for two numbers is known by its words, in every language of the app', () => {
   for (const [question, said] of [
-    ['How many credit notes did we write in December, and over what amount?', 'and over what amount'], ['How many jobs were opened in 2026 and how much did they cost?', 'and how much'], ['What did we sell in May, and for how much?', 'and for how much'],
+    ['How many credit notes did we write in December, and over what amount?', 'and over what amount'], ['How many transport orders are open, and what are they worth?', 'and what are they worth'], ['Wie viele Aufträge sind offen, und was sind sie wert?', 'und was sind sie wert'], ['How many jobs were opened in 2026 and how much did they cost?', 'and how much'], ['What did we sell in May, and for how much?', 'and for how much'],
     ['How many customers do we have and what is their average turnover?', null], ['How many invoices are open, and what total value do they have?', 'and what total value'],
     ['Wie viele Gutschriften haben wir im Dezember 2026 geschrieben, und über welche Summe?', 'und über welche Summe'], ['Wie viele Aufträge sind offen und in welcher Höhe?', 'und in welcher Höhe'], ['Umsatz im Norden im Dezember 2026, und wie viel im Februar?', 'und wie viel'],
     ['Wie viele Verträge laufen und wie hoch ist die Miete?', 'und wie hoch'], ['Wie viele Rechnungen sind offen und mit welchem Gesamtbetrag?', 'und mit welchem Gesamtbetrag'],

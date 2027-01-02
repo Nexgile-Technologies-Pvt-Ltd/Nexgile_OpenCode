@@ -203,6 +203,13 @@ describe('what agents may do with a column, by its name and kind', () => {
     const fields = placed.map.entries.find(({ kind }) => kind === 'object')!.content.fields as Record<string, { agents_may: string[] }>
     expect(Object.entries(fields).map(([name, { agents_may: may }]) => `${name}: ${may.join(' ')}`)).toEqual(['account_no: show join', 'gjahr: show group join', 'period: show group join', 'closing_balance: show add_up', 'posted: show', 'pieces_on_hand: show add_up'])
   })
+  test('is to show a whole number of a copy, which counts nothing because its table is called a snapshot', async () => {
+    const { placed } = await draft({ tables: [table('sales.order_snapshots', { day: 'date', order_id: 'integer', priority: 'integer', worth: 'decimal' }, {
+      primaryKey: ['day', 'order_id'], data: rows(24, (n) => ({ day: `2026-12-0${1 + (n % 2)}`, order_id: n >> 1, priority: n % 4, worth: '5.00' })),
+    })] })
+    const fields = placed.map.entries.find(({ kind }) => kind === 'object')!.content.fields as Record<string, { agents_may: string[] }>
+    expect(Object.entries(fields).map(([name, { agents_may: may }]) => `${name}: ${may.join(' ')}`)).toEqual(['day: show group join', 'order_id: show join', 'priority: show group', 'worth: show add_up'])
+  })
   test('is to join tables for a key, unless it is about a person', () => {
     expect([right('orders', 'customer_id', 'integer', true), right('users', 'email', 'text', true)]).toEqual([['show', 'join'], 'never'])
   })
