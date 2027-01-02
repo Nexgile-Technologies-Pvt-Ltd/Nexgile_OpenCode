@@ -39,7 +39,9 @@ describe('a column that says of which kind a row is', () => {
     const named = (name: string, field: Field): boolean => kinds('select count(*) from job', world({ job: { kind: text('Kind', { agents_may: 'never' }), [name]: field } })).length > 0
     for (const name of ['type', 'job_type', 'category', 'kategorie', 'art', 'klasse', 'tipo', 'categoría', 'catégorie', 'soort', 'reason', 'grund', 'group', 'article', 'Artikel', 'produit']) expect([name, named('zz', text(`The ${name.replaceAll('_', ' ')}`))]).toEqual([name, true])
     for (const name of ['type', 'job_type', 'category', 'art']) expect([name, named(name, text())]).toEqual([name, true])
-    for (const name of ['name', 'city', 'party', 'artist', 'note']) expect([name, named(name, text(name))]).toEqual([name, false])
+    // what a call or a visit was about. A subject somebody has written by hand, and it is another one each time
+    for (const name of ['topic', 'contact_topic', 'Thema', 'sujet', 'argomento', 'Ursache', 'cause']) expect([name, named(name, text())]).toEqual([name, true])
+    for (const name of ['name', 'city', 'party', 'artist', 'note', 'subject', 'because']) expect([name, named(name, text(name))]).toEqual([name, false])
     for (const more of [{ format: 'date' }, { personal: true }, { agents_may: ['show'] }, { agents_may: ['group'] }, { agents_may: 'never' }, { agents_may: ['show', 'group', 'join'] }]) expect([more, named('type', text('Type', more))]).toEqual([more, false])
     expect(named('type', { type: 'integer', title: 'Type', agents_may: ['show', 'group'] })).toBe(false)
   })
@@ -138,4 +140,14 @@ test('a value is said when all its words stand in the question, and one of them 
   // two letters are in every second sentence
   expect(said('what is on hand')).toBe(null)
   expect(valueSaid('orders by phone', ['phone'], [{ value: '30', word: 'phone' }])).toEqual({ value: '30', word: 'phone' })
+})
+
+test('a value is said too by what somebody did', () => {
+  const said = (asking: string, value: string): boolean => valueSaid(asking, asking.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(' '), [{ value, word: value }]) !== null
+  for (const [asking, value] of [
+    ['customers who complained in December', 'complaint'], ['machines that were inspected', 'Inspection'], ['meters we installed', 'installation'], ['parts that we delivered', 'delivery'], ['contracts we renewed', 'renewal'], ['pumps that were replaced', 'replacement'],
+    ['Kunden die reklamiert haben', 'Reklamation'], ['clientes que han reclamado', 'reclamación'], ['clienti che hanno reclamato', 'reclamo'],
+  ] as const) expect([asking, said(asking, value)]).toEqual([asking, true])
+  // a product is no production, and our customers have nothing to do with the customs. Four letters in common are too few to be sure
+  for (const [asking, value] of [['how many products', 'production'], ['the product', 'production'], ['our customers', 'customs'], ['what was used', 'usage'], ['who was asked', 'assembly'], ['rented cranes', 'rental']] as const) expect([asking, said(asking, value)]).toEqual([asking, false])
 })

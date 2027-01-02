@@ -50,8 +50,8 @@ export interface AskableNumber {
   table: string
   formula: Expr
   where: Expr | null
-  /** As a person reads the formula and its condition. */
-  written: { formula: string; where: string | null }
+  /** As a person reads the formula, its condition, and the day by which its rows count, when it has one. */
+  written: { formula: string; where: string | null; day?: string }
   unit: string | null
   currency: string | null
   day: string | null
@@ -170,7 +170,7 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
     if (!formula || (number.where !== undefined && !where)) return []
     return [{
       id, name: queryName(id), title: number.title, description: number.description ?? null, also: number.also ?? [], table: number.object, formula, where,
-      written: { formula: number.formula, where: number.where ?? null }, unit: number.unit ?? currency, currency, day: number.day ?? null,
+      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency, currency, day: number.day ?? null,
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
@@ -201,7 +201,7 @@ function overThings(entries: MapEntries, ids: readonly string[], things: MapForN
     if (number === null) return []
     return [{
       id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && isTable(one.thing) ? one.thing : null,
-      written: { formula: one.formula, where: one.where ?? null }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
+      written: { formula: one.formula, where: one.where ?? null, ...(one.day !== undefined && { day: one.day }) }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
     }]
   })
   return { numbers, map, reach }

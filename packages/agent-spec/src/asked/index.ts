@@ -28,5 +28,7 @@ export { fold, inWords, Question, sayWords, wordsOf, type Term } from './words.t
 export { EVERY_TIME, saysHowLong } from './histories.ts'
 export { CHOSEN_BY, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, isDay, LEFT_OUT, ONE_CURRENCY, OWN_NAMES } from './slips.ts'
 export { type KindColumn, kindsIn, valueSaid, wordsApart, wordsLeft } from './kinds.ts'
+export { type InPlaceOf, inPlaceOfNames } from './closed-names.ts'
+export { type OtherDay, otherDayIn } from './other-days.ts'
 export { AS_IT_STANDS, asItStandsIn, OVER_TOO, UNEXPLAINED, type AsItStands } from './unexplained.ts'
 export { COUNTED_MORE, LOOKED_IN_MORE } from './usual.ts'

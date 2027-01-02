@@ -2,7 +2,7 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, checkQuestion, type KindColumn, kindsIn, valueSaid, wordsApart, wordsLeft } from '@nexgile/agent-spec/asked'
+import { asItStandsIn, checkQuestion, inPlaceOfNames, type InPlaceOf, type KindColumn, kindsIn, type OtherDay, otherDayIn, valueSaid, wordsApart, wordsLeft } from '@nexgile/agent-spec/asked'
 import { ofItsKind } from '@nexgile/shared/databases/answer-notes'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -35,6 +35,10 @@ export interface StandsThere {
   open: string[]
   /** "L-20" and "14 days" that the question says, and neither the query nor a number of the company in it. Whoever asked heard it once, and the card says it when it stays so. */
   unsaid: string | null
+  /** Another day of the same rows than the one by which the query goes, and the question names it: "finished in December", of jobs that were planned for December. */
+  day: string | null
+  /** A list by something else than what the question names, because the names of that are closed: teams in place of technicians. */
+  inPlace: string | null
 }
 /** What was seen of a column. The same is not asked again when a model counts once more. */
 export type SeenThere = Map<string, readonly string[] | null>
@@ -56,9 +60,9 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     if (!checked.ok) return null
     const left = wordsLeft(asking, query, checked.question, askable)
     const apart = wordsApart(asking, query, checked.question, askable)
-    return { unsaid, amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    return { unsaid, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { currencies: [], named: [], open: [], unsaid: found?.unsaid ?? null }
+  const all: StandsThere = { currencies: [], named: [], open: [], unsaid: found?.unsaid ?? null, day: found?.day ? tellDay(found.day) : null, inPlace: found?.inPlace ? tellInPlace(found.inPlace) : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -88,3 +92,6 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
   return all
 }
 const tellOf = ({ table, column }: KindColumn, values: readonly string[]): string => `${column} of ${table} has the value ${[...new Set(values)].map(text).join(' and ')}, and query does not look there: it takes all the others too.`
+const tellDay = ({ by, table, column, word }: OtherDay): string => `The question says "${word}", and query goes by "${by}". ${column} of ${table} is another day of the same rows.`
+const tellInPlace = ({ by, of, closed }: InPlaceOf): string => `The question names "${of}", and query groups by "${by}", which several of them have in common. ${inWords(closed.map((one) => `"${one}"`))} ${closed.length === 1 ? 'is' : 'are'} closed for every question.`
+const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)

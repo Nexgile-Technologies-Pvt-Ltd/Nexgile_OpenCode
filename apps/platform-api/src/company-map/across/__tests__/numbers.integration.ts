@@ -29,6 +29,10 @@ const ENTRIES: Record<string, Record<string, unknown>> = {
   'object/rate': { title: 'Rate', table: 'sales.rates', key: ['month', 'currency'], questions: inSource('erp'), rates: { currency: 'currency', since: 'month', rate: 'euros', into: 'EUR' }, fields: { month: { ...DATE, ...may('show', 'join') }, currency: TEXT, euros: { type: 'string', format: 'decimal', description: 'For one.', ...may('show') } } },
   'link/call-account': { title: 'was with', from: { object: 'call', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' },
   'link/sale-debtor': { title: 'was to', from: { object: 'sale', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' },
+  // the same rows once more, and their customer is the thing itself: nobody says in which of its lists the ERP has them
+  'object/export': { title: 'Export', table: 'sales.abroad', key: ['no'], questions: inSource('erp'), fields: { no: { type: 'integer', description: 'Its number.', ...may('show') }, customer_no: TEXT, sold_on: DATE } },
+  'link/export-customer': { title: 'went to', from: { object: 'export', fields: ['customer_no'], key_rule: { zeros: 'none' } }, to: { thing: 'customer' }, many: 'from' },
+  'number/exports': { title: 'Exports', thing: 'customer', formula: 'count_different(export.no)', unit: 'exports', day: 'export.sold_on' },
   'number/calls': { title: 'Calls', object: 'call', formula: 'count()', unit: 'calls', day: 'called_on' },
   'number/minutes': { title: 'Minutes', object: 'call', formula: 'sum(minutes)', unit: 'minutes', day: 'called_on' },
   // the region is in the CRM, and the invoices are in the ERP
@@ -142,6 +146,21 @@ describe('an answer', () => {
     expect([dollars.size > 0, [...open].some((n) => dollars.has(n)), [...open].some(fits)]).toEqual([true, true, true])
     // it rests on what only chooses too
     expect(both.question.uses.map(({ kind, id }) => `${kind} ${id}`)).toEqual(expect.arrayContaining(['object complaint', 'object sale', 'link complaint-account', 'link sale-debtor', 'number turnover']))
+  })
+  test('with a customer whom a row names and the other source chooses, looks in the list of its own source who of them is missing', async () => {
+    const north = (n: number) => regionOf(n) === 'North'
+    const open = new Set(COMPLAINTS.filter(({ state }) => state === 'open').map(({ customer }) => customer))
+    const OF = 'SELECT 1 FROM customer c'
+    for (const [where, is] of [
+      [`EXISTS (${OF} WHERE c.account_no = export.customer_no AND c.region = 'North')`, north],
+      [`NOT EXISTS (${OF} WHERE c.account_no = export.customer_no AND c.region = 'North')`, (n: number) => !north(n)],
+      [`EXISTS (${OF} JOIN complaint t ON t.account_no = c.account_no WHERE c.account_no = export.customer_no AND t.state = 'open')`, (n: number) => open.has(n)],
+    ] as const) {
+      const asked = await a.ask(`SELECT exports FROM export WHERE ${where}`)
+      expect([where, asked.question.message, asked.answer?.rows]).toEqual([where, null, [[String(SALES.filter(({ customer }) => is(customer)).length)]]])
+      // the customers that are chosen in the CRM are looked for in the ERP's own list of them
+      expect([where, asked.question.parts.map(({ title }) => title)]).toEqual([where, expect.arrayContaining(['Debtor'])])
+    }
   })
   test('with amounts in two currencies asks once more when it knows them, and the record has these parts too', async () => {
     const asked = await a.ask('SELECT region, abroad FROM customer GROUP BY region ORDER BY region')

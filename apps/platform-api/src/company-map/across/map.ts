@@ -137,6 +137,17 @@ export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: Checked
   return [...new Map(objects.map((table) => [table.id, table])).values()]
 }
 
+/**
+ * And where the sources of a number have the things that it goes over. "Jobs of customers in the North": the CRM says who is in the North, and the plan looks in Billing's own list of customers
+ * which of them are missing there. The number names only the CRM's.
+ */
+export function withListsOfThings({ tables }: Pick<Askable, 'tables'>, question: CheckedQuestion, objects: readonly AskableTable[]): readonly AskableTable[] {
+  if (!question.across) return objects
+  const [named, asked] = [new Set(objects.map(({ id }) => id)), new Set(objects.map(({ connection }) => connection))]
+  const lists = tables.flatMap(({ thing }) => (thing?.parts.some(({ table }) => named.has(table.id)) ? thing.parts.flatMap(({ table }) => (table.seen && asked.has(table.connection) && !named.has(table.id) ? [table] : [])) : []))
+  return [...objects, ...new Map(lists.map((table) => [table.id, table])).values()]
+}
+
 /** The entries over which a question about numbers of several sources goes, though it does not name them: the numbers in a number, and the links and things on the way of each sum. */
 export function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
   if (!across) return []

@@ -26,8 +26,8 @@ beforeAll(async () => {
   w = await acrossWorld(async ({ crmShop, erpShop }) => {
     await crmShop.admin.query(`alter table sales.complaints add column kind text, add column sort text, add column code text, add column note_kind text;
       update sales.complaints set kind = (array['damage', 'late delivery', 'repair', 'recall'])[1 + id % 4], sort = (array['Reparatur', 'Wartung'])[1 + id % 2], code = (array['R', 'W'])[1 + id % 2], note_kind = 'note ' || id`)
-    await erpShop.admin.query(`alter table sales.invoices add column net_ct int, add column currency text, add column home text, add column half text, add column rate numeric(9, 4);
-      update sales.invoices set net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', half = case when no % 3 = 0 then '' when no % 3 = 1 then 'EUR' end, rate = case when no % 10 = 0 then 1.05 else 1 end;
+    await erpShop.admin.query(`alter table sales.invoices add column net_ct int, add column currency text, add column home text, add column half text, add column paid_on date, add column rate numeric(9, 4);
+      update sales.invoices set paid_on = sent_on + 40, net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', half = case when no % 3 = 0 then '' when no % 3 = 1 then 'EUR' end, rate = case when no % 10 = 0 then 1.05 else 1 end;
       create table sales.invoice_items (no int, pos int, item_ct int, primary key (no, pos));
       insert into sales.invoice_items select no, pos, 100 * pos from sales.invoices, generate_series(1, 2) pos;
       grant select on sales.invoice_items to ${erpShop.reader}`)
@@ -122,6 +122,20 @@ test('what the map says of the values itself is not asked for', async () => {
   // none of them is a word of the question: the model has read them in the map
   await complaints({ kind: field('Kind', { enum: ['damage', 'late delivery', 'repair', 'recall'] }) })
   expect((await ask('Wie viele Reparaturen waren es?', EACH)).rounds).toBe(1)
+})
+
+test('the question names another day of the same rows than the number goes by: the model hears once which one it is', async () => {
+  const paidOn = { type: 'string', format: 'date', title: 'Paid on', agents_may: ['show', 'group'] }
+  await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), paid_on: paidOn } })
+  const sent = "SELECT turnover FROM invoice WHERE during('2026-05')"
+  const paid = "SELECT turnover FROM invoice WHERE during(paid_on, '2026-05')"
+  const right = await ask('How much was paid in May 2026?', sent, paid)
+  expect(right.told[0]).toContain('The question says "paid", and query goes by "sent_on". paid_on of invoice is another day of the same rows. When the question asks by that day, choose the time with it in WHERE')
+  const [{ euros }] = await w.erpShop.admin.query("select sum(amount)::text as euros from sales.invoices where sent_on + 40 between '2026-05-01' and '2026-05-31'").then(({ rows }) => rows as [{ euros: string }])
+  expect([right.rounds, Number(right.card.value)]).toEqual([2, Number(euros)])
+  // it was told once, and what nobody asked is not told
+  expect((await ask('Which amount did customers pay in May 2026, by the day when it was paid?', sent, sent)).rounds).toBe(2)
+  expect((await ask('What was our turnover in May 2026?', sent)).rounds).toBe(1)
 })
 
 const NET = 'SELECT sum(net_ct) / 100 AS net FROM invoice'

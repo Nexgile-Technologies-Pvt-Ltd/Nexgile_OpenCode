@@ -414,6 +414,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfNames = false
     let isToldOfCodes = false
     let isToldOfKinds = false
+    let isToldOfDay = false
+    let isToldOfInPlace = false
     let isToldOfCurrency = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
@@ -892,6 +894,14 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfKinds = true
           hints.push(stands.named.length > 0 ? `The question says so: ${stands.named.map(({ tell }) => tell).join(' ')} When only these are meant, choose them in WHERE, also in check_query. When all rows are meant, count again as it is.`
             : `${stands.open.join(' ')} query does not look there. When the question means only some of them, in its own words or language, choose them in WHERE, also in check_query, and say so in the title. When it names none of them, count again as it is.`)
+        }
+        if (!isToldOfDay && stands.day !== null) {
+          isToldOfDay = true
+          hints.push(`${stands.day} When the question asks by that day, choose the time with it in WHERE, such as during(that_day, '2026-12'), also in check_query. When not, count again as it is.`)
+        }
+        if (!isToldOfInPlace && stands.inPlace !== null) {
+          isToldOfInPlace = true
+          hints.push(`${stands.inPlace} When the question wants one of them, or a line for each, nobody can give a name: call cannot_answer with why "hidden", and not with something else in its place. When it asks for what query groups by, in its own words or language, count again as it is.`)
         }
         if (!isToldOfCurrency && stands.currencies.length > 0) {
           isToldOfCurrency = true
