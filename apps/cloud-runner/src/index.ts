@@ -43,7 +43,7 @@ import { neverApproves } from './agent-approvals.ts'
 import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
-import { isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, MEMORY_TIDY_FEATURE, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
+import { ENVIRONMENTS_FEATURE, isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, MEMORY_TIDY_FEATURE, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { CLOUD_SIGNIN_POLICY, enabledSignIns, setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { withStandIns } from './key-proxy/stand-ins.ts'
 import { ANY_DICTATION_PLACE } from '@nexgile/shared/dictation'
@@ -101,7 +101,7 @@ import { createShutdown, followParent, installSignalHandlers } from './shutdown.
 import { MachineLoadReader } from './machine-load.ts'
 import { RunnerTunnels, tunnelAsker, TUNNELS_FEATURE, tunnelTokenVerifier } from './tunnels/index.ts'
 import { VolumeHold } from './volume-hold.ts'
-import { BUILD_WORKSPACE_KIND, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
+import { BUILD_WORKSPACE_KIND, PEOPLES_WORKSPACES, buildHost, environmentOf, leaveForCopy, volumeFrom } from './environment/start.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
 import { claimVolume, EXIT_TEMPFAIL, scaledVolumeTimings, VolumeClaimError, type VolumeClaim } from './volume.ts'
 
@@ -1472,6 +1472,8 @@ if (sandboxForced) {
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
       // the platform calls every workspace so in which an agent alone works, and gives none of them the organisation's secrets
       secrets: session?.registration.workspace.kind === 'specs_agent' ? 'never' : Object.keys(getSecretCommandEnv()).length > 0 ? 'some' : 'none',
+      // not where an agent alone works: nobody reads there who could prepare anything
+      couldBePrepared: !environment && PEOPLES_WORKSPACES.has(session?.registration.workspace.kind ?? '') && isFeatureEnabled(ENVIRONMENTS_FEATURE),
     }
   })
   // The editor in the browser is a program for Linux

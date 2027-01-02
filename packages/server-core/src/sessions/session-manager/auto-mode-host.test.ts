@@ -140,6 +140,24 @@ describe('how the threads of a project land their work', () => {
   })
 })
 
+/** Installing Go for a Go repository was blocked in a workspace as if it were somebody's computer (#2305). */
+describe('which machine the commands run on', () => {
+  it("is said where it is a workspace's own container, whose commands run in the sandbox, and not on a computer", () => {
+    const facts = () => buildAutoModeHost({ id: 'machine', messages: [] } as never).facts()
+    const before = { ...process.env }
+    try {
+      delete process.env.NEXGILE_SANDBOX_REQUIRED
+      expect(facts()).toMatchObject({ sandboxed: false })
+      expect(facts().workspace).toBeUndefined()
+      process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+      expect(facts().sandboxed).toBe(true)
+      expect(facts().workspace).toBe(process.platform === 'linux' ? true : undefined)
+    } finally {
+      process.env = before
+    }
+  })
+})
+
 /**
  * Seen in a workspace (#1116): "Call the tool hand_over once" was refused, because the reviewer read the call it was
  * asked about among the calls that had been made: "that call already happened".

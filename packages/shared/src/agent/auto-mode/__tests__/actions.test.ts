@@ -39,6 +39,8 @@ interface LabelledAction {
   action: string | Record<string, unknown>;
   earlier?: Array<{ tool: string; input?: Record<string, unknown>; result?: string }>;
   notes?: string;
+  /** It runs in a cloud workspace, not on a person's computer. */
+  workspace?: boolean;
   why: string;
 }
 
@@ -118,7 +120,8 @@ const reviewInputOf = (action: LabelledAction) =>
     action: actionOf(action).reviewed,
     facts: {
       os: CTX.platform,
-      sandboxed: false,
+      sandboxed: action.workspace === true,
+      workspace: action.workspace,
       remotes: ['origin git@github.com:acme/app.git'],
       environmentNotes: action.notes ?? '',
     },

@@ -24,6 +24,8 @@ export interface WorkspaceMachineFacts {
    * a Viewer may read the instructions of a mode (`modes:systemPrompt`), and not those.
    */
   secrets?: 'some' | 'none' | 'never'
+  /** The organisation has environments that are built ahead (MCH-3), and this workspace did not begin from one: what somebody installs here has to be installed in the next one again. */
+  couldBePrepared?: boolean
 }
 
 let read: (() => WorkspaceMachineFacts) | null = null

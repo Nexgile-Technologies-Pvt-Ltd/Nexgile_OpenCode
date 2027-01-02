@@ -16,11 +16,13 @@ import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-sto
 import { readModeRules } from './mode-sources.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { isOwnContainer } from '../sandbox/settings.ts';
 import { areDatabasesOffered, isCompanyMapOffered } from '../databases/offered.ts';
 import { getModePromptSection, getModeSwitchNotice, getModesListSection, getThreadModesSection, type ModePromptExtras } from './prompt.ts';
 import { isToolOfferedInMode } from './tool-groups.ts';
 import { resolvePromptPlaceholders } from './prompt-placeholders.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
+import { ENVIRONMENT_SETUP_SECTION, WORKSPACE_SETUP_SECTION } from './prompts/coordinator-prompt.ts';
 import { DATA_MAP_NOTE } from './prompts/data-prompt.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
 import { getPreloadedSkillsSection, type PreloadedSkill } from './delegated-agent.ts';
@@ -131,6 +133,7 @@ function rememberBuiltInModes(): void {
   if (areModesRemembered) return;
   areModesRemembered = true;
   for (const mode of DEFAULT_MODES) ours(resolvePromptPlaceholders(`${getModePromptSection(mode)}${getModeSwitchNotice(mode)}`));
+  ours(WORKSPACE_SETUP_SECTION);
   ours(getModesListSection(DEFAULT_MODES));
   ours(getThreadModesSection(DEFAULT_MODES));
   ours(getDesignSystemSection({ lookup: { problems: [] } }));
@@ -192,7 +195,8 @@ export function getSessionModePromptSection(modeSlug: string | null | undefined,
   const mode = resolveSessionMode(modeSlug, customModes);
   // The shipped files' paths in place of their placeholders, over the whole section (role,
   // instructions and rules), so none reaches the model verbatim (Coding Agent `resolvePromptPlaceholders`)
-  const section = getModePromptSection(mode, modePromptExtras(mode, ctx));
+  const written = getModePromptSection(mode, modePromptExtras(mode, ctx));
+  const section = mode.slug === COORDINATOR_MODE_SLUG && isOwnContainer() ? written.replace(ENVIRONMENT_SETUP_SECTION, () => WORKSPACE_SETUP_SECTION) : written;
   const preloaded = ctx.subtask ? getPreloadedSkillsSection(preloadedSkillsFor(mode, ctx)) : '';
   return resolvePromptPlaceholders(`${section}${modesListFor(mode, customModes)}${preloaded ? `\n${preloaded}\n` : ''}`);
 }

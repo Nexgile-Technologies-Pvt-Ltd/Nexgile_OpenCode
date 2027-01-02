@@ -251,6 +251,9 @@ export function isSandboxForced(env: NodeJS.ProcessEnv = process.env): boolean {
   return env[SANDBOX_REQUIRED_ENV] === '1';
 }
 
+/** True where the machine is a workspace's own container: nobody's computer, and no Windows or Mac of a company either (MCH-11). */
+export const isOwnContainer = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean => isSandboxForced(env) && ownSystem(env, platform) === null;
+
 /** The values forced mode fixes, or null when nothing is forced (the desktop). */
 export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
   if (!isSandboxForced(env)) return null;

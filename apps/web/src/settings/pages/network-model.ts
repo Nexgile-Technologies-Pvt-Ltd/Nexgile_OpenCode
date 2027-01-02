@@ -12,6 +12,7 @@
  * - A refused save (`validation_failed`) names each entry by `details[].path` (`body.allowedHosts.<n>`).
  */
 import { EGRESS_MAX_HOSTS, EgressHost, memberAllows, type MemberStanding } from '@nexgile/platform-client'
+import { BUILD_HOSTS, hostsMissingIn, type BuildHosts } from '@nexgile/shared/sandbox/build-hosts'
 import { PROVIDER_SIGN_IN_HOSTS } from '@/components/sources/provider-hosts'
 import providerHostsFile from '../../../../../infra/runner/security/provider-hosts.json'
 
@@ -56,28 +57,20 @@ export const NETWORK_PRESETS: readonly NetworkPreset[] = [
 ]
 
 /**
- * What builds of a language ask for beside GitHub's releases, each host found by a real download: the language itself,
- * its build tools and its packages, with the hosts they redirect to (`plugins.gradle.org` to its artifacts' host, Go's
- * module proxy to Google's storage for a large module).
+ * What builds of a language ask for beside GitHub's releases. An agent names these buttons to the person when a host is missing (`build-hosts.ts`), so
+ * their hosts stand there for both, and a test holds its names to the words on them.
  */
-export const BUILD_PRESETS: readonly NetworkPreset[] = [
-  {
-    id: 'java',
-    labelKey: 'web.settings.network.presetJava',
-    hosts: ['repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'plugins-artifacts.gradle.org', 'services.gradle.org', 'api.adoptium.net', 'api.foojay.io'],
-  },
-  { id: 'dotnet', labelKey: 'web.settings.network.presetDotnet', hosts: ['api.nuget.org', 'dot.net', 'builds.dotnet.microsoft.com'] },
-  { id: 'go', labelKey: 'web.settings.network.presetGo', hosts: ['go.dev', 'dl.google.com', 'storage.googleapis.com'] },
-  { id: 'rust', labelKey: 'web.settings.network.presetRust', hosts: ['sh.rustup.rs', 'static.rust-lang.org'] },
-  { id: 'php', labelKey: 'web.settings.network.presetPhp', hosts: ['repo.packagist.org', 'packagist.org', 'getcomposer.org'] },
-  { id: 'ruby', labelKey: 'web.settings.network.presetRuby', hosts: ['rubygems.org', 'index.rubygems.org'] },
-  { id: 'conda', labelKey: 'web.settings.network.presetConda', hosts: ['conda.anaconda.org'] },
-  {
-    id: 'browsers',
-    labelKey: 'web.settings.network.presetBrowsers',
-    hosts: ['cdn.playwright.dev', 'playwright.download.prss.microsoft.com', 'storage.googleapis.com', 'googlechromelabs.github.io', 'download.cypress.io', 'cdn.cypress.io'],
-  },
-]
+const BUILD_LABELS: Readonly<Record<BuildHosts['id'], string>> = {
+  java: 'web.settings.network.presetJava',
+  dotnet: 'web.settings.network.presetDotnet',
+  go: 'web.settings.network.presetGo',
+  rust: 'web.settings.network.presetRust',
+  php: 'web.settings.network.presetPhp',
+  ruby: 'web.settings.network.presetRuby',
+  conda: 'web.settings.network.presetConda',
+  browsers: 'web.settings.network.presetBrowsers',
+}
+export const BUILD_PRESETS: readonly NetworkPreset[] = BUILD_HOSTS.map(({ id, hosts }) => ({ id, labelKey: BUILD_LABELS[id], hosts }))
 
 /**
  * MCH-5: where Docker and `apt-get` in a workspace fetch from, shown while the organisation has them (docs/cloud/docker-in-a-workspace.md).
@@ -101,8 +94,7 @@ export const EDITOR_PRESET: NetworkPreset = { id: 'editor', labelKey: 'web.setti
 export const ANDROID_PRESET: NetworkPreset = { id: 'android', labelKey: 'web.settings.network.presetAndroid', hosts: ['dl.google.com', 'maven.google.com'] }
 
 /** Those of a preset that a list of allowed hosts does not let through. */
-export const missingHosts = ({ hosts }: Pick<NetworkPreset, 'hosts'>, allowed: readonly string[]): string[] =>
-  hosts.filter((host) => !allowed.some((one) => one === host || (one.startsWith('*.') && host.endsWith(one.slice(1)))))
+export const missingHosts = ({ hosts }: Pick<NetworkPreset, 'hosts'>, allowed: readonly string[]): string[] => hostsMissingIn(hosts, allowed)
 
 export type HostFault = 'scheme' | 'port' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'
 

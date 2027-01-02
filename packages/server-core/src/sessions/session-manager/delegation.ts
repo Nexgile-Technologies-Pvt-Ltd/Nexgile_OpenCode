@@ -16,6 +16,7 @@
  */
 
 import { clampPermissionMode, getPermissionMode, getThreadBranches, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap, setSessionKeptApart, setSessionUnwatched, setSessionVerbatim, setTryOutCallbacks } from '@nexgile/shared/agent'
+import { isOwnContainer } from '@nexgile/shared/sandbox/settings'
 import type { ThreadOwnBranches } from '@nexgile/shared/threads/approvals'
 import {
   ATTEMPT_COMPLETION_ACK,
@@ -177,6 +178,12 @@ export function delegatorsOf(childId: string): string[] {
 export function threadWaitsOn(sessionId: string): boolean {
   return isThreadSession(sessionId) || delegatorsOf(sessionId).some(id => isThreadSession(id))
 }
+
+/**
+ * Whether an install of a runtime or of a system package in this session is the person's to allow. On a person's computer, and on a company's own Windows or
+ * Mac, in every thread. Not in a workspace's own container: nobody's computer changes there, and the reviewer decides it as in a chat of the same workspace.
+ */
+export const installWaitsForPerson = (sessionId: string): boolean => !isOwnContainer() && threadWaitsOn(sessionId)
 
 /**
  * HND-07: the branches of the project thread this session works for (it is the thread, or a

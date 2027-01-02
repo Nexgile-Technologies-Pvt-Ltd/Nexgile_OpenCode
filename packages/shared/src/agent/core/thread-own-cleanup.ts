@@ -18,6 +18,11 @@
  *   (a folder: every entry, at most `TEMP_ENTRIES_MAX`), or no longer there. There a `*` or `?` in
  *   the last part of a path (`/tmp/build-*`) is allowed too, when all that it matches is: a test
  *   run that was ended leaves folders with random names behind;
+ * - or, in a cloud workspace's own container, the same inside the folders of the home folder in which
+ *   languages and tools are installed (`~/.local`, `~/go`, `~/.cargo`, `sandbox/tool-folders.ts`): who
+ *   installs one writes `rm -rf ~/.local/jdk-21` before it unpacks the archive there, although nothing is
+ *   there yet. Two threads of three with a real model stopped at that and waited for the person, with
+ *   their work not begun (#2305). A link there that it made itself is its own too, without what it leads to. On a person's computer that folder holds what the person has installed;
  * - or what the line itself has just made with `mktemp` and names by its variable (`T=$(mktemp -d); …;
  *   rm -rf "$T"`), when nothing else can have given that variable a value.
  *
@@ -48,6 +53,8 @@ export interface ThreadOwnCleanupContext {
   workingDirectory: string;
   /** Folders a cleanup never reaches into or contains (the app's config folder, the workspace). */
   protectedFolders: readonly string[];
+  /** In a workspace's own container: where languages and tools are installed (`installFolders`). Empty elsewhere. */
+  installFolders?: readonly string[];
 }
 
 /** The OS temp folders: the app's (`os.tmpdir()`) and, off Windows, `/tmp`, which commands name by itself. */
@@ -57,6 +64,8 @@ function tempFolders(): string[] {
 
 /** At most this many entries of a temp folder are looked at; a bigger one asks. */
 const TEMP_ENTRIES_MAX = 2_000;
+/** And this many of an installed language: Go has 15,000 files, a JDK 500. */
+const INSTALLED_ENTRIES_MAX = 20_000;
 
 function real(path: string): string {
   try {
@@ -111,15 +120,17 @@ function asCommitted(worktree: string, target: string): boolean {
   }
 }
 
+const madeAt = (s: { birthtimeMs: number; mtimeMs: number }): number => (s.birthtimeMs > 0 ? s.birthtimeMs : s.mtimeMs);
+
 /** Made after `since`: a missing file, or a file or folder whose every entry was. Links are never. */
-function madeSince(target: string, since: number): boolean {
+function madeSince(target: string, since: number, most = TEMP_ENTRIES_MAX): boolean {
   let stat;
   try {
     stat = lstatSync(target);
   } catch {
     return true;
   }
-  const made = (s: { birthtimeMs: number; mtimeMs: number }) => (s.birthtimeMs > 0 ? s.birthtimeMs : s.mtimeMs) >= since;
+  const made = (s: { birthtimeMs: number; mtimeMs: number }) => madeAt(s) >= since;
   if (stat.isSymbolicLink() || !made(stat)) return false;
   if (!stat.isDirectory()) return stat.isFile();
   const queue = [target];
@@ -133,7 +144,7 @@ function madeSince(target: string, since: number): boolean {
       return false;
     }
     for (const name of names) {
-      if (++seen > TEMP_ENTRIES_MAX) return false;
+      if (++seen > most) return false;
       const path = join(dir, name);
       let entry;
       try {
@@ -149,10 +160,14 @@ function madeSince(target: string, since: number): boolean {
   return true;
 }
 
-function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnCleanupContext): boolean {
+function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnCleanupContext, intoLink = false): boolean {
   const path = realTarget(target);
+  const installs = (ctx.installFolders ?? []).some(folder => strictlyInside(real(folder), path));
   try {
-    if (lstatSync(path).isSymbolicLink()) return false;
+    // A link that it made itself to a program that it installed (`~/.local/bin/go`) goes alone, and what it leads to stays. `link/` is the folder
+    // that it leads to
+    const at = lstatSync(path);
+    if (at.isSymbolicLink()) return installs && !intoLink && grant.since !== undefined && madeAt(at) >= grant.since;
   } catch {
     // Not there: nothing to lose, but it must still be one of the places below.
   }
@@ -164,10 +179,10 @@ function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnC
     if (strictlyInside(worktree, path)) return untracked(worktree, path) || asCommitted(worktree, path);
   }
   if (grant.since === undefined) return false;
-  if (!tempFolders().some(temp => strictlyInside(temp, path))) return false;
+  if (!installs && !tempFolders().some(temp => strictlyInside(temp, path))) return false;
   const guarded = [...ctx.protectedFolders, ...(grant.worktree ? [grant.worktree] : [])].map(real);
   if (guarded.some(folder => insideOrSame(folder, path) || insideOrSame(path, folder))) return false;
-  return madeSince(path, grant.since);
+  return madeSince(path, grant.since, installs ? INSTALLED_ENTRIES_MAX : undefined);
 }
 
 /** Whether everything that `/tmp/build-*` matches now is the thread's own, in a temp folder or below one. */
@@ -246,7 +261,7 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
       if (!name && resolved(word).some(at => gone.some(target => insideOrSame(target, at) || insideOrSame(at, target)))) return false;
     }
     for (const word of found.words) {
-      if (!resolved(word).every(target => ownTarget(target, grant, ctx))) return false;
+      if (!resolved(word).every(target => ownTarget(target, grant, ctx, word.endsWith('/')))) return false;
     }
     return true;
   } catch {

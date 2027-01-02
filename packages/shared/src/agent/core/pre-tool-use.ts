@@ -26,6 +26,7 @@
 import { TOOL_SCRIPT_SERVER } from '../tool-script/names.ts';
 import { existsSync, readFileSync } from '../../utils/guarded-fs.ts';
 import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { expandPath } from '../../utils/paths.ts';
 import { withPlainPaths } from '../../utils/file-place.ts';
@@ -115,6 +116,8 @@ import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks,
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadOwnCleanup } from './thread-own-cleanup.ts';
+import { installFolders } from '../../sandbox/tool-folders.ts';
+import { isOwnContainer } from '../../sandbox/settings.ts';
 import { threadFolderRefusal } from '../../threads/folders.ts';
 import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
@@ -1799,6 +1802,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     && threadOwnCleanup(String(input.command ?? ''), getThreadApprovals(sessionId), {
       workingDirectory: workingDirectory ?? workspaceRootPath,
       protectedFolders: [resolveConfigDir(), workspaceRootPath],
+      installFolders: isOwnContainer() ? installFolders(homedir()) : [],
     });
   if (ownCleanup) onDebug?.(`Always-ask (deletion) skipped: the thread deletes only what it made (${toolName})`);
   if (alwaysAsk && !leftToMode && !ownCleanup) {

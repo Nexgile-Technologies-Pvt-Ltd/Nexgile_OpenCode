@@ -138,7 +138,7 @@ not see it) holds the organisation's extra allowed hosts, one per line: an exact
 or `*.example.com` for every name under it, at most 200. Each wrong line is named before you save (a scheme, a path or a
 port, an IP address, a wildcard anywhere but the front, more than 253 characters, a second copy, the 201st entry), **Save**
 waits for a change, and buttons add the hosts of the built-in Google, Microsoft and Slack sources and those that
-building Java, .NET, Go, Rust, PHP and Ruby projects, conda-forge's packages or a browser for Playwright, Puppeteer or
+building Java, .NET, Go, Rust, PHP and Ruby projects (PHP and Ruby themselves come from conda-forge), conda-forge's packages or a browser for Playwright, Puppeteer or
 Cypress needs (`network-model.ts`; each host was found by a real download). The page also lists,
 read only, the hosts every workspace reaches anyway (package registries, GitHub and the AI providers). The list is
 `GET` and `PUT /api/v1/orgs/:orgId/settings/egress` (a change is audited as `org.egress_changed` with the hosts added

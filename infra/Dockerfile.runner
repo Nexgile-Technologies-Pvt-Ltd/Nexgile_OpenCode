@@ -232,6 +232,9 @@ ARG PYTHON_VERSION=3.12
 ARG DEBUGPY_VERSION=1.8.22
 ARG DEBUGPY_SHA256_AMD64=8a697acec45dbc70d17fb5d9f4f61989fc294d273c69de487fd10cb35fdd75eb
 ARG DEBUGPY_SHA256_ANY=a9e9d3550e15ca479c59333e90845029190531f0cacfedab3b815a57bd913947
+ARG MICROMAMBA_VERSION=2.10.0-0
+ARG MICROMAMBA_SHA256_AMD64=443d1d661dae658b6759b11202ab3f914678e4a0fff571d27c0d574182d1b520
+ARG MICROMAMBA_SHA256_ARM64=5a4b89f59e08f077d2110b791b803ee0984478e2768fe3274d9300ee6bff603d
 ARG NODE_VERSION=24.24.0
 ARG NODE_SHA256_AMD64=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 ARG NODE_SHA256_ARM64=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31
@@ -330,6 +333,24 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     chmod -R go-w /opt/ms-playwright; \
     cd /; \
     rm -rf /tmp/playwright /root/.bun /root/.cache /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+# micromamba, one program of 19 MB, for the languages that the image does not have (#2305): PHP and Ruby have no archive of their
+# makers for Linux, and without root rights nobody can install a Debian package, so no button under Settings > Network access led
+# to them. conda-forge has both, and most other languages. `commands.sh` says where it keeps what it downloads.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) mamba_arch=64; mamba_sha="$MICROMAMBA_SHA256_AMD64" ;; \
+      arm64) mamba_arch=aarch64; mamba_sha="$MICROMAMBA_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 -o /tmp/micromamba "https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}/micromamba-linux-${mamba_arch}"; \
+    echo "${mamba_sha}  /tmp/micromamba" | sha256sum -c -; \
+    install -m 0755 /tmp/micromamba /usr/local/bin/micromamba; \
+    test "$(micromamba --version)" = "${MICROMAMBA_VERSION%-*}"; \
+    rm -f /tmp/micromamba
+COPY --chmod=0644 infra/notices/micromamba.txt /usr/share/doc/nexgile/micromamba.txt
 
 # The screen for programs that are no web page (MCH-7; apps/cloud-runner/src/screen/): the X server without a graphics card,
 # a small window manager, and the libraries that programs in GTK, Qt, Electron, Java and LibreOffice load at their start

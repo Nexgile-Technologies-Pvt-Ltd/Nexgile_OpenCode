@@ -99,7 +99,13 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - A thread whose title is in Japanese, Arabic or another script without Latin letters gets a branch that says what it is for, no longer `task`. The hundredth thread of one title starts again.
 - Arabic and Hebrew are laid out from the right in chats, reports and the fields that you write in. Code in them stays from left to right.
 - A file whose name has letters of another language (`docs/übersicht.md`, `site/商品案内.html`) is a link in an answer and opens beside the chat.
+- In a cloud workspace without Java, Go, Rust, .NET, PHP or Ruby, a thread repairs the code at once. Until now a small repair could wait for another thread that installs the language, and that one for your approval of `sudo apt-get install`, which does not work there. When the addresses of a language are not allowed, the thread names the one button in Settings > Network access that allows them.
+- In a cloud workspace, Auto lets an agent install the language that a project needs. Until now its reviewer refused that almost every time, also after an owner had allowed the addresses. Clearing the place for it (`rm -rf ~/.local/jdk-21`) no longer waits for your approval there.
+- PHP and Ruby can be installed in a cloud workspace: it has micromamba now, and the buttons **PHP** and **Ruby** in Settings > Network access allow conda-forge too. **PHP** also allows the address that Composer takes packages from; without it `composer install` failed for each of them.
+- **Write it for me** in Settings > Environments no longer leaves out the step that installs the language which the repository needs.
+- A thread in a cloud workspace may look at the packages that it has installed (`~/go`, `~/.m2`) without asking you for the folder.
 - An agent no longer warns you of an instruction that the app itself had put under a skill ("this skill can switch on checks").
+- A thread to which the coordinator writes after a restart of the app, or after its workspace was stopped and started, keeps what the project allows it. Until now it asked you before it deleted its own files and before each command that Thread approvals allows, the reviewer of Auto did not know what you had asked for, and **Verify threads** checked nothing.
 
 ## Breaking Changes
 

@@ -163,6 +163,8 @@
     "./sandbox/graphics": "./src/sandbox/graphics.ts",
     "./sandbox/chat-ports": "./src/sandbox/chat-ports.ts",
     "./sandbox/own-system": "./src/sandbox/own-system.ts",
+    "./sandbox/build-hosts": "./src/sandbox/build-hosts.ts",
+    "./sandbox/tool-folders": "./src/sandbox/tool-folders.ts",
     "./sandbox/settings": "./src/sandbox/settings.ts",
     "./git/person-git": "./src/git/person-git.ts",
     "./git/own-programs": "./src/git/own-programs.ts",

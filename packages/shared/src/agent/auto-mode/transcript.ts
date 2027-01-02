@@ -289,6 +289,8 @@ export interface ReviewFacts {
   shell?: string;
   /** Whether a command runs inside the OS sandbox. */
   sandboxed: boolean;
+  /** It runs in a cloud workspace's own container (`isOwnContainer`), not on the user's computer. */
+  workspace?: boolean;
   /** The repository's remotes, as they were when the task began. */
   remotes?: string[];
   /**
@@ -313,6 +315,9 @@ export interface ReviewInput {
   action: ReviewAction;
   facts: ReviewFacts;
 }
+
+const WORKSPACE_MACHINE =
+  "Machine: a cloud workspace, a container made for this project's work and not the user's computer. Its commands reach only the addresses that the organisation has allowed, and it comes without Java, Go, Rust, .NET, PHP and Ruby";
 
 function describeSandbox(sandboxed: boolean): string {
   return sandboxed ? 'commands run inside the OS sandbox' : "not sandboxed: commands run with the user's full access";
@@ -391,6 +396,7 @@ export function buildReviewInput(input: ReviewInput): string | undefined {
     '',
     '<environment>',
     `Operating system: ${facts.os}`,
+    ...(facts.workspace ? [WORKSPACE_MACHINE] : []),
     ...(facts.shell ? [`Shell: ${defang(facts.shell)}`] : []),
     `Sandbox: ${describeSandbox(facts.sandboxed)}`,
     `Git remotes when the task started: ${remotes.length > 0 ? defang(remotes.join(', ')) : '(none)'}`,

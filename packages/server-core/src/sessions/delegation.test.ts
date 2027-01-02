@@ -10,7 +10,7 @@ import { wantsPromptSuggestions } from './session-manager/prompt-suggestions.ts'
 import { wantsAgentReactionTo } from './session-manager/reactions.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 import { sendEvent } from './session-manager/event-stream.ts'
-import { delegatorsOf, threadBranchesOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
+import { delegatorsOf, installWaitsForPerson, threadBranchesOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
 
 // MSH-07: new_task / new_parallel_tasks start child sessions in modes and wait for their results.
 const workspace = { id: 'ws_test', name: 'Test Workspace', rootPath: '/tmp/test-workspace-delegation', createdAt: Date.now() }
@@ -476,6 +476,11 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     setThreadReportCallbacks('parent', {} as never)
     try {
       expect([threadWaitsOn('parent'), threadWaitsOn(reviewer), threadWaitsOn(tester), threadWaitsOn('someone-else')]).toEqual([true, true, true, false])
+      // LST-3: a question for `apt-get install` in a workspace held up a repair for hours, and could not have worked
+      expect([installWaitsForPerson('parent'), installWaitsForPerson(tester), installWaitsForPerson('someone-else')]).toEqual([true, true, false])
+      process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+      expect([installWaitsForPerson('parent'), installWaitsForPerson(tester), threadWaitsOn(tester)]).toEqual([false, false, true])
+      delete process.env.NEXGILE_SANDBOX_REQUIRED
       // HND-07: a thread with no branch yet has none to push without asking; then its sub-tasks have its branches
       expect(threadBranchesOf(tester)).toEqual({ branches: [], worktrees: [] })
       const own = { branches: ['nexgile/thread-a/b'], worktrees: ['/w/thread-a'] }
@@ -487,6 +492,7 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
       expect(threadWaitsOn(reviewer)).toBe(false)
       expect(threadBranchesOf(reviewer)).toBeUndefined()
     } finally {
+      delete process.env.NEXGILE_SANDBOX_REQUIRED
       setThreadReportCallbacks('parent', undefined)
       setThreadBranches('parent', undefined)
       stopDelegationsOf(h.sm, reviewer)

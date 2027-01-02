@@ -24,6 +24,7 @@
 import { formatCommandTimeout } from '../agent/core/command-timeout.ts';
 import type { WorkspaceDatabase, WorkspaceMachineFacts } from '../agent/workspace-machine.ts';
 import { ours } from '../message-rules/own-texts.ts';
+import { BUILD_HOSTS, hostsMissingIn, type BuildHosts } from '../sandbox/build-hosts.ts';
 import type { OwnSystem } from '../sandbox/own-system.ts';
 import { shellProfileNote, type TerminalProfile } from '../terminal/profiles.ts';
 import type { WindowsBash } from '../terminal/windows-bash.ts';
@@ -145,6 +146,24 @@ function databaseLines(on: readonly WorkspaceDatabase[] | null): string[] {
   ];
 }
 
+/**
+ * The languages that cannot be built here because their hosts are not allowed, each with the one button that allows them. Asked for a repair of one line in
+ * a Java repository, an agent tried 20 ways to Maven's packages and then named single hosts, of which the next one was missing again after the restart.
+ */
+function languagesLine(hosts: readonly string[]): string | null {
+  const missing = BUILD_HOSTS.filter(({ id, hosts: needed }) => LANGUAGES.has(id) && hostsMissingIn(needed, hosts).length > 0);
+  if (missing.length === 0) return null;
+  const go = missing.some(({ id }) => id === 'go')
+    // What the workflows of GitHub install Go from; its modules come from the proxy, which is allowed
+    ? ' Go itself also comes from GitHub, so a Go project mostly needs no button: https://raw.githubusercontent.com/actions/go-versions/main/versions-manifest.json names the archive of each version. It has no folder of its own inside, so unpack it into a new `~/.local/go`; the program is then `~/.local/go/bin/go`.'
+    : '';
+  return `- Not all hosts of these languages are among them: ${missing.map(({ name }) => name).join(', ')}. Settings > Network access has one button for each, under "To build code", which adds all that the language and its packages need.${go} When the task needs one of them and a host of it is refused, stop looking for it at once, and name the button to the user instead of single hosts.`;
+}
+const LANGUAGES: ReadonlySet<BuildHosts['id']> = new Set(['java', 'dotnet', 'go', 'rust', 'php', 'ruby']);
+
+/** Whoever installs in a workspace by hand does it again in the next one (docs/cloud/environments.md). Without this line nobody heard that there is another way. */
+const PREPARED_LINE = '- This workspace began without a prepared environment, and the organisation can have one. When you had to install a language, a tool or many packages for the task, or could not, add one sentence to your summary: an owner or admin can have it installed once for every new workspace in the cloud, under Settings > Environments, where "Write it for me" lets an agent describe the repository. Say it once, and set nothing of that up yourself.';
+
 /** What is different where the workspace is no container (docs/cloud/own-machines-windows-macos.md). */
 const OWN_SYSTEM_LINES: Record<OwnSystem, readonly string[]> = {
   windows: [
@@ -193,10 +212,12 @@ function secretsLine(there: WorkspaceMachineFacts['secrets'], heldBackBy: string
 function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cloudMemoryMb: memoryMb, cloudMachine: machine, ownSystem, ruledBy }: EnvironmentFacts): string[] {
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
+  // Where a set of rules names the hosts, the button alone does not help; on a company's own computer its administrator installs a language
+  const languages = ruledBy?.network === undefined && !ownSystem ? languagesLine(hosts) : null;
   return [
     ...(ownSystem ? ownSystemLines(ownSystem, machine?.phones) : [
       `- This is a cloud workspace: a Linux container ${machine?.packages ? 'in which `sudo apt-get install <package>` adds Debian packages, which stay' : 'without root, so there is no `sudo` and no `apt-get`'}. The code and what package managers and installers keep in their usual folders of the home folder (\`~/.local\`, \`~/.cache\`, \`~/.cargo\`, \`~/.gradle\`, \`~/.m2\`, \`~/go\` and others) stay; the rest of the home folder is read-only. \`/tmp\` is small, uses the memory, and is emptied. Only commands see it: a picture or a script for your file tools goes into the working folder. What \`dev_server\` runs has a \`/tmp\` of its own too.`,
-      `- Installed: Node.js 24 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH.`,
+      `- Installed: Node.js 24 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, micromamba, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH: Java, Go, Rust and .NET from the archive that its makers give out; PHP and Ruby, which have none for Linux, from conda-forge (\`micromamba create -y -p ~/.local/php -c conda-forge php\`). Not with an installer that one command downloads and runs (\`curl … | sh\`): in auto mode that always waits for a person.`,
       ...databaseLines(machine?.databases ?? null),
       ...phoneLines(machine?.phones),
       machine?.docker
@@ -216,6 +237,8 @@ function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cl
         ? 'an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started'
         : `the rules name the hosts of this work, so an owner or admin of the organisation adds them in Settings > Rule sets to the rules that do so${ruledBy.network}, and in Settings > Network access where they are not there yet`
     }.`,
+    ...(languages ? [languages] : []),
+    ...(machine?.couldBePrepared && !ownSystem ? [PREPARED_LINE] : []),
     // A script wanted a key that nobody had entered. Its agent looked for it with 25 commands: in old commits, in the home folder, in the app's own files and at other repositories
     secretsLine(machine?.secrets, ruledBy?.secrets),
     // An agent asked to delete a source tried a dozen commands: `rm` in the shell met a read-only folder, and as a dev

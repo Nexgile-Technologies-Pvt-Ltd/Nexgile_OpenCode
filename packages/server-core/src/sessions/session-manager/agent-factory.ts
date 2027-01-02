@@ -92,7 +92,7 @@ import { lookAt3dModel } from '../../services/model-pictures'
 import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
-import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
+import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, installWaitsForPerson, waitForBackgroundSubtasks } from './delegation'
 import { startBatchWorkers } from './batch'
 import { teamToolCallbacksFor } from './agent-teams'
 import { branchStartTotals } from '../turn-usage'
@@ -957,8 +957,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       reviewer: buildAutoModeHost(managed),
       isAttended: () => isAttendedSession(managed),
       // A project thread's install of a runtime or system package asks the person, never the
-      // reviewer; so does a sub-task's the thread waits for, whose asks show on the thread (THR-22)
-      asksBeforeInstalls: () => threadWaitsOn(managed.id),
+      // reviewer; so does a sub-task's the thread waits for, whose asks show on the thread (THR-22).
+      // Not in a workspace's own container: nothing of a person's computer changes there, and the reviewer decides it as in a chat of the same workspace
+      asksBeforeInstalls: () => installWaitsForPerson(managed.id),
       // HND-07: so does a push or a git history change, except the thread's landing push of its own branch
       threadBranches: () => threadBranchesOf(managed.id),
     }

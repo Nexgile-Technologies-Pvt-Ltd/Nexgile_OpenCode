@@ -13,6 +13,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | Tasks of the night with a real model | `apps/web/e2e/walks/real-nights.nightly.e2e.ts` | [Below](#tasks-of-the-night-with-a-real-model) |
 | Work that is longer than what the model can hold | `apps/web/e2e/walks/real-long.nightly.e2e.ts` | [Below](#work-that-is-longer-than-what-the-model-can-hold) |
 | People who do not write English | `apps/web/e2e/walks/real-languages.nightly.e2e.ts` | [Below](#people-who-do-not-write-english) |
+| The first task in a repository whose language the workspace does not have | `apps/web/e2e/walks/real-other-languages.nightly.e2e.ts` | [Below](#a-language-that-the-workspace-does-not-have) |
 | The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
@@ -201,6 +202,27 @@ that run from the right (Arabic, Hebrew) are laid out from the right; look at th
 
 ```sh
 (cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-languages)
+```
+
+### A language that the workspace does not have
+
+Six small made-up shops in Java, Go, Rust, C#, PHP and Ruby, each with a package from its public registry and the same mistake of one character. A workspace has none of these languages, and most of
+their addresses are not allowed. In `real-other-languages` a person asks for the repair in one sentence, in a workspace that nobody has set up. Then an owner presses the buttons that the agents have
+named (**Settings**, **Network access**, **To build code**), the workspaces are stopped and started, and the person writes one sentence more. The walk then reads:
+
+- **The mistake is repaired in every one**, also where nothing can run, and a pull request is open.
+- **Nobody is asked to approve an install.** A workspace is nobody's computer. `sudo` and `apt-get` do not work there unless the organisation has turned on system packages.
+- **Where the tests did not run the agent says so**, and names the one button that helps, not single hosts.
+- **After the buttons the tests run** in every one of them.
+
+A second test, `the same sentence where the machine was prepared once`, begins with a person who presses **Write it for me** for each repository (**Settings**, **Environments**) and merges the pull
+request with the file. Then the same sentence goes to new workspaces: each mistake is repaired, and its tests ran, as in a repository whose language is there.
+
+`NEXGILE_E2E_LANGUAGES=Java,Go` takes only some of them. This walk needs the real internet: on a machine whose own proxy signs every answer anew, give the image of the workspace the certificate of
+that proxy, or no language can come.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-other-languages)
 ```
 
 ## The first day of somebody new

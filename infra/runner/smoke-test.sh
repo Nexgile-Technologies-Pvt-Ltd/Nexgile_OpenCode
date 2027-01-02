@@ -226,6 +226,7 @@ tool_ok fd "fdfind --version"
 tool_ok bubblewrap "bwrap --version"
 tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
+tool_ok micromamba "micromamba --version" "2.10.0"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
 # CLI-4: a person's own computer reaches the workspace with SSH. No key of a machine is in the image: every workspace would have the same one.

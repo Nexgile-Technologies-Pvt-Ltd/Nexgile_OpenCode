@@ -3,6 +3,7 @@ import os from 'node:os'
 import { environmentPromptSection, type EnvironmentFacts } from '../environment-section.ts'
 import { getSystemPrompt } from '../system.ts'
 import { forChat, setRulesOfSessions } from '../../rule-sets/in-force.ts'
+import { BUILD_HOSTS } from '../../sandbox/build-hosts.ts'
 import { shellProfileNote, type TerminalProfile } from '../../terminal/profiles.ts'
 import { ensureConfigDir } from '../../config/storage.ts'
 import en from '../../i18n/locales/en.json'
@@ -230,6 +231,38 @@ describe('## Environment', () => {
     const network = environmentPromptSection(facts({ ...cloud, ruledBy: { network: '' } }))
     expect(network).toContain('the rules name the hosts of this work, so')
     expect(network).not.toContain('hold some of them back')
+  })
+
+  // A Java, a Go, a Rust repository (LST-3): the agent named single hosts, and after the restart the next one was missing
+  it('names the languages whose hosts are missing by their buttons, and no button that is not needed or does not help', () => {
+    const cloud = { platform: 'linux' as const, release: '6.8.0', sandboxEnabled: true }
+    const line = (facts_: Partial<EnvironmentFacts>) => environmentPromptSection(facts({ ...cloud, ...facts_ })).split('\n').find(one => one.startsWith('- Not all hosts of these languages')) ?? null
+    const start = ['github.com', '*.githubusercontent.com', 'proxy.golang.org', 'static.crates.io']
+    expect(line({ cloudHosts: start })).toContain('are among them: Java and Kotlin, .NET, Go, Rust, PHP, Ruby. Settings > Network access has one button for each, under "To build code"')
+    expect(line({ cloudHosts: start })).toContain('actions/go-versions')
+    // one of its hosts is enough to be told, and the button adds the rest
+    const java = BUILD_HOSTS.find(one => one.id === 'java')!.hosts
+    expect(line({ cloudHosts: [...start, ...java.slice(1)] })).toContain('them: Java and Kotlin, .NET')
+    const withJavaAndGo = line({ cloudHosts: [...start, ...java, '*.google.com', 'go.dev', 'storage.googleapis.com'] })
+    expect(withJavaAndGo).toContain('them: .NET, Rust, PHP, Ruby.')
+    expect(withJavaAndGo).not.toContain('go-versions')
+    expect(line({ cloudHosts: BUILD_HOSTS.flatMap(one => [...one.hosts]) })).toBeNull()
+    // the rules name the hosts: the button alone would change nothing
+    expect(line({ cloudHosts: start, ruledBy: { network: '' } })).toBeNull()
+    // a company's own computer, where its administrator installs a language; and no workspace at all
+    expect(line({ cloudHosts: start, ownSystem: 'macos' })).toBeNull()
+    expect(line({})).toBeNull()
+    for (const { id, name } of BUILD_HOSTS) expect(Object.entries(en)).toContainEqual([`web.settings.network.preset${id[0]!.toUpperCase()}${id.slice(1)}`, name])
+    expect(en['web.settings.network.presetsBuild']).toBe('To build code')
+  })
+
+  it('says that the next workspace could have it all, only where the organisation can have that and this one did not begin so', () => {
+    const on = (couldBePrepared?: boolean, more: Partial<EnvironmentFacts> = {}) =>
+      environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'], cloudMachine: { docker: false, packages: false, databases: null, couldBePrepared }, ...more }))
+    expect(on(true)).toContain(`for every new workspace in the cloud, under Settings > ${en['web.settings.environments.title']}, where "${en['web.settings.environments.write.button']}" lets an agent`)
+    expect(on(false)).toBe(on())
+    expect(on()).not.toContain('Settings > Environments')
+    expect(on(true, { ownSystem: 'windows' })).not.toContain('Settings > Environments')
   })
 
   it('names only the hosts that the rules of the chat leave, for whom it is built', () => {

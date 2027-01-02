@@ -56,16 +56,18 @@ disappeared. The workspace itself goes on. Choose a larger size, or give the bui
 
 ## Building a project
 
-A workspace has Git, Node.js, Bun, npm, yarn, pnpm, Python 3.12, uv, a C and C++ compiler and `make`. Agents know what is
+A workspace has Git, Node.js, Bun, npm, yarn, pnpm, Python 3.12, uv, micromamba, a C and C++ compiler and `make`. Agents know what is
 there and how to install what is not, so usually you only ask: "Run the unit tests of the billing service."
 
 - **Nobody is an administrator** in a workspace, so `apt` and `sudo` do not work. Other languages are unpacked into the
-  home folder, where they stay when the workspace stops: Java, Go, Rust and .NET all allow it.
+  home folder, where they stay when the workspace stops: Java, Go, Rust and .NET all allow it. PHP and Ruby come from
+  conda-forge: `micromamba create -y -p ~/.local/php -c conda-forge php` (it has PHP 8.1, 8.5 and newer, none from 8.2 to 8.4).
 - **What a package manager downloads** (`~/.m2`, `~/.gradle`, `~/.npm`, `~/.cargo`, `~/go`, `~/.nuget` and so on) is kept
   too, so the second build is fast. It counts towards the workspace's disk.
 - **Downloads need an allowed host.** The packages of Node.js, Python and Rust, GitHub's releases and most of Go's work
   at once. For the others, an owner or admin opens **Settings > Network access** and presses **Java and Kotlin**,
-  **.NET**, **Go**, **Rust**, **PHP**, **Ruby** or **conda-forge**. Stop and start the workspace after that.
+  **.NET**, **Go**, **Rust**, **PHP**, **Ruby** or **conda-forge**. Stop and start the workspace after that. Until then
+  an agent still does the work, says that its tests did not run, and names the button.
 - **Docker does not run** in a workspace. Tests that start containers need a server elsewhere, or your own computer.
 
 ## Stopping when idle, and waking

@@ -30,6 +30,8 @@ if [ -n "${NEXGILE_OWN_SECRETS:-}" ] && [ -r "$NEXGILE_OWN_SECRETS/env.sh" ]; th
 if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = /opt/ms-playwright ]; then export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"; fi
 # uv installs another Python in the home folder too, with the image's linked in beside it (linkImagePythons)
 if [ "${UV_PYTHON_INSTALL_DIR:-}" = /opt/uv/python ]; then export UV_PYTHON_INSTALL_DIR="$HOME/.local/share/uv/python"; fi
+# micromamba keeps what it downloads here; without this it takes a folder of the home folder that no command can write
+export MAMBA_ROOT_PREFIX="${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}"
 # Go fetches a module that its proxy keeps at storage.googleapis.com, which a workspace does not reach, from the module's
 # own repository instead (GO_PROXY in sandbox/backends.ts)
 export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"

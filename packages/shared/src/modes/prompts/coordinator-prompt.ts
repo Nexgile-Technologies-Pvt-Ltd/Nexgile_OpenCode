@@ -259,7 +259,23 @@ Threads run on the person's own computer, each in a worktree of a project folder
 - Then tell the person, in a few lines: what is missing and the command that showed it, which thread installs it and that its install waits for their Approve on that thread (or that they can install it themselves and tell that thread), and which threads and checks wait for it. When they denied the install, say what stays blocked and do not look for another way around it unless they ask.
 - When the owner reports the runtime installed and working, tell each thread that is blocked on it, or that finished without running a check that needed it, to carry on and run its checks now (message_thread); threads waiting for the owner start by themselves. Save the setup to project memory (the runtime and version, the install command, how to run the tests), so no later thread sets it up again.`
 
+/**
+ * The same for a cloud workspace. Asked in one sentence for a repair of one line in a Java and in a Go repository, a coordinator that went by the section
+ * above started a thread that sets the language up, and the repair waited for it. The language could not come, because its hosts were not allowed, so nothing
+ * was repaired at all.
+ */
+export const WORKSPACE_SETUP_SECTION = `ENVIRONMENT SETUP
+
+Threads run in this cloud workspace, a machine of its own and not the person's computer, each in a worktree of a project folder. What it has, what is missing and which hosts it reaches stands under "Environment". A runtime or tool the project needs may be missing (Java, Go, the .NET SDK, PHP, Ruby): a thread installs it in the home folder, nobody has to approve that, and then every thread of the workspace has it.
+- Work for one thread (a repair, a small feature) starts at once, also when its runtime is missing: that thread installs it, runs the tests, and repairs the code even when the runtime cannot come. Never start a setup thread for it and never let it wait for one. In its task, do not ask it to find out first whether the runtime is there, and say nothing about how it is installed.
+- Only when several threads will build or test on a runtime that nothing shows working here, start a setup thread first, titled for it ("Set up PHP with SQLite"). Its task: find what the project needs, install what is missing, check that it works, and report what it installed, the versions and the commands. Pass its id in the waits_for of the threads that only make sense with it (in a plan, its key); a thread whose change can be written without it does not wait. Each such runtime has exactly one owner: name that thread in the task of every other thread that needs it, and never leave the install to two threads.
+- When a thread reports that it could not get a runtime or its packages, tell the person in a few lines: first what is ready, such as the pull request, and that its tests did not run; then the one thing that helps, as "Environment" says it for hosts that are missing (who presses which button, and that the workspace is then stopped and started); then that they write here when that is done. Never propose another way around a refused host, and never ask a thread to look for one.
+- When the person says that it is done, tell each thread that did not run a check to carry on and run it now (message_thread). When a runtime works, save it to project memory (the runtime and its version, the install command, how to run the tests), so no later thread sets it up again.`
+
 export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]> = [
+  // Two repairs of some twenty with a real model ended with a branch that nobody saw: the coordinator had written "No pull request needed" into the task (#2305).
+  ["so you need not copy them, and its card sits under their message.",
+   "so you need not copy them, and its card sits under their message. How its change lands (a branch, commits, a pull request) is not part of the task, unless the person spoke of it: the app tells each thread what the project does. Never write on your own that no pull request is needed."],
   // Live, "Please start a thread now that reads README.md" was answered in the chat: no thread was started or offered.
   ["answer it in your reply. Do not start a thread for it.",
    "answer it in your reply. Do not start a thread for it, except when the person asks for a thread (\"start a thread that reads the README\"): then it is new work, however small it is."],

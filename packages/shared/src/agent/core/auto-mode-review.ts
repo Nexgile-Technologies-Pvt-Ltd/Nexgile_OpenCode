@@ -40,7 +40,7 @@ export interface AutoModeHost {
   /** One request to the reviewer model. */
   ask(systemPrompt: string, prompt: string, signal: AbortSignal): Promise<string>;
   /** Facts the person controls: the OS and shell, whether commands are sandboxed, notes on trusted infrastructure. */
-  facts(): { os: string; shell?: string; sandboxed: boolean; remotes?: string[]; environmentNotes?: string; landing?: string };
+  facts(): { os: string; shell?: string; sandboxed: boolean; workspace?: boolean; remotes?: string[]; environmentNotes?: string; landing?: string };
   /** How long one review may take (ms); the default is the reviewer's own. */
   timeoutMs?(): number | undefined;
   /** Nobody watches this chat (a thread of a project): a question to a person stops it for hours, so a second check may take long. */

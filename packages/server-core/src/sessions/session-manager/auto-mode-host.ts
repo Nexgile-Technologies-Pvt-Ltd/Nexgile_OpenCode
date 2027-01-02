@@ -18,6 +18,7 @@ import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { SIDE_REQUEST_MAX_TOKENS, getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getLlmConnection, getWorkspaces } from '@nexgile/shared/config'
 import { getAutoModeSettings } from '@nexgile/shared/config/storage'
+import { forcedSandboxSettings, isOwnContainer } from '@nexgile/shared/sandbox/settings'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
@@ -146,7 +147,9 @@ export function buildAutoModeHost(managed: ManagedSession): AutoModeHost {
       return {
         os: process.platform,
         shell: process.platform === 'win32' ? 'Git Bash (Bash tool) / PowerShell' : process.env.SHELL,
-        sandboxed: false,
+        // A workspace's commands always run in the sandbox; on a computer it depends on the chat's own settings, which are not known here
+        sandboxed: forcedSandboxSettings()?.enabled === true,
+        ...(isOwnContainer() ? { workspace: true } : {}),
         ...(remotes.length > 0 ? { remotes } : {}),
         ...(notes.trim() ? { environmentNotes: notes } : {}),
         ...(landing ? { landing } : {}),

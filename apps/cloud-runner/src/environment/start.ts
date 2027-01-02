@@ -20,6 +20,8 @@ import { ENVIRONMENT_MARKER, clearForCopy, readMarker, takeOver, writeMarker } f
 
 /** The kind of a workspace that the platform makes for one build. */
 export const BUILD_WORKSPACE_KIND = 'environment_build'
+/** The workspaces that people open, and the machine of a thread in one of them: these can begin from an environment. */
+export const PEOPLES_WORKSPACES: ReadonlySet<string> = new Set(['interactive', 'thread'])
 
 /** Read by `commands.sh` of the image: folders for the front and for the end of the PATH. */
 export const PATH_BEFORE_ENV = 'NEXGILE_ENV_PATH_BEFORE'

@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { threadOwnCleanup } from '../thread-own-cleanup.ts';
+import { installFolders } from '../../../sandbox/tool-folders.ts';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
@@ -263,6 +264,56 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
     // The link itself is made since: rm removes the link, not /etc. Its folder is still its own.
     expect(threadOwnCleanup(`rm -rf ${q(dir)}`, grant(), ctx())).toBe(true);
     expect(threadOwnCleanup(`rm -rf ${q(join(dir, 'etc'))}`, grant(), ctx())).toBe(false);
+  });
+});
+
+describe("threadOwnCleanup: where a workspace's languages are installed (#2305)", () => {
+  let home: string;
+  beforeEach(() => {
+    // Not in the temp folder, which has a rule of its own
+    home = realpathSync(mkdtempSync(join(homedir(), 'own-cleanup-home-')));
+    mkdirSync(join(home, '.local', 'bin'), { recursive: true });
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+  const inWorkspace = () => ({ ...ctx(), installFolders: installFolders(home) });
+  /** As a thread of a later time sees what is there now. */
+  const later = () => ({ worktree, since: Date.now() + 60_000 });
+
+  it('clears the place before it unpacks a language there, when nothing is there yet', () => {
+    const at = q(join(home, '.local', 'jdk-21'));
+    const line = `rm -rf ${at} && mkdir -p ${at} && tar -xzf /tmp/jdk.tar.gz -C ${at} --strip-components=1`;
+    expect(threadOwnCleanup(line, later(), inWorkspace())).toBe(true);
+    for (const folder of ['go', '.cargo', '.m2', '.dotnet']) expect(threadOwnCleanup(`rm -rf ${q(join(home, folder, 'new'))}`, later(), inWorkspace())).toBe(true);
+  });
+
+  it('clears what a try of its own left there, and asks for what was there before the thread', () => {
+    mkdirSync(join(home, '.local', 'go', 'bin'), { recursive: true });
+    for (let at = 0; at < 2_500; at++) writeFileSync(join(home, '.local', 'go', `${at}.go`), '');
+    const line = `rm -rf ${q(join(home, '.local', 'go'))}`;
+    expect(threadOwnCleanup(line, grant(), inWorkspace())).toBe(true);
+    expect(threadOwnCleanup(line, later(), inWorkspace())).toBe(false);
+  });
+
+  it('takes away a link to a program that it made there itself, as `~/.local/bin/go`', () => {
+    for (const name of ['go', 'gofmt']) link(outside, join(home, '.local', 'bin', name));
+    expect(threadOwnCleanup(`rm -f ${q(join(home, '.local', 'bin', 'go'))} ${q(join(home, '.local', 'bin', 'gofmt'))}`, grant(), inWorkspace())).toBe(true);
+    // In the temporary folder a link still asks
+    expect(threadOwnCleanup(`rm -f ${q(join(home, '.local', 'bin', 'go'))}`, grant(), ctx())).toBe(false);
+  });
+
+  it('asks for one of these folders itself, for the rest of the home folder, and for what the line has just put there', () => {
+    for (const path of ['.local', 'go', '.ssh/new', 'Documents/new', '.']) expect(threadOwnCleanup(`rm -rf ${q(join(home, path))}`, later(), inWorkspace())).toBe(false);
+    const at = q(join(home, '.local', 'old'));
+    expect(threadOwnCleanup(`mv ${q(outside)} ${at} && rm -rf ${at}`, later(), inWorkspace())).toBe(false);
+    mkdirSync(join(outside, 'kept'));
+    link(outside, join(home, '.local', 'link'));
+    expect(threadOwnCleanup(`rm -f ${q(join(home, '.local', 'link'))}`, later(), inWorkspace())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(`${join(home, '.local', 'link')}/`)}`, grant(), inWorkspace())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${q(join(home, '.local', 'link', 'kept'))}`, later(), inWorkspace())).toBe(false);
+  });
+
+  it("asks on a person's computer, where that folder is the person's", () => {
+    expect(threadOwnCleanup(`rm -rf ${q(join(homedir(), '.local', 'jdk-of-nobody-21'))}`, later(), ctx())).toBe(false);
   });
 });
 

@@ -59,6 +59,8 @@ export interface ThreadFirstMessageInput {
   budgetUsd?: number
   /** #1730: the file that holds this message too, for a long task. */
   taskFile?: string
+  /** It runs in a workspace's own container (`isOwnContainer`), not on a person's computer. */
+  inWorkspace?: boolean
 }
 
 /**
@@ -182,6 +184,20 @@ export const THREAD_RUNTIME_RULES = [
 ].join('\n')
 
 /**
+ * The same where the thread runs in a cloud workspace: it is nobody's computer, there is mostly no `sudo`, and what it may download is a list of hosts.
+ * With the rules above, which say "the person's own computer" and "its package manager, such as apt", a thread asked the person to approve
+ * `sudo apt-get install golang-go`, which cannot work there, and stopped; another looked for a way around a refused host for three minutes. Model-facing.
+ */
+export const WORKSPACE_RUNTIME_RULES = [
+  '## What your work needs to run',
+  '- You run in a cloud workspace, a machine of its own and not the person\'s computer. What it has, what is missing and which hosts it reaches stands under "Environment" in your instructions. Before you build, test or run the app, check what it needs with quick commands: the runtime and its version (`php -v`, `ruby -v`, `go version`, `java -version`, `dotnet --list-sdks`, against what the project asks for in `composer.json`, `.tool-versions`, `go.mod`, `pom.xml`, `package.json` and the like), its package manager, and whether the dependencies are installed.',
+  '- Install the project\'s own dependencies with its package manager and lock file (`composer install`, `npm ci`, `pip install -r requirements.txt`, `go mod download`) when your work needs them.',
+  '- When a runtime, an SDK or a tool that your work needs is missing, install it yourself in the way that "Environment" names, from where its makers give it out. Nobody has to approve that, and from then on every thread of this workspace has it. Before you download anything, ask each host once (`curl -sSI`), those of the language and those of its packages: with one of them refused, the rest helps nothing.',
+  '- When a host is refused, do not look for another way to the same thing: no mirror, no copy that somebody put elsewhere, no other language, no mock of the runtime. Do all of your task that needs no runtime all the same: write the change and its tests, read both again with care, commit, and push or open the pull request as your task says. Then report "blocked": say first in `summary` what is ready; name in `could_not_reach` the host and the command that showed it; in `waits_on`, and as the first suggestion of your `question`, write what "Environment" says an owner or admin does about it, once for all hosts that are missing; and leave in `done_when` each check that did not run not met. A check that did not run is never met.',
+  '- Name in your report\'s `did` what you installed, its version and the command, so the coordinator can tell the other threads.',
+].join('\n')
+
+/**
  * Where a thread works in a repository that has no commit: a pull request needs a branch to go into, so the thread
  * makes an empty first commit there and its own branch from it. Model-facing.
  */
@@ -280,7 +296,7 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
     : undefined
   if (landing) sections.push('', threadPullRequestRules(landing))
   sections.push('', threadWaitsSection(input))
-  if (!chat) sections.push('', THREAD_RUNTIME_RULES)
+  if (!chat) sections.push('', input.inWorkspace ? WORKSPACE_RUNTIME_RULES : THREAD_RUNTIME_RULES)
   sections.push('', THREAD_PERSON_MESSAGES_RULES)
   sections.push('', `## In which language\n${!chat && input.folder ? THREAD_LANGUAGE_RULE : THREAD_ANSWER_LANGUAGE_RULE}`)
   sections.push('', threadReportRules(input.doneWhen ?? [], input.verify ?? false))

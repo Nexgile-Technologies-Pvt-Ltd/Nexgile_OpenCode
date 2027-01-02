@@ -9,8 +9,13 @@
  * never works around a refused one.
  */
 import { describe, expect, it } from 'bun:test'
-import { COORDINATOR_PROMPT, ENVIRONMENT_SETUP_SECTION } from '../../modes/prompts/coordinator-prompt.ts'
-import { buildThreadFirstMessage, THREAD_RUNTIME_RULES } from '../thread-prompt.ts'
+import { ensureConfigDir } from '../../config/storage.ts'
+import { COORDINATOR_MODE_SLUG } from '../../modes/builtin.ts'
+import { COORDINATOR_PROMPT, ENVIRONMENT_SETUP_SECTION, WORKSPACE_SETUP_SECTION } from '../../modes/prompts/coordinator-prompt.ts'
+import { getSessionModePromptSection } from '../../modes/session-prompt.ts'
+import { buildThreadFirstMessage, THREAD_RUNTIME_RULES, WORKSPACE_RUNTIME_RULES } from '../thread-prompt.ts'
+
+ensureConfigDir()
 
 const input = { projectName: 'Tasks', title: 'Build the PHP API', task: 'Build a PHP 8 API on SQLite', folder: '/work/tasks' }
 
@@ -86,5 +91,55 @@ describe('the coordinator\'s ENVIRONMENT SETUP', () => {
     expect(thread).toContain('Never write that the person approved something when no answer of theirs says so')
     expect(COORDINATOR_PROMPT).toContain('never write that the person approved a step unless the thread\'s report says that they answered')
     expect(COORDINATOR_PROMPT).toContain('write in the task that the thread reports "blocked" with that question before it takes the step')
+  })
+})
+
+/**
+ * LST-3: asked in one sentence for a repair of one line in a Java and in a Go repository, in a cloud workspace, nothing was repaired: the rules above made the
+ * coordinator start a setup thread that the repair waited for, and that thread ask the person for `sudo apt-get install`, which cannot work there.
+ */
+describe('in a cloud workspace', () => {
+  const inOne = (has: boolean) => {
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED
+    if (has) process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    else delete process.env.NEXGILE_SANDBOX_REQUIRED
+    try {
+      return getSessionModePromptSection(COORDINATOR_MODE_SLUG, {})
+    } finally {
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = before
+    }
+  }
+
+  it('a thread hears of its workspace, and nothing of the person\'s computer, apt or an approval', () => {
+    const message = buildThreadFirstMessage({ ...input, mode: 'code', inWorkspace: true })
+    expect(message).toContain(WORKSPACE_RUNTIME_RULES)
+    expect(message).not.toContain(THREAD_RUNTIME_RULES)
+    expect(message.split('## What your work needs to run')).toHaveLength(2)
+    expect(WORKSPACE_RUNTIME_RULES).not.toMatch(/\bapt\b|Homebrew|Approve/)
+    expect(WORKSPACE_RUNTIME_RULES).toContain('Nobody has to approve that')
+    expect(buildThreadFirstMessage({ ...input, mode: 'chat', inWorkspace: true })).not.toContain('## What your work needs to run')
+  })
+
+  it('a refused host ends the search, not the work, and the report names it all at once', () => {
+    expect(WORKSPACE_RUNTIME_RULES).toContain('When a host is refused, do not look for another way to the same thing')
+    expect(WORKSPACE_RUNTIME_RULES).toContain('Do all of your task that needs no runtime all the same')
+    expect(WORKSPACE_RUNTIME_RULES).toContain('once for all hosts that are missing')
+    expect(WORKSPACE_RUNTIME_RULES).toContain('A check that did not run is never met.')
+  })
+
+  it('the coordinator has the section for a workspace there, in the same place, and everywhere else the one it always had', () => {
+    const [there, here] = [inOne(true), inOne(false)]
+    expect(there).toContain(WORKSPACE_SETUP_SECTION)
+    expect(there).not.toContain(ENVIRONMENT_SETUP_SECTION)
+    expect(there.replace(WORKSPACE_SETUP_SECTION, () => ENVIRONMENT_SETUP_SECTION)).toBe(here)
+    expect(here).toContain(ENVIRONMENT_SETUP_SECTION)
+  })
+
+  it('a repair for one thread starts at once; only several threads get one that sets a runtime up first', () => {
+    expect(WORKSPACE_SETUP_SECTION).toContain('Never start a setup thread for it and never let it wait for one')
+    expect(WORKSPACE_SETUP_SECTION).toContain('Only when several threads will build or test on a runtime')
+    expect(WORKSPACE_SETUP_SECTION).toContain('never leave the install to two threads')
+    expect(WORKSPACE_SETUP_SECTION).toContain('first what is ready, such as the pull request, and that its tests did not run')
   })
 })

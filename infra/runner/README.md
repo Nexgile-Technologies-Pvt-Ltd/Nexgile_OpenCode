@@ -29,6 +29,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | tini | `/usr/bin/tini`, PID 1 | forwards `SIGTERM` to the runner and reaps the agents' subprocesses |
 | The GitHub CLI 2.106.0 | `/usr/bin/gh` | pull requests from a session |
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
+| micromamba 2.10.0 | `/usr/local/bin/micromamba` (19 MB), its licences in `/usr/share/doc/nexgile/micromamba.txt` | PHP and Ruby, which have no archive of their makers for Linux, and any other language, from conda-forge into the home folder: `micromamba create -y -p ~/.local/php -c conda-forge php`. It needs `conda.anaconda.org` among the allowed addresses |
 | debugpy 1.8.22 | in that Python's packages (about 25 MB) | the editor's Run and Debug: its adapter debugs a Python program, also one whose own virtual environment has no debugpy (`packages/server-core/src/debug/runtimes.ts`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
@@ -53,6 +54,7 @@ in the code the runner loads resolves from the production install
 | Base image | `oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4` (Debian 13) | `ARG BUN_IMAGE` | the multi-platform index digest, read with `docker buildx imagetools inspect oven/bun:1.4.4-slim`; it lists linux/amd64 and linux/arm64 |
 | GitHub CLI | 2.106.0, `gh_2.106.0_linux_{amd64,arm64}.deb` | `GH_VERSION`, `GH_DEB_SHA256_{AMD64,ARM64}` | see "GitHub CLI" |
 | uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
+| micromamba | 2.10.0-0, `micromamba-linux-{64,aarch64}` | `MICROMAMBA_VERSION`, `MICROMAMBA_SHA256_{AMD64,ARM64}` | each value equals the release's `micromamba-linux-<arch>.sha256`; the build runs `sha256sum -c` and `micromamba --version` |
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
 | debugpy | 1.8.22, the wheel with speedups on amd64 and the pure Python one elsewhere | `DEBUGPY_VERSION`, `DEBUGPY_SHA256_{AMD64,ANY}` | the hashes PyPI lists for the release's wheels; `uv pip install --require-hashes`, and the build imports it. MIT; its licence is beside it (`debugpy-*.dist-info/licenses`) |
@@ -468,6 +470,8 @@ What the image does about them:
   `Digest:` line) into `ARG BUN_IMAGE`, and keep the version equal to the repository's Bun pin.
 - **uv:** set `UV_VERSION` and both `UV_SHA256_*` from the release's `.sha256` files; keep it equal to
   `scripts/build/common.ts`.
+- **micromamba:** set `MICROMAMBA_VERSION` and both `MICROMAMBA_SHA256_*` from the release's `.sha256` files, and make `infra/notices/micromamba.txt`
+  again from `info/licenses` in the release's `.tar.bz2`.
 - **GitHub CLI:** set `GH_VERSION` and both `GH_DEB_SHA256_*`, checked as in "GitHub CLI".
 - **Playwright:** keep `PLAYWRIGHT_VERSION` equal to `@playwright/test` in `package.json`.
 - **Node.js:** a 22.x LTS release: set `NODE_VERSION` and both `NODE_SHA256_*`, checked as in "Node.js".
