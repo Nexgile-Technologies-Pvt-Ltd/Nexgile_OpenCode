@@ -45,7 +45,12 @@ function monthLeftOut(question: string, query: string, days: string): string | n
   const [quarter, half] = speaksOfYear(question) ? [null, null] : [quarterIn(question), halfIn(question)]
   const named = [...monthsIn(question), ...(quarter ? [{ said: quarter.said, month: quarter.quarter * 3 }] : []), ...(half ? [{ said: half.said, month: half.half * 6 }] : [])]
   if (named.length === 0 || A_LINE_EACH.test(query)) return null
-  const all = `${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g)?.map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1) ?? []
+  // `during(ordered_on, '2026-Q4')` inside `exists` is no time of the whole query, so its days are not among `days`
+  const parts = [...query.matchAll(/(?<!\d)((?:19|20)\d\d)-([QH])([1-4])(?!\d)/gi)].flatMap(([, year, part, nr]) => {
+    const [long, from] = [part!.toUpperCase() === 'Q' ? 3 : 6, Number(year) * 12]
+    return [from + (Number(nr) - 1) * long, from + Number(nr) * long - 1]
+  })
+  const all = [...parts, ...(`${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g) ?? []).map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1)]
   // a year stands beside it: that a query has no time at all is said elsewhere, also when it is about today
   if (all.length === 0 && timeIn(question) !== null) return null
   const [first, last] = [Math.min(...all), Math.max(...all)]
