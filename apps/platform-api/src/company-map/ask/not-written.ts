@@ -51,7 +51,10 @@ function monthLeftOut(question: string, query: string, days: string): string | n
     const [long, from] = [part!.toUpperCase() === 'Q' ? 3 : 6, Number(year) * 12]
     return [from + (Number(nr) - 1) * long, from + Number(nr) * long - 1]
   })
-  const all = [...parts, ...(`${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g) ?? []).map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1)]
+  const numberOf = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1
+  // how something stood at the end of September is what had begun before the first of October
+  const ends = [...query.matchAll(/<\s*'((?:19|20)\d\d-\d\d)-01(?!\d)/g)].map(([, month]) => numberOf(month!) - 1)
+  const all = [...parts, ...ends, ...(`${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g) ?? []).map(numberOf)]
   // a year stands beside it: that a query has no time at all is said elsewhere, also when it is about today
   if (all.length === 0 && timeIn(question) !== null) return null
   const [first, last] = [Math.min(...all), Math.max(...all)]

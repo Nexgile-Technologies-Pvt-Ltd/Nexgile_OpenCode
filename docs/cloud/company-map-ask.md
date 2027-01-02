@@ -208,6 +208,7 @@ read. When the map knows a nearer table with the same groups, such as the sales 
 | A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
 | A number that leaves out who has gone, for a time that is over: "How many customers ordered in 2025?" with a number that counts only customers who have not left | The model is told once how to count everybody of that time. Who stays with it gets the number with a sentence beside it: rows in which "Left on" has been filled in since are missing |
 | 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
+| How something stood on a day that is over: "How many open claims did we have at the end of June?" A table says how things stand now, and with the end of June beside "Open claims" only what was written on that day and is open today was left: 0, where 52 were open | The map tells the model of each such number how it reads for another day, when the sources have both days: what had begun by then and had not ended. Who puts the time beside the number all the same, leaves it out, or says that nobody knows it, hears this once. [Which numbers are meant, and what the card says](#how-something-stood-on-a-day-that-is-over) |
 | The day of today in the question: "How much is overdue on 31 December 2026?", asked on that day | A number that says how things are today is the answer, and nothing is said about a missing time. When the model puts the day beside it, it is told once to leave it out |
 | 0, because each row would have to lie in two times at once: "who ordered in 2025 and in 2026?" asked as one order of both years | The model is told once to look for a row in each of these times |
 | A statement of one source, past the map that has this source | The model is told once, before anything is counted: what people approved does not hold there, and a table that the map does not name can be an old copy. When the map has nothing for it, it counts all the same, and the card says that it is not out of the map |
@@ -247,6 +248,33 @@ When five customers are listed and four lines come, because the fifth has sent n
 cut off.
 
 What can be wrong with one question is said to the model all at once, so that its nine questions are left for the answer.
+
+### How something stood on a day that is over
+
+Most tables keep one row for each thing and change it: a claim gets the day on which it was closed, an opportunity gets another stage. So "Open claims" and "Overdue" say how things are today, and the same number with a day
+of June beside it is not how things were in June. `packages/agent-spec/src/asked/on-another-day.ts` knows which numbers these are. It reads no name and no language: a number has no day of its own, and one of its conditions is
+about today.
+
+| Condition of the number | How it was on another day |
+| --- | --- |
+| No last day yet: `is_missing(closed_at)` | The last day is missing, or it lies behind that day. The first day, by which the other numbers of the table count, lies before it ends |
+| `today()`: `begins_on <= today() and (is_missing(ends_on) or ends_on >= today())` | The same with that day in the place of today |
+| A state or a mark: `stage != "Won" and stage != "Lost"`, `key_account` | Nobody knows it: no day says since when. The model is told to say so |
+
+What the numbers of each month leave out too, such as orders that were cancelled, says nothing about today. Neither does one kind of rows that a number leaves out.
+
+**Month by month** ("how have the open claims developed since January?") is one such day for the end of each month, with a column of its own: `count(*) FILTER (WHERE written_at < '2026-02-01' AND (closed_at IS NULL OR
+closed_at >= '2026-02-01')) AS january`. A split by the month in which a claim was written is another question: what of each month is still open today. The model hears this once, and the card says it. "Open claims" itself with
+these conditions beside it stays what is open today, so the model is told to count the rows in its place.
+
+"How much is overdue for more than 30 days?" moves the first of the two days, and is about today all the same. Nothing is said about it, because the question names no time.
+
+The card says what in a number is as of today, when somebody wants it with a time that is over:
+
+- "“Open claims” goes by what “Closed at” says today. Only the time in this question goes by “Written at”, so what has changed since then is missing." For "How many claims of November are still open?" this is the right number.
+- "“Key account” is taken as it is today", beside both days of something: how many of the customers of a year ago are key accounts today.
+- "“Claim” goes by what “Closed at” said on January 1, 2026, in every line", when the lines are months and one day stands for all of them.
+- "The question names “a year ago”, and this number is not of that time. It counts what is there now", also for "last month" and for a month by its name.
 
 ## How right it is
 

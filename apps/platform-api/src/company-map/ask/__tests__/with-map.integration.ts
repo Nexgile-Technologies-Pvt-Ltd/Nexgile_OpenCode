@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { DataAnswerCard, type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
 import { partInWords } from '../../../cowork/chat/data/words.ts'
 import type { RowsPart } from '../../../data-connections/ask.ts'
@@ -29,8 +30,9 @@ const turnoverOf = (region: string): string => euros(INVOICES.filter(({ customer
 const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
+  // its rows are of 2026: a year later the answers say that nothing came since
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R', add column net_ct int, add column stars int, add column due_on date, add column runs_to text, add column office text; update sales.invoices set net_ct = (amount * 100)::int, office = case when no % 2 = 0 then 'North' else 'South''s' end; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R', add column net_ct int, add column stars int, add column due_on date, add column runs_to text, add column office text, add column held_until date; update sales.invoices set held_until = case no % 3 when 0 then null when 1 then date '2026-08-10' else sent_on end; update sales.invoices set net_ct = (amount * 100)::int, office = case when no % 2 = 0 then 'North' else 'South''s' end; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) }, undefined, { at: '2027-01-02T09:00:00Z' })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -1900,6 +1902,94 @@ test('a time that only says which rows are looked for, and rows that most number
   model.reset(first([withMap({ query: OPEN.replace(" AND t.state = 'open'", '') })], [withMap()]))
   expect((await ask()).answer!.card).toMatchObject({ value: openTurnover() })
   expect(told()).toContain("Looked for among all rows of complaint: most numbers of the company take only those with state = 'open', and this question says nothing about that. Write these conditions inside of EXISTS too.")
+})
+describe('how something stood on a day that is over (#2481)', () => {
+  const HELD = "SELECT held FROM invoice"
+  const [AT_JUNE, WRITTEN] = ["WHERE sent_on < '2026-07-01' AND (held_until IS NULL OR held_until >= '2026-07-01')", "WHERE during(sent_on, '2026-06-30')"]
+  const says = '"Held" goes by "Held until" as it is today. The time here goes by "Sent on".'
+  const byHand = (where: string, more = '') => withMap({ query: `SELECT count(*) AS held FROM invoice ${where}${more}`, unit: 'invoices', row: 'last', no_check: 'One way.' })
+  const asNumber = (where = '') => withMap({ query: `${HELD} ${where}`.trim(), row: 'last' })
+  const NOBODY = ['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }] as Call
+  const stop = async (id: string) => w.map(w.admin, 'POST', `/entries/${id}`, { decision: 'stop', revision: (await w.map(w.admin, 'GET', `/entries/${id}`)).revision, note: 'Made up' })
+  let before: Record<string, unknown>
+  beforeAll(async () => {
+    const { content } = await w.map(w.editor, 'GET', '/entries/object/invoice')
+    before = content
+    const may = { agents_may: ['show', 'group'] }
+    await w.change('object/invoice', { fields: { ...content.fields, sent_on: { ...content.fields.sent_on, title: 'Sent on' }, held_until: { type: 'string', format: 'date', nullable: true, title: 'Held until', ...may } } })
+    await w.write('number/held', { title: 'Held', description: 'Invoices that we hold back.', object: 'invoice', formula: 'count()', where: 'is_missing(held_until)' })
+    await w.approve('number/held')
+  }, 60_000)
+  afterAll(async () => {
+    await stop('number/held')
+    await w.change('object/invoice', { fields: before.fields })
+  }, 60_000)
+  // every third one is held until today, and every third one was until 10 August
+  const held = (by: string) => INVOICES.filter(({ no }) => `2026-${String(1 + (no % 12)).padStart(2, '0')}-15` < by && (no % 3 === 0 || (no % 3 === 1 && by <= '2026-08-10'))).length
+
+  test('a number of today with that day beside it: the model hears how it reads for another day, and counts that', async () => {
+    model.reset(first([asNumber(WRITTEN)], [byHand(AT_JUNE)]))
+    const { card } = (await ask('How many held invoices did we have at the end of June 2026?')).answer!
+    expect([Number(card!.value), card!.says ?? []]).toEqual([held('2026-07-01'), []])
+    expect(held('2026-07-01')).toBeGreaterThan(0)
+    expect(told()).toContain(`${says} It says how things are today. How it was on 2025-12-31, when that day was over: SELECT count(*) FROM invoice WHERE sent_on < '2026-01-01' AND (held_until IS NULL OR held_until >= '2026-01-01').`)
+  })
+  test('a number with both days in it, of which the question moves the first one: what was paid since would be missing', async () => {
+    await w.write('number/late', { title: 'Late', object: 'invoice', formula: 'count()', where: 'sent_on < today() and is_missing(held_until)' })
+    await w.approve('number/late')
+    const late = (where: string) => withMap({ query: `SELECT late FROM invoice WHERE ${where}`, unit: 'invoices', row: 'last' })
+    model.reset(first([late("sent_on < '2026-07-01' AND (held_until IS NULL OR held_until >= '2026-07-01')")], [byHand(AT_JUNE)]))
+    expect(Number((await ask('How many invoices were late on 30 June 2026?')).answer!.card!.value)).toBe(held('2026-07-01'))
+    expect(told()).toContain('late takes only what has not ended until today, also with these conditions beside it, so what ended since then is missing. Write no late in query, and count the rows themselves in its place: SELECT count(*) FROM invoice WHERE sent_on < \'2025-12-31\' AND (held_until IS NULL OR held_until >= \'2026-01-01\'). Any other day in the same way')
+    // nobody is told so who asks for what is late for so long today
+    model.reset(first([late("sent_on < '2026-07-01'")], [late("sent_on < '2026-07-01'")]))
+    const { card } = (await ask('How many invoices are late for more than 180 days?')).answer!
+    expect(told()).not.toContain('as it is today')
+    await stop('number/late')
+    expect([Number(card!.value), card!.says?.filter((note) => note.includes('as it is today')) ?? []]).toEqual([INVOICES.filter(({ no }) => no % 12 < 6 && no % 3 === 0).length, []])
+  })
+  test('month by month: a split by the month is of what began in it, and the model hears how to ask for the end of each', async () => {
+    const split = withMap({ query: "SELECT date_trunc('month', sent_on) AS month, count(*) FILTER (WHERE held_until IS NULL OR held_until >= '2027-01-02') AS held FROM invoice WHERE during(sent_on, '2026') GROUP BY 1", unit: 'invoices' })
+    const at = (day: string, number = 'count(*)') => `${number} FILTER (WHERE sent_on < '${day}' AND (held_until IS NULL OR held_until >= '${day}'))`
+    const each = (number?: string) => withMap({ query: `SELECT ${at('2026-07-01', number)} AS june, ${at('2026-09-01', number)} AS august FROM invoice`, unit: 'invoices', no_check: 'One way.' })
+    model.reset(first([split], [each('held')], [each()]))
+    const { card } = (await ask('How did the held invoices develop in 2026, month by month?')).answer!
+    expect([card!.points!.series[0]!.values.map(Number), card!.says ?? []]).toEqual([[held('2026-07-01'), held('2026-09-01')], []])
+    expect(told()).toContain('"Invoice" goes by "Held until" as it is today. The time here goes by "Sent on". So each line is of what began in that time, and not of how many there were at its end.')
+    expect(told()).toContain('held takes only what has not ended until today, also with these conditions beside it')
+    // and nobody who counts so is sent back to the number of this name
+    expect(told()).not.toContain('the company has a number of this name')
+  })
+  test('whoever stays with it gets the sentence on the card, by hand too', async () => {
+    for (const [query, of] of [[asNumber("WHERE during(sent_on, '2026-06')"), says], [byHand("WHERE during(sent_on, '2026-06') AND held_until IS NULL"), says.replace('"Held" goes', '"Invoice" goes')]] as const) {
+      model.reset(first([query], [query], [query]))
+      const { card } = (await ask(`Which of June 2026 are held ${of.length}?`)).answer!
+      expect(card!.says).toContain(of)
+      expect(noteInWords(of, 'de', (key, values) => `${key} ${JSON.stringify(values)}`)).toContain('dataAnswer.says.asOfToday')
+    }
+  })
+  test('the number without the time that the question names: told once, and then the card says that it is about now', async () => {
+    model.reset(first([asNumber()], [asNumber()]))
+    const { card } = (await ask('How many held invoices did we have three months ago?')).answer!
+    expect(told()).toContain('The question names a time ("three months ago"), and held has none. It says how things are today.')
+    expect(card!.says).toEqual(['The question names "three months ago", and nothing here is of that time: it counts what is there now.', 'Not counted here: rows of "Invoice" that have "Held until".'])
+    // nobody is told so who asks about now
+    model.reset(first([asNumber()]))
+    expect((await ask('How many invoices are held?')).answer!.card!.says).toEqual(['Not counted here: rows of "Invoice" that have "Held until".'])
+  })
+  test('who says that nobody knows it hears once that it can be counted, and for a state nobody is sent on', async () => {
+    model.reset(first([NOBODY], [byHand(AT_JUNE)]))
+    expect(Number((await ask('How many held invoices were there on 30 June 2026?')).answer!.card!.value)).toBe(held('2026-07-01'))
+    expect(told()).toContain('The map has held, and both days that it takes. It says how things are today. How it was on 2025-12-31')
+    model.reset(first([NOBODY], [NOBODY]))
+    expect((await ask('How many held invoices were there on 30 June 2025?')).answer!.result).toBe('none')
+    await w.write('number/waiting-now', { title: 'Waiting tickets', object: 'complaint', formula: 'count()', where: 'state == "open"' })
+    await w.approve('number/waiting-now')
+    model.reset(first([withMap({ query: 'SELECT waiting_now FROM complaint', row: 'last' })], [NOBODY]))
+    expect((await ask('How many waiting tickets did we have a year ago?')).answer!.result).toBe('none')
+    expect(told()).toContain('No day says since when "state" is as it is, so how many there were on a day that is over is not known here. What is of a month is counted as with any other number. When the question asks how many there were at that time, nobody knows it: end with cannot_answer, missing.')
+    await stop('number/waiting-now')
+  })
 })
 test('nothing before the first row of a source is no 0, and nothing after it is one', async () => {
   await w.write('number/invoices', { title: 'Invoices', object: 'invoice', formula: 'count()', day: 'sent_on' })

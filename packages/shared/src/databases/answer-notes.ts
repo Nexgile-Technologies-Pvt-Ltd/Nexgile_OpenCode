@@ -104,6 +104,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, currency, of, , number, into]) => ({ currency: currency!, of: of!, ...(number !== undefined && { number, into: into! }) }),
   },
   {
+    key: ([, , , day]) => (day === undefined ? 'dataAnswer.says.asOfToday' : 'dataAnswer.says.asOfDay'), isBeside: true, is: /^"(.+?)" goes by (".+") as it (?:is today|was on (\d{4}-\d\d-\d\d))\. The time here goes by "(.+)"\.$/,
+    read: ([, of, by, day, time], language) => ({ of: of!, by: quotedList(by!, language), time: time!, ...(day !== undefined && { day: dayOf(day, language) }) }),
+  },
+  { key: 'dataAnswer.says.markOfToday', isBeside: true, is: /^"(.+)" is as it is today here, and no day says since when\.$/, read: ([, of]) => ({ of: of! }) },
+  {
     key: 'dataAnswer.says.goneSince', isBeside: true, is: /^"(.+?)" counts only what has no (".+") until today\. What has one by now is left out, also of the time that this question names\.$/,
     read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
   },
@@ -202,7 +207,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.closedInPlace', isBeside: true, is: /^(".+") (?:is|are) closed for every question, and so the lines here are by "(.+)"\.$/,
     read: ([, closed, by], language) => ({ closed: quotedList(closed!, language), by: by! }),
   },
-  { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
+  { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: time!.startsWith('"') ? time! : listed(time!, language) }) },
   {
     key: ([, , , seen]) => (seen === undefined ? 'dataAnswer.says.endsAt' : 'dataAnswer.says.endsAtSeen'), isBeside: true,
     is: /^The newest "(.+?)" of the rows of "(.+?)"( that this person may see)? is (\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d)?)\S*, so (?:there is none of|the \d+ (?:days|hours) after it are not in this answer\.).*$/,

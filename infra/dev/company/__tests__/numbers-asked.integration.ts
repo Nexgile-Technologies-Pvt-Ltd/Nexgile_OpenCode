@@ -7,12 +7,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
-import { type Askable, checkQuestion } from '../../../../packages/agent-spec/src/asked/index.ts'
+import { type Askable, checkQuestion, ON_ANOTHER_DAY, tellTables, TOLD_OF_TODAY } from '../../../../packages/agent-spec/src/asked/index.ts'
 import { answerNumbers, isAcross } from '../../../../packages/data-across/src/numbers/index.ts'
+import { dayInBerlin } from '../answers.ts'
 import { openWay, rightAskable, type Way } from '../asked-way.ts'
 import { ByHand } from '../by-hand.ts'
 import { installInPostgres, removeFromPostgres } from '../install.ts'
-import { LAST_DAY } from '../numbers.ts'
+import { dayOf, LAST_DAY } from '../numbers.ts'
 import { differencesOf, numbersAsked } from '../numbers-asked.ts'
 import { makeCompany } from '../truth.ts'
 import { ownKinds } from './own-kinds.ts'
@@ -62,6 +63,31 @@ describe('the lines of a query are those that somebody counts by hand', () => {
   })
 })
 
+describe('a number that says how things are today, for another day (#2481)', () => {
+  const OF_TODAY = ['contract_fees', 'customers', 'lost_parcels', 'open_claims', 'open_opportunities', 'overdue', 'products_on_sale']
+  const told = tellTables(askable, OF_TODAY).text.split('\n').flatMap((line) => { const says = line.match(TOLD_OF_TODAY)?.[0]; return says === undefined ? [] : [{ name: /^- (\w+)/.exec(line)![1]!, says }] })
+  const queryOf = (name: string, day: string, next: string): string => told.find((one) => one.name === name)!.says.slice(0, -' Any other day in the same way, with the day after it.'.length).split(ON_ANOTHER_DAY)[1]!.trim().replace(/\.$/, '').replaceAll('2025-12-31', day).replaceAll('2026-01-01', next)
+  async function valueOf(query: string): Promise<string | null> {
+    const checked = checkQuestion(query, askable, { today: LAST_DAY, limit: 2 })
+    if (!checked.ok) throw new Error(`${query}: ${checked.problems.map(({ message }) => message).join(' ')}`)
+    const { rows } = isAcross(checked.question) ? await answerNumbers(checked.question, askable, (question, tables) => way.run(question, tables), { letters: 'en' }) : await way.run(checked.question, askable.tables)
+    return rows[0]![0]!
+  }
+  test('the map says it of these, and of a stage that nobody knows it', () => {
+    expect(told.map(({ name }) => name).toSorted()).toEqual(OF_TODAY)
+    expect(told.filter(({ says }) => !says.includes(ON_ANOTHER_DAY)).map(({ name }) => name)).toEqual(['open_opportunities'])
+  })
+  test('read for today it is the number itself', async () => {
+    for (const name of ['contract_fees', 'lost_parcels', 'open_claims', 'products_on_sale']) expect([name, Number(await valueOf(queryOf(name, LAST_DAY, '2027-01-01')))]).toEqual([name, Number(await valueOf(`SELECT ${name}`))])
+  }, 60_000)
+  test('read for a day that is over it is what somebody counts who was there, and not what is left of it today', async () => {
+    // a day begins in Berlin, where the company is
+    const open = (day: string): number => company.claims.filter(({ letters, closed }) => dayInBerlin(Math.min(...letters)) <= dayOf(day) && (closed === null || dayInBerlin(closed) > dayOf(day))).length
+    for (const [day, next] of [['2026-06-30', '2026-07-01'], ['2026-10-01', '2026-10-02']] as const) expect([day, Number(await valueOf(queryOf('open_claims', day, next)))]).toEqual([day, open(day)])
+    expect(open('2026-06-30')).toBeGreaterThan(Number(await valueOf("SELECT open_claims FROM claim_letter WHERE written_at <= '2026-06-30'")))
+  }, 60_000)
+})
+
 describe('the answer says what somebody has to know', () => {
   test('that dollars were changed, and since when the warehouse counts its parcels', async () => {
     const { rows, notes } = await ask("SELECT date_trunc('year'), turnover, parcels FROM order GROUP BY 1")
@@ -79,4 +105,11 @@ describe('the answer says what somebody has to know', () => {
     await expect(answerNumbers(checked.question, over, (question, tables) => way.run(question, tables))).rejects.toThrow('is made of several sources, and you may not ask all of them')
     expect(way.statements.length).toBe(before)
   })
+})
+test('a thing that is counted month by month says too that the rest of it is as of today (#2481)', () => {
+  const notes = (query: string): string[] => { const a = checkQuestion(query, askable, { today: LAST_DAY, limit: 100 }); if (!a.ok) throw new Error(JSON.stringify(a.problems)); return a.question.notes.filter((note) => note.includes(' goes by ')) }
+  const open = "SELECT date_trunc('month', written_at) AS month, count(DISTINCT claim_no) FILTER (WHERE closed_at IS NULL) AS n FROM claim"
+  const says = ['"Letters about claims" goes by "Closed at" as it is today. The time here goes by "Written at".']
+  for (const query of [`${open} WHERE during('2026') GROUP BY 1`, `${open} GROUP BY 1`, "SELECT claims FILTER (WHERE closed_at IS NULL) AS n FROM claim WHERE during('2026-06')"]) expect([query, notes(query)]).toEqual([query, says])
+  for (const query of ["SELECT claims FILTER (WHERE closed_at IS NULL) AS n FROM claim", "SELECT claims FROM claim WHERE during('2026-06')", "SELECT claims FILTER (WHERE closed_at IS NULL) AS n FROM claim WHERE during('2026')"]) expect([query, notes(query)]).toEqual([query, []])
 })

@@ -5,7 +5,7 @@
  */
 import { detectLanguage } from '@nexgile/spec-model/text-language';
 import { plainDigits } from './given-numbers.ts';
-import { A_TIME, THIS_ONE, word } from './time-words.ts';
+import { A_TIME, AGO, THIS_ONE, UP_TO_NOW, word } from './time-words.ts';
 
 /** Languages with letters of their own, of which `detectLanguage` knows nothing. Persian and Urdu write with Arabic letters and have other months, and their own letters tell them apart. */
 const BY_LETTERS: ReadonlyArray<readonly [RegExp, string]> = [[/\p{Script=Devanagari}/gu, 'hi'], [/\p{Script=Arabic}/gu, 'ar']];
@@ -269,4 +269,10 @@ const BY_WHAT = new RegExp(`^.{0,40}?${anyOf('by', 'nach', 'par', 'por', 'per', 
 export function judgedIn(question: string): string | null {
   const found = JUDGED.exec(question.normalize('NFC'));
   return found === null || BY_WHAT.test(question.normalize('NFC').slice(found.index + found[0].length)) ? null : found[0];
+}
+
+/** A time in a question that is not now, as it was said: "a year ago", "last month", or a month by its name that is not the one of today (`2026-12-31`). Null: it names none, or days that go up to now. */
+export function otherTimeIn(question: string, today: string): string | null {
+  const said = timesIn(question).find((one) => !/(?:19|20)\d\d/.test(one) && (AGO.test(one) || !UP_TO_NOW.test(one)));
+  return said ?? monthsIn(question).find(({ month }) => month !== Number(today.slice(5, 7)))?.said ?? null;
 }

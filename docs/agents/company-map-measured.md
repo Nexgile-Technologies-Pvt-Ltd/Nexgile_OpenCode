@@ -434,6 +434,21 @@ Written by hand: what was built or repaired between two measurements, and what i
 - **Still wrong:** "注文品の出荷から14日以内に届いたもの" is read as the parcels that arrived within 14 days and not as the claims, in each run. The Japanese sentence can be read both ways. And "how many of the broken lamps broke on the way?" was answered with all claims about broken lamps in 3 of the 13 runs.
 - One run differs from the next one by one to three answers, so Arabic is as good as it was, and not worse.
 
+**2027-01-02, how something stood on a day that is over (#2481).** Twelve questions such as "How many open claims did we have at the end of June 2026?" with `deepseek-flash` over the right map. Nine of them can be counted, and each number was held against the made-up company itself. Three ask for a stage or a mark of the past, which no source has:
+
+| | Right, of 9 | Wrong without a word, of 12 | Refused, though it can be counted | What nobody can know, of 3 |
+| --- | --- | --- | --- | --- |
+| Before | 3 | 4 | 4 | 1 refused |
+| After | 9 | 0 | 0 | 2 refused, and 1 with a sentence on the card |
+
+- **"Open claims" is how things are today.** With the end of June beside it, 0 came, where 52 had been open. The line of such a number says now how it reads for another day: what had begun by then and had not ended.
+- **A stage and a mark have no day.** What the open opportunities were worth in September stands in no source, and 0 EUR came for it. Now it is refused. "How many key accounts did we have a year ago?" gets those of today, and the card says that this is the mark of today.
+- **"On 1 October" was once the evening before.** The example in the line names the day and the day after it since then, and 48 came in place of 47.
+- **"Overdue on 1 December"** was 1,377,232 EUR in one run: the number with both days beside it still takes only what is unpaid today. Now the model hears that it has to count the rows itself. 1,427,872.20 EUR is right for the invoices in EUR, and the card says that those in USD are not in it.
+- **Month by month** was the hardest: in one run each month had only what is still open today, without a word. In the last five runs four gave all twelve months right, and one said that it does not know what is meant.
+- **The 100 questions** came to 95, 94 and 95 right in three runs on the same code, and 20, 20 and 19 of the 20 that nobody can answer were refused. On the morning of the same day it was 97 twice, and one run differs from the next one by one to three. No question among the wrong ones asks how something stood, and four of them that were asked once more with every step written down never met one of the new sentences.
+- **Not exact:** "customers on 1 January 2026" came to 9,063, and by the made-up company it is 9,074. The 11 are customers whom only the ERP knows, and the question counts accounts of the CRM.
+
 **2027-01-02, how people go on asking (#2481).** `bun run map:talks` with `deepseek-flash` over the right map:
 
 | | Answers | Right | Wrong | No number, though there is one |

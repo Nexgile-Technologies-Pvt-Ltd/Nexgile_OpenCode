@@ -48,6 +48,14 @@ const [en, de, fr, es, it, pt, nl] = [LATIN.en, LATIN.de, LATIN.fr, LATIN.es, LA
 const HINDI = '(?:दिन(?:ों)?|सप्ताह(?:ों)?|हफ़?्त(?:ा|े|ों)|महीन(?:ा|े|ों)|माह|तिमाही|तिमाहियों|छमाही|साल(?:ों)?|वर्ष(?:ों)?)';
 const ARABIC = { one: '(?:يوم|[أا]سبوع|شهر|ربع|نصف|عام|سنة|موسم)', many: '(?:[أا]يام|[أا]سابيع|[أا]شهر|شهور|أرباع|سنوات|سنين|[أا]عوام|يومين|أسبوعين|شهرين|عامين|سنتين|يوم[ًا]{0,2}|شهر[ًا]{0,2})', the: '(?:[وفبك]?ال|لل)', is: 'ال(?:ماضي|أخير|سابق|حالي|جاري|قادم|مقبل|تالي|منصرم|فائت)(?:ة|ين)?' } as const;
 
+/** Days that go up to today, or that are not over yet: "this quarter", "the last 90 days". */
+export const UP_TO_NOW = new RegExp(any(
+  String.raw`\d`, word(MANY), THIS_YEAR, THIS_MONTH, word('(?:this|current)'), word('(?:diese|laufende|aktuelle)[nmrs]?'), word('(?:ces?|cette|en cours|actuel(?:le)?s?)'), word('(?:est[ea]|en curso|actual(?:es)?)'), word('(?:quest[oiae]|in corso|corrente|attuale)'), word('(?:[dn]?est[ea]s?|em curso|atual|atuais)'),
+  word('(?:deze|dit|huidige|lopende)'), '[今本]|過去|直近|最近|[过過]去|近|[这這]', '이번|최근', word('(?:इस|चालू|वर्तमान|मौजूदा)'), word('(?:هذا|هذه|هذين)'), 'ال(?:حالي|جاري)', word('[yqm]td|[- ]to[- ]date'), word('(?:today|tomorrow)'),
+), 'iu');
+/** "Three months ago" has a number, and is over. */
+export const AGO = new RegExp(any(word('ago|vor|il y a|hace|fa|há|atrás|geleden|पहले|قبل|منذ'), '[前전]$'), 'iu');
+
 /** Each of them names a time in a question. */
 export const A_TIME = new RegExp(any(
   String.raw`(?<!\d)(?:19|20)\d\d(?!\d)`, '二[〇零○][一二三四五六七八九〇零○]{2}年', '(?:令和|平成) ?(?:\\d+|元)年', THIS_YEAR, THIS_MONTH,

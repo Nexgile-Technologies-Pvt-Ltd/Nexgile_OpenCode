@@ -20,6 +20,7 @@ import { asItStandsIn, onlyIn, overToo, unexplainedIn } from './unexplained.ts'
 import { pricedPer, unitsTogether } from './units-together.ts'
 import { within } from './walk.ts'
 import { addedAlike, takenOff } from './alike.ts'
+import { goesByToday } from './on-another-day.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
 import { sumWithoutToday } from './whom.ts'
 
@@ -314,14 +315,14 @@ function leavesOut(expr: Expr | null): Array<{ path: readonly string[]; isFlag: 
  * "How many customers have an open claim?" is 81, and 79 for whoever takes out those who have left: the handbook of the company says both. So the answer says whom it left out, and whoever holds two
  * numbers against each other sees why they differ. Not what most numbers of the company leave out too, such as a test: that is no choice of this query.
  */
-function leftOut(question: CheckedQuestion, askable: Askable): string[] {
+function leftOut(question: CheckedQuestion, askable: Askable, /** Said already, by their titles. */ said: readonly string[]): string[] {
   // `LEFT JOIN order o … WHERE o.order_no IS NULL` asks for those without an order, and leaves out no order
   const ids = new Map(question.tables.flatMap(({ as, id, isOptional }) => (isOptional ? [] : [[as, id] as const])))
   const of = new Map<string, { title: string; missing: string[]; flags: string[] }>()
   for (const { path: [path], isFlag } of leavesOut(question.where)) {
     const [table, name] = [askable.tables.find(({ id }) => id === ids.get(sideOf(path!))), path!.slice(path!.lastIndexOf('.') + 1)]
     const field = table?.fields[name]
-    if (!table || !field || usualOf(askable, table.id).some((one) => columnsNamed(one).has(name.toLowerCase()))) continue
+    if (!table || !field || usualOf(askable, table.id).some((one) => columnsNamed(one).has(name.toLowerCase())) || said.includes(field.title ?? name)) continue
     const here = of.get(table.id) ?? { title: table.title, missing: [], flags: [] }
     of.set(table.id, here)
     here[isFlag ? 'flags' : 'missing'].push(`"${field.title ?? name}"`)
@@ -336,5 +337,7 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
-  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...everyTime(question, askable.tables), ...everyReading(question, askable.tables), ...ownNamesElsewhere(question, askable), ...[...asItStandsIn(text, question, askable), ...unitsTogether(text, question, askable), ...pricedPer(text, question, askable), ...addedAlike(text, question, askable), ...takenOff(question, askable)].map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...[...looksPast(text, question, askable), ...forgottenCodes(text, question, askable)].map(({ note }) => note), ...leftOut(question, askable)].filter((one) => one !== null)
+  const gone = goneSince(question, askable)
+  const ofToday = goesByToday(text, question, askable, gone)
+  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...gone, ...everyTime(question, askable.tables), ...everyReading(question, askable.tables), ...ownNamesElsewhere(question, askable), ...[...asItStandsIn(text, question, askable), ...unitsTogether(text, question, askable), ...pricedPer(text, question, askable), ...addedAlike(text, question, askable), ...takenOff(question, askable)].map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...[...looksPast(text, question, askable), ...forgottenCodes(text, question, askable)].map(({ note }) => note), ...ofToday.notes, ...leftOut(question, askable, ofToday.by)].filter((one) => one !== null)
 }

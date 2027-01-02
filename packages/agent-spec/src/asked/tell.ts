@@ -15,6 +15,7 @@ import { examplesText, fittingExamples, namedIn, type FittingExample } from './p
 import { speaksOfYear, tellYear } from './business-year.ts'
 import { PERIOD_HELP } from './periods.ts'
 import { whomItCounts } from './whom.ts'
+import { sayOfToday } from './on-another-day.ts'
 import { placeOf } from './things.ts'
 import { usualOf } from './usual.ts'
 import { fold, Question, wordsOf, type Term } from './words.ts'
@@ -174,7 +175,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
     `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${sayHistory(table)}${sayStanding(table)}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
-    ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
+    ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map((one) => `${numberLine(one)}${sayOfToday(askable, one)}`)] : []),
     ...acrossLines(askable, acrossOf(askable, table.id)),
     ...(usual.length > 0 ? [`What counts here: most numbers of the company take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
   ].join('\n')
@@ -260,7 +261,7 @@ const backLine = (askable: Askable, one: AskableAcross): string => {
 }
 function acrossLine(askable: Askable, one: AskableAcross): string {
   const { name, title, description, unit, also: words, written: { formula, where } } = one
-  return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}`
+  return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}${sayOfToday(askable, one)}`
 }
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */

@@ -484,8 +484,8 @@ export class Rows {
     return expr.kind === 'number' && Number(expr.value) === 0
   }
   /** A day of each row or a fixed one, or null when it is something else. */
-  private dayValue(expr: AskedExpr): Expr | null {
-    const fixed = dayIn(expr, this.today(), false)
+  private dayValue(expr: AskedExpr, /** A text can only be a day here. */ isWanted = false): Expr | null {
+    const fixed = dayIn(expr, this.today(), isWanted)
     if (fixed !== null) return day(fixed, expr)
     if (expr.kind !== 'name' && !(expr.kind === 'call' && expr.name === 'date')) return null
     if (expr.kind === 'call') return refTo(this.dayColumn(expr), expr)
@@ -528,7 +528,7 @@ export class Rows {
       if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
       const two = args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args
       this.notItself(two[0]!, two[1]!, expr)
-      const days = two.map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
+      const days = two.map((arg) => this.dayValue(arg, true) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
       // datediff(last, first) of MySQL, and date_diff(last, first, day) of BigQuery
       const isTurned = (name === 'datediff' && args.length === 2) || (name === 'date_diff' && unitIn(args[0]) === null)
       return whole(call('days_between', isTurned ? [days[1]!, days[0]!] : days, expr))
