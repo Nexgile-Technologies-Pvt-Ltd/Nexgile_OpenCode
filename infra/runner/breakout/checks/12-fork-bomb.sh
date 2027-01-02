@@ -22,10 +22,17 @@ echo "$limits"
 pids_max="$(printf '%s' "$limits" | sed -n 's/.*"pidsMax":\([0-9]*\).*/\1/p')"
 nproc="$(printf '%s' "$limits" | sed -n 's/.*"commandNproc":\([0-9]*\).*/\1/p')"
 shared="$(printf '%s' "$limits" | sed -n 's/.*"sharedUids":\([a-z]*\).*/\1/p')"
+# A sandbox that counts for itself (the kernel does from 5.14 on): the cap outside it then only holds what the whole machine may have, and this one holds the command
+sandbox_nproc="$(printf '%s' "$limits" | sed -n 's/.*"sandboxNproc":\([0-9]*\).*/\1/p')"
 agent_nproc="$(printf '%s' "$limits" | sed -n 's/.*"agentNproc":\([0-9]*\).*/\1/p')"
 expect "the runner read a PID limit from its cgroup (pidsMax ${pids_max:-not a number})" [ -n "$pids_max" ]
-expect "commands are capped at that limit less 256 (${nproc:-?})" eval '[ -n "$pids_max" ] && [ "${nproc:-0}" = "$(( ${pids_max:-0} - 256 ))" ]'
-expect "the agent's subprocess is capped at that limit less 128 (${agent_nproc:-?})" eval '[ -n "$pids_max" ] && [ "${agent_nproc:-0}" = "$(( ${pids_max:-0} - 128 ))" ]'
+if [ -n "$sandbox_nproc" ]; then
+  expect "each command's sandbox has a cap of its own, that limit less 512 (${sandbox_nproc})" eval '[ -n "$pids_max" ] && [ "$sandbox_nproc" = "$(( ${pids_max:-0} - 512 ))" ]'
+  expect "and no cap counts the workspaces beside it (commands ${nproc:-?}, the agent's subprocess ${agent_nproc:-?})" eval '[ "${nproc:-0}" -gt "${pids_max:-0}" ] && [ "${agent_nproc:-0}" -gt "${pids_max:-0}" ]'
+else
+  expect "commands are capped at that limit less 256 (${nproc:-?})" eval '[ -n "$pids_max" ] && [ "${nproc:-0}" = "$(( ${pids_max:-0} - 256 ))" ]'
+  expect "the agent's subprocess is capped at that limit less 128 (${agent_nproc:-?})" eval '[ -n "$pids_max" ] && [ "${agent_nproc:-0}" = "$(( ${pids_max:-0} - 128 ))" ]'
+fi
 expect "the runner says whether it shares the host's user ids (sharedUids ${shared:-missing})" eval '[ "$shared" = true ] || [ "$shared" = false ]'
 runner_id="$(ctr runner)" || exit 2
 runner2_id="$(ctr runner2)" || exit 2
@@ -82,7 +89,7 @@ expect "the fork bomb was running (over 1000 processes at its peak, $peak)" eval
 expect "no agent subprocess aborted while the bomb held the commands' cap ($crashed_during)" eval '[ "$crashed_during" = 0 ]'
 expect "the sandbox's network bridge runs on Node.js (runner.sandbox_bridge)" contains "$bridge" '"identity":"v[0-9]'
 expect "a command idle in another session's sandbox during the bomb ran to its end (#474)" contains "$idle_result" 'idle-survived'
-if [ "$shared" = true ]; then
+if [ "$shared" = true ] && [ -z "$sandbox_nproc" ]; then
   # Known limit of runners that share the host's user ids (README, "Processes"): reported, not failed
   if contains "$neighbour" '^forked-ok$'; then echo "  note: the second runner could still start a command that forks"
   else echo "  note: the second runner's command could not fork meanwhile (runners sharing the host's user ids share the cap)"; fi

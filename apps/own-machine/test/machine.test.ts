@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { MachineLoad } from '@nexgile/platform-client/schemas/own-machines'
 import { confinementOf, tryOut } from '../src/confinement.ts'
 import { withoutValues } from '../src/docker.ts'
-import { dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
+import { dockerInfo, Load, memoryUsed, mostWatchers, processorTimes, watchersNeeded, type DockerInfo } from '../src/facts.ts'
 import { variablesFor } from '../src/machine.ts'
 import { RunnerCertificates } from '../src/tls.ts'
 import { factsOf } from '../src/linux.ts'
@@ -99,6 +99,17 @@ describe('what the machine has', () => {
     const load = new Load(['/nowhere', dir]).now()
     expect(MachineLoad.parse(load)).toEqual(load)
     expect(load.disk).toBeGreaterThan(0)
+  })
+
+  test('a machine with room for many workspaces says when Linux lets too few programs watch files', () => {
+    const most = 128
+    // 1, 3 and 7 medium workspaces
+    for (const gib of [8, 16, 32]) expect(watchersNeeded(gib * 1024, most)).toBeNull()
+    expect(watchersNeeded(64 * 1024, most)).toBe(512)
+    expect(watchersNeeded(64 * 1024, 512)).toBeNull()
+    expect(watchersNeeded(512 * 1024, 512)).toBe(2048)
+    expect(watchersNeeded(64 * 1024, mostWatchers('/nowhere'))).toBeNull()
+    if (process.platform === 'linux') expect(mostWatchers()).toBeGreaterThan(0)
   })
 })
 

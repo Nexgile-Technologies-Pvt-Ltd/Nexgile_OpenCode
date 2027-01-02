@@ -69,6 +69,13 @@ because most workspaces wait most of the time. A machine with 16 processors and 
 again as the disks hold. Put Docker's folder (`/var/lib/docker`) and `/var/lib/nexgile-machine` on one disk that nothing else uses, and which is not the system's: Docker on a machine
 cannot stop one workspace from filling it. A machine whose disk is 95 % full, or has not room for the size that was asked for, gets no new workspace.
 
+**Programs that watch files.** Development servers, tests that wait for changes and editors each watch the files of a project. Linux counts them for all workspaces of a machine together, and most systems
+begin with 128. That is enough for about eight workspaces at work. With more memory than that needs, `nexgile-machine check` says so, and what to write:
+
+```sh
+echo fs.inotify.max_user_instances=512 | sudo tee /etc/sysctl.d/60-nexgile.conf && sudo sysctl --system
+```
+
 ## Set it up
 
 An Owner or Admin opens **Settings, Your own machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
@@ -390,6 +397,7 @@ keys, tokens or anything that a workspace wrote.
 | Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
 | No workspace gets a graphics card | The page of the machine, `status` and `check` say why. Mostly: Docker does not know the card yet, or only root may open its devices ([above](#graphics-cards)). |
+| A development server says `too many open files` or `EMFILE` | All workspaces of the machine together have more programs that watch files than Linux allows ([above](#what-the-machine-needs)). It takes effect at once, without a restart. |
 | `Docker here has no image`, `The sandbox … does not start` | The words after it say why. Until it is right the machine gets no work. |
 
 **You are told without looking at the page.** Whoever may look after the machines gets a notice in the app and an email, which they can switch off under their notifications, when nothing was heard of a

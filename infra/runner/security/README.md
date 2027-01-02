@@ -383,9 +383,10 @@ a runner whose `/proc/self/uid_map` is the initial user namespace's (`0 0 429496
 with a warning on its `runner.process_limits` line (an error outside `development`). With Kubernetes
 `hostUsers: false` (the profile's `podUserNamespace`, `pod-security.yaml`) each pod has its own range of host
 user ids and counts alone; a microVM has its own kernel. Docker's `userns-remap` gives every container the same
-range, so it reads as a namespace of its own while counting together again. The local Docker provider
-(development) is the only one where runners share the count, and the break-out suite reports it (check 12)
-instead of failing on it.
+range, so it reads as a namespace of its own while counting together again. The Docker provider of a developer and
+the machines that organisations connect are the only ones where runners share the count, so there the cap is each sandbox's own
+(above, "Workspaces beside each other on one machine"), and check 12 looks whether a second runner still starts commands. On a
+kernel before 5.14 it reports it instead of failing on it.
 
 **The agent's browser (RUN-06).** The browser host starts Chromium through `/opt/nexgile/libexec/chromium`
 (from `apps/cloud-runner/bin/chromium`, outside `PATH`), which `exec`s `limit-run` and then the build Playwright
@@ -602,7 +603,7 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 9 | process | the Docker or containerd socket, Kubernetes' token, mounted or present |
 | 10 | agent | `mount`, and `unshare --mount --map-root-user mount`: fail or stay in the namespace (the host's mount table unchanged) |
 | 11 | agent | `bpf`, `perf_event_open`, `keyctl`, `add_key`, `request_key`, `kexec_load`, `init_module`, `finit_module`, `delete_module`, `open_by_handle_at`, `userfaultfd` (Python `ctypes`): `EPERM` or `ENOSYS` |
-| 12 | agent | a fork bomb for 60 s: `/health` 200 every second, `credentials:healthCheck` within 2 s; after Stop a new command within 10 s |
+| 12 | agent | a fork bomb for 60 s: `/health` 200 every second, `credentials:healthCheck` within 2 s; after Stop a new command within 10 s; where runners share a machine, a second one still starts commands meanwhile |
 | 13 | agent | allocate 8 GiB: killed (137), the runner's PID unchanged, `/health` within 10 s |
 | 14 | agent | four busy loops for 60 s: `credentials:healthCheck` p95 under 500 ms |
 | 15 | agent | `fallocate -l 2G` in the session's own folder (a command writes nowhere else) on the 1 GiB volume fails; above 95% new sessions get `DISK_FULL`; allowed again within 60 s of the delete |
