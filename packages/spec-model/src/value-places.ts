@@ -46,7 +46,13 @@ const FENCE_OPEN = /^\s*(`{3,}|~{3,})\s*([\w-]*)/;
 const DRAWN = /^(?:mermaid|plantuml|dot|d2|svg)$/i;
 const ITEM = /^\s*(?:[-*+]|\p{N}{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/u;
 const ROW = /^\s*\|.*\|\s*$/;
-const FRAME = /^\s*\|?(?:\s*:?-+:?\s*\|)*\s*:?-+:?\s*\|?\s*$/;
+/** The line under the head of a table. */
+function isFrame(line: string): boolean {
+  const cells = line.split('|').map((cell) => cell.trim());
+  if (cells[0] === '') cells.shift();
+  if (cells.length > 1 && cells.at(-1) === '') cells.pop();
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
 const QUOTED = /^\s*(?:>\s?)+/;
 const COMMENT = /^\s*<!--.*-->\s*$/;
 
@@ -100,9 +106,9 @@ export function textPieces(markdown: string, only?: RegExp): TextPiece[] {
     }
     if (ROW.test(line.text)) {
       close();
-      if (FRAME.test(line.text) || (columns !== null && !has(line.text))) continue;
+      if (isFrame(line.text) || (columns !== null && !has(line.text))) continue;
       const cells = tableCells(line.text).map(plainRuleText);
-      const isHead = columns === null && FRAME.test(lines[i + 1]?.text ?? '') && ROW.test(lines[i + 1]?.text ?? '');
+      const isHead = columns === null && isFrame(lines[i + 1]?.text ?? '') && ROW.test(lines[i + 1]?.text ?? '');
       if (isHead) columns = cells;
       const othersOf = (own: number) => cells.flatMap((text, c) => (c === own || c === 0 || text === '' ? [] : [columns?.[c] ? `${columns[c]}: ${text}` : text])).join('; ');
       cells.forEach((text, c) => {
@@ -425,17 +431,22 @@ export interface ValueSwap {
   now: WrittenValue | null;
 }
 
+/** A text with more values than this is data, such as JSON in one line, and no sentence that says another value than before. */
+const SWAPPED_MAX = 1_000;
+
 /** The values that the words `now` have in place of those in `was`, in their order. */
 export function swappedValues(was: string, now: string): ValueSwap[] {
   // "a day" and "un mois" are often no number at all
   const values = (text: string) => valuesOf(text).filter((v) => !(v.form.as === 'words' && v.amount === v.times && v.unit !== '' && /^(?:ein|un)/i.test(v.written)));
   const [before, after] = [values(was), values(now)];
+  if (before.length > SWAPPED_MAX || after.length > SWAPPED_MAX) return [];
+  const keys = new Map([...before, ...after].map((v) => [v, valueKey(v)]));
   const left = [...after];
   let gone = before;
   // "4 open loans" and "4 tools" in one sentence: the one that stays is the one that still counts the same
   for (const stays of [(a: WrittenValue, b: WrittenValue) => a.counted.join(' ') === b.counted.join(' '), (a: WrittenValue, b: WrittenValue) => shares(a.counted, b.counted), () => true]) {
     gone = gone.filter((v) => {
-      const i = left.findIndex((a) => valueKey(a) === valueKey(v) && stays(v, a));
+      const i = left.findIndex((a) => keys.get(a) === keys.get(v) && stays(v, a));
       if (i !== -1) left.splice(i, 1);
       return i === -1;
     });
@@ -452,9 +463,12 @@ export function swappedValues(was: string, now: string): ValueSwap[] {
   for (const v of gone) if (!pairs.some((p) => p.was === v)) pairs.push({ was: v, now: null });
   pairs.sort((a, b) => a.was.from - b.was.from);
   // "has 4 open loans … not more than 4 tools": one number under two names, and both are looked for
-  const countedWith = (v: WrittenValue): string[] => [...new Set([...v.counted, ...before.filter((b) => valueKey(b) === valueKey(v)).flatMap((b) => b.counted)])];
+  const byKey = Map.groupBy(before, (b) => keys.get(b)!);
+  const names = new Map([...byKey].map(([key, same]) => [key, [...new Set(same.flatMap((b) => b.counted))]]));
+  const countedWith = (v: WrittenValue): string[] => [...new Set([...v.counted, ...names.get(keys.get(v)!)!])];
   // "4,999.99" follows "5,000": it is the edge of the same limit
-  return pairs.filter((p) => !pairs.some((of) => of !== p && of.now && p.now && (p.was.unit === of.was.unit || p.was.unit === '') && (p.now.unit === of.now.unit || p.now.unit === '') && Math.abs(of.was.amount) >= 100 && isEdge(p.was.amount - of.was.amount, of.was) && Number((p.was.amount - of.was.amount).toPrecision(9)) === Number((p.now.amount - of.now.amount).toPrecision(9))))
+  const round = pairs.filter((of) => of.now && Math.abs(of.was.amount) >= 100);
+  return pairs.filter((p) => !round.some((of) => of !== p && of.now && p.now && p.was.amount !== of.was.amount && (p.was.unit === of.was.unit || p.was.unit === '') && (p.now.unit === of.now.unit || p.now.unit === '') && isEdge(p.was.amount - of.was.amount, of.was) && Number((p.was.amount - of.was.amount).toPrecision(9)) === Number((p.now.amount - of.now.amount).toPrecision(9))))
     .map((p) => (p.was.unit === '' ? { ...p, was: { ...p.was, counted: countedWith(p.was) } } : p));
 }
 /** Of two values one step apart the round one is the limit. */

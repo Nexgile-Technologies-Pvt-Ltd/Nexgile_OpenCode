@@ -7,6 +7,7 @@ import { EARS_LANGUAGES } from './ears-languages.ts';
 import { isItalicNote } from './feature-rules.ts';
 import { featurePageSectionOf, isOptionalSection, unwrittenSections } from './feature-template.ts';
 import type { FeaturePageSection } from './starter-texts.ts';
+import { linksAsWords, SPACES, withoutEnd } from './text-ends.ts';
 
 interface Piece {
   /** 0 for what stands before the first heading. */
@@ -43,10 +44,7 @@ const withoutMarks = (title: string) => title.replace(/^\s*#{1,6}(?=\s)/, '').tr
 
 /** A title as it is compared: without its number, marks and case. */
 export function titleKeyOf(title: string): string {
-  const plain = withoutMarks(title)
-    .replace(/[*_`~]/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .trim();
+  const plain = linksAsWords(withoutMarks(title).replace(/[*_`~]/g, ''), 'no', true).trim();
   const bare = plain.replace(BEFORE_TITLE, '');
   return (bare.trim() || plain)
     .toLowerCase()
@@ -56,7 +54,7 @@ export function titleKeyOf(title: string): string {
 }
 export const sameTitle = (a: string, b: string): boolean => titleKeyOf(a) === titleKeyOf(b);
 
-const trimmed = (text: string) => text.replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
+const trimmed = (text: string) => text.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
 /** What stands under a heading, without the heading's own line. */
 const bodyOf = (lines: readonly string[]) => trimmed(lines.slice(1).join('\n'));
 
@@ -112,7 +110,10 @@ function entriesOf(body: string): string[] | null {
 }
 const plainEntry = (entry: string) => entry.replace(LIST_LINE, (mark) => mark.slice(-1)).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 /** `- **Loan**: a tool …`: the word that an entry explains. */
-const termOf = (entry: string) => /^(?:[-*+]|\d{1,4}[.)])\s+(?:\*\*|__)(.+?)(?:\*\*|__)/.exec(entry)?.[1]?.replace(/[\s:]+$/, '').toLowerCase() ?? null;
+const termOf = (entry: string) => {
+  const term = /^(?:[-*+]|\d{1,4}[.)])\s+(?:\*\*|__)(.+?)(?:\*\*|__)/.exec(entry)?.[1];
+  return term === undefined ? null : withoutEnd(term, `${SPACES}:`).toLowerCase();
+};
 
 /** Two lists: an entry that is there already is not written twice, and a word that is explained again has its new explanation. */
 function joinLists(before: readonly string[], more: readonly string[]): string {
@@ -128,7 +129,7 @@ function joinLists(before: readonly string[], more: readonly string[]): string {
 }
 
 /** What a text says, cut where a clause ends: two texts with one of these in common say the same thing twice. */
-const clausesOf = (body: string) => body.split(/[.;!?\n]+(?=\s|$)/).map((clause) => titleKeyOf(clause.replace(/^\s*[-*+]\s+/, ''))).filter((clause) => clause.split(' ').length > 2);
+const clausesOf = (body: string) => body.split(/(?<![.;!?\n])[.;!?\n]+(?=\s|$)/).map((clause) => titleKeyOf(clause.replace(/^\s*[-*+]\s+/, ''))).filter((clause) => clause.split(' ').length > 2);
 /** The sections of a page that are one statement about all of it. */
 const IS_ONE_STATEMENT: readonly FeaturePageSection[] = ['overview', 'outside'];
 

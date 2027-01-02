@@ -84,7 +84,7 @@ export function splitCriterionId(source: string): { id: string | null; lead: str
 /** `1.2. WHEN …`, `- **1.2** WHEN …`, `1.2) WHEN …`: no list in Markdown, so a page shows all of them as one block of text. */
 const COUNTED = /^([ \t]*)(?:[-*+][ \t]+)?(\*\*|__)?(\d{1,3})\.(\d{1,3})([.):]?)(?:\2([.):]?))?[ \t]+(?=\S)/;
 const MAY_BE_COUNTED = /^[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?\d{1,3}\.1(?!\d)/m;
-const HEADING_LINE = /^ {0,3}#{1,6}[ \t]+(.*)$/;
+const HEADING_LINE = /^ {0,3}#{1,6}[ \t]+(.*)$/s;
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
 
 /**

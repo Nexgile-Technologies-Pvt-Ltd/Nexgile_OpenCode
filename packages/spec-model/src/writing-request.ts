@@ -148,7 +148,7 @@ export function asksToWrite(text: string): boolean {
 }
 
 /** "Go on", "weiter bitte", "continue": nothing more than that the work before it goes on. */
-const GO_ON = /^(?:please |bitte )?(?:go (?:on|ahead)|(?:please )?continue|carry on|keep going|resume|finish (?:it|this|the (?:page|spec|rest|work))|write the rest|mach(?:e|en sie)? (?:bitte )?weiter|(?:bitte )?weiter(?:machen|schreiben)?|schreib(?:e)? (?:bitte )?weiter|fortsetzen|continue[rz]?|poursui(?:s|vez)|vas-y|allez-y|sigue|continúa|continua|vai avanti|ga door|kontynuuj|продолжай(?:те)?|devam et|続けて(?:ください)?|继续|繼續|계속(?:해(?: ?줘)?)?)(?:[ ,]+(?:please|bitte|s'il (?:te|vous) plaît|from (?:here|there)|with (?:it|this|that|the rest)|writing|now|then|jetzt|damit|von hier|avec ça|then please))*[\s.!。]*$/iu;
+const GO_ON = /^(?:please |bitte )?(?:go (?:on|ahead)|(?:please )?continue|carry on|keep going|resume|finish (?:it|this|the (?:page|spec|rest|work))|write the rest|mach(?:e|en sie)? (?:bitte )?weiter|(?:bitte )?weiter(?:machen|schreiben)?|schreib(?:e)? (?:bitte )?weiter|fortsetzen|continue[rz]?|poursui(?:s|vez)|vas-y|allez-y|sigue|continúa|continua|vai avanti|ga door|kontynuuj|продолжай(?:те)?|devam et|続けて(?:ください)?|继续|繼續|계속(?:해(?: ?줘)?)?)(?:[ ,]+(?:please|bitte|s'il (?:te|vous) plaît|from (?:here|there)|with (?:it|this|that|the rest)|writing|now|then|jetzt|damit|von hier|avec ça))*[\s.!。]*$/iu;
 export const asksToGoOn = (text: string): boolean => GO_ON.test(text.normalize('NFC').replace(/[’ʼ]/gu, "'").trim());
 
 /** A line of a list begins with its verb in English and ends with it in German: here it may stand anywhere, also as "writing" and "wrote". */

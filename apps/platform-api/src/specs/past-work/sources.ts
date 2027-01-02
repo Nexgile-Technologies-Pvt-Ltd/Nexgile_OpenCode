@@ -99,7 +99,9 @@ const PRESSED = /^(?:a?sdf[a-z]{0,20}|dfgh?[a-z]{0,3}|fghj?|h?jkl|qwer?[a-z]{0,2
 
 /** Whether a title says only that something was done: "fix", "wip", "asdf", ".", "修正". */
 export function saysNothing(title: string): boolean {
+  // the first line of a commit can be a whole file
   const said = oneLine(title)
+    .slice(0, 1_000)
     .toLowerCase()
     .replace(/^[\w-]+(?:\([^)]*\))?!?:\s*/, '')
     .replace(/\[[^\]]*\]|(?<![\p{L}\p{N}])[a-z][a-z0-9_]+-\d+|#\d+/gu, ' ')

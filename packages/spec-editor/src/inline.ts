@@ -333,9 +333,13 @@ class InlineParser {
   private parseRange(start: number, end: number): InlineTree[] {
     const s = this.s
     const tokens: Token[] = []
+    // `buf` is the line that is read, and `above` the lines of the same text before it: to look at the end of one long text at each line's
+    // end copies all of it again and again
+    let above = ''
     let buf = ''
     const flush = () => {
-      if (buf) tokens.push({ kind: 'node', node: { kind: 'text', text: buf } })
+      if (above || buf) tokens.push({ kind: 'node', node: { kind: 'text', text: above + buf } })
+      above = ''
       buf = ''
     }
     let i = start
@@ -434,7 +438,8 @@ class InlineParser {
         } else {
           // A wrapped line keeps its indentation: the grammar reads `   1.5 KB` after a criterion as
           // part of it, and `1.5 KB` at the margin as criterion 1.5.
-          buf = trimEndSpaces(buf) + '\n'
+          above += `${trimEndSpaces(buf)}\n`
+          buf = ''
         }
         continue
       }

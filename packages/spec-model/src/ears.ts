@@ -241,7 +241,8 @@ export function parseEarsStatement(text: string, language: SpecLanguage = 'en'):
 function splitClauseAndSubject(text: string): { clause: string; subject: string } | null {
   const seen = maskNames(text);
   // (the comma of `3,000,000` ends no clause)
-  const comma = seen.search(/,(?!\d)(?!.*,(?!\d))/s);
+  let comma = seen.lastIndexOf(',');
+  while (comma > 0 && /\d/.test(seen[comma + 1] ?? '')) comma = seen.lastIndexOf(',', comma - 1);
   const from = comma > 0 ? comma + 1 : 0;
   // `has the status "New", "Open" or "Held" THE desk`: the comma stands in a list, and the THE in capitals names the system
   const named = /^\s*THE\s/.test(seen.slice(from)) ? -1 : seen.slice(from).search(/\sTHE\s+\S/);

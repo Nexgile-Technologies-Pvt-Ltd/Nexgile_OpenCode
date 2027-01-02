@@ -88,7 +88,7 @@ export interface ParsedTasksMd {
 
 // `- [ ]` / `* [x]` / `1. [-]`, optional `*` (optional task), optional number, then the title.
 const TASK_LINE_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~-])\](\*)?\s+(?!\s)(?:(\d+(?:\.\d+)*)\.?\s+(?!\s))?(|.*?\S)\s*$/;
-const META_RE = /^\s*(?:[-*+]\s+)?(?:_\s*)?(requirements?|depends(?:\s+on)?|files?)\s*:\s*(?!\s)(|.*?\S)\s*_?\s*$/i;
+const META_RE = /^\s*(?:[-*+]\s+)?(?:_\s*)?(requirements?|depends(?:\s+on)?|files?)\s*:/i;
 
 /** A metadata line someone put in backticks: "- `_Requirements: 1.1_`". */
 const CODED_META_RE = /^(\s*(?:[-*+]\s+)?)(`+)\s*(_\s*[a-z]+(?:\s+on)?\s*:[^`]*_)\s*\2\s*$/i;
@@ -226,10 +226,11 @@ export function parseTasksMd(markdown: string): ParsedTasksMd {
     const meta = META_RE.exec(raw);
     if (meta) {
       const key = meta[1]!.toLowerCase();
-      const values = saysNone(meta[2] ?? '') ? [] : splitList(meta[2] ?? '');
+      const value = raw.slice(meta[0].length).trim().replace(/_$/, '').trim();
+      const values = saysNone(value) ? [] : splitList(value);
       if (key.startsWith('req')) owner.requirements.push(...values);
       else if (key.startsWith('dep')) {
-        hasExplicitDeps ||= values.length > 0 || saysNone(meta[2] ?? '');
+        hasExplicitDeps ||= values.length > 0 || saysNone(value);
         owner.dependsOn.push(...values.map(normalizeRef));
       } else owner.files.push(...values);
       continue;

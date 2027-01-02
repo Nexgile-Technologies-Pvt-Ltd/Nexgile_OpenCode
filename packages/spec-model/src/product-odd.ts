@@ -10,6 +10,8 @@
  *
  * Pure.
  */
+import { withoutEnd } from './text-ends.ts';
+
 export const PRODUCT_ODD_LIMITS = {
   /** Texts that one reader names, and characters of the words of each. */
   ofPart: 10,
@@ -47,12 +49,13 @@ export const OTHER_PRODUCT_ASK =
   '**A document about another product.** When a document names another product or another company\'s service than the one whose code was read, and none of what it describes was found in the code, it is about something else. Make no feature of its findings: put them into `otherProduct`, with the name that the document gives that product and one sentence that says how you see it. A document about this product may be old, may use other names, or may promise more than the code does: that is no other product, and when you are not sure, it is this one.';
 
 const COMMENT_SIGNS = /^\s*(?:\/\/+[!/]?|\/\*+!?|\*+(?!\/)|#+!?|--+|<!--|%+|;+|"""|'''|>+|REM\b)?\s*/i;
-const COMMENT_ENDS = /\s*(?:\*+\/|-->|"""|''')\s*$/;
-const plain = (line: string): string => line.replace(COMMENT_SIGNS, '').replace(COMMENT_ENDS, '').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+const COMMENT_ENDS = /(?:(?<!\*)\*+\/|-->|"""|''')$/;
+/** One space for many comes first: a line of a file can be half a million spaces, and no expression may look over them from each of them. */
+const plain = (line: string): string => line.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').replace(COMMENT_SIGNS, '').trimEnd().replace(COMMENT_ENDS, '').trim();
 
 /** The line (from 1) at which these words begin in a text, whatever signs of a comment stand before its lines; null: they are not there. */
 export function whereWords(text: string, words: string): number | null {
-  const wanted = words.split(/\r?\n/).map(plain).filter(Boolean).join(' ').toLowerCase().replace(/[…\s]+$/, '');
+  const wanted = withoutEnd(words.split(/\r?\n/).map(plain).filter(Boolean).join(' ').toLowerCase(), '… ');
   if (wanted.length < L.leastWords) return null;
   let all = '';
   const starts: number[] = [];

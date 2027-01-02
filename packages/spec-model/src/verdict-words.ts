@@ -234,7 +234,7 @@ const SURE: Readonly<Record<VerdictSureness, readonly string[]>> = {
 };
 const SURENESS = meanings(VERDICT_SURENESS, (w) => w.sure, SURE);
 /** How sure the expert is; null when the cell is empty or says something else, which is no reason to ask. LibreOffice saves "100%" as "100.00 %". */
-export const surenessOfCell = (text: string): VerdictSureness | null => SURENESS.get(foldCell(text.replace(/(\d)[.,]0+(?=\s*%?\s*$)/, '$1'))) ?? null;
+export const surenessOfCell = (text: string): VerdictSureness | null => SURENESS.get(foldCell(text.replace(/(\d)[.,]0+(?=\s*(?:%\s*)?$)/, '$1'))) ?? null;
 
 // ── columns ─────────────────────────────────────────────────────────────────
 

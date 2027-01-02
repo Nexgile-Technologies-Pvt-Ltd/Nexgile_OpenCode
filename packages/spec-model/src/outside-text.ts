@@ -49,6 +49,7 @@ const started = (line: string): string => line.replace(/^([#+\-:/])/, '\\$1').re
 /** Markdown that says exactly these words: `text` is one that `visibleText` made. */
 export function literalMarkdown(text: string): string {
   let all = ''
+  let before = ''
   for (const line of text.split('\n')) {
     let out = ''
     let at = 0
@@ -58,8 +59,9 @@ export function literalMarkdown(text: string): string {
     }
     out = started(out + escaped(line.slice(at)))
     // a line's end that counts: a backslash, but behind an address, which would take it in, two spaces
-    const end = all === '' ? '' : line === '' || all.endsWith('\n') ? '\n' : /https?:\/\/\S+$/.test(all) ? '  \n' : '\\\n'
+    const end = all === '' ? '' : line === '' || all.endsWith('\n') ? '\n' : /https?:\/\/\S+$/.test(before) ? '  \n' : '\\\n'
     all += end + out
+    before = out
   }
   return all
 }

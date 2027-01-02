@@ -150,7 +150,7 @@ function codeRanges(text: string): Array<[number, number]> {
 const inCode = (ranges: ReadonlyArray<[number, number]>, at: number) => ranges.some(([from, to]) => at >= from && at < to)
 
 /** `[text](destination "title")`, with `!` before it for an image. */
-const INLINE_LINK = /(!?)\[((?:\\[\s\S]|[^[\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
+const INLINE_LINK = /(!?)(?<!(?<!\\)\\)\[((?:\\[\s\S]|[^[\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
 
 export const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 

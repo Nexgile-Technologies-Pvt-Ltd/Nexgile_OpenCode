@@ -116,7 +116,7 @@ const plain = (text: string) =>
     .toLowerCase()
     .replace(/\s+/g, ' ');
 /** The same with a word joined that the file breaks over two lines. */
-const joined = (text: string) => plain(text.replace(/(?<=\p{L})-\s*\n\s*(?=\p{L})/gu, ''));
+const joined = (text: string) => plain(text.replace(/(?<=\p{L})-[^\S\n]*\n\s*(?=\p{L})/gu, ''));
 
 export interface QuotePieces {
   items: QuotePiece[];

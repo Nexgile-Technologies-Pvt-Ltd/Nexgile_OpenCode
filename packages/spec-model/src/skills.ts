@@ -259,7 +259,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 const CATEGORY_LINE = /^category:[ \t]*(?![ \t])["']?((?:[^"'#\r\n \t]|[ \t]+(?![ \t#\r\n]|$))*)["']?[ \t]*(?:#.*)?$/m;
 
 /** SSK-2.2: a `rules:` line of front matter that does not parse as YAML: `rules: [a, b]` or `rules: a` (read leniently). */
-const RULES_LINE = /^rules:[ \t]*(?:\[([^\]\r\n]*)\]|([^\s#\[\]]+))?[ \t]*(?:#.*)?$/m;
+const RULES_LINE = /^rules:[ \t]*(?:(?:\[([^\]\r\n]*)\]|([^\s#\[\]]+))[ \t]*)?(?:#.*)?$/m;
 
 const RULE_VALUES_MAX = 10;
 const UNKNOWN_RULE_MAX_CHARS = 100;

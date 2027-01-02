@@ -11,6 +11,7 @@ import { SPEC_AGENT_CASES_LANGUAGE, SPEC_AGENT_PARTS_HEADING, SPEC_AGENT_PLAN_LA
 import { isDocumentTag, jsonItems, lastFencedBlock, replyBlocks, SPEC_AGENT_REPLY_LANGUAGE } from './agent-jobs.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { requirementPlacesOf } from './source-coverage.ts';
+import { withoutEnd } from './text-ends.ts';
 
 /** Parts of one answer at most; a plan of `SPEC_AGENT_PLAN_MAX` requirements fits. */
 export const SPEC_AGENT_PARTS_MAX = 20;
@@ -62,12 +63,12 @@ function linesOf(body: string): string[] {
 function write({ plan, blocks, document, isCut }: Read): string {
   const out: string[] = [];
   const block = (tag: string, body: string) => {
-    const longest = Math.max(3, ...[...body.matchAll(/^\s*(`{3,})/gm)].map((m) => m[1]!.length + 1));
+    const longest = Math.max(3, ...[...body.matchAll(/^[^\S\n\r\u2028\u2029]*(`{3,})/gm)].map((m) => m[1]!.length + 1));
     return ['`'.repeat(longest) + tag, body, '`'.repeat(longest)];
   };
   if (plan.length > 0) out.push(...block(SPEC_AGENT_PLAN_LANGUAGE, plan.join('\n')), '');
   for (const [tag, lines] of blocks) out.push(...block(tag, lines.join('\n')), '');
-  if (document !== null) out.push(...block(SPEC_AGENT_REPLY_LANGUAGE, document.replace(/\n+$/, '')).slice(0, isCut ? 2 : 3));
+  if (document !== null) out.push(...block(SPEC_AGENT_REPLY_LANGUAGE, withoutEnd(document, '\n')).slice(0, isCut ? 2 : 3));
   return `${out.join('\n')}${isCut ? '' : '\n'}`;
 }
 

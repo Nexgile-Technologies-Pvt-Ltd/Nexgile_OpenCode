@@ -1,3 +1,4 @@
+import { withoutEnd } from "../../text-ends.ts"
 import type { SpecHeading } from "./schema.ts"
 
 /**
@@ -75,16 +76,27 @@ export interface MarkdownHeading {
 	text: string
 }
 
+/** The heading that a line is, whatever stands around the line; its text without the `#`s that close it. */
+export function headingInLine(text: string): MarkdownHeading | undefined {
+	const match = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(|.*?(?![ \t]).))?[ \t]*$/.exec(text)
+	return match ? { level: match[1]!.length, text: (match[2] ?? "").replace(/(?<![ \t])[ \t]+#+$/, "") } : undefined
+}
+
 /** An ATX heading (`## Title`, optional closing `#`s), or undefined. */
 export function headingOf(line: SpecLine): MarkdownHeading | undefined {
-	if (line.fenced) return undefined
-	const match = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(|.*?(?![ \t]).))?[ \t]*$/.exec(line.text)
-	if (!match) return undefined
-	const text = (match[2] ?? "")
-		.replace(/(?<![ \t])[ \t]+#+$/, "")
-		.replace(/^#+$/, "")
-		.trim()
-	return { level: match[1]!.length, text }
+	const heading = line.fenced ? undefined : headingInLine(line.text)
+	return heading && { level: heading.level, text: heading.text.replace(/^#+$/, "").trim() }
+}
+
+/**
+ * A line `_Key: value_`, its bullet optional. An expression for the whole line tries every way to share its spaces between the value and
+ * what stands around it: 4,000 of them took eight seconds.
+ */
+export function metaLineOf(text: string): { key: string; value: string } | undefined {
+	const begins = /^[ \t]*(?:[-*+][ \t]+)?_([A-Za-z][A-Za-z0-9 -]{0,39}?)[ \t]*:/.exec(text)
+	if (!begins) return undefined
+	const line = withoutEnd(text, " \t")
+	return line.endsWith("_") ? { key: begins[1]!.trim(), value: line.slice(begins[0].length, -1).trim() } : undefined
 }
 
 /**

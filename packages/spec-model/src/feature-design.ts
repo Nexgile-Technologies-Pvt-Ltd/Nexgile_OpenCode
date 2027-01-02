@@ -8,7 +8,7 @@
  */
 import { DESIGN_REASONS_LANGUAGE, escapeUntrustedData, lastFencedBlock, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CHARS, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
 import { termsPromptLines, type Term } from './terms.ts';
-import { withoutFences } from './text-ends.ts';
+import { withoutEnd, withoutFences } from './text-ends.ts';
 import { decidedFlagLines, openFlagLines, type PromptFlag } from './unsettled.ts';
 import type { ChangedWords } from './what-changed.ts';
 
@@ -428,7 +428,7 @@ export interface StartParts {
   intro: string;
   sections: Array<{ heading: string; hint: string }>;
 }
-const withoutMarks = (line: string): string => line.replace(/^[_*<]+|[_*>]+$/g, '').trim();
+const withoutMarks = (line: string): string => withoutEnd(line.replace(/^[_*<]+/, ''), '_*>').trim();
 export function startParts(start: string): StartParts {
   const parts: StartParts = { intro: '', sections: [] };
   for (const line of start.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n').map((one) => one.trim())) {

@@ -21,7 +21,7 @@ export interface CriteriaEdit {
   change?: ReadonlyMap<string, string | null>;
 }
 
-const ITEM = /^(\s*(?:>\s?)*)(?:(\d{1,6})([.)])|([-*+]))(\s+)(.*)$/;
+const ITEM = /^(\s*(?:>\s?)*)(?:(\d{1,6})([.)])|([-*+]))(\s+)(.*)$/s;
 
 interface ItemForm {
   indent: string;

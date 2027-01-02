@@ -25,8 +25,9 @@ export interface DepthPageParts {
 
 const LEAVES_OUT_MAX = 12;
 
-const ITEM = /^\s*(?:[-*+]|\d{1,4}[.)])\s+(?:\[[ xX]\]\s+)?(.*\S)\s*$/;
-const OPEN_MARK = /\[open:\s*([^\][\n]+?)\s*\]/gi;
+/** Of a line without the spaces around it. */
+const ITEM = /^(?:[-*+]|\d{1,4}[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/s;
+const OPEN_MARK = /\[open:([^\][\n]+)\]/gi;
 /** `Open questions`, and no other part of a page. */
 const isQuestions = (title: string): boolean => titleKeyOf(title) !== '' && isPartOfPage(title) && featurePageSectionOf(title) === null;
 
@@ -40,11 +41,17 @@ export function depthPageParts(markdown: string, kind: string): DepthPageParts {
     const heading = headingOf(line);
     return heading ? [{ line: line.number, level: heading.level, title: heading.text }] : [];
   });
+  const headingAt = new Map(headings.map((h, i) => [h.line, i]));
   const taken = new Set<number>();
   const starts = requirements.map((r) => r.line);
+  let below = 0;
   for (const [i, r] of requirements.entries()) {
-    const own = headings.find((h) => h.line === r.line);
-    const next = Math.min(starts[i + 1] ?? Infinity, headings.find((h) => h.line > r.line && (own ? h.level <= own.level : true))?.line ?? Infinity);
+    const own = headings[headingAt.get(r.line) ?? -1];
+    while (below < headings.length && headings[below]!.line <= r.line) below++;
+    const nextStart = starts[i + 1] ?? Infinity;
+    let end = below;
+    while (own && end < headings.length && headings[end]!.level > own.level && headings[end]!.line < nextStart) end++;
+    const next = Math.min(nextStart, headings[end]?.line ?? Infinity);
     const last = Math.max(...r.criteria.map((c) => byId.get(c.anchor)!.endLine), byId.get(r.anchor)!.endLine);
     for (let line = r.line; line < (own ? next : last + 1) && line <= lines.length; line++) taken.add(line);
   }
@@ -57,17 +64,18 @@ export function depthPageParts(markdown: string, kind: string): DepthPageParts {
   const inPart = (heading: { level: number; title: string }, isPart: (title: string) => boolean, at: number | null) => (isPart(heading.title) ? heading.level : at !== null && heading.level > at ? at : null);
   for (const line of lines) {
     if (taken.has(line.number)) continue;
-    const heading = headings.find((h) => h.line === line.number);
+    const heading = headings[headingAt.get(line.number) ?? -1];
     if (heading) {
       questionsAt = inPart(heading, isQuestions, questionsAt);
       leavesOutAt = inPart(heading, isOutsideHeading, leavesOutAt);
     }
-    const item = questionsAt !== null && !heading ? ITEM.exec(line.text)?.[1] : undefined;
-    const out = leavesOutAt !== null && !heading ? ITEM.exec(line.text)?.[1] : undefined;
+    const entry = (questionsAt !== null || leavesOutAt !== null) && !heading ? ITEM.exec(line.text.trim())?.[1] : undefined;
+    const item = questionsAt !== null ? entry : undefined;
+    const out = leavesOutAt !== null ? entry : undefined;
     if (out) leavesOut.push(cut(out, 200));
     if (item) questions.push(item);
     else rest.push(line.text);
-    if (!item) for (const m of line.text.matchAll(OPEN_MARK)) questions.push(m[1]!);
+    if (!item) for (const m of line.text.matchAll(OPEN_MARK)) if (m[1]!.trim()) questions.push(m[1]!.trim());
   }
   return {
     requirements,
