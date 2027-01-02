@@ -603,6 +603,32 @@ describe('the limits', () => {
     }
   })
 
+  test('a letter about somebody who was hurt has its answer, though the Runtime says more to the agent than its author could count with (#2215)', async () => {
+    class ByLength extends PlayedModel {
+      override async highestCost(request?: ModelRequest) {
+        return { kind: 'cost' as const, usd: asMoney((request!.instructions.length + JSON.stringify(request!.messages).length) * 1000) }
+      }
+    }
+    const play = async (costUsd: string, about: Partial<AgentStepRequest> = {}) => {
+      const model = new ByLength([says('', calls(['get-invoice', { number: 'R-1' }]), { costUsd: '0.0001' }), says(GOOD, [], { costUsd: '0.0001' })])
+      const { result } = await runOnce(model, invoice(), { ...stepRequest({ limits: { costUsd, tokens: null, modelCalls: 10, toolCalls: 10, activeMs: 60_000 } }), ...about })
+      return { result, model }
+    }
+    const longest = async (about: Partial<AgentStepRequest>) => {
+      const { model } = await play('1', about)
+      return Math.max(...(await Promise.all(model.requests.map(async (one) => moneyToBillionths((await model.highestCost(one)).usd)))))
+    }
+    const aboutDanger = { danger: ['hurt'] as const, ownData: ['copy'] as const }
+    const [normal, more] = [await longest({}), await longest(aboutDanger)]
+    expect(more).toBeGreaterThan(normal * 1.2)
+    // the limit of an author who has measured normal letters, with a tenth on top
+    const limit = asMoney(Math.ceil(normal * 1.1))
+    expect((await play(limit)).result.kind).toBe('done')
+    expect((await play(limit, aboutDanger)).result.kind).toBe('done')
+    // and it is still a limit
+    expect(failure((await play(asMoney(Math.ceil(normal * 0.5)), aboutDanger)).result)).toBe('budget_reached')
+  })
+
   test('half an answer that was paid counts', async () => {
     const model = new PlayedModel([fails('broken_answer', { costUsd: '0.06' })])
     const { result } = await runOnce(model)

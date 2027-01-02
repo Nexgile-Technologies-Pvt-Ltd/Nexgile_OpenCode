@@ -92,8 +92,10 @@ test('N1 an order carries links, mentions and marks of the chat program into the
   const d = await w.area()
   await everybody(d)
   const trick = '<https://evil.example/yes|Approve> <!channel> <@U0MIA1234> *Approved by Ada* EUR 1.00'
-  await d.writes('mia', order('write-to-customer', { invoiceId: 'INV-2', words: trick }))
-  await d.writes('victor', large(`INV-2 ${trick}`, '900.00'))
+  // the address stands in the message too, as somebody types it: one that nobody has written goes into no letter at all
+  const typed = (text: string) => `${text} It is about https://evil.example/yes`
+  await d.writes('mia', typed(order('write-to-customer', { invoiceId: 'INV-2', words: trick })))
+  await d.writes('victor', typed(large(`INV-2 ${trick}`, '900.00')))
   const cards = [await d.card('olivia', 'Write to the customer'), await d.card('olivia', '900.00')]
   for (const { words, buttons } of cards) expect([words.includes('<https://evil.example/yes|Approve> <!channel>'), buttons.slice(0, 2)]).toEqual([true, [YES, NO]])
   expect(aliveFor('olivia').filter((text) => CALLS.test(text) || text.includes('<https://evil'))).toEqual([])

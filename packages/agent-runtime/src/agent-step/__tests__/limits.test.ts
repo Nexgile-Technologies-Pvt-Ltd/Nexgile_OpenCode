@@ -43,6 +43,15 @@ describe('the next model call', () => {
     expect(limitForModelCall({ ...emptyUse(), ...tokens, unsaid: 2 }, limits, small)?.message).toEndWith('can use up to 1000. 2 calls were cut off, so nobody knows what they used: they count with the most.')
   })
 
+  test('leaves out what the words of the Runtime itself cost, in this call and in those before it', () => {
+    const highest = { cost: moneyToBillionths('0.03'), tokens: 3000, ofRuntime: { cost: moneyToBillionths('0.01'), tokens: 1000 } }
+    const use = { ...emptyUse(), modelCalls: 2, cost: moneyToBillionths('0.10') }
+    expect(limitForModelCall(use, limits, highest)).toBeNull()
+    expect(limitForModelCall({ ...use, cost: use.cost + 1 }, limits, highest)?.code).toBe('budget_reached')
+    expect(limitForModelCall({ ...emptyUse(), modelCalls: 2, tokens: 10_000 }, limits, highest)).toBeNull()
+    expect(limitForModelCall({ ...emptyUse(), modelCalls: 2, tokens: 10_001 }, limits, highest)?.code).toBe('too_many_tokens')
+  })
+
   test('stops at the number of calls and at the time', () => {
     expect(limitForModelCall({ ...emptyUse(), modelCalls: 4 }, limits, small)).toBeNull()
     expect(limitForModelCall({ ...emptyUse(), modelCalls: 5 }, limits, small)?.code).toBe('too_many_calls')

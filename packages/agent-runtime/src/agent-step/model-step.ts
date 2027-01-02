@@ -100,6 +100,8 @@ export interface ModelStepInput {
   /** `agentIds`: the agent, and the one that asked it as its helper. A stop of either holds the call. Empty: a step of the workflow asks by itself. */
   who: { agentIds: readonly string[]; workflowId: string }
   request: ModelRequest
+  /** How many signs at the end of its instructions the Runtime has added by itself: what they cost does not count in the limits of the step. */
+  ofRuntime?: number
   /** The request as the model may get it, by the rules of the area. Only this one leaves the step. */
   check: (request: ModelRequest, signal: AbortSignal) => Promise<CheckedRequest>
   /** The answer as it may be written down (`cleanAnswer`). `opened`: what the model could read of the values that a step has opened. */
@@ -276,7 +278,13 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         const price = await models.highestCost(request)
         model = price.model ?? null
         const tokens = highestTokens(request, input.counted, pictureTokens)
-        const ofOne = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens }
+        const ofOne: HighestUse = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens }
+        if (input.ofRuntime) {
+          const without = { ...request, instructions: request.instructions.slice(0, -input.ofRuntime) }
+          const less = await models.highestCost(without)
+          const more = Buffer.byteLength(request.instructions.slice(-input.ofRuntime))
+          ofOne.ofRuntime = { cost: ofOne.cost !== null && less.kind === 'cost' ? Math.max(0, ofOne.cost - moneyToBillionths(less.usd, 'up')) : 0, tokens: Math.ceil(more / 2) }
+        }
         // a model can be left for the next one of its list after it began to work, and then two are paid
         const ofTwo = price.kind === 'cost' && price.usdOfTwo !== undefined ? { cost: moneyToBillionths(price.usdOfTwo, 'up'), tokens: 2 * tokens } : null
         const highest = ofTwo ?? ofOne
@@ -330,7 +338,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         const blocked = unweighable(shared, highest)
         const take = (next: HighestUse) => {
           highest = next
-          most = { cost: next.cost ?? 0, tokens: next.tokens }
+          // whoever has set a shared budget could not know the words of the Runtime either
+          most = { cost: Math.max(0, (next.cost ?? 0) - (next.ofRuntime?.cost ?? 0)), tokens: Math.max(0, next.tokens - (next.ofRuntime?.tokens ?? 0)) }
           return budgets.take({ areaId: scope.areaId, budgets: shared, most, lastsMs: leftMs + GRACE_MS })
         }
         let answer = blocked ? ({ kind: 'reached', hit: blocked } as const) : await take(highest)

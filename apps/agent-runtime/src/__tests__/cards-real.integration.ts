@@ -37,7 +37,8 @@ afterAll(() => w.close())
 
 const run = async (id: string) => (await call(program, w.mia, 'GET', `${AREA}/runs/${id}`)).body
 const has = (button: string) => ({ buttons }: Shown) => buttons.includes(button)
-const without = ({ buttons }: Shown) => buttons.length === 0
+/** Nothing to press any more, and not the seconds before either in which an answer does not count yet. */
+const without = ({ buttons, words }: Shown) => buttons.length === 0 && !/^Counts$/m.test(words)
 /** A refund that Mia has started. Its number is the name of the case on every card. */
 async function refund(amount: string, number = `letter-${(count += 1)}`): Promise<{ id: string; invoice: string; number: string }> {
   const invoice = await w.newInvoice()

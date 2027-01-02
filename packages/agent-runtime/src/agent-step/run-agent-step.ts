@@ -255,6 +255,8 @@ class AgentStep {
   private system = ''
   /** So much of its beginning is the same for every question to this agent. */
   private shared = 0
+  /** How many signs at the end of the instructions are from the Runtime itself: how to answer somebody who was hurt, and what was promised. */
+  private ofRuntime = 0
   private readonly answersIn: ListForm
   /** Null: all lists are JSON. */
   private readonly shortLists: ShortLists | null
@@ -514,7 +516,9 @@ class AgentStep {
       const { chat } = this.request
       const { promised } = this.toKnow
       const people = withPeople(this.toKnow)
-      this.system = [text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : []), ...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].join('\n\n')
+      const own = [...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].map((one) => `\n\n${one}`).join('')
+      this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
+      this.ofRuntime = own.length
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
@@ -1063,6 +1067,7 @@ class AgentStep {
       ...(reader && isAnswer && chat && !this.holdsBack && { watch: () => this.watch(reader) }),
       ...(isAnswer && this.request.onAsked && { onAsked: (given: ModelRequest) => this.request.onAsked!({ request: given, call: this.modelCalls }) }),
       ...(request.level === 'easy' && { goesElsewhere: true }),
+      ...(this.ofRuntime > 0 && request.instructions === this.system && { ofRuntime: this.ofRuntime }),
     })
     if (result.kind === 'failed' && request.level === 'easy' && !result.isShown) {
       const before = this.use.modelCalls
@@ -1075,7 +1080,7 @@ class AgentStep {
   }
 
   /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
-  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch' | 'waitsForModel' | 'waitsForRepair'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
+  private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'ofRuntime' | 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch' | 'waitsForModel' | 'waitsForRepair'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets, room } = this.services
     const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], reader, ends } = this.request
     return callModel({

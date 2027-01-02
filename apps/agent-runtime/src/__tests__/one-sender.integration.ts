@@ -81,6 +81,8 @@ test('all of them are canceled at once, and none of them has done anything', asy
   expect(await Promise.all(printer.slice(2).map(state))).toEqual(Array(12).fill('canceled'))
   expect(await held()).toEqual([])
   expect((await ask(who.olga, 'POST', `starts/${SHOP}/held/${printer[13]}/cancel`, { reason: 'Once more' })).body).toEqual({ ended: 0, left: 0 })
+  // a run that this area does not have is no "nothing waits any more"
+  for (const what of ['go-on', 'cancel']) expect((await ask(who.olga, 'POST', `starts/${SHOP}/held/${crypto.randomUUID()}/${what}`, { reason: 'For a test' })).status).toBe(404)
   expect((await get(`runs/${printer[13]}`)).error).toMatchObject({ code: expect.any(String) })
 })
 

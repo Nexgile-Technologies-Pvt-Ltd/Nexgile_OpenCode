@@ -34,6 +34,7 @@ import { giverOf, refusedFile } from './files.ts'
 import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { classStated, NamedClass, namedClass } from './classes.ts'
 import { personOf } from './people.ts'
+import { isThere, noSuchRun } from './runs.ts'
 import { StoppedNow } from './stopped-now.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
@@ -402,6 +403,10 @@ const LOOKS_AFTER = { kind: 'roles', roles: ['operator'], people: true } as cons
 /** What waits because one sender has sent so much: any run of them names them all. */
 const HELD = '/api/v1/areas/:area/starts/:start/held/:run'
 const HeldPath = z.object({ area: z.string(), /** As `starts.list` has it. */ start: z.string(), run: Id })
+/** Nothing waits: somebody else was faster, and that is no mistake. A run that is nowhere in this area is one. */
+async function hasToBeThere(runtime: Runtime, caller: Caller, area: string, run: string): Promise<void> {
+  if (!(await runtime.store.inArea(area, (tx) => isThere(tx, run, caller, area), 'starts.held'))) throw noSuchRun()
+}
 
 export const startRoutes = [
   route({
@@ -442,6 +447,7 @@ export const startRoutes = [
       const by = personOf(caller).id
       const runs = await runtime.senders.goOn(area, { triggerId: start, runId: run }, { by, reason })
       if (runs > 0) runtime.log.info('sender_goes_on', { area, start, run, runs, by })
+      else await hasToBeThere(runtime, caller, area, run)
       return { runs }
     },
   }),
@@ -458,6 +464,7 @@ export const startRoutes = [
       const by = personOf(caller).id
       const done = await runtime.senders.cancel(area, { triggerId: start, runId: run }, { by, reason })
       if (done.ended > 0) runtime.log.info('sender_canceled', { area, start, run, runs: done.ended, by })
+      else await hasToBeThere(runtime, caller, area, run)
       return done
     },
   }),
