@@ -139,9 +139,13 @@ const LEFT_OUT = Object.fromEntries(SHAPES_BY_CHOICE.map((kind) => [kind, 'let_t
 const without = new WeakMap<ContentPolicy, ContentPolicy>()
 /** The rules without these kinds and without those for classes, for an area that does not have the part that holds them (`organization_rules`). The same object each time. */
 export function withoutChosen(policy: ContentPolicy): ContentPolicy {
-  if (chosenIn(policy).length === 0) return policy
+  // every text that is checked asks this
   const known = without.get(policy)
   if (known) return known
+  if (chosenIn(policy).length === 0) {
+    without.set(policy, policy)
+    return policy
+  }
   const made: ContentPolicy = { ...policy, classes: [], hiddenAs: WHOLLY_HIDDEN, places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...policy.places[place], ...LEFT_OUT }])) as ContentPolicy['places'], notKept: policy.notKept.filter((kind) => !Object.hasOwn(LEFT_OUT, kind)) }
   without.set(policy, made)
   return made
