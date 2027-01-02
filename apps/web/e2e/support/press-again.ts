@@ -94,7 +94,7 @@ function pressEachAgain({ how, mark, asks, where, refusals }: { how: PressAgain;
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands; answered: number | null; /** What a switch or a choice shows with this press, which is not saved yet. */ shows: string | null; fields: Map<HTMLElement, string>; said: string[]; /** `refused`: with what. */ refusal: (typeof refusals)[number] | null }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands; answered: number | null; /** What a switch or a choice shows with this press, which is not saved yet. */ shows: string | null; fields: Map<HTMLElement, string>; said: string[]; /** `refused`: with what. */ refusal: (typeof refusals)[number] | null; /** The window of the button. */ around: Element | null }
   const ANY = '[role=alert], [role=status], [data-sonner-toast]'
   type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   const isOnOff = (on: HTMLElement): on is HTMLInputElement => on instanceof HTMLInputElement && (on.type === 'checkbox' || on.type === 'radio')
@@ -121,7 +121,7 @@ function pressEachAgain({ how, mark, asks, where, refusals }: { how: PressAgain;
     // at a click a box to tick and a choice show the new state already, and a switch that the page draws still the old one
     const shows = shown(on)
     const isDrawn = !isOnOff(on) && !(on instanceof HTMLSelectElement) && (shows === 'true' || shows === 'false')
-    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed', answered: null, shows: isDrawn ? String(shows === 'false') : shows, fields: fieldsAround(on), said: says(ANY), refusal: null }
+    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed', answered: null, shows: isDrawn ? String(shows === 'false') : shows, fields: fieldsAround(on), said: says(ANY), refusal: null, around: on.closest('dialog, [role=dialog], [role=alertdialog]') }
   }
   if (how === 'refused') document.addEventListener('change', ({ target }) => { if (target instanceof HTMLSelectElement) begins(target, false) }, true)
   document.addEventListener('click', ({ target }) => begins((target as Element).closest('button, a, label, input, [role=button], [role=menuitem], [role=option], [role=switch]'), false), true)
@@ -140,7 +140,7 @@ function pressEachAgain({ how, mark, asks, where, refusals }: { how: PressAgain;
     return [...(form?.elements ?? [])].find((one): one is HTMLButtonElement => one instanceof HTMLButtonElement && one.type === 'submit') ?? on
   }
   const standsNow = (on: HTMLElement): Stands => (!on.isConnected ? 'gone' : isLocked(on) ? 'locked' : 'pressed')
-  const says = (where = '[role=alert], [data-sonner-toast]'): string[] => [...document.querySelectorAll<HTMLElement>(where)].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
+  const says = (where = '[role=alert], [data-sonner-toast]', within: ParentNode = document): string[] => [...within.querySelectorAll<HTMLElement>(where)].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
   /** What came since the press; where nothing did, what stands there as wrong since an earlier one: the same words again are not new. */
   const newWords = (said: readonly string[]): string[] => {
     const now = says(ANY).filter((one) => !said.includes(one))
@@ -155,8 +155,9 @@ function pressEachAgain({ how, mark, asks, where, refusals }: { how: PressAgain;
     const before = how === 'twice' ? [] : how === 'lost' ? says() : newWords(press.said)
     const isKept = how === 'refused' && press.shows !== null && on.isConnected && shown(on) === press.shows
     const lost = how === 'refused' ? [...press.fields].filter(([one, value]) => one !== on && (!one.isConnected || (shown(one) ?? (one as Field).value) !== value)).map(([one, value]) => `${(one.getAttribute('aria-label') ?? (one as Field).labels?.[0]?.textContent ?? (one as Field).name).trim().slice(0, 60)}: ${(one as Field).type === 'password' ? 'a secret' : value.slice(0, 60)}`) : []
-    // before it is pressed again
-    const beside = how === 'refused' ? press.said.filter((one) => !atFirst!.includes(one) && says(ANY).includes(one)) : []
+    // before it is pressed again. What the page behind a window says stands behind the window
+    const inSight = says(ANY, press.around ?? document)
+    const beside = how === 'refused' ? press.said.filter((one) => !atFirst!.includes(one) && inSight.includes(one)) : []
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
     const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], [aria-pressed], input[type=checkbox], label:has(input[type=checkbox])'))
@@ -202,10 +203,11 @@ function pressEachAgain({ how, mark, asks, where, refusals }: { how: PressAgain;
     new Response(JSON.stringify({ error: { code, message: 'made up', requestId: 'made-up' } }), { status, headers: { 'content-type': 'application/json', ...(status === 429 && { 'retry-after': '20' }) } })
   const sends = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     // one file after the other goes to the same address, and only its name stands behind it
-    const { pathname, search } = new URL(input instanceof Request ? input.url : String(input), location.href)
+    const { origin, pathname, search } = new URL(input instanceof Request ? input.url : String(input), location.href)
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const press = last
-    if (method === 'GET' || !(where === 'all' ? /^\/api\// : /^\/api\/.*\/studio(\/|$)/).test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
+    // what goes to another service, such as the one for reports of errors, is none of the page's own
+    if (method === 'GET' || origin !== location.origin || !(where === 'all' ? /^\/api\// : /^\/api\/.*\/studio(\/|$)/).test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
     const sent: Sent = { route: `${method} ${pathname}${search}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
     if (press.first === null) {
       if (now() - press.at > MOMENT_MS) return real(input, init)
