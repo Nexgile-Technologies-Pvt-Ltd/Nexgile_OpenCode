@@ -437,6 +437,10 @@ test.describe('everything connected', () => {
         await openShown(page, team, address, page.locator('[data-connections-button], [data-page-bar-menu]').filter({ visible: true }).first())
         await pressTool(page, '[data-connections-button]')
         await settled(page)
+        // the page gets narrower for it, and nothing of it lies under the sheet
+        const edgeOf = (one: Element) => ({ end: one.getBoundingClientRect().right, sheet: document.querySelector('[data-side-sheet]')!.getBoundingClientRect().left })
+        const { end, sheet } = await page.locator('[data-project-page]').evaluate(edgeOf)
+        expect(Math.round(end), 'where the page ends').toBeLessThanOrEqual(Math.round(sheet))
         const boxes = await map(page).locator('[data-map-box]:not([data-map-group])').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.mapBox!).sort())
         expect(boxes.length).toBeGreaterThan(1)
         expect(await onEachOther(page)).toEqual([])
