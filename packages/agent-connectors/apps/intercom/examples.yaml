@@ -69,6 +69,23 @@ actions:
       request: { method: GET, path: /conversations/215000034, headers: { intercom-version: "2.19" } }
       answer: *a5
       output: { conversation: "215000034", title: null, subject: "Hilfe, mein Drucker brennt! 🔥", text: "Die Farben sind sehr schön.\nWas soll ich tun?", state: open, customer: "5bc12e8a46bd47bca2fcdd5a", from: Kim Kunde, mail: kim@kunde.test, assignee: null, team: "402475852", tags: [{ tag: "399863934", name: vip }], madeAt: "2027-03-27T10:00:00Z", changedAt: "2027-03-30T10:00:01Z", more: { Reason: Complaint }, messages: [{ message: "215000039", from: Mia Member, isFromCustomer: false, isPublic: true, text: "Guten Tag,\nwir prüfen das & melden uns.", at: "2027-03-30T10:00:00Z", files: [] }, { message: "215000040", from: Eddie Editor, isFromCustomer: false, isPublic: false, text: Second call today., at: "2027-03-30T10:00:00Z", files: [] }] }
+  read-files:
+    - input: { conversation: "215000051" }
+      kept:
+        "order.pdf": { type: "application/pdf", text: "the order" }
+        "image.png": { type: "image/png", text: "the picture" }
+      request: { method: "GET", path: "/conversations/215000051", headers: { intercom-version: "2.19" } }
+      answer: { type: "conversation", id: "215000051", title: null, created_at: 1806400800, updated_at: 1806400800, open: true, state: "open", source: { type: "conversation", id: "s215000051", delivered_as: "customer_initiated", subject: "I cannot pay", body: "<p>This comes up when I pay:</p><p><img src=\"https://downloads.intercomcdn.com/i/o/1204/image.png?expires=1806404400&amp;signature=made-up-1204\" width=\"600\" height=\"400\"></p>", author: { type: "user", id: "5bc12e8a46bd47bca2fcdd5a", name: "Kim Kunde", email: "kim@kunde.test" }, attachments: [{ type: "upload", name: "image.png", url: "https://acme.intercom-attachments-7.com/i/o/1204/image.png?expires=1806404400&signature=made-up-1204", content_type: "image/png", filesize: 11, width: null, height: null }, { type: "upload", name: "order.pdf", url: "https://acme.intercom-attachments-7.com/i/o/1205/order.pdf?expires=1806404400&signature=made-up-1205", content_type: "application/pdf", filesize: 9, width: null, height: null }], url: null, redacted: false }, conversation_parts: { type: "conversation_part.list", conversation_parts: [], total_count: 0 } }
+      output: { files: [{ message: "first", name: "order.pdf", type: "application/pdf", size: 9, isInText: false, at: "2027-03-30T10:00:00Z", file: "order.pdf" }, { message: "first", name: "image.png", type: "image/png", size: 11, isInText: true, at: "2027-03-30T10:00:00Z", file: "image.png" }] }
+      then:
+        - request: { method: "GET", path: "/i/o/1205/order.pdf", query: { expires: "1806404400", signature: "made-up-1205" } }
+          headers: { content-type: "application/pdf" }
+          answer: "the order"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
+        - request: { method: "GET", path: "/i/o/1204/image.png", query: { expires: "1806404400", signature: "made-up-1204" } }
+          headers: { content-type: "image/png" }
+          answer: "the picture"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
   close-conversation:
     - input: { conversation: "215000034" }
       before:
@@ -200,6 +217,28 @@ actions:
       request: { method: GET, path: /tickets/215000045, headers: { intercom-version: "2.19" } }
       answer: *a6
       output: { ticket: "215000045", shownAs: "3", type: "41", typeName: Repair, title: "Printer <hot>", text: "It is hot & loud.\nPlease help.", state: submitted, stateNumber: "9001", stateName: Submitted, isOpen: true, customer: "5bc12e8a46bd47bca2fcdd5a", assignee: null, team: null, madeAt: "2027-03-30T10:00:00Z", changedAt: "2027-03-30T10:00:00Z", more: { Serial_number: X-99, Machine: Scanner, Visit: "2027-04-02T07:30:00Z", Refund: "49.9" }, messages: [] }
+  read-ticket-files:
+    - input: { ticket: "215000052" }
+      kept:
+        "order.pdf": { type: "application/pdf", text: "the order" }
+        "image.png": { type: "image/png", text: "the picture" }
+        "machine.png": { type: "image/png", text: "the machine" }
+      request: { method: "GET", path: "/tickets/215000052", headers: { intercom-version: "2.19" } }
+      answer: { type: "ticket", id: "215000052", ticket_id: "5", ticket_attributes: { _default_title_: "It smokes", _default_description_: "See the photo.", "Serial number": "X-19", Photos: [{ type: "upload", name: "machine.png", url: "https://acme.intercom-attachments-7.com/i/o/1206/machine.png?expires=1806404400&signature=made-up-1206", content_type: "image/png", filesize: 11, width: null, height: null }] }, created_at: 1806400800, updated_at: 1806400860, open: true, ticket_parts: { type: "ticket_part.list", ticket_parts: [{ type: "ticket_part", id: "215000053", part_type: "comment", body: "<p>This comes up when I pay:</p><p><img src=\"https://downloads.intercomcdn.com/i/o/1204/image.png?expires=1806404400&amp;signature=made-up-1204\" width=\"600\" height=\"400\"></p>", created_at: 1806400860, updated_at: 1806400860, author: { type: "user", id: "5bc12e8a46bd47bca2fcdd5a", name: "Kim Kunde", email: "kim@kunde.test" }, attachments: [{ type: "upload", name: "image.png", url: "https://acme.intercom-attachments-7.com/i/o/1204/image.png?expires=1806404400&signature=made-up-1204", content_type: "image/png", filesize: 11, width: null, height: null }, { type: "upload", name: "order.pdf", url: "https://acme.intercom-attachments-7.com/i/o/1205/order.pdf?expires=1806404400&signature=made-up-1205", content_type: "application/pdf", filesize: 9, width: null, height: null }], redacted: false }], total_count: 1 } }
+      output: { files: [{ message: "215000053", name: "order.pdf", type: "application/pdf", size: 9, isInText: false, at: "2027-03-30T10:01:00Z", file: "order.pdf" }, { message: "215000053", name: "image.png", type: "image/png", size: 11, isInText: true, at: "2027-03-30T10:01:00Z", file: "image.png" }, { message: "first", name: "machine.png", type: "image/png", size: 11, isInText: false, at: "2027-03-30T10:00:00Z", file: "machine.png" }] }
+      then:
+        - request: { method: "GET", path: "/i/o/1205/order.pdf", query: { expires: "1806404400", signature: "made-up-1205" } }
+          headers: { content-type: "application/pdf" }
+          answer: "the order"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
+        - request: { method: "GET", path: "/i/o/1204/image.png", query: { expires: "1806404400", signature: "made-up-1204" } }
+          headers: { content-type: "image/png" }
+          answer: "the picture"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
+        - request: { method: "GET", path: "/i/o/1206/machine.png", query: { expires: "1806404400", signature: "made-up-1206" } }
+          headers: { content-type: "image/png" }
+          answer: "the machine"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
   change-ticket:
     - input: { ticket: "215000045", type: "41", state: "9002", title: Printer, assignee: "676741527", more: { Machine: Printer } }
       before:
@@ -452,3 +491,5 @@ tasks:
   - { language: de, text: "ein neues Ticket für einen Kunden anlegen", finds: make-ticket }
   - { language: en, text: give the conversation to another team, finds: assign-conversation }
   - { language: de, text: vorbereitete Antworten finden, finds: find-prepared-answers }
+  - { language: en, text: "look at the screenshot in this conversation", finds: read-files }
+  - { language: de, text: "die Anhänge eines Tickets herunterladen", finds: read-ticket-files }

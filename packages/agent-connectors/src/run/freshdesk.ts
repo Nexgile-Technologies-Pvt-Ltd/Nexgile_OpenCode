@@ -16,8 +16,11 @@ import { fieldNameOf } from '../names.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isSameText, isText, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
 import { type Answered, answersOf } from './answered.ts'
+import { type Attachment, filesAt, load, readTicket, withPictures } from './freshdesk-files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { htmlIn, isOurs } from './texts/letter.ts'
+import { saidIn } from './texts/mail.ts'
+import { filesOf } from './ticket-files.ts'
 
 /** The field of a ticket with the number of the attempt. An administrator makes it once, as a single line of text that is called "nexgile_attempt". */
 export const FRESHDESK_MARK = 'cf_nexgile_attempt'
@@ -192,7 +195,7 @@ const madeTicket: AppFunction = async (parts) => {
   return { found: ours as unknown as Json }
 }
 
-interface Message { id: number; body_text: string | null; created_at: string; private: boolean; incoming: boolean; user_id: number | null; source?: number }
+interface Message { id: number; body?: string | null; attachments?: Attachment[]; body_text: string | null; created_at: string; private: boolean; incoming: boolean; user_id: number | null; source?: number }
 const said = (isPrivate: boolean): AppFunction => async (parts) => {
   const { input, run, ask } = parts
   const { all, isWhole } = await pagesOf<Message>(parts, '/tickets/{ticket}/conversations', {}, 20)
@@ -235,10 +238,14 @@ const answeredSince: Answered = async (parts) => {
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
 
-const readConversation: AppFunction = async (parts) => {
+async function conversationOf(parts: Pick<FunctionParts, 'ask' | 'note'>): Promise<Message[]> {
   const { all, isWhole } = await pagesOf<Message>(parts, '/tickets/{ticket}/conversations', {}, 50)
   if (!isWhole) parts.note('Only the first 5,000 messages of the ticket were read.')
-  return { messages: all.map((one) => ({ ...one, body_text: one.body_text ?? '', isPublic: !one.private })).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)) as unknown as Json }
+  return all.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+}
+const readConversation: AppFunction = async (parts) => {
+  const all = await conversationOf(parts)
+  return { messages: all.map((one) => ({ ...one, ...saidIn({ page: one.body ?? '', pictureOf: withPictures(one.body ?? '', one.attachments).pictureOf }), body_text: one.body_text ?? '', isPublic: !one.private })) as unknown as Json }
 }
 
 const PATHS: Readonly<Record<Kind, string>> = { ticket: '/tickets/{ticket}', contact: '/contacts/{customer}', company: '/companies/{company}' }
@@ -306,7 +313,7 @@ const preparedAnswers: AppFunction = async ({ input: { words }, ask, note }) => 
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'read-conversation': readConversation, 'find-prepared-answers': preparedAnswers,
+  'read-ticket': readTicket, 'read-conversation': readConversation, 'read-files': filesOf(filesAt(conversationOf), load), 'find-prepared-answers': preparedAnswers,
   'made-ticket': madeTicket, answered: said(false), noted: said(true),
   'changed-ticket': stands('ticket'), 'changed-customer': stands('contact'), 'changed-company': stands('company'),
   'deleted-ticket': deleted('ticket'), 'restored-ticket': restored('ticket'), 'deleted-customer': deleted('contact'), 'restored-customer': restored('contact'), 'deleted-company': deleted('company'),

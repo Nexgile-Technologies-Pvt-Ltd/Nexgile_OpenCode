@@ -336,8 +336,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name, how.goesOn, into) }
       }
-      // where a file is not there, whoever keeps the files says it with a page for people
-      if (how.asFile !== undefined && isPage(headers)) {
+      // where a file is not there, whoever keeps the files says it with a page for people, and the stores of the large clouds with XML
+      if (how.asFile !== undefined && (isPage(headers) || (isStore && !isAnswer))) {
         await response.body?.cancel()
         heard(status, undefined)
         return { ...said, value: undefined, notes: [], file: null }
@@ -1217,12 +1217,12 @@ const headersOf = (own: Record<string, string>): Headers => new Headers({ 'user-
 /** An address as the system names it: a full one or a path, and never one at another host. */
 function linkIn({ settings: { hosts, made_up }, name }: System, { at = 'api' }: AppRequest, link: string, what = 'the next page of the list'): string {
   const { url, real } = hosts[at]!
-  // a store with many hosts: https://*.example.com
+  // a store with many hosts: https://*.example.com. Some systems also name the one without anything before it
   if (real.startsWith('https://*.')) {
     // the made-up copy names its own hosts, with the one of the system as the first part of the path
     const said = made_up !== undefined && link.startsWith(`${made_up}/`) ? `https://${link.slice(made_up.length + 1)}` : link
     const to = URL.canParse(said) ? new URL(said) : null
-    if (to && to.origin.startsWith('https://') && to.port === '' && to.username === '' && to.password === '' && to.hash === '' && to.hostname.endsWith(real.slice('https://*'.length))) return placed(to.href, made_up)
+    if (to && to.origin.startsWith('https://') && to.port === '' && to.username === '' && to.password === '' && to.hash === '' && `.${to.hostname}`.endsWith(real.slice('https://*'.length))) return placed(to.href, made_up)
     throw elsewhere(name, what)
   }
   const path = link.startsWith('/') && !link.startsWith('//') ? link : link.startsWith(`${real}/`) ? link.slice(real.length) : null

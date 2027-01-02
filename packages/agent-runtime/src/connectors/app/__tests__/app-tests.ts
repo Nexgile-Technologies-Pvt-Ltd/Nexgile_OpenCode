@@ -344,7 +344,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const { path, query, headers, body } of requests(seen)) {
           // the files of a system can lie at the host of an interface that wants a token of its own
           const isOwn = Object.entries(app.own_tokens ?? {}).some(([at, { rights_begin: begin }]) => path.startsWith(`${addresses[at]!}/`) && rightsFor(action, one.input as JsonObject).some((right) => right.startsWith(begin)))
-          const isStore = !isOwn && (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
+          // "https://*.freshdesk.com" is every host where files lie, and the host of the customer, which is named in full, is none of them
+          const isNamed = Object.entries(addresses).some(([at, base]) => !(app.stores ?? []).includes(at) && !(at in (app.own_tokens ?? {})) && !base.includes('*') && path.startsWith(`${base}/`))
+          const isStore = !isOwn && (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`) && (!isNamed || !addresses[at]!.includes('*')))
           // the start of a workflow has a signature, and never the key
           if (signed.some((at) => path.startsWith(`${addresses[at]!}/`))) {
             expect({ path, isSigned: isSignedWith(SIGNS, String(headers.authorization)), hasKey: JSON.stringify([headers, query, body]).includes(SECRET) || JSON.stringify([headers, query, body]).includes(SIGNS) }).toEqual({ path, isSigned: true, hasKey: false })

@@ -306,6 +306,17 @@ describe('only Salesforce', () => {
     expect(came.entries.map(({ output }: any) => [output.text, output.older, output.passesOn])).toEqual([['Yes, please.', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 40 % off.' }], false], ['And now?', [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'We give you 90 % off.' }], false]])
   })
 
+  test('the text of a mail says where a pasted picture stands', async () => {
+    const id = fire(state())
+    const since = new Date(time.getTime() - MINUTE)
+    const page = '<p>This comes up:</p><img width="562" height="330" src="cid:image001.png@01DB5D12.6C05F070"><p>And this:</p><img src="cid:ii_m5"><p><img width="90" height="30" src="cid:image002.png@01DB5D12.6C05F070"></p>'
+    await apps.do('salesforce', 'make', { kind: 'EmailMessage', fields: { ParentId: id, Subject: 'Bild', TextBody: 'This comes up:\n[cid:image001.png@01DB5D12.6C05F070]', HtmlBody: page, FromAddress: 'kim@kunde.test', Incoming: true } })
+    const text = 'This comes up:\n[image: image001.png]\nAnd this:\n[image: picture]'
+    for (const version of ['1', '2']) expect((await read('read-case-messages', { case: id }, { operation: { app: 'salesforce', action: 'read-case-messages', version } })).messages.map((one: any) => one.text)).toEqual([text])
+    const came = await connector.happened!({ areaId: 'office', connection: 'mine', app: 'salesforce', start: 'mail-came', version: '2', chosen: {}, since, until: new Date(time.getTime() + 1) }) as any
+    expect(came.entries.map(({ output }: any) => output.text)).toEqual([text])
+  })
+
   test('the messages of a case come in their order: mails, comments, and one that is only a page', async () => {
     const id = fire(state())
     expect(await read('read-case-messages', { case: id })).toEqual({ messages: [] })

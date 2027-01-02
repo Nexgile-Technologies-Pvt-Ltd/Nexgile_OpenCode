@@ -13,7 +13,24 @@ settings:
     title: { en: "Where the data lies: \"api\" for the USA, \"api.eu\" for Europe, \"api.au\" for Australia", de: "Wo die Daten liegen: „api“ für die USA, „api.eu“ für Europa, „api.au“ für Australien" }
     pattern: "^api(\\.eu|\\.au)?$"
     example: api.eu
-addresses: { api: "https://${settings.region}.intercom.io" }
+addresses:
+  api: "https://${settings.region}.intercom.io"
+  # the files of a message: each has an address that holds the right to it for a while. Where they lie in the USA, in Europe and in Australia:
+  # https://www.intercom.com/help/en/articles/3894
+  cdn: https://*.intercomcdn.com
+  cdn-eu: https://*.intercomcdn.eu
+  files: https://*.intercom-attachments.com
+  files-eu: https://*.intercom-attachments.eu
+  files-1: https://*.intercom-attachments-1.com
+  files-2: https://*.intercom-attachments-2.com
+  files-3: https://*.intercom-attachments-3.com
+  files-4: https://*.intercom-attachments-4.com
+  files-5: https://*.intercom-attachments-5.com
+  files-6: https://*.intercom-attachments-6.com
+  files-7: https://*.intercom-attachments-7.com
+  files-8: https://*.intercom-attachments-8.com
+  files-9: https://*.intercom-attachments-9.com
+stores: [cdn, cdn-eu, files, files-eu, files-1, files-2, files-3, files-4, files-5, files-6, files-7, files-8, files-9]
 headers: { Intercom-Version: "2.19" }
 # 10,000 calls in a minute for a private app, spread over windows of ten seconds (https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting)
 pace: { at_once: 4 }
@@ -106,7 +123,7 @@ actions:
       fields: &from_conversation
         conversation: id
         subject: { plain: source.subject }
-        text: { plain: source.body }
+        text: { plain: source.body, pictures: [.intercomcdn.com/, .intercomcdn.eu/] }
         customer: contacts.contacts.0.id
         from: source.author.name
         mail: source.author.email
@@ -120,8 +137,8 @@ actions:
     version: "1"
     title: { en: Read a conversation, de: Ein Gespräch lesen }
     about:
-      en: "The oldest message comes first. \"isPublic\" is false for a note that only colleagues see."
-      de: "Die älteste Nachricht zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen."
+      en: "The oldest message comes first. \"isPublic\" is false for a note that only colleagues see. \"Read the files of a conversation\" gives its files and pictures."
+      de: "Die älteste Nachricht zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen. „Die Dateien eines Gesprächs lesen“ gibt seine Dateien und Bilder."
     words:
       en: [open a conversation, messages of a conversation, what has the customer written, internal notes, history of a chat]
       de: [Gespräch öffnen, Nachrichten eines Gesprächs, was hat der Kunde geschrieben, interne Notizen, Verlauf eines Chats]
@@ -144,7 +161,7 @@ actions:
               from: { type: string, title: Name of the person who wrote it, nullable: true }
               isFromCustomer: { type: boolean, title: It came from the customer }
               isPublic: { type: boolean, title: The customer sees it }
-              text: { type: string, title: Text }
+              text: { type: string, title: "Text. [image: name] is a picture that stands there" }
               at: { type: string, title: Written at, format: date-time }
               files:
                 type: array
@@ -154,7 +171,49 @@ actions:
       required: [conversation, state, tags, messages, madeAt, changedAt]
     own_fields: *conversation_own
     code: read-conversation
-    answer: { fields: { <<: *from_conversation, messages: messages } }
+    answer: { fields: { <<: *from_conversation, text: said, messages: messages } }
+
+  read-files:
+    version: "1"
+    title: { en: Read the files of a conversation, de: Die Dateien eines Gesprächs lesen }
+    about:
+      en: "The files and pictures that came with its messages, the newest message first, at most 20 at once. They come along unless you say no."
+      de: "Die Dateien und Bilder, die mit den Nachrichten kamen, die neueste Nachricht zuerst, höchstens 20 auf einmal. Sie kommen mit, außer Sie sagen nein."
+    words:
+      en: [attachments of a conversation, screenshot of a customer, photo in a chat, download the files of a conversation, what the customer has sent]
+      de: [Anhänge eines Gesprächs, Bildschirmfoto eines Kunden, Foto in einem Chat, Dateien eines Gesprächs herunterladen, was der Kunde geschickt hat]
+    docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/retrieveconversation
+    changes: false
+    right: read_conversations
+    record: "conversation/{conversation}"
+    input:
+      type: object
+      properties:
+        conversation: *number
+        message: &of_message { type: string, title: "Number of a message, for only its files. \"first\" is the one with which it began", maxLength: 100 }
+        onlyFiles: &only_files { type: array, title: "Names of the files and pictures that should come. Left out: all of them", items: { type: string, maxLength: 300 }, maxItems: 20 }
+        withFiles: &with_files { type: boolean, title: "Bring the files too. No: only their names" }
+      required: [conversation]
+    output: &files_there
+      type: object
+      properties:
+        files:
+          type: array
+          title: "Files and pictures, the newest message first"
+          items:
+            type: object
+            properties:
+              message: { type: string, title: "Number of the message. \"first\" is the one with which it began" }
+              name: { type: string, title: "Name. The text of the message says [image: name] where a picture stands" }
+              type: { type: string, title: Kind of file, nullable: true }
+              size: { type: integer, title: Size in bytes, nullable: true }
+              isInText: { type: boolean, title: It is a picture that stands in the text }
+              at: { type: string, title: Time of the message, format: date-time, nullable: true }
+              file: { type: string, format: file, title: The file itself }
+            required: [message, name, isInText]
+      required: [files]
+    code: read-files
+    answer: { fields: { files: files } }
 
   answer-customer:
     version: "2"
@@ -447,8 +506,8 @@ actions:
     version: "1"
     title: { en: Read a ticket, de: Ein Ticket lesen }
     about:
-      en: "The oldest message comes first. \"isPublic\" is false for a note that only colleagues see."
-      de: "Die älteste Nachricht zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen."
+      en: "The oldest message comes first. \"isPublic\" is false for a note that only colleagues see. \"Read the files of a ticket\" gives its files and pictures."
+      de: "Die älteste Nachricht zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen. „Die Dateien eines Tickets lesen“ gibt seine Dateien und Bilder."
     words:
       en: [open a ticket, status of a ticket, fields of a ticket, messages of a ticket]
       de: [Ticket öffnen, Status eines Tickets, Felder eines Tickets, Nachrichten eines Tickets]
@@ -466,6 +525,31 @@ actions:
     own_fields: { of: { field: type }, output: more, at: ticket_attributes }
     code: read-ticket
     answer: { fields: { <<: *from_ticket, messages: messages } }
+
+  read-ticket-files:
+    version: "1"
+    title: { en: Read the files of a ticket, de: Die Dateien eines Tickets lesen }
+    about:
+      en: "The files and pictures of its messages, the newest first, and those in its form. At most 20 come at once, unless you say no."
+      de: "Die Dateien und Bilder der Nachrichten, die neuesten zuerst, und die aus dem Formular. Höchstens 20 kommen auf einmal mit, außer Sie sagen nein."
+    words:
+      en: [attachments of a ticket, screenshot in a ticket, photo in a ticket, download the files of a ticket]
+      de: [Anhänge eines Tickets, Bildschirmfoto in einem Ticket, Foto in einem Ticket, Dateien eines Tickets herunterladen]
+    docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/getticket
+    changes: false
+    right: read_tickets
+    record: "ticket/{ticket}"
+    input:
+      type: object
+      properties:
+        ticket: *ticket_number
+        message: { type: string, title: "Number of a message, for only its files. \"first\" is the form of the ticket", maxLength: 100 }
+        onlyFiles: *only_files
+        withFiles: *with_files
+      required: [ticket]
+    output: *files_there
+    code: read-ticket-files
+    answer: { fields: { files: files } }
 
   make-ticket:
     version: "1"

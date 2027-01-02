@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../json.ts'
 import { filesAt, MOST_FILES, type Piece, withAll } from '../mail-files.ts'
 import { inParts, noteOlder, wholeText, type Written, writtenIn } from '../texts/mail.ts'
-import { bytesInPage, isLogo, isSmall, MailPictures, nameFor, namesPictures, placeIn, withoutPictures } from '../texts/mail-pictures.ts'
+import { bytesInPage, isLogo, isSmall, MailPictures, nameFor, namesPictures, pictureByNumber, placeIn, withoutPictures } from '../texts/mail-pictures.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 
 /** The first bytes of a PNG with this size. They say all that we look for. */
@@ -230,6 +230,37 @@ describe('what comes along', () => {
   })
   test('a part without a name is called by its kind', () => {
     expect(['image/jpeg', 'image/svg+xml', 'image/x-png', 'message/rfc822', 'application/pdf', 'image/vnd.adobe.photoshop', ''].map(nameFor)).toEqual(['picture.jpg', 'picture.svg', 'picture.png', 'mail.eml', 'file', 'file', 'file'])
+  })
+})
+
+describe('a page that names its pictures by an address, as a system for customers does', () => {
+  const at = (name: string, { isInline = false, ...more }: Partial<Omit<Piece, 'bytes'>> = {}) => piece(null, name, { isInline, ...more })
+  const readAt = (beside: readonly Piece[], page: string) => {
+    const pictures = new MailPictures(beside, (src) => beside.find(({ name }) => src === `https://files.test/${name}`))
+    return { pictures, text: wholeText({ plain: '', pages: [page], pictureOf: pictures.nameOf }).text }
+  }
+  test('says where each stands, and an address that leads to none of them is nothing', () => {
+    const { text, pictures } = readAt([at('shot.png'), at('plan.pdf', { type: 'application/pdf' })], '<p>See</p><img src="https://files.test/shot.png"><img src="https://tracker.test/1.gif"><img src="https://files.test/plan.pdf">')
+    expect([text, names(pictures)]).toEqual(['See\n[image: shot.png]', ['shot.png']])
+  })
+  test('the size that the system knows says that it is a logo, when the page does not', () => {
+    const [logo, shot] = [at('logo.png', { width: 120, height: 40 }), at('shot.png', { width: 600, height: 400 })]
+    const { text, pictures } = readAt([logo, shot], '<img src="https://files.test/logo.png"><p>See</p><img src="https://files.test/shot.png">')
+    expect([text, pictures.has(logo), pictures.all.map(({ name, isSizeKnown }) => [name, isSizeKnown])]).toEqual(['See\n[image: shot.png]', true, [['shot.png', true]]])
+  })
+})
+
+describe('a mail whose files nobody has asked for', () => {
+  const textOf = (page: string, plain = '') => wholeText({ plain, pages: page === '' ? [] : [page], pictureOf: pictureByNumber() }).text
+  test('says the name in the number of the picture, and "picture" where there is none', () => {
+    expect(textOf(`<p>See</p>${shot('Image001.PNG@01DB5D12.6C05F070')}<p>and</p>${shot('ii_m5abc')}<p>and</p>${shot('5E1F-22@mac.test')}`)).toBe('See\n[image: Image001.PNG]\nand\n[image: picture]\nand\n[image: picture]')
+    expect(textOf(`<p>See</p>${shot('M%C3%A4rz%20[1].png@x')}`)).toBe('See\n[image: März 1 .png]')
+  })
+  test('says nothing of a logo and of a picture on a foreign server, also not where the text beside the page does', () => {
+    expect(textOf(`<p>See</p><p>this</p>${shot('logo.png@x', 'width="90" height="30"')}<img src="https://tracker.test/1.png" width="600" height="400">`, 'See\nthis\n[cid:logo.png@x]')).toBe('See\nthis')
+  })
+  test('without a page, the mark of its program becomes the same one', () => {
+    expect(textOf('', 'See\n[cid:image001.png@01DB5D12.6C05F070]\nbelow')).toBe('See\n[image: image001.png]\nbelow')
   })
 })
 

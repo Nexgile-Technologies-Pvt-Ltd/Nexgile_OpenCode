@@ -47,7 +47,7 @@ actions:
       output: { ticket: "35436", subject: "Hilfe, mein Drucker brennt! 🔥", text: "Die Farben sind sehr schön.\nWas tun?", status: open, priority: high, kind: incident, tags: [enterprise, vip], customer: "20978392", assignee: "235323", group: "98738", organisation: "509974", madeAt: "2027-03-29T22:55:29Z", changedAt: "2027-03-30T10:38:52Z", link: "https://acme.zendesk.com/agent/tickets/35436", more: { field_27648: gold, field_27650: null } }
   read-conversation:
     - input: { ticket: "35436" }
-      request: { method: GET, path: /tickets/35436/comments, query: { "page[size]": "100" } }
+      request: { method: GET, path: /tickets/35436/comments, query: { include_inline_images: "true", "page[size]": "100" } }
       answer:
         comments:
           - { id: 1274, type: Comment, author_id: 20978392, public: true, body: "Danke & Grüße", plain_body: "Danke & Grüße", html_body: "<p>Danke &amp; Grüße</p>", created_at: "2027-03-29T22:55:29Z", attachments: [{ id: 498483, file_name: brand.jpg, content_type: image/jpeg, size: 2532, content_url: "https://acme.zendesk.com/attachments/brand.jpg" }] }
@@ -57,6 +57,41 @@ actions:
       output:
         - { message: "1274", from: "20978392", isPublic: true, text: "Danke & Grüße", at: "2027-03-29T22:55:29Z", files: [{ name: brand.jpg, type: image/jpeg, bytes: 2532 }] }
         - { message: "1275", from: "235323", isPublic: false, text: Ruft morgen an, at: "2027-03-30T10:38:52Z", files: [] }
+    - title: Zendesk shows none of them
+      input: { ticket: "35437" }
+      request: { method: GET, path: /tickets/35437/comments, query: { include_inline_images: "true", "page[size]": "100" } }
+      answer: { comments: [], meta: { has_more: false, after_cursor: null }, links: { next: null, prev: null } }
+      output: []
+  read-files:
+    - input: { ticket: "35436" }
+      kept:
+        "order.pdf": { type: "application/pdf", text: "the order" }
+        "image.png": { type: "image/png", text: "the picture" }
+      request: { method: "GET", path: "/tickets/35436/comments", query: { include_inline_images: "true", "page[size]": "100", sort: "-created_at" } }
+      answer: { comments: [{ id: 1276, type: "Comment", author_id: 20978392, public: true, body: "This comes up when I pay:", plain_body: "This comes up when I pay:", html_body: "<div class=\"zd-comment\" dir=\"auto\"><p>This comes up when I pay:</p><p><img src=\"https://acme.zendesk.com/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/?name=image.png\" width=\"600\" height=\"400\"></p></div>", created_at: "2027-03-30T09:00:00Z", attachments: [{ id: 498484, file_name: "image.png", content_url: "https://acme.zendesk.com/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/?name=image.png", mapped_content_url: "https://acme.zendesk.com/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/?name=image.png", content_type: "image/png", size: 11, width: null, height: null, inline: true, deleted: false, malware_access_override: false, malware_scan_result: "malware_not_found", thumbnails: [] }, { id: 498485, file_name: "order.pdf", content_url: "https://acme.zendesk.com/attachments/token/bq0bXkvJpPbTXWbPqQ5NfY7Lr/?name=order.pdf", mapped_content_url: "https://acme.zendesk.com/attachments/token/bq0bXkvJpPbTXWbPqQ5NfY7Lr/?name=order.pdf", content_type: "application/pdf", size: 9, width: null, height: null, inline: false, deleted: false, malware_access_override: false, malware_scan_result: "malware_not_found", thumbnails: [] }] }], meta: { has_more: false, after_cursor: null }, links: { next: null, prev: null } }
+      output: { files: [{ message: "1276", name: "order.pdf", type: "application/pdf", size: 9, isInText: false, at: "2027-03-30T09:00:00Z", file: "order.pdf" }, { message: "1276", name: "image.png", type: "image/png", size: 11, isInText: true, at: "2027-03-30T09:00:00Z", file: "image.png" }] }
+      then:
+        - request: { method: "GET", path: "/attachments/token/bq0bXkvJpPbTXWbPqQ5NfY7Lr/", query: { name: "order.pdf" } }
+          status: 302
+          headers: { location: "https://p19.zdusercontent.com/attachment/10001/bq0bXkvJpPbTXWbPqQ5NfY7Lr?name=order.pdf&token=made-up-bq0b" }
+          takes: [302, 403, 404, 410]
+        - request: { method: "GET", path: "/attachment/10001/bq0bXkvJpPbTXWbPqQ5NfY7Lr", query: { name: "order.pdf", token: "made-up-bq0b" } }
+          headers: { content-type: "application/pdf" }
+          answer: "the order"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
+        - request: { method: "GET", path: "/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/", query: { name: "image.png" } }
+          status: 302
+          headers: { location: "https://p19.zdusercontent.com/attachment/10001/ErXjJgWWJ0vtYKlxZaXw3Cn9q?name=image.png&token=made-up-ErXj" }
+          takes: [302, 403, 404, 410]
+        - request: { method: "GET", path: "/attachment/10001/ErXjJgWWJ0vtYKlxZaXw3Cn9q", query: { name: "image.png", token: "made-up-ErXj" } }
+          headers: { content-type: "image/png" }
+          answer: "the picture"
+          takes: [301, 302, 303, 307, 308, 403, 404, 410]
+    - title: Only their names
+      input: { ticket: "35436", message: "1276", withFiles: false }
+      request: { method: "GET", path: "/tickets/35436/comments", query: { include_inline_images: "true", "page[size]": "100", sort: "-created_at" } }
+      answer: { comments: [{ id: 1276, type: "Comment", author_id: 20978392, public: true, body: "This comes up when I pay:", plain_body: "This comes up when I pay:", html_body: "<div class=\"zd-comment\" dir=\"auto\"><p>This comes up when I pay:</p><p><img src=\"https://acme.zendesk.com/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/?name=image.png\" width=\"600\" height=\"400\"></p></div>", created_at: "2027-03-30T09:00:00Z", attachments: [{ id: 498484, file_name: "image.png", content_url: "https://acme.zendesk.com/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/?name=image.png", mapped_content_url: "https://acme.zendesk.com/attachments/token/ErXjJgWWJ0vtYKlxZaXw3Cn9q/?name=image.png", content_type: "image/png", size: 11, width: null, height: null, inline: true, deleted: false, malware_access_override: false, malware_scan_result: "malware_not_found", thumbnails: [] }, { id: 498485, file_name: "order.pdf", content_url: "https://acme.zendesk.com/attachments/token/bq0bXkvJpPbTXWbPqQ5NfY7Lr/?name=order.pdf", mapped_content_url: "https://acme.zendesk.com/attachments/token/bq0bXkvJpPbTXWbPqQ5NfY7Lr/?name=order.pdf", content_type: "application/pdf", size: 9, width: null, height: null, inline: false, deleted: false, malware_access_override: false, malware_scan_result: "malware_not_found", thumbnails: [] }] }], meta: { has_more: false, after_cursor: null }, links: { next: null, prev: null } }
+      output: { files: [{ message: "1276", name: "order.pdf", type: "application/pdf", size: 9, isInText: false, at: "2027-03-30T09:00:00Z" }, { message: "1276", name: "image.png", type: "image/png", size: 11, isInText: true, at: "2027-03-30T09:00:00Z" }] }
   find-customers:
     - input: { mail: kim@kunde.test }
       request: { method: GET, path: /users/search, query: { query: "email:kim@kunde.test", per_page: "100" } }
@@ -264,3 +299,5 @@ tasks:
   - { language: de, text: "Starte, wenn es ein neues Ticket gibt", finds: ticket-made }
   - { language: en, text: "when a ticket is solved", finds: ticket-changed }
   - { language: de, text: "wenn der Kunde geantwortet hat", finds: ticket-changed }
+  - { language: en, text: "look at the screenshot that the customer has sent", finds: read-files }
+  - { language: de, text: "die Anhänge eines Tickets herunterladen", finds: read-files }

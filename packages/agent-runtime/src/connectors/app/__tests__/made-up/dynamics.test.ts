@@ -352,6 +352,13 @@ describe('only Dynamics 365', () => {
     expect(came.entries.map(({ output }: any) => [output.text, output.older.map(({ text }: any) => text), output.passesOn])).toEqual([['What does it cost?', [], false], ['Yes, please.', ['We give you 40 % off.'], false], ['And now?', ['We give you 90 % off.'], false]])
   })
 
+  test('the text of a mail says where a pasted picture stands', async () => {
+    const id = fire(state())
+    const html = '<p>This comes up:</p><img width="562" height="330" src="cid:image001.png@01DB5D12.6C05F070"><p>And this:</p><img src="cid:ii_m5"><p><img width="90" height="30" src="cid:image002.png@01DB5D12.6C05F070"></p>'
+    await apps.do('dynamics', 'write', { customer: 'kim', text: 'This comes up', html, case: id })
+    for (const version of ['1', '2']) expect((await read('read-case-messages', { case: id }, { operation: { app: 'dynamics', action: 'read-case-messages', version } })).messages.map((one: any) => one.text)).toEqual(['This comes up:\n[image: image001.png]\nAnd this:\n[image: picture]'])
+  })
+
   test('the messages of a case come in their order: mails and notes, and no draft', async () => {
     const id = fire(state())
     expect(await read('read-case-messages', { case: id })).toEqual({ messages: [] })

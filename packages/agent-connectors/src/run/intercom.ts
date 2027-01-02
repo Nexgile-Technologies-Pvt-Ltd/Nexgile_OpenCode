@@ -18,7 +18,9 @@ import { asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isSameText,
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
+import { type Attachment, filed, load, withPictures } from './intercom-files.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
+import { filesOf, FIRST, listedOf, type WithFiles } from './ticket-files.ts'
 
 type Asks = Pick<FunctionParts, 'ask'>
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -256,7 +258,7 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
 
 // ── Messages ───────────────────────────────────────────────────────────────────
 
-interface Part { id: string; part_type: string; body: string | null; created_at: number; author: { type: string; id: string; name: string | null; is_ai_answer?: boolean }; attachments?: Json }
+interface Part { id: string; part_type: string; body: string | null; created_at: number; author: { type: string; id: string; name: string | null; is_ai_answer?: boolean }; attachments?: Attachment[] | null }
 type Place = 'conversation' | 'ticket'
 const PATHS: Readonly<Record<Place, string>> = { conversation: '/conversations/{conversation}', ticket: '/tickets/{ticket}' }
 /** A colleague who opens a conversation again with a note has a part of a kind of its own. */
@@ -300,17 +302,44 @@ const answeredSince = (place: Place): Answered => async (parts) => {
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince('conversation'), 'ticket-answered-since': answeredSince('ticket') }
 const MOST_PARTS = 500
+/** Somebody can send a file without a word. */
+const isMessage = ({ body, attachments }: Part): boolean => isText(body ?? undefined) || (attachments ?? []).length > 0
 const messagesOf = (parts: Part[]): JsonObject[] =>
-  parts.filter(({ body }) => isText(body ?? undefined)).map((one) => ({
-    message: textOrNull(one.id), from: one.author.name ?? null, isFromCustomer: ['user', 'lead', 'contact'].includes(one.author.type), isPublic: !isNote(one), text: asText(one.body!), at: new Date(one.created_at * 1000).toISOString().replace('.000Z', 'Z'),
-    files: (Array.isArray(one.attachments) ? one.attachments : []).filter(isObject).map(({ name, content_type: type, filesize: bytes }) => ({ name: name ?? '', ...(isText(type) && { type }), ...(typeof bytes === 'number' && { bytes }) })),
-  }))
-const readConversation: AppFunction = async ({ ask, note }) => {
+  parts.filter(isMessage).map((one) => {
+    const pictures = withPictures(one.body, one.attachments)
+    const text = asText(one.body ?? '', { pictureOf: pictures.pictureOf })
+    return {
+      message: textOrNull(one.id), from: one.author.name ?? null, isFromCustomer: ['user', 'lead', 'contact'].includes(one.author.type), isPublic: !isNote(one), text, at: timeOf(one.created_at),
+      files: listedOf(pictures).filter(({ isInline }) => isInline !== true).map(({ name, type, size }) => ({ name, ...(type !== null && { type }), ...(size !== null && { bytes: size }) })),
+    }
+  })
+const timeOf = (seconds: number): string => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
+interface Conversation { created_at: number; source?: { body?: string | null; attachments?: Attachment[] | null } | null }
+const conversationOf = async ({ ask, note }: Pick<FunctionParts, 'ask' | 'note'>): Promise<Conversation & JsonObject> => {
   const { value } = await ask({ method: 'GET', path: '/conversations/{conversation}' })
-  const parts = partsIn('conversation', value)
-  if (parts.length >= MOST_PARTS) note(`Intercom gives only the last ${MOST_PARTS} messages of a conversation. Older ones are missing.`)
-  return { ...(value as JsonObject), messages: messagesOf(parts) }
+  if (partsIn('conversation', value).length >= MOST_PARTS) note(`Intercom gives only the last ${MOST_PARTS} messages of a conversation. Older ones are missing.`)
+  return value as unknown as Conversation & JsonObject
 }
+const readConversation: AppFunction = async (parts) => {
+  const value = await conversationOf(parts)
+  const { body, attachments } = value.source ?? {}
+  return { ...(value as JsonObject), ...(typeof body === 'string' && { said: asText(body, { pictureOf: withPictures(body, attachments).pictureOf }) }), messages: messagesOf(partsIn('conversation', value)) }
+}
+const filesAt = (parts: Part[]): WithFiles[] => parts.filter(isMessage).map((one) => ({ message: String(inAnswer(one.id, 'the number of a message')), at: timeOf(one.created_at), ...filed(one.body, one.attachments) }))
+/** A conversation begins with a message of its own. */
+const filesOfConversation = filesOf(async (parts) => {
+  const value = await conversationOf(parts)
+  return [{ message: FIRST, at: timeOf(value.created_at), ...filed(value.source?.body, value.source?.attachments) }, ...filesAt(partsIn('conversation', value))]
+}, load)
+/** A field of a ticket can take files: `data_type: files`. */
+const isFile = (value: Json | undefined): value is Json & JsonObject => isObject(value) && value.type === 'upload'
+/** A ticket begins with its form, and the files of it stand in its fields. */
+const filesOfTicket = filesOf(async ({ ask }) => {
+  const { value } = await ask({ method: 'GET', path: '/tickets/{ticket}' })
+  const { created_at: at, ticket_attributes: { [TEXT]: text, ...fields } } = value as unknown as Ticket
+  const given = Object.values(fields).flatMap((one) => (Array.isArray(one) ? one : [one])).filter(isFile)
+  return [{ message: FIRST, at: timeOf(at), ...filed(typeof text === 'string' ? text : null, given as Attachment[]) }, ...filesAt(partsIn('ticket', value))]
+}, load)
 /** Its documents do not say whether a choice comes back with its name or with its id. */
 const readTicket: AppFunction = async ({ input, ask }) => {
   const { value } = await ask({ method: 'GET', path: '/tickets/{ticket}' })
@@ -442,7 +471,7 @@ const articles: AppFunction = async ({ ask, note }) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'read-conversation': readConversation, 'read-ticket': readTicket, 'find-prepared-answers': preparedAnswers, 'find-articles': articles,
+  'read-conversation': readConversation, 'read-files': filesOfConversation, 'read-ticket': readTicket, 'read-ticket-files': filesOfTicket, 'find-prepared-answers': preparedAnswers, 'find-articles': articles,
   'answer-customer': say('conversation', false), 'write-note': say('conversation', true), 'answer-ticket': say('ticket', false), 'write-note-to-ticket': say('ticket', true),
   answered: said('conversation', false), noted: said('conversation', true), 'ticket-answered': said('ticket', false), 'ticket-noted': said('ticket', true),
   'made-ticket': madeTicket, 'made-customer': madeCustomer, 'made-company': madeCompany,

@@ -12,8 +12,9 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type Answered, answersOf } from './answered.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
-import type { FieldReader, PrepareParts, Prepare } from './index.ts'
+import type { AppFunction, FieldReader, PrepareParts, Prepare } from './index.ts'
 import { markdownForStrangers } from './texts/there.ts'
+import { readConversation, readFiles } from './zendesk-talk.ts'
 
 /** Its search takes at most 64 words. */
 const MOST_WORDS = 50
@@ -181,6 +182,7 @@ const answeredSince: Answered = async (parts) => {
   })), parts)
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+export const RUN: Readonly<Record<string, AppFunction>> = { 'read-conversation': readConversation, 'read-files': readFiles }
 
 const TYPES: Readonly<Record<string, FieldType>> = { text: 'text', textarea: 'text', regexp: 'text', integer: 'integer', decimal: 'decimal', checkbox: 'boolean', date: 'date', tagger: 'choice', multiselect: 'choices', lookup: 'record', multi_lookup: 'other', partialcreditcard: 'other' }
 interface TicketField {

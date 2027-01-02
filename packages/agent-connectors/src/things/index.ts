@@ -45,6 +45,7 @@ export const THINGS = {
   'a paragraph in a document': 'ein Absatz in einem Dokument',
   'a person of this company whose mail address Apollo knows': 'eine Person dieser Firma, deren E-Mail-Adresse Apollo kennt',
   'a person with this mail address': 'eine Person mit dieser E-Mail-Adresse',
+  'a message with a file': 'eine Nachricht mit einer Datei',
   'a phone for which Apollo needs longer than three seconds': 'eine Nummer, für die Apollo länger als drei Sekunden braucht',
   'a picture in a document': 'ein Bild in einem Dokument',
   'a picture in this message': 'ein Bild in dieser Nachricht',

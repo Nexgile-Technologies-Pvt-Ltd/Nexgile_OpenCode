@@ -84,6 +84,14 @@ async function officeFinds(apps: Apps): Promise<Record<string, string>> {
 /** What the check asks them to write. */
 const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words.en)![0]
 
+/** What a customer writes with a screenshot between two lines. Only the beginning of the picture is there, and it says how large the picture is. */
+const withPicture = (text: string) => ({
+  html: `<p>${text}</p><p><img src="cid:shot"></p>`,
+  files: [{ name: 'image001.png', cid: 'shot', base64: Buffer.from('89504e470d0a1a0a0000000d49484452000002800000019008060000', 'hex').toString('base64') }],
+})
+/** Who works there has such a ticket already. */
+const ticketWithPicture = (system: 'zendesk' | 'freshdesk') => (apps: Apps): Promise<unknown> => apps.do(system, 'write', { customer: 'kim', subject: 'It stops when I pay', ...withPicture('This comes up when I pay:') })
+
 /** Without one, nobody can make a row from a template. */
 const usualTask = (apps: Apps): Promise<unknown> => apps.do('notion', 'template', { title: 'A usual task', database: 'Tasks', text: '- [ ] Write down what is wrong' })
 
@@ -104,17 +112,17 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     service: 'confluence_data_center', secret: confluenceToken('mia', false), fields: { host: DEV_CONFLUENCE.host },
     person: (apps, does) => apps.do('confluence_data_center', 'comment', { page: /^Open the page "(.+?)"/.exec(does.words.en)![1]!, words: /mark the word "(\w+)"/.exec(does.words.en)![1]!, text: `${markOf(does)} a note in the text`, person: 'eddie' }),
   },
-  freshdesk: { secret: deskToken('freshdesk', 'mia'), fields: { site: 'acme' } },
+  freshdesk: { secret: deskToken('freshdesk', 'mia'), fields: { site: 'acme' }, before: ticketWithPicture('freshdesk') },
   intercom: {
     secret: deskToken('intercom', 'mia'), fields: { region: 'api' },
-    person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', text: markOf(does) }),
+    person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', ...withPicture(markOf(does)) }),
   },
   linear: { secret: linearKey('eddie') },
   hubspot: {
     secret: deskToken('hubspot', 'mia'),
     person: (apps, does) => {
       const [mail] = /[\w-]+@example\.com/.exec(does.words.en) ?? []
-      return mail === undefined ? apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) : apps.do('hubspot', 'send_form', { values: { email: mail, message: 'Please help.' } })
+      return mail === undefined ? apps.do('hubspot', 'write', { customer: 'kim', subject: markOf(does), ...withPicture('Please help.') }) : apps.do('hubspot', 'send_form', { values: { email: mail, message: 'Please help.' } })
     },
   },
   'microsoft-365': {
@@ -212,6 +220,6 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   },
   stripe: { secret: stripeKey('adam'), fields: { account: DEV_STRIPE.account }, person: (apps, does) => apps.do('stripe', 'pay', { customer: 'kim', coins: 1200, ...(does.words.en.includes('transfer') ? { about: `${markOf(does)}, transfer`, by: 'customer_balance' } : { about: markOf(does) }) }) },
   todoist: { secret: DEV_TODOIST.personalToken('mia') },
-  zendesk: { secret: deskToken('zendesk', 'adam'), fields: { site: 'acme' } },
+  zendesk: { secret: deskToken('zendesk', 'adam'), fields: { site: 'acme' }, before: ticketWithPicture('zendesk') },
   trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key }, given: { colleague: '@miamember' } },
 }
