@@ -129,7 +129,13 @@ there, so a page that blames somebody else is wrong.
 
 With `refused` a line says more. `says` is what the page told new since the press: nothing there is a fault. `isKept`: a switch or a choice still shows what
 was not saved. `gone`: the window closed although nothing was done. `lost`: what somebody had typed or chosen there and does not stand there any more.
+`beside`: what an earlier press said and what still stands there; "Saved" beside a refusal says two things at once.
 A second line with `stillSays`: the second press went well, and the page still says that it went wrong.
+
+`NEXGILE_E2E_PRESS_AGAIN_WITH=forbidden,gone,off,busy` refuses with what may change for a person while the page is open: the right was taken away (403), the
+thing was deleted (404), an administrator turned the part off (403 `feature_disabled`), or there were too many at once (429, for 20 seconds). `with` in the line
+says which one. Of several each button gets one, the same in every run: put them in another order for the others. `says` has to tell the person which of these
+it was; "Something went wrong" is a fault there.
 
 The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). A switch, a checkbox and a
 button that stays pressed are not pressed again either: they would be as they were before. The client asks by itself twice more where a request has a key or its
