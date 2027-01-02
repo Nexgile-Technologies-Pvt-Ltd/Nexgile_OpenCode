@@ -39,6 +39,7 @@ export { type OtherDay, otherDayIn, type TwoDays, twoDaysIn } from './other-days
 export { AS_IT_STANDS, IN_ANY_UNIT, asItStandsIn, OVER_TOO, explainsCodes, UNEXPLAINED, type AsItStands } from './unexplained.ts'
 export { type CalledMoney, calledMoney, CENTS, IN_CENTS, isKeptInCents } from './cents.ts'
 export { type CentsLimit, centsLimits, speaksOfCents } from './cents-limits.ts'
+export { FILL_EMPTY, mayStandForNothing, type StandsForNothing } from './nothings.ts'
 export { codesOf, COUNT_TOO, forgottenCodes, NOT_TAKEN_OFF } from './forgotten-codes.ts'
 export { canBePassedBy, LOOKS_PAST, type LooksPast, looksPast, withValues } from './looks-past.ts'
 export { type PassedBy, passedBy } from './passed-by.ts'

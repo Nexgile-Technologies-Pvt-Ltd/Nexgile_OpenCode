@@ -115,6 +115,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
   },
   {
+    key: ([, , , , as]) => `dataAnswer.says.nothing.${as!.startsWith('these rows count') ? 'there' : as!.startsWith('these rows do not') ? 'missing' : as!.startsWith('each') ? 'different' : 'value'}`, isBeside: true,
+    is: /^"(.+)" of "(.+)" has values that often only fill an empty field, (".+" \d+), and (these rows count here as filled in|these rows do not count here as empty|each of them counts here as a value of its own|they count here like any other value)\.$/,
+    read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
+  },
+  {
     key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
