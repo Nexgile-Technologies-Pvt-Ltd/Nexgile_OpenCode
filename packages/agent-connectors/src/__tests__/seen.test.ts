@@ -66,11 +66,17 @@ describe('what nobody sees', () => {
     expect(one('/* .x{display:none} */')).toBe('words')
     // it holds for what stands above it too
     expect(seen('<p class="x">words</p><style>.x{display:none}</style>')).toBe('')
+    // one that asks where the words stand
+    for (const css of ['div .x{display:none}', 'div > p{display:none}', 'i + p{display:none}', 'i ~ .x{font-size:0}', '[class=x]{display:none}', 'p:nth-child(2){display:none}', 'div :not(i){visibility:hidden}',
+      '@media screen{.x{display:none}}', '@media only screen and (min-width:480px){div .x{display:none}}', 'table td{color:red} .\\78{display:none}', '.x{dis\\70 lay:none}', '.x{display:/**/none}'])
+      expect([css, seen(`<style>${css}</style><div><i>a</i><p class="x">words</p></div>`)]).toEqual([css, 'a'])
+    expect(seen('<style>tbody>tr>td{display:none}</style><table><tr><td>words</td></tr></table>a')).toBe('a')
     // one in a comment is for Outlook alone
     expect(seen('<!--[if mso]><style>.x{display:none}</style><![endif]--><p class="x">words</p>')).toBe('words')
   })
-  test('nobody can tell the colours where a rule rests on more than a class: then the words stay', () => {
-    expect(seen('<style>.t td{background:#123}.x{color:#fff}</style><table class="t"><tr><td class="x">white on blue</td></tr></table>')).toBe('white on blue')
+  test('nobody can tell the colours where nobody can tell what a rule is for: then the words stay', () => {
+    expect(seen('<style>.t td:last-child{background:#123}.x{color:#fff}</style><table class="t"><tr><td class="x">white on blue</td></tr></table>')).toBe('white on blue')
+    expect(seen('<style>.t td{background:#123}.x{color:#fff}</style><table class="t"><tr><td class="x">white on blue</td></tr></table><p class="x">white on white</p>')).toBe('white on blue')
     // the page has no body here, and its rule says how dark it is
     expect(seen('<style>body{background:#111}</style><p style="color:#fff">white on black</p>')).toBe('white on black')
     expect(seen('<table bgcolor="#000000"><tr><td><font color="#FFFFFF">white on black</font></td></tr></table>')).toBe('white on black')

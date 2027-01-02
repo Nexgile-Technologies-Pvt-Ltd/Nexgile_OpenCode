@@ -1,5 +1,7 @@
 /** How the words of an element look, as far as it decides whether a person sees them, and whether they still count. */
 
+import { unescaped, withoutNotes } from './signs.ts'
+
 /** Red, green and blue, 0 to 255. */
 type Colour = readonly [number, number, number]
 const WHITE: Colour = [255, 255, 255]
@@ -74,10 +76,12 @@ function isSameColour(a: Look['colour'], b: Colour | null): boolean {
 
 /** The properties of a style that matter here, by their names. */
 export type Style = Map<string, { value: string; isImportant: boolean }>
-const MATTERS = /^(?:display|visibility|opacity|overflow(?:-[xy])?|(?:max-)?(?:height|width)|text-indent|position|left|top|clip|clip-path|transform|text-decoration(?:-line)?|vertical-align|white-space|font|font-size|color|background(?:-color|-image)?)$/
+const MATTERS = /^(?:display|visibility|opacity|overflow(?:-[xy])?|(?:max-)?(?:height|width)|text-indent|position|left|top|clip|clip-path|transform|text-decoration(?:-line)?|vertical-align|white-space|list-style(?:-type)?|font|font-size|color|background(?:-color|-image)?)$/
+/** Without its comments, and with the letters that it writes as numbers. So "d\\69splay: none" hides something too. */
+const plainOf = (css: string): string => unescaped(css.includes('/*') ? withoutNotes(css, ' ') : css)
 export function styleOf(text: string): Style {
   const style: Style = new Map()
-  for (const one of text.split(';')) {
+  for (const one of plainOf(text).split(';')) {
     const at = one.indexOf(':')
     if (at < 0) continue
     const name = one.slice(0, at).trim().toLowerCase()
@@ -122,72 +126,4 @@ export function ownOf(style: Style): Own {
     if (seen !== 'none') own.behind = seen
   }
   return own
-}
-
-// ── a style sheet ─────────────────────────────────────────────────────────
-
-const MOST_RULES = 5_000
-/**
- * The rules of a mail that are for one kind of element, one class or one name. Whatever rests on more than that is not followed: then nobody can tell
- * the colours, and words in the colour of the page stay.
- */
-export class Sheet {
-  private readonly rules = new Map<string, { order: number; style: Style }[]>()
-  private count = 0
-  /** A rule that was not followed gives colours to something. */
-  hasOthers = false
-
-  read(text: string): void {
-    const css = text.replace(/\/\*[^]*?(?:\*\/|$)/g, ' ').replace(/<!--|-->/g, ' ')
-    for (let at = 0; at < css.length && this.count < MOST_RULES; ) {
-      const begin = css.indexOf('{', at)
-      if (begin < 0) return
-      const selector = css.slice(at, begin).trim()
-      const ruled = selector.lastIndexOf('@')
-      if (ruled >= 0 && !selector.slice(ruled).includes(';')) {
-        // only for some windows, or a letter type: the rules in it are left out with it
-        at = afterBlock(css, begin)
-        continue
-      }
-      const end = css.indexOf('}', begin)
-      this.add(selector.slice(selector.lastIndexOf(';') + 1), styleOf(css.slice(begin + 1, end < 0 ? css.length : end)))
-      if (end < 0) return
-      at = end + 1
-    }
-  }
-  private add(selectors: string, style: Style): void {
-    this.count++
-    if (style.size === 0) return
-    for (const one of selectors.split(',')) {
-      const selector = one.trim()
-      const simple = /^(\*|[a-z][a-z\d]*)?([.#][\w-]+)?$/i.exec(selector)
-      if (simple && selector !== '') {
-        const key = `${(simple[1] ?? '').toLowerCase()}${simple[2] ?? ''}`
-        const all = this.rules.get(key) ?? []
-        if (all.length < 50) all.push({ order: this.count, style })
-        this.rules.set(key, all)
-      } else if (!/:/.test(selector) && ['color', 'background', 'background-color', 'background-image'].some((name) => style.has(name))) this.hasOthers = true
-    }
-  }
-  /** What the rules and the element itself say, the stronger one last. */
-  styleFor(name: string, classes: readonly string[], id: string | undefined, own: Style): Style {
-    if (this.rules.size === 0) return own
-    const keys = ['*', name, ...classes.map((one) => `.${one}`), ...classes.map((one) => `${name}.${one}`), ...(id === undefined ? [] : [`#${id}`, `${name}#${id}`])]
-    const weight = (key: string): number => (key.includes('#') ? 100 : 0) + (key.includes('.') ? 10 : 0) + (/^[a-z]/.test(key) ? 1 : 0)
-    const found = keys.flatMap((key) => (this.rules.get(key) ?? []).map((rule) => ({ ...rule, weight: weight(key) }))).sort((a, b) => a.weight - b.weight || a.order - b.order)
-    if (found.length === 0) return own
-    const all: Style = new Map()
-    for (const { style } of [...found, { style: own }]) for (const [property, said] of style) if (said.isImportant || !all.get(property)?.isImportant) all.set(property, said)
-    return all
-  }
-}
-/** Behind the sign that closes the block which begins at `begin`. */
-function afterBlock(css: string, begin: number): number {
-  const sign = /[{}]/g
-  sign.lastIndex = begin
-  for (let deep = 0, found = sign.exec(css); found; found = sign.exec(css)) {
-    deep += found[0] === '{' ? 1 : -1
-    if (deep === 0) return sign.lastIndex
-  }
-  return css.length
 }

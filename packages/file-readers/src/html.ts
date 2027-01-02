@@ -22,6 +22,7 @@ import { isFoldLabel, isHiddenExcerpt, readableStorage, readConfluence, TASK_LIS
 import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, inlineStyle, isBlock, isElement, parseHtml, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
 import { htmlToMarkdown, TASK_ELEMENT } from './html-markdown.ts'
 import { dropLinksToThemselves, isLabelOfABox, linesOfCode } from './html-of-sites.ts'
+import { followSheets, isPutAway, keepLines, raiseLetters } from './html-looks.ts'
 import { markUnseen } from './html-unseen.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import type { ReadingNote } from './notes.ts'
@@ -29,15 +30,20 @@ import type { ReadingNote } from './notes.ts'
 /** What a browser never shows as text of the page. */
 const NOT_SHOWN = new Set(['script', 'style', 'noscript', 'template', 'iframe'])
 
-const isHidden = (el: HtmlElement): boolean => el.hasAttribute('hidden') || (el.getAttribute('aria-hidden')?.trim().toLowerCase() === 'true' && !isLabelOfABox(el)) || /^none\b/.test(inlineStyle(el, 'display')) || isHiddenExcerpt(el)
+const isHidden = (el: HtmlElement, isMail: boolean): boolean => el.hasAttribute('hidden') || (el.getAttribute('aria-hidden')?.trim().toLowerCase() === 'true' && !isLabelOfABox(el)) || isPutAway(el, isMail) || isHiddenExcerpt(el)
 
 /** Takes out what nobody sees; how many hidden parts had words. */
-function dropHidden(page: HtmlElement): number {
+function dropHidden(page: HtmlElement, isMail: boolean): number {
   const gone = new Set<HtmlNode>()
   let hidden = 0
+  // a website shows its page when its program is ready, and a mail has none
+  if (isMail && [page, page.ownerDocument.documentElement].some((el) => isHidden(el, true)) && hasWords(page.textContent)) {
+    for (const node of childrenOf(page)) remove(node)
+    return 1
+  }
   for (const el of elementsOf(page)) {
     if (el.parentNode && gone.has(el.parentNode)) gone.add(el)
-    else if (NOT_SHOWN.has(el.localName) || isHidden(el)) {
+    else if (NOT_SHOWN.has(el.localName) || isHidden(el, isMail)) {
       gone.add(el)
       if (!NOT_SHOWN.has(el.localName) && !isFoldLabel(el) && hasWords(el.textContent)) hidden += 1
       remove(el)
@@ -162,10 +168,13 @@ export const hasStyles = (html: string): boolean => /<style\b|<link\b[^>]*styles
 /** The same for a page that is a tree already, or for one part of it. The tree is another one afterwards. */
 export function convertPage(page: HtmlElement, { mail = false, hasStyleSheet }: { mail?: boolean; hasStyleSheet: boolean }): { markdown: string; notes: ReadingNote[] } {
   dropLinksToThemselves(page)
-  const hidden = dropHidden(page)
-  markUnseen(page, hasStyleSheet)
+  const isUnknown = followSheets(page, mail)
+  const hidden = dropHidden(page, mail)
+  markUnseen(page, hasStyleSheet && isUnknown)
+  keepLines(page)
   const macros = readConfluence(page)
   const struck = markStruck(page)
+  raiseLetters(page)
   if (mail) unwrapLayout(page)
   prepare(page)
   const markdown = renderMarks(htmlToMarkdown(page))

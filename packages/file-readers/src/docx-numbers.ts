@@ -44,9 +44,9 @@ const numberIn = (element: XmlElement | null, otherwise: number): number => {
   return /^\d{1,9}$/.test(text) ? Number(text) : otherwise
 }
 
-const letters = (n: number) => String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.floor((n - 1) / 26) + 1)
+export const letters = (n: number) => String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.floor((n - 1) / 26) + 1)
 const ROMAN: ReadonlyArray<[number, string]> = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]
-function roman(n: number): string {
+export function roman(n: number): string {
   let [left, out] = [n, '']
   for (const [value, sign] of ROMAN) for (; left >= value; left -= value) out += sign
   return out
