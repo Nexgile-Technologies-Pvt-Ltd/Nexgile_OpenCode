@@ -253,6 +253,24 @@ describe('refreshing', () => {
     expect(h.store.orgBySlug('nope')).toBeUndefined()
   })
 
+  test('the service can only be read, or cannot write down where the person is: this tab goes to the organisation all the same', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    const failed = (status: number, over: { requestId?: string } = { requestId: 'req-1' }) =>
+      new PlatformApiError({ status, code: status === 0 ? 'network' : 'unavailable', message: 'me.currentOrg.set', routeId: 'me.currentOrg.set', ...over })
+    h.fail(failed(503))
+    await h.store.setCurrentOrg(BETA.orgId)
+    expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+    expect(h.calls.map(c => c.id)).toEqual(['me.get', 'me.currentOrg.set'])
+    // nobody answered, something on the way did, or it is a no: the page says so
+    for (const error of [failed(0, {}), failed(502, {}), failed(404)]) {
+      h.fail(error)
+      await expect(h.store.setCurrentOrg(ACME.orgId)).rejects.toBe(error)
+      expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+    }
+  })
+
   test('another tab opened another organisation: this tab goes on with the one whose page it shows', async () => {
     let page = '/o/acme-dev/specs/SHOP/items?view=board#talk'
     const h = harness(() => page)

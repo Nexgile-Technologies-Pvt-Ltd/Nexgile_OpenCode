@@ -43,6 +43,7 @@ import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
 import { noteRefusal } from './address-refusals'
+import { requestIdOf, statusOf } from './errors'
 import { noteKeyRefusal } from './key-refusals'
 import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setOwnKeyRefusedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
@@ -455,9 +456,20 @@ export class SessionStore {
     }
   }
 
-  /** Makes `orgId` the session's current organisation, then reads the session again. */
+  /**
+   * Makes `orgId` the session's current organisation, then reads the session again. The service only remembers by it where the person was last, and every page asks for
+   * its organisation by name. So where the service answers and cannot write it down, because its database can only be read for example, this tab goes there all the same.
+   */
   async setCurrentOrg(orgId: string): Promise<void> {
-    await this.deps.client.call('me.currentOrg.set', { body: { orgId } })
+    try {
+      await this.deps.client.call('me.currentOrg.set', { body: { orgId } })
+    } catch (error) {
+      const { session } = this.snap
+      if (!session || (statusOf(error) ?? 0) < 500 || requestIdOf(error) === undefined) throw error
+      this.deps.warn?.('[session] PUT /api/v1/me/current-org failed; only this tab knows where it is', error)
+      this.set({ ...this.snap, session: { ...session, currentOrgId: orgId } })
+      return
+    }
     await this.refresh()
   }
 
