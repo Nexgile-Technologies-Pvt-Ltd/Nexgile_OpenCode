@@ -41,7 +41,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
 import { beginOf, dayIn as firstDayOf, notKnownBefore } from './since.ts'
-import { askedAbout, countsOthers, explainedInMap, namedInMap, notChosen, notLookedAt, otherLanguage } from './named-in-map.ts'
+import { askedAbout, countsOthers, explainedInMap, namedInMap, notChosen, notLookedAt, numberInMap, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, yearOverIn } from '@nexgile/shared/databases/model-words'
@@ -677,9 +677,13 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
+        const named = numbers.length > 0 || ownNumber !== null || isToldOfOwn ? null : numberInMap(map!.text, map!.names, look.question, look.unit)
         if (numbers.length === 0 && ownNumber !== null && !isToldOfOwn) {
           isToldOfOwn = true
           hints.push(`${ownNumber} Take it in query in place of your own, and it needs no second way. When it is not what was asked for, count again as it is.`)
+        } else if (named !== null) {
+          isToldOfOwn = true
+          hints.push(`The question says "${named.title}", and the company has a number of this name: ${named.line.slice(0, 400)} Take ${named.name} in query in place of your own, and it needs no second way. When something else was asked for, count again as it is.`)
         } else if (numbers.length === 0 && check === null && noSecond === null && !isToldOfWay) {
           isToldOfWay = true
           hints.push('No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".')

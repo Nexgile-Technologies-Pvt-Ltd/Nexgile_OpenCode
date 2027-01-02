@@ -22,6 +22,25 @@ export function namedInMap(told: string, words: string): { name: string; title: 
   return null
 }
 
+/**
+ * "What is our fee per contract?" counted by an average that the model wrote itself, where the company has a number "Fee per contract" that somebody approved: its conditions are missing, and the card does
+ * not name it. Only a name of several words, as for what is explained. The longest one counts: "open claims of this year" before "open claims". `told`: the lines of the map that the model was given,
+ * `unit`: what it says that it counts. Null: no number is called so, or it counts other things than the question does, such as claims where customers with open claims are asked for.
+ */
+export function numberInMap(told: string, tables: readonly TableNames[], question: string, unit: string | null): { title: string; line: string; name: string } | null {
+  const said = wordsOf(question)
+  let isNumber = false
+  let found: { title: string; line: string; name: string; length: number } | null = null
+  for (const line of told.split('\n')) {
+    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
+    const [, name, counted, title, also] = (isNumber && /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line)) || []
+    if (name === undefined || title === undefined) continue
+    const length = Math.max(0, ...[name.replaceAll('_', ' '), title, ...(also?.split(', ') ?? [])].map(wordsOf).filter((own) => own.length > 1 && isNamed(own, said)).map((own) => own.length))
+    if (length > (found?.length ?? 1) && countsOthers(tables, unit, counted ?? null) === null) found = { title, line: line.slice(2), name, length }
+  }
+  return found && { title: found.title, line: found.line, name: found.name }
+}
+
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
   const said = wordsOf(question)

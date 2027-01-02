@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { askedAbout, countsOthers, explainedInMap, namedInMap, notChosen, notLookedAt, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, countsOthers, explainedInMap, namedInMap, notChosen, notLookedAt, numberInMap, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -24,6 +24,28 @@ const TABLES = [
   { name: 'customer', words: ['customer', 'Customer', 'buyer', 'Kunden'], parts: ['client', 'erp_customer'] },
   ...[['order', 'Orders'], ['order_line', 'Lines of orders'], ['claim', 'Claim'], ['client', 'Client'], ['erp_customer', 'Customer in the ERP']].map(([name, title]) => ({ name: name!, words: [name!.replaceAll('_', ' '), title!], parts: [] })),
 ]
+test('a question that calls a number of the company by its name finds it, and the longest name counts', () => {
+  const told = `## contract: Contract
+One row for each contract_no.
+- monthly_fee (amount in EUR; show, add up): Monthly fee. What it brings.
+Numbers of the company:
+- fee_per_contract (in EUR): Fee per contract. The average monthly fee. Also called Beitrag je Vertrag, average fee. It is sum(monthly_fee) / count(not is_missing(contract_no)), by begins_on.
+- contracts (in contracts): Contracts. All of them. It is count(), by begins_on.
+- open_claims (in claims): Open claims. Not closed. It is count(), and it has no day of its own.
+
+Numbers of the company that are made of several systems:
+- open_claims_per_customer (in %): Open claims per customer. A share. It is count(claim.no) / count(customer.no).
+What counts here: most numbers of the company take only the rows with is_open.`
+  const name = (question: string, unit: string | null = null) => numberInMap(told, TABLES, question, unit)?.name ?? null
+  for (const question of ['What is our fee per contract?', 'the fee per contracts in May', 'Wie hoch ist der Beitrag je Vertrag?', 'What was the average fee last year?']) expect([question, name(question, 'EUR')]).toEqual([question, 'fee_per_contract'])
+  expect(numberInMap(told, TABLES, 'What is our fee per contract?', null)).toMatchObject({ title: 'Fee per contract', line: expect.stringMatching(/^fee_per_contract \(in EUR\): .*begins_on\.$/) })
+  expect([name('How many open claims do we have?', 'claims'), name('How many open claims do we have per customer?', '%')]).toEqual(['open_claims', 'open_claims_per_customer'])
+  // customers are asked for, and the number counts claims
+  expect([name('How many customers have open claims?', 'customers'), name('How many customers have open claims?', null)]).toEqual([null, 'open_claims'])
+  // one word alone stands in nearly every question, a column is no number, and not every word is there
+  for (const question of ['How many contracts do we have?', 'What is the monthly fee of contract 7?', 'What is the fee?', 'claims', '']) expect([question, name(question)]).toEqual([question, null])
+  expect(numberInMap('', TABLES, 'fee per contract', null)).toBeNull()
+})
 const OF_ORDERS = 'SELECT turnover FROM order o WHERE EXISTS (SELECT 1 FROM claim c WHERE c.order_ref = o.order_no AND c.closed_at IS NULL)'
 const OF_CUSTOMERS = 'SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM claim t WHERE t.client_id = c.id AND is_missing(t.closed_at))'
 test('sees that the question chooses customers and the query orders', () => {

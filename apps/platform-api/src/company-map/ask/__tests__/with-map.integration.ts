@@ -484,6 +484,29 @@ describe('a question over two systems', () => {
       await w.change('number/turnover', { where: undefined })
     }
   })
+  test('a question that calls a number of the company by its name, and a model that works it out in its own way: said once, and the card has the number that was approved', async () => {
+    const counting = INVOICES.filter(({ customer }) => customer !== 1)
+    const average = (of: typeof INVOICES): string => String(Math.round(of.reduce((sum, { cents }) => sum + cents, 0) / of.length) / 100)
+    expect(average(counting)).not.toBe(average(INVOICES))
+    await w.write('number/average-bill', { title: 'Average bill', description: 'What one bill is about.', object: 'invoice', formula: 'sum(amount) / count(not is_missing(no))', where: `customer_no != '${debtorNo(1)}'`, unit: 'EUR', day: 'sent_on' })
+    await w.approve('number/average-bill')
+    onTestFinished(async () => { await w.map(w.admin, 'POST', '/entries/number/average-bill', { decision: 'stop', revision: (await w.map(w.admin, 'GET', '/entries/number/average-bill')).revision, note: 'Made up' }) })
+    const [mine, theirs] = [withMap({ query: 'SELECT avg(amount) AS bill FROM invoice', no_check: 'One way.' }), withMap({ query: 'SELECT average_bill FROM invoice' })]
+    const valueOf = (card: { value?: string | null } | null | undefined): number => Math.round(Number(card?.value) * 100) / 100
+    model.reset(first([mine], [theirs]))
+    const { answer } = await ask('What is our average bill?')
+    expect(answer!.card).toMatchObject({ checkedNumber: 'average-bill' })
+    expect([model.asked.length, valueOf(answer!.card)]).toEqual([2, Number(average(counting))])
+    expect(told()).toContain('The question says "Average bill", and the company has a number of this name: average_bill (in EUR): Average bill. What one bill is about.')
+    // it stays with its own way, and is not told again
+    model.reset(first([mine], [mine]))
+    expect(valueOf((await ask('What is our average bill, all in all?')).answer!.card)).toBe(Number(average(INVOICES)))
+    expect(model.asked).toHaveLength(2)
+    // whoever asks for something else is told nothing
+    model.reset(first([mine]))
+    await ask('What is a bill worth?')
+    expect(model.asked).toHaveLength(1)
+  })
   test('whose first invoice is of these months: the first and the last day of many rows choose, over both databases', async () => {
     const months = new Map<number, number>()
     for (const { customer, no } of INVOICES) months.set(customer, Math.min(months.get(customer) ?? 13, 1 + (no % 12)))
