@@ -239,6 +239,37 @@ test('an Owner makes a rule of each kind, tries them with a text and a file, and
   expect((await editor.request.get(`/api/v1/orgs/${team.orgId}/message-rules`)).status()).toBe(403)
 })
 
+test('the answer to a new rule gets lost: it is there once, under its name', async ({ page, browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/ERR_CONNECTION_RESET|status of 409/)
+  const team = await specsTeam(browser, [])
+  await turnOn(team)
+  await showPage(page, team)
+  const at = (url: URL) => url.pathname === `/api/v1/orgs/${team.orgId}/message-rules`
+  const loses = (isLineDown: boolean) => page.route(at, async (route) => {
+    const isNew = route.request().method() === 'POST'
+    if (!isNew && !isLineDown) return route.fallback()
+    if (isNew) await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await adds(page, 'keys')
+  await loses(false)
+  await saves(page)
+  await expect(said(page)).toHaveText(words('said.added', { name: words('name.keys') }))
+  await page.unroute(at)
+  expect((await rulesOf(team)).map(({ name }) => name)).toEqual([words('name.keys')])
+
+  // nothing can be read either: pressed again, it is not made a second time under the next name
+  await adds(page, 'personal')
+  await loses(true)
+  await saves(page)
+  await expect(dialog(page)).toContainText(en('cloud.common.offline'))
+  await page.unroute(at)
+  await saves(page)
+  await expect(said(page)).toHaveText(words('said.added', { name: words('name.personal') }))
+  await expect(row(page, words('name.personal'))).toBeVisible()
+  expect((await rulesOf(team)).map(({ name }) => name).sort()).toEqual([words('name.keys'), words('name.personal')].sort())
+})
+
 test('a checking service of one’s own gets a signed text and decides, and its secret is shown once', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(180_000)
   consoleGuard.allow(/status of 400/)

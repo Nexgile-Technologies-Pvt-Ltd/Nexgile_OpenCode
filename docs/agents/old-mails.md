@@ -60,6 +60,25 @@ No, keep it.
 
 The rest of the old mail is in `older`.
 
+## The page comes first
+
+Most mails hold two texts: a page, and the same words alone for programs that show no pages. Nobody compares them. A shop that lowers its price writes ~~90~~ 70 euros on the page, and the text alone says "90 70 euros". And whoever wants to trick a program writes one thing for people and another one for programs.
+
+So an agent gets what a person sees who opens the mail. This is so for `text` and for `older`:
+
+| On the page | In the text |
+| --- | --- |
+| Words that are struck out | `~~90~~ 70 euros` |
+| A table | One line for each row, with a bar between the cells: `Bolt \| 12` |
+| A list | `- Bolt`, or `1. Bolt` |
+| A link | Its words with the address behind them: `Pay here (https://shop.test/pay)`. So an agent sees when the words name another address |
+| A picture with a text of its own | `[image: Our new shop]` |
+| Words that nobody sees: hidden, without a size, in the colour of the page, or moved out of it | Nothing. A note says that there were some |
+
+The text alone counts where there is no page, and where the page is only a picture. This goes for Gmail, Microsoft 365, Salesforce, HubSpot, Freshdesk, Zendesk and Instantly. Dynamics 365 and Intercom have only the page.
+
+The note comes with the answer of Gmail and Microsoft 365. The short line that a shop hides before everything else, so that the list of mails shows it, is no reason for a note. It is left out like the others.
+
 ## How it is found
 
 A mail program marks an old mail, each in its own way. These are known:
@@ -74,6 +93,7 @@ A block counts only when it has a subject or an address in it. "From: Hamburg, T
 
 ## What to know
 
+- **A page can hide words in ways that only a browser finds.** What is hidden by the styles of the mail itself is found. What a picture shows, or lies over, is not: nobody looks at the pictures. So a mail can never be a rule for an agent, whatever it says ([content checks](content-checks.md)).
 - **When nothing marks the old mail, all of it is in `text`.** Some old programs and some phones put it there without a sign. Then you have what you had before.
 - **The signature stays in `text`.** It is the sender's own, and it often holds a number that somebody needs.
 - **An answer with nothing new has an empty `text`.** Somebody pressed Send too early, or wrote only into the subject.

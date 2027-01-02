@@ -5,11 +5,13 @@
  * certificates), and one that is found by its folder is replaced as a whole. The certificates of the relays stand at the end of the image's,
  * so a program that reads while they are written finds the image's as they always were.
  */
+import { spawnSync } from 'node:child_process'
 import { closeSync, constants, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/internal'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
+import { SANDBOX_CHAT_PORTS_ENV } from '@nexgile/shared/sandbox/chat-ports'
 import { DOCKER_PORTS_SOCKET, SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV, SERVICES_VARIABLES_FILE } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
 import { describeSystemTree, SANDBOX_APART_ENV, SYSTEM_READY_FILE, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
@@ -18,6 +20,13 @@ import { certificatesOf, JAVA_STORE_PASSWORD, javaTrustStore } from './trust-sto
 /** The port of the bridge in front of the Claude CLI's proxy, and that proxy's (it is the CLI's own choice). */
 export const FRONT_PORT = 3127
 export const CLAUDE_PROXY_PORT = 3128
+
+/**
+ * Whether bubblewrap can keep a command from making user namespaces of its own (`--disable-userns`), as the Claude CLI asks for. It writes a limit of the kernel for
+ * that, which the AppArmor profile of our containers refuses like every other one, and then starts nothing at all: each command of the Claude engine failed.
+ * The commands of the other engine may make them as well; the wall is the profile, the seccomp filter and a user without rights.
+ */
+const closesUserNamespaces = (bwrap: string): boolean => spawnSync(bwrap, ['--unshare-user', '--disable-userns', '--ro-bind', '/', '/', 'true'], { stdio: 'ignore', timeout: 10_000 }).status === 0
 
 const isAddress = (host: string): boolean => host.includes(':') || /^\d+(?:\.\d+){3}$/.test(host)
 /** Programs reach these through the proxy that their variables name. For every other kind the sandbox listens itself. */
@@ -151,10 +160,12 @@ export class SystemsFolder {
   /**
    * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
    * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), its phones (MCH-8), its graphics card (MCH-10) and its
-   * databases (MCH-6; `SANDBOX_DATABASE_ENV` comes with the CLI's own environment, `cliEnvOverrides`).
+   * databases (MCH-6), and the ports of the chat's servers (`SANDBOX_DATABASE_ENV` and `SANDBOX_CHAT_PORTS_ENV` come with the CLI's own environment, `cliEnvOverrides`).
    * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
+   * Where the kernel refuses `--disable-userns`, no command gets that option (`closesUserNamespaces`).
    */
   private wrapper(): void {
+    const bwrap = this.o.bwrap ?? '/usr/bin/bwrap'
     const q = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
     const { shared, list, bridge, bridgeScript, bundle, hosts } = this.files
     const ports = this.o.dockerPorts ?? ''
@@ -164,8 +175,14 @@ export class SystemsFolder {
     const tree = this.o.system ? describeSystemTree(this.o.system) : null
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
-real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-systems= ports= phones= system= card= services=
+real=${q(bwrap)}
+${closesUserNamespaces(bwrap) ? '' : `options=()
+while [ $# -gt 0 ] && [ "$1" != -- ]; do
+  [ "$1" = --disable-userns ] || options+=("$1")
+  shift
+done
+set -- "\${options[@]}" "$@"
+`}systems= ports= phones= system= card= services= chat=
 [ -f ${q(list)} ] && systems=1
 if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
@@ -173,8 +190,10 @@ if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -f ${q(join(services || '/', SERVICES_VARIABLES_FILE))} ] && services=1
   [ -f ${q(join(tree?.folder ?? '/', SYSTEM_READY_FILE))} ] && system=1
   card=${devices.length > 0 ? 1 : ''}
+  chat=\${${SANDBOX_CHAT_PORTS_ENV}:-}
+  [ -d "$chat" ] || chat=
 fi
-[ -n "$systems$ports$phones$system$card$services" ] || exec "$real" "$@"
+[ -n "$systems$ports$phones$system$card$services$chat" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
@@ -194,7 +213,7 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
   options+=("$1")
   shift
 done
-[ -n "$systems$ports$phones$services" ] || exec "$real" "\${options[@]}" "$@"
+[ -n "$systems$ports$phones$services$chat" ] || exec "$real" "\${options[@]}" "$@"
 [ -n "$net" ] && [ $# -gt 1 ] || exec "$real" "\${options[@]}" "$@"
 shift
 options+=(--ro-bind ${q(shared)} ${q(shared)})
@@ -205,6 +224,7 @@ fi
 [ -n "$ports" ] && options+=(--ro-bind ${q(ports)} ${q(ports)} --setenv ${SANDBOX_DOCKER_PORTS_ENV} ${q(ports)})
 [ -n "$phones" ] && options+=(--ro-bind ${q(phones)} ${q(phones)} --setenv ${SANDBOX_PHONE_PORTS_ENV} ${q(phones)})
 [ -n "$services" ] && options+=(--ro-bind ${q(services)} ${q(services)} --setenv ${SANDBOX_SERVICES_ENV} ${q(services)} --setenv ${SANDBOX_DATABASE_ENV} "\${${SANDBOX_DATABASE_ENV}:-app}")
+[ -n "$chat" ] && options+=(--ro-bind "$chat" "$chat" --setenv ${SANDBOX_CHAT_PORTS_ENV} "$chat")
 exec "$real" "\${options[@]}" -- ${q(this.o.runtime)} ${q(bridgeScript)} ${CLAUDE_PROXY_PORT} ${FRONT_PORT} "$@"
 `, 0o755)
   }

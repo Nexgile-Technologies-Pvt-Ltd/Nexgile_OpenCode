@@ -205,5 +205,6 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
   acrossByChance('two MongoDB and a PostgreSQL, with amounts of 14 digits', beside, { odd: 'large' })
   acrossByChance('two MongoDB and a PostgreSQL, with strange days', beside, { odd: 'days' })
   acrossByChance('two MongoDB and a PostgreSQL, with wide numbers', beside, { odd: 'wide' })
+  acrossByChance('two MongoDB and a PostgreSQL, with customers whom only a match knows', beside, { matched: 'erp' })
   numbersByChance('two MongoDB and a PostgreSQL', beside)
 }

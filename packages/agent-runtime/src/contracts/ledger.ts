@@ -76,6 +76,11 @@ export interface Claim {
   limits: LimitUse[]
   /** What the package adds up. Whoever claims with the yes of a person leaves it out, because only what nobody has looked at is added up. */
   part?: PartUse
+  /**
+   * Money goes out with it. So nothing is claimed when the same action was done for a key that reads alike, as `RE 2027 0815` does beside `RE-2027-0815`.
+   * `key`: what stands in the package, without what the gateway has added to do something once more. `agreed`: the attempt that a person has seen, and said yes all the same.
+   */
+  readsAlike?: { key: string[]; agreed: string | null }
 }
 
 export type ClaimResult =
@@ -85,6 +90,8 @@ export type ClaimResult =
   | { kind: 'exists'; attempt: Attempt }
   /** This key was claimed with another input. */
   | { kind: 'key_reused'; attempt: Attempt }
+  /** Nothing was claimed: `attempt` has another key, which a person reads as the same one. */
+  | { kind: 'reads_alike'; attempt: Attempt }
   /** Nothing was claimed. `counter` names the first limit in the way, and `left` what it would still take. */
   | { kind: 'over_limit'; counter: string; left: Decimal }
   /** Nothing was claimed: together with what went out before it is too much without a yes of a person. */

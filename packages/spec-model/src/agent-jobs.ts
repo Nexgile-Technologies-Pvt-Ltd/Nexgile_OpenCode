@@ -20,6 +20,7 @@ import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requ
 import { DESIGN_GUIDE, TASKS_PROMPT_GUIDE, translatedSectionsGuide, type DesignLevel, type SpecFlow } from './flows.ts';
 import { termsPromptLines, type Term } from './terms.ts';
 import type { SpecDocKind, SpecType } from './types.ts';
+import type { TwoWaysAsk } from './two-ways-rules.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
 
 export type SpecAgentJobKind = 'draft' | 'refine';
@@ -356,6 +357,12 @@ export interface SpecAgentJobPromptInput {
    * assumed and the places that rest on it. Absent: nothing is said about assumptions, as before.
    */
   assumptions?: boolean;
+  /**
+   * #2547: a day or an amount that can be two, such as `03/04/2027`, is asked with both readings and never chosen, and those in the instruction and
+   * the passages are named: the lines of `twoWaysOfJob` (two-ways.ts), which reads the languages and is too much for this package's browser build.
+   * Absent: nothing is said about them, as before.
+   */
+  twoWays?: (ask: TwoWaysAsk, given: ReadonlyArray<{ name: string; text: string }>) => string[];
   /**
    * DPH-4: the requirements are written in full depth (`specs.full_depth`): in parts, with what nobody answers as questions at their requirement
    * (`parseSpecAgentOpenQuestions`), and with how each requirement stands with the project's list of cases (`parseSpecAgentCases`), when the
@@ -961,6 +968,14 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   if (input.assumptions) lines.push('', ...assumptionsSection(input.target, input.tools !== undefined));
   if (guesses) lines.push('', ...guessesSection(input.assumptions === true));
   if (deep) lines.push('', ...openQuestionsSection({ assumptions: input.assumptions === true, cases: deep.cases, asked: (deep.asked ?? []).slice(-SPEC_AGENT_QUESTIONS_MAX).map((q) => escapeUntrustedData(oneLine(q))) }), ...(deep.cases ? ['', ...casesSection()] : []));
+  if (input.twoWays) {
+    const given = [
+      ...(instruction ? [{ name: 'the instruction', text: instruction }] : []),
+      ...sources.map((source) => ({ name: `"${untrustedAttr(oneLine(source.title))}"`, text: source.text ?? '' })),
+      ...(input.knowledge ?? []).map((snippet) => ({ name: `"${untrustedAttr(oneLine(snippet.source))}"`, text: snippet.text })),
+    ];
+    lines.push('', ...input.twoWays(deep ? 'question' : guesses ? 'guess' : 'text', given));
+  }
   if (rules.length > 0) lines.push('', ...ruleChangesSection(rules, rules.some((r) => r.concluded), rules.some((r) => r.observed)));
   return `${lines.join('\n')}\n`;
 }

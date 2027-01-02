@@ -99,7 +99,7 @@ export function functionOf({ name, args }: Extract<Expr, { kind: 'call' }>): { k
 /** Two trees that say the same, wherever they stood in the query. */
 export const bare = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => (key === 'from' || key === 'to' ? undefined : inside))
 
-function wholeIn(cell: string): number {
+export function wholeIn(cell: string): number {
   const exact = exactOf(cell)
   if (!exact || exact.over % exact.under !== 0n) throw new NotWritten('The database gave no whole number where one was asked for.')
   return Number(exact.over / exact.under)

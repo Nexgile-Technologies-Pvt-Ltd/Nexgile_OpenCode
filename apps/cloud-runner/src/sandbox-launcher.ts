@@ -27,6 +27,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { delimiter, posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { CHATS_PORTS_ENV } from '@nexgile/shared/sandbox/chat-ports'
 import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import { type RulesInForce, rulesInForce, underRules } from '@nexgile/shared/rule-sets/in-force'
@@ -49,6 +50,8 @@ export const RUNNER_CLOUD_FOLDER = '/tmp/.nexgile-cloud'
 export const RUNNER_SESSION_GIT_FOLDER = '/tmp/.nexgile-git'
 /** CTL-8: the own secrets of the people who work, each for their commands alone. In the memory of the container, never on the volume. */
 export const RUNNER_OWN_SECRETS_FOLDER = '/tmp/.nexgile-own'
+/** The ports of the servers of each chat (chat-ports.ts). */
+export const RUNNER_CHATS_PORTS_FOLDER = '/tmp/.nexgile-chats-ports'
 /** CTL-8: what each person typed in their own terminals, which only those see. */
 export const ownHistoryFolder = (homeDir: string): string => posix.join(homeDir, '.terminal', 'people')
 
@@ -85,6 +88,8 @@ export interface RunnerSandboxPaths {
   phonesFolder?: string
   /** What the commands see of the databases beside the workspace (MCH-6, side-services/folder.ts). */
   servicesFolder?: string
+  /** The ports of the chats' servers (chat-ports.ts), of which each command sees its own chat's. */
+  chatsPortsFolder?: string
 }
 
 /**
@@ -165,6 +170,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     RUNNER_PHONES_FOLDER,
     // MCH-6: the passwords of the databases' own roles; what commands may see is bound back in
     RUNNER_SERVICES_FOLDER,
+    // A command sees the ports of its own chat alone, which are bound back in
+    RUNNER_CHATS_PORTS_FOLDER,
   ]
   const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
   return [
@@ -201,6 +208,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[]
     ...(paths.phonesFolder ? { [SANDBOX_PHONES_ENV]: paths.phonesFolder } : {}),
     ...(paths.systemFolder ? { [SANDBOX_SYSTEM_ENV]: paths.systemFolder } : {}),
     ...(paths.servicesFolder ? { [SANDBOX_SERVICES_ENV]: paths.servicesFolder } : {}),
+    ...(paths.chatsPortsFolder ? { [CHATS_PORTS_ENV]: paths.chatsPortsFolder } : {}),
     ...(paths.systemFolder && certificates.length > 0 ? { [SANDBOX_TRUSTED_ENV]: certificates.join(':') } : {}),
   }
 }
@@ -344,6 +352,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, phones: () => null, services: () => null, system: () => null, card: () => [] } : {}),
         // What the workspace keeps running goes after the command that took the last memory
         ...(req.purpose === 'engine' ? { oomScore: SERVICE_OOM_SCORE_ADJ } : {}),
+        // The dev servers and the terminal of a chat reach each other. What the runner starts for itself reaches none of them
+        portsOf: () => (req.purpose === 'terminal' ? req.sessionId ?? null : null),
         gitOf: () => gitOf(req),
         identityOf: () => identityOf(req),
         ownSecretsOf: () => ownSecretsOf(req),

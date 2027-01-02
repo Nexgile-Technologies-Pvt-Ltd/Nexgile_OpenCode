@@ -63,6 +63,7 @@ test('no program decides about me alone: from the request to the list, a person 
   await expectAccessible(page)
   await fits(page)
   await picture(page, 'form')
+  await settled(page)
   await button(page, 'Add to the list').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('No decision by a program alone: Rosa Beispiel')
   await hears(page, 'It holds now, as no. 1.')

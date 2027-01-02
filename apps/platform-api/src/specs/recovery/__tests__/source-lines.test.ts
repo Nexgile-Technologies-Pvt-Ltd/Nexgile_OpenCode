@@ -1,5 +1,6 @@
 /** SOU-1: what an answer of a long run is told about what people wrote. */
 import { describe, expect, test } from 'bun:test'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import { areaSourceLines, countsAs, pageSourceLines, sourcesPromptLines, sourceTools, type ListedFile, type SourceList, type SourcesPrompt } from '../source-lines.ts'
 import type { RunTicket } from '../sources.ts'
 
@@ -26,6 +27,11 @@ describe('how far a source counts', () => {
 })
 
 describe('what an area is told', () => {
+  test('#2547: a day that can be two is a flag with both readings, on a page of the design it stands in the text, and nothing while the switch is off', () => {
+    expect(area({ twoWays: true })).toContain(`- ${twoWaysRules('flag')}`)
+    expect(pageSourceLines(list({ twoWays: true })).join('\n')).toContain(`- ${twoWaysRules('text')}`)
+    for (const off of [area(), area({ twoWays: false }), pageSourceLines(list()).join('\n')]) expect(off).not.toContain('can be two in an English text')
+  })
   test('a line for each file and ticket, with what was found there', () => {
     const text = area({ files: [file({ folder: ['Manuals', 'Shop'], found: [{ heading: 'Refunds', words: 'Paid within\n30 days.' }] }), file({ name: 'Stand-up.vtt', kind: 'recording', pages: null, seconds: 1_080, languages: ['de', 'en'], written: false, day: '2025-06-01', about: '' })] })
     expect(text).toContain(`- ${ID} | Manuals / Shop / Handbook 2025.pdf | document, 12 pages, English | from 2025-01-01 | working material | about: Orders; Refunds\n  - found there under "Refunds": Paid within 30 days.`)

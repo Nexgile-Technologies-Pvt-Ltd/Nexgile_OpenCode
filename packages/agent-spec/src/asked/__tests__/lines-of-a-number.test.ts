@@ -27,7 +27,10 @@ const refusal = (by: string, { lineKey = ['no', 'pos'], line = { pieces: amount(
   const found = checkQuestion(`SELECT ${by}, turnover FROM ${by.slice(0, by.indexOf('.'))} GROUP BY ${by}`, all, { today: '2026-12-31', limit: 500 } as never)
   return found.ok ? 'ok' : found.problems[0]!.message
 }
-const own = (split: string, joins: string, amount = 'line.net') => ` Or add up the amounts of line ("Bill line"): each row there is a part of one "Bill" and has one of these. Write ${joins === '' ? `sum(${amount})` : `SELECT ${split}, sum(${amount}) FROM line JOIN ${joins} GROUP BY ${split}`}, and into WHERE which rows "Turnover" leaves out.`
+const LINES = ' Or add up the amounts of line ("Bill line"): each row there is a part of one "Bill" and has one of these. Write '
+const own = (split: string, joins: string) => `${LINES}${joins === '' ? 'sum(line.net), and into WHERE which rows "Turnover" leaves out.' : `SELECT ${split}, sum(line.net) AS turnover FROM line JOIN ${joins} GROUP BY ${split}: that is "Turnover" by its lines.`}`
+/** Somebody has to look at it: nobody knows that the amounts of the lines are parts of this number. */
+const open = (split: string, joins: string, amount = 'line.net') => `${LINES}SELECT ${split}, sum(${amount}) FROM line JOIN ${joins} GROUP BY ${split}, and into WHERE which rows "Turnover" leaves out.`
 const BILL = 'bill ON line.no = bill.no'
 const PRODUCT = `${BILL} JOIN product ON line.product = product.id`
 const BRAND = `${PRODUCT} JOIN brand ON product.brand = brand.id`
@@ -44,8 +47,8 @@ test('the lines of an invoice have an amount of their own, and the refusal write
   expect(refusal('town.land', { isThing: true })).toEndWith(own('', ''))
   expect(refusal('brand.town', { isThing: true, isLed: true })).toEndWith(own('', ''))
   // without a name that says money the first one that is added up
-  expect(refusal('product.class', { line: { weight: shown, pieces: amount() } })).toEndWith(own('product.class', PRODUCT, 'line.pieces'))
-  expect(refusal('product.class', { line: { pieces: amount(), x1: amount('Net amount') } })).toEndWith(own('product.class', PRODUCT, 'line.x1'))
+  expect(refusal('product.class', { line: { weight: shown, pieces: amount() } })).toEndWith(open('product.class', PRODUCT, 'line.pieces'))
+  expect(refusal('product.class', { line: { pieces: amount(), x1: amount('Net amount') } })).toEndWith(own('product.class', PRODUCT).replace('line.net', 'line.x1'))
 })
 test('and where there is none, or the table only leads to the invoice, it says nothing of it', () => {
   const plain = (by: string, more = {}) => refusal(by, more).includes('Or add up the amounts')
@@ -58,9 +61,9 @@ test('and where there is none, or the table only leads to the invoice, it says n
 })
 test('how many invoices there are is counted in the lines, and an average or a share has no such way', () => {
   const split = 'product.class'
-  expect(refusal(split, { formula: 'count()' })).toEndWith(` Or count them in line ("Bill line"): each row there is a part of one "Bill" and has one of these. One that has several of them counts in each, so these lines are no parts of a whole. Write SELECT ${split}, count(DISTINCT line.no) FROM line JOIN ${PRODUCT} GROUP BY ${split}, and into WHERE which rows "Turnover" leaves out.`)
+  expect(refusal(split, { formula: 'count()' })).toEndWith(` Or count them in line ("Bill line"): each row there is a part of one "Bill" and has one of these. One that has several of them counts in each, so these lines are no parts of a whole. Write SELECT ${split}, count(DISTINCT line.no) AS turnover FROM line JOIN ${PRODUCT} GROUP BY ${split}: that is "Turnover" by its lines.`)
   for (const formula of ['sum(net) / count()', 'count_different(buyer)', 'max(net)', 'count(net > 5)']) expect([formula, refusal(split, { formula })]).toEqual([formula, expect.stringMatching(/^"Turnover" cannot be split by "class"\..* Ask for it without "class", or split it by something else\.$/)])
-  expect(refusal(split, { formula: 'sum(net) - sum(net)' })).toEndWith(own(split, PRODUCT))
+  expect(refusal(split, { formula: 'sum(net) - sum(net)' })).toEndWith(own(split, PRODUCT).replace('sum(line.net)', 'sum(line.net) - sum(line.net)'))
 })
 test('another number of the company that can be split by it is named in place of the lines', () => {
   const others = { of_lines: { title: 'Turnover of lines', object: 'line', formula: 'sum(net)' }, refunds: { title: 'Refunds', object: 'line', formula: 'sum(net)' }, of_buyers: { title: 'Turnover of buyers', object: 'buyer', formula: 'sum(net)' }, lines: { title: 'Turnover, its lines', object: 'line', formula: 'count()' } }

@@ -45,6 +45,7 @@ import { insertInto } from './composer-inserts'
 import { useRoleAllows } from '@/host'
 import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
+import { QuietRunLine } from './QuietRunLine'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadOutside } from './ThreadOutside'
@@ -54,6 +55,7 @@ import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine }
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
+import { isQuietRun } from '@nexgile/shared/threads/scheduled-tasks'
 import { ThreadMachineLine, ThreadMemoryLine } from './ThreadOwnMachine'
 import { ReportPictures, ReportPreviewLine, ThreadAppLine } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
@@ -534,6 +536,8 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
       // Its words and artifacts, its reactions, and React and Copy on hover
       return <CoordinatorChatMessage entry={entry} threads={threads} workspaceId={workspaceId} projectSlug={projectSlug} />
     case 'thread_card':
+      // LST-3: a night without news takes one line of the morning
+      if (thread && isQuietRun(thread)) return <QuietRunLine threadId={thread.id} title={thread.title} said={thread.lastReport?.report.summary} onOpen={() => onOpen(thread.id)} />
       return (
         <li
           className={`group relative overflow-hidden rounded-xl border border-subtle bg-background text-label shadow-elev-0 transition-colors duration-micro ${thread ? 'cursor-pointer hover:border-default hover:bg-fill-hover/40' : ''}`}
@@ -618,6 +622,10 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
     case 'pr_card':
       return <PrCard entry={entry} thread={thread} stack={stacks.get(entry.threadId)} hold={thread?.stack && state.stacks ? stackHold(thread, threads) : undefined} onOpen={onOpen} workspaceId={workspaceId} projectSlug={projectSlug} onAction={(action) => onPrAction(action, entry.threadId)} />
     case 'thread_report':
+      if (entry.report.nothingNew) {
+        const run = threads.get(entry.threadId)
+        return run && isQuietRun(run) ? null : <QuietRunLine threadId={entry.threadId} title={run?.title ?? entry.report.summary} said={entry.report.summary} onOpen={() => onOpen(entry.threadId)} />
+      }
       return <ThreadReportItem entry={entry} thread={isNewestReport ? thread : undefined} workspaceId={workspaceId} projectSlug={projectSlug} />
 
     case 'event':

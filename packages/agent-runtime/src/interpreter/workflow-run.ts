@@ -13,11 +13,13 @@
 import { type AiWords, aiWordsIn, holdsAiText } from '@nexgile/agent-spec/ai-words'
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
+import { contactsOfTexts, textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { withReason } from '../agent-step/content-step.ts'
+import type { AgentStepResult } from '../agent-step/index.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import {
-  type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
+  type ActionRequest, type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
 } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
@@ -918,6 +920,19 @@ export class WorkflowRun {
   private aiWords: AiWords | null = null
   private get wordsAbove(): readonly string[] {
     return this.start.rests?.words ?? []
+  }
+
+  /** What its agents have written in their answers, and were given nowhere. An agent comes to the same again after a restart, so nothing of it is kept. */
+  private readonly nowhere = new Set<string>()
+  hasWritten({ nowhere }: Pick<AgentStepResult, 'nowhere'>): void {
+    for (const one of nowhere) this.nowhere.add(one)
+  }
+  /** What of it goes out with this action. */
+  nowhereIn(id: string, input: JsonObject): Pick<ActionRequest, 'nowhere'> {
+    if (this.nowhere.size === 0) return {}
+    const { title, description, input: schema } = this.checked.pkg.actions[id]!
+    const nowhere = contactsOfTexts(textsOfInput({ id, title, description }, schema, input).texts, (written) => this.nowhere.has(written))
+    return nowhere.length === 0 ? {} : { nowhere }
   }
 
   /** One value of a step that is no `with`, such as the new value of what is kept. Null: nothing is there. */

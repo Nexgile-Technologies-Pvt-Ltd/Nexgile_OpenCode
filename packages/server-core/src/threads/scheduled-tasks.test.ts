@@ -447,6 +447,26 @@ describe('runs that cannot start are Skipped with the reason; runs that continue
     expect(readThreadsIndex(root, project.slug).threads).toHaveLength(2)
   })
 
+  it('tells a run what the runs before it told, and which pull requests they left', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const svc = serviceWith()
+    const taskOf = (threadId: string) => readThreadsIndex(root, project.slug).threads.find(t => t.id === threadId)!.task
+    const first = run(svc, project.id) as { threadId: string }
+    await svc.runner.settled()
+    expect(taskOf(first.threadId)).not.toContain('Earlier runs')
+    finish(project.slug, first.threadId)
+    updateThreads(root, project.slug, (threads) => { threads[0]!.pr = { number: 7, url: 'https://git.test/acme/shop/pull/7', repo: 'acme/shop', title: 'Raise the jug', state: 'closed', checks: 'none', review: 'none', at: new Date().toISOString() } })
+
+    const second = run(svc, project.id) as { threadId: string }
+    expect(taskOf(second.threadId)).toMatch(/Earlier runs of this task[^]*: finished\. “done” Its pull request acme\/shop#7 “Raise the jug” was closed without being merged\./)
+    // what came from outside hears of the pull request alone, and another task of nothing
+    const alarm = run(svc, project.id, { trigger: 'wake_link', scriptText: 'Disk full' }) as { threadId: string }
+    expect(taskOf(alarm.threadId)).toContain('#7 “Raise the jug”')
+    expect(taskOf(alarm.threadId)).not.toContain('“done”')
+    expect(taskOf((run(svc, project.id, { taskId: 'task2' }) as { threadId: string }).threadId)).not.toContain('Earlier runs')
+    await svc.runner.settled()
+  })
+
   it("a task whose runs continue one thread sends the next run to it, until it is resolved", async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const svc = serviceWith()

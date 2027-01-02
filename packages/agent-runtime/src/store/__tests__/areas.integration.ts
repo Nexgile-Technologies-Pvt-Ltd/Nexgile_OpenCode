@@ -2923,6 +2923,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addAttempt: { call: (tx, ids) => store.addAttempt(tx, attemptIn(ids.runId, 'new')), answer: 'refused' },
   findAttempt: { call: (tx) => store.findAttempt(tx, 'book-refund', 'key of sales'), answer: null },
   findAttemptOfRequest: { call: (tx, ids) => store.findAttemptOfRequest(tx, { runId: ids.runId, requestKey: 'refund/1', action: 'book-refund' }), answer: null },
+  findAttemptsReadAs: { call: (tx) => store.findAttemptsReadAs(tx, 'book-refund', { digests: ['reads like the one of sales'], keys: [] }), answer: [] },
   findUndoOf: { call: (tx, ids) => store.findUndoOf(tx, ids.attemptId), answer: null },
   markAttemptAnswered: { call: (tx, ids) => store.markAttemptAnswered(tx, { id: ids.attemptId, runId: ids.runId }, { at, output: { inline: 1 } }), answer: null },
   findContradictedFailure: { call: (tx) => store.findContradictedFailure(tx, 'book-refund', 'key of sales'), answer: null },

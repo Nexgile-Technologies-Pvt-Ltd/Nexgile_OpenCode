@@ -115,3 +115,24 @@ describe('the kept copy', () => {
     indexes.dropCopy(root.path)
   })
 })
+
+describe('status', () => {
+  it('is "indexing" until the commit is known, so that nobody reads "ready" without one', async () => {
+    const first = make(null)
+    const seen = new Set<string>()
+    const look = () => {
+      const [status] = first.status()
+      if (status) seen.add(`${status.state} ${status.commit ? 'with' : 'without'} its commit`)
+    }
+    let isDone = false
+    const opened = first.open(REPO).then(() => { isDone = true })
+    while (!isDone) {
+      look()
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    await opened
+    look()
+    expect([...seen]).toEqual(['indexing without its commit', 'ready with its commit'])
+    first.dispose()
+  })
+})

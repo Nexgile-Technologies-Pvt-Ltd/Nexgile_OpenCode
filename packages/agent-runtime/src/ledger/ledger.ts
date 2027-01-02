@@ -27,10 +27,12 @@ import {
   takeMemoryOver,
   findAttempt,
   findAttemptOfRequest,
+  findAttemptsReadAs,
   findContradictedFailure,
   findForgottenAttempt,
   findUndoOf,
   getAttempt,
+  getCase,
   headOf,
   holdWorkingTalk,
   countAttemptsForPeople,
@@ -58,10 +60,11 @@ import { signsIn } from '../content-checks/signs.ts'
 import { isAmount } from './amount.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { forgottenKeys } from './forgotten.ts'
-import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
+import { inputDigest, isUsableKey, keyDigest, sentKey, spelled } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
 import { isTooMuch, Parts, type RequestOf } from './parts.ts'
+import { canBeOne, readDigests } from './reads-alike.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
 import { thingNames } from './things.ts'
@@ -101,7 +104,7 @@ type RowResult = { kind: EvidenceResult['kind']; attempt: AttemptRow }
 
 /** Ends the transaction without a change and carries the answer out of it. */
 class Without extends Error {
-  constructor(readonly answer: { kind: 'exists' | 'key_reused'; attempt: AttemptRow } | Exclude<ClaimResult, { attempt: unknown }>) {
+  constructor(readonly answer: { kind: 'exists' | 'key_reused' | 'reads_alike'; attempt: AttemptRow } | Exclude<ClaimResult, { attempt: unknown }>) {
     super('without a change')
   }
 }
@@ -127,6 +130,7 @@ export class PostgresLedger implements Ledger {
   private readonly forgotten: (digest: string) => string[]
   private readonly nameOfThing: (name: string) => string
   private readonly parts: Parts
+  private readonly readAs: ReturnType<typeof readDigests>
   readonly inputs: InputDigests
 
   constructor(options: LedgerOptions) {
@@ -137,6 +141,7 @@ export class PostgresLedger implements Ledger {
     this.inputs = inputDigests(sameInput(options.keys))
     this.nameOfThing = thingNames(options.keys)
     this.parts = new Parts(options.keys)
+    this.readAs = readDigests(options.keys)
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
@@ -160,17 +165,19 @@ export class PostgresLedger implements Ledger {
   /** Null: the attempt that had the key failed in this moment and let it go. */
   private async tryClaim(tx: AreaTx, claim: Claim, digests: { key: string; input: string }, input: Kept, options: ClaimOptions): Promise<AttemptRow | null> {
     const at = this.now()
-    const { runId, caseId, releaseDigest } = claim.scope
-    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, undoes: options.undoes ?? null, makesUpFor: options.makesUpFor ?? null, note: options.note ?? {}, at })
+    const { areaId, runId, caseId, releaseDigest } = claim.scope
+    const readsAs = claim.readsAlike ? this.readAs(areaId, claim.actionId, await this.keyWithCase(tx, claim.scope, claim.readsAlike.key))[0] : null
+    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, readsAs, undoes: options.undoes ?? null, makesUpFor: options.makesUpFor ?? null, note: options.note ?? {}, at })
     // a failure that happened after all keeps the key: another attempt would be the second booking
     // so does one whose case was forgotten since. If that happens in this moment, the row above waited for it
-    const other = mine ? await this.findOver(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
+    const [other, alike] = mine ? await Promise.all([this.findOver(tx, claim.actionId, digests.key), this.alikeIn(tx, claim)]) : [await findAttempt(tx, claim.actionId, digests.key), null]
     if (other) throw new Without({ kind: this.inputs.isSame(other.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: other })
     if (!mine) {
       const undo = options.undoes === undefined ? null : await findUndoOf(tx, options.undoes)
       if (undo) throw new Without({ kind: 'exists', attempt: undo })
       return null
     }
+    if (alike && alike.id !== claim.readsAlike!.agreed) throw new Without({ kind: 'reads_alike', attempt: alike })
 
     const hasMemory = await endLooksAtFailures(tx, claim.actionId, digests.key)
     const attempt = (hasMemory ? await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0])) : null) ?? mine
@@ -194,12 +201,41 @@ export class PostgresLedger implements Ledger {
     return isTooMuch(part, before) ? before : null
   }
 
-  /** Who has this key now, without taking it: what `claim` would answer when it is not free. Null: it is free. */
-  async find(claim: Pick<Claim, 'scope' | 'actionId' | 'key' | 'input'>): Promise<Extract<ClaimResult, { kind: 'exists' | 'key_reused' }> | null> {
+  /** Who has this key now, without taking it: what `claim` would answer when it is not free, or when another one reads like it. Null: it is free. */
+  async find(claim: Pick<Claim, 'scope' | 'actionId' | 'key' | 'input' | 'readsAlike'>): Promise<Extract<ClaimResult, { kind: 'exists' | 'key_reused' | 'reads_alike' }> | null> {
     const { areaId } = claim.scope
     const key = keyDigest(areaId, claim.actionId, claim.key)
-    const row = await this.store.inArea(areaId, async (tx) => (await findAttempt(tx, claim.actionId, key)) ?? (await this.findOver(tx, claim.actionId, key)), 'ledger.find')
-    return row && { kind: this.inputs.isSame(row.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, row) }
+    const found = await this.store.inArea(areaId, async (tx) => {
+      const [holder, alike] = await Promise.all([findAttempt(tx, claim.actionId, key), this.alikeIn(tx, claim)])
+      const row = holder ?? (await this.findOver(tx, claim.actionId, key))
+      if (row) return { row, isAlike: false }
+      return alike && { row: alike, isAlike: true }
+    }, 'ledger.find')
+    return found && { kind: found.isAlike ? 'reads_alike' : this.inputs.isSame(found.row.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, found.row) }
+  }
+
+  /** The newest attempt with a key that reads like this one and is another one: done, on its way, or nobody knows. Null: there is none. */
+  private async alikeIn(tx: AreaTx, { scope, actionId, key, readsAlike }: Pick<Claim, 'scope' | 'actionId' | 'key' | 'readsAlike'>): Promise<AttemptRow | null> {
+    if (!readsAlike) return null
+    const [own, mine] = [keyDigest(scope.areaId, actionId, key), await this.keyWithCase(tx, scope, readsAlike.key)]
+    const rows = await findAttemptsReadAs(tx, actionId, { digests: this.readAs(scope.areaId, actionId, mine), keys: [own, ...this.forgotten(own)] })
+    for (const row of rows) {
+      const keyFields = row.caseId === null ? row.keyFields : await this.keyWithCase(tx, { caseId: row.caseId }, row.keyFields)
+      // The same signs in another case: the package has made that other work. Nobody can tell this any more when the values of that case are gone
+      const isOtherWork = keyFields.length === 0 ? readsAlike.key.includes(scope.caseId) : isSpelledAlike(mine, keyFields)
+      if (!isOtherWork && canBeOne(mine, keyFields)) return { ...row, keyFields: [...keyFields] }
+    }
+    return null
+  }
+
+  /**
+   * Many packages tell the work by its case, and the case by the number: `key: ["${run.caseId}"]` and `case: { key: "${input.invoiceId}" }`. Another spelling
+   * of the number is another case there, so the key of the case stands in the place of its id.
+   */
+  private async keyWithCase(tx: AreaTx, { caseId }: Pick<Claim['scope'], 'caseId'>, key: readonly string[]): Promise<readonly string[]> {
+    if (!key.includes(caseId)) return key
+    const known = await getCase(tx, caseId)
+    return known === null ? key : key.map((part) => (part === caseId ? known.key : part))
   }
 
   /** An attempt that holds the key although its row is not in the way of another one. */
@@ -573,6 +609,7 @@ const MOST_CLEAR_MS = 5 * 60_000
 /** So long after a failure that only a look or a person saw, its work can still come. */
 const DOUBT_MS = SETTLED_LOOKS_MS.reduce((sum, ms) => sum + ms, 0)
 
+const isSpelledAlike = (key: readonly string[], other: readonly string[]): boolean => key.length === other.length && key.every((part, at) => spelled(part) === spelled(other[at]!))
 const noSuchAttempt = (): Error => new Error('ledger: there is no such attempt')
 const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 

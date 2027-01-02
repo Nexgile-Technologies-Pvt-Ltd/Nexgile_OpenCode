@@ -61,8 +61,9 @@ function isNoQuote(raw: string): boolean {
 function linesOf(text: string): Line[] {
   const raws = text.replace(/\r\n?/g, '\n').split('\n')
   const lines = raws.map(lineOf)
-  // one alone. Beside others it is a line of the old mail
-  return lines.map((line, at) => (line.depth > 0 && (lines[at - 1]?.depth ?? 0) === 0 && (lines[at + 1]?.depth ?? 0) === 0 && isNoQuote(raws[at]!) && headUpTo(lines, at - 1) === null ? { text: raws[at]!, depth: 0 } : line))
+  // one alone. Beside others, or below "Anna wrote:", it is a line of the old mail
+  const isBelowHead = (at: number): boolean => headUpTo(lines, at > 1 && isBlank(lines[at - 1]!) ? at - 2 : at - 1) !== null
+  return lines.map((line, at) => (line.depth > 0 && (lines[at - 1]?.depth ?? 0) === 0 && (lines[at + 1]?.depth ?? 0) === 0 && isNoQuote(raws[at]!) && !isBelowHead(at) ? { text: raws[at]!, depth: 0 } : line))
 }
 
 const written = (lines: readonly Line[]): string => {

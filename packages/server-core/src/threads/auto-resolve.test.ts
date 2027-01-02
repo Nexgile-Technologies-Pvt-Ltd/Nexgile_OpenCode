@@ -192,6 +192,40 @@ describe('a thread that finishes with nothing left', () => {
     expect(report.appChecks).toBeUndefined()
   })
 
+  it('a scheduled run that found nothing new does not stay, and the coordinator is not asked about it', async () => {
+    const project = createAutoStartProject()
+    let asked = 0
+    sessions.script = async () => { asked++; return COORDINATOR_NO_REPLY }
+    const runs = async (taskId: string, extra: Record<string, unknown>, runMode?: 'inside_thread') => {
+      const { threadId } = service.startScheduledRun('ws', project.id, { taskId, name: 'Invoices', prompt: 'Tell me about new ones.', trigger: 'schedule', ...(runMode ? { runMode } : {}) }) as { threadId: string }
+      await until(() => !!record(project.slug, threadId).sessionId)
+      await finish(record(project.slug, threadId).sessionId!, extra)
+      await until(() => !!record(project.slug, threadId).lastReport)
+      return threadId
+    }
+    const quiet = await runs('own', { nothing_new: true })
+    await until(() => !!record(project.slug, quiet).worktreeRemovedAt)
+    expect(record(project.slug, quiet)).toMatchObject({ resolvedBy: 'auto', lastReport: { report: { nothingNew: true } } })
+    expect(existsSync(record(project.slug, quiet).worktree!)).toBe(false)
+    // what runs continue stays for the next one, and what has something to tell stays for the person
+    const continued = await runs('one', { nothing_new: true }, 'inside_thread')
+    await service.coordinator.idle('ws', project.id)
+    expect(asked).toBe(0)
+    const told = await runs('own', { summary: 'INV-1 is open.' })
+    await until(() => asked > 0)
+    await new Promise(r => setTimeout(r, 300))
+    for (const id of [continued, told]) expect(record(project.slug, id).resolvedAt).toBeUndefined()
+
+    // Somebody lets the runs continue one thread from now on: the last one is that thread, and a quiet run does not end it
+    const sent = sessions.sentTo(record(project.slug, told).sessionId!).length
+    expect(service.startScheduledRun('ws', project.id, { taskId: 'own', name: 'Invoices', prompt: 'Tell me about new ones.', trigger: 'schedule', runMode: 'inside_thread' })).toMatchObject({ threadId: told, continued: true })
+    await until(() => sessions.sentTo(record(project.slug, told).sessionId!).length > sent)
+    await finish(record(project.slug, told).sessionId!, { nothing_new: true })
+    await until(() => record(project.slug, told).lastReport?.report.nothingNew === true)
+    await new Promise(r => setTimeout(r, 300))
+    expect(record(project.slug, told).resolvedAt).toBeUndefined()
+  })
+
   it('a thread whose work is a creation is not said to have failed to change a file, and stays for the person', async () => {
     const project = createAutoStartProject()
     const [id] = await startThreads(project.id, [{ title: 'Fee calculator', task: 'Make an app creation that multiplies.' }])

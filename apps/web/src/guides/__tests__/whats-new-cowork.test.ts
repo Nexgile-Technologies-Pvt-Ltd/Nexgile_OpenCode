@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import en from '../../../../../packages/shared/src/i18n/locales/en.json'
 import { GUIDE_FILES } from '../guides'
 
-const PLACES = ['All work', 'Overviews', 'Pull requests', 'Security', 'Wikis', 'Toolkit', 'Help', en['cloud.tour.inHelp'], 'Look back', 'VS Code in the browser', 'Share', 'Publish', 'Put the app on your phone', 'Talk', 'Profile', 'Language of the app', 'Are we affected?', 'Rules for messages', 'Benefit']
+const PLACES = ['All work', 'Overviews', 'Pull requests', 'Security', 'Wikis', 'Toolkit', 'Help', en['cloud.tour.inHelp'], 'Look back', 'VS Code in the browser', 'Share', 'Publish', 'Put the app on your phone', 'Talk', 'Profile and sessions', 'Language of the app', 'Are we affected?', 'Rules for messages', 'Benefit']
 
 test('the places that the page names in bold are in the app by that name', () => {
   const text = readFileSync(resolve(import.meta.dir, '../../../../..', GUIDE_FILES['whats-new-cowork']), 'utf8')

@@ -186,6 +186,22 @@ function byMonths(shifts: readonly Shift[], year: number): Shift[] {
   return [{ since, minutes: months[0]!, months }, ...counted]
 }
 
+/**
+ * The same difference, for a time that came back as its source writes it, in minutes since the first moment of `first`. It has no seconds any more: in the minute in which a clock was changed between
+ * two minutes, as some were before 1940, it already goes by the new one. `dayRead`: of a system that does not count all days as the others do.
+ */
+export function shiftAt(shifts: readonly Shift[], first: string, dayRead: DayRead = (day) => day): (minutes: number) => number {
+  const begin = parseDay(first)!
+  const starts = shifts.map(({ since }) => (since === null ? -Infinity : (parseDay(since.slice(0, 10))! - begin) * 1440 + Number(since.slice(11, 13)) * 60 + Number(since.slice(14, 16))))
+  const [second, last] = [parseDay(FAR.second)!, parseDay(FAR.last)!]
+  return (minutes) => {
+    const day = dayRead(begin + Math.floor(minutes / 1440))
+    if (day < second || day >= last) return 0
+    const shift = shifts[starts.findIndex((start) => minutes >= start)]!
+    return shift.months?.[Number(writeDay(day).slice(5, 7)) - 1] ?? shift.minutes
+  }
+}
+
 /** Years in which a clock is put forward and back again, all of them with the same difference on the first day of January and on the last one of December. */
 export interface Summers {
   since: string | null

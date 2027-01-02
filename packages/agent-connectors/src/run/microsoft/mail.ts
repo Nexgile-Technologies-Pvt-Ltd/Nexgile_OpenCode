@@ -17,7 +17,7 @@ import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sende
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { letterOf } from '../texts/letter.ts'
-import { inParts, type InParts, noteOlder, wholeText, withoutSeen, type Written } from '../texts/mail.ts'
+import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
 
@@ -186,11 +186,6 @@ async function bytesOf({ ask }: Asks, box: Box, mail: string, file: string, most
 }
 
 const plain = (text: string): string => text.replace(/\r\n?/g, '\n').trim()
-/** The text of a mail in its own form. */
-function writtenIn(all: readonly MimePart[]): Written {
-  const of = (type: string): string[] => all.filter((one) => one.type === type && one.name === null).map((one) => textFrom(one.bytes, one.line))
-  return { plain: plain(of('text/plain').join('\n')), pages: of('text/html') }
-}
 const isText_ = ({ type, name }: MimePart): boolean => name === null && (type === 'text/plain' || type === 'text/html')
 
 /** What a mail holds. A signed one comes from Graph as one file, with the text and the files in it. */
@@ -200,9 +195,10 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box:
   if (first && isSealed(first)) parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is encrypted. Only the mail program of whoever got it can read it.`)
   if (first && isSigned(first)) {
     parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is signed. Nobody has checked the signature here.`)
-    const all = everyPart(partsOf(await bytesOf(parts, box, mail.id, first.id, MOST_SENT * 2)))
+    const whole = partsOf(await bytesOf(parts, box, mail.id, first.id, MOST_SENT * 2))
+    const all = everyPart(whole)
     return {
-      written: writtenIn(all),
+      written: await writtenIn(whole, all, (one) => ({ type: one.type, parts: one.parts, isText: isText_(one) }), (one) => textFrom(one.bytes, one.line)),
       files: all.filter((one) => !isText_(one) && !isSignature(one) && !one.isInline).map(({ name, type, bytes }) => ({ about: { name: name ?? (type === 'message/rfc822' ? 'mail.eml' : 'file'), type, size: bytes.length }, bytes: async () => bytes })),
     }
   }
@@ -229,7 +225,12 @@ function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string,
 export const partsIn = (parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): InParts => inParts(written, mail.subject ?? '', most, parts.note, nameIn(mail))
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
 interface Says { sender: boolean; parts: boolean }
-const saidIn = (says: Says, parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): JsonObject => (says.parts ? { ...partsIn(parts, mail, written, most) } : { text: shortened(parts, mail, wholeText(written), most) })
+function saidIn(says: Says, parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): JsonObject {
+  if (says.parts) return { ...partsIn(parts, mail, written, most) }
+  const { text, ...hidden } = wholeText(written)
+  noteHidden(hidden, parts.note, nameIn(mail))
+  return { text: shortened(parts, mail, text, most) }
+}
 
 const MOST_FILES = 20
 /** With its page in it a mail can be longer than other answers. */

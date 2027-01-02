@@ -10,6 +10,7 @@ import type { OrgDictation, OrgDictationPlace } from '@nexgile/platform-client'
 import { DICTATION_MODELS, dictationModelBytes, type DictationDevice } from '@nexgile/shared/dictation'
 import { isModelHere, removeModels } from '@/dictation/model-store'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { wasMaybeDone } from '../shell/errors'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -175,6 +176,13 @@ function DictationCard({ orgId, reads }: { orgId: string; reads: number }) {
       setNow({ stored, place: stored.place })
       setIsSaved(true)
     } catch (error) {
+      // nobody answered: it may be stored all the same
+      const there = wasMaybeDone(error) ? await platform.call('ai.dictation.get', { params: { orgId } }).catch(() => null) : null
+      if (there && isSame(now.place, there.place)) {
+        setNow({ stored: there, place: there.place })
+        setIsSaved(true)
+        return
+      }
       const found = aiProblem(error)
       if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'ai')
       setProblem(found)

@@ -238,7 +238,7 @@ export const RULE_SET_ROUTES = {
     response: RuleSetPlaces,
     ...token,
   }),
-  'ruleSets.give': defineRoute({ id: 'ruleSets.give', method: 'POST', path: '/api/v1/orgs/:orgId/rule-sets/:setId/places', params: One, body: GiveRuleSetBody, response: GiveRuleSetAnswer, ...token }),
+  'ruleSets.give': defineRoute({ id: 'ruleSets.give', method: 'POST', path: '/api/v1/orgs/:orgId/rule-sets/:setId/places', params: One, body: GiveRuleSetBody, response: GiveRuleSetAnswer, ...token, idempotency: 'supported' }),
   'ruleSets.take': defineRoute({
     id: 'ruleSets.take',
     method: 'DELETE',

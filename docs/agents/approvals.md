@@ -10,6 +10,7 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 - A yes stays when nothing was done with it. A pause, or the end of the program, can hold the action back in the last moment, when its approval was already marked as used. Then the approval is given again, and whichever step asks next uses it. It stays used as soon as a call has left, whatever came of it.
 - Two steps of a run that ask for exactly the same thing at the same time wait for one answer. The yes is for both, and it happens once.
 - When a person has taken the action back since, a yes of before does not fit any more, and the page says that it [was done before](gateway.md#asked-again-after-it-was-taken-back).
+- When the same was done for [a number that reads like this one](gateway.md#a-number-that-reads-like-one-that-was-done), a person is asked, and reads what was done then.
 - When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.
 - When an operator lets a failed step [go again](console.md), a no from before that does not count for the steps of the workflow, and nor does a request that nobody answered: people are asked once more, and see what was said before. For an agent the no still counts.
 - When a step asks for something else than before, what it asked for first is taken back.
@@ -85,7 +86,7 @@ Nobody is asked about a word that gives no day without a calendar of work, such 
 
 ## A text that nobody has finished
 
-"Dear [Customer Name], please find the label attached", and there is no label. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
+"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
 
 ## What a system asks for by itself
 

@@ -9,6 +9,9 @@
  * - **A release branch that is deleted** is watched no more, until it is pushed again. Its open fixes stay: the default
  *   branch does not have them yet.
  *
+ * **A project that was closed for a while** (#2546, `open-again.ts`) followed none of these pushes: each release branch it
+ * knows is looked at once more, from the commit of its last look.
+ *
  * The jobs run at once, those of two pushes to a branch in any order (`look.ts`). When the host limits calls or does not
  * answer they run again later; a host that refuses is asked again at the next push, which starts where the last look that
  * worked ended. While `specs.release_fixes` or `specs.repo_sync` is off for the organisation nothing is queued, and a
@@ -30,7 +33,7 @@ import type { ReleaseFixesEnv } from './events.ts'
 import { hostOf, lookAtReleaseBranch, mainHead } from './look.ts'
 import { askToTell } from './notices.ts'
 import { recheckFixes } from './recheck.ts'
-import { lookedBranch, openFixes, setBranchGone } from './store.ts'
+import { branchesOfProject, lookedBranch, openFixes, setBranchGone } from './store.ts'
 import { anyWatches, releasesOfBranch, type ReleaseBranchSwitches } from './watched.ts'
 
 export const RELEASE_FIXES_SUBSCRIBER = 'specs.release_fixes.pushes'
@@ -125,6 +128,29 @@ export async function releaseFixJobsForPush(o: ReleaseFixesPushOptions, e: GitEv
     },
     { name: 'specs.release_fixes.pushes' },
   )
+}
+
+/**
+ * #2546: one look at each release branch that the project knows and still watches, for what was pushed there while it was closed (specs/open-again.ts). A branch that it never
+ * looked at is left for its next push: nothing says what of it is new.
+ */
+export async function lookAgainAtBranches(db: Db, tx: OrgTx, projectId: string, at: Date): Promise<void> {
+  const known = (await branchesOfProject(tx, projectId)).filter((b) => b.goneAt === null && b.head !== null)
+  if (known.length === 0) return
+  const queue = createJobQueue(db)
+  const connections = await tx.named('specs.release_fixes.again')<Connection & { gitRepositoryId: string }>`
+    select project_id as "projectId", id as "repositoryId", git_repository_id as "gitRepositoryId" from spec_project_repositories
+    where org_id = ${tx.orgId} and project_id = ${projectId} order by id`
+  for (const { gitRepositoryId, ...c } of connections) {
+    const automations = (await automationsForPush(tx, gitRepositoryId)).filter((a) => a.projectId === projectId)
+    const defaultBranch = (await repositoryOf(tx, gitRepositoryId))?.defaultBranch ?? null
+    for (const { branch } of known.filter((b) => b.repositoryId === c.repositoryId)) {
+      const ofRelease = (await releasesOfBranch(tx, { projectId, gitRepositoryId, branch, on: true })).length > 0
+      if (!automations.some((a) => anyWatches(a.triggers, gitRepositoryId, { name: branch, defaultBranch, ofRelease }))) continue
+      const payload = { ...c, branch, before: null, after: null, made: false }
+      await queue.enqueue({ kind: LOOK_JOB, orgId: tx.orgId, payload, dedupeKey: `specs-release-fixes:${c.repositoryId}:again:${at.getTime()}:${inKey(branch)}`, maxAttempts: RELEASE_FIXES_ATTEMPTS }, tx)
+    }
+  }
 }
 
 export interface ReleaseFixesJobDeps {

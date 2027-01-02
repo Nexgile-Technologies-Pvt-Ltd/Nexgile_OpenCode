@@ -72,6 +72,26 @@ export function datedIn(value: Json | undefined, from: Written, timeZone: string
   return all
 }
 
+/**
+ * The moments that a value says in full, with their zone: a start that a calendar gives was not read out of a text. Only where one stands there as the only
+ * one of its kind, since somebody can have taken the wrong one of several free hours.
+ */
+export function momentsSaidIn(value: Json | undefined): number[] {
+  const all = new Map<string, Set<number>>()
+  const look = (one: Json | undefined, kind: string): void => {
+    if (typeof one === 'string') {
+      const at = ISO.exec(one.trim())?.[2] === undefined ? Number.NaN : Date.parse(one.trim())
+      if (!Number.isNaN(at)) all.set(kind, (all.get(kind) ?? new Set()).add(at))
+    } else if (Array.isArray(one)) for (const each of one) look(each, `${kind}/*`)
+    else if (typeof one === 'object' && one !== null) for (const [name, each] of Object.entries(one)) look(each, `${kind}/${name}`)
+  }
+  look(value, '')
+  return [...all.values()].flatMap((some) => (some.size === 1 ? [...some] : []))
+}
+
+/** What people wrote, in the fields of a value: a day or a moment of a program is no text. */
+export const isOfProgram = (text: string): boolean => ISO.test(text)
+
 /** What a letter says about its own day counts more than when it came. */
 export function datedText(text: string, written: Written): DatedText {
   const own = dayOfLetter(text)

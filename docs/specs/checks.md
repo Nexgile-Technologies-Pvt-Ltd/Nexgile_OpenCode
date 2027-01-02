@@ -107,6 +107,7 @@ and the traceability counts them the same way. A document whose sections follow 
 | Front matter that names a language the checks do not know ([below](#languages)) | requirements, bugfix | `SPEC_LANGUAGE_UNKNOWN` | warning |
 | Template placeholders (`findTemplatePlaceholders`): `<trigger>`, `<state>`, `<unwanted condition>`, `<feature is included>`, `<system>`, `<response>`, `<role>`, `<capability>`, `<benefit>`, `<requirement title>` and those of the other languages (`<Auslöser>`, `<déclencheur>`), outside code spans and fences. The analysis (`hasPlaceholder`) also finds a part of a team's own template, but not the parts of a message that a criterion quotes (`"Order <number> sent"`) | every document | `SPEC_PLACEHOLDER` | info |
 | Days and amounts that can be two (`twoWaysIn`, [below](#days-and-amounts-that-can-be-two)): `03/04/2027`, `1.500 EUR` | every document but a skill and an API contract | `SPEC_TWO_WAYS` | warning |
+| A place that says one of two things which its source can mean (`valuesTaken`, [sources.md](sources.md#when-a-passage-can-be-read-in-two-ways)) | every document but a skill and an API contract | `SPEC_SOURCE_TWO_WAYS` | warning; error when a person said that the other one is meant |
 | The project's terms (`findTermUses`, `termMeaningDifferences`, DSI-4, [terms.md](terms.md)): a word the list says not to use, and a word the document defines otherwise than the list | every document but a skill | `SPEC_TERM`, `SPEC_TERM_MEANING` | info |
 | The company map (`findTermUses`, `mapMeaningDifferences`, USE-5, [terms.md](terms.md#when-a-requirement-says-something-else)), while it is on: a word it says not to use, and a sentence that says something else of a word or a number than the map | every document but a skill | `SPEC_MAP_TERM`, `SPEC_MAP_MEANING` | info, warning |
 | Requirements without a source (TRC-7, [sources.md](sources.md#requirements-without-a-source)), only where the project's writing standard says **Every requirement needs a source** | requirements | `SPEC_NO_SOURCE` | warning |
@@ -149,9 +150,10 @@ suggest changes sees the finding without the buttons. The rule is [`two-ways.ts`
 **What is found:**
 
 - a day with slashes, its year at the end, and both numbers 12 or less: `03/04/2027`, `3/4/2027`, `03/04/27`. Without its year only where a
-  word says that it is a day and one of its numbers starts with a zero: "from 01/04 on". Days with points or hyphens, and those with the year
+  word says that it is a day and one of its numbers starts with a zero: "from 01/04 on", "between 01/04 and 03/04". Both ends of a range,
+  also with a hyphen: `03/04/2027-05/06/2027`. Days with points or hyphens, and those with the year
   first, are read in one way everywhere;
-- an amount of one to three digits, one sign and three digits, with a unit behind or before it. Where the sign is the one that stands before the
+- an amount of one to three digits, one sign and three digits, with a unit behind or before it, also where only the number is bold. Where the sign is the one that stands before the
   parts in the language of the text, only when the last digit is a zero: nobody writes `1.500 EUR` for one euro fifty, but `1.549 EUR` is the price
   of a litre. Where it is the sign between the thousands, only when most of the text writes its parts with it: `1,500 kg` beside `12,50 EUR`.
 
@@ -162,6 +164,7 @@ suggest changes sees the finding without the buttons. The rule is [`two-ways.ts`
 - a sentence that says how days are written: `DD/MM/YYYY`;
 - the language of the document. In German, French, Spanish, Italian, Dutch and Portuguese the day comes first. English says it only with its country
   in the front matter: `language: en-GB` or `language: en-US`;
+- for amounts, others on the page that write their parts with the other sign: beside `12,50 EUR`, `1.500 EUR` is one thousand five hundred;
 - for measures, other amounts on the page that are clear (`0.5 kg`). Money is found all the same: a page has several writers.
 
 What is counted ("1.500 orders"), a percentage, versions, chapters and standards, addresses, links, code and what stands in quotation marks are
@@ -170,6 +173,15 @@ neither days nor amounts. One document lists at most 200.
 Coding agents are told the same: `read_spec_document` says it on the first page (`twoWays`, [mcp.md](mcp.md)), and the brief of a work item has the
 section **Ask before you build**. Both tell the agent not to choose: to ask, and where nobody can answer now, to say in its answer and in the
 pull request which one it took. A value of a criterion that the rest of its specification settles is not in the brief.
+
+Agents that write are told never to choose either ([`two-ways-rules.ts`](../../packages/spec-model/src/two-ways-rules.ts)): **Draft** and **Refine**,
+Ask the agent with its helpers, and a long run, for a product with code and for a new one. Such a value is written with both readings
+("3 April 2027 or 4 March 2027") and asked with what the agent has at that place: a flag at the line with an answer for each, a question of the
+requirement, a comment on the passage, or a line under **Open**. The values in the instruction and in the passages that a draft is given are named in
+its prompt, and [`read_knowledge_file`](mcp.md#read_knowledge_file) names those of each page in front of its text, unless the file settles them.
+
+A day or an amount that is clear here can come from a source where it is not. That is found as well, and a person says which one is meant:
+[sources.md](sources.md#when-a-passage-can-be-read-in-two-ways).
 
 Kill switch: `specs.two_ways`.
 

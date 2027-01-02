@@ -431,6 +431,7 @@ describe("prefix registry", () => {
       "specs.lostPrograms.none.steps.*": "apps/web/src/specs/lost-programs/LostProgramsPage.tsx",
       "specs.lostPrograms.try.column.*": "apps/web/src/specs/lost-programs/parts.tsx",
       "specs.migration.checks.*": "packages/spec-model/src/checks.ts",
+      "specs.productDocs.checks.twoWays.*": "packages/spec-model/src/checks.ts",
       "specs.productDocs.insertEars.description.*": "apps/web/src/specs/checks/InsertEarsMenu.tsx",
       "specs.productDocs.insertEars.field.*": "apps/web/src/specs/checks/InsertEarsMenu.tsx",
       "specs.controls.file.columns.*": "apps/platform-api/src/specs/controls/auditor-export.ts",

@@ -327,6 +327,8 @@ export const GuestDocument = z.strictObject({
   underId: Id.nullable(),
   /** False while something of the text that it began with is left to fill in: nobody has finished it yet. */
   written: z.boolean(),
+  /** RPL-9: the system that it describes was switched off on this day, so it can only be read (`role` is `viewer`). Absent for every other document. */
+  switchedOffOn: Day.optional(),
 })
 export type GuestDocument = z.infer<typeof GuestDocument>
 

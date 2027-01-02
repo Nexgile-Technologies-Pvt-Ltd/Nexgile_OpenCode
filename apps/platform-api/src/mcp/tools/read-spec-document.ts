@@ -17,7 +17,7 @@
  * SGN-6: and which of its requirements are those of another project, in which version (`sharedRequirements`).
  * SCP-14: and which goals its requirements serve, or which requirements serve the goals it has (`goals`).
  * DPH-6: and how complete they are, with the cases without an answer (`cases`).
- * #2547: and which days and amounts can be read in two ways (`twoWays`).
+ * #2547: and which days and amounts can be read in two ways (`twoWays`), here or in the source of a place.
  * IMP-11: and, before the text, that the feature is retired or will be (`retirement`).
  *
  * IMP-4: and, of an API contract, who calls its routes (`apiCallers`), as the view Callers shows it to this person.
@@ -60,6 +60,7 @@ import { FULL_DEPTH_FLAG } from '../../specs/full-depth.ts'
 import { SCOPE_FLAG } from '../../specs/scope/flag.ts'
 import { notNowNote, notNowText } from '../../specs/scope/not-now.ts'
 import { coverageOn, withoutSourceNote, withoutSourceText } from '../../specs/source-coverage.ts'
+import { sourceValuesOf } from '../../specs/requirement-sources.ts'
 import { pendingSuggestionsNote, pendingSuggestionsText } from '../../specs/suggestions-note.ts'
 import { projectWritingStandard } from '../../specs/templates.ts'
 import { TWO_WAYS_FLAG, twoWaysNote, twoWaysText } from '../../specs/two-ways.ts'
@@ -231,7 +232,11 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     return {
       doc: row,
       variant,
-      twoWays: row && variant && on(TWO_WAYS_FLAG) ? twoWaysNote({ kind: row.kind, markdown: variant.markdown }, (await projectWritingStandard(tx, found.hit.projectId)).language) : null,
+      twoWays: row && variant && on(TWO_WAYS_FLAG) ? twoWaysNote(
+        { kind: row.kind, markdown: variant.markdown }, (await projectWritingStandard(tx, found.hit.projectId)).language,
+        // with the person's own rights on each file, as `changed`
+        await sourceValuesOf(tx, { userId: ctx.principal.userId }, found.hit.projectId, [{ id: row.id, kind: row.kind }]),
+      ) : null,
       pending: row && !input.offset ? await pendingSuggestionsNote(tx, row.id, input.suggestions === true) : null,
       retirement: row?.kind === 'feature' && !input.offset ? ((await retirementNotes(tx, [row.id])).get(row.id) ?? null) : null,
       states: row && on(FEATURE_RULES_FLAG) ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, at, { certainty: relied }) : null,

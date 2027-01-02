@@ -465,6 +465,8 @@ export type AgentStepResult = {
   deeds: readonly Deed[]
   /** The actions that its helpers and theirs have done, by the names of their tools. */
   helpersDid: readonly string[]
+  /** Telephone numbers, accounts, addresses and links in its answer that stand in nothing that it was given (docs/agents/unfinished-letters.md). */
+  nowhere: readonly string[]
 } & (
   /** `sentences`: whether they have a source, when that was looked at. */
   | { kind: 'done'; output: Json; sentences?: LookedAt }

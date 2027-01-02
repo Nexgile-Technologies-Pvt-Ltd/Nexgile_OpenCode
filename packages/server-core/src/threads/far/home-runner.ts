@@ -186,6 +186,8 @@ export class HomeThreadRunner extends ThreadRunner {
     const repository = await this.worktrees.repoRootOf(folder)
     if (!repository || !(await this.worktrees.hasCommits(repository))) return false
     if (!(await this.far.isOffered())) return false
+    // Stopped or paused while the platform was asked: it gets no machine
+    if (!this.stillToStart(workspaceId, project.config.id, thread.id)) return true
     await this.far.begin(workspaceId, project, thread.id, wants.size)
     return true
   }

@@ -68,6 +68,23 @@ describe('the files for the sandboxes', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  test.skipIf(process.platform === 'win32')('the bwrap of the Claude CLI leaves out --disable-userns where the container\'s profile refuses it, which no command would survive, and only there', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nx-userns-'))
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    const cli = ['--unshare-user', '--disable-userns', '--unshare-pid', '--ro-bind', '/', '/', '--', '/bin/bash', '-c', 'echo "a  b"', '--disable-userns']
+    const passed = (refuses: boolean, env: Record<string, string> = {}) => {
+      const folder = join(dir, String(refuses))
+      const bwrap = join(dir, `bwrap-${refuses}`)
+      const refusal = `for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --disable-userns ] && { echo 'bwrap: cannot open /proc/sys/user/max_user_namespaces: Permission denied' >&2; exit 1; }; done\n`
+      writeFileSync(bwrap, `#!/bin/bash\n${refuses ? refusal : ''}printf "%s\\n" "$@"\n`, { mode: 0o755 })
+      new SystemsFolder({ folder, runtime: '/usr/bin/node', bwrap }).prepare()
+      return spawnSync(systemsFiles(folder).bwrap, cli, { env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' }).stdout.trimEnd().split('\n')
+    }
+    expect(passed(false)).toEqual(cli)
+    expect(passed(true)).toEqual(cli.toSpliced(1, 1))
+    expect(passed(true, { [SANDBOX_APART_ENV]: '1' })).toEqual(cli.toSpliced(1, 1))
+  })
+
   test.skipIf(process.platform === 'win32')('the bwrap of the Claude CLI puts the workspace\'s own system folders right after the image (MCH-5), and for a session that is kept apart it does not', () => {
     const dir = temp()
     const [folder, system] = [join(dir, 'systems'), join(dir, 'system')]

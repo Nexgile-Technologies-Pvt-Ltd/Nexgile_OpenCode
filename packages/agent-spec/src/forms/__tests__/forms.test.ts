@@ -61,7 +61,10 @@ const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !
 const OF_THE_WEB: Readonly<Record<string, string>> = { since: 'week', until: '2027-03-31', country: 'DE', language: 'de' }
 /** From where on a pair of a match is sure, and from where on somebody looks. Whoever writes something else hears which shares are possible. */
 const SHARES: Readonly<Record<string, string>> = { sure: '0.95', look: '0.5' }
-function filled({ input, value, name }: FormField): Json | undefined {
+/** Who must not decide, by their email address: another text says nothing about anybody. */
+const SOMEBODY = 'mia@acme.test'
+function filled({ input, value, name, path }: FormField): Json | undefined {
+  if (path.at(-2) === 'never_by') return SOMEBODY
   if (input.kind === 'text' && input.form === 'lines' && typeof name === 'string' && name in OF_THE_WEB) return OF_THE_WEB[name]
   if (input.kind === 'text' && typeof name === 'string' && name in SHARES) return SHARES[name]
   switch (input.kind) {

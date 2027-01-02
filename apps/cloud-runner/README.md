@@ -2109,13 +2109,28 @@ desktop:
    the terminal list and every time the router asks. Whatever the shell started ends with it (the sandbox's PID
    namespace goes, so `setsid nohup … & disown` too), so the port closes. A process in the shell could answer on
    that socket itself instead of the bridge; it would only get what this workspace's browser sends to `localhost`.
-   The agent's `dev_server` tool lists its own servers only and says so (`separateNetworks`): `ss` and `curl` in Bash
-   show none of them, so the browser tool is where it looks before it says that nothing listens on a port.
+   The agent's `dev_server` tool lists its own servers only and says so (`separateNetworks`), and that its commands reach
+   this chat's shell, too (item 9).
 8. **Recorded tests.** `run_journeys` runs Playwright Test in the chat's sandbox, whose own `localhost` has nothing, so it
    asks the launcher for the dev servers (`LaunchRequest.devServers`): that sandbox's egress proxy gets
    `commandDevServerRoute`, and the rerun's config sends `localhost` to the proxy too. A server the test starts itself is
    asked first, through the rerun's own inbound socket; then the router, with the chat's dev servers first. The origin
    rule of item 5 holds for plain HTTP. No other command gets the route.
+9. **The servers of a chat in its commands** (`src/chat-ports.ts`, `@nexgile/shared/sandbox/chat-ports`). The commands of a chat,
+   its dev servers and its shell reach each other at `localhost`. For each chat there is a folder below
+   `/tmp/.nexgile-chats-ports` with a file for each open port and a `ports.sock`, as for Docker's and the phones' ports. The
+   bridge in a sandbox follows it (`NEXGILE_SANDBOX_CHAT_PORTS`), listens on these ports and passes each connection on with
+   `KEEP <n>` through the inbound socket of the sandbox that has the port. The Claude CLI's own sandboxes get it through our
+   `bwrap` (`inner-systems/files.ts`), from the first server of the chat on.
+   - The runner asks the sockets what listens (`LIST`) every second while one is there, and at once before a dev server or shell
+     starts, after a start and after a stop, so the next command finds what it expects.
+   - A dev server and a shell have a folder without their own ports: they could not start again on a port that leads to
+     themselves. What a bridge listens on for another sandbox is not in its answer to `LIST`, and `PORT` and `KEEP` answer
+     `ERR` for it, so no connection goes in a circle.
+   - The running app of the chat's workstream is there for its commands, not for its dev servers. The own terminal of a person
+     (CTL-8) gets the ports of the others and gives none. Nobody gets those of another chat; a command sees only its own
+     folder, read-only, and a chat that is kept apart, a script of the runner and a sandbox without a network get none.
+   - `KEEP` connections have a limit of their own (512 for each sandbox), so a load test takes nothing from the browser's 64.
 
 Logs: `port_router.connect` (debug) and `port_router.refused` ("Logs"). Metrics:
 `runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds` ("Metrics").

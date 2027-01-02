@@ -55,9 +55,9 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
     checks, hasOpenDocuments, isMarked, twoWays, unfinished, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
@@ -159,6 +159,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
       }),
+      ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
       ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by, writtenOn }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         if (writtenOn !== null) return say('two_counted', { ...words, from: writer.weekday(writtenOn), other: writer.weekday(other), took: writer.weekday(took) })

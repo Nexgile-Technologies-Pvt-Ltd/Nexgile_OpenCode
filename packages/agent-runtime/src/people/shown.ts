@@ -124,6 +124,7 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
 
 const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number]['kind'], string> = {
   gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
+  nowhere: 'It stands in nothing that the agent has read',
 }
 
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {
@@ -138,7 +139,15 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.inParts) lines.push(partsLine(request.inParts))
   for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)
   if (request.takenBack) lines.push(`Done before, and taken back${request.takenBack.person === null ? '' : ` by ${line(request.takenBack.person)}`} at ${request.takenBack.at}. A yes does it once more.`)
-  for (const { path, written: there, took, other, tells, by, writtenOn } of request.twoWays ?? []) {
+  if (request.readsAlike) {
+    const { key, amount, at, isDone } = request.readsAlike
+    lines.push(`The same was done for a number that reads like this one: ${[...(key === null ? [] : [valueLine(key)]), ...(amount === null ? [] : [`${amount.value} ${amount.currency}`]), `at ${at}`].join(', ')}.${isDone ? '' : ' Nobody knows yet whether it happened.'}`)
+  }
+  for (const { path, kind, written: there, took, other, tells, by, writtenOn, timeZone } of request.twoWays ?? []) {
+    if (kind === 'moment') {
+      lines.push(`By the clock of somebody else: ${line(path.slice(1))}. “${line(there)}” in a text is ${other === took ? 'by the clock of whoever wrote it, and nothing says which one that is' : `${other} in ${timeZone}`}, and this has ${took}.`)
+      continue
+    }
     if (writtenOn !== undefined) {
       lines.push(`Counted from another day: ${line(path.slice(1))}. “${line(there)}” in a text of ${writtenOn} is ${other}, and this has ${took}.`)
       continue

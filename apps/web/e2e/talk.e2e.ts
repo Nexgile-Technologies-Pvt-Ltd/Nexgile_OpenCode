@@ -457,7 +457,7 @@ test('the switch off, a Viewer, dictation off and a personal space', async ({ pa
 
 test('the settings: who speaks and how long, somebody else was quicker, and a member reads them', async ({ page, org, addMember, browser, scriptedModel, consoleGuard }) => {
   test.setTimeout(90_000)
-  consoleGuard.allow(/status of 409/)
+  consoleGuard.allow(/status of 409|ERR_CONNECTION_RESET/)
   await shareTalk(org, await scriptedModel(answersBy(WAYS)))
   await page.goto(`/o/${org.slug}/settings/ai`)
   const card = page.locator('#settings-ai-talk').locator('xpath=ancestor-or-self::section[1]').or(page.locator('#settings-ai-talk')).first()
@@ -478,6 +478,20 @@ test('the settings: who speaks and how long, somebody else was quicker, and a me
   await expectNoSeriousViolations(page)
   await card.scrollIntoViewIfNeeded()
   await shot(page, 'settings')
+
+  // It is saved, and only the answer gets lost: the card says what is so, not that the server cannot be reached
+  const loses = (url: URL) => url.pathname === `/api/v1/orgs/${org.id}/talk`
+  await page.route(loses, async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await minutes.fill('46')
+  await save.click()
+  await expect(page.locator('[data-talk-saved]')).toContainText(en('web.settings.ai.talk.saved'))
+  await expect(card.getByText(en('cloud.common.offline'))).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await page.unroute(loses)
 
   // Somebody else changes it meanwhile
   await minutes.fill('50')

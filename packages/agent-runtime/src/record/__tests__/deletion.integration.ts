@@ -597,6 +597,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.request_key': 'names the step and the call',
   'action_attempts.action': 'of the package',
   'action_attempts.key': 'made once more with a key that is not in the database (forgotten.integration.ts)',
+  'action_attempts.reads_as': 'made with a key that is not in the database (ledger/__tests__/reads-alike.integration.ts)',
   'action_attempts.release_digest': 'of the package',
   'action_attempts.effect': 'a word of ours',
   'action_attempts.agent': 'of the package',

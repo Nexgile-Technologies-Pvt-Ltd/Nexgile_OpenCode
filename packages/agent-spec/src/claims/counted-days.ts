@@ -3,6 +3,7 @@
  * there books Tuesday, which looks like every other day. This finds the days of an input that were counted from the wrong day: as such a word of a text says
  * it for the day on which somebody read it, and not for the one on which it was written.
  */
+import { startOf } from '../cut/index.ts'
 import { LANGUAGE_NAMES, namesOf } from '../expr/languages.ts'
 import { languageOf } from '../judges/language.ts'
 import { type Fact, factsIn } from './facts.ts'
@@ -227,7 +228,7 @@ const LINES_OF_HEAD = 25
 
 /** The day that the head of a letter or a mail says, as `2027-01-01`. Null: none, or it can be two. */
 export function dayOfLetter(text: string): string | null {
-  for (const line of text.slice(0, 4_000).split('\n').slice(0, LINES_OF_HEAD)) {
+  for (const line of startOf(text, 4_000).split('\n').slice(0, LINES_OF_HEAD)) {
     if (line.length > LONGEST_LINE || !/\d{4}/u.test(line)) continue
     const dates = factsIn(line, { hasNames: false }).filter(({ kind, year, readings }) => kind === 'date' && year !== undefined && readings[0]!.length === 5)
     const [one] = dates

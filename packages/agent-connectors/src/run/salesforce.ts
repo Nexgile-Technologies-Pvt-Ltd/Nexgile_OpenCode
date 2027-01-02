@@ -15,7 +15,6 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asText } from '../calls/html.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from './files.ts'
@@ -33,7 +32,7 @@ import * as ask from './salesforce/ask.ts'
 import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
 import { htmlIn, isOurs, pageOf } from './texts/letter.ts'
-import { saidApart } from './texts/mail.ts'
+import { saidApart, saidIn, wholeGiven } from './texts/mail.ts'
 
 // ── A case and its customer ────────────────────────────────────────────────────────────────
 
@@ -41,21 +40,38 @@ const MAIL_FIELDS = ['Id', 'Subject', 'TextBody', 'FromAddress', 'FromName', 'To
 const COMMENT_FIELDS = ['Id', 'CommentBody', 'IsPublished', 'CreatedDate']
 /** So many of the newest messages are read. */
 const MOST_MESSAGES = 500
-/** The mails of a case, the newest first. One that was sent from somewhere else in Salesforce is only related to it. */
-async function mailsOf(parts: PrepareParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES, besides: readonly string[] = []): Promise<JsonObject[]> {
+/** One page has up to 131,072 signs. */
+const [MOST_PAGES, PAGES_AT_ONCE] = [100, 25]
+/**
+ * With the pages, which are what people see in Salesforce. They are long, so only some come at a time, and only those of the first mails. No page of a
+ * company whose account may not see them.
+ */
+async function withPages(parts: PrepareParts, all: readonly JsonObject[], needsPage: (mail: JsonObject) => boolean = () => true, most = MOST_PAGES): Promise<JsonObject[]> {
+  const [column] = await seenOf(parts, 'EmailMessage', ['HtmlBody'])
+  const wanted = column === undefined ? [] : all.filter(needsPage).slice(0, most)
+  const pages = new Map<Json | undefined, Json>()
+  for (let at = 0; at < wanted.length; at += PAGES_AT_ONCE) {
+    const some = wanted.slice(at, at + PAGES_AT_ONCE).map((one) => quoted(String(inAnswer(one.Id, 'the number of a mail'))))
+    for (const one of await rowsOf(parts, `SELECT Id, HtmlBody FROM EmailMessage WHERE Id IN (${some.join(', ')}) LIMIT ${PAGES_AT_ONCE}`)) pages.set(one.Id, one.HtmlBody ?? null)
+  }
+  return all.map((one) => (pages.has(one.Id) ? { ...one, HtmlBody: pages.get(one.Id) ?? null } : one))
+}
+/**
+ * The mails of a case, the newest first. One that was sent from somewhere else in Salesforce is only related to it. `besides`: fields that only some want.
+ * `needsPage`: the other mails come without their page.
+ */
+async function mailsOf(parts: PrepareParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES, { besides = [], needsPage }: { besides?: readonly string[]; needsPage?: (mail: JsonObject) => boolean } = {}): Promise<JsonObject[]> {
   const columns = [...(await seenOf(parts, 'EmailMessage', [...MAIL_FIELDS, ...besides])), ...(besides.length > 0 ? ['CreatedBy.Name'] : [])]
   const all = await rowsOf(parts, asked(columns, 'EmailMessage', [`(ParentId = ${quoted(id)} OR RelatedToId = ${quoted(id)})`, ...more], ` ORDER BY CreatedDate DESC LIMIT ${most}`))
-  // the HTML of a mail is long, and nobody needs it when the text stands beside it
-  const bare = all.filter(({ TextBody: text }) => !isText(text)).slice(0, 100)
-  if (bare.length === 0) return all
-  const pages = new Map((await rowsOf(parts, `SELECT Id, HtmlBody FROM EmailMessage WHERE Id IN (${bare.map((one) => quoted(String(one.Id))).join(', ')}) LIMIT 100`)).map(({ Id: mail, HtmlBody: html }) => [mail, html]))
-  return all.map((one) => (pages.has(one.Id) ? { ...one, HtmlBody: pages.get(one.Id) ?? null } : one))
+  return withPages(parts, all, needsPage)
 }
 async function commentsOf(parts: PrepareParts, id: string, more: readonly string[] = [], most = MOST_MESSAGES): Promise<JsonObject[]> {
   const columns = await seenOf(parts, 'CaseComment', COMMENT_FIELDS)
   return rowsOf(parts, asked([...columns, 'CreatedBy.Name'], 'CaseComment', [`ParentId = ${quoted(id)}`, ...more], ` ORDER BY CreatedDate DESC LIMIT ${most}`))
 }
-const textOf = ({ TextBody: text, HtmlBody: html }: JsonObject): string => (isText(text) ? text : isText(html) ? asText(html) : '')
+/** What we look through for an answer of our own, or of a colleague, needs no more than its text. */
+const hasNoText = ({ TextBody: text }: JsonObject): boolean => !isText(text)
+const textOf = ({ TextBody: plain, HtmlBody: page }: JsonObject): string => wholeGiven({ plain, page })
 
 const readMessages: AppFunction = async (parts) => {
   const id = idOf(parts.input.case, 'case')
@@ -75,6 +91,14 @@ const readMessages: AppFunction = async (parts) => {
     ...comments.map((one) => ({ message: one.Id!, kind: 'comment', subject: null, text: one.CommentBody ?? '', given: { plain: one.CommentBody }, from: (one.CreatedBy as JsonObject | null)?.Name ?? null, mail: null, to: null, isFromCustomer: false, isPublic: one.IsPublished === true, hasFiles: false, at: one.CreatedDate! })),
   ]
   return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
+}
+
+const cameSince = (parts: Pick<FunctionParts, 'run'>): string => `SELECT Id, ParentId, Parent.CaseNumber, Parent.Subject, Parent.ContactId, Parent.OwnerId, Subject, TextBody, FromAddress, FromName, HasAttachment, CreatedDate FROM EmailMessage WHERE Incoming = true AND ParentId != null AND CreatedDate >= ${since(parts)}`
+/** What customers have written in this time. Without the pages when there are more than fit: then a shorter time is asked about. */
+const mailsCame: AppFunction = async (parts) => {
+  const all = await rowsOf(parts, `${cameSince(parts)} AND CreatedDate < ${moment(parts.run.until!, 'until')} ORDER BY CreatedDate ASC LIMIT ${parts.limit + 1}`)
+  if (all.length > parts.limit) return { mails: all.map((one) => ({ ...one, older: [], passesOn: false })) }
+  return { mails: (await withPages(parts, all, undefined, all.length)).map((one) => ({ ...one, ...saidIn({ plain: one.TextBody, page: one.HtmlBody, subject: one.Subject }) })) }
 }
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */
@@ -113,7 +137,7 @@ async function writtenSince(parts: FunctionParts, all: (more: string) => Promise
 }
 const answered: AppFunction = async (parts) => {
   const id = idOf(parts.input.case, 'case')
-  const { found } = await writtenSince(parts, (more) => mailsOf(parts, id, ['Incoming = false', more], 200), (one) => isOurs(parts.input, textOf(one), true)) as { found: JsonObject[] }
+  const { found } = await writtenSince(parts, (more) => mailsOf(parts, id, ['Incoming = false', more], 200, { needsPage: hasNoText }), (one) => isOurs(parts.input, textOf(one), true)) as { found: JsonObject[] }
   return { found: found.map(({ ToAddress: to }) => ({ to: to ?? null })) }
 }
 /** https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html */
@@ -125,7 +149,7 @@ const answeredSince: Answered = async (parts) => {
   let mails: JsonObject[] = []
   try {
     // somebody can have begun it before, and sent it since
-    mails = await mailsOf(parts, id, ['Incoming = false', `LastModifiedDate >= ${from}`], 200, ['Status'])
+    mails = await mailsOf(parts, id, ['Incoming = false', `LastModifiedDate >= ${from}`], 200, { besides: ['Status'], needsPage: hasNoText })
   } catch (error) {
     // a company without mails for its cases has no such kind of record
     if (!(error instanceof BadInput)) throw error
@@ -229,13 +253,13 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
   ...each('find-', question), ...each('make-', made),
   ...each('change-', (kind): Prepare => async (parts) => ({ ...(await changes(kind, parts)) })),
   comment, 'list-files': caseFiles, 'make-task': task, 'find-colleagues': colleagues,
-  'mail-came': (parts) => ({ question: `SELECT Id, ParentId, Parent.CaseNumber, Parent.Subject, Parent.ContactId, Parent.OwnerId, Subject, TextBody, FromAddress, FromName, HasAttachment, CreatedDate FROM EmailMessage WHERE Incoming = true AND ParentId != null AND CreatedDate >= ${since(parts)} ORDER BY CreatedDate ASC` }),
+  'mail-came': (parts) => ({ question: `${cameSince(parts)} ORDER BY CreatedDate ASC` }),
   ...Object.fromEntries(KINDS.flatMap((kind) => [[`${kind.one}-made`, news(kind, false)], [`${kind.one}-changed`, news(kind, true)]])),
 }
 export const RUN: Readonly<Record<string, AppFunction>> = {
   ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN, ...leads.RUN, ...owners.RUN, ...ask.RUN, ...search.RUN, ...work.RUN,
   ...each('read-', read), ...each('changed-', changed), ...each('deleted-', ({ object, one }) => deleted(object, one)), 'deleted-task': deleted('Task', 'task'),
-  'read-case-messages': readMessages, 'answer-case': answerCase, answered, noted: commented(false), 'commented-publicly': commented(true),
+  'read-case-messages': readMessages, 'mails-came': mailsCame, 'answer-case': answerCase, answered, noted: commented(false), 'commented-publicly': commented(true),
   'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects, 'merged-into': leftOf, 'records-merged': merges,
 }
 

@@ -15,12 +15,15 @@ describe('a bill that is not paid is late once as many days have passed until to
     [`100 * count(${LATE}) / count()`, '100 * count((is_missing(paid_on) and days_between(due_on, today()) > 14) or days_between(due_on, paid_on) > 14) / count()'],
   ])('%s', (text, now) => expect(over(text)).toBe(now))
 })
-test.each(['Overdue bills', 'Overdue amount', 'Überfällige Rechnungen', 'Offene Posten', 'Ueberfaellige Posten', 'Factures impayées', 'Facturas vencidas'])('%s, without a day, are those that are late now', (title) => {
+test.each(['Overdue bills', 'Overdue amount', 'Überfällige Rechnungen', 'Offene Posten', 'Ueberfaellige Posten', 'Factures impayées', 'Facturas vencidas'])('%s are those that are late now', (title) => {
   expect(over(LATE, title, '')).toBe('is_missing(paid_on) and days_between(due_on, today()) > 14')
   expect(over(`not cancelled and (${LATE})`, title, '')).toBe('not cancelled and (is_missing(paid_on) and days_between(due_on, today()) > 14)')
   expect(over(`not (${LATE})`, title, '')).toBe('not (is_missing(paid_on) and days_between(due_on, today()) > 14)')
-  // in each month: those that became late in it
-  expect(over(LATE, title)).toContain('or days_between(due_on, paid_on) > 14')
+  // by the day on which they were due: of what was due in December, what is late now
+  expect(over(LATE, title)).toBe('is_missing(paid_on) and days_between(due_on, today()) > 14')
+  // a share of each month is one of all that came late in it
+  expect(over(`100 * count(${LATE}) / count()`, title)).toContain('or days_between(due_on, paid_on) > 14')
+  expect(over(`100 * count(${LATE}) / count()`, title, '')).not.toContain('or days_between(due_on, paid_on) > 14')
 })
 test('"late" and "opened" say nothing of now', () => { for (const title of ['Late bills', 'Bills paid late', 'Opened accounts', 'Openings']) expect(over(LATE, title, '')).toBe('(is_missing(paid_on) and days_between(due_on, today()) > 14) or days_between(due_on, paid_on) > 14') })
 describe('what says something else stays as it is', () => {

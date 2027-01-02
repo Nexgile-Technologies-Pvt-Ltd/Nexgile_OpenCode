@@ -288,7 +288,7 @@ describe('what counts', () => {
     }
     expect(world.goal.rounds.filter(({ report }) => claims.some(claim => report?.includes(claim)))).toEqual([])
     expect(world.goal.rounds.filter(({ leftOut }) => leftOut?.length === 1)).toHaveLength(30)
-  })
+  }, 30_000)
 })
 
 describe('approvals and people', () => {

@@ -9,10 +9,12 @@
  * - Each change shows at once and is sent at once. PLT-12's `PUT` writes the rows it is given and leaves the others,
  *   so a change sends its own rows only (one, or those of a whole kind): the same result as the whole list for that scope, without undoing a change
  *   another tab made meanwhile. Changes go one at a time, in order; the answer (every row of the person) becomes
- *   the confirmed state. A failed change is taken back and `failed` is called (the tab shows a toast).
+ *   the confirmed state. A failed change is taken back and `failed` is called (the tab shows a toast). When nobody
+ *   answered, what the platform has is read again first: the change may have arrived, and then nothing failed.
  * - "Reset to my default" removes the organisation's own rows (`me.notificationPreferences.reset`).
  */
 import { PUSH_KIND_DEFAULTS, type NotificationPreference, type NotificationPreferences, type PlatformClient } from '@nexgile/platform-client'
+import { wasMaybeDone } from '../shell/errors'
 import { isEmailOnly, NOTIFICATION_CATEGORIES, type NotificationCategory, type NotificationTypeInfo } from '../notifications/catalogue'
 
 export type PreferenceRow = NotificationPreference
@@ -173,12 +175,24 @@ export class PreferencesStore {
         this.queue.shift()
         this.publish({ savedRound: this.snap.savedRound + 1 })
       } catch (error) {
+        const isThere = await this.arrived(error, () => changes.every(change => this.confirmed.some(row => sameRow(row, change) && row.enabled === change.enabled)))
         this.queue.shift()
-        this.publish()
-        this.deps.failed('save', error)
+        this.publish(isThere ? { savedRound: this.snap.savedRound + 1 } : {})
+        if (!isThere) this.deps.failed('save', error)
       }
     }
     this.running = false
+  }
+
+  /** Whether a change that nobody answered stands on the platform all the same. */
+  private async arrived(error: unknown, isThere: () => boolean): Promise<boolean> {
+    if (!wasMaybeDone(error)) return false
+    try {
+      this.confirm(await this.deps.client.call('me.notificationPreferences.get', {}))
+    } catch {
+      return false
+    }
+    return isThere()
   }
 
   /** Emails go to the person's address again. */
@@ -190,8 +204,9 @@ export class PreferencesStore {
       this.confirm(await this.deps.client.call('me.notificationPreferences.emailAgain', {}))
       this.publish({ resetting: false, sendsAgain })
     } catch (error) {
-      this.publish({ resetting: false })
-      this.deps.failed('emailAgain', error)
+      const isThere = await this.arrived(error, () => this.heldBackAddress === null)
+      this.publish({ resetting: false, ...(isThere ? { sendsAgain } : {}) })
+      if (!isThere) this.deps.failed('emailAgain', error)
     }
   }
 
@@ -204,8 +219,9 @@ export class PreferencesStore {
       this.confirm(answer)
       this.publish({ resetting: false, savedRound: this.snap.savedRound + 1 })
     } catch (error) {
-      this.publish({ resetting: false })
-      this.deps.failed('reset', error)
+      const isThere = await this.arrived(error, () => !hasOwnRows(this.confirmed, orgId))
+      this.publish({ resetting: false, ...(isThere ? { savedRound: this.snap.savedRound + 1 } : {}) })
+      if (!isThere) this.deps.failed('reset', error)
     }
   }
 }

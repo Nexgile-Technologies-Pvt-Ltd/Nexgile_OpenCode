@@ -29,6 +29,7 @@ import { clientOf, createProject, expect, openShown, specsPaths, test } from './
 import { editorContent, editorSpec, seedDocument } from './support/spec-editor.ts'
 import { connectModel } from './support/connect-model.ts'
 import { closeGuests, letInProject, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const notFound = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
@@ -302,4 +303,27 @@ test('the last day of a member: set, shown, and taken away again', async ({ brow
   await owner.locator('[data-member-last-day-open]').click()
   await dialog(owner, 'member-last-day').locator('[data-member-last-day-none]').click()
   await expect(owner.locator('[data-member-ends]')).toHaveCount(0)
+})
+
+test('#2550: a guest Editor whose project can only be read since its system was switched off reads that, on its pages and in their list', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {}, 'SHOP')
+  const guest = await letInProject(browser, team.owner.page, team.org, target.project.id, 'editor', specsPaths.project(team.orgSlug, 'SHOP'))
+  const { page } = guest
+  const note = page.locator('[data-switched-off="2026-12-01"]')
+  await expect(page.locator('[data-project-guest]')).toBeVisible()
+  await expect(note).toHaveCount(0)
+  const next = await createProject(team, { name: 'Secret plans', key: 'PLANS' })
+  await switchOffSystem(team.orgId, target.project.id, next.id)
+  await page.reload()
+  await expect(note).toContainText('Switched off on Dec 1, 2026.')
+  // what took its place is a project that they may not see
+  await expect(note.locator('a')).toHaveCount(0)
+  await expect(note).not.toContainText('Secret plans')
+  await page.goto(`${specsPaths.project(team.orgSlug, 'SHOP')}/s/${target.spec.slug}`)
+  await expect(note).toBeVisible()
+  await page.goto(sharedPath(team.orgSlug))
+  await expect(page.locator('[data-guest-project="SHOP"]').locator('[data-switched-off="2026-12-01"]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  expect(guest.refused).toEqual([])
 })

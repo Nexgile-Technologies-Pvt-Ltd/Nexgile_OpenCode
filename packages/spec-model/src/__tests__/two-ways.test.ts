@@ -9,7 +9,7 @@ const DAY = '03/04/2027: 3 April 2027 or 4 March 2027';
 
 describe('days', () => {
   test('a day with slashes that can be two, each written out', () => {
-    expect(twoWaysIn('WHEN an order is placed after 03/04/2027, THE Shop SHALL take the new price list.')).toEqual([
+    expect(twoWaysIn('WHEN an order is placed after 03/04/2027, THE Shop SHALL take the new price list.')).toMatchObject([
       { kind: 'day', line: 1, column: 31, written: '03/04/2027', readings: ['3 April 2027', '4 March 2027'] },
     ]);
     expect(found('The price holds from 1/2/2027 and, for the company, until 12/11/27.')).toEqual(['1/2/2027: 1 February 2027 or 2 January 2027', '12/11/27: 12 November 2027 or 11 December 2027'].slice(0, 1));
@@ -65,7 +65,7 @@ describe('days', () => {
 
 describe('amounts', () => {
   test('money with three digits behind the sign of the parts', () => {
-    expect(twoWaysIn('IF an order is above 1.500 EUR, THEN THE Shop SHALL ask the head of purchasing.')).toEqual([{ kind: 'amount', line: 1, column: 22, written: '1.500', readings: ['1,500', '1.50'] }]);
+    expect(twoWaysIn('IF an order is above 1.500 EUR, THEN THE Shop SHALL ask the head of purchasing.')).toEqual([{ kind: 'amount', line: 1, column: 22, written: '1.500', readings: ['1,500', '1.50'], values: ['1500 EUR', '1.5 EUR'] }]);
     expect(found('The order costs $1.250, or € 12.340 for the company.')).toEqual(['1.250: 1,250 or 1.25', '12.340: 12,340 or 12.34']);
     expect(found('The Shop SHALL refuse a parcel above 2.000 kg.')).toEqual(['2.000: 2,000 or 2']);
   });
@@ -134,7 +134,9 @@ describe('a part of a text', () => {
     ['nothing else', '', [DAY, '1.500: 1,500 or 1.50']],
     ['a text that says nothing of it', 'The order of the company waits for the head of purchasing.', [DAY, '1.500: 1,500 or 1.50']],
     ['another day in it', 'The order of the company waits until 28/03/2027.', ['1.500: 1,500 or 1.50']],
-    ['amounts that are otherwise', 'The parcels of the company cost 12,50 EUR and 1.234,50 EUR.', [DAY, '1.500: 1500 or 1.50']],
+    // whoever writes 12,50 and 1.234,50 writes a thousand and a half as 1.500
+    ['amounts that are otherwise', 'The parcels of the company cost 12,50 EUR and 1.234,50 EUR.', [DAY]],
+    ['amounts in both ways', 'The parcels of the company cost 12,50 EUR and 1.234,50 EUR, and weigh 2.5 kg.', [DAY, '1.500: 1500 or 1.50']],
     ['its language', 'Die Bestellung der Firma wartet auf den Einkauf, und das Paket wird nicht verschickt.', []],
     ['the language that it names', '---\nlanguage: de\n---\n\nx', []],
   ] as const)('within %s', (_name, within, expected) => {
@@ -169,6 +171,35 @@ describe('where', () => {
         expect(twoWaysIn(now)).toEqual([]);
       }
     }
+  });
+});
+
+describe('as people write them', () => {
+  const written = (text: string) => twoWaysIn(text).map(({ written, column }) => [written, text.slice(column - 1, column - 1 + written.length) === written]);
+
+  test('a range with the hyphen of the keyboard has both of its days, and a part number has none', () => {
+    for (const text of ['It holds from 03/04/2027-05/06/2027.', 'It holds from 03/04/2027 - 05/06/2027.', 'It holds from 03/04/2027–05/06/2027.', 'It holds from 03/04/2027 to 05/06/2027.'])
+      expect(written(text)).toEqual([['03/04/2027', true], ['05/06/2027', true]]);
+    expect(written('From 03/04/27-05/06/27 on.')).toEqual([['03/04/27', true], ['05/06/27', true]]);
+    for (const text of ['It holds from 01/04-03/04 on.', 'It holds between 01/04 and 03/04.', 'It holds from 01/04 to 03/04.']) expect(written(text)).toEqual([['01/04', true], ['03/04', true]]);
+    // one end that can only be one settles the other
+    expect(written('It holds from 03/04/2027-31/05/2027.')).toEqual([]);
+    for (const text of ['The part 03/04/2027-5.', 'The part A-03/04/2027.', 'The part 12-03/04/2027.', 'From 01/04-5 on.', 'From 3/4 of the orders to 1/2 of them.']) expect(written(text)).toEqual([]);
+  });
+
+  test('a number that stands out, with its unit outside', () => {
+    for (const mark of ['**', '__', '*', '_', '***']) {
+      expect(written(`An order above ${mark}1.500${mark} EUR.`)).toEqual([['1.500', true]]);
+      expect(written(`An order above EUR ${mark}1.500${mark} or ${mark}2.500 kg${mark}.`)).toEqual([['1.500', true], ['2.500', true]]);
+    }
+    for (const text of ['An order above _EUR 1.500_.', 'An order above __€1.500__ in all.', 'An order **above 1.500** EUR.']) expect(written(text)).toEqual([['1.500', true]]);
+    expect(written('An order **above 1.500** EUR and one of **12,50** EUR.')).toEqual([]);
+    for (const text of ['It takes 1.500*2 EUR.', 'The field a_1.500_b EUR.', 'The sum 2*1.500*3 kg.']) expect(written(text)).toEqual([]);
+  });
+
+  test('a page from Berlin that writes all its amounts in one way has none, and a mixed one has', () => {
+    expect(written('IF an order is above 1.500 EUR, THEN THE Shop SHALL ask for 1.234,50 EUR.')).toEqual([]);
+    expect(written('Above 1.500 EUR, then 1,234.50 EUR and 2.345,60 EUR.')).toEqual([['1.500', true]]);
   });
 });
 
@@ -213,6 +244,8 @@ describe('the checks', () => {
     ['amounts', (i: number) => `order ${i} for ${1 + (i % 9)}.500 EUR, `, MAX_TWO_WAYS],
     ['numbers in words', () => 'twenty and thirty orders, ', 0],
     ['addresses', () => 'https://shop.test/1,', 0],
+    ['amounts in bold', (i: number) => `**${1 + (i % 9)}.500** EUR, `, MAX_TWO_WAYS],
+    ['days with a hyphen', (i: number) => `0${1 + (i % 9)}/04/2027-`, MAX_TWO_WAYS],
   ])('one line as large as a document may be: %s', (_, one, count) => {
     const line = Array.from({ length: 50_000 }, (_, i) => one(i)).join('').slice(0, 524_288);
     const at = performance.now();

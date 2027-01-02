@@ -3330,8 +3330,9 @@ A switch that is off by default. The owner decided on 1 January 2027: for two we
 - **When**: the check for days and amounts that can be two (#2547) misbehaves: **Checks** calls values ambiguous that are clear to
   everybody, or a document is slow to check because of it.
 - **What people see**: **Checks** lists no day and no amount that can be read in two ways, a requirement says nothing of a source whose
-  passage can be, and neither `read_spec_document` nor the brief of a work item tells an agent to ask. **Keeps working**: every other
-  check, and the suggestions made with its buttons, which are ordinary ones. What people said of a source ("3 April 2027 is meant") is kept.
+  passage can be, and neither `read_spec_document`, `read_knowledge_file` nor the brief of a work item tells an agent to ask. An agent that
+  drafts writes such a value as it finds it, or chooses. **Keeps working**: every other check, and the suggestions made with its buttons, which are ordinary ones. What people said of a source ("3 April 2027 is meant") is kept,
+  and nobody can say it meanwhile (403 `feature_disabled`).
 - **Command and back on**: `kill specs.two_ways`, then `set specs.two_ways --enabled true`. An open document reads it again with its next
   change. Guide: [../specs/checks.md](../specs/checks.md#days-and-amounts-that-can-be-two).
 

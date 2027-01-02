@@ -120,6 +120,11 @@ describe('a country and a month that the query leaves out', () => {
   test('a quarter too', () => {
     expect(is('umstaz 4. quartal nach regoin', 'SELECT region.name, turnover FROM order GROUP BY region.name')).toBe('month: 4. quartal')
     expect(is('And in the fourth quarter?', "SELECT margin FROM order WHERE during('2026-Q3')", '"2026-Q3" is 2026-07-01 to 2026-09-30.')).toBe('month: fourth quarter')
+    // the quarter of the first order stands inside `exists`, and the day before it beside that
+    const first = (when: string) => `SELECT count(*) FROM customer c WHERE EXISTS (SELECT 1 FROM order o WHERE o.customer_no = c.customer_no AND during(o.ordered_on, '${when}')) AND NOT EXISTS (SELECT 1 FROM order o WHERE o.customer_no = c.customer_no AND o.ordered_on < '2026-07-01')`
+    expect(is('How many customers placed their very first order in the fourth quarter of 2026?', first('2026-Q4'))).toBe(null)
+    expect(is('How many customers placed their very first order in the second half of 2026?', first('2026-H2'))).toBe(null)
+    expect(is('How many customers placed their very first order in the second quarter of 2026?', first('2026-Q4'))).toBe('month: second quarter')
     for (const [query, days] of [["SELECT margin FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'], ["SELECT date_trunc('quarter'), margin FROM order GROUP BY 1", '']] as const) expect(is('Umsatz im 4. Quartal', query, days)).toBeNull()
   })
   test('a half of a year, and no quarter or half of a business year: that one has other months', () => {

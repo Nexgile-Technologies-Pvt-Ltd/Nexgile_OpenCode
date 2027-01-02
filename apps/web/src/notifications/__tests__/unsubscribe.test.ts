@@ -57,25 +57,33 @@ describe('describe, then unsubscribe on the press', () => {
         throw refused(503, 'unavailable')
       },
     })
-    expect(await describeToken(down, TOKEN)).toEqual({ step: 'failed' })
+    // a proxy says 503 while nobody of ours is there: the server cannot be reached
+    expect(await describeToken(down, TOKEN)).toMatchObject({ step: 'failed', words: expect.any(String) })
   })
 
   test('"Unsubscribe" sends one POST whose JSON body is { t }; a 400 is expired, other failures failed', async () => {
     const client = scriptedClient({ 'notifications.unsubscribe': () => undefined })
-    expect(await unsubscribeWithToken(client, TOKEN)).toEqual({ step: 'done' })
+    expect(await unsubscribeWithToken(client, TOKEN, description())).toEqual({ step: 'done' })
     expect(client.calls).toEqual([{ id: 'notifications.unsubscribe', input: {} }])
     const expired = scriptedClient({
       'notifications.unsubscribe': () => {
         throw refused(400, 'validation_failed')
       },
     })
-    expect(await unsubscribeWithToken(expired, TOKEN)).toEqual({ step: 'expired' })
+    expect(await unsubscribeWithToken(expired, TOKEN, description())).toEqual({ step: 'expired' })
     const down = scriptedClient({
       'notifications.unsubscribe': () => {
         throw refused(500, 'internal')
       },
     })
-    expect(await unsubscribeWithToken(down, TOKEN)).toEqual({ step: 'failed' })
+    // what was asked for stays, so that it can be pressed again: a reload would not find the token
+    expect(await unsubscribeWithToken(down, TOKEN, description())).toEqual({ step: 'failed', description: description() })
+    const lost = scriptedClient({
+      'notifications.unsubscribe': () => {
+        throw refused(0, 'network')
+      },
+    })
+    expect(await unsubscribeWithToken(lost, TOKEN, description())).toEqual({ step: 'failed', description: description(), words: 'cloud.common.offline' })
   })
 
   test('FDB-3: somebody outside who wrote feedback is never sent to settings, which they do not have', async () => {
@@ -83,13 +91,13 @@ describe('describe, then unsubscribe on the press', () => {
     expect(aboutOf(about)).toEqual({ isFeedback: true })
     expect(aboutOf(description())).toEqual({})
     expect(await describeToken(scriptedClient({ 'notifications.unsubscribe.describe': () => ({ ...about, expired: true }) }), TOKEN)).toEqual({ step: 'expired', isFeedback: true })
-    expect(await unsubscribeWithToken(scriptedClient({ 'notifications.unsubscribe': () => undefined }), TOKEN, aboutOf(about))).toEqual({ step: 'done', isFeedback: true })
+    expect(await unsubscribeWithToken(scriptedClient({ 'notifications.unsubscribe': () => undefined }), TOKEN, about)).toEqual({ step: 'done', isFeedback: true })
     const down = scriptedClient({
       'notifications.unsubscribe': () => {
         throw refused(500, 'internal')
       },
     })
-    expect(await unsubscribeWithToken(down, TOKEN, aboutOf(about))).toEqual({ step: 'failed', isFeedback: true })
+    expect(await unsubscribeWithToken(down, TOKEN, about)).toEqual({ step: 'failed', isFeedback: true, description: about })
   })
 })
 

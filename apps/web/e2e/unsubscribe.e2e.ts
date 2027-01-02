@@ -132,6 +132,36 @@ test('the "all emails" link, then Cancel: nothing changes', async ({ page, org, 
   expect(await devNotify(org, email, 'quota.warning')).toMatchObject({ created: 1, queuedEmails: 0 })
 })
 
+test('the server cannot be reached, and an answer gets lost: both can be tried again on the page, without the email', async ({ page, org, context, consoleGuard }) => {
+  consoleGuard.allow(/ERR_CONNECTION_RESET/)
+  const email = org.owner.email
+  await devNotify(org, email, 'quota.warning')
+  const links = unsubscribeLinks(await waitForMail(email, /80%/))
+  await context.clearCookies()
+  const failed = page.locator('[data-unsubscribe-failed]')
+  await page.route('**/api/v1/notifications/unsubscribe**', async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/unsubscribe')) await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await page.goto(links.type)
+  await expect(failed).toContainText(en('cloud.common.offline'))
+  await expectNoSeriousViolations(page)
+  await page.unrouteAll()
+  await failed.getByRole('button', { name: en('web.notifications.retry') }).click()
+  await expect(page.locator('[data-unsubscribe-question]')).toBeVisible()
+
+  await page.route('**/api/v1/notifications/unsubscribe', async (route) => {
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await page.getByRole('button', { name: en('web.notifications.unsubscribe.confirm'), exact: true }).click()
+  await expect(failed).toContainText(en('cloud.common.offline'))
+  await page.unrouteAll()
+  await failed.getByRole('button', { name: en('web.notifications.retry') }).click()
+  await expect(page.locator('[data-unsubscribe-done]')).toBeVisible()
+  expect(await emailPreferencesOf(email)).toMatchObject([{ type: 'quota.warning', enabled: false }])
+})
+
 test('signed in, another person\'s link changes only that person\'s preference', async ({ page, org, addMember }) => {
   const member = `web15-unsub-member-${randomBytes(4).toString('hex')}@example.test`
   await addMember(org, member, 'editor')

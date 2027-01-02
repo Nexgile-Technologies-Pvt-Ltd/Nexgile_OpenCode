@@ -307,6 +307,7 @@ export interface AgentChatEnv {
       | 'specs.one_page_summaries'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
+      | 'specs.two_ways'
       | 'specs.knowledge_documents'
       | 'specs.feedback_agent'
       | 'specs.theme_cases'

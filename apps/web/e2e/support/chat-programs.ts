@@ -4,7 +4,7 @@
  * (`apps/platform-api/src/cowork/chat/__tests__`), and the whole way with a made-up chat program in `chat-program-*.e2e.ts`.
  */
 import { randomUUID } from 'node:crypto'
-import { expect, type APIRequestContext, type Page, type Route } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test'
 import type { ChatAccount, ChatHome, ChatPerson, ChatProblem, ChatProgram, ChatProgramList, ChatRoom, ChatRoomDetails, ChatWorkstreams, ConnectChatHomeBody, UpdateChatRoomBody } from '@nexgile/platform-client'
 import { setFlag } from './admin.ts'
 import type { TestOrg } from './fixtures.ts'
@@ -20,6 +20,14 @@ export async function setChatProgramsWhole(request: APIRequestContext, org: Pick
   await setFlag('cloud.start_outside', '--enabled', 'true', '--allow-org', org.slug)
   await setChatPrograms(request, org, true)
   await expect.poll(() => platformClient(request).call('chatPrograms.list', { params: { orgId: org.id } }).then(() => 'on', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('on')
+}
+
+/** Somebody did something in the chat program and comes back to the settings that stood open: what is new there shows by itself. */
+export async function comesBackTo(page: Page, row: Locator): Promise<void> {
+  await expect(async () => {
+    await page.evaluate(() => void window.dispatchEvent(new Event('focus')))
+    await expect(row).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 45_000 })
 }
 
 /** Where the made-up chat program has its pages. */

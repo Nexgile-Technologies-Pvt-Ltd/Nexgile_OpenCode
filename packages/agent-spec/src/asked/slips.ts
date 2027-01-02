@@ -18,6 +18,7 @@ import { forgottenCodes } from './forgotten-codes.ts'
 import { looksPast } from './looks-past.ts'
 import { asItStandsIn, onlyIn, overToo, unexplainedIn } from './unexplained.ts'
 import { pricedPer, unitsTogether } from './units-together.ts'
+import { within } from './walk.ts'
 import { addedAlike, takenOff } from './alike.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
 import { sumWithoutToday } from './whom.ts'
@@ -179,6 +180,25 @@ export function byAllDays({ items, where, having, orderBy }: AskedQuery, questio
   if (titles.length === 0) return []
   const what = [orders!.length > 0 && 'the order of the lines', chooses!.length > 0 && 'which lines there are'].filter(Boolean).join(' and ')
   return [`${COUNTED_ALWAYS}: ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'decides' : 'decide'} ${what} by all days, and what is shown has a time.`]
+}
+
+/**
+ * "Which product groups make more than ten percent of the turnover of 2026?" as `100 * turnover FILTER (WHERE during('2026')) / sum(turnover) OVER ()`: the year of each group against what all of
+ * them sold in all years, and no group has ten percent of that (#2481).
+ */
+export function sharesOfAllDays({ items, where, kept }: AskedQuery, question: CheckedQuestion, askable: Askable): string[] {
+  if (namesDays(where)) return []
+  const dated = withDays(question, askable).filter(({ written }) => !written.where?.includes('today()'))
+  const titlesIn = (expr: AskedExpr, isOf: 'days' | 'all'): string[] => within(expr).flatMap((part) => {
+    const name = part.kind === 'name' && part.table === null ? part.name : calledIn(part)
+    return name === null || namesDays(part.kind === 'call' ? part.only : null) !== (isOf === 'days') ? [] : dated.filter((one) => [one.id, one.name, one.title].some((own) => own.toLowerCase() === name.toLowerCase())).map(({ title }) => title)
+  })
+  const titles = [...items.map(({ expr }) => expr), ...(kept ? [kept] : [])].flatMap(within).flatMap((part) => {
+    if (part.kind !== 'math' || part.op !== '/') return []
+    const ofDays = titlesIn(part.left, 'days')
+    return within(part.right).flatMap((below) => (below.kind === 'over' && below.of !== null ? titlesIn(below.of, 'all') : [])).filter((title) => ofDays.includes(title))
+  })
+  return [...new Set(titles)].map((title) => `${COUNTED_ALWAYS}: "${title}" of one time is held here against "${title}" of all days together.`)
 }
 
 /** With this begins the note of an answer that counts numbers of a source, of which one customer can have two. */

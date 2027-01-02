@@ -18,6 +18,7 @@ import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
 import { ownSystem } from './own-system.ts';
+import { SANDBOX_CHAT_PORTS_ENV } from './chat-ports.ts';
 import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
 import { systemTreeArgs, type SystemTree } from './system-tree.ts';
@@ -128,6 +129,8 @@ export interface SandboxPlanInput {
   dockerPorts?: string;
   /** MCH-8: the same for the workspace's phones. */
   phonePorts?: string;
+  /** The same for the servers of the chat (`chat-ports.ts`). */
+  chatPorts?: string;
   /** MCH-6: the folder of the workspace's databases and the one that this command works with, for the bridge; with the same network only. */
   services?: { folder: string; database: string };
   /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
@@ -305,6 +308,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     if (input.systems) args.push('--setenv', SANDBOX_SYSTEMS_BRIDGE_ENV, input.systems.bridge);
     if (input.dockerPorts) args.push('--setenv', SANDBOX_DOCKER_PORTS_ENV, mapPath(input.dockerPorts));
     if (input.phonePorts) args.push('--setenv', SANDBOX_PHONE_PORTS_ENV, mapPath(input.phonePorts));
+    if (input.chatPorts) args.push('--setenv', SANDBOX_CHAT_PORTS_ENV, mapPath(input.chatPorts));
     if (input.services) args.push('--setenv', SANDBOX_SERVICES_ENV, mapPath(input.services.folder), '--setenv', SANDBOX_DATABASE_ENV, input.services.database);
   }
   // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the

@@ -46,23 +46,34 @@ function dayOf(year: number, month: number, day: number): string | null {
   return month >= 1 && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : null;
 }
 
-/** Every day a text names, each once, in the order of the text; both readings of one that can mean two. */
-export function daysIn(text: string): NamedDay[] {
-  const found: Array<NamedDay & { at: number }> = [];
-  const add = (at: number, days: ReadonlyArray<string | null>) => {
+/** A day where it stands in a text. */
+export interface PlacedDay extends NamedDay {
+  at: number;
+  length: number;
+}
+
+/** Every day of a text with its place, in the order of the text; both readings of one that can mean two. */
+export function placedDaysIn(text: string): PlacedDay[] {
+  const found: PlacedDay[] = [];
+  const add = ({ index: at, 0: { length } }: RegExpExecArray, days: ReadonlyArray<string | null>) => {
     const known = days.filter((d) => d !== null);
-    for (const day of new Set(known)) found.push({ at, day, isSure: new Set(known).size === 1 });
+    for (const day of new Set(known)) found.push({ at, length, day, isSure: new Set(known).size === 1 });
   };
-  for (const m of text.matchAll(DAY_FIRST)) add(m.index, [dayOf(Number(m[3]), monthOf(m[2]!), Number(m[1]))]);
-  for (const m of text.matchAll(MONTH_FIRST)) add(m.index, [dayOf(Number(m[3]), monthOf(m[1]!), Number(m[2]))]);
-  for (const m of text.matchAll(YEAR_FIRST)) add(m.index, [dayOf(Number(m[1]), Number(m[3] ?? m[5]), Number(m[4] ?? m[6]))]);
+  for (const m of text.matchAll(DAY_FIRST)) add(m, [dayOf(Number(m[3]), monthOf(m[2]!), Number(m[1]))]);
+  for (const m of text.matchAll(MONTH_FIRST)) add(m, [dayOf(Number(m[3]), monthOf(m[1]!), Number(m[2]))]);
+  for (const m of text.matchAll(YEAR_FIRST)) add(m, [dayOf(Number(m[1]), Number(m[3] ?? m[5]), Number(m[4] ?? m[6]))]);
   for (const m of text.matchAll(NUMBERS)) {
     const [a, b, year] = [Number(m[1]), Number(m[3]), Number(m[4])];
     // only with a slash does anybody write the month first
-    add(m.index, m[2] === '/' ? [dayOf(year, b, a), dayOf(year, a, b)] : [dayOf(year, b, a)]);
+    add(m, m[2] === '/' ? [dayOf(year, b, a), dayOf(year, a, b)] : [dayOf(year, b, a)]);
   }
+  return found.sort((x, y) => x.at - y.at);
+}
+
+/** Every day a text names, each once, in the order of the text; both readings of one that can mean two. */
+export function daysIn(text: string): NamedDay[] {
   const out = new Map<string, NamedDay>();
-  for (const { day, isSure } of found.sort((x, y) => x.at - y.at)) out.set(day, { day, isSure: isSure || out.get(day)?.isSure === true });
+  for (const { day, isSure } of placedDaysIn(text)) out.set(day, { day, isSure: isSure || out.get(day)?.isSure === true });
   return [...out.values()];
 }
 

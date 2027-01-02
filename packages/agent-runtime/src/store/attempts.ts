@@ -2,6 +2,7 @@
  * The attempts of the ledger (GTW-3). `src/ledger` decides what may happen to one; here are the rows. A function that
  * changes an attempt expects that its transaction holds it (`lockAttempt`).
  */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { Actor, AttemptState, Problem } from '../contracts/index.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -159,21 +160,30 @@ export interface NewAttempt {
   /** What the run takes back itself with it. */
   makesUpFor?: string | null
   note?: JsonObject
+  /** The digest of the key as a person reads it. Null: nobody asks for it. */
+  readsAs?: string | null
   at: Date
 }
 
-/** Takes the key. Null: another attempt has it, or takes back the same one. While another transaction is about to take it, this waits for its end. */
+/**
+ * Takes the key. Null: another attempt has it, or takes back the same one. While another transaction is about to take it, this waits for its end, and for the
+ * end of one that takes a key that reads alike (`readsAs`): neither of two at the same moment would see the other one afterwards.
+ */
 export async function addAttempt(tx: AreaTx, a: NewAttempt): Promise<AttemptRow | null> {
   const input = toColumns(a.input, `runs/${a.runId}`)
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, undoes, makes_up_for, note, claimed_at, changed_at)
+      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, undoes, makes_up_for, note, reads_as, claimed_at, changed_at)
       values (${tx.area}, ${a.id}, ${a.runId}, ${a.caseId}, ${a.releaseDigest}, ${a.requestKey}, ${a.action}, ${a.key}, ${JSON.stringify(a.keyFields)}::text::jsonb,
-        ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.undoes ?? null}, ${a.makesUpFor ?? null}, ${JSON.stringify(a.note ?? {})}::text::jsonb, ${a.at}, ${a.at})
+        ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.undoes ?? null}, ${a.makesUpFor ?? null}, ${JSON.stringify(a.note ?? {})}::text::jsonb, ${a.readsAs === undefined || a.readsAs === null ? null : oneByOne(tx, a.action, a.readsAs)}, ${a.at}, ${a.at})
       on conflict do nothing
       returning ${columns(tx)}`,
   )
 }
+
+/** The digest itself, once nobody else is about to take a key that reads alike. */
+const oneByOne = (tx: AreaTx, action: string, readsAs: string): SqlFragment => partOf(tx)`
+  (with held as materialized (select pg_advisory_xact_lock(hashtextextended(${`reads as ${tx.area} ${action} ${readsAs}`}, 0)) as lock) select case when count(lock) = 1 then ${readsAs}::text end from held)`
 
 /** The attempt that holds the key now. */
 export async function findAttempt(tx: AreaTx, action: string, key: string): Promise<AttemptRow | null> {
@@ -182,6 +192,28 @@ export async function findAttempt(tx: AreaTx, action: string, key: string): Prom
       select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and action = ${action} and key = ${key} and state <> 'failed'`,
   )
+}
+
+/**
+ * What was done under another key that reads alike, the newest first: without what did not happen and what a person or the run itself has taken back. `keys`: the
+ * names that the key of whoever asks can have. Of a key that is used a hundred times with other signs in it, ten say enough.
+ */
+export async function findAttemptsReadAs(tx: AreaTx, action: string, { digests, keys }: { digests: readonly string[]; keys: readonly string[] }): Promise<AttemptRow[]> {
+  return all(
+    // Digest after digest, and each question with a limit of its own: otherwise PostgreSQL reads all attempts of the action or of the area, until it has statistics
+    await sqlOf(tx)<Raw>`
+      select ${columns(tx)}
+      from jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb) as wanted(reads) cross join lateral (
+        select * from action_attempts a
+        where a.area_id = ${tx.area} and a.action = ${action} and a.reads_as = wanted.reads and a.key not in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))
+          and case coalesce(a.contradiction ->> 'kind', '') when 'did_not_happen' then false when 'happened_after_all' then true else a.state <> 'failed' end
+          and (select u.id from action_attempts u where u.area_id = ${tx.area} and u.undoes = a.id and u.state = 'done' limit 1) is null
+          and (select u.id from action_attempts u where u.area_id = ${tx.area} and u.makes_up_for = a.id and u.state = 'done'
+            and (select c.id from action_attempts c where c.area_id = ${tx.area} and c.undoes = u.id and c.state = 'done' limit 1) is null limit 1) is null
+        order by a.claimed_at desc, a.id desc limit 10
+      ) found
+      order by claimed_at desc, id desc`,
+  ).map(toAttempt)
 }
 
 /** The attempt that this request of a run made, unless it failed. */

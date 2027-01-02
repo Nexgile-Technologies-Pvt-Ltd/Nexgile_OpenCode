@@ -4,9 +4,11 @@
  * workspace: nothing but what is its thread's.
  */
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, getProjectMemoryPath, readProjectUsageRecords } from '@nexgile/shared/projects'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { newThreadsId, readProjectChat, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
@@ -26,13 +28,15 @@ let asked: number
 let ended: string[]
 let services: ThreadsService[]
 let restFails = 0
+/** What the platform answers when it is asked for a machine; none: it is away. */
+let start: (() => Promise<SeenMachine>) | undefined
 /** What the machine answers when it is asked whether everything is told; none: it cannot be reached. */
 let settle: ((usedWithinMs?: number) => object) | undefined
 
 const make = (far = true, timing?: Partial<FarTiming>): ThreadsService => {
   const line: WorkspaceLine = {
     machines: async () => { asked++; if (offer instanceof Error) throw offer; return offer },
-    start: async () => { throw new LineError('away', 'not now') },
+    start: async () => { if (start) return start(); throw new LineError('away', 'not now') },
     rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); if (restFails-- > 0) throw new LineError('away', 'not now'); return undefined as never },
     call: async (_id: string, message: { kind: string; usedWithinMs?: number }) => {
       if (message.kind === 'settle' && settle) return settle(message.usedWithinMs)
@@ -74,6 +78,7 @@ beforeEach(() => {
   ended = []
   services = []
   restFails = 0
+  start = undefined
   settle = undefined
 })
 afterEach(async () => {
@@ -109,6 +114,51 @@ describe('what a page offers', () => {
     } finally {
       setSystemTime()
     }
+  })
+})
+
+describe('who stops a thread while the platform is asked for its machine', () => {
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Ann', '-c', 'user.email=ann@example.com', ...args], { cwd: dir, stdio: 'pipe' })
+  afterEach(() => { removeTrustedFolder(dir) })
+  const begins = () => {
+    git('init', '-q', '-b', 'main')
+    git('commit', '-q', '--allow-empty', '-m', 'first')
+    addTrustedFolder(dir)
+    return add({ waitsFor: [], worksOn: { own: true } })
+  }
+
+  it('whether it has any: the thread gets none', async () => {
+    const id = begins()
+    const service = make()
+    const { far } = service.runner as HomeThreadRunner
+    const isOffered = far.isOffered.bind(far)
+    far.isOffered = async () => {
+      const is = await isOffered()
+      await service.runner.stop('ws', slug, id)
+      return is
+    }
+    let asks = 0
+    start = async () => { asks++; return { id: 'm1', threadId: id, state: 'starting', problem: null } as SeenMachine }
+    await service.runner.schedule('ws', slug)
+    expect(thread(id).stopped?.reason).toBe('person')
+    expect(thread(id).machine).toBeUndefined()
+    expect(asks).toBe(0)
+  })
+
+  it('for one: the machine that comes afterwards is deleted, and costs nothing', async () => {
+    const id = begins()
+    const service = make()
+    let answer = (_seen: SeenMachine) => {}
+    start = () => new Promise((resolve) => { answer = resolve })
+    await service.runner.schedule('ws', slug)
+    expect(thread(id).machine).toBeDefined()
+    await service.runner.stop('ws', slug, id)
+    expect(ended).toEqual([])
+    answer({ id: 'm1', threadId: id, state: 'starting', problem: null } as SeenMachine)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(ended).toEqual(['m1 now'])
+    expect(thread(id).machine).toBeUndefined()
+    expect(thread(id).stopped?.reason).toBe('person')
   })
 })
 

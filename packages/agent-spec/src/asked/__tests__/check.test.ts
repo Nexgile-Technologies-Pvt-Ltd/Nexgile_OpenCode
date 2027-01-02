@@ -132,6 +132,21 @@ describe('names', () => {
     expect(said('select sum(turnovr) from order')[0]).toStartWith('unknown_field: There is no column "turnovr" in order.')
   })
 
+  test('a number of the company where the day should stand is told to be left out, because it has one', () => {
+    const own = (written: string) => `not_allowed: "turnover" is a number of the company and no day. It goes by a day of its own: write during(${written}), and leave its name out.`
+    expect(said("select region, turnover from order where during(turnover, '2026') group by region")).toEqual([own("'2026'")])
+    expect(said("select region, o.turnover from order o where during(o.turnover, 'it''s') group by region")[0]).toBe(own("'it''s'"))
+    expect(said('select turnover from order where during(turnover)')[0]).toBe(own("'last month'"))
+    const noDay = { ...ASKABLE, numbers: ASKABLE.numbers.map((one) => ({ ...one, ...(one.id === 'turnover' && { day: null }) })) }
+    expect(said("select turnover from order where during(turnover, '2026')", noDay)[0]).toStartWith('not_allowed: "turnover" is a number of the company and no day. Say which column holds the day: during(order.')
+    // one that belongs to another table is nothing of this one, and a column stays a column
+    expect(said("select count(*) from order o join customer c on c.customer_no = o.customer where during(c.turnover, '2026')")[0]).toStartWith('unknown_field: There is no column "turnover" in c.')
+    expect(said("select turnover from order where during(order_day, '2026')")).toEqual([])
+    const sameName = { ...ASKABLE, numbers: ASKABLE.numbers.map((one) => ({ ...one, ...(one.id === 'turnover' && { name: 'order_day' }) })) }
+    expect(said("select count(*) from order where during(order_day, '2026')", sameName)).toEqual([])
+    expect(said('select count(*) from order o where o.turnover > 5')[0]).toStartWith('not_allowed: "turnover" is a number of the company and no column')
+  })
+
   test('where only the lines are counted, a line may stand for what may be shown and not grouped', () => {
     const query = "select customer_no from customer where city = 'Bonn' group by customer_no"
     const of = (text: string, isCounted: boolean) => { const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 10, isCounted }); return found.ok ? [] : found.problems.map(({ message }) => message.split('.')[0]!) }

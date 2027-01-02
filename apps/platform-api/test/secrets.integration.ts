@@ -287,6 +287,21 @@ describe('If-None-Match: *', () => {
     expect([bad.status, bad.body.error?.code]).toEqual([400, 'bad_request'])
   })
 
+  test('pressed again after an answer that got lost: the first answer, and no 412 about the own secret (#2305)', async () => {
+    const W = w.workspaces.add(A(), ctx.members.A.owner.userId)
+    for (const path of [(name: string) => orgPath(A(), name), (name: string) => wsPath(A(), W, name)]) {
+      const name = uniqueName('LOST')
+      const value = guardedValue()
+      const press = { 'if-none-match': '*', 'idempotency-key': `press-${name}` }
+      const a = await put(ctx.members.A.owner, path(name), { value, kind: 'env' }, press)
+      const b = await put(ctx.members.A.owner, path(name), { value, kind: 'env' }, press)
+      expect([a.status, b.status, b.headers.get('idempotent-replayed')]).toEqual([201, 201, 'true'])
+      expect(b.body).toEqual(a.body)
+      // another value under the same key is another request
+      expect((await put(ctx.members.A.owner, path(name), { value: guardedValue(), kind: 'env' }, press)).body.error?.details?.reason).toBe('idempotency_key_reused')
+    }
+  })
+
   test('two such requests at the same moment give one 201 and one 412 (five rounds, org and workspace)', async () => {
     const W = w.workspaces.add(A(), ctx.members.A.owner.userId)
     for (let round = 0; round < 5; round++) {

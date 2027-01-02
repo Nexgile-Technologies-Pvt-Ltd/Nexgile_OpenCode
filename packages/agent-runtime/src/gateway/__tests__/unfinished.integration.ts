@@ -152,3 +152,46 @@ test('a field that says itself that the system fills its gaps in is not asked ab
   expect(asked).toBeNull()
   expect(c.moved).toEqual([{ invoiceId: 'R-1', text: DONE, pattern_text: 'Dear {{first_name}}, it is here.' }])
 })
+
+const MADE_UP = 'Dear Ada, your lamp is on its way. Call us at 0800 123 4567.'
+test('a telephone number that it has read nowhere: the agent hears it first, and takes it out', async () => {
+  expect((await acts([writes(MADE_UP), writes(DONE)])).asked).toBeNull()
+  expect(sent()).toEqual([DONE])
+  for (const words of ['Refused (not_finished). Nothing happened.', '"text" names “0800 123 4567”, and nothing that you have read says so', 'Never write one from memory']) expect(c.heard().join()).toContain(words)
+})
+
+test('a number, an address and a page that it insists on, a person reads; that it has written them once makes them no better', async () => {
+  const text = `${MADE_UP} Or write to help@lamps.example, see https://lamps.example/returns, or pay to DE89 3704 0044 0532 0130 00.`
+  const { asked, runId, decide } = await acts([writes(text), writes(text)])
+  expect(asked).toMatchObject({ askedBy: 'letter-check', together: null })
+  expect(asked!.unfinished).toEqual(['0800 123 4567', 'help@lamps.example', 'https://lamps.example/returns', 'DE89 3704 0044 0532 0130 00'].map((written) => ({ kind: 'nowhere', path: '/text', written })))
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([text])
+})
+
+test('what stands in the case is right, in whatever way it is written', async () => {
+  const pkg = writer(NEVER, { with: '{ question: "Our hotline is +49 800 / 123 45-67, and https://www.lamps.example/returns/ has the form." }' })
+  const text = `${MADE_UP} The form: lamps.example/returns or https://lamps.example/returns.`
+  expect((await acts([writes(text)], pkg)).asked).toBeNull()
+  expect(sent()).toEqual([text])
+})
+
+test('what the person has written in their no, the agent may send', async () => {
+  const other = 'Dear Ada, your lamp is on its way. Call us at 0800 765 4321.'
+  const { runId, decide } = await acts([writes(MADE_UP), writes(MADE_UP), writes(other)])
+  await decide('no', 'Our number is 0800 7654321.')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([other])
+})
+
+test('a step of the workflow that sends what the agent has made up asks a person', async () => {
+  expect((await acts([over(MADE_UP), over(DONE)], writer(NEVER, PASSED_ON))).asked).toBeNull()
+  expect(JSON.stringify(c.model.requests.at(-1)!.messages)).toContain('“0800 123 4567”')
+  const { asked, runId, decide } = await acts([over(MADE_UP), over(MADE_UP)], writer(NEVER, PASSED_ON))
+  expect(asked).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'nowhere', path: '/text', written: '0800 123 4567' }] })
+  // the run goes on in a program that began anew
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([DONE, MADE_UP])
+})

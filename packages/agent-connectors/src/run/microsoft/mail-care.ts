@@ -29,7 +29,7 @@ const shownGoingOn: Show = async (parts) => {
   const from = mail.from?.emailAddress?.address ?? ''
   const names = files.map(({ about }) => about.name)
   return {
-    parts: [{ to: to.join(', '), title: mail.subject ?? '', text: String(input.text ?? ''), ...(textsIn(input.files).length > 0 && { files: textsIn(input.files) }) }, { title: `${from}, ${timeOf(mail.receivedDateTime)}`, text: wholeText(written).slice(0, MOST_TEXT).toWellFormed() }],
+    parts: [{ to: to.join(', '), title: mail.subject ?? '', text: String(input.text ?? ''), ...(textsIn(input.files).length > 0 && { files: textsIn(input.files) }) }, { title: `${from}, ${timeOf(mail.receivedDateTime)}`, text: wholeText(written).text.slice(0, MOST_TEXT).toWellFormed() }],
     people: to.length, ...(names.length > 0 && { facts: [{ kind: 'with_files' as const, value: names.join(', ') }] }),
   }
 }

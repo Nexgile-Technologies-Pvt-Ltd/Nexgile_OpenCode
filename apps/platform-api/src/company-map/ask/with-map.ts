@@ -12,7 +12,7 @@ import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, LINE_CYCLES, makeAnswer } from '@nexgile/shared/databases/answer'
 import { ASKS_MORE, heldInCents, judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, ofOtherRows, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
 import { BESIDE, isInTime } from '@nexgile/shared/databases/answer-words'
-import { missesEach, yearOverIn } from '@nexgile/shared/databases/model-words'
+import { asksWho, missesEach, yearOverIn } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -74,7 +74,14 @@ export interface MapQuestion {
   ids?: { asked: string; checked: string } | undefined
   /** What was seen of the columns of the sources for this answer already. */
   seen?: SeenThere | undefined
+  /** What the sources have said for this answer already. */
+  before?: SaidBefore | undefined
 }
+/**
+ * What the sources have answered while one question of a person is worked on, by what they were asked. A model hears of its own count what may be wrong about it, and most often sends the same once more:
+ * with a second way beside it, or as it is. Then nobody asks the sources a second time, and nobody pays for it twice. Nothing of it is kept any longer.
+ */
+export type SaidBefore = Map<string, AskedAcross>
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
   | { card: DataAnswerCard; part: RowsPart[]; /** The second way was not understood and is left out. It is not tried again when the same is counted once more. */ hasNoCheck: boolean; /** The tables of the map that the query and its numbers read. */ reads: string[]; numbers: string[]; /** What the query has beside the number that the card shows, and the card does not. */ besides: string[]; /** Two numbers were asked for, and they are not of the same rows. */ unlike: OtherRows | null; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** Its days were worked out from the business year of the company. */ isOfYear: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** That a number with conditions of its own, held against a field, decides which lines there are. */ isChosenBy: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null; /** That amounts of one currency are in it, and those of another one are not. */ isOne: string | null; /** That its lines stand in the order of amounts in several currencies, or of quantities in several units. */ isInOrder: string | null; /** The one line of several that the card shows was not chosen by its number, in a sentence. */ isUnsorted: string | null; /** That the company has what the query works out by itself, and leaves rows out that are in here. */ ownNumber: string | null; /** That a number in it leaves out what has come to an end since the time of the query. */ isGone: string | null; /** That it takes every row of a table that keeps one for each time. */ isEveryTime: string | null; /** What it lists has other names in another system. */ isElsewhere: string | null; /** Which codes nobody has explained, of each table that is counted. */ isUnclear: string[]; /** What the map says of rows that do not count, where nothing looks at it. */ isPast: string[]; /** Values such as "n/a" and 9999-12-31 that count for what they look like. */ isNothing: string[]; /** Quantities in several units that are one sum here, with the units. */ isOfUnits: string[]; /** That a price is for a hundred, and was taken times each piece. */ isPerMany: string[]; /** That credit notes, or both sides of a booking, are added up. */ isAlike: string[]; /** That something is taken off that has its minus already. */ isOffTwice: string[]; /** It has a row for each unit or currency and for nothing else, because they cannot be one number. */ isByUnit: boolean; /** Amounts that are kept in cents, and that nobody divided by 100. */ isInCents: string[]; /** Why it counts to 0: texts of the query that stand in no row. */ never: string[]; /** What stands in the columns at which the query did not look. */ stands: StandsThere; /** The same of what it leaves out, for any other number. */ leftIn: string[] }
@@ -86,17 +93,29 @@ const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows com
 const ROWS_ARE_NO_AMOUNT = (unit: string, rows: number): string => `With row: how_many the number is how many rows come back, and that is ${rows.toLocaleString('en')} and no amount in ${unit}. When an amount was asked for, add it up with sum(…), with GROUP BY for each one that was asked for, and say which row has it, or all. When you mean how many there are, say no currency as the unit.`
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
+type Looking = Pick<MapQuestion, 'title' | 'query' | 'isCount'> & { id?: string | undefined }
 /** One small question with the names of the map, whose rows a model looks at. */
-export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt, isProgram, isForOthers }: AskingMap, { title, query, isCount = false, id = Bun.randomUUIDv7() }: Pick<MapQuestion, 'title' | 'query' | 'isCount'> & { id?: string | undefined }, signal: AbortSignal): Promise<AskedAcross> =>
+export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt, isProgram, isForOthers }: AskingMap, { title, query, isCount = false, id = Bun.randomUUIDv7() }: Looking, signal: AbortSignal): Promise<AskedAcross> =>
   askAcross(env, { orgId, id, userId, isForOthers, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, isProgram, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
 
+/** The same, when nobody has asked it for this answer yet. What is there already is given only while whoever asks may have it. */
+export async function lookOnce(env: DataEnv, asking: AskingMap, before: SaidBefore | undefined, question: Looking, signal: AbortSignal): Promise<AskedAcross> {
+  const asks = JSON.stringify([question.query, question.isCount ?? false])
+  const there = before?.get(asks)
+  if (await there?.isStillTheirs?.()) return there!
+  const answered = await lookInMap(env, asking, question, signal)
+  if (answered.answer !== null) before?.set(asks, answered)
+  return answered
+}
+
 /** Throws `forbidden` when they may not ask any more. */
-export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, leavesOutCheck = false, ids, seen = new Map() }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, leavesOutCheck = false, ids, seen = new Map(), before }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+  const lookNow = (question: Looking): Promise<AskedAcross> => lookOnce(env, asking, before, question, signal)
   const own = countedIn(said, isOfRows)
   const { query } = own
   const second = checkQuery === null ? null : countedIn(checkQuery, isOfRows)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
-  const [once, twice] = await Promise.allSettled([lookInMap(env, asking, { title, ...own, id: ids?.asked }, signal), second && lookInMap(env, asking, { title: wayTitle(title), ...second, id: ids?.checked }, signal)])
+  const [once, twice] = await Promise.allSettled([lookNow({ title, ...own, id: ids?.asked }), second && lookNow({ title: wayTitle(title), ...second, id: ids?.checked })])
   if (once.status === 'rejected') throw once.reason
   if (twice.status === 'rejected') throw twice.reason
   const asked = once.value
@@ -121,7 +140,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   if (isNoCount(asked, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
   if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
   const numbers = asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))
-  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, numbers, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
+  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, numbers, notes: asked.answer.notes, seen }, (small) => lookNow({ title: `${title} (what stands there)`, query: small }))
   const asksMore = secondAsked(look.question) !== null
   const beside = isCount ? null : numbersBeside(asked.answer, look, query, { isAgain, asksMore })
   // the model says one unit, and "54 credit notes" says nothing about their amount. The same number at two times has one
@@ -146,7 +165,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const [source, again] = [inRows(sources[0]), sources[1] && inRows(sources[1])]
   const made = makeAnswer({ look: checked === null ? { ...wanted, unit, checkColumn: null, checkedHow: null, because: wanted.because ?? '' } : { ...wanted, unit }, asked: source, checked: again, notes, isAgain })
   const days = daysOf(asked.answer)
-  const beginsAt = (): Promise<string | null> => beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
+  const beginsAt = (): Promise<string | null> => beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, lookNow)
   // the sum of a year before the first row is empty, and a count of it 0: both say nothing about that year
   if ('problem' in made && made.code) { const begins = await beginsAt(); if (begins !== null) return { no: { why: 'no_rows', message: notKnownBefore(begins) }, isForModel: false, days } }
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: [made.problem, made.problem.startsWith('The two ways') ? (noted(asked, COUNTED_MORE) ?? (checked && noted(checked, COUNTED_MORE))) : null].filter(Boolean).join(' ').slice(0, 2_000) }, isForModel: true }
@@ -160,13 +179,13 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
     if (begins !== null) return { no: { why: 'no_rows', message: notKnownBefore(begins) }, isForModel: false, days }
   }
   const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
-  const { inQuery, inNumbers } = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : { inQuery: [], inNumbers: [] }
+  const { inQuery, inNumbers } = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookNow({ title: `${title} (what its words are)`, query: small })) : { inQuery: [], inNumbers: [] }
   const never = [...inQuery, ...inNumbers]
-  const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal))
+  const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookNow({ title: `${title} (what its words are)`, query: small }))
   const isOfYear = asked.question.uses.some(({ kind }) => kind === 'word')
   const ofYear = await saysByCalendar(env, asking, look.question, { query, days, isOfYear })
   // a list answers more than one thing, and a number with a name beside it too: "which customer paid the most, and how much?"
-  const isHalf = (asksMore || missesEach(look.question, query)) && made.card.kind === 'number' && !made.card.points
+  const isHalf = (asksMore || missesEach(look.question, query) || asksWho(look.question)) && made.card.kind === 'number' && !made.card.points
   const unlike = asksMore && !isCount ? countsOtherRows(query) : null
   const says = [...(isHalf ? [ASKS_MORE] : []), ...(unlike === null ? [] : [ofOtherRows(called(columns[unlike.all.at]!), called(columns[unlike.some.at]!))]), ...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...stands.inCents.map(({ title, cents }) => heldInCents(title, cents)), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed, ...stands.wordsOut]
   // the unit beside the number says it already, and a column that the card does not show is no matter of it
@@ -184,10 +203,10 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
 }
 
 /** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */
-async function beginsLater(env: DataEnv, asking: AskingMap, { title, ...counted }: Counted & { title: string }, signal: AbortSignal): Promise<string | null> {
+async function beginsLater(env: DataEnv, asking: AskingMap, { title, ...counted }: Counted & { title: string }, look: (question: Looking) => Promise<AskedAcross>): Promise<string | null> {
   const last = lastDayOf(counted)
   if (last === null) return null
-  const first = await firstDayOfAll(env, asking, counted, (query) => lookInMap(env, asking, { title: `${title} (since when there are rows)`, query }, signal))
+  const first = await firstDayOfAll(env, asking, counted, (query) => look({ title: `${title} (since when there are rows)`, query }))
   return first !== null && last < first ? first : null
 }
 

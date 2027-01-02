@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureConfigDir } from '../../config/storage/config-file.ts'
+import { CHATS_PORTS_ENV, chatPortsFolder, SANDBOX_CHAT_PORTS_ENV } from '../../sandbox/chat-ports.ts'
 import { SessionSandbox } from '../../sandbox/session-sandbox.ts'
 import { ClaudeAgent } from '../claude-agent.ts'
 import { cliEnvOverrides } from '../claude-agent/cli-env.ts'
@@ -93,7 +94,16 @@ it('tells the Claude CLI in the cloud that its commands get no system folders an
     }
     const temp = { CLAUDE_CODE_TMPDIR: join(tmpdir(), '.nexgile-claude', 'chat') }
     expect([told('1', true), told('1', false), told('', true)]).toEqual([{ A: 'b', ...temp, NEXGILE_SANDBOX_APART: '1' }, { A: 'b', ...temp }, { A: 'b' }])
+    // The ports of the chat's servers, where a runner keeps them: in a folder that is there from then on
+    const root = process.env[CHATS_PORTS_ENV] = join(dir, 'chats-ports')
+    expect(told('1', false)).toEqual({ A: 'b', ...temp })
+    mkdirSync(root)
+    expect(told('1', true)).toEqual({ A: 'b', ...temp, NEXGILE_SANDBOX_APART: '1' })
+    const ports = told('1', false)![SANDBOX_CHAT_PORTS_ENV]!
+    expect(ports).toBe(chatPortsFolder(root, { chat: 'chat' }))
+    expect(existsSync(ports)).toBe(true)
   } finally {
+    delete process.env[CHATS_PORTS_ENV]
     if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
     else process.env.NEXGILE_SANDBOX_REQUIRED = before
   }

@@ -7,7 +7,7 @@
  * This is the foundation for session dispatch (move/fork), backup, and sharing.
  */
 
-import { existsSync } from 'fs'
+import { existsSync, readdirSync } from 'fs'
 import type { SessionHeader, StoredMessage, SessionConfig } from './types.ts'
 import type { StoredSession } from './types.ts'
 import { readSessionJsonl } from './jsonl.ts'
@@ -31,9 +31,9 @@ const SKIP_DIRS = new Set(['tmp'])
 
 /**
  * Files to skip when collecting session files for export.
- * session.jsonl is in the bundle as structured data.
+ * session.jsonl is in the bundle as structured data. What stands beside it under its name is a copy of it.
  */
-const SKIP_SESSION_FILES = new Set(['session.jsonl', 'session.jsonl.tmp'])
+const isSessionFile = (name: string): boolean => name.startsWith('session.jsonl')
 
 /**
  * Dispatch mode determines how the imported session relates to the original.
@@ -106,7 +106,7 @@ export function serializeSession(
   // Collect all files from session directory (except session.jsonl and tmp/)
   const files = collectDirectoryFiles(sessionDir, {
     skipDirs: SKIP_DIRS,
-    skipFiles: SKIP_SESSION_FILES,
+    skipFiles: new Set(readdirSync(sessionDir).filter(isSessionFile)),
   })
 
   // Validate total bundle size

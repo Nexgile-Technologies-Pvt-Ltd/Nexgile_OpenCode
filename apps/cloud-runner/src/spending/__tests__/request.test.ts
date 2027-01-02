@@ -32,6 +32,15 @@ describe('a request to a model', () => {
     expect(ask(path, body, method)).toBeNull()
   })
 
+  it('is a step of an agent where it brings tools, as each provider writes them', () => {
+    const tool = { name: 'Bash' }
+    for (const [path, tools] of [
+      ['/v1/messages', { tools: [tool] }], ['/v1/responses', { tools: [tool] }], ['/v1/chat/completions', { functions: [tool] }],
+      ['/v1beta/models/g:generateContent', { tools: [{ functionDeclarations: [tool] }] }], ['/model/c/converse', { toolConfig: { tools: [{ toolSpec: tool }] } }],
+    ] as const) expect([path, ask(path, { model: 'm', messages: [], ...tools })?.hasTools]).toEqual([path, true])
+    for (const none of [{}, { tools: [] }, { tools: null }, { toolConfig: {} }]) expect(ask('/v1/messages', { model: 'm', messages: [], ...none })?.hasTools).toBe(false)
+  })
+
   it('counts a picture, a document and a recording by what they are, not by their letters', () => {
     const data = 'A'.repeat(4_000_000)
     const of = (block: unknown) => ask('/v1/messages', { model: 'm', messages: [{ content: [block] }] })!.inputTokens

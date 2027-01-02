@@ -161,6 +161,32 @@ test('Data and privacy with the keyboard alone: Download my data saves the perso
   await expectNoSeriousViolations(page)
 })
 
+for (const isLineDown of [false, true]) {
+  test(`Delete account, and its answer gets lost${isLineDown ? ', with every other for a while' : ''}: the person hears that it is deleted, not that their session ended`, async ({ page, org, addMember, signInAs, consoleGuard }) => {
+    consoleGuard.allow(/ERR_CONNECTION_RESET|status of 401/)
+    const person = newPerson('delete-lost')
+    await addMember(org, person, 'editor')
+    await signInAs(page, person, '/account/privacy', { fresh: true })
+    await page.getByRole('button', { name: en('web.privacy.delete.action') }).click()
+    const dialog = deleteDialog(page)
+    await dialog.getByRole('textbox').fill(person)
+    await page.route(url => url.pathname === '/api/v1/me', async (route) => {
+      if (route.request().method() === 'DELETE') await route.fetch()
+      await route.abort('connectionreset')
+      if (route.request().method() === 'DELETE' && !isLineDown) await page.unrouteAll()
+    })
+    const confirm = dialog.getByRole('button', { name: en('web.privacy.delete.action') })
+    await confirm.click()
+    if (isLineDown) {
+      await expect(dialog.getByText(en('cloud.common.offline'))).toBeVisible()
+      await page.unrouteAll()
+      await confirm.click()
+    }
+    await expect(page.getByRole('status').filter({ hasText: en('web.privacy.delete.doneNoDate') })).toBeVisible()
+    await expect(page).toHaveURL(`${stack.web}/sign-in`)
+  })
+}
+
 test('Delete account, not a sole owner: the dialog keeps the focus and Escape closes it; then signed out, /sign-in says so, the session is gone', async ({ page, org, addMember, signInAs, consoleGuard }) => {
   // The bell's last requests can meet the ended session
   consoleGuard.allow(/status of 401/)

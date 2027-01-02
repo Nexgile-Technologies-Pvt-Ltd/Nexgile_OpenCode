@@ -5,7 +5,7 @@
  * - Microsoft Teams (DOR-6): the address for the bot, what is wrong with a field, each word of Microsoft, a certificate, the app file, which team did not agree.
  * - Nothing there, connect, a refused login, pause, a new login, what went wrong, remove. A channel: repository, people by name, what it shows.
  * - Answers about data in a channel (USE-4): off in one save, in both themes and on a phone; not there without the company map.
- * - Two who change the same thing. An answer that takes long, one that is lost. 1,000 channels. A name of 200 characters.
+ * - Two who change the same thing. What happens in the chat program meanwhile. An answer that takes long, one that is lost. 1,000 channels. A name of 200 characters.
  * - A member who may not change it. The page behind the link of the bot. The keyboard alone. 390 and 360 px, axe in both themes.
  * - The switch off.
  */
@@ -14,7 +14,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { savedAt } from './support/downloads.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, TEAM_RIGHT, TEAMS_FILE, TEAMS_PLACE, teamWorld } from './support/chat-programs.ts'
+import { accountOf, answerChat, comesBackTo, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, TEAM_RIGHT, TEAMS_FILE, TEAMS_PLACE, teamWorld } from './support/chat-programs.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -456,6 +456,26 @@ test('an answer that takes long shows that it waits; a lost one has a sentence a
   await form.locator('[data-chat-save]').click()
   await expect(form).toBeHidden()
   expect(world.sent.filter((one) => one.method === 'PATCH')).toHaveLength(2)
+})
+
+test('what happens in the chat program meanwhile is there without a reload: a new channel, a person; a read that is lost takes nothing away', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
+  const world = await answerChat(page, org)
+  const [slack] = world.list.items
+  await open(page, org)
+  await expect(room(page, 'dev-orders')).toBeVisible()
+  await expect(room(page, 'shop-bugs')).toHaveCount(0)
+  world.rooms.push(roomOf(slack!, 'shop-bugs'))
+  world.people.push({ person: null, accounts: [accountOf(slack!, 'new.colleague', { state: 'refused', refused: 1 })] })
+  await comesBackTo(page, room(page, 'shop-bugs'))
+  await expect(person(page, 'new.colleague')).toBeVisible()
+  // nobody asked for this read, so nobody is told that it failed
+  world.refuse('chat-rooms', 500, 'internal')
+  const lost = page.waitForResponse((answer) => answer.url().includes('/chat-rooms') && answer.status() === 500)
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')))
+  await lost
+  await expect(room(page, 'shop-bugs')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('1,000 channels: 50 at a time, found by name, and there soon after the press; a name of 200 characters stays whole', async ({ page, org }) => {

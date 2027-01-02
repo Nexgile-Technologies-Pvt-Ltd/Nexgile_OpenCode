@@ -28,6 +28,7 @@ export function tokensOf(text: string): Token[] {
     if (at >= text.length) return [...tokens, { kind: 'end', from: at, to: at }]
     const from = at
     const sign = text[at]!
+    if (text.startsWith('...', at) || sign === '…') throw new QueryError('unexpected', '"..." leaves a part of the query out. Write all of it.', from, from + 1)
     if (text.startsWith('--', at) || text.startsWith('/*', at) || sign === '#') throw new QueryError('not_allowed', 'A query has no comments. Take it out.', from, from + 2)
     if (sign === "'") {
       const { value, to } = quoted(text, at, "'")

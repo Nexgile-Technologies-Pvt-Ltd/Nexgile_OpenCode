@@ -21,10 +21,14 @@ function lateIn(expr: Expr, done: string, text: string): string | null {
   return from == null || from === done || to !== done ? null : `days_between(${from}, today()) ${expr.op} ${text.slice(expr.right.from, expr.right.to)}`
 }
 
-/** `title` and `day`: of a number without a day that is called "Overdue bills" only what is late now counts, and not what was paid late years ago. */
+/**
+ * `title` and `day`: of a number that is called "Overdue bills" only what is late now counts, and not what was paid late years ago. "How much is overdue today?" was 187,349.82 in place of 57,088.26 because the
+ * number goes by the day on which a bill was due (#2481). Only a share of each month stays one of all that came late in it: else every old month has none.
+ */
 export function lateByToday(text: string, { title, day }: { title: string; day: string }): string {
   const changes: { from: number; to: number; text: string }[] = []
   const whole = parsed(text)
+  const isOfNow = OF_NOW.test(title) && (day === '' || !text.includes('/'))
   for (const part of everyPart(whole)) {
     const all = alternativesOf(part)
     if (all.length !== 2) continue
@@ -33,7 +37,7 @@ export function lateByToday(text: string, { title, day }: { title: string; day: 
       const late = done === null ? null : lateIn(other, done, text)
       if (late === null) continue
       const now = `is_missing(${done}) and ${late}`
-      changes.push(day === '' && OF_NOW.test(title) ? { from: part.from, to: part.to, text: part === whole ? now : `(${now})` } : { from: one.from, to: one.to, text: `(${now})` })
+      changes.push(isOfNow ? { from: part.from, to: part.to, text: part === whole ? now : `(${now})` } : { from: one.from, to: one.to, text: `(${now})` })
     }
   }
   return changes.toSorted((one, other) => other.from - one.from).reduce((now, one) => `${now.slice(0, one.from)}${one.text}${now.slice(one.to)}`, text)

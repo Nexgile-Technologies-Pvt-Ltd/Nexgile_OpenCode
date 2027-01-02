@@ -32,6 +32,7 @@ import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
 import { forgetTakenPages } from './page-takes/store.ts'
+import { catchUp } from './open-again.ts'
 import { areasIn, deletePrivateArea, sweepPrivateAreas } from './private-areas/leaving.ts'
 import { forgetNoticesOf, forgetProjectNotices, NOTICES_AT_ONCE } from './purged-notices.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
@@ -98,7 +99,7 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number; 
     for (const [orgId, rows] of Map.groupBy(due, (row) => row.org_id)) {
       for (const row of rows.filter((r) => r.kind === 'project')) {
         try {
-          if (await purgeProject(db, orgId, row.id, cutoff, opts.rows)) out.projects++
+          if (await purgeProject(db, orgId, row.id, cutoff, new Date(nowMs), opts.rows)) out.projects++
         } catch (error) {
           couldNot(orgId, { kind: row.kind, id: row.id }, error)
         }
@@ -132,7 +133,7 @@ async function isProjectDue(tx: OrgTx, id: string, cutoff: Date): Promise<boolea
 }
 
 /** False when the project is no longer due: somebody restored it, or it is gone. */
-async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, rows?: number): Promise<boolean> {
+async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, now: Date, rows?: number): Promise<boolean> {
   try {
     // KNW-3: they would go with its last statement, however much they have
     for (const areaId of await areasIn(db, orgId, id)) await deletePrivateArea(db, orgId, areaId, (tx) => isProjectDue(tx, id, cutoff), rows)
@@ -147,6 +148,8 @@ async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, row
       )
     // while its documents still say which notices are about them
     while ((await inTx((tx) => forgetProjectNotices(tx, id))) === NOTICES_AT_ONCE);
+    // #2546: the old system that this project replaced can be changed again once nothing says any more that it was switched off
+    const freed = await inTx((tx) => tx.named('specs.purge.frees')<{ id: string }>`select distinct read_only_project_id as id from parity_closings where org_id = ${orgId} and project_id = ${id} and closed_at is not null and read_only_project_id is not null`)
     await deleteInParts<void, OrgTx>(
       inTx,
       { orgId, projectId: id },
@@ -154,6 +157,7 @@ async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, row
         await tx.named('specs.purge.projects')`delete from spec_projects p where p.org_id = ${orgId} and p.id = ${id}`
         // RPO-2.1: the kept lists of files of the repositories no other project is connected to
         await forgetTrees(tx)
+        for (const old of freed) await catchUp(db, tx, old.id, now)
       },
       rows,
     )

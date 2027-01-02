@@ -94,6 +94,16 @@ curl -X POST "$NEXGILE_RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
 
 This key has the role **Builder**: it starts cases and does not see the values of others. The package says which input is the key of the case, so the same letter twice is one case. Events with a signature and the clock start cases too: [Starts](../starts.md).
 
+## The same invoice under another number
+
+An invoice comes by email, and a week later on paper. When the number on both is the same, it is paid once. When an agent reads it with another sign in it, a person [is asked](../gateway.md#a-number-that-reads-like-one-that-was-done). You write nothing for both.
+
+Nobody notices it by the number when the second one has none in common with the first, such as a reminder that names only the order. Then look for the invoice by what does not change:
+
+1. Give the map a read that finds the invoices of this supplier with this amount and this day, such as `find-invoices` with `supplierId`, `amount` and `day`.
+2. Let the workflow read it before it pays, and decide with a rule: one result with another number goes to a person, with both numbers in the question.
+3. Make the supplier a part of the key of the action, as in `key: ["${input.supplierId}", "${input.invoiceId}"]`. Two suppliers can have an invoice 4711. With `${run.caseId}` in the key, the same invoice in another case is other work. That is right only when the number of the invoice is the key of the case.
+
 ## When a system does not answer
 
 You write nothing for it. The gateway gives every action a number, asks the system again whether it knows this number, and never sends an action twice on its own. For that, the action in the map has to say how to look it up (`check`). Without it, a person looks. What happens step by step: [The gateway](../gateway.md).

@@ -47,7 +47,7 @@ const mailsSince = (inParts: boolean): AppFunction => async (parts) => {
       if (parts.input.onlyProven === true && proof.sender !== 'proven') return null
       const { written, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
       const headOf = (name: string) => mail.internetMessageHeaders?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
-      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), ...(inParts ? partsIn(quiet, mail, written, MOST_TEXT) : { text: wholeText(written).slice(0, MOST_TEXT).toWellFormed() }), files: files.map(({ about }) => about.name) }
+      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), ...(inParts ? partsIn(quiet, mail, written, MOST_TEXT) : { text: wholeText(written).text.slice(0, MOST_TEXT).toWellFormed() }), files: files.map(({ about }) => about.name) }
     } catch (error) {
       // somebody has just deleted it
       if (isNotThere(error)) return null

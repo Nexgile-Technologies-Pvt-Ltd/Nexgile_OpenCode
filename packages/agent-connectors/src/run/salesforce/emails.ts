@@ -9,6 +9,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
+import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { CLOCKS_MS, inAnswer, isText, squeezed, stillComing, textOrNull } from '../common.ts'
 import { writtenFields } from '../fields.ts'
@@ -16,7 +17,7 @@ import { base64Of, wholeOf } from '../files.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore, ShownPart, ShowParts } from '../shown.ts'
 import { kindOfId, NAMES } from './kinds.ts'
-import { type About, type Letter, letterOf, readingOf, seenOf, type Template, templateAt, textOf, valuesFor } from './letters.ts'
+import { type About, type Letter, letterOf, readingOf, seenOf, type Template, templateAt, valuesFor } from './letters.ts'
 import { idsIn } from './many.ts'
 import { kindOfPerson, peopleIn, type Somebody } from './people.ts'
 import { among, asked, deleted, idOf, like, listOf, moment, quoted, rowsOf } from './records.ts'
@@ -51,7 +52,7 @@ const readTemplate: AppFunction = async (parts) => {
   const template = await templateAt(parts, parts.input.template)
   const { values, whyNot } = readingOf(template)
   return {
-    ...template.row, IsNewer: template.isLightning, text: template.html === null ? template.text : textOf(template.html), canBeSent: whyNot === null, whyNot,
+    ...template.row, IsNewer: template.isLightning, text: template.html === null ? template.text : asText(template.html), canBeSent: whyNot === null, whyNot,
     values: values.map(({ whose, kind, field }) => ({ value: `${kind}.${field}`, whose, kind: whose === 'about' ? kind : null })), files: (await filesOf(parts, template)).map(({ name, bytes }) => ({ name, bytes })),
   }
 }

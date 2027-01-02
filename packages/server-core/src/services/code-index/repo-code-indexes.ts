@@ -627,6 +627,8 @@ export class RepoCodeIndexes {
     let state = base?.state ?? 'idle'
     // Not built yet: a job on its way reads as indexing, a failed one as an error
     if (state === 'idle') state = busy ? 'indexing' : repo.lastError ? 'error' : 'idle'
+    // Built, and what was left out is still counted: of which commit it is stands at the end of the job. A page that read "ready" here asked no more, and showed no commit
+    if (state === 'ready' && !repo.commit && busy) state = 'indexing'
     const pending = repo.queued?.commit ?? undefined
     // Counted from Git's list where it was, which knows the files that are too large as well
     const counted = repo.leftOut?.groups.filter(g => g.reason === 'over_limit').reduce((n, g) => n + g.files, 0)

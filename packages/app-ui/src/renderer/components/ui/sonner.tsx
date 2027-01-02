@@ -9,7 +9,7 @@ import { useToastButtons } from "@/lib/toast-buttons"
 import { useFocusInToasts, watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
 import { COUNTED_HERE, useToastTimes } from "@/lib/toast-time"
-import { buttonsNear, menuOverToasts, TOAST_BOTTOM, TOAST_INSET, toastBesideButtons, toastBottomOver, toastBottomOverDialog, TOASTS_WAIT, type ToastCorner } from "@/lib/toast-place"
+import { buttonsNear, menuOverToasts, TOAST_BOTTOM, TOAST_INSET, toastBesideButtons, toastBottomOver, toastBottomInDialog, TOASTS_WAIT, type ToastCorner } from "@/lib/toast-place"
 
 /** Compact layout (≤ 767px): toasts move to the top because the composer owns the bottom. */
 const COMPACT_QUERY = "(max-width: 767px)"
@@ -103,8 +103,7 @@ function useToastPlace(): { dialog: number | null; card: { bottom: number; left:
         return
       }
       watch([dialog])
-      const buttons = dialog.querySelector('[data-slot="dialog-footer"]')
-      setBottom(toastBottomOverDialog(dialog.getBoundingClientRect(), buttons?.getBoundingClientRect() ?? null, window.innerHeight))
+      setBottom(toastBottomInDialog(dialog, window.innerHeight))
     }
     function schedule() {
       if (!frame) frame = requestAnimationFrame(measure)

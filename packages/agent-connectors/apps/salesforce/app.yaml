@@ -3793,7 +3793,7 @@ starts:
         customer: { type: string, title: Number of the customer (contact), nullable: true }
         owner: { type: string, title: Number of the person or queue that has the case, nullable: true }
         subject: { type: string, title: Subject of the mail, nullable: true }
-        text: { type: string, title: "What the sender has written. Without it, the mail has only a page: read the messages of the case. The old mail below an answer stands in older. A line with > is one that the sender answers", nullable: true }
+        text: { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers", nullable: true }
         older:
           type: array
           title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
@@ -3804,9 +3804,9 @@ starts:
         hasFiles: { type: boolean, title: It has files }
         at: { type: string, title: Came at, format: date-time }
       required: [message, case, older, passesOn, hasFiles, at]
-    fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: { said: TextBody, subject: Subject }, older: { older: TextBody, subject: Subject }, passesOn: { passes_on: TextBody, subject: Subject }, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
+    fields: { message: Id, case: ParentId, number: { linked: Parent.CaseNumber }, caseSubject: { linked: Parent.Subject }, customer: { linked: Parent.ContactId }, owner: { linked: Parent.OwnerId }, subject: Subject, text: said, older: older, passesOn: passesOn, mail: FromAddress, from: FromName, hasFiles: HasAttachment, at: { time: CreatedDate } }
     circle: { of: [{ case: case }], by: [answer-case] }
-    ask: { every: 5m, prepare: mail-came, open_end: true, id: "{message}", time: at, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
+    ask: { every: 5m, code: mails-came, id: "{message}", time: at, answer: { list: mails } }
 
   contact-made:
     version: "1"

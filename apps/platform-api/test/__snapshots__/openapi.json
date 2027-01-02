@@ -98447,7 +98447,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/roles/{roleId}/holders/{grantId}": {
@@ -100729,7 +100730,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/rule-sets/{setId}/places/{placeId}": {

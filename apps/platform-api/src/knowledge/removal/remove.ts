@@ -87,7 +87,7 @@ async function sameOriginals(tx: OrgTx, of: OriginalSystem, externalId: string):
 export async function clearQuotes(tx: OrgTx, fileId: string, now: Date, isGone = true): Promise<number> {
   const [row] = await tx.named('knowledge.removal.quotes')<{ n: number }>`
     with sources as (
-      update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', part = null, passage_removed_at = ${now}
+      update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', part = null, read_as = null, passage_removed_at = ${now}
       where org_id = ${tx.orgId} and file_id = ${fileId} returning 1
     ),
     sides as (

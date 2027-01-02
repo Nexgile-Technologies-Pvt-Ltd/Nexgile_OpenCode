@@ -1187,6 +1187,8 @@ if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
 let sandboxLauncher: { dispose(): Promise<void> } | null = null
 // MCH-12: the systems of the company's network that programs in the workspace reach through the platform and the company's relay
 let innerSystems: import('./inner-systems/index.ts').InnerSystems | null = null
+/** How the commands of a chat reach its servers at `localhost`; null where they share the machine's network, and in a build. */
+let chatPorts: import('./chat-ports.ts').ChatPorts | null = null
 /** For whom a session's commands work now; set once there are sessions. */
 let personOfCommands: (session: string) => string | null = () => null
 // MCH-7: the workspace's screen for programs that are no web page; none in an image without its programs
@@ -1208,7 +1210,7 @@ let personShells: import('./tunnels/shells.ts').PersonShells | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
-    { createSandboxLauncher, droppedForCommands, makeHiddenFolders, ownHistoryFolder, sandboxEnv },
+    { createSandboxLauncher, droppedForCommands, makeHiddenFolders, ownHistoryFolder, RUNNER_CHATS_PORTS_FOLDER, sandboxEnv },
     { setCommandLauncher },
     { setCommandEnvRule },
     { engineTempRoot, getSandboxBackend },
@@ -1233,6 +1235,7 @@ if (sandboxForced) {
     { shellsFolder },
     { agentView },
     { setAgentView },
+    { ChatPorts },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -1259,6 +1262,7 @@ if (sandboxForced) {
     import('./tunnels/folder.ts'),
     import('./agent-view.ts'),
     import('@nexgile/shared/sandbox/agent-view'),
+    import('./chat-ports.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -1309,6 +1313,19 @@ if (sandboxForced) {
       personOf: id => personOfCommands(id),
     })
   }
+  if (!building && !cfg.system) {
+    paths.chatsPortsFolder = RUNNER_CHATS_PORTS_FOLDER
+    chatPorts = new ChatPorts({
+      root: paths.chatsPortsFolder,
+      // Both are made below, before the first session
+      servers: () => devServerSockets?.inboundSockets() ?? [],
+      chatOfApp: (owner) => {
+        const threadId = threadOfApp(owner)
+        return threadId === null ? null : threadsBackground.threadAndChat({ threadId })?.sessionId ?? null
+      },
+    })
+    chatPorts.open()
+  }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
   const dropped = droppedForCommands([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
@@ -1336,7 +1353,7 @@ if (sandboxForced) {
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
     ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     // What the runner keeps for the commands of one person or one chat (MCH-12, PRQ-6, MCH-13, CTL-8): no agent reads it for another one
-    ...[paths.systemsFolder, paths.sessionGitDir, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
+    ...[paths.systemsFolder, paths.sessionGitDir, paths.sessionIdentityDir, paths.ownSecretsDir, paths.chatsPortsFolder].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
     { path: ownHistoryFolder(cfg.homeDir), pathClass: 'home', kind: 'tree' },
     { path: shellsFolder(cfg.dataDir), pathClass: 'volume', kind: 'tree' },
     { path: SCREEN_PICTURE_DIR, pathClass: 'run', kind: 'tree' },
@@ -1778,6 +1795,7 @@ const terminals = createRunnerTerminals({
       : null
   },
   portAnswers: port => portRouter.answers(port),
+  ...(chatPorts ? { chatPorts } : {}),
   ...(personGit ? { personGit } : {}),
   ...(cloudSignIns ? { onJoined: id => cloudSignIns.shellChanged(id), onOwnClosed: id => cloudSignIns.forget(id) } : {}),
   ...(ownSecrets ? { ownSecrets } : {}),
@@ -2393,6 +2411,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await sealedPages.close('shutdown')
       // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits
       await terminals.shutdown()
+      chatPorts?.close()
       // SHW-6: every editor in the browser ends, and what people changed in their settings a moment ago goes out
       await webEditors?.shutdown()
       // CLI-4: every shell over SSH ends

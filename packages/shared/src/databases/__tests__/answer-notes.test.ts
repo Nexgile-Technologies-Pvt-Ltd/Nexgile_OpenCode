@@ -101,6 +101,10 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
   [neverThereAny('Sales offices', ['North', 'South'], 'Name in German'), 'Nothing in “Sales offices” has one of these as “Name in German”: North and South. That is why it counts to 0.'],
   [neverLeftOut('Order', 'cancelled', 'Status'), 'Nothing in “Order” has “cancelled” as “Status”. So leaving it out changed nothing.'],
+  // one that somebody else may see is there all the same
+  [neverThere('Customer', 'Kranbau', 'Name', true), 'None of the rows of “Customer” that you may see has “Kranbau” as “Name”. That is why it counts to 0.'],
+  [neverThereAny('Customer', ['Kranbau', 'Seilwerk'], 'Name', true), 'None of the rows of “Customer” that you may see has one of these as “Name”: Kranbau and Seilwerk. That is why it counts to 0.'],
+  [neverLeftOut('Customer', 'Kranbau', 'Name', true), 'None of the rows of “Customer” that you may see has “Kranbau” as “Name”. So leaving it out changed nothing.'],
   [leadsElsewhere('Country', 'Clients of Support', 'Customers of the ERP'), '“Country” comes from “Clients of Support” here. Your company has decided that “Customers of the ERP” is right for it.'],
   [judged('best'), 'Your question says “best”, and nothing that was counted here says what it means. Look at how it was counted, and whether you mean the same.'],
   [onlyYes('Key account', 'Customer'), 'Only the rows with yes at “Key account” (Customer) are counted here, and your question does not name that. Check that it is what you mean.'],
@@ -263,6 +267,11 @@ describe('a card', () => {
     const lines = 'Which rows stand here goes by all days: Turnover and Claims. Only what is shown is of the period in the question.';
     expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['The order of the rows goes by all days: Turnover and Claims. Only what is shown is of the period in the question.', lines]);
     expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
+  });
+  it('has beside the number that a share of one time was held against all days', () => {
+    const note = 'Counted over all days: "Turnover" of one time is held here against "Turnover" of all days together.';
+    expect([note, note.replace('against "Turnover"', 'against "Claims"')].map(isKnownNote)).toEqual([true, false]);
+    expect(restsInWords(cardOf([note]), 'en', t).beside).toEqual(['Held against all days: Turnover. Only the upper part of this share has the period of the question, and the whole below it counts every day.']);
   });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');

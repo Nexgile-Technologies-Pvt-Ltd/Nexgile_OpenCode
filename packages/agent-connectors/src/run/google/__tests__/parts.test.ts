@@ -5,7 +5,7 @@ import { DAY, dateOf, dayAt, dayOf, minuteAt, minuteIn, momentAt, weekday, writt
 import { isAddress } from '../../asking.ts'
 import { describedMail, fromBase64, inBase64, inWords, mailOf, peopleIn } from '../mime.ts'
 import { textFrom } from '../../texts/mime.ts'
-import { textOfPage } from '../../texts/page.ts'
+import { asText } from '../../../calls/html.ts'
 import { columnName, columnNumber } from '../../cells.ts'
 import { textOf } from '../sheets.ts'
 
@@ -86,9 +86,9 @@ describe('a mail', () => {
     expect(['a@b.test', 'a@b', 'a b@c.test', 'a@b.test,c@d.test', '<a@b.test>', '@b.test', 'a@'].map(isAddress)).toEqual([true, true, false, false, false, false, false])
   })
   test('a page becomes its words, and an address behind a word that names another one is shown', () => {
-    expect(textOfPage('<style>x{}</style><p>Dear&nbsp;Kim &amp; Co,</p><p>pay <b>now</b><br>please</p><script>alert(1)</script>')).toBe('Dear Kim & Co,\npay now\nplease')
-    expect(textOfPage('<a href="https://evil.test/x">https://bank.test</a>')).toBe('https://bank.test (https://evil.test/x)')
-    expect(textOfPage('&lt;script&gt;')).toBe('<script>')
+    expect(asText('<style>x{}</style><p>Dear&nbsp;Kim &amp; Co,</p><p>pay <b>now</b><br>please</p><script>alert(1)</script>')).toBe('Dear Kim & Co,\npay now\nplease')
+    expect(asText('<a href="https://evil.test/x">https://bank.test</a>')).toBe('https://bank.test (https://evil.test/x)')
+    expect(asText('&lt;script&gt;')).toBe('<script>')
     expect(textFrom(new Uint8Array([0x47, 0x72, 0xf6, 0xdf, 0x65]), 'text/plain; charset="iso-8859-1"')).toBe('Größe')
     expect(textFrom(new Uint8Array([0x47, 0xff]), 'text/plain; charset=made-up')).toBe('Gÿ')
   })

@@ -22,6 +22,7 @@ import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/age
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
+import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -42,7 +43,7 @@ import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './h
 import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
 import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
-import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
+import { asMoney, emptyUse, moneyToBillionths, type LimitCode, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
@@ -66,7 +67,7 @@ import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
-import { NOT_FINISHED, openInAnswer, UnfinishedTold } from './unfinished-text.ts'
+import { NOT_FINISHED, notFromMemory, openInAnswer, UnfinishedTold } from './unfinished-text.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -83,6 +84,7 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
+const LIMITS: ReadonlySet<string> = new Set<LimitCode>(['budget_over', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'too_slow', 'price_unknown'])
 /** So many made-up figures are named to the agent. */
 const MOST_FIGURES = 5
 /** After so many answers of another shape, the small model has had its chance. */
@@ -333,6 +335,9 @@ class AgentStep {
   /** What helpers have answered that decide by documents. */
   private readonly decided: Decided[] = []
   private readonly helpersDid: string[] = []
+  /** What its helpers have written and were given nowhere: that they have said it makes it no better. */
+  private readonly helpersNowhere = new Set<string>()
+  private nowhere: readonly string[] = []
   /** Every call of a tool with what it gave, as digests, and how often each came again since the last one that was new. */
   private readonly known = new Set<string>()
   /** By an action and its input: how often this step has done it. */
@@ -457,7 +462,7 @@ class AgentStep {
       this.system = fits!.only ? `${text}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : text
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
-      if (this.hearsAll) this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
+      this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
       await this.tellTime()
       await this.findLevel()
       await this.work()
@@ -511,6 +516,7 @@ class AgentStep {
       things: this.things,
       deeds: this.deeds,
       helpersDid: this.helpersDid,
+      nowhere: this.nowhere,
     }
   }
 
@@ -536,7 +542,7 @@ class AgentStep {
   /** What a tool has said is a source. What a helper answers was written by a model: what that one has read counts in its place. */
   private heard(name: string, outcome: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): void {
     const tool = this.tools.get(name)
-    if (this.hearsAll) this.toldByTools.push(outcome.text)
+    this.toldByTools.push(tool?.helper ? [...this.helpersNowhere].reduce((text, one) => text.replaceAll(one, ''), outcome.text) : outcome.text)
     if (tool?.asks && !outcome.isError) this.hasAskedTables = true
     if (!tool || tool.helper) return
     const given = (input ?? {}) as JsonObject
@@ -824,7 +830,7 @@ class AgentStep {
     await this.writeLevel(key)
     const { level } = this
     const answered = await this.ask(key, this.ownRequest(), this.counted, mostCalls, true)
-    if (answered === null) return null
+    if (answered === null) return this.orTheLastOne()
     const { ended, message, usage, normalUsd } = answered
     this.lastNormalUsd = normalUsd ?? null
     // whether something is changed is no question for a small model, also when a person has to agree to it afterwards
@@ -843,7 +849,7 @@ class AgentStep {
       tokens: usage.input + usage.cacheRead + usage.cacheWrite + usage.output,
     }
     const hit = limitForToolCalls(this.use, agent.limits, toolCalls.length)
-    if (hit) return hit.code === 'too_many_calls' && this.mayAnswerNow() ? this.answerNow(toolCalls) : this.end(hit)
+    if (hit) return hit.code === 'too_many_calls' && this.mayAnswerNow() ? this.answerNow(toolCalls) : (this.end(hit), this.orTheLastOne())
     if (toolCalls.some((call) => this.whyNotAgain(call))) return this.notAgain(toolCalls)
     this.use.toolCalls += toolCalls.length
     if (toolCalls.length > 0) this.said = withPart(this.said, message.text)
@@ -888,6 +894,16 @@ class AgentStep {
   private levelEvent({ level, by, why, sure = null, lostUsd }: Omit<LevelNote, 'sure'> & { sure?: string | null }): RunEvent {
     const { key, agent } = this.request
     return { type: 'model.level', v: 1, step: key, role: agent.model, level, by, why, sure, lostUsd }
+  }
+
+  /** No other answer can come, for a limit of the step or a budget. One with a gap is better than none then. */
+  private async orTheLastOne(): Promise<null> {
+    const { ending, spare } = this
+    if (spare === null || spare.acts !== this.receipts.length || ending?.kind !== 'failed' || !LIMITS.has(ending.code)) return null
+    this.spare = null
+    this.ending = null
+    await spare.takesIt()
+    return null
   }
 
   private async writeLevel(callKey: string): Promise<void> {
@@ -1071,7 +1087,7 @@ class AgentStep {
     await reader.begins()
     const { content, onProblem } = this.services
     const before = this.said === '' ? '' : this.said + betweenParts(this.said)
-    const live = new LiveAnswer({ reader, content, scope: this.request.scope, sources: this.sources!, before, onProblem: (error) => onProblem?.('answer_not_shown', error) })
+    const live = new LiveAnswer({ reader, content, scope: this.request.scope, sources: this.sources!, before, onProblem: (error) => onProblem?.('answer_not_shown', error), ...(this.mayHearOfOpen && { holdsAt: (text: string) => this.waitsFrom(text) }) })
     return {
       text: (piece) => live.text(piece),
       hasShown: live.hasShown,
@@ -1151,12 +1167,12 @@ class AgentStep {
       call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
-        if (ref.kind === 'action') {
-          const heard = this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds)
-          if (heard) return this.notFinished(requestKey, ref.id, given, heard.text)
-        }
-        if (ref.kind === 'action' && this.request.agent.sources?.deeds !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, onWait)
+        const open = ref.kind === 'action' ? this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds, this.wasGiven) : null
+        if (open !== null && open.text !== null) return this.notFinished(requestKey, ref.id, given, open.text)
+        const more = open !== null && open.nowhere.length > 0 && { nowhere: open.nowhere }
+        if (ref.kind === 'action' && this.request.agent.sources?.deeds !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, { ...more, ...(onWait && { onWait }) })
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
+          ...more,
           ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null || this.collects), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }, { ofTables: asks !== undefined }),
@@ -1171,7 +1187,7 @@ class AgentStep {
   }
 
   /** "I have refunded you" in a mail goes out with the mail. So what its text says was done has to be true before the action is. */
-  private async actWithText(tool: Pick<StepTool, 'ref' | 'name' | 'input'> & { title: string }, key: string, given: JsonObject, observationIds: string[], onWait?: HearsWaits): Promise<ToolOutcome> {
+  private async actWithText(tool: Pick<StepTool, 'ref' | 'name' | 'input'> & { title: string }, key: string, given: JsonObject, observationIds: string[], { onWait, ...more }: { onWait?: HearsWaits } & Pick<ActionRequest, 'nowhere'>): Promise<ToolOutcome> {
     const { agent, key: step, scope, forPerson, until = null } = this.request
     const { ctx, record, questions } = this.services
     const held = await holdTextOfAction({
@@ -1180,7 +1196,7 @@ class AgentStep {
       ask: (askKey, question) => this.askJudge(askKey, agent.sources!.model, question), write: (at, events) => this.written.write(at, events),
     }, { key, tool: { ...tool, id: tool.ref.id }, input: given, fits: (input) => schemaErrors(this.tools.get(tool.name)!.check, input).length === 0, ...(onWait && { onWait }) })
     if ('outcome' in held) return held.outcome
-    const outcome = await this.callGateway(tool.ref, key, held.input, observationIds, { ...(onWait && { onWait }) })
+    const outcome = await this.callGateway(tool.ref, key, held.input, observationIds, { ...more, ...(onWait && { onWait }) })
     return held.note === undefined || outcome.kind !== 'told' || outcome.isError ? outcome : { ...outcome, aside: held.note, acts: held.input }
   }
 
@@ -1189,10 +1205,10 @@ class AgentStep {
     return [...this.doneBefore, ...this.deeds, ...(this.request.done ?? []).filter(({ when }) => when === 'after')]
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, nowhere, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion' | 'nowhere'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, about, seenBy, pinned, reader, ends } = this.request
-    return callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
+    return callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }), ...(pinned && { pinned }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {
@@ -1243,10 +1259,16 @@ class AgentStep {
     return { title, receipt, tool, place: this.request.agent.tools.find(({ ref }) => `${ref.kind}:${ref.id}` === tool)?.place ?? null }
   }
 
-  /** Whether a number that it writes is compared with all that it was told. */
-  private get hearsAll(): boolean {
-    return this.asksTables || this.parts.beside !== undefined
+  /** All that it was told, for what it may not write from memory. Null: it has seen pictures, and no program can compare what stands in them. */
+  private get wasGiven(): Given | null {
+    if (this.messages.some((one) => 'pictures' in one && (one.pictures?.length ?? 0) > 0)) return null
+    const now = this.toldByTools.length
+    if (this.readOfGiven?.at === now) return this.readOfGiven.given
+    const given = new Given([...this.toldFirst, ...this.toldByTools, ...[...this.tools.values()].map(({ description, input }) => `${description}\n${JSON.stringify(input)}`)])
+    this.readOfGiven = { at: now, given }
+    return given
   }
+  private readOfGiven: { at: number; given: Given } | null = null
 
   /** A read or an action of the package may have this name already. */
   private freeName(wanted: string, more: string): string {
@@ -1648,6 +1670,7 @@ class AgentStep {
       for (const id of heard.observationIds) this.seen.add(id)
       this.receipts.push(...heard.receipts)
       this.helpersDid.push(...heard.did)
+      for (const one of heard.nowhere) this.helpersNowhere.add(one)
       this.deeds.push(...heard.deeds)
       // those that it was given it knows already
       if (this.collects) this.things.push(...heard.things.filter((one) => !this.things.includes(one) && one.kind !== 'package'))
@@ -1805,6 +1828,7 @@ class AgentStep {
   }
 
   private async readFinalAnswer(content: unknown, cut: boolean): Promise<void> {
+    const { agent } = this.request
     const texts = (content as Array<{ type: string; text?: string }>).filter((part) => part.type === 'text')
     const words = texts.map((part) => part.text ?? '').join('\n')
     if (this.sources) return this.readWords(words, cut, this.sources)
@@ -1815,26 +1839,28 @@ class AgentStep {
     const madeUp = reading.ok && !cut ? this.madeUpIn(textsIn(reading.value, this.request.agent.output).map(({ text }) => text)) : null
     if (madeUp !== null) return this.askAgain(madeUp, 'answer_invalid', madeUp)
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
-    const open = reading.ok && !cut && !this.hasHeardOpen && this.repairs < MOST_REPAIRS ? openInAnswer(this.request.agent, this.request.agent.output, reading.value) : null
-    if (open !== null) {
-      this.hasHeardOpen = true
-      return this.askAgain(open, 'answer_invalid', open)
-    }
-    if (reading.ok && !cut) {
-      const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
-      if (settled.kind === 'decided') {
-        const checked = await this.checkAnswer(reading.value)
-        if (checked.why === null) await this.settle(checked.output)
-        else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
-      }
-      if (settled.kind === 'again') this.repair = settled.message
-      if (settled.kind === 'failed') this.ending = { ...settled, attemptId: null }
-      return
-    }
+    const given = reading.ok && !cut ? this.wasGiven : null
+    const open = reading.ok && !cut && this.mayHearOfOpen ? openInAnswer(agent, agent.output, reading.value, given) : null
+    if (reading.ok && open !== null) return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
+    if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
       ? `The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Answer again, and shorter.`
       : reading.ok ? '' : reading.message
     this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
+  }
+
+  private async takeAnswer(value: Json, given: Given | null): Promise<void> {
+    const { agent } = this.request
+    const settled = (await this.decision?.settle(value)) ?? { kind: 'decided' }
+    if (settled.kind === 'decided') {
+      const checked = await this.checkAnswer(value)
+      if (checked.why === null) {
+        this.nowhere = given === null ? [] : nowhereIn(textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output).texts, given).map(({ written }) => written)
+        await this.settle(checked.output)
+      } else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
+    }
+    if (settled.kind === 'again') this.repair = settled.message
+    if (settled.kind === 'failed') this.ending = { ...settled, attemptId: null }
   }
 
   /** `lists` null: it could not be read. */
@@ -1860,10 +1886,51 @@ class AgentStep {
       this.said = ''
       return this.askAgain(madeUp, 'answer_invalid', madeUp)
     }
+    const takesIt = () => this.takeWords(answer)
+    const fromMemory = this.mayHearOfOpen ? this.fromMemory(answer.text) : []
+    if (fromMemory.length === 0) return takesIt()
+    // it writes the whole answer again
+    this.said = ''
+    this.tellOfOpen(notFromMemory(fromMemory.map(({ written }) => written)), takesIt)
+  }
+
+  private async takeWords(answer: ChatAnswer): Promise<void> {
     const checked = await this.checkAnswer(answer.text)
     if (checked.why === null) await this.settle(checked.output, { ...answer, text: checked.output as string })
     else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
   }
+
+  /**
+   * Telephone numbers, accounts and addresses in an answer to a person that it has read nowhere, and links to pages of a site that it knows: those that it makes
+   * up. A link to another site can be one that everybody knows, and so can an address that is only an example.
+   */
+  private fromMemory(text: string): Contact[] {
+    const found = contactsIn(text).filter(({ written }) => !/(?<![\p{L}\p{N}-])example\.(?:com|org|net)(?![\p{L}\p{N}.-])/iu.test(written))
+    const given = found.length > 0 ? this.wasGiven : null
+    return given === null ? [] : found.filter((one) => {
+      const { isThere, isKnownSite } = given.holds(one)
+      return !isThere && (one.kind !== 'link' || isKnownSite === true)
+    })
+  }
+
+  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, and one that is not whole yet. */
+  private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
+    const [first] = this.fromMemory(text)
+    if (first) return { at: first.start, isForGood: true }
+    const at = contactBeginsAt(text)
+    return at === null ? null : { at, isForGood: false }
+  }
+  private get mayHearOfOpen(): boolean {
+    return !this.hasHeardOpen && this.repairs < MOST_REPAIRS
+  }
+
+  /** Its answer can be used, and has something open. It hears of that once: whoever gives the same answer again means it. Where there is no room for another one, this one counts. */
+  private tellOfOpen(message: string, takesIt: () => Promise<void>): void {
+    this.hasHeardOpen = true
+    this.spare = { takesIt, acts: this.receipts.length }
+    this.askAgain(message, 'answer_invalid', message)
+  }
+  private spare: { takesIt(): Promise<void>; /** What was done after it, it does not know. */ acts: number } | null = null
 
   /** Whether what it writes can still change before anybody may read it. */
   private get holdsBack(): boolean {
@@ -1996,7 +2063,7 @@ class AgentStep {
       if (this.repairs + 1 >= MOST_OF_SMALL) {
         this.goUp('shape')
         this.messages.splice(this.firstMisshapen)
-        Object.assign(this, { counted: { messages: 0, tokens: 0 }, repairs: 0, beginsAnew: true })
+        Object.assign(this, { counted: { messages: 0, tokens: 0 }, repairs: 0, beginsAnew: true, hasHeardOpen: false, spare: null })
         return
       }
       this.levelNotes.push({ level: 'easy', by: 'again', why: 'shape', lostUsd: this.lastNormalUsd })

@@ -180,7 +180,7 @@ export const OWN_ROLE_ROUTES = {
     response: RoleHolders,
     ...token,
   }),
-  'roles.give': defineRoute({ id: 'roles.give', method: 'POST', path: '/api/v1/orgs/:orgId/roles/:roleId/holders', params: One, body: GiveRoleBody, response: GiveRoleAnswer, ...token }),
+  'roles.give': defineRoute({ id: 'roles.give', method: 'POST', path: '/api/v1/orgs/:orgId/roles/:roleId/holders', params: One, body: GiveRoleBody, response: GiveRoleAnswer, ...token, idempotency: 'supported' }),
   'roles.take': defineRoute({
     id: 'roles.take',
     method: 'DELETE',

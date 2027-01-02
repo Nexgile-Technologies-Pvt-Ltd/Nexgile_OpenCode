@@ -37,6 +37,7 @@ import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { findTermUses } from '@nexgile/spec-model/terms'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobStop } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
@@ -3878,6 +3879,29 @@ describe('guesses (GRN-6.2)', () => {
     expect(finished!.data.guess_count).toBe(3)
     expect(JSON.stringify(finished!.data)).not.toContain('fifteen')
     expect(Number(((await w.t.admin`select guess_count from agent_jobs where id = ${id}`) as Array<{ guess_count: number }>)[0]!.guess_count)).toBe(3)
+  }, 60_000)
+
+  test('#2547: a draft is told to ask for a day that can be two, as a guess or as a question, and hears nothing of it while the switch is off', async () => {
+    const prompt = async () => {
+      const spec = await newSpec()
+      script = () => ({ reply: replyWith(DRAFTED) })
+      const res = await create(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: 'The limit holds from 05/06/2027.' })
+      expect(res.status).toBe(202)
+      await dispatchAll()
+      return requestOf(res.body.job.id as string)!.prompt
+    }
+    const [asGuess, before] = [await prompt(), flag.fullDepth]
+    expect(asGuess).toContain(twoWaysRules('guess'))
+    expect(asGuess).toContain('- 05/06/2027 in the instruction: 5 June 2027 or 6 May 2027')
+    try {
+      flag.fullDepth = true
+      expect(await prompt()).toContain(twoWaysRules('question'))
+      configureAgentJobs({ ...env, flagEnabled: (key) => key !== 'specs.two_ways' && flag.on })
+      expect(await prompt()).not.toContain('can be two')
+    } finally {
+      flag.fullDepth = before
+      withFlags()
+    }
   }, 60_000)
 
   test('a guess that cannot be placed is left out and the job still succeeds: not in the document, in it twice, a credential, the same guess twice; the first ten only', async () => {

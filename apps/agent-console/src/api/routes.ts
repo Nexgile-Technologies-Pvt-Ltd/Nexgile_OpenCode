@@ -32099,6 +32099,16 @@ export interface ApiRoutes {
         currency: string | null
         same: Array<string>
       } | null
+      readsAlike: {
+        at: string
+        key: string | null
+        amount: {
+          value: string
+          currency: string
+        } | null
+        isDone: boolean
+        runId: string | null
+      } | null
       because: string | null
       neverBy: Array<string>
       isAboutYou: boolean
@@ -32131,7 +32141,7 @@ export interface ApiRoutes {
       }>
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us"
+        kind: "gap" | "attachment" | "to_us" | "nowhere"
         written: string
       }>
       answered: Array<{
@@ -32772,6 +32782,16 @@ export interface ApiRoutes {
           currency: string | null
           same: Array<string>
         } | null
+        readsAlike: {
+          at: string
+          key: string | null
+          amount: {
+            value: string
+            currency: string
+          } | null
+          isDone: boolean
+          runId: string | null
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -32804,7 +32824,7 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us"
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
           written: string
         }>
         answered: Array<{
@@ -33315,6 +33335,16 @@ export interface ApiRoutes {
           currency: string | null
           same: Array<string>
         } | null
+        readsAlike: {
+          at: string
+          key: string | null
+          amount: {
+            value: string
+            currency: string
+          } | null
+          isDone: boolean
+          runId: string | null
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -33347,7 +33377,7 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us"
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
           written: string
         }>
         answered: Array<{
@@ -33856,6 +33886,16 @@ export interface ApiRoutes {
           currency: string | null
           same: Array<string>
         } | null
+        readsAlike: {
+          at: string
+          key: string | null
+          amount: {
+            value: string
+            currency: string
+          } | null
+          isDone: boolean
+          runId: string | null
+        } | null
         because: string | null
         neverBy: Array<string>
         isAboutYou: boolean
@@ -33888,7 +33928,7 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us"
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
           written: string
         }>
         answered: Array<{

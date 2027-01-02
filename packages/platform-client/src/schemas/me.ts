@@ -196,6 +196,7 @@ export const ME_ROUTES = {
     response: RevokeOthersResponse,
     auth: 'session',
     scope: 'user',
+    idempotency: 'supported',
   }),
   'me.currentOrg.set': defineRoute({
     id: 'me.currentOrg.set',

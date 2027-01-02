@@ -162,6 +162,7 @@ import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { AGENT_CHAT_TAKEN_INSTRUCTIONS } from '@nexgile/shared/specs/taken-prompt'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
+import { TWO_WAYS_FLAG } from '../two-ways.ts'
 import { onePageFacts } from '../one-page/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
@@ -721,6 +722,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         validityAvailable: validityOn(turn.orgId),
         trustAvailable: trustOn(turn.orgId),
         sourceOrderAvailable: env.flagEnabled(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId }),
+        twoWaysAvailable: env.flagEnabled(TWO_WAYS_FLAG, { orgId: turn.orgId, userId: turn.userId }),
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
         attachmentsAvailable,
@@ -983,6 +985,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
           outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who),
           trust: trustOn(turn.orgId),
           validity: validityOn(turn.orgId),
+          twoWays: env.flagEnabled(TWO_WAYS_FLAG, who),
         },
         maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
       })

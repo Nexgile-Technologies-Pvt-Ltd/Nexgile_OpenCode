@@ -254,7 +254,7 @@ describe('the text of HTML', () => {
     ['<div>a<div>b</div></div>c', 'a\nb\nc'],
     ['<h2>List</h2>\n<ul>\n<li>Coffee</li>\n<li>Tea</li>\n</ul>', 'List\n- Coffee\n- Tea'],
     ['one<br><br>two', 'one\n\ntwo'],
-    ['<table><tr><td>a</td><td>b</td></tr></table>', 'a b'],
+    ['<table><tr><td>a</td><td>b</td></tr></table>', 'a | b'],
     ['no tag\nin &lt;it&gt; &#8364;&#x20ac;', 'no tag\nin <it> €€'],
     ['a < b and c > d', 'a < b and c > d'],
     // decoded once: what a person wrote as "&lt;" stays that

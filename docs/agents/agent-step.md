@@ -27,6 +27,7 @@ A model does not know what day it is, and a letter says "tomorrow". So behind th
 - **When days have gone by.** Where nobody knows when it came in, and the run began on another day than this step, the agent reads when the work began. An agent that has waited in the middle of its step, such as for a yes, reads behind the answer: "Time has gone by since the last message. It is Tuesday, 5 January 2027 at 08:12, Europe/Berlin now."
 - **In a conversation** each message of the person has its time, as before.
 - **In a [test](tests.md#time)** it is the time of the test. `at` says which one.
+- **Where the rules of an area hide days** from its models ([content-rules.md](content-rules.md)), this one is hidden or moved like every other one. Where a day on its way to a model waits for a person or stops, the agent is not told what day it is, because nothing would go on.
 - It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday).
 
 ### A file in the input

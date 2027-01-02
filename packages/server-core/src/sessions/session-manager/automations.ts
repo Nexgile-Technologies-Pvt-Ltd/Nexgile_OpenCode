@@ -19,7 +19,8 @@ import { AUTOMATIONS_HISTORY_FILE } from '@nexgile/shared/automations/constants'
 import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import { runEventOf } from '@nexgile/shared/threads/github-events'
-import { scheduledChatTask } from '@nexgile/shared/threads/scheduled-tasks'
+import { runsBeforeWords } from '@nexgile/shared/threads/runs-before'
+import { isOwnRun, scheduledChatTask } from '@nexgile/shared/threads/scheduled-tasks'
 import { taskStartMark, type TaskStartRefusal } from '@nexgile/shared/threads/task-starts'
 import { chosenTaskLimitsSchema } from '@nexgile/shared/automations/task-limits'
 import type { Admission } from '@nexgile/shared/automations/task-ledger'
@@ -210,7 +211,9 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
         workspaceId,
         workspaceRootPath,
         // A scheduled task's prompt may ask for a field of what came in from outside: by its time there is none
-        prompt: pending.event === 'SchedulerTick' ? scheduledChatTask({ name: pending.automationName ?? 'Scheduled task', instructions: pending.prompt }) : pending.prompt,
+        prompt: pending.event === 'SchedulerTick'
+          ? scheduledChatTask({ name: pending.automationName ?? 'Scheduled task', instructions: pending.prompt, before: pending.matcherId ? await chatsBefore.call(this, workspaceId, pending.matcherId) : undefined })
+          : pending.prompt,
         labels: pending.labels,
         projectId: pending.projectId,
         permissionMode: pending.permissionMode,
@@ -400,10 +403,12 @@ async function runTask(this: SessionManager, input: RunScheduledTaskInput): Prom
       await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: noMoney })
       return { skipped: noMoney }
     }
+    // What came from outside may be about somebody else than what came before it
+    const before = isOwnRun(input.trigger) ? undefined : await chatsBefore.call(this, workspace.id, input.taskId)
     const { sessionId } = await this.executePromptAutomation({
       workspaceId: workspace.id,
       workspaceRootPath: workspace.rootPath,
-      prompt: words,
+      prompt: before ? scheduledChatTask({ name, instructions: prompt, before }) : words,
       ...(start ? { startId: start.id } : {}),
       ...(input.waited ? { waited: input.waited } : {}),
       labels: Array.isArray(task.labels) ? task.labels as string[] : undefined,
@@ -439,6 +444,25 @@ async function historyHasStart(workspaceRootPath: string, startId: string): Prom
   const { readFile } = await import('node:fs/promises')
   const history = await readFile(join(workspaceRootPath, AUTOMATIONS_HISTORY_FILE), 'utf-8').catch(() => '')
   return history.includes(`"start":{"id":${JSON.stringify(startId)}`)
+}
+
+const CHATS_BEFORE = 5
+/** What the chats of a task's earlier runs told, for its next one (runs-before.ts). One that holds the words of a script or of somebody outside is left out. */
+async function chatsBefore(this: SessionManager, workspaceId: string, taskId: string): Promise<string | undefined> {
+  await this.waitForSessionsLoaded().catch(() => undefined)
+  const chats = [...this.sessions.values()]
+    .filter(({ workspace, triggeredBy }) => workspace.id === workspaceId && triggeredBy?.automationId === taskId && triggeredBy.startId === undefined)
+    .sort((a, b) => (b.triggeredBy!.timestamp ?? 0) - (a.triggeredBy!.timestamp ?? 0))
+    .slice(0, CHATS_BEFORE)
+  const runs = await Promise.all(chats.map(async (managed) => {
+    // a chat that cannot be read holds no run back
+    await this.ensureMessagesLoaded(managed).catch((error: unknown) => sessionLog.warn(`[Automations] The chat ${managed.id} of an earlier run cannot be read:`, error))
+    const { messages, isProcessing, triggeredBy } = managed
+    const said = messages.findLast(({ role, isIntermediate }) => role === 'assistant' && !isIntermediate)?.content
+    const isOfScript = messages.some(({ role, content }) => role === 'user' && content.includes('<script_message>'))
+    return said === undefined || isProcessing || isOfScript ? [] : [{ at: triggeredBy!.timestamp ?? 0, how: turnError(messages) === null ? 'finished' : 'ended in an error', said }]
+  }))
+  return runsBeforeWords(runs.flat())
 }
 
 /** AUT-1: the chat that this start began, and whether it was told what to do: a runner can be killed between the two. */

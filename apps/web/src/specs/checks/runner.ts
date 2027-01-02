@@ -24,7 +24,8 @@
  *   (`sources/coverage.ts`); a source that is added or taken away starts another one.
  * - SCP-10: the variants of the project go with each run, so a mark for a variant the project does not have, and a value a
  *   variant leaves empty, are found (`variants/project-variants.ts`); another list starts another run.
- * - #2547: a day or an amount that can be two is found while `specs.two_ways` is on; each of its `readings` can be suggested in its place.
+ * - #2547: a day or an amount that can be two is found while `specs.two_ways` is on; each of its `readings` can be suggested in its place. So is a
+ *   place that says one of two things which its source can mean (`sources/means.ts`), until somebody says there which one is meant.
  * - SCP-11: the requirements that are "not now" go with each run (`scope/document-scope.ts`): nothing has to cover them.
  * - DSI-7: what a feature that uses AI has to say, and what its test sets came to: a document that says something about AI is
  *   checked with the project's test sets (`tests/ai/test-sets.ts`), and not before they are read.
@@ -61,6 +62,7 @@ import { followTestSets, usesAi } from '../tests/ai/test-sets'
 import { COUNT_CHANGING_VERBS } from '../tests/useCriterionTests'
 import { followNotNow } from '../scope/document-scope'
 import { followCoverage } from '../sources/coverage'
+import { followSourceValues } from '../sources/means'
 import { followProjectVariants } from '../variants/project-variants'
 import { onProjectEvent } from '../versions/store'
 import { createServerRead } from './server-read'
@@ -130,17 +132,20 @@ export function hasPendingDeletion(doc: ProseMirrorNode, from: number, to: numbe
   return Boolean(type) && doc.rangeHasMark(from, to, type!)
 }
 
-/** The words that the pending suggestions propose in place of the range: what they insert in the same block. */
+/** The words that the pending suggestions propose in place of the range: what each of them inserts in the same block. Two people can choose two. */
 function proposedFor(doc: ProseMirrorNode, from: number, to: number): string {
-  const taken = new Set<unknown>()
+  const taken = new Map<unknown, string>()
   doc.nodesBetween(from, to, (node) => {
-    for (const mark of node.marks) if (mark.type.name === N.suggestionDelete) taken.add(mark.attrs.suggestionId)
+    for (const mark of node.marks) if (mark.type.name === N.suggestionDelete) taken.set(mark.attrs.suggestionId, '')
   })
-  let words = ''
   doc.resolve(from).parent.descendants((node) => {
-    if (node.isText && node.marks.some((mark) => mark.type.name === N.suggestionInsert && taken.has(mark.attrs.suggestionId))) words += node.text
+    if (!node.isText) return
+    for (const mark of node.marks) {
+      const words = mark.type.name === N.suggestionInsert ? taken.get(mark.attrs.suggestionId) : undefined
+      if (words !== undefined) taken.set(mark.attrs.suggestionId, words + node.text)
+    }
   })
-  return words
+  return [...new Set(taken.values())].filter(Boolean).join(' / ')
 }
 
 /** The text of a block as it stands, without what is only suggested; `prose`: also without what stands in backticks. */
@@ -355,12 +360,14 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     if (checksStore.get(target.documentId).status !== 'ready') checksStore.update(target.documentId, { status: 'running' })
     const started = now()
     const sourced = coverage?.sourced()
+    const twoWays = twoWaysOn(target.orgId)
+    const sourceValues = twoWays ? (ofSources?.values() ?? []).map((one) => ({ ...one, file: target.kind })) : []
     const notNow = scope?.notNow().ids
     const variants = differs?.variants() ?? []
     const aiTestSets = testSets && files.some((f) => f.kind === 'requirements' && usesAi(f.markdown)) ? testSets.facts() : null
     let result
     try {
-      result = await client.run(files, { ...options, ...(twoWaysOn(target.orgId) ? { twoWays: true } : {}), ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...(mapWords.list.length > 0 ? { mapWords: mapWords.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(twoWays ? { twoWays } : {}), ...(sourceValues.length > 0 ? { sourceValues } : {}), ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...(mapWords.list.length > 0 ? { mapWords: mapWords.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -393,6 +400,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   }
 
   const coverage = api ? followCoverage(api, target, () => schedule()) : null
+  const ofSources = api ? followSourceValues(api, target, () => schedule(0)) : null
   const scope = api && SPEC_KINDS.has(target.kind) ? followNotNow(api, target, () => schedule()) : null
 
   const differs = api ? followProjectVariants(api, target, () => schedule()) : null
@@ -484,6 +492,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     editor.off('update', onUpdate)
     stopEvents?.()
     coverage?.stop()
+    ofSources?.stop()
     scope?.stop()
     differs?.stop()
     testSets?.stop()
