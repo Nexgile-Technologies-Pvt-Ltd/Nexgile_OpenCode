@@ -2132,6 +2132,28 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)"
 ,
   
+"text.translated: Mia Member read in German what waits for a yes. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member read the question in German. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member read in German what waits for a yes. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Only in one of the two: 300,00"
+,
+  
+"text.translated: Mia Member read the question in German. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Only in one of the two: 300,00"
+,
+  
 "case.class_asked: Mia Member asked that the case have no class and no longer be PROTECTED.
     (waiting)
     Reason: Ada Example sent the wrong paper"
@@ -6058,6 +6080,28 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "case.classed: Mia Member hat dem Fall die Klasse OFFICIAL: Sensitive gegeben.
     (waiting)"
+,
+  
+"text.translated: Mia Member las auf Deutsch, was auf ein Ja wartet. Ein Modell hat es übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member las die Frage auf Deutsch. Ein Modell hat sie übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member las auf Deutsch, was auf ein Ja wartet. Ein Modell hat es übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Nur in einem von beiden: 300,00"
+,
+  
+"text.translated: Mia Member las die Frage auf Deutsch. Ein Modell hat sie übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Nur in einem von beiden: 300,00"
 ,
   
 "case.class_asked: Mia Member möchte, dass der Fall keine Klasse mehr hat. Er ist PROTECTED.

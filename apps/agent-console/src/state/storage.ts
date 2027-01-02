@@ -1,6 +1,6 @@
-/** What the Console remembers in a browser: the language, the last area, those before it and the columns of the use. A browser may forbid it; then it lasts as long as the tab. */
+/** What the Console remembers in a browser: the language, the last area, those before it, the columns of the use and the language into which texts are translated. A browser may forbid it; then it lasts as long as the tab. */
 
-export type Remembered = 'language' | 'area' | 'lastAreas' | 'useColumns'
+export type Remembered = 'language' | 'area' | 'lastAreas' | 'readsIn' | 'useColumns'
 
 export interface Memory {
   get(name: Remembered): string | null

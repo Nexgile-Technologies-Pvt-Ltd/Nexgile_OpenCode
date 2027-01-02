@@ -76,6 +76,8 @@ export async function inLanguage(runtime: Runtime, area: string, personId: strin
   if (!event || event.person !== personId) {
     try {
       const made = event ? { texts: event.texts, leftOut: event.leftOut, model: event.model, costUsd: '0' } : await runtime.translator.translate({ areaId: area, caseId: run.caseId, release: run.release, language, texts }, signal)
+      // nothing that stands there is written in a language: no model was asked, and nobody has read anything of one
+      if (made.model === null) return { reading: { language, texts: [], leftOut: made.leftOut, model: null, at } }
       event = { type: 'text.translated', v: 1, approvalId: isApproval ? about.id : null, questionId: isApproval ? null : about.id, person: personId, language, ...made }
     } catch (err) {
       if (!(err instanceof NotTranslated)) throw err
