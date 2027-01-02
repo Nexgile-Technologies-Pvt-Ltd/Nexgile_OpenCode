@@ -6,8 +6,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type RequirementSourceKind, type RequirementSourceTwoWays } from '@nexgile/platform-client'
-import { sourceValueKey, type SourceWithValues } from '@nexgile/spec-model/source-readings'
-import { mayBeTwoWays, settledBy, twoWaysReader, type SettledText } from '@nexgile/spec-model/two-ways'
+import { meantLike, sourceValueKey, type SourceValue, type SourceWithValues } from '@nexgile/spec-model/source-readings'
+import { mayBeTwoWays, settledBy, twoWaysReader, type SettledText, type TwoWays } from '@nexgile/spec-model/two-ways'
 import { twoWaysFound } from '@nexgile/spec-model/two-ways-rules'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { unbreakTags } from '../text-search/breaks.ts'
@@ -51,6 +51,7 @@ export async function twoWaysOfFile(tx: OrgTx, userId: string, file: { fileId: s
 /** A source whose words the reader may read. */
 export interface QuotedSource {
   id: string
+  documentId: string
   kind: RequirementSourceKind
   quote: string | null
   fileId: string | null
@@ -60,25 +61,95 @@ export interface QuotedSource {
   readAsByName?: string | null
 }
 
+type Who = { byName: string | null; at: Date }
+/** What people said in a document of a file that it quotes. */
+type Said = Pick<SourceValue, 'kind' | 'written'> & { key: string; meant: 0 | 1 } & Who
+
+const fileOf = ({ documentId, fileId, fileVersion }: Pick<QuotedSource, 'documentId' | 'fileId' | 'fileVersion'>): string => `${documentId}:${fileId}:${fileVersion}`
+
+/** Which of the two a value means, as `readAs` of its source keeps it. */
+function keptIn(readAs: QuotedSource['readAs'], key: string, { values }: Pick<TwoWays, 'values'>): 0 | 1 | undefined {
+  const at = values.indexOf(readAs?.[key] ?? '')
+  return at === 0 || at === 1 ? at : undefined
+}
+
+/**
+ * The days and amounts of the quoted words that can be two. Which one is meant was said of this source, or of another one of the document that quotes
+ * the same version of the file: of the same value, or of another one that is written in the same way (`meantLike`).
+ */
 export async function twoWaysOfSources(tx: OrgTx, userId: string, projectId: string, sources: readonly QuotedSource[]): Promise<Map<string, RequirementSourceTwoWays>> {
-  const found = new Map<string, RequirementSourceTwoWays>()
-  let language: SpecLanguage | undefined
-  for (const source of sources) {
-    if (!mayHaveTwoWays(source)) continue
-    language ??= (await projectWritingStandard(tx, projectId)).language
-    const within = source.kind === 'knowledge' && source.fileId && source.fileVersion !== null ? await settledByFile(tx, userId, source.fileId, source.fileVersion) : undefined
-    const values = new Map<string, RequirementSourceTwoWays['values'][number]>()
-    for (const { kind, written, readings, values: both } of twoWaysReader({ project: language, ...(within ? { within } : {}) })(source.quote!)) {
-      const key = sourceValueKey({ kind, written, values: both })
-      if (values.has(key) || values.size >= MAX_VALUES) continue
-      const meant = source.readAs?.[key]
-      values.set(key, { kind, written, readings: [...readings], values: [...both], ...(meant !== undefined && both.includes(meant) ? { meant } : {}) })
+  const possible = sources.filter(mayHaveTwoWays)
+  if (possible.length === 0) return new Map()
+  const { language } = await projectWritingStandard(tx, projectId)
+  const readers = new Map<string, (text: string) => TwoWays[]>()
+  const valuesOf = async (source: Pick<QuotedSource, 'documentId' | 'kind' | 'quote' | 'fileId' | 'fileVersion'>): Promise<Map<string, TwoWays>> => {
+    const isOfFile = source.kind === 'knowledge' && source.fileId !== null && source.fileVersion !== null
+    const name = isOfFile ? fileOf(source) : ''
+    if (!readers.has(name)) readers.set(name, twoWaysReader({ project: language, ...(isOfFile ? { within: await settledByFile(tx, userId, source.fileId!, source.fileVersion!) } : {}) }))
+    const values = new Map<string, TwoWays>()
+    for (const value of readers.get(name)!(source.quote!)) {
+      const key = sourceValueKey(value)
+      if (!values.has(key) && values.size < MAX_VALUES) values.set(key, value)
     }
-    if (values.size === 0) continue
-    const isSaid = source.readAsAt && [...values.values()].some(({ meant }) => meant !== undefined)
-    found.set(source.id, { values: [...values.values()], ...(isSaid ? { said: { byName: source.readAsByName?.slice(0, 200) ?? null, at: source.readAsAt!.toISOString() } } : {}) })
+    return values
+  }
+
+  const read = new Map<string, Map<string, TwoWays>>()
+  for (const source of possible) {
+    const values = await valuesOf(source)
+    if (values.size > 0) read.set(source.id, values)
+  }
+  const open = possible.filter((source) => source.kind === 'knowledge' && [...(read.get(source.id) ?? [])].some(([key, value]) => keptIn(source.readAs, key, value) === undefined))
+  const said = open.length === 0 ? new Map<string, Said[]>() : await saidOfFiles(tx, open, valuesOf)
+
+  const found = new Map<string, RequirementSourceTwoWays>()
+  for (const source of possible) {
+    const values = read.get(source.id)
+    if (!values) continue
+    const others = (source.kind === 'knowledge' && said.get(fileOf(source))) || []
+    let last: Who | null = null
+    const shown = [...values].map(([key, value]) => {
+      const { kind, written, readings, values: both } = value
+      const own = keptIn(source.readAs, key, value)
+      const other = own === undefined ? (others.find((one) => one.key === key) ?? meantLike(value, others)) : null
+      const meant = own ?? other?.meant
+      if (meant !== undefined) {
+        const who = own !== undefined ? { byName: source.readAsByName ?? null, at: source.readAsAt ?? new Date(0) } : others.find((one) => one.written === (other && 'like' in other ? other.like : written))!
+        if (!last || who.at > last.at) last = who
+      }
+      return { kind, written, readings: [...readings] as [string, string], values: [...both] as [string, string], ...(meant === undefined ? {} : { meant: both[meant] }), ...(other && 'like' in other ? { like: other.like } : {}) }
+    })
+    found.set(source.id, { values: shown, ...saidBy(last) })
   }
   return found
+}
+
+const saidBy = (who: Who | null): Pick<RequirementSourceTwoWays, 'said'> => (who ? { said: { byName: who.byName?.slice(0, 200) ?? null, at: who.at.toISOString() } } : {})
+
+const idList = (ids: readonly string[]): string => `{${[...new Set(ids)].join(',')}}`
+
+/** What people said in the documents of `sources` of the files that these quote, the newest first. */
+async function saidOfFiles(tx: OrgTx, sources: readonly QuotedSource[], valuesOf: (source: QuotedSource) => Promise<Map<string, TwoWays>>): Promise<Map<string, Said[]>> {
+  const rows = await tx.named('specs.sources.said_of_files')<QuotedSource>`
+    select r.id, r.document_id as "documentId", r.kind, r.quote, r.file_id as "fileId", r.file_version as "fileVersion", r.read_as as "readAs", r.read_as_at as "readAsAt",
+      (select v.display_name from users v where v.id = r.read_as_by) as "readAsByName"
+    from requirement_sources r
+    where r.org_id = ${tx.orgId} and r.document_id = any(${idList(sources.map(({ documentId }) => documentId))}::uuid[]) and r.file_id = any(${idList(sources.map(({ fileId }) => fileId!))}::uuid[])
+      and r.kind = 'knowledge' and r.removed_at is null and r.read_as is not null and r.quote is not null
+    order by r.read_as_at desc, r.id`
+  const wanted = new Set(sources.map(fileOf))
+  const said = new Map<string, Said[]>()
+  for (const row of rows) {
+    const file = fileOf(row)
+    if (!wanted.has(file)) continue
+    const known = said.get(file) ?? []
+    for (const [key, value] of await valuesOf(row)) {
+      const meant = keptIn(row.readAs, key, value)
+      if (meant !== undefined && !known.some((one) => one.key === key)) known.push({ key, kind: value.kind, written: value.written, meant, byName: row.readAsByName ?? null, at: row.readAsAt ?? new Date(0) })
+    }
+    said.set(file, known)
+  }
+  return said
 }
 
 /**
@@ -95,6 +166,6 @@ export async function keepReading(tx: OrgTx, userId: string | null, source: { id
 /** For the checks of a document: its sources that can be read in two ways, by the place they stand at. */
 export function sourcesWithValues(sources: ReadonlyArray<{ id: string; anchor: string; anchorGone: boolean; name: string | null; twoWays?: RequirementSourceTwoWays | undefined }>): SourceWithValues[] {
   return sources.flatMap(({ id, anchor, anchorGone, name, twoWays }) => (twoWays && !anchorGone
-    ? [{ sourceId: id, anchor, name: name ?? '', values: twoWays.values.map(({ kind, written, readings, values, meant }) => ({ kind, written, readings, values, ...(meant === undefined ? {} : { meant: meant === values[0] ? 0 as const : 1 as const }) })) }]
+    ? [{ sourceId: id, anchor, name: name ?? '', values: twoWays.values.map(({ kind, written, readings, values, meant, like }) => ({ kind, written, readings, values, ...(meant === undefined ? {} : { meant: meant === values[0] ? 0 as const : 1 as const }), ...(like === undefined ? {} : { like }) })) }]
     : []))
 }

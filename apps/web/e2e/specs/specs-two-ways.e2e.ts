@@ -8,6 +8,8 @@
  * - A requirement that says "3 April 2027" while the letter that it names says "03/04/2027" asks which one is meant, in **Checks** and in **Sources**: a
  *   person says it, by pointer or by keyboard, and both pages of two people know it at once. Said otherwise, the requirement is wrong, and **Replace**
  *   suggests the other day. Two people who answer differently; a refused request; who may not say it; dark, 320 px, axe.
+ * - One answer is enough: it counts for the other days of the same letter, with the reason beside them, and can be another one for one of them. Who
+ *   chooses on the page, where it has the day as its letter writes it, has said it of the letter too; who may only comment has not.
  * - Corner cases: a table, a number in bold, a range of days, a German and an Arabic document, the kill switch, dark, 320 px, axe.
  */
 import { createHash, randomUUID } from 'node:crypto'
@@ -322,5 +324,79 @@ test('a requirement that took one of two readings from its source asks a person 
     await openChecks(page)
     await expect(taken(page)).toHaveCount(2)
     await expect(taken(page).first()).toContainText(en('specs.productDocs.checks.twoWays.sourceOther', { passage: '03/04/2027', name: LETTER, other: '4 March 2027', says: '3 April 2027' }))
+  })
+})
+
+test('one answer is enough: for the other days of the letter, and for the day that the page copied from it', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const client = clientOf(team)
+  const quotes = ['The new prices hold from 03/04/2027 for every shop.', 'The old prices end on 02/04/2027 at midnight.', 'A shop tells us by 05/06/2027 whether it goes on.']
+  const seeded = async (key: string, days: readonly string[]) => {
+    const target = await editorSpec(team, { [COMMENTER]: 'commenter' }, key)
+    const documentId = target.documents.requirements!
+    await seedDocument(team, documentId, `# Requirements Document\n\n## Introduction\n\nThe prices of the shop.\n\n### Requirement 1: New prices\n\n**User Story:** As a buyer, I want the right price, so that I pay what I agreed.\n\n#### Acceptance Criteria\n\n${days.map((day, i) => `${i + 1}. WHEN an order is placed after ${day} THE SYSTEM SHALL take step ${i + 1}.`).join('\n')}\n`)
+    const fileId = await upload(team, target.project.id, `# Our new prices\n\n${quotes.join('\n\n')}\n`)
+    for (const [i, quote] of quotes.entries())
+      await client.call('specs.sources.create', { params: { orgId: team.orgId, documentId }, body: { anchor: `1.${i + 1}`, target: { kind: 'knowledge', fileId, quote } } }, { idempotencyKey: randomUUID() })
+    const pending = async () => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
+    return { target, documentId, pending }
+  }
+
+  await test.step('in Checks, the first answer for the letter is one for its other days', async () => {
+    const { target } = await seeded('TWM', ['3 April 2027', '2 April 2027', '6 May 2027'])
+    await openDocument(page, team, target, 'requirements')
+    await openChecks(page)
+    await expect(taken(page)).toHaveCount(3)
+    await taken(page).first().locator('[data-source-means="2027-04-03"]').click()
+    await expect(page.locator('[data-check-meant]')).toHaveText(en('specs.sources.twoWays.meantAll', { written: '03/04/2027', reading: '3 April 2027' }))
+    // the second says the same day as the letter; the third took the other reading
+    await expect(taken(page)).toHaveCount(1)
+    await expect(taken(page)).toContainText(en('specs.productDocs.checks.twoWays.sourceOtherLike', { passage: '05/06/2027', name: LETTER, other: '5 June 2027', like: '03/04/2027', says: '6 May 2027' }))
+    await expect(choice(page, '5 June 2027')).toBeVisible()
+    await openPanel(page, 'sources')
+    const third = page.locator('[data-source-two-ways]').filter({ hasText: '05/06/2027' })
+    await expect(third).toContainText(en('specs.sources.twoWays.meantLike', { written: '05/06/2027', reading: '5 June 2027', like: '03/04/2027' }))
+    await expect(third.locator('[data-source-means-said]')).toContainText('said so on')
+    await expectNoSeriousViolations(page, { include: SIDE_PANEL })
+    // this one day is written otherwise: said for it alone
+    await third.locator('[data-source-means="2027-05-06"]').click()
+    await expect(third).toContainText(en('specs.sources.twoWays.meant', { written: '05/06/2027', reading: '6 May 2027' }))
+    await openChecks(page)
+    await expect(taken(page, '05/06/2027')).toHaveCount(0)
+  })
+
+  await test.step('who chooses on the page is not asked again what the letter means, once the page says it', async () => {
+    const { target, documentId, pending } = await seeded('TWN', ['03/04/2027', '2 April 2027', '5 June 2027'])
+    const commenter = team.people[COMMENTER]!.page
+    await openDocument(commenter, team, target, 'requirements')
+    await openChecks(commenter)
+    await openDocument(page, team, target, 'requirements')
+    await openChecks(page)
+    for (const shown of [commenter, page]) {
+      await expect(findings(shown)).toHaveCount(1)
+      await expect(taken(shown)).toHaveCount(2)
+    }
+    await choice(page, '3 April 2027').click()
+    await expect(findings(page).locator('[data-check-replaced]')).toBeVisible()
+    for (const shown of [commenter, page]) await expect(taken(shown)).toHaveCount(0)
+    const [suggestion, ...more] = await pending()
+    expect(more).toEqual([])
+    await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion!.id }, body: {} })
+    await untilStored(team, documentId, (text) => text.includes('after 3 April 2027'), 'the day that somebody chose')
+    await expect(findings(page)).toHaveCount(0)
+    await expect(taken(page)).toHaveCount(0)
+  })
+
+  await test.step('who may only comment suggests it, and says nothing of the letter', async () => {
+    const { target, pending } = await seeded('TWP', ['03/04/2027', '2 April 2027', '5 June 2027'])
+    const commenter = team.people[COMMENTER]!.page
+    await openDocument(commenter, team, target, 'requirements')
+    await openChecks(commenter)
+    await expect(taken(commenter)).toHaveCount(2)
+    await choice(commenter, '4 March 2027').click()
+    await expect(findings(commenter).locator('[data-check-replaced]')).toBeVisible()
+    expect(await pending()).toHaveLength(1)
+    await expect(taken(commenter)).toHaveCount(2)
   })
 })

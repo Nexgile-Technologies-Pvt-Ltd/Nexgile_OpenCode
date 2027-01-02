@@ -40,7 +40,7 @@ import { TOPIC_KEYS } from '../quality/labels'
 import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
 import { formatNumber } from '../../format'
 import { platform } from '../../shell/platform'
-import { saySourceMeans, type SourceValueOfTwo } from '../sources/means'
+import { sayOfCopied, saySourceMeans, settlesOthers, type SourceValueOfTwo } from '../sources/means'
 import { sourceProblem } from '../sources/model'
 import { mayConfirmSources, mayEditSources } from '../sources/rights'
 import { MeansButtons } from '../sources/SourceTwoWays'
@@ -110,6 +110,12 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
   useEffect(() => {
     if (said?.isFocused) saidAt.current?.focus()
   }, [said])
+  const replace = async (finding: ShownFinding, text: string) => {
+    await checksStore.replace(ctx.documentId, finding.id, text)
+    const { copiedFrom = [], readings, values } = finding
+    const which = readings?.indexOf(text)
+    if (mayMean && (which === 0 || which === 1)) void sayOfCopied(platform, sourcesStoreFor(platform, orgId, ctx.documentId), copiedFrom, String(values?.found ?? ''), which)
+  }
   // a long document's result lists the first 1,000: the number is of all there are
   const count = groups.reduce((sum, group) => sum + group.findings.length, 0) + view.omitted
   return (
@@ -144,7 +150,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
                     // another word at this place in the list starts fresh
                     key={`${finding.text}:${finding.line}:${finding.column}`}
                     finding={finding}
-                    onReplace={(text) => checksStore.replace(ctx.documentId, finding.id, text)}
+                    onReplace={(text) => replace(finding, text)}
                   />
                 )}
                 {finding.file === view.kind && finding.readings && finding.sourceId !== undefined && mayMean && (
@@ -155,7 +161,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
                     sourceId={finding.sourceId}
                     valueKey={String(finding.values?.key ?? '')}
                     readings={finding.readings}
-                    onSaid={(written, reading, isFocused) => setSaid({ text: t('specs.sources.twoWays.meant', { written, reading }), isFocused })}
+                    onSaid={(written, reading, isFocused, isForOthers) => setSaid({ text: t(isForOthers ? 'specs.sources.twoWays.meantAll' : 'specs.sources.twoWays.meant', { written, reading }), isFocused })}
                   />
                 )}
                 {finding.file === view.kind && finding.anchor !== undefined && addSource && (
@@ -262,20 +268,22 @@ function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onRepla
 }
 
 /** #2547: which of two its source means, for a place that says one of them. */
-function SourceMeans({ orgId, documentId, sourceId, valueKey, readings, onSaid }: { orgId: string; documentId: string; sourceId: string; valueKey: string; readings: readonly [string, string]; onSaid(written: string, reading: string, isFocused: boolean): void }) {
+function SourceMeans({ orgId, documentId, sourceId, valueKey, readings, onSaid }: { orgId: string; documentId: string; sourceId: string; valueKey: string; readings: readonly [string, string]; onSaid(written: string, reading: string, isFocused: boolean, isForOthers: boolean): void }) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   const store = sourcesStoreFor(platform, orgId, documentId)
-  const source = useSourcesSnapshot(store).active.find(({ id }) => id === sourceId)
+  const { active } = useSourcesSnapshot(store)
+  const source = active.find(({ id }) => id === sourceId)
   const value = source?.twoWays?.values.find((one) => sourceValueKey(one) === valueKey)
   const [state, setState] = useState<{ isBusy: boolean; problem: SpecsProblem | null }>({ isBusy: false, problem: null })
   if (!source || !value) return null
   const say = async (of: SourceValueOfTwo, which: 0 | 1) => {
+    const isForOthers = settlesOthers(active, source, of)
     setState({ isBusy: true, problem: null })
     try {
       await saySourceMeans(platform, store, source, of, which)
       setState({ isBusy: false, problem: null })
-      onSaid(of.written, readings[which], box.current?.contains(document.activeElement) === true || isFocusLost())
+      onSaid(of.written, readings[which], box.current?.contains(document.activeElement) === true || isFocusLost(), isForOthers)
     } catch (error) {
       setState({ isBusy: false, problem: sourceProblem(error) })
     }

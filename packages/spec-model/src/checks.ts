@@ -66,7 +66,7 @@ import { writtenAnchorId } from './source-anchors.ts';
 import { mapMeaningDifferences, type CompareMeanings } from './map-meaning.ts';
 import { termsOfMap, type MapWord } from './map-words.ts';
 import { findTermUses, TERM_LANGUAGES, termLanguageOf, termMeaningDifferences, type Term } from './terms.ts';
-import { SPEC_SOURCE_TWO_WAYS, sourceValueKey, valuesTaken, type SourceWithValues } from './source-readings.ts';
+import { copiedFrom, SPEC_SOURCE_TWO_WAYS, sourceValueKey, valuesTaken, type SourceWithValues } from './source-readings.ts';
 import { SPEC_TWO_WAYS, twoWaysIn } from './two-ways.ts';
 import { variantFindings } from './variant-checks.ts';
 import type { ProjectVariants } from './variant-marks.ts';
@@ -120,6 +120,8 @@ export interface SpecCheckFinding {
   anchor?: string;
   /** #2547: the source whose passage can be read in two ways (`SPEC_SOURCE_TWO_WAYS`); `readings` are what a person can say that it means. */
   sourceId?: string;
+  /** #2547: the sources of this place that say the same value in the same way (`SPEC_TWO_WAYS`), while nobody has said of them which is meant. */
+  copiedFrom?: string[];
 }
 
 /** A credential the caller's check found: its line and the rule's name. */
@@ -575,9 +577,12 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
       });
     }
 
+    const ofSources = (options.sourceValues ?? []).filter(({ file }) => file === kind);
     if (options.twoWays && kind !== 'skill') {
+      const copied = copiedFrom(markdown, kind, ofSources);
       for (const value of twoWaysIn(markdown, { project: options.language })) {
         const [first, second] = value.readings;
+        const from = copied(value);
         findings.push({
           code: SPEC_TWO_WAYS,
           source: 'values',
@@ -590,12 +595,13 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
           column: value.column,
           length: value.written.length,
           readings: value.readings,
+          ...(from.length > 0 ? { copiedFrom: from } : {}),
         });
       }
     }
 
-    for (const taken of valuesTaken(markdown, kind, (options.sourceValues ?? []).filter(({ file }) => file === kind), options.language)) {
-      const { value: { written: passage, meant }, readings } = taken;
+    for (const taken of valuesTaken(markdown, kind, ofSources, options.language)) {
+      const { value: { written: passage, meant, like }, readings } = taken;
       const [says, other] = [readings[taken.says], readings[taken.says === 0 ? 1 : 0]];
       findings.push({
         code: SPEC_SOURCE_TWO_WAYS,
@@ -605,9 +611,9 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         line: taken.line,
         message: meant === undefined
           ? `${taken.name || 'The source'} says ${passage}, which can be read in two ways: ${says}, as it is here, or ${other}.`
-          : `${passage} in ${taken.name || 'the source'} means ${other}, and here it is ${says}.`,
-        messageKey: `specs.productDocs.checks.twoWays.${meant === undefined ? 'source' : 'sourceOther'}${taken.name ? '' : 'Unnamed'}`,
-        values: { passage, name: taken.name, says, other, found: taken.written, key: sourceValueKey(taken.value) },
+          : `${passage} in ${taken.name || 'the source'} means ${other}, ${like === undefined ? '' : `read in the same way as ${like}, `}and here it is ${says}.`,
+        messageKey: `specs.productDocs.checks.twoWays.${meant === undefined ? 'source' : like === undefined ? 'sourceOther' : 'sourceOtherLike'}${taken.name ? '' : 'Unnamed'}`,
+        values: { passage, name: taken.name, says, other, found: taken.written, key: sourceValueKey(taken.value), ...(like === undefined ? {} : { like }) },
         column: taken.column,
         length: taken.written.length,
         sourceId: taken.sourceId,

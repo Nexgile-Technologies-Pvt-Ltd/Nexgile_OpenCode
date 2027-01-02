@@ -19,7 +19,7 @@ export function sourceValuesIn(snapshot: Pick<SourcesSnapshot, 'status' | 'activ
       sourceId: id,
       anchor,
       name: name ?? '',
-      values: twoWays!.values.map(({ kind, written, readings, values, meant }) => ({ kind, written, readings, values, ...(meant === undefined ? {} : { meant: meant === values[0] ? (0 as const) : (1 as const) }) })),
+      values: twoWays!.values.map(({ kind, written, readings, values, meant, like }) => ({ kind, written, readings, values, ...(meant === undefined ? {} : { meant: meant === values[0] ? (0 as const) : (1 as const) }), ...(like === undefined ? {} : { like }) })),
     })),
   )
 }
@@ -46,5 +46,24 @@ export async function saySourceMeans(client: SourcesClient, store: SourcesStore,
     store.put(await client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body: { reading: { written, value: values[which], ...(meant === undefined ? {} : { instead: meant }) } } }))
   } finally {
     void store.refresh()
+  }
+}
+
+/** Whether an answer about `of` is the first for its file, and there are other values of the same kind in it: they have it too (`meantLike`). */
+export function settlesOthers(sources: readonly RequirementSource[], { kind, fileId, fileVersion }: Pick<RequirementSource, 'kind' | 'fileId' | 'fileVersion'>, of: SourceValueOfTwo): boolean {
+  if (kind !== 'knowledge' || fileId === null) return false
+  const others = sources.flatMap((one) => (one.fileId === fileId && one.fileVersion === fileVersion ? (one.twoWays?.values ?? []) : [])).filter((one) => one.kind === of.kind && one.written !== of.written)
+  return others.length > 0 && others.every(({ meant }) => meant === undefined)
+}
+
+/**
+ * Somebody chose on the page which of two a value is (`copiedFrom` of its finding): the sources that say it in the same way are not asked about it once more.
+ * One that cannot be told keeps its question.
+ */
+export async function sayOfCopied(client: SourcesClient, store: SourcesStore, sourceIds: readonly string[], written: string, which: 0 | 1): Promise<void> {
+  for (const id of sourceIds) {
+    const source = store.snapshot().active.find((one) => one.id === id)
+    const value = source?.twoWays?.values.find((one) => one.written === written && one.meant === undefined)
+    if (source && value) await saySourceMeans(client, store, source, value, which).catch(() => {})
   }
 }

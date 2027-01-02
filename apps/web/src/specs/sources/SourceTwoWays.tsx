@@ -34,11 +34,13 @@ export function SourceTwoWays({ twoWays, busy, onMeans }: { twoWays: NonNullable
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-source-two-ways={twoWays.values.filter(({ meant }) => meant === undefined).length}>
       {twoWays.values.map((value) => {
-        const { written, readings: [first, second], values, meant } = value
+        const { written, readings: [first, second], values, meant, like } = value
         return (
           <div key={`${written} ${values[0]}`} className="flex min-w-0 flex-col items-start gap-1">
             <p className="min-w-0 wrap-anywhere">
-              {meant === undefined ? t('specs.sources.twoWays.both', { written, first, second }) : t('specs.sources.twoWays.meant', { written, reading: meant === values[0] ? first : second })}
+              {meant === undefined
+                ? t('specs.sources.twoWays.both', { written, first, second })
+                : t(like === undefined ? 'specs.sources.twoWays.meant' : 'specs.sources.twoWays.meantLike', { written, reading: meant === values[0] ? first : second, like })}
             </p>
             {onMeans && <MeansButtons value={value} busy={busy} onMeans={(which) => onMeans(value, which)} />}
           </div>

@@ -236,7 +236,12 @@ says `31/03/2028` on its next page, its days are clear, and nobody is asked.
   The source keeps the answer with their name and the date. Nothing changes in the document. Somebody else can say the other one
   afterwards; when two say it at the same moment, the second is told.
 - **For one file once**: the answer counts for every source of the document that quotes the same version of the file, because one letter
-  writes its days in one way.
+  writes its days in one way, and its amounts. When `03/04/2027` means 3 April 2027, its `02/04/2027` means 2 April 2027: the source says
+  "read in the same way as 03/04/2027", and the other one can still be chosen for this day alone. Two answers that contradict each other
+  settle nothing for the rest, which is asked about again.
+- **On the page once**: a requirement that has the day as its letter writes it (`03/04/2027`) has the finding of its own document
+  ([checks.md](checks.md#days-and-amounts-that-can-be-two)). Whoever presses a reading there, and may say of a source what it means, has said
+  it of the letter too, so nobody is asked again once the page says "3 April 2027".
 - **When the requirement says the other one**: **Checks** calls it an error, with **Replace**, which suggests the day that is meant.
 - **What is asked about**: passages of files, pages and attachments, comments, tickets, and what somebody said. A place that says neither of
   the two, or that is written in two ways itself, has nothing of it: the second has the finding of its own document.
@@ -384,7 +389,7 @@ The number is the same in all of these places: they ask the same rule. The kill 
 
 | Route | |
 | --- | --- |
-| `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor`. A source whose words can be read in two ways has `twoWays`: `values` (`kind`, `written`, both `readings`, the same for a program in `values`, and `meant` once somebody said it) and `said` (`byName`, `at`) |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor`. A source whose words can be read in two ways has `twoWays`: `values` (`kind`, `written`, both `readings`, the same for a program in `values`, and `meant` once somebody said it, with `like` when they said it of this other value of the file) and `said` (`byName`, `at`) |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId?, replaces? }`; `replaces`: the source of the same place that goes with it (**Choose another source**); `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`; for a file whose words are the same `withdrawn.at`, or `validity.asks.since`). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
