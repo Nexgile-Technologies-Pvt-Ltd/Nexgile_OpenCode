@@ -22,6 +22,7 @@ import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFileNeed, KnowledgeFold
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import type { RowAction } from '../components/ListRow'
@@ -173,6 +174,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     store.need('page', levelOpen === null ? [] : [levelOpen])
     return () => store.need('page', [])
   }, [store, levelOpen])
+  const level = levelOpen === null ? undefined : data.levels.get(levelOpen)
+  useMoreAgain('knowledge-level', level?.state === 'ready' ? level.items.length : null, level?.state === 'ready' && level.nextCursor !== null ? () => void store.more(levelOpen!) : null)
   const openRow = useMemo(
     () => openAt(data, isDrawings ? { is: drawingId === null ? 'drawings' : 'drawing', id: drawingId ?? '' } : fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId),
     [data, address, fileId, isDrawings, drawingId, detail, projectId],
@@ -613,7 +616,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             <PagesBelow
               where={where}
               isPrivate={isMine}
-              level={levelOpen === null ? undefined : data.levels.get(levelOpen)}
+              level={level}
               onMore={() => void store.more(levelOpen!)}
               onNewPage={canHold ? () => newBelow(item, from) : null}
               actionsOf={(one) => itemActions(one, { isPrivate: isMine, folderId: folderOfPage ?? null })}
@@ -638,7 +641,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
             isPrivate={isMine}
             folders={foldersOf(isMine)}
             isRead={data.state === 'ready'}
-            level={data.levels.get(levelOpen!)}
+            level={level}
             isWriting={working?.id === address.id}
             onMore={() => void store.more(levelOpen!)}
             adds={addsIn(inside)}

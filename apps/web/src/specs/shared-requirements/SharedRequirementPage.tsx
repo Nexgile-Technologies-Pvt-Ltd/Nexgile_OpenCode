@@ -149,7 +149,7 @@ function OneOf({ org, project, sharedId, client }: { org: CurrentOrg; project: S
         <ShellLink href={sharedRequirementsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.shared.back')}</ShellLink>
       </nav>
       <section className="flex min-w-0 flex-col gap-4" aria-label={title} data-shared-one={state.status}>
-        <div role="status" className="empty:hidden">
+        <div role="status" data-press-result="" className="empty:hidden">
           {said && <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-shared-said="">{said.text}</p>}
         </div>
         {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.shared.loading')} />}

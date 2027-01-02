@@ -5,6 +5,7 @@
  * what was written about them, and the names of its neighbours. It never gets a value: examples and presets of a file are left out, and so is everything
  * that looks like a key. A text of the file that speaks to a model is not given to it either, and what stands in the data is data.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { secretPlaces } from '@nexgile/agent-spec/secrets'
 import { textProblem } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
@@ -125,7 +126,7 @@ function shownField({ place, name, schema, needed }: FieldAt, isKept: boolean): 
 
 /** A path whose fixed part is a key is written without it. */
 export const shownPlace = (content: EntryContent): string =>
-  placeOf(content).split(/(?<=[/#? ])/).map((part) => (part.length >= 20 && (chancePlaces(part).length > 0 || secretPlaces(part).length > 0) ? '{…}' : part)).join('').slice(0, 300)
+  startOf(placeOf(content).split(/(?<=[/#? ])/).map((part) => (part.length >= 20 && (chancePlaces(part).length > 0 || secretPlaces(part).length > 0) ? '{…}' : part)).join(''), 300)
 
 /** What a model gets to see of a call. */
 export function shownCall({ content, kind, keep }: CallToName): Record<string, unknown> {

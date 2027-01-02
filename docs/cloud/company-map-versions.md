@@ -4,10 +4,13 @@ Each approval makes a new version of [the company map](company-map.md). Any vers
 
 The switch is the one of the map, `cloud.company_map`.
 
+![Two versions beside each other: in words what is different in Turnover, and what it was and is for December and for the year](assets/company-map-versions.webp)
+
 ## Where to find it
 
 - **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.
 - **The page of an entry** says in how many places it is used and which, leads to its versions alone ("All its versions"), and shows what a change of a number does before somebody approves it.
+- **What counted on** a day: with more versions than the first part of the list shows, a field above it takes a day and opens the version that counted at its end, by the clock of the reader. An older version says since when it counted.
 - A link to a version or to a pair of them opens the same two for everybody who may see them. On a phone the list and the two versions are one page each.
 - **Below the two versions**, on a phone below the list, stands each project of Studio that has a copy of the map: of which version, what is newer for it, and the buttons to take it ([a project and the company map](../agents/from-company-map.md)).
 
@@ -69,10 +72,9 @@ On the page both values of the first changed number are asked for by themselves,
 | Studio | a project that has a [copy](../agents/from-company-map.md) of it | whoever may open the project |
 | Cowork | a kept answer, and an answer that somebody gets by the clock | whoever may ask the database; a schedule only its own person |
 | The map itself | a [number that somebody watches](company-map-watched-numbers.md) | only its own person |
-| Specs | an automation, a term, a document that names it | whoever may open the project |
+| Cowork | the [goal of a workstream](workstream-goals.md#a-goal-that-a-number-of-the-company-map-measures) that it measures | whoever may open the workspace |
+| Specs | an automation, a term, a document that names it, with [the requirements in which it stands](../specs/terms.md#words-of-the-company-map) | whoever may open the project |
 | Other programs | a token that asked for it | its own person; of a service whoever looks after the tokens |
-
-Goals and requirements follow with the tasks that connect them to the map (#2470, #2469).
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 

@@ -194,7 +194,7 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
         </label>
         {sayWrong('quiet')}
       </Part>
-      <div role="status" className="empty:sr-only">
+      <div role="status" data-press-result="" className="empty:sr-only">
         {trying.busy && <p className="flex items-center gap-2 text-label-sm text-secondary" data-watch-trying=""><LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />{t('companyMap.watched.tried.asks')}</p>}
         {answer && !trying.busy && <Tried answer={answer} rule={bodyOf({ ...draft, quietDays: '1' }).rule} />}
       </div>

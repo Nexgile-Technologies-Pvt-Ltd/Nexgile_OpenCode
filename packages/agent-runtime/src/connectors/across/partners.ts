@@ -2,6 +2,7 @@
  * Rows of one source that found no partner in another one (#2461, docs/agents/questions-across.md). `@nexgile/data-across` counts them. Here stands what the record keeps of it, and what an agent
  * is told. Of too many there is no number, and the sentence says what can be asked in its place.
  */
+import type { PlanPart } from '@nexgile/data-across/plan'
 import type { PartnersFound as Counted } from '@nexgile/data-across/run'
 import type { PartnersFound } from '../../contracts/index.ts'
 
@@ -63,6 +64,12 @@ export function notesOf(found: readonly PartnersFound[]): string[] {
   const notCounted = [...Map.groupBy(told.filter(({ why }) => why !== null), ({ why }) => why!)].map(([why, some]) =>
     `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, partner }) => `how many rows of ${inWords(of)} have no ${inWords(partner)}`))}, because ${WHY[why]}. They would not be in this answer, or stand in it without what comes from there.`)
   return [...counted, ...notCounted]
+}
+
+/** What the other sources hold of a question for which `failed` gave nothing. Null: nothing of it is left. */
+export function withoutOf(parts: ReadonlyArray<Pick<PlanPart, 'connection' | 'title' | 'isExtra' | 'isForPairs' | 'isForKeys'>>, failed: string): string | null {
+  const left = [...new Set(parts.filter(({ connection, isExtra, isForPairs, isForKeys }) => connection !== failed && !isExtra && !isForPairs && !isForKeys).map(({ connection, title }) => `"${title}" in the connection "${connection}"`))]
+  return left.length === 0 ? null : `Without it can be asked: ${new Intl.ListFormat('en-US').format(left)}.`
 }
 
 /** Why there is no number, and what has one. Null: there is one. */

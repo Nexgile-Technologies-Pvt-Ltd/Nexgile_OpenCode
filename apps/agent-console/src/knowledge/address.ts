@@ -3,7 +3,7 @@ import { wordsIn } from '../files/on-paper.ts'
 import { areaPath } from '../state/address.ts'
 
 /** The parts of the page of a base, in their order. The first one has no word of its own. */
-export const TABS = ['', 'sources', 'how', 'test', 'facts', 'who', 'versions'] as const
+export const TABS = ['', 'sources', 'how', 'test', 'facts', 'map', 'who', 'versions'] as const
 export type Tab = (typeof TABS)[number]
 export const isTab = (word: string): word is Tab => (TABS as readonly string[]).includes(word)
 

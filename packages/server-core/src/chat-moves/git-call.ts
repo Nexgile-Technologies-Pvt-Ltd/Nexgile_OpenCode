@@ -7,6 +7,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { devNull } from 'node:os'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 
 const TIMEOUT_MS = 120_000
 /** Enough for the list of a very large folder; more is an error, never half an answer. */
@@ -39,7 +40,7 @@ export function gitEnv(more: Record<string, string> = {}): NodeJS.ProcessEnv {
 const ALWAYS = ['-c', 'core.fsmonitor=false', '-c', 'core.longpaths=true', '-c', `core.hooksPath=${devNull}`, '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'advice.detachedHead=false']
 
 function start(dir: string, args: readonly string[], call: GitCall): ChildProcessWithoutNullStreams {
-  return spawn('git', [...ALWAYS, ...args], { cwd: dir, env: gitEnv(call.env), windowsHide: true, signal: call.signal })
+  return spawn(programOnPath('git'), [...ALWAYS, ...args], { cwd: dir, env: gitEnv(call.env), windowsHide: true, signal: call.signal })
 }
 
 /** The lines in which Git says what is wrong, without what it says on the way. */
@@ -59,7 +60,7 @@ export interface GitRunning {
 export function gitStream(dir: string, args: readonly string[], call: GitCall = {}): GitRunning {
   const child = start(dir, args, call)
   let stderr = ''
-  child.stderr.on('data', chunk => { if (stderr.length < 64_000) stderr += String(chunk) })
+  child.stderr.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64_000) stderr += text })
   const timer = setTimeout(() => child.kill('SIGKILL'), call.timeoutMs ?? TIMEOUT_MS)
   const done = new Promise<void>((resolve, reject) => {
     child.on('error', error => {

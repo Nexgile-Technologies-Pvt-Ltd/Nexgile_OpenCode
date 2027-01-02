@@ -6,7 +6,7 @@
  * every write. Whoever brings the files in is asked for their rights again at that moment.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { contentText, diffContents, entryDigest, followIds, freeId, textDigest, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { contentText, diffContents, entryDigest, followIds, freeId, sharedIds, textDigest, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { COMPANY_MAP_FILE_LIMITS as L, type CompanyMapFileResult, type CompanyMapFilesCompared, type CompanyMapFilesTaken, type CompanyMapKey } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { Look } from '../../studio/ontology/problems.ts'
@@ -75,7 +75,8 @@ function otherNames(files: readonly ReadFile[], { open, rows }: WholeMap): Map<s
   const sent = new Set(files.map(nameOf))
   for (const { kind, id } of files) {
     if (!isHidden.has(nameOf({ kind, id }))) continue
-    const taken = new Set([...rows.filter(({ entry }) => entry.kind === kind).map(({ entry }) => entry.content.id), ...files.filter((one) => one.kind === kind).map((one) => one.id), ...others.values()])
+    const kinds = new Set<string>(sharedIds(kind))
+    const taken = new Set([...rows.filter(({ entry }) => kinds.has(entry.kind)).map(({ entry }) => entry.content.id), ...files.filter((one) => kinds.has(one.kind)).map((one) => one.id), ...others.values()])
     const theirs = rows.find(({ entry, needs }) => entry.kind === kind && entry.content.id.replace(/-\d+$/, '') === id && isOpen(open, needs) && !sent.has(nameOf({ kind, id: entry.content.id })))
     others.set(nameOf({ kind, id }), theirs?.entry.content.id ?? freeId(id, taken))
   }

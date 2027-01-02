@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, minutesBetween, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, match, minutesBetween, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -42,7 +42,7 @@ export const invoiceCustomer = link('invoice-customer', {
 })
 // @end
 
-const account = object('account', { key: ['account_no'], fields: { account_no: 'text', account_name: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null } })
+const account = object('account', { key: ['account_no'], fields: { account_no: 'text', account_name: 'text', town: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null } })
 const kna1 = object('kna1', { key: ['kunnr'], fields: { kunnr: 'text', name: 'text', country: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null } })
 
 // @example things.ts thing
@@ -53,6 +53,16 @@ export const oneCustomer = thing('customer', {
   },
   leading: 'crm', leads: { name: 'crm', country: 'erp' },
   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+})
+// @end
+
+const caller = object('caller', { key: ['caller_no'], fields: { caller_no: 'text', name: 'text', town: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of the support' }, owner: role('support-head'), valid: { from: '2027-01-01', until: null } })
+
+// @example things.ts match
+export const callersAndAccounts = match('callers-and-accounts', {
+  title: 'Callers and accounts', from: { object: caller }, to: { object: account },
+  compare: [{ as: 'name', from: ['name'], to: ['account_name'] }, { as: 'town', from: ['town'], to: ['town'] }],
+  state: 'draft', source: { kind: 'person', ref: 'The head of the support' }, owner: role('support-head'), valid: { from: '2027-01-01', until: null },
 })
 // @end
 
@@ -729,7 +739,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, crm: { kind: 'sql', access: 'itself' }, erp: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' }, solutions: { kind: 'knowledge', base: 'solutions', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, oneCustomer, customerWord, invoiceOfCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
+  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, oneCustomer, callersAndAccounts, customerWord, invoiceOfCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
 })
 
 /** Writes the package into a folder. */

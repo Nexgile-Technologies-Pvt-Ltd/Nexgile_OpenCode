@@ -1,7 +1,7 @@
 /** Entries that projects have from the company map: what is the same entry, what each project keeps for itself, and two changes of one copy put together so that none is lost (CMP-5). */
 import { describe, expect, test } from 'bun:test'
 import { bytesOfWords, unreadableBecause, valueOfFile } from '../../files/index.ts'
-import { LinkSchema, MapThingSchema, MapWordSchema, NumberSchema, ObjectSchema } from '../../schema/index.ts'
+import { LinkSchema, MapThingSchema, MapWordSchema, MatchSchema, NumberSchema, ObjectSchema } from '../../schema/index.ts'
 import {
   databasesIn, forCompanyMap, isSameEntry, namesBetween, namesInCopies, pathOfShared, SHARED_KINDS, sourcesIn, takeEntries, type EntryToTake, type SharedEntry, type SharedKind,
 } from '../index.ts'
@@ -21,8 +21,9 @@ const TEXTS: Record<SharedKind, SharedEntry> = {
   link: { id: 'order-customer', title: 'Customer of an order', from: { object: 'order', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['kunnr'] }, many: 'from', ...said },
   number: { id: 'turnover', title: 'Turnover', description: 'What customers pay, without tax.', object: 'order', formula: 'sum(net)', where: 'region != "XX"', unit: 'EUR', day: 'day', also: ['sales', 'revenue'], known: { from: '2025-01-01', to: '2025-12-31', is: '4812330.10' }, ...said },
   word: { id: 'dach', title: 'DACH', description: 'Germany, Austria and Switzerland.', also: ['german-speaking region'], language: 'de', stands_for: { thing: 'customer' }, ...said },
+  match: { id: 'client-account', title: 'Clients of Support and customers', from: { object: 'client' }, to: { object: 'account', changed: 'changed_at' }, compare: [{ as: 'name', from: ['first', 'last'], to: ['name'] }, { as: 'town', from: ['town'], to: ['city'] }], sure: '0.95', ...said },
 }
-const SCHEMAS = { object: ObjectSchema, thing: MapThingSchema, link: LinkSchema, number: NumberSchema, word: MapWordSchema }
+const SCHEMAS = { object: ObjectSchema, thing: MapThingSchema, link: LinkSchema, number: NumberSchema, word: MapWordSchema, match: MatchSchema }
 const changed = (entry: SharedEntry, change: (next: any) => void): SharedEntry => { const next = structuredClone(entry); change(next); return next }
 const read = (kind: SharedKind, id: string, content: string): SharedEntry => valueOfFile(pathOfShared({ kind, id }), bytesOfWords(content)) as SharedEntry
 const APPROVED = { by: 'user:lead', at: '2027-01-01T10:00:00Z', digest: `sha256:${'a'.repeat(64)}`, tested: true }
@@ -47,7 +48,7 @@ describe('a text of the company map in a project', () => {
     expect(SCHEMAS[kind].safeParse(value).error?.issues).toBeUndefined()
     expect([value!.company_map, value!.state, 'approved' in value!, isSameEntry(kind, value!, TEXTS[kind])]).toEqual([SECOND, 'draft', false, true])
     expect(unreadableBecause(pathOfShared({ kind, id: String(TEXTS[kind].id) }), bytesOfWords(entry.content!))).toEqual([])
-    expect(sources).toEqual({ object: ['erp'], thing: ['crm', 'erp'], link: [], number: [], word: [] }[kind])
+    expect(sources).toEqual({ object: ['erp'], thing: ['crm', 'erp'], link: [], number: [], word: [], match: [] as string[] }[kind])
   })
 
   test('the words of a document stay in the map, and where they stand goes along', () => {
@@ -65,6 +66,7 @@ describe('a text of the company map in a project', () => {
       ['number', (next: any) => (next.formula = 'sum(gross)')], ['number', (next: any) => (next.title = 'Sales')], ['number', (next: any) => delete next.where], ['number', (next: any) => next.also.push('income')], ['number', (next: any) => (next.known.is = '1')],
       ['object', (next: any) => (next.fields.net.agents_may = ['show'])], ['object', (next: any) => (next.questions.time_zone = 'UTC')], ['object', (next: any) => (next.table = 'sales.old_orders')],
       ['thing', (next: any) => (next.in.erp.key = 'other')], ['thing', (next: any) => (next.leading = 'erp')], ['link', (next: any) => (next.many = 'both')], ['word', (next: any) => (next.stands_for = { number: 'turnover' })],
+      ['match', (next: any) => (next.sure = '0.9')], ['match', (next: any) => next.compare.pop()],
     ] as Array<[SharedKind, (next: any) => void]>) expect(isSameEntry(kind, changed(TEXTS[kind], change), TEXTS[kind])).toBe(false)
   })
 

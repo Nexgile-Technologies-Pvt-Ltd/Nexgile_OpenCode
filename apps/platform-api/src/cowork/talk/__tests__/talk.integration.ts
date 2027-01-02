@@ -662,6 +662,21 @@ describe('after a yes', () => {
     await deed(ravi, of('a1', 'words:a1', { text: 'CSV' }), 404)
     await deed(viewer, of('a1', 'words:a1', { text: 'CSV' }), 403)
     await deed(outsider, of('a1', 'words:a1', { text: 'CSV' }), 404)
+    // who may not come in does not hear either that a spoken yes would not do for what is asked there
+    for (const [who, status] of [[ravi, 404], [viewer, 403], [outsider, 404]] as const) await deed(who, of('a3', 'ask-a3', { isAllowed: true }), status)
+    expect(T.runner.calls).toEqual([])
+  })
+
+  test('where the list of all work is off, nothing is answered and no message goes, as in the app', async () => {
+    const { dana } = T.P
+    await work(T.WS.dana, wants('a1'))
+    await turn(...ALL.filter((key) => key !== 'cloud.handoff'))
+    const at = { workspaceId: T.WS.dana, kind: 'thread', id: 'a1' }
+    for (const yes of ['voice', 'tap']) {
+      for (const one of [{ do: 'answer', ...at, askId: 'words:a1', answer: { text: 'CSV' } }, { do: 'tell', ...at, text: 'Leave the old format alone.' }]) {
+        expect(await deed(dana, { yes, deed: one }, 403)).toMatchObject({ code: 'feature_disabled', details: { flag: 'cloud.handoff' } })
+      }
+    }
     expect(T.runner.calls).toEqual([])
   })
 

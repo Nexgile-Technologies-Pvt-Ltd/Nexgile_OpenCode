@@ -2,6 +2,7 @@
  * Every backup, restore, update and export of a hosted Runtime, `/o/:orgSlug/studio/runtimes/hosted/copies` (RDY-7, docs/agents/hosted-runtime.md#backups-and-restore): four lists with the newest first, each searched by a
  * day, a name, a reason or a version. What was deleted stays in the list with the time at which nothing of it was left: that is the proof. Everybody who sees Studio may read it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
@@ -30,6 +31,7 @@ import { studioHostedCopiesPath, studioHostedPath } from '../../paths'
 import { FIELD } from '../../release/parts'
 import { TAG } from '../TrialCard'
 import { GOOD, STILL, WAITS } from '../trial-words'
+import { asShown } from '../watch/words'
 import { BAD, foundWords, RESTORE_PROBLEMS, RESTORE_STATES, secondsWords, triedOf, UPDATE_STATES, updateWords } from './words'
 import { useMoreAgain } from '../../kept-place'
 
@@ -118,7 +120,7 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
   const go = (typed: string) => navigateShell(historyPath(orgSlug, of, typed), { replace: true })
   const [words, setWords] = useTypedSearch(find, go)
   const [{ items, status, error, hasMore, loadingMore, page }, list] = usePagedList<One, { items: readonly One[]; nextCursor: string | null; total: number }>(`hosted-history:${orgId}:${of}:${find}`, async (after) => {
-    const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...(after && { after }) } })
+    const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...asShown(), ...(after && { after }) } })
     return { items: listOf(found, of), nextCursor: found.next, total: found.total }
   }, { keyOf: (one) => one.id, quiet: true })
   useMoreAgain(`history.${of}`, status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
@@ -158,7 +160,7 @@ const historyPath = (orgSlug: string, of: StudioHostedHistoryOf, find = ''): str
 }
 export const askedList = (search: string): { of: StudioHostedHistoryOf; find: string } => {
   const query = new URLSearchParams(search)
-  return { of: STUDIO_HOSTED_HISTORY.find((one) => one === query.get('of')) ?? 'copies', find: (query.get('find') ?? '').slice(0, 100) }
+  return { of: STUDIO_HOSTED_HISTORY.find((one) => one === query.get('of')) ?? 'copies', find: startOf(query.get('find') ?? '', 100) }
 }
 
 export function HistoryView({ client, orgId, orgSlug, of, find }: { client: StudioClient; orgId: string; orgSlug: string; of: StudioHostedHistoryOf; find: string }) {

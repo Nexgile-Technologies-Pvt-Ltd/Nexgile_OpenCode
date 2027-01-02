@@ -15,10 +15,11 @@
  * All three files use `inclusion: always`.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, extname, join } from 'path';
 import { parse as parseYaml } from 'yaml';
 import { getProjectSteeringDir } from '../nexgile-project/paths.ts';
+import { readProjectText, writeProjectFile } from '../agent/core/project-files.ts';
 
 export const FOUNDATION_STEERING_DOCS = ['product', 'tech', 'structure'] as const;
 export type FoundationSteeringDoc = (typeof FOUNDATION_STEERING_DOCS)[number];
@@ -71,7 +72,7 @@ export interface ProjectAnalysis {
 
 function readJson(path: string): Record<string, unknown> | null {
   try {
-    const value = JSON.parse(readFileSync(path, 'utf-8'));
+    const value = JSON.parse(readProjectText(path));
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch {
     return null;
@@ -80,7 +81,7 @@ function readJson(path: string): Record<string, unknown> | null {
 
 function readTextFile(path: string, max = 20_000): string | null {
   try {
-    return readFileSync(path, 'utf-8').slice(0, max);
+    return readProjectText(path).slice(0, max);
   } catch {
     return null;
   }
@@ -401,7 +402,7 @@ export function generateSteeringDocs(projectRoot: string, options: GenerateSteer
       skipped.push(path);
       continue;
     }
-    writeFileSync(path, renderers[doc](analysis), 'utf-8');
+    writeProjectFile(path, renderers[doc](analysis));
     written.push(path);
   }
   return { steeringDir, written, skipped, analysis };

@@ -14,7 +14,7 @@ export interface MadeUpPull {
   /** Its last commit. It stays when it is closed, whatever becomes of the branch. */
   commit: string
 }
-export interface MadeUpComment { id: number; author: string; text: string; file: string | null; line: number | null; answers: number | null; at: Date }
+export interface MadeUpComment { id: number; author: string; text: string; file: string | null; line: number | null; answers: number | null; at: Date; /** Somebody has deleted it, and some servers still name it. */ isGone?: boolean }
 export interface MadeUpCheck { id: number; name: string; state: 'running' | 'green' | 'red'; words: string }
 
 const USUAL_TIME = '1m'
@@ -136,6 +136,14 @@ async function bytesOf(request: Request): Promise<Uint8Array> {
 }
 const json = (value: Json, status = 200): Response => Response.json(value, { status })
 
+/** One page of a list, and what the header `Link` of GitHub and GitLab says about the others. No page holds more than 100. */
+export function inPages<One>(all: readonly One[], query: URLSearchParams, address = ''): { some: One[]; links: string | null } {
+  const [size, page] = [Math.min(100, Number(query.get('per_page') ?? 30)), Number(query.get('page') ?? 1)]
+  const last = Math.max(1, Math.ceil(all.length / size))
+  const to = (number: number, rel: string): string => `<${address}?per_page=${size}&page=${number}>; rel="${rel}"`
+  return { some: all.slice((page - 1) * size, page * size), links: page < last ? `${to(page + 1, 'next')}, ${to(last, 'last')}` : null }
+}
+
 function rest(at: RepositoryOnHost, page: string, method: string, path: string, query: URLSearchParams, body: JsonObject): Response {
   const [what, name, more, last, end] = path.split('/')
   const none = json({ message: 'Not Found' }, 404)
@@ -144,9 +152,11 @@ function rest(at: RepositoryOnHost, page: string, method: string, path: string, 
     html_url: `${page}/pull/${one.number}`, head: { ref: one.branch, sha: at.endOf(one) }, base: { ref: one.into, sha: at.tipOf(one.into) ?? '' }, mergeable: !at.hasConflict(one),
   })
   const commentOf = (one: MadeUpComment, pull: MadeUpPull): JsonObject => ({ id: one.id, user: { login: one.author }, body: one.text, path: one.file, line: one.line, created_at: one.at.toISOString(), html_url: `${page}/pull/${pull.number}#comment-${one.id}` })
-  const paged = (all: Json[]): Json[] => {
-    const size = Number(query.get('per_page') ?? 30)
-    return all.slice((Number(query.get('page') ?? 1) - 1) * size).slice(0, size)
+  const paged = (all: Json[]): Json[] => inPages(all, query).some
+  /** A list that stands by itself also says in a header which page is the last one. */
+  const listed = (all: Json[]): Response => {
+    const { some, links } = inPages(all, query, `${page}/api/${path}`)
+    return Response.json(some, { headers: links === null ? {} : { link: links } })
   }
   const pull = (number: string | undefined): MadeUpPull | undefined => at.pulls.find((one) => one.number === number)
 
@@ -157,7 +167,7 @@ function rest(at: RepositoryOnHost, page: string, method: string, path: string, 
   if (what === 'pulls' && name === undefined) {
     if (method !== 'POST') {
       const branch = query.get('head')?.split(':').slice(1).join(':')
-      return json(paged(at.pulls.filter((one) => (branch === undefined || one.branch === branch) && (query.get('state') === 'all' || one.state === 'open')).reverse().map(pullOf)))
+      return listed(at.pulls.filter((one) => (branch === undefined || one.branch === branch) && (query.get('state') === 'all' || one.state === 'open')).reverse().map(pullOf))
     }
     const opened = at.open({ title: String(body.title), text: String(body.body ?? ''), branch: String(body.head), into: String(body.base) })
     return typeof opened === 'string' ? json({ message: 'Validation Failed', errors: [{ message: opened }] }, 422) : json(pullOf(opened), 201)
@@ -170,7 +180,11 @@ function rest(at: RepositoryOnHost, page: string, method: string, path: string, 
     if (more !== 'comments') return none
     // beside a line stand those of the page of the change, and all others below the talk
     const isOfLine = what === 'pulls'
-    if (method !== 'POST') return json(paged(one.comments.filter((each) => (each.file !== null) === isOfLine).map((each) => commentOf(each, one))))
+    if (method !== 'POST') {
+      const said = one.comments.filter((each) => (each.file !== null) === isOfLine)
+      // those below the talk come only the oldest first, whatever is asked
+      return listed((isOfLine && query.get('sort') === 'created' && query.get('direction') === 'desc' ? said.toReversed() : said).map((each) => commentOf(each, one)))
+    }
     const to = end === 'replies' ? one.comments.find((each) => each.id === Number(last)) : undefined
     if (isOfLine && !to) return none
     return json(commentOf(at.comment(one, { author: 'agent', text: String(body.body), file: to?.file ?? null, line: to?.line ?? null, answers: to?.id ?? null }), one), 201)

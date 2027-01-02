@@ -1,5 +1,5 @@
 /** What a restore from a backup means for an area (SHP-2): until an operator has opened it again, no action leaves. */
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /**
  * How the Runtime came to know it. `older`: the mark in the object store is ahead of this database. `other`: the mark is of another life of
@@ -171,28 +171,51 @@ export interface NamedObject {
   size: number | null
 }
 
-/** What rows name in the object store, in the order of the names. What the events of the record name, its own check reads. */
-export async function listNamedObjects(tx: AreaTx, { after, limit }: { after: string; limit: number }): Promise<NamedObject[]> {
-  const rows = await sqlOf(tx)<{ object: string; digest: string; size: string | null }>`
-    select distinct object collate "C" as object, digest, size::text as size from (
-      select ${tx.area} || '/runs/' || id || '/' || input_digest as object, input_digest as digest, input_size as size from runs where area_id = ${tx.area} and input is null and input_digest is not null
-      union all select ${tx.area} || '/runs/' || id || '/' || output_digest, output_digest, output_size from runs where area_id = ${tx.area} and output is null and output_digest is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || input_digest, input_digest, input_size from run_steps where area_id = ${tx.area} and input is null and input_digest is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || output_digest, output_digest, output_size from run_steps where area_id = ${tx.area} and output is null and output_digest is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || input_digest, input_digest, input_size from action_attempts where area_id = ${tx.area} and input is null and input_size is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || output_digest, output_digest, output_size from action_attempts where area_id = ${tx.area} and output is null and output_digest is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from approvals where area_id = ${tx.area} and request is null and request_digest is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from questions where area_id = ${tx.area} and request is null and request_digest is not null
-      union all select ${tx.area} || '/runs/' || run_id || '/' || answer_digest, answer_digest, answer_size from questions where area_id = ${tx.area} and answer is null and answer_digest is not null
-      union all select ${tx.area} || '/runs/' || q.run_id || '/' || o.answer_digest, o.answer_digest, o.answer_size from outside_people o join questions q on q.area_id = o.area_id and q.id = o.question_id where o.area_id = ${tx.area} and o.answer is null and o.answer_digest is not null
-      union all select ${tx.area} || '/runs/' || a.run_id || '/' || o.answer_digest, o.answer_digest, o.answer_size from outside_people o join approvals a on a.area_id = o.area_id and a.id = o.approval_id where o.area_id = ${tx.area} and o.answer is null and o.answer_digest is not null
-      union all select ${tx.area} || '/runs/' || q.run_id || '/' || f.digest, f.digest, f.size from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id where f.area_id = ${tx.area} and f.state <> 'gone'
-      union all select ${tx.area} || '/files/' || f.id || '/' || (p.part ->> 0), p.part ->> 0, null from files f cross join lateral jsonb_array_elements(f.parts) p (part) where f.area_id = ${tx.area} and f.state <> 'gone'
-      union all select ${tx.area} || '/runs/' || run_id || '/observations/' || id || '/' || kept_digest, kept_digest, kept_size from observations where area_id = ${tx.area} and kept_digest is not null and deleted_at is null
-      union all select ${tx.area} || '/releases/' || id || '/' || archive_digest, archive_digest, archive_size from releases where area_id = ${tx.area} and not is_call
+/** Where a walk over them stands: it goes on behind the file, the release or the run with this id. */
+export interface ObjectsFrom {
+  of: 'files' | 'releases' | 'runs'
+  after: string
+}
+const WALK = ['files', 'releases', 'runs'] as const
+
+/**
+ * What the rows of the next `limit` files, releases or runs name in the object store, in the order of the names. `next` is null behind the last one.
+ * What the events of the record name, its own check reads. Each page reads its own runs alone: a page out of all names would read every run each time.
+ */
+export async function listNamedObjects(tx: AreaTx, { of, after }: ObjectsFrom, limit: number): Promise<{ named: NamedObject[]; next: ObjectsFrom | null }> {
+  const sql = sqlOf(tx)
+  const part = partOf(tx)
+  const ids = all(await sql<{ id: string }>`select id from ${of === 'files' ? part`files` : of === 'releases' ? part`releases` : part`runs`} where area_id = ${tx.area} and id > ${after} order by id limit ${pageSize(limit, 1000)}`)
+  const last = ids.length < limit ? null : ids.at(-1)!.id
+  // a row whose run is gone stands behind the last run, so the last page has no end
+  const here = (id: ReturnType<typeof part>) => part`${id} > ${after} ${last === null ? part`` : part`and ${id} <= ${last}`}`
+  const ofRun = here(part`run_id`)
+  const rows = await sql<{ object: string; digest: string; size: string | null }>`
+    select distinct object collate "C" as object, digest, size::text as size from (${
+      of === 'files' ? part`
+      select ${tx.area} || '/files/' || f.id || '/' || (p.part ->> 0) as object, p.part ->> 0 as digest, null::bigint as size from files f cross join lateral jsonb_array_elements(f.parts) p (part) where f.area_id = ${tx.area} and f.state <> 'gone' and ${here(part`f.id`)}`
+      : of === 'releases' ? part`
+      select ${tx.area} || '/releases/' || id || '/' || archive_digest as object, archive_digest as digest, archive_size as size from releases where area_id = ${tx.area} and not is_call and ${here(part`id`)}`
+      : part`
+      select ${tx.area} || '/runs/' || id || '/' || input_digest as object, input_digest as digest, input_size as size from runs where area_id = ${tx.area} and input is null and input_digest is not null and ${here(part`id`)}
+      union all select ${tx.area} || '/runs/' || id || '/' || output_digest, output_digest, output_size from runs where area_id = ${tx.area} and output is null and output_digest is not null and ${here(part`id`)}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || input_digest, input_digest, input_size from run_steps where area_id = ${tx.area} and input is null and input_digest is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || output_digest, output_digest, output_size from run_steps where area_id = ${tx.area} and output is null and output_digest is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || input_digest, input_digest, input_size from action_attempts where area_id = ${tx.area} and input is null and input_size is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || output_digest, output_digest, output_size from action_attempts where area_id = ${tx.area} and output is null and output_digest is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from approvals where area_id = ${tx.area} and request is null and request_digest is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || request_digest, request_digest, request_size from questions where area_id = ${tx.area} and request is null and request_digest is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || run_id || '/' || answer_digest, answer_digest, answer_size from questions where area_id = ${tx.area} and answer is null and answer_digest is not null and ${ofRun}
+      union all select ${tx.area} || '/runs/' || q.run_id || '/' || o.answer_digest, o.answer_digest, o.answer_size from outside_people o join questions q on q.area_id = o.area_id and q.id = o.question_id where o.area_id = ${tx.area} and o.answer is null and o.answer_digest is not null and ${here(part`q.run_id`)}
+      union all select ${tx.area} || '/runs/' || a.run_id || '/' || o.answer_digest, o.answer_digest, o.answer_size from outside_people o join approvals a on a.area_id = o.area_id and a.id = o.approval_id where o.area_id = ${tx.area} and o.answer is null and o.answer_digest is not null and ${here(part`a.run_id`)}
+      union all select ${tx.area} || '/runs/' || q.run_id || '/' || f.digest, f.digest, f.size from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id where f.area_id = ${tx.area} and f.state <> 'gone' and ${here(part`q.run_id`)}
+      union all select ${tx.area} || '/runs/' || run_id || '/observations/' || id || '/' || kept_digest, kept_digest, kept_size from observations where area_id = ${tx.area} and kept_digest is not null and deleted_at is null and ${ofRun}
       -- a long one lies there, and its row has the name: record/private-part.ts says how
       union all select ${tx.area} || '/runs/' || run_id || '/private-' || encode(substring(body from 2 for 32), 'hex'), encode(substring(body from 2 for 32), 'hex'), ('x' || encode(substring(body from 34 for 8), 'hex'))::bit(64)::bigint
-        from conversation_sheets where area_id = ${tx.area} and length(body) = 41 and get_byte(body, 0) = 1
-    ) named where object collate "C" > ${after} order by 1 limit ${pageSize(limit, 1000)}`
-  return rows.map(({ size, ...row }) => ({ ...row, size: size === null ? null : Number(size) }))
+        from conversation_sheets where area_id = ${tx.area} and length(body) = 41 and get_byte(body, 0) = 1 and ${ofRun}`}
+    ) named order by 1`
+  return {
+    named: rows.map(({ size, ...row }) => ({ ...row, size: size === null ? null : Number(size) })),
+    next: last !== null ? { of, after: last } : of === 'runs' ? null : { of: WALK[WALK.indexOf(of) + 1]!, after: '' },
+  }
 }

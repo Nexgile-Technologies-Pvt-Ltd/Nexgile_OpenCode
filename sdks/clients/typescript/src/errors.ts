@@ -18,6 +18,7 @@ export class Refused extends NexgileError {
   readonly fields: WrongField[]
   /** The words of the area for whoever has written the text. */
   readonly say: string | null
+  /** The number of the request. The log of the Runtime has its line under it, so give it to whoever runs the Runtime. */
   readonly requestId: string | null
 
   constructor(readonly status: number, readonly details: Record<string, unknown>, readonly retryAfterMs: number | null = null) {
@@ -26,7 +27,9 @@ export class Refused extends NexgileError {
     const deeper = Array.isArray(details.details) ? (details.details[0] as { reason?: string } | undefined) : undefined
     const [reason, code] = [text('reason') ?? deeper?.reason ?? null, String(details.code ?? '')]
     const fields = Array.isArray(details.fields) ? (details.fields as WrongField[]) : []
-    super([`${status} ${reason ?? code}: ${text('message') ?? `The Runtime has answered ${status}.`}`, ...fields.map(({ field, message }) => `  ${field}: ${message}`)].join('\n'))
+    // mostly only the text of an error gets into a log
+    const number = status >= 500 && text('requestId') !== null ? ` (request ${text('requestId')})` : ''
+    super([`${status} ${reason ?? code}: ${text('message') ?? `The Runtime has answered ${status}.`}${number}`, ...fields.map(({ field, message }) => `  ${field}: ${message}`)].join('\n'))
     this.reason = reason
     this.code = code
     this.fields = fields

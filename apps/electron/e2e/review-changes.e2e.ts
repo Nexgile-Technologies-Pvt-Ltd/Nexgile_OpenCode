@@ -182,7 +182,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
 
   await window.getByRole('button', { name: /^See all/ }).last().click()
   await expect(window.getByTitle('Review changes in 2 files')).toBeVisible()
-  await window.getByRole('button', { name: 'Reject all changes in a.txt' }).click()
+  await window.getByRole('button', { name: 'Reject file: a.txt' }).click()
   await expect(window.getByText('1 change to review')).toBeVisible()
   expect(read(a)).toBe('alpha\n')
   await window.getByRole('button', { name: 'Accept all changes', exact: true }).click()

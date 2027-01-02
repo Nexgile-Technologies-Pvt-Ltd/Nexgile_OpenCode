@@ -9,6 +9,7 @@ import type { SourcesEnv } from '../sources/env.ts'
 import { waysTo } from '../sources/ways.ts'
 import type { Reader } from './lists.ts'
 import { matchOf } from './resolve.ts'
+import { NoMatch } from './why.ts'
 import type { MatchEntries } from './work.ts'
 
 /** The store of the map (CMP-1). `counts`: the text that somebody approved. `now`: the newest one, also when nobody has decided about it. Null: none, or not for this person. */
@@ -16,11 +17,18 @@ export interface MapTexts {
   text(tx: OrgTx, reader: Reader, kind: 'object' | 'match', id: string, which: 'counts' | 'now'): Promise<unknown>
 }
 
+/** The map keeps what somebody writes also with gaps, and its state beside what an entry says. Throws `NoMatch`. */
+function whole<T>(schema: { safeParse(text: unknown): { success: true; data: T } | { success: false } }, text: unknown, id: string): T {
+  const read = schema.safeParse({ ...(text as object), state: 'draft' })
+  if (read.success) return read.data
+  const { title } = text as { title?: unknown }
+  throw new NoMatch('not_complete', { entry: typeof title === 'string' && title.trim() !== '' ? title : id })
+}
+
 export function matchEntries(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, map: MapTexts): MatchEntries & { entry(tx: OrgTx, reader: Reader, id: string, which: 'counts' | 'now'): Promise<MatchEntry | null> } {
   const entry = async (tx: OrgTx, reader: Reader, id: string, which: 'counts' | 'now'): Promise<MatchEntry | null> => {
     const text = await map.text(tx, reader, 'match', id, which)
-    // the map keeps its state beside what an entry says
-    return text === null ? null : MatchEntrySchema.parse({ ...(text as object), state: 'draft' })
+    return text === null ? null : whole(MatchEntrySchema, text, id)
   }
   return {
     entry,
@@ -33,7 +41,7 @@ export function matchEntries(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, map: Map
         // an approved match stands on approved objects. Before that it can be tried with what somebody has written
         const text = (await map.text(tx, reader, 'object', id, 'counts')) ?? (which === 'now' ? await map.text(tx, reader, 'object', id, 'now') : null)
         if (text === null) continue
-        const object = ObjectSchema.parse({ ...(text as object), state: 'draft' })
+        const object: BusinessObject = whole(ObjectSchema, text, id)
         objects.set(id, object)
         const source = object.questions?.connection
         if (source === undefined || connections.has(source)) continue

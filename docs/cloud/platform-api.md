@@ -28,9 +28,22 @@ curl localhost:8081/metrics              # Prometheus text
 ```
 
 Startup needs the database (see [database.md](database.md)): the service refuses to start when PostgreSQL cannot be
-reached (`database_unavailable`) or a migration of its release is not applied (`migrations_missing`, "run bun run
-db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
+reached (`database_unavailable`), when its address leads to a pooler (`database_behind_pooler`), or when a migration
+of its release is not applied (`migrations_missing`, "run bun run db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
 `BYPASSRLS` and owns no table (`database_role_unsafe`).
+
+A wrong address of the database is told with its setting, the machine, the login and what to do, never with the password:
+
+| `event` | What is wrong |
+|---|---|
+| `database_unavailable` | Nobody knows the name of the machine, nobody listens there, it does not answer, or what answers is no PostgreSQL |
+| `database_login_refused` | The password, a login that is not there, or a server that does not let this machine in |
+| `database_missing` | There is no database of this name |
+| `database_without_tls`, `database_certificate_refused` | The server speaks no TLS, its certificate is for another name, or nobody here trusts it |
+| `database_login_unfit` | The login has not the rights of `nexgile_app` (`DATABASE_URL`) or `nexgile_system` (`DATABASE_SYSTEM_URL`), or the two are exchanged: with the rights of `nexgile_system` the requests of one organisation would read the rows of all |
+| `database_addresses_apart` | The two addresses lead to two databases |
+
+A port that another program has, and an address that the machine has not, are told with `listener_unusable`.
 
 Always start the service from `apps/platform-api` (the scripts above do). Bun reads `bunfig.toml` only from the
 current folder, and the repository root's `bunfig.toml` preloads the desktop app's AI fetch interceptor
@@ -69,7 +82,16 @@ never lands in a layer: `--build-arg HTTPS_PROXY=… --secret id=extra_ca,src=<c
 
 Every variable is read once at startup by `src/config.ts`. Problems are collected and reported together in one
 `fatal` line (`event: config_invalid`), and the process exits 1. An empty value counts as unset. Any variable that
-starts with `PLATFORM_` and is not in this table stops startup naming it, so a typo never runs with a default.
+starts with `PLATFORM_` and is not in this table stops startup naming it, so a typo never runs with a default. Any
+other name stops it when it is nearly one of this table and the right one is not set (`DATABSE_URL`): the line then
+asks for the right one.
+
+What is written wrongly around a value is told for every setting, without a part of the value
+(`src/config-slips.ts`): quotation marks around it, a placeholder that nothing has filled in (`${NAME}`, `$(NAME)`,
+`{{ … }}`, `<your key>`, `changeme`), a remark behind a `#`, the name of the setting itself, a sign that nobody sees, and
+a name of a machine with a sign that no name has (`https://app.example.com;`). One line break at the end of a secret is
+taken away, as from the file of a secret; another space around a secret is told. The spaces around every other value
+are taken away.
 
 | Variable | Default | Rules |
 |---|---|---|
@@ -93,6 +115,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_EDGE_SECRET_PREVIOUS` (or `_FILE`) | unset | Also accepted, for a rotation: set the new value as `PLATFORM_EDGE_SECRET` and the old one here, change the edge, then remove this. Only with `PLATFORM_EDGE_SECRET`, and different from it. The startup line shows `edge_secret_rotation` |
 | `PLATFORM_PREVIEWS_ADDRESS` | unset: no app gets an address | The address below which each [preview](previews.md) has its own (SHW-1), such as `https://previews.example.net`: a domain that is registered for nothing else, never one below the domain of `PLATFORM_PUBLIC_URL`. `https`, except below `localhost`. The flag `cloud.previews` turns it on for an organisation. The startup line shows `previews_address` |
 | `PLATFORM_PREVIEWS_DAYS` | `7` | 1–7; how long a preview works at most |
+| `PLATFORM_ATTACK_TEST_DOMAINS` | unset: only names under `.test` | Comma-separated domains, such as `staging.example.org`, whose own name and every name below may be the target of an [attack test](attack-tests.md#which-names-may-be-a-target) besides those under `.test`, for every organisation. Each target still needs its proof and its agreement. A public ending (`org`, `co.uk`) and a domain of the installation or its previews are refused at the start. The startup line shows `attack_test_domains` |
 | `PLATFORM_INBOUND_MAIL_DOMAIN` | unset: this deployment takes no emails | The domain of the projects' addresses for forwarded emails (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)), such as `in.example.com`; a domain of its own, whose emails all go to the mail Worker ([fly.md](fly.md#emails-to-projects)). Needs `PLATFORM_INBOUND_MAIL_SECRET`. The flag `specs.knowledge_mail` turns it on for an organisation |
 | `PLATFORM_INBOUND_MAIL_SECRET` (or `_FILE`) | unset; required with the domain | What the mail Worker sends in `X-Nexgile-Mail-Secret`: at least 32 visible ASCII characters. `POST /api/v1/webhooks/mail` answers 401 without it, before the email is read |
 | `PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS` (or `_FILE`) | unset | Also accepted, for a rotation, as with the edge secret |
@@ -116,7 +139,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `60` | 1–86400; a claimed job's lock, extended every third of it while the job runs (every second while the database does not answer). A job whose worker was killed is claimed again when it passes; until then the work behind it waits, such as the next messages of a Cowork thread. A worker that is told to stop ends its jobs first |
-| `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test` |
+| `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test`. In an installation for one organisation it can [change](single-customer.md#another-sign-in-service) |
 | `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production` only while `PLATFORM_EMAIL_SIGNIN` is off. Unset, people sign in by email alone (the startup line `identity_email_only`); unset with the sign-in by email off, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
 | `PLATFORM_EMAIL_SIGNIN` | `true`; `false` in `staging` and `production` with `PLATFORM_SINGLE_ORG=1`, where `true` is refused | The sign-in by email with an 8-digit code ([sign-in.md](sign-in.md#sign-in-by-email), ADR 0013): people sign in and sign up without the account server. `false` turns its routes off (404) |
 | `PLATFORM_OIDC_CLIENT_SECRET` (or `PLATFORM_OIDC_CLIENT_SECRET_FILE`) | unset | The client's secret, sent with HTTP Basic; unset for a public client. A secret: never logged (`oidc_client_secret_set` in the startup line) |
@@ -156,7 +179,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `CLOUDS_FAKE_URL` | unset | Where the made-up clouds of the local stack answer for Amazon, Google, Azure and Vault when Settings, Cloud sign-in checks one ([local-stack.md](local-stack.md#fake-clouds)): an `http` address without a path. Refused in `staging` and `production`; unset, the real ones are called |
 | `PLATFORM_IDENTITY_ISSUER` | `PLATFORM_PUBLIC_URL` | The address that customers' clouds trust as the maker of the tokens ([cloud-sign-in.md](cloud-sign-in.md)), when it is another than the app's: `https`, in small letters, without a slash at its end. `/.well-known/openid-configuration` and `/.well-known/jwks.json` must answer there. **Never change it** once a customer uses it: every rule in their clouds names it |
 | `STUDIO_TRIALS_PROVIDER` | `none` | Where the Runtimes for trials of Studio run (HST-1, [trial-runtime-operators.md](../agents/trial-runtime-operators.md) has the steps and what a trial costs): `fly-machines`, `kubernetes`, or `made-up` (programs of this computer, refused in `staging` and `production`). Without it there are no trials, whatever `studio.gaps.hst` says. Every other `STUDIO_TRIALS_…` counts only with it, and a name that is none of them stops startup |
-| `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_IMAGE` | unset; required with a provider (the image not with `made-up`) | The address below which each trial has its own, `https` and never the platform's own or one above it; where the machines are, in words; and the image of `infra/trial`, by digest |
+| `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_IMAGE` | unset; required with a provider (the image not with `made-up`) | The address below which each trial has its own, `https` and on another domain than the platform's own; where the machines are, in words; and the image of `infra/trial`, by digest |
 | `STUDIO_TRIALS_RUNNER_…` | as the `RUNNER_…` below | The settings of the trials' provider: each `RUNNER_…` of this page with `STUDIO_TRIALS_` before it. The workspaces' own do not count for the trials, and `STUDIO_TRIALS_RUNNER_FLY_APP` (`…_K8S_NAMESPACE`) must be another one than theirs |
 | `STUDIO_TRIALS_MODEL_KEY` (or `_FILE`) | unset; required with a provider | The key of the account at the maker of the models that the trials use. Never logged, and never sent to a machine |
 | `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODELS` | `https://api.anthropic.com`, and three models | The maker (it speaks the Messages API), and `<role>=<model>:<US dollars for a million tokens in>:<and out>` separated by commas, with one for `main` |
@@ -314,8 +337,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store on the `default` plan (`storage.bytes.max`; [usage-and-quotas.md](usage-and-quotas.md), [object-storage.md](object-storage.md), "Limits and quota") |
 | `PLATFORM_EMAIL_PROVIDER` | `log` in `development`, `memory` in `test`, `smtp` in `staging` and `production` | Where notification emails go (PLT-12, [notifications.md](notifications.md)): `log` writes each email as a file to `PLATFORM_EMAIL_DIR`, `memory` keeps them in the process, `smtp` sends them, `none` is for an installation [without a mail server](single-customer.md#without-a-mail-server). `production` accepts only `smtp` and `none`, and `none` only where people sign in with the company's sign-in. The local stack sets `smtp` with Mailpit |
 | `PLATFORM_SMTP_URL` (or `_FILE`) | unset; required with `smtp` | `smtp://host:port` or `smtps://host:port`, with the user name and password of a production provider (a secret: the startup line shows only `email_smtp_host`). Outside `development` and `test` TLS is required: `smtps://`, or `smtp://…?requireTLS=true` for STARTTLS; a server without STARTTLS is then refused. `smtp://127.0.0.1:1025` (Mailpit) in the local stack |
+| `PLATFORM_SMTP_MICROSOFT_TENANT`, `PLATFORM_SMTP_MICROSOFT_CLIENT_ID`, and one of `PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET` (or `_FILE`), `PLATFORM_SMTP_MICROSOFT_CERTIFICATE` (or `_FILE`) and `PLATFORM_SMTP_MICROSOFT_TOKEN_FILE` | unset | The application that signs in to [a mailbox of Microsoft 365](notifications.md#a-mailbox-of-microsoft-365) in place of a password. `PLATFORM_SMTP_URL` then names the mailbox and no password. The certificate is a PEM text with its private key (RSA). The token file is the absolute path of the token that a cluster gives to a pod. The startup line shows only `email_signs_in_at_microsoft` |
 | `PLATFORM_EMAIL_FROM` | `Nexgile <no-reply@nexgile.localhost>`; required in `staging` and `production` | The sender, `Name <address>` or an address |
-| `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email |
+| `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email: a mailbox that somebody of yours reads. The footer of each email names it. Without it, the footer says that nobody reads a reply |
 | `PLATFORM_EMAIL_DIR` | `./.data/emails` | The `log` provider's folder, relative to the folder platform-api runs in (`apps/platform-api/.data/emails/`, ignored by git) |
 | `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
 | `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced, but not while there are [signatures](../specs/signatures.md) sealed with it: a check could not say then whether their record was changed |
@@ -376,6 +400,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
 `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, `OBJECT_STORAGE_ACCESS_KEY_ID_FILE`, `OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE`, `PLATFORM_SMTP_URL_FILE`,
+`PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET_FILE`, `PLATFORM_SMTP_MICROSOFT_CERTIFICATE_FILE`,
 `PLATFORM_UNSUBSCRIBE_KEY_FILE`, `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS_FILE`,
 the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
@@ -385,7 +410,7 @@ line (`event: startup`) prints the configuration without secrets (`metrics_prote
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
 `runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
 `object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `access`,
-`path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, the email fields (`email_provider`, `email_smtp_host`,
+`path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, the email fields (`email_provider`, `email_smtp_host`, `email_signs_in_at_microsoft`,
 `email_from`, `email_dir` with the `log` provider, `email_max_per_minute`; never the SMTP URL), `unsubscribe_signing`,
 `unsubscribe_previous_count`, `sse_max`, and with the Docker provider `runner_docker_network`,
 `runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
@@ -572,6 +597,21 @@ route needs an entry in `test/isolation-fixtures.ts` (a `setup` that makes the r
 names any route without one, and the type `Record<RouteId, IsolationFixture>` makes it a compile error.
 [Writing a fixture](organisations-and-roles.md#the-tenant-isolation-suite-and-writing-a-fixture).
 
+### What a form takes is kept, and read again
+
+The browser checks each answer against the schema of its route, and a page whose answer does not fit breaks for everybody, until somebody changes
+the row by hand. And what a schema lets through and the database or another part refuses is an "internal error" for whoever sent it. So:
+
+- **A limit is the same in all its places**: the schema of the request, the check of the table, and the answer. Where the database counts bytes,
+  it has room for three times as many as the form takes signs, because a Chinese or Hindi letter has three.
+- **A rule of a service that we write to is in the schema too**, such as the 64 signs before the @ of an email address (`Email`).
+- **A list in an answer has no smaller limit than what may be written**, counted over everybody who may add to it, or it comes in pages.
+
+`test/largest-values.integration.ts` calls each route of Studio that writes with the largest request that its schema takes
+(`test/helpers/largest.ts`), from the fixtures of the isolation suite, and then reads everything that shows the thing. A new route is in it by
+itself. Another part of the service is asked by hand: `LARGEST_OF='^specs\.' bun run test:platform largest-values`. Where a fixture writes a row
+that no program writes, the answer does not fit either: repair the fixture.
+
 ### Idempotency-Key
 
 A create route a client may retry (workspaces, tasks, work items, exports and similar) declares
@@ -749,7 +789,7 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
-`db_disk_full`, `db_no_changes`, `db_deadlock` (with `waited_at`, the table), `db_unavailable`, `db_pool_replaced`, `db_plans_anew`, `db_plan_anew`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
+`db_disk_full`, `db_no_changes`, `db_deadlock` (with `waited_at`, the table), `db_new_shape`, `db_unavailable`, `db_pool_replaced`, `db_plans_anew`, `db_plan_anew`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
 `job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body), `idempotency_overtaken` (an attempt that

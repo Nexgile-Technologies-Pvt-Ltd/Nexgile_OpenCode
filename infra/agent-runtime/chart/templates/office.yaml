@@ -4,7 +4,10 @@
 {{- if not (regexMatch "(?m)^office:" (include "agents.settings" .)) }}
 {{- fail (printf "office.enabled is true, and the settings of the Runtime do not name the service, so nobody would use it. Write into them: office: { address: \"http://%s:4170\", requireTls: false, key: … }" $name) }}
 {{- end }}
-{{- $settings := dict "listen" "0.0.0.0:4170" "atOnce" $office.atOnce "key" (dict "file" "/run/secrets/office/key") | toYaml }}
+{{- $settings := dict "listen" "0.0.0.0:4170" "atOnce" $office.atOnce "key" (dict "file" "/run/secrets/office/key") }}
+{{- if $office.keySecret.oldKey }}
+{{- $_ := set $settings "oldKey" (dict "file" "/run/secrets/office/old-key") }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,7 +15,7 @@ metadata:
   labels: {{- include "agents.labels" . | nindent 4 }}
 data:
   office.yaml: |
-    {{- $settings | nindent 4 }}
+    {{- toYaml $settings | nindent 4 }}
 ---
 # LibreOffice opens the files here. A file can be made to take such a large program over, so this one has no secret but the key that the Runtime
 # sends, no right in the cluster and no way to anywhere
@@ -35,7 +38,7 @@ spec:
         app.kubernetes.io/component: office
       annotations:
         # other settings, other pods
-        checksum/settings: {{ $settings | sha256sum }}
+        checksum/settings: {{ toYaml $settings | sha256sum }}
     spec:
       {{- include "agents.pod" . | nindent 6 }}
       terminationGracePeriodSeconds: 15
@@ -77,7 +80,7 @@ spec:
           secret:
             secretName: {{ required "office.keySecret.name is missing: the Secret with the key that the Runtime sends to the service for files of old Office programs." $office.keySecret.name }}
             defaultMode: 0440
-            items: [{ key: {{ $office.keySecret.key }}, path: key }]
+            items: [{ key: {{ $office.keySecret.key }}, path: key }{{ with $office.keySecret.oldKey }}, { key: {{ . }}, path: old-key }{{ end }}]
 ---
 apiVersion: v1
 kind: Service

@@ -616,7 +616,7 @@ function changesOf(block: Block, index: number): ReturnedChange[] {
   const wordBeside = (piece: number, step: -1 | 1): number => {
     let text = ''
     for (let i = piece; block.pieces[i]?.change === null && block.pieces[i]!.alt === undefined; i += step) text = step < 0 ? block.pieces[i]!.text + text : text + block.pieces[i]!.text
-    return (step < 0 ? /\S+\s*$/ : /^\s*\S+/).exec(text)?.[0].length ?? 0
+    return (step < 0 ? /(?<!\S)\S+\s*$/ : /^\s*\S+/).exec(text)?.[0].length ?? 0
   }
   const finishSpaces = () => {
     if (spaces) out.push({ ...spaces.change, text: spaces.text + own.slice(spaces.end, spaces.change.span!.to) })

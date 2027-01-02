@@ -34,6 +34,7 @@ import { getBrowserSitePolicy } from '@nexgile/shared/config/storage'
 import { browserProjectFilePaths, browserProjectSiteRules, listBrowserProjectApprovals } from '@nexgile/shared/config/browser-project-approval'
 import { statSync } from 'node:fs'
 import type { BrowserInstance } from './types'
+import { fileRefusal, type PageRequest } from './file-pages'
 import { mainLog } from '../logger'
 import { VITE_DEV_SERVER_URL } from './constants'
 import { buildBlockedPageHtml, BLOCKED_PAGE_TITLE, type RefusedDecision } from '@nexgile/server-core/browser/site-blocked'
@@ -219,18 +220,25 @@ function contentsForRequest(manager: BrowserPaneManager, wcId: number): WebConte
   return browserContents(manager).find((wc) => wc.id === wcId)
 }
 
+/** What the site rules and the rules for files (`file-pages.ts`) say about one request of a page. */
+export function decisionForRequest(this: BrowserPaneManager, details: PageRequest): SitePolicyDecision {
+  const instance = typeof details.webContentsId === 'number' ? instanceForContents(this, details.webContentsId) : undefined
+  const refusedFile = fileRefusal.call(this, details, instance)
+  if (refusedFile) return refusedFile
+  return details.resourceType === 'mainFrame' || details.resourceType === 'subFrame' ? this.checkSitePolicy(details.url, instance) : { allowed: true }
+}
+
 /**
  * Called from the browser session's onBeforeRequest for every request. Returns true when the
- * request must be cancelled (a page or frame of a refused site); a refused main-frame load then
- * shows the explanation.
+ * request must be cancelled (a page or frame of a refused site, a file the page may not have); a
+ * refused main-frame load then shows the explanation.
  */
 export function shouldCancelForSitePolicy(
   this: BrowserPaneManager,
-  details: { url: string; resourceType?: string; webContentsId?: number },
+  details: PageRequest,
 ): boolean {
   const type = details.resourceType
-  if (type !== 'mainFrame' && type !== 'subFrame') return false
-  const decision = this.checkSitePolicy(details.url, typeof details.webContentsId === 'number' ? instanceForContents(this, details.webContentsId) : undefined)
+  const decision = this.decisionForRequest(details)
   if (decision.allowed) return false
 
   const wcId = details.webContentsId

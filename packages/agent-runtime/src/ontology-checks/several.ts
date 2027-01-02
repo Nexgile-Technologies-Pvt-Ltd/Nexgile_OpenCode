@@ -8,6 +8,7 @@ export const askSeveral: AskSeveral = (given) => {
   let loading: Promise<ReturnType<AskSeveral>> | undefined
   const ask = (): Promise<ReturnType<AskSeveral>> => (loading ??= import('@nexgile/data-across/check').then((loaded) => loaded.askSeveral(given)))
   return {
+    today: given.today,
     part: async (question) => (await ask()).part(question),
     rates: async (question) => (await ask()).rates(question),
     firstDay: async (at) => (await ask()).firstDay(at),

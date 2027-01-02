@@ -3,6 +3,7 @@
  * is a value of a row, a group, or a number over many rows, and only the last one can become a number of the map.
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import { functionsIn, isSum } from '../from-models/formula.ts'
 import { Notes, type Columns, type Found, type Names } from '../from-models/scope.ts'
 import type { ColumnKind } from '../from-sql/describe.ts'
@@ -17,7 +18,7 @@ import { isOverRows, type Output, type Query, type Source } from './read.ts'
 export interface QueryTable {
   /** As everybody here calls it: the name in its source. */
   id: string
-  columns: ReadonlyMap<string, { kind?: ColumnKind; canBeMissing: boolean }>
+  columns: ReadonlyMap<string, { kind?: ColumnKind; canBeMissing: boolean; /** Days stand there as digits. */ written?: WrittenDay }>
   /** Columns that are unique together. Without one, nobody knows whether a join brings a row twice. */
   keys: readonly (readonly string[])[]
 }
@@ -103,7 +104,8 @@ export class Together implements Columns {
   constructor(engine: Engine | null) { this.engine = engine }
   add(table: QueryTable, join: Source['join']): void { this.tables.set(table.id, table); if (join === 'left') this.beside.add(table.id) }
   step(): void { if (--this.steps < 0) throw new Untold('too_large') }
-  kindOf({ table, field }: ColumnName): ColumnKind | undefined { return this.tables.get(table)?.columns.get(field)?.kind }
+  kindOf({ table, field }: ColumnName): ColumnKind | undefined { const column = this.tables.get(table)?.columns.get(field); return column?.written ? 'date' : column?.kind }
+  writtenOf({ table, field }: ColumnName): WrittenDay | undefined { return this.tables.get(table)?.columns.get(field)?.written }
   isKnown(): boolean { return true }
   canBeMissing({ table, field }: ColumnName): boolean { return this.beside.has(table) || (this.tables.get(table)?.columns.get(field)?.canBeMissing ?? true) }
   isLearned(): boolean { return false }
@@ -342,7 +344,9 @@ export class Level implements Names<Sql> {
     const formula = new Formula(main, this, this.together, notes, this.together.engine).outside(rates.out(this.whole(sql, rows)), yes)
     if (columnsOf(formula).some(({ table }) => table === rates.found?.table)) throw new Untold('changes_values', rates.found!.table)
     this.countsOnce(formula, space, rates.found)
-    const tables = new Set(columnsOf(formula, space.when).map(({ table }) => table))
+    // `count(o.id)` of a query that names only its customers besides: what is counted are the orders. And a day is one of its own table
+    const over = functionsIn(formula).flatMap((one) => ('over' in one && typeof one.over === 'string' ? [one.over] : []))
+    const tables = new Set([...columnsOf(formula, space.when).map(({ table }) => table), ...over, ...(day ? [day.column.table] : [])])
     if (tables.size === 0) tables.add(main)
     for (const id of tables) { const needs = space.used.get(id)?.needs; if (needs) throw needs }
     for (const { table, join, needs } of space.used.values()) if (needs && join !== 'left' && table.id !== rates.found?.table) throw needs

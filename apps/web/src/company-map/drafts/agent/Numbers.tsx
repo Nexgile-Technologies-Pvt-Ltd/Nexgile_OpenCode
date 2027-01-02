@@ -67,7 +67,7 @@ function Row({ number, all, slug, orgId, run, onAnswer }: { number: CompanyMapDr
       <p className="min-w-0"><Head of="how" />{how === null ? <span className="text-secondary">{reason}</span> : <bdi className="font-mono wrap-anywhere">{how}</bdi>}</p>
       <div className="min-w-0"><Head of="place" /><Places number={number} slug={slug} orgId={orgId} /></div>
       <div className="flex min-w-0 flex-col items-start gap-1">
-        {tried && <span className={`${CHIP} ${TONES[tried.tone]} h-auto min-h-6 whitespace-normal wrap-anywhere`} data-tried={tried.tone}>{tried.text}</span>}
+        {tried && <span className={`${CHIP} ${TONES[tried.tone]} h-auto min-h-6 !whitespace-normal wrap-anywhere`} data-tried={tried.tone}>{tried.text}</span>}
         {days !== null && tried !== null && <span className="text-secondary">{days}</span>}
         {reason !== null && how !== null && <span className="text-secondary wrap-anywhere" data-number-why="">{reason}</span>}
         {asked && onAnswer && <SecondaryButton onClick={() => onAnswer(asked.id)} className="min-h-8 text-label-sm pointer-coarse:min-h-11" data-number-answer="" aria-label={t(asked.asks === 'limit' ? 'companyMap.agent.numbers.answerAbout' : 'companyMap.agent.numbers.answerFor', { name: written(number.title) })}>{t('companyMap.agent.numbers.answer')}</SecondaryButton>}

@@ -142,12 +142,12 @@ export const inboxRoutes = [
       const person = await personHere(ctx)
       const names = namesOf(person).filter((name) => {
         const isPerson = name.startsWith('person:')
-        return query.role !== undefined ? name === query.role : query.for === 'me' ? isPerson : query.for === 'role' ? !isPerson : true
+        return (query.role === undefined || name === query.role) && (query.for === undefined || isPerson === (query.for === 'me'))
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
         const { page: entries, last } = pageOf(await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), goesOut: query.later === 'yes', until: query.until, search: query.search, after: query.after, limit: query.limit + 1 }), query.limit)
-        const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
+        const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))] })).map((run) => [run.id, run]))
         return {
           entries: entries.map((entry) => {
             const run = runs.get(entry.runId)
@@ -319,10 +319,9 @@ export const inboxRoutes = [
     who: PEOPLE,
     summary: 'The approvals that the person can decide together with this one, itself included. Only when the package allows it, and says why.',
     params: ApprovalPath,
-    answer: z.object({ reason: z.string().nullable(), approvals: z.array(AlikeLine) }),
+    answer: z.object({ reason: z.string().nullable(), approvals: z.array(AlikeLine), /** There are more of them: they stand here when these are decided. */ more: z.boolean() }),
     async handle(ctx) {
-      const { reason, approvals } = await alikeOf(ctx.runtime, ctx.area, await personHere(ctx), ctx.params.approval, MOST_TOGETHER)
-      return { reason, approvals }
+      return await alikeOf(ctx.runtime, ctx.area, await personHere(ctx), ctx.params.approval, MOST_TOGETHER)
     },
   }),
   route({
@@ -407,9 +406,12 @@ export const inboxRoutes = [
     method: 'GET',
     path: `${AREA}/unknown-results`,
     who: { kind: 'roles', roles: ['operator', 'auditor'], people: true },
-    summary: 'What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most.',
-    answer: z.object({ results: z.array(UnknownLine) }),
-    handle: async ({ runtime, area }) => ({ results: await unknownLines(runtime, area) }),
+    summary: 'What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. What does not fit comes first, and the oldest first in both: 200 at most, and `total` says how many there are.',
+    answer: z.object({ results: z.array(UnknownLine), /** Of all of them. */ total: z.int() }),
+    async handle({ runtime, area }) {
+      const [results, total] = [await unknownLines(runtime, area), await countUnknown(runtime, area)]
+      return { results, total: Math.max(total, results.length) }
+    },
   }),
   route({
     id: 'unknown_results.get',

@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { Eye, Split, TriangleAlert } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { isOfNumbers, writeSheet, writeSheetHtml, type BesideBasis, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { eachRow, withRow } from '../../specs/views/model/grid-nav'
 import { chosen, completed, isOpen, newRowOf, otherwiseRowOf, textAt } from './edits'
 import { at, commandFor, edges, type Area, type Command, type Mode, type Place } from './keys'
@@ -293,14 +293,14 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
 
   // --- Drawing -----------------------------------------------------------------------------------------------------------------------------
 
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const virtualizer = useVirtualizer({
     count: size.rows,
     getScrollElement: () => region.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
     // the row with the focus is drawn also when it is scrolled away
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(size.rows) : withRow(defaultRangeExtractor(range), active.row < size.rows ? active.row : null)), [active.row, isPrinting, size.rows]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(size.rows) : withRow(defaultRangeExtractor(range), active.row < size.rows ? active.row : null)), [active.row, isWhole, size.rows]),
     ...(initialRect && { initialRect }),
   })
   const template = useMemo(() => [HEAD_WIDTH, ...widths].map((width) => `${width}px`).join(' '), [widths])

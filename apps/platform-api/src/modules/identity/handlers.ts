@@ -73,6 +73,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
   'auth.signOut': HandlerDef<Routes['auth.signOut']>
   'me.get': HandlerDef<Routes['me.get']>
   'me.update': HandlerDef<Routes['me.update']>
+  'me.broken_page': HandlerDef<Routes['me.broken_page']>
   'me.sessions.list': HandlerDef<Routes['me.sessions.list']>
   'me.sessions.revoke': HandlerDef<Routes['me.sessions.revoke']>
   'me.sessions.revokeOthers': HandlerDef<Routes['me.sessions.revokeOthers']>
@@ -363,6 +364,17 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         if (!profile) throw new ApiError('unauthenticated')
         const { language, ...said } = profile
         return { ...said, ...(body.language !== undefined && { language }) }
+      },
+    },
+
+    'me.broken_page': {
+      authz: signedIn,
+      // a page on which everything breaks says so ten times (`@nexgile/ui/broken-page`)
+      rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
+      audit: { none: 'a line of the log, and nothing of the person or an organisation changes' },
+      async handle(ctx, { body: { page, error, at, release, isGone } }) {
+        ctx.log.error('A page of the app broke in a browser', { event: 'page_broke', page, mistake: error, ...(at !== null && { at }), ...(release !== null && { release }), stands: !isGone })
+        return { number: ctx.requestId }
       },
     },
 

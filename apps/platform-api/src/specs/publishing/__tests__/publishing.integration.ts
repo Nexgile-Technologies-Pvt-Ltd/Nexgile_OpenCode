@@ -15,7 +15,7 @@ import { pdfFile } from '../../../doc-files/__tests__/pdf-files.ts'
 import { PIXEL } from '../../../doc-files/__tests__/template-fixtures.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import {
-  A, addTarget, ADDRESS, answers, app, approve, audits, c, call, capture, clear, closeWorld, connections, errorOf, good, graph, jobs, keyOf, library, mayWrite, newSpec, openWorld, P, pages, pageThere, project,
+  A, addTarget, ADDRESS, answers, app, approve, audits, c, call, capture, clear, closeWorld, connections, errorOf, good, graph, jobs, keyOf, library, mayWrite, newProject, newSpec, openWorld, P, pageCalled, pages, pageThere, project,
   projectPath, publication, publicationPath, publishing, publishTo, reopen, run, server, space, targetBody, targetsPath, TEXT, TOKEN, w, wikis, write, writes, type Spec, orgPath,
 } from './publishing-world.ts'
 
@@ -248,6 +248,93 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect((await pages(spec))[1]!.title).toBe(`Pay by card: Requirements (${key})`)
   })
 
+  /** The connection ends after the page was made, and before we hear of it. */
+  const loseAnswer = (skip = 0) => server.fail({ method: 'POST', path: /\/(api\/v2\/pages|rest\/api\/content)$/, skip }, { kind: 'cut', afterBytes: 0 })
+  /** The next run, when the place is asked again. */
+  const again = async () => {
+    w.clock.now += 5 * 60_000
+    return run()
+  }
+
+  test('a page whose answer got lost is the one that is used, each of them', async () => {
+    await publishing(kind)
+    const spec = await newSpec()
+    await approve(spec)
+    for (const known of [0, 1]) {
+      loseAnswer()
+      expect(await again()).toEqual({ failed: 1 })
+      expect(await publication(spec)).toMatchObject({ state: 'failed', problem: 'unreachable' })
+      expect(await pages(spec)).toHaveLength(known)
+      expect(wikis[kind].pageCount()).toBe(2 + known)
+    }
+    expect(await again()).toEqual({ published: 1 })
+    // with the home page of the space
+    expect(wikis[kind].pageCount()).toBe(3)
+    expect((await at(spec)).map((p) => [p!.title, p!.version])).toEqual([['Pay by card', 2], ['Pay by card: Requirements', 2]])
+    expect((await at(spec))[1]!.body).toContain('The falcon lands at noon.')
+    expect((await w.t.admin`select 1 from spec_publications where spec_id = ${spec.id} and asked is null`).length).toBe(1)
+  })
+
+  test('... also when the spec has another name and another approval by then', async () => {
+    await publishing(kind)
+    const spec = await newSpec()
+    await approve(spec)
+    loseAnswer(1)
+    expect(await again()).toEqual({ failed: 1 })
+    good(await w.call(P.owner, 'PATCH', orgPath(`/specs/${spec.id}`), { title: 'Pay with a card' }))
+    await reopen(spec)
+    expect(await again()).toEqual({ published: 1 })
+    expect(wikis[kind].pageCount()).toBe(3)
+    expect((await at(spec)).map((p) => p!.title)).toEqual(['Pay with a card', 'Pay with a card: Requirements'])
+    expect((await at(spec))[1]!.body).toContain('A newer version is being worked on')
+  })
+
+  test('... but never one that somebody else made, wrote in or has: ours gets the key', async () => {
+    await publishing(kind)
+    const spec = await newSpec()
+    await approve(spec)
+    const link = `<p>See <a href="https://studio.test/o/x">Open in Nexgile</a></p>`
+    const theirs = space[kind].addPage({ title: 'Pay by card', body: link })
+    // what gets lost is "this title is taken"
+    loseAnswer()
+    expect(await again()).toEqual({ failed: 1 })
+    // taken, with the key behind it, and then its document
+    loseAnswer(2)
+    expect(await again()).toEqual({ failed: 1 })
+    const lost = (await pageCalled(kind, 'Pay by card: Requirements'))!
+    wikis[kind].change(lost, { body: '<p>Somebody writes here already.</p>' })
+    expect(await again()).toEqual({ published: 1 })
+    const key = await keyOf()
+    expect((await at(spec)).map((p) => p!.title)).toEqual([`Pay by card (${key})`, `Pay by card: Requirements (${key})`])
+    expect(await pageThere(kind, theirs)).toMatchObject({ body: link, version: 1 })
+    expect(await pageThere(kind, lost)).toMatchObject({ body: '<p>Somebody writes here already.</p>', version: 2 })
+  })
+
+  test('... nor the one of a spec with the same name in another project, which says nothing but its first lines yet either', async () => {
+    const target = await publishing(kind)
+    const other = await newProject('Other shop')
+    await publishTo(target.id, 'all', other)
+    const specs = [await newSpec(), await newSpec('Pay by card', undefined, other)]
+    await approve(specs[0]!)
+    loseAnswer()
+    expect(await again()).toEqual({ failed: 1 })
+    const first = (await pageCalled(kind, 'Pay by card'))!
+    await approve(specs[1]!)
+    await w.t.admin`update spec_publications set due_at = ${new Date(w.clock.now + HOUR)} where spec_id = ${specs[0]!.id}`
+    await w.t.admin`update spec_publications set due_at = ${new Date(w.clock.now)} where spec_id = ${specs[1]!.id}`
+    loseAnswer()
+    expect(await again()).toEqual({ failed: 1 })
+    await w.t.admin`update spec_publications set due_at = ${new Date(w.clock.now)}`
+    expect(await again()).toEqual({ published: 2 })
+    const key = await keyOf(other)
+    expect([(await pages(specs[0]!)).map((r) => r.title), (await pages(specs[1]!)).map((r) => r.title)]).toEqual([
+      ['Pay by card', 'Pay by card: Requirements'],
+      [`Pay by card (${key})`, `Pay by card: Requirements (${key})`],
+    ])
+    expect((await pages(specs[0]!))[0]!.external_id).toBe(first)
+    expect(wikis[kind].pageCount()).toBe(5)
+  })
+
   test('while what is changed there is not brought back, it is written over with the approved text at the next approval', async () => {
     jobs.edits = false
     await publishing(kind)
@@ -318,6 +405,35 @@ describe('sharepoint', () => {
     expect(await textOfPdf(rows[1]!.external_id)).toContain('A newer version is being worked on')
     expect(await textOfPdf(rows[0]!.external_id)).not.toContain('A newer version is being worked on')
     expect((await pages(spec)).map((r) => r.external_id)).toEqual(rows.map((r) => r.external_id))
+  })
+
+  test('a file whose answer got lost is the one that is used; one of the same name that somebody else put there stays', async () => {
+    await publishing('sharepoint')
+    const spec = await newSpec()
+    await approve(spec)
+    const lose = () => server.fail({ method: 'PUT', path: 'conflictBehavior=fail' }, { kind: 'cut', afterBytes: 0 })
+    lose()
+    expect(await run()).toEqual({ failed: 1 })
+    expect([await pages(spec), files()]).toEqual([[], 1])
+    const id = library.idOf('Specs/Pay by card - Requirements.pdf')
+    await write(spec, TEXT.replace('noon', 'dusk'))
+    await reopen(spec)
+    await approve(spec)
+    w.clock.now += 5 * 60_000
+    expect(await run()).toEqual({ published: 1 })
+    expect((await pages(spec)).map((r) => [r.external_id, r.title])).toEqual([[id, 'Pay by card - Requirements.pdf']])
+    expect(files()).toBe(1)
+    expect(await textOfPdf(id)).toContain('The falcon lands at dusk.')
+
+    library.addFile('Specs/Fees - Requirements.pdf', 'theirs')
+    const fees = await newSpec('Fees')
+    await approve(fees)
+    lose()
+    expect(await run()).toEqual({ failed: 1 })
+    w.clock.now += 5 * 60_000
+    expect(await run()).toEqual({ published: 1 })
+    expect((await pages(fees)).map((r) => r.title)).toEqual([`Fees - Requirements (${await keyOf()}).pdf`])
+    expect(files()).toBe(3)
   })
 
   test('a file that somebody has open is tried again; one that was deleted is told', async () => {
@@ -417,6 +533,27 @@ describe('what may pass by itself', () => {
     server.clearFaults()
     await run()
     expect((await publication(spec)).documents[0]).toMatchObject({ version: later, newerVersion: false })
+  })
+
+  test('a new credential while a spec is published with the old one: the run fails with the old one, and the next one publishes', async () => {
+    const target = await publishing()
+    const spec = await newSpec()
+    await approve(spec)
+    const next = `another-${TOKEN}`
+    mayWrite('confluence_cloud', ['SPECS'], next)
+    // the first page is being written when somebody takes the old credential back there and gives the new one here
+    server.fail({ method: 'POST', times: 1 }, { kind: 'slow', ms: 1500 })
+    const asked = server.seen.length
+    const running = run()
+    while (!server.seen.slice(asked).some((r) => r.method === 'POST')) await Bun.sleep(20)
+    wikis.confluence_cloud.revoke(TOKEN)
+    good(await call(P.owner, 'PUT', targetsPath(`/${target.id}/credential`), { credential: { token: next } }))
+    expect(await running).toEqual({ failed: 1 })
+    expect(await publication(spec)).toMatchObject({ state: 'waiting', problem: null, target: { state: 'ok' } })
+    // nobody has to approve it or to press anything once more
+    expect(await run()).toEqual({ published: 1 })
+    expect(await publication(spec)).toMatchObject({ state: 'published', problem: null })
+    expect(await run()).toEqual({})
   })
 })
 

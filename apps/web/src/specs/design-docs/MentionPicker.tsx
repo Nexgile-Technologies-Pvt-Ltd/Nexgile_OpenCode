@@ -28,10 +28,11 @@ import { N } from '@nexgile/spec-editor'
 import { MENTION_LIMITS, MENTION_TARGET_KINDS, type MentionTarget, type MentionTargetKind } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { keepsItsPlace } from '../../settings/components/dialog-place'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import { blockNamesOf } from './DesignBlockView'
 import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, targetName, tellTargetsApart, typedAfterAt, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
@@ -239,7 +240,7 @@ export const MENTION_PEOPLE_MAX = MENTION_LIMITS.targetsPerKind
 export function matchPeople(people: readonly MentionPerson[], query: string, max: number = MENTION_PEOPLE_MAX): MentionPerson[] {
   const q = folded(query.trim())
   if (!q) return []
-  const hits = people.filter((p) => folded(p.name).includes(q))
+  const hits = people.filter((p) => holdsWords(query, p.name))
   const starts = (p: MentionPerson) => (folded(p.name).startsWith(q) || folded(p.name).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1)
   return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, max)
 }
@@ -305,7 +306,12 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
       const field = dialog?.querySelector<HTMLInputElement>('[data-mention-query]')
       if (field) field.value = typed
     }
-    return () => dialog?.close()
+    // the results change with every letter, and the field stays where somebody types
+    const end = dialog?.open ? keepsItsPlace(dialog) : undefined
+    return () => {
+      end?.()
+      dialog?.close()
+    }
     // once: from here on the keys are the dialog's
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

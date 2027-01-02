@@ -19,7 +19,7 @@ beforeAll(async () => {
   await m.addApproved('thing/customer', { title: 'Customer', in: { crm: { object: 'customer', key: 'number' }, 'hr-vault': { object: 'wages', key: 'number' } }, leading: 'crm', source: from('crm') }, m.owner)
   await m.add('number/count', { title: 'Customers', object: 'customer', formula: 'count()', unit: undefined, day: undefined, source: from('crm') }, m.editor)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const graph = async (who: Person): Promise<CompanyMapGraph> => {
   const answer = await m.w.call(who, 'GET', m.url('/graph'))
@@ -37,6 +37,18 @@ describe('what somebody gets', () => {
     expect(keys(await graph(m.editor))).toEqual(['number/count', 'object/customer', 'thing/customer'])
     expect(keys(await graph(m.viewer))).toEqual(['object/customer', 'thing/customer'])
     expect([await graph(m.admin), await graph(m.editor), await graph(m.viewer)].map(({ may }) => may)).toEqual([{ write: true, approve: true }, { write: true, approve: false }, { write: false, approve: false }])
+  })
+
+  test('a match of two lists has no box, and is counted for whoever sees it as in the list', async () => {
+    expect((await graph(m.admin)).beside).toBeUndefined()
+    const sides = { from: { object: 'customer' }, to: { object: 'wages' }, compare: [{ as: 'number', from: ['number'], to: ['number'] }] }
+    await m.add('match/same', { title: 'The same people', ...sides, source: from('crm') }, m.owner)
+    const answer = await graph(m.admin)
+    expect([keys(answer).some((key) => key.startsWith('match/')), answer.beside]).toEqual([false, { entries: 1, waiting: 1 }])
+    // one of its lists is closed for them
+    for (const who of [m.editor, m.viewer]) expect((await graph(who)).beside).toBeUndefined()
+    await m.decide('match/same', { decision: 'reject', means: 'out', revision: (await m.entry('match/same')).revision, note: 'Made up for a test' }, m.owner)
+    expect((await graph(m.admin)).beside).toBeUndefined()
   })
 
   test('an entry says what it is and what it names, and nothing of what it says', async () => {

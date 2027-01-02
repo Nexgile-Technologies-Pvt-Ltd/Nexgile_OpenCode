@@ -22,6 +22,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { TASK_START_ROUTES, TaskMessageReason, TaskMessageReceived } from '@nexgile/platform-client'
+import { orgHalted } from '../../authz/halted.ts'
 import { batches } from '../../http/batches.ts'
 import { WithStatus, type Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -105,16 +106,19 @@ export function receiveHandler(deps: AppDeps, env: TaskStartsEnv): Pick<Handlers
       const wrong = await hit('wrong', WRONG_ADDRESSES, `ip:${networkOf(ctx.clientIp)}`)
       return refused(ctx, 'address', wrong.allowed ? new ApiError('not_found', NO_ADDRESS) : tooMany(wrong.resetAt, 'Too many messages to addresses that start nothing. Try again later.'))
     }
-    const { address, signedWith } = await env.db.withOrg(
+    const { address, halted, signedWith } = await env.db.withOrg(
       orgId ?? NOBODY,
       async (tx) => {
         const address = await openAddress(tx, secretHash(secret))
-        return { address, signedWith: address && (await signingSecretOf(tx, env, address)) }
+        // nothing of a halted organisation is taken in: its key may not open the secret either
+        const halted = address && (await orgHalted(tx))
+        return { address, halted, signedWith: address && !halted ? await signingSecretOf(tx, env, address) : null }
       },
       { name: 'cowork.task_address_open' },
     )
     if (!address || !orgId) throw await nothing()
     if (!isOn(env, orgId)) throw refused(ctx, 'off', new ApiError('feature_disabled', undefined, { details: { flag: TASK_STARTS_FLAG } }))
+    if (halted) throw refused(ctx, 'off', new ApiError(halted))
     const messages = await hit('messages', START_MESSAGES, address.id)
     if (!messages.allowed) throw refused(ctx, 'rate_limited', tooMany(messages.resetAt, 'This address got too many messages in this minute. Send this one again later.'))
     if (signedWith !== null) {

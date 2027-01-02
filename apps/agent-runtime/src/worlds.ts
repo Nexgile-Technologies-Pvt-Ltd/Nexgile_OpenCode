@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import { CannotTest } from '@nexgile/agent-runtime/evals'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ConnectionSettings, TestWorlds } from './connectors-part.ts'
 import type { Fetch } from './sign-in/service.ts'
 
@@ -50,7 +51,7 @@ export async function askPlace<T>(fetch: Fetch, shape: z.ZodType<T>, method: str
   }
   const answer = jsonIn(text)
   // its own sentence says best what is wrong with a start or an order
-  if (!response.ok && response.status !== alsoFine) throw new CannotTest('refused_by_systems', `${url} answers ${response.status}: ${String((answer as { error?: unknown } | null)?.error ?? text).slice(0, 500)}`)
+  if (!response.ok && response.status !== alsoFine) throw new CannotTest('refused_by_systems', `${url} answers ${response.status}: ${startOf(String((answer as { error?: unknown } | null)?.error ?? text), 500)}`)
   const read = shape.safeParse(answer)
   if (!read.success) throw new CannotTest('systems_differ', `${url} does not answer as docs/agents/tests.md says: ${read.error.issues[0]!.path.join('.')} ${read.error.issues[0]!.message}`)
   return read.data

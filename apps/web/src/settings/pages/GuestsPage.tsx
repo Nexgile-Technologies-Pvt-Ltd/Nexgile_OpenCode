@@ -352,7 +352,7 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
         {merged && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-          <p role="status" className="min-w-0 text-label-sm text-secondary empty:hidden" data-guest-rules-said="">{said}</p>
+          <p role="status" data-press-result="" className="min-w-0 text-label-sm text-secondary empty:hidden" data-guest-rules-said="">{said}</p>
           <PrimaryButton type="submit" disabled={busy || !changed || fault !== null || answersFault !== null} aria-disabled={busy || !changed || fault !== null || answersFault !== null} data-guest-rules-save="">{busy ? t('web.settings.guests.saving') : t('web.settings.guests.save')}</PrimaryButton>
         </div>
       </SettingsCard>

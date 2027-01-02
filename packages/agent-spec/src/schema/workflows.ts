@@ -652,7 +652,7 @@ const STEP_SCHEMAS = [
   z
     .strictObject({
       ...head('script'),
-      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22.'),
+      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24.'),
       script: IdSchema.describe('A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result.'),
       input: ObjectDataSchema.describe('The shape of what the script gets. Without it, it gets nothing.').optional(),
       with: withSchema,
@@ -926,14 +926,25 @@ const triggerName = {
   id: IdSchema.describe('The name of this start.'),
   title: TitleSchema.optional(),
 }
+const limitFields = {
+  at_once: z.int().min(1).max(10_000).describe('The most runs at the same time.').optional(),
+  per_hour: z.int().min(1).max(1_000_000).describe('The most starts in an hour.').optional(),
+}
 const triggerFields = {
   case_key: ExpressionSchema.describe('The key of the case for this start, when it is another one than in "case".').optional(),
+  limit: z.strictObject(limitFields).describe('Above it, starts wait in line.').optional(),
+}
+/** For the starts where another program begins the work: it may answer what a run has done, or the run has done it itself. */
+const byPrograms = {
+  about: ExpressionSchema
+    .describe('What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself.')
+    .optional(),
   limit: z
     .strictObject({
-      at_once: z.int().min(1).max(10_000).describe('The most runs at the same time.').optional(),
-      per_hour: z.int().min(1).max(1_000_000).describe('The most starts in an hour.').optional(),
+      ...limitFields,
+      in_a_row: z.int().min(1).max(100_000).describe('The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written.').optional(),
     })
-    .describe('Above it, starts wait in line.')
+    .describe('Above it, starts wait in line, or for a person.')
     .optional(),
 }
 /** The most tries after the first run. */
@@ -1012,14 +1023,16 @@ export const TriggerSchema = z
           .describe('Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others.')
           .optional(),
       }),
-      z.strictObject(triggerHead('api')),
+      z.strictObject({ ...triggerHead('api'), ...byPrograms }),
       z.strictObject({
         ...triggerHead('event'),
+        ...byPrograms,
         ...byItself,
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
         ...triggerHead('app'),
+        ...byPrograms,
         ...byItself,
         connection: IdSchema.describe('A ready connection of connections.yaml, of the kind "app".'),
         start: IdSchema.describe('What has to happen over there, by its id in the catalogue: "task-finished".'),

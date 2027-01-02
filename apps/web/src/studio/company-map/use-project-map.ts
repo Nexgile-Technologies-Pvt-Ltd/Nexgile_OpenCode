@@ -1,4 +1,5 @@
 /** What a project has of the company map (CMP-5), and the step that takes something of it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioMapTake, type StudioProjectCompanyMap, type StudioSaved, type StudioTakeDecision, type StudioTakeEffect } from '@nexgile/platform-client'
@@ -59,7 +60,7 @@ export function useTake(client: StudioClient, params: { orgId: string; projectId
     const named = effect.entries.filter(({ chosen }) => chosen)
     const body: StudioMapTake = {
       entries: effect.entries.map(({ kind, id, at }) => ({ kind, id, at })), base: effect.projectVersion, ...saidBody(said),
-      message: messageWords(t, effect.map, named.map(({ title }) => title), isNewer).slice(0, STUDIO_PROJECT_LIMITS.message),
+      message: startOf(messageWords(t, effect.map, named.map(({ title }) => title), isNewer), STUDIO_PROJECT_LIMITS.message),
     }
     try {
       const saved = await once({ take: body.entries!.map(nameOfKey), ...saidBody(said) }, (idempotencyKey, sent: StudioMapTake) => client.call('studio.companyMap.take', { params, body: sent }, { idempotencyKey }), body)

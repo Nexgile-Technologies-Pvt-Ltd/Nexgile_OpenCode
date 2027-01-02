@@ -9,8 +9,7 @@
  *
  * The rows go into `RowsForMatch`, from there into the closed process, and nowhere else.
  */
-import type { Field, MatchRow, RowsForMatch } from '@nexgile/data-across/match'
-import { FIELDS } from '@nexgile/data-across/match'
+import { type Field, matchRow, type MatchRow, type PlacesOfField, placesOf, type RowsForMatch } from '@nexgile/data-across/match'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { writtenType } from '@nexgile/agent-ontology/from-sql'
@@ -61,7 +60,7 @@ export interface OpenList {
   /** What is asked for behind the keys, in the order of `FIELDS`. */
   columns: string[]
   /** For each of `FIELDS`, the places of its columns in a row of the answer. */
-  places: ReadonlyArray<{ of: readonly number[]; between: string }>
+  places: readonly PlacesOfField[]
   changed: { column: string; type: string } | null
 }
 /** What a list said of itself before it was read. None of it is a value of a record, but the time of the last change. */
@@ -79,10 +78,6 @@ const TRIES = 3
 export const MOST_QUESTIONS = 500
 /** Rows that a database may send in one answer come also when each of them is long. */
 const SMALLEST_PORTION = 50
-/** A longer one is no name and no address, and the match leaves it out. */
-const MOST_LETTERS = 1_000
-/** Several phones and several addresses are read one by one. Parts of a name or a street are one text. */
-const SEVERAL: ReadonlySet<Field> = new Set(['phone', 'mail'])
 
 /** The table that the map means. Of two with its name, the one in the schema where the connection is at home. */
 export async function tableOf(tx: OrgTx, row: store.ConnectionRow, { table }: Pick<ListOf, 'table'>) {
@@ -120,13 +115,10 @@ export async function openList(env: DataEnv, reader: Reader, list: ListOf): Prom
   const keyColumns = list.key.map(column)
   const keys = keyColumns.map(({ name }) => quoted(name))
   const columns: string[] = []
-  const places = FIELDS.map((field) => ({
-    between: SEVERAL.has(field) ? ', ' : ' ',
-    of: (list.fields.find(({ as }) => as === field)?.columns ?? []).map((name) => {
-      const text = quoted(column(name).name)
-      const at = columns.indexOf(text)
-      return keys.length + (at >= 0 ? at : columns.push(text) - 1)
-    }),
+  const places = placesOf((field) => (list.fields.find(({ as }) => as === field)?.columns ?? []).map((name) => {
+    const text = quoted(column(name).name)
+    const at = columns.indexOf(text)
+    return keys.length + (at >= 0 ? at : columns.push(text) - 1)
   }))
   const changed = list.changed === null ? null : column(list.changed)
   return {
@@ -154,7 +146,7 @@ async function askFor(env: DataEnv, reader: Reader, { list, source }: OpenList, 
   signal.throwIfAborted()
   if (question.reason !== null && AGAIN_SMALLER.has(question.reason)) return null
   const said = question.message ?? 'The question was asked, and its answer was lost on the way.'
-  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, source, said })
+  throw new NoMatch(question.reason === null || whyNoAnswer(question.reason) === 'away' ? 'away' : 'not_asked', { list: list.title, source, said }, { connectionId: list.connectionId, reason: question.reason })
 }
 
 const ZONED = /with time zone|^timestamptz|_(?:tz|ltz)\b|^datetimeoffset/i
@@ -224,10 +216,7 @@ export const keyOf = (parts: ReadonlyArray<string | null>): string => (parts.som
 export const partsOfKey = (key: string, fields: number): string[] => (fields === 1 ? [key] : (JSON.parse(key) as string[]))
 
 function rowOf({ keys, places }: OpenList, row: ReadonlyArray<string | null>): MatchRow {
-  return [keyOf(row.slice(0, keys.length)), ...places.map(({ of, between }) => {
-    const text = of.flatMap((at) => { const value = row[at]; return value === null || value === undefined || value.trim() === '' ? [] : [value.trim()] }).join(between)
-    return text === '' || text.length > MOST_LETTERS ? null : text
-  })]
+  return matchRow(keyOf(row.slice(0, keys.length)), row, places)
 }
 
 export interface ReadOptions {

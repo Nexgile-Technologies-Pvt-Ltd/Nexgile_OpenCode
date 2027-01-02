@@ -2192,7 +2192,7 @@ actions:
 
 starts:
   mail-came:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     words:
@@ -2206,6 +2206,7 @@ starts:
       properties:
         <<: *mail_fields
         text: *mail_text
+        isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
         files: { type: array, title: Names of its files, items: { type: string } }
       required: [mail, conversation, from, subject, at, text]
     event:
@@ -2218,6 +2219,7 @@ starts:
       tells_only: true
       # it ends after seven days, and Google asks to do it once a day
       renew: { every: 1d, request: { method: POST, path: /users/me/watch, body: { topicName: "${settings.mail_topic}" } } }
+    circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
     ask:
       every: 1m
       code: mail-came
@@ -2256,6 +2258,7 @@ starts:
         link: { type: string, format: uri, title: Link to the document }
       required: [document, name, changedAt, link]
     personal: { changedBy: name }
+    circle: { of: [{ document: document }] }
     ask:
       every: 1m
       code: document-changed
@@ -2283,9 +2286,47 @@ starts:
         from: { type: string, title: 'Not before this time of the day, such as "08:00". Without it, midnight', maxLength: 5 }
         person: *person
     output: { type: object, properties: { <<: *task_fields, at: { type: string, format: date-time, title: Since when it is due } }, required: [task, title, note, due, isDone, list, at] }
+    circle: { of: [{ task: task }] }
     ask:
       every: 5m
       code: task-due
       answer: { list: tasks }
       id: "{task}/{due}"
       time: at
+
+older_starts:
+  # it did not say whether a program has written the mail
+  mail-came:
+    - version: "1"
+      part: mail
+      title: { en: A mail came, de: Eine E-Mail ist gekommen }
+      words:
+        en: [new email, on a new mail, when somebody writes, mail with a label]
+        de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail mit einem Label]
+      docs: https://developers.google.com/workspace/gmail/api/guides/push
+      right: *mail_read
+      input: { type: object, properties: { label: { type: string, title: "Only with this label. Without it, what comes into the inbox", maxLength: 225 }, person: *person } }
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          text: *mail_text
+          files: { type: array, title: Names of its files, items: { type: string } }
+        required: [mail, conversation, from, subject, at, text]
+      event:
+        # Gmail tells it through Pub/Sub, a service of Google that sends it on with a token
+        token: { issuer: "https://accounts.google.com", keys: "https://www.googleapis.com/oauth2/v3/certs", email: push_account }
+        page: https://console.cloud.google.com/cloudpubsub/subscription/list
+        inside: message.data
+        account: emailAddress
+        account_by: name
+        tells_only: true
+        # it ends after seven days, and Google asks to do it once a day
+        renew: { every: 1d, request: { method: POST, path: /users/me/watch, body: { topicName: "${settings.mail_topic}" } } }
+      circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
+      ask:
+        every: 1m
+        code: mail-came
+        answer: { list: mails }
+        id: "{mail}"
+        time: at

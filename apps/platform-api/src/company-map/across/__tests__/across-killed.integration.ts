@@ -63,6 +63,8 @@ const records = async () => (await a.sql`select id, state, reason, row_count as 
 const aWhileLater = async (): Promise<void> => {
   await a.sql`update data_questions_across set seen_at = seen_at - interval '10 minutes' where state = 'running'`
   await a.sql`update data_questions set seen_at = seen_at - interval '10 minutes' where state = 'running'`
+  // the clock of this process stands still while the programs work, for ten minutes with 30 kills
+  a.x.w.clock.now = Date.now()
   await a.x.due()
 }
 

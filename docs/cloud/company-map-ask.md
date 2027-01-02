@@ -1,8 +1,10 @@
 # Ask: one line for everybody
 
 Somebody who wants a number types a question and gets an answer with what it rests on, without a workspace and without knowing where the number stands. This is the part
-**Ask** of the company map (#2424). It is behind the switch `cloud.company_map`
-([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too.
+**Ask** of the company map. It is there when the switch `cloud.company_map` is on. It asks the databases of the organisation, so it needs `cloud.data_agent` too
+([the switches](company-map-run.md#the-switches)).
+
+![An answer out of two sources: the number, which entries counted, when each source was asked, and how many rows found no partner](assets/company-map-ask.webp)
 
 ## What a person gets
 
@@ -10,10 +12,11 @@ Somebody who wants a number types a question and gets an answer with what it res
   tables behind it, and whether it was counted in two ways. It is the same card as in a chat ([questions about data](data-questions.md)), with the same buttons: keep it as a
   page, see the statement, say that it is wrong.
 - **A question back**, with two to four answers to choose from, when theirs can mean things that give different numbers and nobody has written down which one counts.
-- **Why there is no answer**, and what comes closest and can be answered: nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
+- **Why there is no answer**, and [what comes closest and can be answered](questions-over-several-sources.md#all-or-nothing): nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
   not be seen, it asks for a list or for a reason, it wants something changed, or it is no question about the company.
 - **The next question goes on from the last one**: "and in Berlin?", "by month".
-- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. They can delete what they asked, one by one or all at once.
+- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. Words that they
+  asked more than once stand there once, with the last time. They can delete what they asked, one by one or all at once, and it goes for each time that they asked it.
 
 ## Where a person asks
 
@@ -21,15 +24,19 @@ Somebody who wants a number types a question and gets an answer with what it res
   and tables that nobody warns of. Beside it stand what they asked before, which sources they may ask, and who sees what a source was asked. That is said before the first question.
 - **On Home.** Words that ask for a number ("how many", "turnover", "wie viel") lead to Ask, and the button says so. Everything else goes where it went before. The words are read in the
   browser. Somebody who cannot start anything else, and may ask, has the box for this alone.
-- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The chat keeps the question and never the
+- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The same words
+  asked again in this chat go to the company map without the model of the chat, and are counted again. The chat keeps the question and never the
   number: after the page was loaded again the last card is counted again by itself, an earlier one when somebody presses **Count it again**. The model of the chat does not get the
   number, and it is told that it does not have it.
 
 - **In a chat on somebody's own computer**, in the [desktop app](../desktop/company-map.md): the same card, and the agent of the chat does not get the number.
 - **In a terminal and in a script**, with [`nexgile data "turnover of December"`](../terminal/data.md): the same question, with the sign-in of the computer or with a token.
 
-**Go on in Cowork** on a card begins a chat that knows the question, the answer, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
+**Go on in Cowork** on a card begins a chat that knows the question, the answer, what is missing in it, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
+
+The chat begins with the card itself, and the next question for a number goes on from it in Ask. The model of the chat gets the words of the card as an answer that the app gave, never as words of
+its own (`byMap` of a turn, `messagesOf` in `cowork-models.ts`): a model that finds such an answer among its own words writes the next one like it, with a number that nobody counted.
 
 With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.
 
@@ -58,7 +65,14 @@ ERP and Support, and gets one number out of both.
   program makes the plan and asks the sources, as [One question over several sources](questions-over-several-sources.md) says: all or nothing, in the name of this person, with one line in the
   record for the whole question.
 - **How many things fit** ("how many customers were sent more than 50,000 euros?") is how many rows such a question gives, one for each of them. The program counts them, and takes no more than
-  1,000: when there are more, or when the question has a `LIMIT` or a `CASE`, there is no number, and the model has to ask in another way.
+  1,000: when there are more, or when the question has a `LIMIT` or makes up its lines with a `CASE`, there is no number, and the model has to ask in another way. Nobody reads these lines, so they may be
+  grouped by a column that is only shown, such as the number of a customer. A question without `GROUP BY` that gives numbers alone is no list of lines: its number is the answer.
+- **The second way never takes a right number away by a mistake of its own.** When only the second way is not understood, the model hears that, and that its question is fine. When it is wrong once more, it is left out, and the card says that
+  the number was counted in one way. Two ways that give different numbers give none, as before.
+- **A number that was counted, and only asked about, is not lost.** When the rounds end with a mistake in something newer, this number is given with what there is to say of it.
+- **A card shows one number, or the numbers of one row.** Several whole-company numbers of one unit ("how many letters in December, and how many in November?") stand on the card one below the other, each with
+  its name. Of two numbers for each region ("how much did each region buy, and how many complaints did they have?") the card shows one, and says beside it which one it is and what has to be asked by
+  itself. The time on the card is the one of what it shows: when one of the numbers that stand there has no day it says none, also when the question is about December.
 - **A value that people call otherwise** stands on the card in their words ("web", not "10"), when the map has a word for each value of that column in the answer.
 - **The card names the sources** and has the question with the names of the map in place of the statement. **How it was worked out**, at the card, opens below it what each source was asked, how long it took and what it read ([the plan](questions-over-several-sources.md#how-it-was-worked-out)).
 - **What the map does not know** is asked of one source with its own statement, as before. The card then says that it is not out of the company map.
@@ -66,7 +80,7 @@ ERP and Support, and gets one number out of both.
   question that was counted before is worked out anew after another choice. What the page Quality measures goes without the choices of anybody.
 - **An entry that changed in between** asks anew: what was counted with the map is counted again the same way only while the map says what it said.
 
-A card over several sources cannot be kept as a page yet (USE-3). An organisation without a map notices nothing of all this.
+A card of the map, also one over several sources, can be [kept as a page](data-questions.md#a-page-over-the-company-map) and asked again. An organisation without a map notices nothing of all this.
 
 ## How a question is answered
 
@@ -89,15 +103,62 @@ It takes at most nine questions to the model and two and a half minutes. All lim
 What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
 one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
 
-**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose.
+**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose. A name is no time: `SELECT turnover AS turnover_2022` counts all years.
+
+**A question in another language than the map.** People ask in their own language, and the map stays as the company wrote it (`packages/shared/src/databases/asked-in.ts`).
+
+- No word of the question stands in the map then. The model hears the names of the words that the company explained, and in a map that is too long to be told in full it can look for entries by words of the map (`read_map` with `words`).
+- A month or a day below the number is written by the program in the language of the question, with its digits: "2026年12月", "ديسمبر ٢٠٢٦". The names of things and the unit of a number of the company stay as the map has them.
+- A time in the question ("le mois dernier", "先月", "पिछले महीने") and a share ("キーアカウントが占める割合") are seen in every language of the app, and in Dutch, Hindi and Arabic.
+- A number in the question may stand in what the model writes, however the person wrote it: "15,000", "15.000", "15 000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख". Any other one is refused, and no digit of any alphabet stands in the words beside a number when nobody gave it.
+
+**What a database takes without a word.** A real model writes questions that run and count something else (`packages/agent-spec/src/asked/slips.ts`). Each of these gave a wrong number that looked right:
+
+| What the model writes | What happens |
+| --- | --- |
+| `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
+| A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
+| Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
+| Something that a person names and the model never looks at: new customers "who sent a claim", without the claims | The model is told once. A table that each row leads to is not missing, such as the customer of a claim |
+| The number of claims, where the model itself says that customers are counted | The model is told once that a customer can have several. The unit on the card is that of what was counted |
+| A sum of its own, where the number of the company leaves rows out that are in it | The model is told once which rows these are. Nothing is said where both count the same |
+| `state <> 'done'`, where most numbers of the company leave out the cancelled ones | It leaves something out, and not the same, so the model is told once |
+| 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days, and also when it is counted with a statement of one source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
+| Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
+| A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |
+| A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
+| `sum(net_amount) … WHERE currency = 'EUR'`, for amounts of which each row names its currency | The model is told once which number of the company has all of them, changed into one currency. Who stays with it gets the number with a sentence beside it: what is in another currency is left out |
+| A list by a name of one system ("Nord", "Süd"), where a link of the map leads to it from a column of another system that has names of its own for the same ones ("North", "South") | The model is told once which column has the other names, and takes the ones of the question. Who stays with the first ones gets the list with a sentence beside it: whose names these are, and where the others are. Only when the map lists the values of that column (`enum`), and never about a system that is not for the person |
+| A count or a sum over a table with a code that nobody explained: a status `AK`, a mark for rows that are gone, a customer group `X`, the day on which a machine left | The model is told once which columns these are, looks at their values, and leaves out what certainly does not belong to the question. Otherwise the number stands there with a sentence beside it: nobody has explained them, and every row counts. It is silent about a column that the question or its number looks at, that has a description, or whose values speak for themselves ("open", "cancelled"). Explain it under **Map**, in the description of the column, and the sentence is gone |
+| A number for each sales office, though the question wants one by the person in charge | The model is told once that nothing in its question to the sources is called so, and that it can say that nobody has decided it |
+| A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
+| A number that leaves out who has gone, for a time that is over: "How many customers ordered in 2025?" with a number that counts only customers who have not left | The model is told once how to count everybody of that time. Who stays with it gets the number with a sentence beside it: rows in which "Left on" has been filled in since are missing |
+| 0 in a time, with a number that says how things are today, such as the contracts that run | The model is told once to leave the time out |
+| A statement of one source, past the map that has this source | The model is told once, before anything is counted: what people approved does not hold there, and a table that the map does not name can be an old copy. When the map has nothing for it, it counts all the same, and the card says that it is not out of the map |
+| Something else for a word of several words that the company has written down, such as "quiet customer" | The model is told once what the word means. It is not told when its question says the word, or uses a number whose sentence has it |
+| Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
+| "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
+
+Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card. The same number at two times does so too when the model names only one of them.
 
 **How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
 once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
 
+**What stands beside a name.** "Which ten customers bring the most, and in which city are they?" has one row for each customer. The city stands behind the name, as in "North Bakery · Berlin", and is no
+colour of the chart, because each row has it once. Of two different numbers a card shows the one that was named first, and says which one it left out.
+
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
-column first. After that 0 is an answer like any other.
+column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
+model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
+
+When five customers are listed and four lines come, because the fifth has sent no claim, the card says for whom nothing was found. It says so where a column shows others of the same list and no line was
+cut off.
+
+What can be wrong with one question is said to the model all at once, so that its nine questions are left for the answer.
 
 ## How right it is
+
+With a map, over several sources, 120 questions of a made-up company are asked with every change: [all runs, and what is left](../agents/company-map-measured.md). Without one:
 
 `apps/platform-api/test/company-map-ask-deepseek.integration.ts` asks the 40 questions of the made-up company that the mode Data is [measured with](data-questions.md#how-right-it-is), with a real model
 and a key from the environment (`DEEPSEEK_API_KEY`; it is skipped without one). Two of the 40 have no answer in the data. It also asks three of them ten times each, other languages, questions that go on from an
@@ -157,7 +218,7 @@ is refused while **Other AI tools may use the company map** is off (403, `closed
 | "Two ways of counting did not agree" again and again for one question | Write a note at the table that says how it is counted ([notes](data-questions.md#notes-on-tables-and-words)), or keep the right answer as a page under these words: then it is counted that way. |
 | A wrong number | **This is wrong** on the card. The agent [looks why](company-map-wrong-answers.md), and when the map is the reason it proposes a better one, which a person approves. What the database means by a word can be written down from the same window, as a note. |
 | "There is no source to ask yet" | No database is open for this person, or none is connected. Owners and Admins get a link to Settings, Databases; the others read who can do it. |
-| "The source is not ready yet" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
+| "No source can be asked now" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
 | "No AI model answers here yet" | The quick chat of Cowork needs the same: a connection for all workspaces with a model that is allowed ([Home](home.md#cowork-begins-with-a-chat)). |
 | No answer, with the words of a limit | The day or the size of that database is used up: Settings, Databases. |
 | The budget is used up | Settings, Usage and plan. |

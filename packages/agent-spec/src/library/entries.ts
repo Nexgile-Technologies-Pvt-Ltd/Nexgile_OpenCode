@@ -1,5 +1,5 @@
 /**
- * An entry that projects have from the company map of their organisation (CMP-5, docs/agents/from-company-map.md): a thing, an object, a link, a number or a word. It goes the way of a table of
+ * An entry that projects have from the company map of their organisation (CMP-5, docs/agents/from-company-map.md): a thing, an object, a link, a number, a word or a match. It goes the way of a table of
  * the library (./index.ts): the package holds a copy, `ontology/numbers/turnover.yaml`, whose `company_map` says from which moment on this text counted there. So a release needs nothing from
  * outside, and nothing changes in a project before a person takes it there.
  *
@@ -9,7 +9,7 @@ import { same } from '../files/edit.ts'
 import type { JsonGroup } from '../tables/index.ts'
 
 /** The kinds that go from one to the other, each with its part of a package. First what names nothing else. */
-export const SHARED_PARTS = { object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words' } as const
+export const SHARED_PARTS = { object: 'objects', thing: 'things', link: 'links', number: 'numbers', word: 'words', match: 'matches' } as const
 export type SharedKind = keyof typeof SHARED_PARTS
 export const SHARED_KINDS = Object.keys(SHARED_PARTS) as SharedKind[]
 export const isSharedKind = (kind: string): kind is SharedKind => Object.hasOwn(SHARED_PARTS, kind)

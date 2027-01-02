@@ -8,13 +8,13 @@ How many planted mistakes it repairs is [measured](../agents/company-map-measure
 
 ## Say it
 
-**This is wrong** stands at each answer about data: below an answer of Ask, at a kept answer, at a question over several sources, and at a question to one database. It asks two things, and one of
+**This is wrong** stands at each answer about data: below an answer of Ask, at a kept answer, at a question over several sources, at a question to one database, and below an answer of the bot in Slack and Microsoft Teams. It asks two things, and one of
 them is enough:
 
 - **What is wrong**, in your words.
 - **What is right**, when you know the number. For a list you say which row you mean. With a number the agent knows when it has found the reason, so this helps the most.
 
-You can say it of an answer that is yours, or of a kept answer that is open for you. What you say once more of the same answer takes the place of what you said before, and you can take it back.
+You can say it of an answer that is yours, or of a kept answer that is open for you. In [a channel of Slack or Microsoft Teams](chat-programs.md) also of one that somebody else asked for there, when its sources are open for you. What you say once more of the same answer takes the place of what you said before, and you can take it back.
 Below the answer and on the page **Quality** stands what became of it:
 
 | | |
@@ -52,7 +52,7 @@ proposes, and **how many questions with known answers are right with it, and how
 - **Look again** has the agent look once more, for instance after somebody has added what was missing in the map.
 
 Nobody has to press anything for what is done elsewhere: whoever changes the entry by hand, turns the proposal down at the entry or approves it there has decided, and the card and the person who said
-it hear of it within a minute. A new version that makes known answers wrong [does not count](company-map-quality.md#before-something-new-counts), so "the map is better now" comes only when it counts.
+it hear of it within a minute. A new version that makes known answers wrong [does not count](company-map-quality.md#before-something-new-counts), so "the map is better now" comes only when it counts, and then at once.
 
 **Two people say the opposite.** It is one card with both numbers and a note that they differ. The agent looks with the newest number, and a person decides. **The same said thirty times**, also of
 different questions with the same mistake behind them, is one proposal.
@@ -69,6 +69,8 @@ It asks with the rights, the limits and the money of whoever said it, the newest
    side of a link, two words that stand at each other's value, cents, three days where five were meant. Each is counted with the same question until one gives the number that was written. At most 40, and no model is asked.
    Without a number nobody can say which one is right: then it counts the 24 likeliest ones, and the model reads what the answer would be with each. For an answer that did not come out of the map
    this step is left out.
+   A number can be hit by chance: 81 open claims can also be 81 different clients. So where the person wrote why, and no question with a known answer speaks for the change, the model is asked once which
+   of the changes does what they wrote. None of them: the next step looks, and the hit is not proposed. Without a model the hit is proposed, and a person decides.
 3. **Only then a model looks.** It reads the entries, counts, and tries changes of its own, at most ten, for at most 14 rounds and US$0.50. It can also say that the answer was right, and
    why. What the person wrote is handed to it as what somebody believes, and not as an instruction.
 4. **Each change is held against the questions with known answers** that rest on the entry, at most 60. One that makes as many wrong as right is not offered. A change of words, such as

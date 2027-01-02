@@ -3,6 +3,7 @@
  * The first one opens with the link **Map**.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import type { GuideId } from '../guides/guides'
 
 export interface MapTabProps {
   /** What stands in the address after the name of the tab, without the first `/`. */
@@ -23,16 +24,17 @@ export interface MapTab {
 
 const late = (load: () => Promise<{ default: ComponentType<MapTabProps> }>): Pick<MapTab, 'page' | 'load'> => ({ page: lazy(load), load })
 
-export const MAP_TABS: readonly MapTab[] = [
-  { id: 'graph', label: 'companyMap.tabs.graph', ...late(() => import('./graph/GraphPage')), hasButton: true },
-  { id: 'entries', label: 'companyMap.tabs.entries', ...late(() => import('./EntriesPage')) },
-  { id: 'watched', label: 'companyMap.watched.page', ...late(() => import('./watched/WatchedPage')), under: 'entries' },
-  { id: 'sources', label: 'companyMap.tabs.sources', ...late(() => import('./sources/SourcesPage')), hasButton: true },
-  { id: 'notes', label: 'companyMap.notes.title', ...late(() => import('./notes/NotesPage')), under: 'sources' },
-  { id: 'ask', label: 'companyMap.tabs.ask', ...late(() => import('./ask/AskPage')) },
-  { id: 'drafts', label: 'companyMap.tabs.drafts', ...late(() => import('./drafts/DraftsPage')), hasButton: true },
-  { id: 'versions', label: 'companyMap.tabs.versions', ...late(() => import('./versions/VersionsPage')) },
-  { id: 'quality', label: 'companyMap.tabs.quality', ...late(() => import('./quality/QualityPage')), hasButton: true },
+/** Each with its guide, which stands under Help while the tab is open. */
+export const MAP_TABS: ReadonlyArray<MapTab & { guide: GuideId }> = [
+  { id: 'graph', label: 'companyMap.tabs.graph', guide: 'company-map-graph', ...late(() => import('./graph/GraphPage')), hasButton: true },
+  { id: 'entries', label: 'companyMap.tabs.entries', guide: 'company-map-entries', ...late(() => import('./EntriesPage')) },
+  { id: 'watched', label: 'companyMap.watched.page', guide: 'company-map-watched', ...late(() => import('./watched/WatchedPage')), under: 'entries' },
+  { id: 'sources', label: 'companyMap.tabs.sources', guide: 'company-map-sources', ...late(() => import('./sources/SourcesPage')), hasButton: true },
+  { id: 'notes', label: 'companyMap.notes.title', guide: 'company-map-notes', ...late(() => import('./notes/NotesPage')), under: 'sources' },
+  { id: 'ask', label: 'companyMap.tabs.ask', guide: 'company-map-ask', ...late(() => import('./ask/AskPage')) },
+  { id: 'drafts', label: 'companyMap.tabs.drafts', guide: 'company-map-drafts', ...late(() => import('./drafts/DraftsPage')), hasButton: true },
+  { id: 'versions', label: 'companyMap.tabs.versions', guide: 'company-map-versions', ...late(() => import('./versions/VersionsPage')) },
+  { id: 'quality', label: 'companyMap.tabs.quality', guide: 'company-map-quality', ...late(() => import('./quality/QualityPage')), hasButton: true },
 ]
 
 /**

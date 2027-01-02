@@ -14,7 +14,6 @@ import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { DataAnswerCard, DataAnswerLook, DataNoAnswer } from '@nexgile/platform-client'
 import { memberAllows } from '../authz/policy.ts'
-import { standingIn } from '../authz/own-roles.ts'
 import { enqueueSend } from '../cowork/chat/queue.ts'
 import { privatePlaceOf } from '../cowork/chat/say.ts'
 import { wantMessage } from '../cowork/chat/store.ts'
@@ -106,14 +105,21 @@ async function take(env: DataEnv, orgId: string, runId: string): Promise<Taken |
     const at = new Date(env.now())
     if (!run || run.state !== 'waiting' || run.nextTryAt! > at || (run.heldUntil !== null && run.heldUntil > at)) return null
     const schedule = (await pages.scheduleById(tx, run.scheduleId))!
+    const isOfMap = await pages.isOfMap(tx, schedule.pageId)
     // the company map was switched off since somebody looked at the clock: it waits until it is there again
-    if (!env.mapIsOn(orgId) && (await pages.isOfMap(tx, schedule.pageId))) return null
-    const standing = await standingIn(tx, schedule.personId)
+    if (isOfMap && !env.mapIsOn(orgId)) return null
+    // nobody took it in that time, as after days with a release that does not know the map: each of its days would come now, all at once
+    if (run.tries === 0 && at.getTime() - run.dueAt.getTime() > LATER_MS) {
+      await pages.runEnds(tx, run.id, { state: 'left_out', reason: 'late', message: null, at })
+      return null
+    }
+    const standing = await memberNow(tx, schedule.personId)
     const manages = standing !== null && memberAllows(standing, 'data.manage')
     const page = standing && memberAllows(standing, 'data.ask') ? await pages.pageById(tx, schedule.pageId, await pageAsker(env, tx, { userId: schedule.personId, manages })) : null
     // new ones for each try: those of a worker that was stopped are in the record, and their rows are lost
     const ids = { asked: Bun.randomUUIDv7(), checked: Bun.randomUUIDv7() }
-    const holder = `data:${randomUUID()}`
+    // a release that does not know the map cannot take one of its runs (data_schedule_runs_map_guard, 0850)
+    const holder = `${isOfMap ? 'map' : 'data'}:${randomUUID()}`
     await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), { ...ids, mapVersion: page && ((await usedVersions(tx, 'answer', [page.id])).get(page.id) ?? null) })
     const asker = { userId: schedule.personId, manages }
     const found = page?.connection ? await connectionFor(tx, page.connection.id, asker) : null
@@ -227,7 +233,7 @@ async function placeIn(env: DataEnv, tx: OrgTx, { goesTo, programId, roomId, per
     return chat ? { programId: chat.programId, place: privatePlaceOf(chat.accountId), accountId: chat.accountId } : null
   }
   if (roomId === null) return null
-  const standing = await standingIn(tx, personId)
+  const standing = await memberNow(tx, personId)
   const [room] = await pages.roomsFor(tx, { seesPrivate: standing !== null && memberAllows(standing, 'knowledge.connect'), id: roomId, limit: 1 })
   return room ? { programId: room.programId, place: room.outsideId, accountId: null } : null
 }

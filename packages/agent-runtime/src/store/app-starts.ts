@@ -1,4 +1,5 @@
 /** How far the Runtime has asked the ready connections for what begins work, one row for each start of the kind `app` (CNX-3). */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import type { JsonObject } from '../contracts/index.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 
@@ -80,7 +81,7 @@ export async function endAppAsk(tx: AreaTx, taken: Pick<AppStartRow, 'triggerId'
   const { askedUntil = null, askedAt = null, remember, problem } = done
   const rows = await sqlOf(tx)`
     update app_starts set
-      asked_until = greatest(asked_until, ${askedUntil}::timestamptz), asked_at = greatest(asked_at, ${askedAt}::timestamptz), failed = ${done.failed}, problem_code = ${problem?.code ?? null}, problem = ${problem?.message.slice(0, 2000) ?? null},
+      asked_until = greatest(asked_until, ${askedUntil}::timestamptz), asked_at = greatest(asked_at, ${askedAt}::timestamptz), failed = ${done.failed}, problem_code = ${problem?.code ?? null}, problem = ${startOfMaybe(problem?.message, 2000) ?? null},
       remembered = coalesce(${remember === undefined ? null : JSON.stringify(remember)}::text::jsonb, remembered),
       next_at = case when next_at = ${taken.nextAt} then ${done.nextAt}::timestamptz else next_at end
     where area_id = ${tx.area} and trigger_id = ${taken.triggerId} and since = ${taken.since} returning trigger_id`

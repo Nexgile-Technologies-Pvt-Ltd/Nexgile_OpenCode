@@ -6,6 +6,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import type { SetupItem, SetupLook } from '@nexgile/shared/setup-import/types'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
@@ -144,7 +145,7 @@ function Mark({ highlight, text }: { highlight: Highlight; text: string }) {
 
 function Entries({ id, label, items, ...props }: SetupTableProps & { id: string; label: string; items: readonly SetupItem[] }) {
   const { t } = useTranslation()
-  const [most, setMost] = React.useState(AT_ONCE)
+  const [most, setMost] = useMoreLines(AT_ONCE)
   const rest = items.length - most
   return (
     <div className="border-t border-separator bg-sunken/50">

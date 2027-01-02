@@ -78,7 +78,7 @@ export interface TalkHost {
   markSeen?(number: number, commentId: number): Promise<void>
   showCheck(at: { number: number; headSha: string }, state: CheckState, url: string): Promise<void>
   /** PRQ-9. None of them has a text for an approval, or asks for one. */
-  approvals: Pick<ReviewApprovals, 'us' | 'standing' | 'checks'> & {
+  approvals: Pick<ReviewApprovals, 'us' | 'standing' | 'checks' | 'pushes'> & {
     give(...at: [number: number, headSha: string, us: OwnAccount]): ReturnType<ReviewApprovals['give']>
     take(...at: [number: number, approval: StandingApproval, us: OwnAccount]): Promise<void>
   }
@@ -199,6 +199,7 @@ export function connectedReviewHost(host: TalkHost, rights?: RightNotes): Review
     approvals: {
       us: (number, summaryId) => guarded('approval_us', () => host.approvals.us(number, summaryId)),
       standing: (number, us) => guarded('approval_read', () => host.approvals.standing(number, us)),
+      pushes: (pr, isEnough) => guarded('approval_pushes', () => host.approvals.pushes(pr, isEnough)),
       give: (number, headSha, us) => guarded('approval_give', () => host.approvals.give(number, headSha, us)),
       take: (number, approval, us) => guarded('approval_take', () => host.approvals.take(number, approval, us)),
       ...(host.approvals.checks ? { checks: (number: number, headSha: string) => guarded('approval_checks', () => host.approvals.checks!(number, headSha)) } : {}),

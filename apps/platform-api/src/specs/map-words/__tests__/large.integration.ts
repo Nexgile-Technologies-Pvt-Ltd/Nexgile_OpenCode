@@ -49,7 +49,7 @@ beforeAll(async () => {
     from company_map_entries e where org_id = ${org} and not exists (select 1 from company_map_texts t where t.org_id = e.org_id and t.kind = e.kind and t.entry_id = e.entry_id)`
   await m.w.t.admin`analyze company_map_entries, company_map_texts`
 }, 120_000)
-afterAll(() => m?.w.close())
+afterAll(() => m?.w.close(), 60_000)
 
 test(`${N} entries and a document that names ${NAMED} of them: who gets how many, and how soon`, async () => {
   const org = m.c.orgA.id

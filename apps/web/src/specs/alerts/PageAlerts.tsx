@@ -155,7 +155,7 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
       main: { label: t('specs.alerts.readAgain'), onPress: reload },
     },
     isGone && { id: 'page-alert-gone', weight: 1, kind: 'info', isLine: true, title: '', text: t('specs.alerts.settled'), main: { label: t('specs.frame.closeMessage'), onPress: () => setGoneClosed(asked) } },
-  ])
+  ], state.status === 'loading')
 }
 
 /** The alert that the address names: the panel is open for it, over the text of a phone too. */

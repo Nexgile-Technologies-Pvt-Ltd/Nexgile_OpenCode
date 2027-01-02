@@ -22,7 +22,7 @@ export interface Disagreement {
 
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const COLOUR_FUNCTION = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(.+\)$/i
-const BARE_HSL = /^-?\d*\.?\d+(?:deg)?\s+-?\d*\.?\d+%\s+-?\d*\.?\d+%(?:\s*\/\s*\d*\.?\d+%?)?$/
+const BARE_HSL = /^-?(?:\d*\.)?\d+(?:deg)?\s+-?(?:\d*\.)?\d+%\s+-?(?:\d*\.)?\d+%(?:\s*\/\s*(?:\d*\.)?\d+%?)?$/
 const LENGTH = /^(?:-?\d*\.?\d+(?:px|rem|em|%|vw|vh|ch|ex|pt)?|(?:calc|clamp|min|max)\(.+\))$/i
 
 /** A value written as a CSS colour: hex, a colour function, or a `var()` that may name one. */

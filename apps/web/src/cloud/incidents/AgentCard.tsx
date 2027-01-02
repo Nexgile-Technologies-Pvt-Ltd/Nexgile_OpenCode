@@ -59,7 +59,7 @@ export function AgentCard({ client, orgId, orgSlug, agent, title, onChanged }: {
           {agent.tell !== 'nobody' && <button type="button" onClick={sendTest} disabled={test.busy} className={`${LINK} min-h-8 pointer-coarse:min-h-11 disabled:opacity-50`} data-test-message="">{t(test.busy ? 'web.incidents.setUp.testing' : 'web.incidents.setUp.test')}</button>}
         </div>
       )}
-      {said && <p role="status" className={`text-label-sm ${said.ok ? 'text-success' : 'text-destructive'}`} data-test-said={said.ok}>{said.words}</p>}
+      {said && <p role="status" data-press-result="" className={`text-label-sm ${said.ok ? 'text-success' : 'text-destructive'}`} data-test-said={said.ok}>{said.words}</p>}
       <Refused error={turn.error ?? test.error} />
     </section>
   )

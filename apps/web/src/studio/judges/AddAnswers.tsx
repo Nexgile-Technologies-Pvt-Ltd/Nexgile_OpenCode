@@ -1,4 +1,5 @@
 /** Puts answers in that people mark afterwards: one that somebody writes or pastes, or several text files. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_JUDGE_LIMITS as L, type StudioJudgeAnswerNew } from '@nexgile/platform-client'
@@ -52,7 +53,7 @@ export function AddAnswers({ client, orgId, judgeId, looksAt, onAdded, onClose }
       // the size is looked at first: a film is not read whole
       const text = file.size > L.answerChars * 4 || taken.length >= L.answersAtOnce ? null : await textOf(file)
       if (text === null || text.length > L.answerChars) refused.push(file.name)
-      else taken.push({ name: file.name.replace(/\.[^.]{1,8}$/, '').slice(0, L.answerName) || file.name.slice(0, L.answerName), text })
+      else taken.push({ name: startOf(file.name.replace(/\.[^.]{1,8}$/, ''), L.answerName) || startOf(file.name, L.answerName), text })
     }
     setFiles(taken)
     setLeft(refused)

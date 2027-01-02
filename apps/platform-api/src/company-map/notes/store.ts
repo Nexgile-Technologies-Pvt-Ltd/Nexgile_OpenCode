@@ -6,12 +6,14 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyNoteReason, CompanyNoteState } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import type { Standing } from '../../authz/policy.ts'
-import { isOpenFor, like } from '../../data-connections/store.ts'
+import { isOpenFor } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { wholeProjectCondition } from '../../specs/authz.ts'
 import { uuidList } from '../../studio/lists.ts'
 import { askerOf, isVisible, tableOf, type OpenSources, type Viewer } from '../access.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type From = 'note' | 'term'
 export type Became = 'entry' | 'differs' | 'chosen' | 'own' | 'none'
@@ -123,7 +125,7 @@ export async function organisationsToRead(tx: Tx, at: Date): Promise<string[]> {
       select t.org_id from spec_terms t left join company_map_notes m on m.term_id = t.id left ${entryOf(tx)}
       where t.state = 'agreed' and ${isDue(tx, tx.fragment`t.revision`, at)}
         and (t.project_id is null or exists (select 1 from spec_projects o where o.org_id = t.org_id and o.id = t.project_id and o.visibility = 'organisation' and o.kind not in ('org_knowledge', 'private') and o.archived_at is null))
-    ) due order by id`
+    ) due where ${isOpenOrg(tx, tx.fragment`due.id`)} order by id`
   return rows.map(({ id }) => id)
 }
 
@@ -218,7 +220,7 @@ const rankOf = (tx: OrgTx): SqlFragment => tx.fragment`(${JSON.stringify(RANKS)}
 const matches = (tx: OrgTx, { state, entry, query, row }: SaidFilter): SqlFragment => tx.fragment`
   (${state ?? null}::text is null or s.state = ${state ?? null}::text) and (${row ?? null}::uuid is null or s."rowId" = ${row ?? null}::uuid)
   and (${entry?.id ?? null}::text is null or (s.state in ('proposed', 'taken_over', 'differs', 'own') and s.kind = ${entry?.kind ?? null}::text and s."entryId" = ${entry?.id ?? null}::text))
-  and (s.about || ' ' || s.text || ' ' || coalesce(s."placeName", '')) ilike all (${textArray((query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like))}::text[])`
+  and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.about, s.text, s."placeName")`, query)}`
 
 export async function pageOfSaid(tx: OrgTx, seer: Seer, filter: SaidFilter, { after, limit }: { after: SaidPlace | null; limit: number }): Promise<SeenRow[]> {
   const rows = await tx.named('company_notes.page')<SeenRow>`
@@ -286,13 +288,13 @@ export async function tablesSeen(tx: OrgTx, connectionId: string, names: readonl
 }
 
 export interface WordRow extends CompanyMapKey { title: string; also: string[] | null }
-/** The words of the map that somebody sees, without their texts. `written`: also those of drafts. */
+/** The words of the map that somebody sees, without their texts: a word first, then a number, then a thing that is called so. `written`: also those of drafts. */
 export async function wordsOfMap(tx: OrgTx, open: OpenSources, written: boolean): Promise<WordRow[]> {
   const table = written ? 'entries' : 'texts'
   const rows = await tx.named('company_notes.words')<WordRow>`
     select x.kind, x.entry_id as id, x.title, x.content->'also' as also from ${tableOf(tx, table)} x
-    where x.org_id = ${tx.orgId} and x.kind in ('word', 'number') and ${written ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null and x.state = 'approved'`} and ${isVisible(tx, open, table, tx.fragment`x.needs`)}
-    order by x.kind desc, x.entry_id`
+    where x.org_id = ${tx.orgId} and x.kind in ('word', 'number', 'thing') and ${written ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null and x.state = 'approved'`} and ${isVisible(tx, open, table, tx.fragment`x.needs`)}
+    order by case x.kind when 'word' then 0 when 'number' then 1 else 2 end, x.entry_id`
   return rows.map((row) => ({ ...row }))
 }
 /** What is kept of a term, whoever may see it: the caller has asked whether the person may change the term (USE-5). */

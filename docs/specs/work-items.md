@@ -291,7 +291,8 @@ Canceled or a request to another project is open, asks first and says what is op
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 
 **Delete item** (Admins and Owners) asks first, then removes the item for good with its description, comments, files and
-history; its sub-tasks stay, without a parent, and its number is never used again. An item with linked pull requests,
+history; its sub-tasks stay, without a parent, and its number is never used again. When somebody wrote a comment, attached a
+file or changed the item while you were asked, it stays and the question [says so first](getting-started.md#rename-delete-and-restore-a-spec-or-a-document). An item with linked pull requests,
 threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). Neither is one
 that an agent builds at this moment: stop its run first, because without the item nobody could. While a task line in
 `tasks.md` is the item's, or its status is set in a tracker, the page does not offer it: cancel the item first, which

@@ -453,13 +453,17 @@ export async function dropEvents(tx: OrgTx, w: Waiting, result: string): Promise
   return (await tx.named('cowork_chat.drop')`update cowork_chat_events set content = null, result = ${result} where ${waiting(tx, w)} returning id`).length
 }
 
-/** Whether somebody talks with the bot in this place, or is about to. */
+/** Whether somebody talks with the bot in this place, or is about to. The change of a message that never came is no talk. */
 export async function isKnownPlace(tx: OrgTx, programId: string, place: string): Promise<boolean> {
   const rows = await tx.named('cowork_chat.known_place')`
     select 1 from cowork_chat_conversations where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place}
-    union all select 1 from cowork_chat_events where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and content is not null limit 1`
+    union all select 1 from cowork_chat_events where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and content is not null
+      and result is distinct from 'words_changed' limit 1`
   return rows.length > 0
 }
+
+/** A chat program may send the same event again until then, and its button may be pressed. */
+export const KEPT_MS = 30 * 86_400_000
 
 /** What became of an event; null: nobody told it yet. */
 export async function resultOfEvent(tx: OrgTx, programId: string, key: string): Promise<{ result: string | null; waits: boolean } | null> {

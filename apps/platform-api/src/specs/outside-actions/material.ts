@@ -39,6 +39,9 @@ export function bestPieces<T extends { text: string }>(pieces: readonly T[], wor
 
 const piece = (heading: string | null, text: string): OutsideMaterial => ({ text, headings: heading === null ? [] : [{ depth: 2, text: heading }], headingPath: heading === null ? [] : [heading] })
 
+/** Comments on the work item of a run that are read, the last ones. */
+const COMMENTS = 40
+
 /** Decisions that were found in the meeting already: of a long one the pieces that have them come first. */
 async function decidedThere(tx: OrgTx, projectId: string, fileId: string): Promise<string> {
   const rows = await tx.named('specs.outside_actions.decided')<{ quote: string }>`select quote from spec_meeting_points where org_id = ${tx.orgId} and project_id = ${projectId} and file_id = ${fileId} and state <> 'dropped' order by position limit 200`
@@ -74,19 +77,21 @@ export async function materialOf(tx: OrgTx, list: Pick<ListRow, 'from' | 'projec
       if (!run) return null
       const steps = await tx.named('specs.outside_actions.run_steps')<{ step: string; summary: string }>`select step, summary from work_item_run_steps where org_id = ${tx.orgId} and run_id = ${list.runId} and summary is not null order by round, started_at nulls last, step`
       const changes = await tx.named('specs.outside_actions.run_changes')<{ text: string }>`select text from work_item_run_changes where org_id = ${tx.orgId} and run_id = ${list.runId} order by round`
-      const comments = await tx.named('specs.outside_actions.run_comments')<{ body: string }>`
+      const comments = (await tx.named('specs.outside_actions.run_comments')<{ body: string }>`
         select c.body from work_item_comments c join work_item_runs r on r.org_id = c.org_id and r.work_item_id = c.item_id
-        where c.org_id = ${tx.orgId} and r.id = ${list.runId} and c.created_at >= r.created_at and c.source = 'person' order by c.created_at, c.id limit 40`
+        where c.org_id = ${tx.orgId} and r.id = ${list.runId} and c.created_at >= r.created_at and c.source = 'person' order by c.created_at desc, c.id desc limit ${COMMENTS + 1}`).reverse()
+      const hasMore = comments.length > COMMENTS
+      if (hasMore) comments.shift()
       const key = workItemKey(run.key, run.number)
       const all = [
         piece('What was built', [run.title, run.purpose].filter((t) => t.trim() !== '').join('\n\n')),
         ...(steps.length > 0 ? [piece('What the agent says about its steps', steps.map((s) => `${s.step}: ${s.summary}`).join('\n'))] : []),
         ...changes.map((c) => piece('What a person asked for after they tried it', c.text)),
-        ...(comments.length > 0 ? [piece('Comments on the work item since then', comments.map((c) => c.body).join('\n\n'))] : []),
+        ...(comments.length > 0 ? [piece(hasMore ? `The last ${COMMENTS} comments on the work item since then` : 'Comments on the work item since then', comments.map((c) => c.body).join('\n\n'))] : []),
         ...(run.prUrl ? [piece('Pull request', run.prUrl)] : []),
       ].filter((p) => p.text.trim() !== '')
       const passages = bestPieces(all, wordStems(run.title), room)
-      return { name: `${key} ${run.title}`, passages, isWhole: passages.length === all.length, source: (passage) => ({ from: 'run', name: `${key} ${visibleLine(run.title)}`.slice(0, 300), heading: passages[passage]?.headingPath.at(-1) ?? null }) }
+      return { name: `${key} ${run.title}`, passages, isWhole: !hasMore && passages.length === all.length, source: (passage) => ({ from: 'run', name: `${key} ${visibleLine(run.title)}`.slice(0, 300), heading: passages[passage]?.headingPath.at(-1) ?? null }) }
     }
     case 'decision': {
       const [point] = await tx.named('specs.outside_actions.point')<{ number: number; title: string; note: string | null; decision: string | null; reason: string | null }>`

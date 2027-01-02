@@ -1,10 +1,13 @@
 /** USE-6 (#2470): numbers that somebody watches, in the database of the platform (migration 0836_company_map_watched_numbers.sql says what the rows mean). */
 import { createHash } from 'node:crypto'
+import { type EntryContent, valueText } from '@nexgile/agent-ontology/entry'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { NumberLookState, NumberWatchIs, NumberWatchPause, NumberWatchWhen } from '@nexgile/platform-client'
+import type { CompanyMapKind, NumberLookState, NumberWatchIs, NumberWatchPause, NumberWatchWhen } from '@nexgile/platform-client'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { headThatCounts } from '../store.ts'
+import { clocksBehind } from '../unsaid-clocks.ts'
 
 export interface WatchRow {
   id: string
@@ -75,11 +78,12 @@ export async function watchById(tx: OrgTx, id: string, { lock = false } = {}): P
     select ${columns(tx)} from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = ${id} ${lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ? { ...row } : null
 }
-/** Those of a person, the last one first. `after`: the last one of the page before. */
+/** Those of a person, the last one first: by when it was made, because its id is made up by the page. `after`: the last one of the page before. */
 export async function watchesOf(tx: OrgTx, personId: string, { numberId, after, limit }: { numberId?: string | undefined; after?: string | undefined; limit: number }): Promise<WatchRow[]> {
   const rows = await tx.named('company_map.watched_numbers')<WatchRow>`
     select ${columns(tx)} from company_map_number_watches w where w.org_id = ${tx.orgId} and w.person_id = ${personId} and (${numberId ?? null}::text is null or w.number_id = ${numberId ?? null})
-      and (${after ?? null}::uuid is null or w.id < ${after ?? null}::uuid) order by w.id desc limit ${limit}`
+      and (${after ?? null}::uuid is null or (w.created_at, w.id) < (select b.created_at, b.id from company_map_number_watches b where b.org_id = ${tx.orgId} and b.person_id = ${personId} and b.id = ${after ?? null}))
+    order by w.created_at desc, w.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 /** One after the other, so that nobody has more than the limit. */
@@ -192,7 +196,8 @@ export interface OfOrg {
 }
 /** Those where something can be due, also of a watch that was paused while it waited. */
 export const organisationsThatWatch = async (tx: Tx): Promise<string[]> =>
-  (await tx.named('company_map.watched_orgs')<{ id: string }>`select org_id as id from company_map_number_watches where next_at is not null union select org_id from company_map_number_looks where state = 'waiting'`).map(({ id }) => id)
+  (await tx.named('company_map.watched_orgs')<{ id: string }>`
+    select id from (select org_id as id from company_map_number_watches where next_at is not null union select org_id from company_map_number_looks where state = 'waiting') o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 export async function dueWatches(tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<OfOrg[]> {
   return [...(await tx.named('company_map.watched_due')<OfOrg>`select org_id as "orgId", id from company_map_number_watches where next_at <= ${at} and org_id = any(${textArray(orgIds)}::uuid[]) order by next_at limit ${limit}`)]
 }
@@ -246,18 +251,19 @@ export async function dropOldLooks(tx: Tx, before: Date, limit: number): Promise
 // ── what it means ────────────────────────────────────────────────────────────
 
 /**
- * A digest of what this number means today: of its own text, and of each that it rests on, with the part that alters numbers only (`company_map_texts.meaning`, CMP-7). Another title or another
- * sentence of explanation leaves it as it is. Null: the number does not count in the map now.
+ * A digest of what this number means today: of its own text, and of each that it rests on, with what decides its value only (`valueText`), and by which clock the sources write its times, when
+ * somebody has said it. Another title, a right of a column, or a new column that the number does not name leaves it as it is. Null: the number does not count in the map now.
  */
 export async function meaningOf(tx: OrgTx, numberId: string): Promise<string | null> {
   const { version } = await headThatCounts(tx)
   const name = `number/${numberId}`
-  const rows = await tx.named('company_map.watched_meaning')<{ name: string; meaning: string }>`
+  const rows = await tx.named('company_map.watched_meaning')<{ kind: CompanyMapKind; name: string; content: string }>`
     with recursive texts as materialized (
-      select x.kind || '/' || x.entry_id as name, x.names, coalesce(x.meaning, x.digest) as meaning from company_map_texts x
+      select x.kind, x.kind || '/' || x.entry_id as name, x.names, x.content::text as content from company_map_texts x
       where x.org_id = ${tx.orgId} and x.from_version <= ${version} and (x.to_version is null or x.to_version > ${version}) and x.state = 'approved'),
     rests(name) as (select ${name}::text union select o from rests r join texts t on t.name = r.name cross join unnest(t.names) o)
-    select t.name, t.meaning from rests r join texts t on t.name = r.name order by t.name collate "C"`
+    select t.kind, t.name, t.content from rests r join texts t on t.name = r.name order by t.name collate "C"`
   if (!rows.some((row) => row.name === name)) return null
-  return createHash('sha256').update(JSON.stringify(rows.map((row) => [row.name, row.meaning]))).digest('hex')
+  const text = valueText(rows.map(({ kind, content }) => ({ kind, content: JSON.parse(content) as EntryContent })))
+  return createHash('sha256').update(text + (await clocksBehind(tx, text))).digest('hex')
 }

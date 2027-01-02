@@ -45,6 +45,9 @@ describe('every answer of the service has its words', () => {
   test('another refusal is that of every page', () => {
     expect(refusalOf(refused({ reason: 'protected', branch: 'main' }))).toBeNull()
     expect(promotionProblem(t, new PlatformApiError({ status: 500, code: 'internal', message: 'x' }), 'GitHub').key).not.toStartWith('studio.promotions')
+    // the Git host is away, and not the service of Studio
+    const away = promotionProblem(t, new PlatformApiError({ status: 503, code: 'unavailable', message: 'x', details: { reason: 'host_unavailable' } }), 'GitLab')
+    expect(t(away.key, away.values)).toStartWith('GitLab does not answer now')
   })
 
   test('each problem of a pull request, each reason for a yes, each state and each refusal about a way', () => {

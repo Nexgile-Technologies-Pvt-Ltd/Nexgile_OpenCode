@@ -27,7 +27,7 @@ import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
 import { Leaves, LetIn, NotHere } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 
 /** With fewer, everybody sees all of them at once. */
 const MANY = 8
@@ -179,7 +179,7 @@ const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
 function TryHere(props: Omit<TryItProps, 'examples'>) {
   const { id } = props.app
   const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
-    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'inbox.values', 'sending', 'starts', 'starts.form')
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'files', 'inbox.comes', 'inbox.field', 'inbox.files', 'inbox.values', 'sending', 'starts', 'starts.form')
     const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
     return (given) => <TryIt {...given} examples={examples} />
   } }), [id])

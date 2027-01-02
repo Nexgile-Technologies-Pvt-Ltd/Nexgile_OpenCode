@@ -315,7 +315,7 @@ function Said({ outcome: { answer, result }, boxRef, orgSlug, projectKey }: { ou
   const { t } = useTranslation()
   const { done, left } = result
   return (
-    <div ref={boxRef} role="status" tabIndex={-1} className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-accent-tint px-3 py-2.5 text-label-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" data-differences-said={answer} data-done={done.length} data-left={left.length}>
+    <div ref={boxRef} role="status" data-press-result="" tabIndex={-1} className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-accent-tint px-3 py-2.5 text-label-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" data-differences-said={answer} data-done={done.length} data-left={left.length}>
       {done.length > 0 && (
         <p>
           {t(answer === 'code_wrong' ? 'specs.differences.list.said.items' : 'specs.differences.list.said.designs', { count: done.length, n: formatNumber(done.length) })}{' '}

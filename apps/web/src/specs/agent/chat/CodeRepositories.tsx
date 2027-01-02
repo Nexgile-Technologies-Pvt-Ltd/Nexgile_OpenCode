@@ -27,7 +27,7 @@ export function CodeRepositoriesLine({ state, reads, locale, onRetry }: { state:
   const id = useId()
   const { code } = state
   if (!code) {
-    if (state.status !== 'failed') return reads ? <CodeReadLoading /> : null
+    if (state.status !== 'failed') return reads ? <CodeReadLoading /> : <div data-answer-waits="" />
     return (
       <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70" data-chat-code="failed">
         <span>{t('specs.agent.chat.code.unread')}</span>

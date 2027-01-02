@@ -92,9 +92,12 @@ async function problemsOfExample(look: Look, example: PackageExample): Promise<{
   return problems
 }
 
+/** Where an entry stands in the map. A match says by what the records of two parts of a thing find each other, so a number can go over it. */
+const PART_OF = { object: 'objects', thing: 'things', link: 'links', number: 'numbers', match: 'matches' } as const
+type AroundKind = keyof typeof PART_OF
 /** The map from a few entries outwards: what these name, what names them, and so on. */
 class Around {
-  readonly map = { objects: {}, things: {}, links: {}, numbers: {} } as { [Part in 'objects' | 'things' | 'links' | 'numbers']: Record<string, AgentPackage[Part][string]> }
+  readonly map = { objects: {}, things: {}, links: {}, numbers: {}, matches: {} } as { [Part in (typeof PART_OF)[AroundKind]]: Record<string, AgentPackage[Part][string]> }
   readonly entries: MapEntry[] = []
   /** Those in which something is missing. */
   readonly unfinished: string[] = []
@@ -110,11 +113,11 @@ class Around {
   take(entries: readonly MapEntry[]): void {
     for (const entry of entries) {
       const { kind, content } = entry
-      if (kind !== 'object' && kind !== 'thing' && kind !== 'link' && kind !== 'number') continue
+      if (!isAround(kind)) continue
       this.seen.add(`${kind}/${content.id}`)
-      const value = readPart(PACKAGE_PARTS[`${kind}s`].schema, { ...content, state: 'draft' })
+      const value = readPart(PACKAGE_PARTS[PART_OF[kind]].schema, { ...content, state: 'draft' })
       if (!value.ok) { this.unfinished.push(`${kind}/${content.id}`); continue }
-      this.map[`${kind}s`][content.id] = value.value as never
+      this.map[PART_OF[kind]][content.id] = value.value as never
       this.entries.push(entry)
       this.next.push(...namesOf(kind, content))
     }
@@ -132,9 +135,10 @@ class Around {
     return this.seen.size < MOST_AROUND && this.next.some((name) => !this.seen.has(name))
   }
 }
+const isAround = (kind: EntryKind): kind is AroundKind => Object.hasOwn(PART_OF, kind)
 const keyOfName = (name: string): { kind: EntryKind; id: string } => ({ kind: name.slice(0, name.indexOf('/')) as EntryKind, id: name.slice(name.indexOf('/') + 1) })
 /** What an entry names, each as `object/order`. A table in a formula can be a thing or an object, and both are looked for. */
-function namesOf(kind: 'object' | 'thing' | 'link' | 'number', content: EntryContent): string[] {
+function namesOf(kind: AroundKind, content: EntryContent): string[] {
   const named = kind === 'number' ? namedInNumber(content) : null
   return [
     ...referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [`${to}/${id}`] : [] }),

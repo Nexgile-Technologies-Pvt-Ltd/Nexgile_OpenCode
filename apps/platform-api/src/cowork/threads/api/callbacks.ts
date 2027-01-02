@@ -9,7 +9,7 @@
  *   with the same `webhook-id`, after 10 s, 30 s, 1, 5, 15 and 30 minutes and then each hour, for a day. One that is not taken holds up none
  *   of the later ones.
  * - A row holds no text of the thread. The call has the thread as it stands when it is sent, for the person whom it works for: once they
- *   may not open its workspace any more, or the token that started it was revoked or ended, nothing is sent.
+ *   may not open its workspace any more, or the token that started it was revoked, ended or lost this workspace, nothing is sent.
  * - An address is never a way into our own network: only public addresses are called, the one that was looked at is the one that is called,
  *   and a redirect is not followed (http/safe-fetch.ts).
  *
@@ -40,6 +40,7 @@ import type { Logger } from '../../../observability/logger.ts'
 import type { Counter } from '../../../observability/metrics.ts'
 import { IN_TX, onThreadChange, readThreadWithRow, threadsEnv, type DoorCaller } from '../service.ts'
 import { readThreadRow, threadJson, type ThreadRow } from '../store.ts'
+import { workspacesOfToken } from './callers.ts'
 
 export const TELL_JOB = 'cowork_threads.tell'
 /** Every five minutes: calls that nobody sends any more, since their job ran out of tries while something was away. */
@@ -110,7 +111,8 @@ export function hostNamed(env: NexgileEnv, typed: string): string {
   const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : LOCAL.test(text) && localProvidersAllowed(env) ? `http://${text}` : `https://${text}`)
   const host = url && hostIn(env, url)
   if (!host || !/^[a-z0-9.:[\]-]+$/.test(host)) throw invalid('body.host', 'must be the name of a host, such as ci.example.com, that is called with https')
-  const name = url.hostname.replace(/^\[|\]$/g, '')
+  // `db.internal.` is `db.internal`
+  const name = url.hostname.replace(/^\[|[.\]]$/g, '')
   if (!LOCAL.test(host) || !localProvidersAllowed(env)) {
     const range = blockedRange(name)
     if ((range !== null && range !== 'not-an-address') || (range === 'not-an-address' && (!name.includes('.') || /(?:^|\.)(?:localhost|local|internal)$/.test(name)))) {
@@ -307,7 +309,9 @@ async function mayHear(tx: OrgTx, thread: ThreadRow, now: Date): Promise<boolean
   if (!thread.actsFor || !thread.isFollowed || (await placeFor(tx, thread.workspaceId, thread.actsFor)) === null) return false
   if (!thread.tokenId) return true
   const [token] = await tx.named('cowork.callback_token')<{ works: boolean }>`select revoked_at is null and expires_at > ${now} as works from api_tokens where org_id = ${tx.orgId} and id = ${thread.tokenId}`
-  return token?.works === true
+  if (token?.works !== true) return false
+  // one of the organisation reads threads only in the workspaces that an administrator named for it, and hears of no other ones either
+  return !thread.isService || (await workspacesOfToken(tx, thread.tokenId)).workspaces.some(({ id, works }) => works && id === thread.workspaceId)
 }
 
 /**

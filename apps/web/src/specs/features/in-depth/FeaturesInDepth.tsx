@@ -15,6 +15,7 @@ import { SPEC_FEATURE_LIMITS, type FeaturesNumbers, type FeatureTreeNode, type S
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber } from '../../../format'
 import { serverNow } from '../../../server-clock'
+import { WaitsBeside } from '../../../shell/LoadingState'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
 import { useSession } from '../../../shell/session'
@@ -88,7 +89,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   // typing stays quick in a long list
   const words = useDeferredValue(query.filter)
   const isFiltered = words.trim() !== '' || (query.only.length > 0 && facts !== null)
-  const found = useMemo(() => (nodes && isFiltered ? hitsOf(nodes, facts, { filter: words, only: query.only, locale }) : nodes), [nodes, facts, isFiltered, words, query.only, locale])
+  const found = useMemo(() => (nodes && isFiltered ? hitsOf(nodes, facts, { filter: words, only: query.only }) : nodes), [nodes, facts, isFiltered, words, query.only])
   const hits = useMemo(() => (isFiltered && found ? new Set(found.map((f) => f.id)) : null), [isFiltered, found])
   const withChanges = shows('changes')
   const inTree = useMemo(() => (withChanges ? nodes : nodes?.map((f) => (f.specCount === 0 ? f : { ...f, specs: [], specCount: 0 }))) ?? [], [nodes, withChanges])
@@ -195,7 +196,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           )}
           {!isNothing ? (
             <FeatureTree nodes={inTree} view={query.view} filter={words} orgSlug={org.slug} projectKey={project.key} mayMove={mayEdit} label={t('specs.features.page.title')} now={serverNow()} onMove={page.onMove} askMove={page.askMove} request={page.request} inDepth={inDepth} />
-          ) : retiredShown(retired, words, locale).length === 0 && (
+          ) : retiredShown(retired, words).length === 0 && (
             <p className="p-6 text-center text-label-sm text-secondary" data-features-no-match="">
               {t('specs.features.depth.noMatch')}{' '}
               <button type="button" className="font-medium text-accent underline underline-offset-2" onClick={() => setQuery((q) => ({ ...q, filter: '', only: [] }))}>{t('specs.features.depth.showAll')}</button>
@@ -214,7 +215,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       project={project}
       current="features"
       title={t('specs.features.page.title')}
-      own={{ ...own, fact, entries: [...(own.entries ?? []), pairs.entry] }}
+      own={{ ...own, fact, waits: state.status === 'loading', entries: [...(own.entries ?? []), pairs.entry] }}
       besideTabs={
         <div className="flex min-w-0 grow items-center gap-4 max-sm:basis-full">
           {isStarted && <LineSearch id={`${ids}-find`} label={t('specs.features.depth.find')} value={query.filter} maxLength={200} placeholder={nodes.length > LONG_TREE ? t('specs.tree.findAmong', { number: formatNumber(nodes.length) }) : t('specs.features.depth.find')} onChange={(event) => setQuery((q) => ({ ...q, filter: event.target.value }))} data-feature-filter="" />}
@@ -224,6 +225,8 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       band={isStarted && (
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-feature-tree-controls="">
           <Sentence features={nodes.length} total={counts && total && { complete: counts.complete, flags: total.flags }} only={query.only} isFiltered={isFiltered} onAll={() => setQuery((q) => ({ ...q, filter: '', only: [] }))} onFilter={(id) => setOnly(query.only.length === 1 && query.only[0] === id ? [] : [id])} />
+          {/* the sentence grows, and how many are open comes before the two menus */}
+          {numbers.status === 'loading' && <WaitsBeside />}
           <fieldset>
             <legend className="sr-only">{t('specs.features.tree.views')}</legend>
             <div data-specs-segments="compact" className="inline-flex flex-wrap border border-border">
@@ -272,7 +275,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
           cameToBe={open && <CameToBe client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, featureId: open.id }} heading="h3" />}
           onRename={mayEdit ? unsaid(page.rename) : null}
           onDelete={projectAllows(project, 'spec.delete') ? unsaid(page.remove) : null}
-          onMove={mayEdit ? (feature, arrow) => page.moveBy(feature, arrow, query.view === 'tree' ? shownInTree(inTree, words, locale, hits) : null) : null}
+          onMove={mayEdit ? (feature, arrow) => page.moveBy(feature, arrow, query.view === 'tree' ? shownInTree(inTree, words, hits) : null) : null}
         />
       )}
       {page.dialogs}

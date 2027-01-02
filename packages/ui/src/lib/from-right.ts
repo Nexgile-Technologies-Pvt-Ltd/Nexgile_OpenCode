@@ -53,7 +53,18 @@ export function sentenceInPlace(sentence: string, values: Iterable<unknown>): st
     }
     all = parts.join('')
   }
-  return all
+  return startsWithHeld(all, values) ? all.replace('\u2068', '\u200e\u2068') : all
+}
+
+/**
+ * Whether a sentence begins with a value that held its names itself before it came here ("<spec>: Requirements" of two names), and has words of its own around
+ * it: it runs from the left like every other one.
+ */
+function startsWithHeld(sentence: string, values: Iterable<unknown>): boolean {
+  const first = LETTER.exec(sentence)
+  if (!first || !startsFromRight(sentence) || !/(?<!\u200e)\u2068[^\p{L}]*$/u.test(sentence.slice(0, first.index))) return false
+  const value = [...values].find((one) => typeof one === 'string' && HELD.test(one) && sentence.includes(one))
+  return typeof value === 'string' && WORD.test(sentence.replace(value, ''))
 }
 
 /** Whether the first letter of a text runs from the right. */

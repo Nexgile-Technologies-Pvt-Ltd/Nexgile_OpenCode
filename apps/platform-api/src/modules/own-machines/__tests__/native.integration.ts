@@ -19,9 +19,11 @@ import { foldersIn, PLACES, systemHere, type NativeSystem } from '../../../../..
 import { HOPELESS } from '../../../../../own-machine/src/supervisor.ts'
 import { VERSION } from '../../../../../own-machine/src/version.ts'
 import { shortFolder, wordsOfRunners } from '../../../../../own-machine/test/folders.ts'
-import { connectRpc, type RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
+import type { RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
 import type { Machine } from '@nexgile/platform-client'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
+import { pageOf } from './page-of-a-person.ts'
 import { ARCHITECTURE, notThisMachine } from './real-program.ts'
 
 setDefaultTimeout(120_000)
@@ -99,7 +101,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     program = join(work, `nexgile-machine${exe}`)
     copyFileSync(join(OUT, PROGRAM), program)
     await release({ dir: served, version: VERSION, privateKey, images: {} })
-    m = await machinesWorld('native', { runners: { startTimeoutSeconds: 300, stopGraceSeconds: 10, maxRunning: 100, maxRunningRunners: 100, maxWorkspaces: 100 } })
+    m = await machinesWorld('native', { hasPages: true, runners: { startTimeoutSeconds: 300, stopGraceSeconds: 10, maxRunning: 100, maxRunningRunners: 100, maxWorkspaces: 100 } })
     m.w.clock.now = Date.now()
     tick = setInterval(() => void (m.w.clock.now = Date.now()), 50)
     Object.assign((m.copies[0]!.machines.releases as unknown as { o: { dir: string | null } }).o, { dir: served })
@@ -112,7 +114,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     if (program && existsSync(FOLDER)) console.log((await nexgile('remove', '--yes')).text)
     rmSync(dirname(SETTINGS), { recursive: true, force: true })
     await m?.close()
-    if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10 })
+    if (work) await removeFolder(work, 20_000)
   }, 180_000)
 
   test('without a yes nothing is installed, and the key still counts', async () => {
@@ -163,11 +165,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       return now.state === state
     })
     async function openPage(): Promise<void> {
-      page = await connectRpc(`${m.network.url.replace(/^http/, 'ws')}/api/v1/orgs/${A()}/workspaces/${id}/rpc`, '', { headers: { cookie: admin().cookie }, origin: m.network.url, timeoutMs: 60_000 })
-      const [engine] = await page.invoke<Array<{ id: string }>>('workspaces:get')
-      await page.invoke('window:switchWorkspace', engine!.id)
-      session = (await page.invoke<{ id: string }>('sessions:create', engine!.id, { workingDirectory: join(disk, 'workspace') })).id
-      expect((await page.invoke<{ running: boolean }>('terminal:open', session, { cwd: join(disk, 'workspace'), cols: 200, rows: 50 })).running).toBe(true)
+      ;({ page, session } = await pageOf(m, admin(), id, join(disk, 'workspace')))
     }
     /** What a command says in the terminal of a person, run by the Bash that the agent's commands have. */
     async function bash(script: string, ms = 60_000): Promise<string> {
@@ -296,7 +294,13 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     if (isWindows) {
       expect((await run(['sc.exe', 'query', 'NexgileMachine'])).code).not.toBe(0)
       expect(await powershell("Get-NetFirewallRule -DisplayName 'Nexgile*' -ErrorAction SilentlyContinue | ForEach-Object DisplayName")).toBe('')
-      expect(existsSync(`C:\\Users\\${ACCOUNT.windows}`)).toBe(false)
+      // or, where something still holds a file of it, with the next start of Windows, and then it says so
+      const home = `C:\\Users\\${ACCOUNT.windows}`
+      const later = await powershell("(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager').PendingFileRenameOperations")
+      if (existsSync(home)) {
+        console.log(`[native] ${home} is still there: ${removed.text}`)
+        expect(later).toContain(home)
+      }
       expect(await powershell("Get-Process | Where-Object { $_.Name -like 'nexgile*' } | ForEach-Object Name")).toBe('')
     } else {
       expect((await run(['/bin/launchctl', 'print', 'system/com.nexgileaidynamics.machine'])).code).not.toBe(0)

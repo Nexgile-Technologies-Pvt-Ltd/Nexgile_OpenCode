@@ -13,6 +13,7 @@ import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { N } from '@nexgile/spec-editor'
 import { writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
+import { onPaper, unmarked } from '../../../languages/in-place.ts'
 import type { DocFileDocument, DocFileJob } from '../../../doc-files/content.ts'
 import { fileWords, languageTag, sourceKindWord, sourceWord, type Translate } from '../../doc-files/words.ts'
 import { idOf } from '../refs.ts'
@@ -120,9 +121,9 @@ export interface EvidenceFile {
   words: string
 }
 
-/** The number of a file is made from its words: it is another one as soon as one letter is. */
+/** The number of a file is made from its words: it is another one as soon as one letter is. The sign that holds a name in its place is none (`languages/in-place.ts`). */
 export function checkNumber(content: JSONContent, head: readonly string[]): string {
-  const hash = createHash('sha256').update(JSON.stringify([head, wordsOf(content)])).digest('hex')
+  const hash = createHash('sha256').update(unmarked(JSON.stringify([head, wordsOf(content)]))).digest('hex')
   return hash.slice(0, 32).toUpperCase().match(/.{4}/g)!.join(' ')
 }
 const wordsOf = (node: JSONContent): string[] => [...(node.text === undefined ? [] : [node.text]), ...(node.content ?? []).flatMap(wordsOf)]
@@ -130,7 +131,9 @@ const wordsOf = (node: JSONContent): string[] => [...(node.text === undefined ? 
 /** The number of a place as the text writes it. */
 const numberOf = (place: SourceAnchor): string => writtenAnchorId(place.id).id
 
-export function evidenceFile(of: Evidence, paper: EvidencePaper, { t, timeZone, code: codeAs = 'place' }: EvidenceWords): EvidenceFile {
+export const evidenceFile = (of: Evidence, paper: EvidencePaper, words: EvidenceWords): EvidenceFile => onPaper(of, (held) => fileOf(held, paper, words))
+
+function fileOf(of: Evidence, paper: EvidencePaper, { t, timeZone, code: codeAs = 'place' }: EvidenceWords): EvidenceFile {
   const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone })
   const minutes = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone })
   const say = new Said(of, t, (at) => days.format(typeof at === 'string' ? new Date(at) : at), codeAs === 'lines')

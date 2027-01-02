@@ -12,7 +12,7 @@ import { type MadeUpSentence, sayInTones, writtenDown } from '../../../infra/dev
 import { shopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import { setFlag } from './support/admin.ts'
 import { BUDGETS_FLAG, budgetsOn, seedSpend } from './support/budgets.ts'
-import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, forgetOwnModel, inCountry, line, noMapTours, openAsk, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
+import { after, answersWith, ask, askable, asked, before, byCountry, call, counted, ended, forgetOwnModel, inCountry, line, noMapTours, openAsk, ownSpace, pathOf, questionOf, resultsOf, setCompanyMap, useModel, words } from './support/company-map-ask.ts'
 import { bodyOf, change, closeShop, companyIn, connect, fillAsked, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -218,7 +218,9 @@ test('Enter twice, leaving in the middle, Back and Forward, a reload and two tab
 
   // Back and Forward go from question to question, and nothing is asked again in this tab
   await ended(await ask(page, 'How many customers do we have by country?'), 'card')
-  const sent = model.requests.length
+  // the platform also lets the model sort the notes of the new source, whenever it comes to it: that is no question of the page
+  const sent = () => model.requests.filter(({ body }) => questionOf(body).startsWith('How many customers')).length
+  const once = sent()
   await page.goBack()
   await expect(asked(page)).toHaveCount(1)
   await expect(asked(page).locator('[data-answer-number]')).toHaveText(number!)
@@ -242,12 +244,12 @@ test('Enter twice, leaving in the middle, Back and Forward, a reload and two tab
   await page.reload()
   await ended(asked(page), 'card')
   await expect(asked(page).locator('[data-asked-question]')).toContainText('by country')
-  expect(model.requests.length).toBe(sent)
+  expect(sent()).toBe(once)
   await expect.poll(async () => (await questions(page, org)).length).toBe(2)
 
   // deleted in the other tab: here it is gone, and the words can be asked anew
   await other.reload()
-  await expect(before(other)).toHaveCount(2)
+  await expect(before(other)).toHaveCount(2, { timeout: 60_000 })
   await before(other).filter({ hasText: 'by country' }).locator('[data-forget]').click()
   await expect(before(other)).toHaveCount(1)
   await page.reload()
@@ -454,10 +456,7 @@ test('the whole way with the keyboard alone, with less movement: ask, go on, kee
 test('a personal space: one person has the whole of it, and no word is about an organisation', async ({ org, browser, scriptedModel }) => {
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email)
-  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
+  const space = await ownSpace(page, org)
   const speaksOfNoOrganisation = async (where: string) =>
     expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever/i)
   const client = platformClient(page.request)
@@ -534,6 +533,11 @@ test('@speed with 1,000 questions the page stands within a second and finds one;
   await expect(before(page)).toHaveCount(100)
   await expectNoSidewaysScroll(page, 'the long list')
   const find = page.getByRole('searchbox', { name: words('before.find') })
+  // in a list that stands below itself the field took a share of the height, with nothing above and below it
+  for (const viewport of [{ width: 390, height: 844 }, WIDE]) {
+    await page.setViewportSize(viewport)
+    expect(await find.evaluate((field) => Math.round(field.parentElement!.getBoundingClientRect().height - field.getBoundingClientRect().height))).toBeLessThanOrEqual(2)
+  }
   for (let n = 0; n < 20; n += 1) {
     await page.goto('about:blank')
     await page.goto(pathOf(org), { waitUntil: 'commit' })

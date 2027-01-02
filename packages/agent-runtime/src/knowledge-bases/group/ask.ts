@@ -41,6 +41,8 @@ export interface GroupQuestion {
   limit?: number
   age?: SearchAge
   where?: readonly FixedCondition[]
+  /** As in `askBase`. */
+  marks?: readonly string[]
   isForDecision?: boolean
   isTry?: boolean
   forRelease?: string
@@ -91,7 +93,7 @@ export interface GroupParts extends AskParts {
   slowerByMs?: number
 }
 
-export async function askGroup(parts: GroupParts, { areaId, bases, choosing, question, day, timeZone, by, age, where, isForDecision = false, isTry = false, forRelease, withinMs, signal, ...own }: GroupQuestion): Promise<GroupAnswer> {
+export async function askGroup(parts: GroupParts, { areaId, bases, choosing, question, day, timeZone, by, age, where, marks, isForDecision = false, isTry = false, forRelease, withinMs, signal, ...own }: GroupQuestion): Promise<GroupAnswer> {
   const begun = performance.now()
   const ends = withinMs === undefined ? null : begun + withinMs
   const chosen = await parts.chooser.choose({ areaId, question, bases, choosing, day, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })
@@ -100,7 +102,7 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
   const one = ({ id, version, settings, reader }: BaseToAsk, over: AbortSignal): Promise<BaseAnswer> =>
     askBase(parts, {
       areaId, base: id, version, settings, reader, question, day, timeZone, isForDecision, isTry, isOneOfMany: true, limit: isForDecision ? OF_EACH_FOR_A_DECISION : OF_EACH, signal: over,
-      ...(by !== undefined && { by }), ...(age && { age }), ...(where && { where }), ...(forRelease !== undefined && { forRelease }), ...(ends !== null && { withinMs: Math.max(1, ends - performance.now()) }),
+      ...(by !== undefined && { by }), ...(age && { age }), ...(where && { where }), ...(marks && { marks }), ...(forRelease !== undefined && { forRelease }), ...(ends !== null && { withinMs: Math.max(1, ends - performance.now()) }),
     })
   const asked = await together(parts.clock, toAsk, one, parts.slowerByMs ?? SLOWER_BY_MS, signal)
   signal?.throwIfAborted()

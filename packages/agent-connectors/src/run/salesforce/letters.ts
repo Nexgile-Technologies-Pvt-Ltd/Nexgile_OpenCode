@@ -5,6 +5,7 @@
  * - https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_emailtemplate.htm
  * - https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_renderemailtemplate.htm
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import { asText, decoded } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
@@ -59,7 +60,7 @@ export function readingOf(template: Template): Reading {
   const whyNot = row.TemplateType === 'visualforce' ? 'It is a page with code of its own (Visualforce), and only Salesforce itself can make a mail of it.'
     : isText(row.BrandTemplateId) || isText(row.EnhancedLetterheadId) ? 'It has a letterhead, which only Salesforce itself puts around it.'
     : row.IsActive === false ? 'It is not available for use in Salesforce.'
-    : odd !== null ? `It has ${JSON.stringify(odd.slice(0, 80))} in it, which only Salesforce itself can fill in.`
+    : odd !== null ? `It has ${JSON.stringify(startOf(odd, 80))} in it, which only Salesforce itself can fill in.`
     : html === null && text.trim() === '' ? 'It is empty.'
     : template.subject.trim() === '' ? 'It has no subject.'
     : null

@@ -58,6 +58,15 @@ describe('what can be answered in the list', () => {
     expect(asked({ type: 'mcp_mutation', toolName: 'mcp__linear__create_issue', command: undefined, arguments: [{ name: 'title', value: 'Export' }] as never })).toMatchObject({ kind: 'approve', does: 'use', text: 'linear / create_issue\ntitle: Export' })
   })
 
+  test('not: a merge, a push to the main branch or by force, the end of a branch, because a talk says yes to what stands in the list', () => {
+    for (const command of ['gh pr merge 7', 'git push origin main', 'git push --force', 'git push origin --delete x', 'az repos pr update --id 7 --status completed']) {
+      expect(asked({ command })).toEqual({ id: 'r1', kind: 'open', why: 'careful', text: command } as never)
+    }
+    expect(asked({ type: 'mcp_mutation', toolName: 'mcp__forge__merge_pull_request', command: undefined, arguments: [{ name: 'number', value: '7' }] as never })).toMatchObject({ kind: 'open', why: 'careful' })
+    const merge = [{ name: 'method', value: 'PUT' }, { name: 'path', value: '/repos/a/b/pulls/7/merge' }]
+    expect(asked({ type: 'api_mutation', toolName: 'mcp__forge__api_forge', command: 'PUT /repos/a/b/pulls/7/merge', arguments: merge as never })).toMatchObject({ kind: 'open', why: 'careful' })
+  })
+
   test('not: what is asked each time, an edit, one that is too long, one that is not shown whole, one with a secret, and every kind that nobody named', () => {
     expect(asked({ alwaysAsk: true } as never)).toMatchObject({ kind: 'open', why: 'careful' })
     expect(asked({ risks: ['deletes'] } as never)).toMatchObject({ kind: 'open', why: 'careful' })

@@ -14,7 +14,7 @@ beforeAll(async () => {
   await m.source('CRM')
   await m.source('HR Vault', [])
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 afterEach(async () => {
   // the limits are per minute
   m.w.clock.now += 61_000
@@ -369,12 +369,12 @@ describe('a join, from the picture to what counts', () => {
   })
 })
 
-test('a page that closes and opens again saves 300 entries at once within the time of one answer', async () => {
-  const lines = Array.from({ length: 150 }, (_, n) => [make(`object/many-${n}`), make(`number/many-${n}`, { object: `many-${n}` })]).flat()
+test('a page that closes and opens again saves 1,000 entries at once within the time of one answer', async () => {
+  const lines = Array.from({ length: 500 }, (_, n) => [make(`object/many-${n}`), make(`number/many-${n}`, { object: `many-${n}` })]).flat()
   const began = performance.now()
   const saved = await save(lines)
   const took = performance.now() - began
-  expect(saved.entries).toHaveLength(300)
+  expect(saved.entries).toHaveLength(1_000)
   expect(took).toBeLessThan(20_000)
-  console.info(`[graph/changes] 300 new entries in ${Math.round(took)} ms`)
+  console.info(`[graph/changes] 1,000 new entries in ${Math.round(took)} ms`)
 }, 60_000)

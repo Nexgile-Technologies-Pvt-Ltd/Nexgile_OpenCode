@@ -15,7 +15,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD } from '../layout'
-import { entryName } from '../ontology/entry-words'
+import { entryName } from '../ontology/entry-name'
 import { studioProjectPath } from '../paths'
 import { Badge } from '../skills/parts'
 import { MapDialogs, type OpenDialog } from './MapDialogs'
@@ -77,7 +77,7 @@ function Card({ of: { project, version, copyOf, copies, newer, own, ownCount, ma
         {copyOf !== null && <Badge look="plain" data-copy-of={copyOf.number ?? copyOf.at}>{copyOfWords(t, copyOf)}</Badge>}
       </div>
       <p className="text-label-sm wrap-anywhere" data-project-says="">{isBehind && map !== null ? `${newerWords(t, map, newer)} ${tests}`.trim() : t('studio.companyMap.projects.same', counted(copies))}</p>
-      <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-map-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-map-said="">{said}</p>}</SaidHere>
       {refused}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {buttons}

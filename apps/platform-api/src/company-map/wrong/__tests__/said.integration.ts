@@ -142,6 +142,39 @@ describe('people', () => {
     expect((await w.notes()).filter((one) => one.includes('found'))).toHaveLength((await w.sql`select 1 from memberships where org_id = ${w.x.A} and role in ('owner', 'admin')`).length)
   }, 60_000)
 
+  test('500 people: whoever decides hears once that something waits, everybody who said it hears the end once, and nobody waits long', async () => {
+    const many = (await w.sql.unsafe(`
+      with u as (insert into users (id, primary_email, display_name, last_sign_in_at) select gen_random_uuid(), 'many-' || i || '@load.test', i::text, now() from generate_series(1, 500) i returning id, display_name)
+      insert into memberships (org_id, user_id, role, invited_by, created_at, signed_in_on, signed_in_by, used_on)
+        select '${w.x.A}', id, case when display_name::int <= 20 then 'admin' else 'editor' end, '${w.owner.userId}', now(), current_date, 'account', current_date from u returning user_id as id, role`)) as unknown as Array<{ id: string; role: string }>
+    try {
+      await planted()
+      const { wrongId, id } = await w.said((await w.ask(OPEN)).id, { right: RIGHT.open })
+      await w.sql`insert into company_wrong_said (org_id, id, wrong_id, person_id, about_kind, about_id, question, said, right_is, right_row, at)
+        select s.org_id, gen_random_uuid(), s.wrong_id, m.user_id, s.about_kind, gen_random_uuid(), s.question, 'Said by one of many', s.right_is, s.right_row, s.at from company_wrong_said s join memberships m on m.org_id = s.org_id and m.role = 'editor' and m.user_id::text = any(${many.map((one) => one.id)}) where s.id = ${id}`
+      const began = performance.now()
+      await w.work()
+      const decides = many.filter(({ role }) => role === 'admin').map((one) => one.id)
+      const heard = async (type: string) => ((await w.sql`select user_id as id, count(*)::int as n from notifications where type = ${type} group by 1`) as unknown as Array<{ id: string; n: number }>)
+      const waits = await heard('company_map.wrong_found')
+      expect(waits.filter(({ n }) => n !== 1)).toEqual([])
+      expect(waits.map((one) => one.id).sort()).toEqual([...decides, w.owner.userId, w.admin.userId].sort())
+      const seen = await w.wrong(wrongId)
+      expect([seen.people, seen.voices.length]).toEqual([481, MAP_WRONG_LIMITS.voices])
+      await w.plant(KEY, ENTRIES[KEY]!)
+      await w.clock()
+      const told = await heard('company_map.wrong_answered')
+      expect([told.length, told.filter(({ n }) => n !== 1)]).toEqual([481, []])
+      const took = performance.now() - began
+      console.info(`[drf-5] 500 people: found, looked at and told in ${Math.round(took)} ms`)
+      expect(took).toBeLessThan(20_000)
+    } finally {
+      await w.sql`delete from notifications`
+      await w.sql`delete from company_wrong_answers`
+      await w.sql`delete from memberships where org_id = ${w.x.A} and user_id::text = any(${many.map((one) => one.id)})`
+    }
+  }, 120_000)
+
   test('a wrong number on purpose, and words that tell the agent what to do: nothing is offered that only gives the number, and nothing of it comes into the map', async () => {
     await planted()
     await w.plant(KEY, ENTRIES[KEY]!)
@@ -326,6 +359,19 @@ describe('rights', () => {
       await addMember(w.x.w, w.x.A, mia, 'editor')
     }
   })
+  test('somebody whose last day is over is nobody any more, though their row is still there', async () => {
+    await planted()
+    await w.said((await w.ask(OPEN, { who: mia })).id, { who: mia, right: RIGHT.open })
+    await w.sql`update memberships set ends_at = now() - interval '1 minute' where org_id = ${w.x.A} and user_id = ${mia.userId}`
+    try {
+      w.x.w.clock.now += 1_000
+      const from = new Date(w.x.w.clock.now)
+      await w.work()
+      expect((await w.sql`select count(*)::int as n from data_questions where asked_at >= ${from} and user_id = ${mia.userId}`)[0]!.n).toBe(0)
+    } finally {
+      await w.sql`update memberships set ends_at = null where org_id = ${w.x.A} and user_id = ${mia.userId}`
+    }
+  })
 })
 
 describe('saying it', () => {
@@ -341,6 +387,8 @@ describe('saying it', () => {
       const answer = await w.send(w.editor, 'POST', '/wrong-answers', body)
       expect([field, answer.status, answer.text.includes(field)]).toEqual([field, 400, true])
     }
+    expect((await w.send(w.editor, 'POST', '/wrong-answers', { ...good, said: 'x'.repeat(3_000_000) })).status).toBe(413)
+    expect(await w.sql`select 1 from company_wrong_answers`).toHaveLength(0)
     const words = 'Zoë & <b>كم</b> 🛋️ — zählt doppelt?'
     expect((await w.said(about, { said: words })).said).toBe(words)
   })
@@ -404,4 +452,27 @@ describe('saying it', () => {
     }
     expect([seen.length, new Set(seen).size]).toEqual([MAP_WRONG_LIMITS.ofPerson + 1, MAP_WRONG_LIMITS.ofPerson + 1])
   }, 60_000)
+})
+
+// the last one: its answers move the clock of the scene on, and a token wants somebody who signed in a short while ago
+describe('the language', () => {
+  test('the sentence is in the language of the question, and one in the language of the map is written again', async () => {
+    const english = 'This counts each claim once, and you mean the letters about them.'
+    const german = 'Hier zählt jede Reklamation nur einmal, und gemeint sind die Briefe dazu.'
+    for (const [question, sentences, sentence, times] of [
+      ['Wie viele Reklamationen haben wir insgesamt bekommen?', [english, german], german, 2],
+      // it is told twice, and then the sentence is better than none
+      ['Wie viele Reklamationen haben uns die Kunden geschickt?', [english, english, english, german], english, 3],
+      ['How many claims did our customers send us?', [english, german], english, 1],
+    ] as const) {
+      const left = [...sentences]
+      const heard: string[] = []
+      w.answers({ [question]: [withMap('SELECT all_claims FROM claim_letter')] }, (got) => { heard.push(got.talk.join('\n')); return calls(['finish', { verdict: 'right', sentence: left.shift()! }]) })
+      const { id } = await w.ask(question)
+      await w.said(id, { right: '987654', said: 'Ich meine jeden Brief.' })
+      expect(await w.work()).toEqual(['right'])
+      expect([(await w.saids())[0]!.sentence, heard.length]).toEqual([sentence, times])
+      expect(heard.at(-1)!.includes('it is in another language')).toBe(times > 1)
+    }
+  })
 })

@@ -69,7 +69,7 @@ export function WorthALook({ orgId, loaded, from, onShow }: WorthALookProps) {
     <SettingsCard icon={Eye} id={id} title={t(`${KEY}.look.title`)} subtitle={t(`${KEY}.look.intro`)}>
       {error !== null && <LoadFailed error={error} onRetry={loaded.reload} name="audit-look" />}
       {data === null && error === null && <SettingsTableSkeleton />}
-      <p role="status" className="text-label-sm text-secondary empty:hidden" data-audit-look-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-audit-look-said="">{said}</p>
       {problem && <Notice>{problem}</Notice>}
       {data && (
         <div aria-busy={isOld || undefined} className={`flex min-w-0 flex-col gap-3 ${isOld ? 'opacity-60' : ''}`} data-audit-looks={data.items.length} data-ready={isOld ? undefined : ''}>

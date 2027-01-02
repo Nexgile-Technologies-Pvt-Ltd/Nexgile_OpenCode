@@ -16,6 +16,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { createLogProvider } from './providers/log.ts'
 import { MemoryEmailProvider } from './providers/memory.ts'
 import { createSmtpProvider } from './providers/smtp.ts'
+import { microsoftMailTokens } from './microsoft.ts'
 
 export interface EmailMessage {
   to: string
@@ -113,7 +114,7 @@ export function createEmailProvider(config: EmailConfig, log: Logger): EmailProv
       return new MemoryEmailProvider()
     case 'smtp':
       if (config.smtpUrl === null) throw new Error('PLATFORM_SMTP_URL is required for the smtp email provider')
-      return createSmtpProvider({ url: config.smtpUrl, requireTls: config.requireTls })
+      return createSmtpProvider({ url: config.smtpUrl, requireTls: config.requireTls || config.microsoft !== null, ...(config.microsoft && { token: microsoftMailTokens(config.microsoft) }) })
     case 'none':
       // nobody asks it: whoever writes an email asks `isClosed('mail')` before
       return { name: 'none', send: () => Promise.reject(new EmailPermanentError('rejected', 'this installation has no mail server')) }

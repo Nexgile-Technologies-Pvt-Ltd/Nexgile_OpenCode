@@ -43,5 +43,5 @@ test('a right at a package of Oracle itself is none, and an administrator is kno
 
 test('any other error of the database is no answer', async () => {
   const connection: SqlConnection = { query: async () => { throw new SqlFailed('ORA-01013', 'ended') } }
-  expect(rightsOf(connection)).rejects.toThrow('ended')
+  await expect(rightsOf(connection)).rejects.toThrow('ended')
 })

@@ -12,7 +12,8 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
 import { changeLines, withSide } from './entry-changes'
-import { approveWords, checkWords, entryName, fieldLabel, ownerWords, placeInText, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { entryName, ownerWords, sourceWords } from './entry-name'
+import { approveWords, checkWords, fieldLabel, placeInText, rowsOf, valueWords, withOwnerName, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import type { MapDecide, MapEntry, MapKey } from './map-entry'
 import { SourceNames, useMapText } from './map-text'
@@ -28,9 +29,9 @@ import './rule-pair.css'
 const MOST_LINES = 15
 
 /** Every field of the entry. How a program does it is a part of what somebody approves, so it is there too, folded in. */
-export function Says({ entry }: { entry: Pick<MapEntry, 'kind' | 'content'> }) {
+export function Says({ entry }: { entry: Pick<MapEntry, 'kind' | 'content'> & Partial<Pick<MapEntry, 'ownerPerson'>> }) {
   const t = useMapText()
-  const rows = useMemo(() => rowsOf(t, entry.kind, entry.content), [t, entry])
+  const rows = useMemo(() => rowsOf(t, entry.kind, withOwnerName(entry)), [t, entry])
   const technical = rows.filter((row) => row.technical)
   return (
     <>

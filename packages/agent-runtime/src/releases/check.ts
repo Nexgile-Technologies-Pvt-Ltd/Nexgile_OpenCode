@@ -155,8 +155,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // its agents speak about their topics alone, or nobody asks them with a text without sense (docs/agents/only-these-topics.md)
   // or it does something with links, dates, times, ages or numbers of devices (docs/agents/personal-data.md)
   organization_rules: (pkg) => sortsTopics(pkg) || pkg.manifest.content_rules?.sense !== undefined || asksForChosen(pkg),
-  // its agents ask several sources in one question (docs/agents/questions-across.md)
-  across: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call && call.across !== undefined),
+  // its agents ask several sources in one question, or about the things of the map (docs/agents/questions-across.md), or hear of which customer a document is (docs/agents/knowledge-facts.md#things-of-the-company-map)
+  across: ({ reads }) => Object.values(reads).some(({ call }) => ('question' in call || 'search' in call) && (call.across !== undefined || ('question' in call && call.things !== undefined))),
   // it asks agents of other platforms
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area

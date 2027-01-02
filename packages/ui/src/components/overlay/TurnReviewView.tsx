@@ -214,6 +214,7 @@ function HunkControls({
           <textarea
             autoFocus
             rows={2}
+            enterKeyHint={sendMessageKey === 'cmd-enter' ? 'enter' : 'send'}
             value={question}
             aria-label={t('turnReview.questionAboutChangeAt', { label })}
             placeholder={t('turnReview.askTheAgentAboutThisChange')}

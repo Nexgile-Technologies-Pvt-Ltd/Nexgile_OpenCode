@@ -1,7 +1,7 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, checkNumber, partsOf, Reach } from '@nexgile/agent-spec/meanings'
-import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, thingsSearched, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
 import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
@@ -184,6 +184,7 @@ class Needs {
   }
 
   ofRead({ connection, call, input, output }: AgentPackage['reads'][string]): void {
+    if ('search' in call) for (const { object, connection: source } of thingsSearched({ call }, this.pkg)) if (this.isKind(source, 'sql')) this.ofAsked(source, this.pkg.objects[object])
     if (this.isKind(connection, 'sql')) {
       if ('columns' in call) {
         const row = output.type === 'array' ? output.items : output

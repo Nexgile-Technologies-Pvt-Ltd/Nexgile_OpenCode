@@ -92,14 +92,14 @@ test('the database breaks off in the middle: the reading goes on where it was', 
   for (let n = 0; n < 40; n++) docs.addFile(`Guides/G${n}.md`, guide(`number ${n}`))
   const source = await w.add('microsoft', ['IT Service', 'Documents', 'Guides'])
   const [{ login }] = (await w.sql`select usename as login from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() limit 1`) as [{ login: string }]
-  let cuts = 0
   const broken: string[] = []
   for (let round = 0; round < 12; round++) {
-    const reading = w.reader().round(AREA, signal()).then(() => null, (error: unknown) => (error as Error).name)
-    if (cuts < 5) {
-      await Bun.sleep(40 + 60 * round)
+    let isOver = false
+    const reading = w.reader().round(AREA, signal()).then(() => null, (error: unknown) => (error as Error).name).finally(() => (isOver = true))
+    // again and again while it reads: a single break can fall between two questions, and nobody notices it
+    if (round < 5) for (let wait = 40 + 60 * round; !isOver; wait = 150) {
+      await Bun.sleep(wait)
       await w.sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and usename = ${login} and pid <> pg_backend_pid()`.catch(() => {})
-      cuts++
     }
     broken.push((await reading) ?? '')
     // what the program had held is free after a minute

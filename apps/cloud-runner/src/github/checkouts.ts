@@ -55,6 +55,7 @@ import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './
 import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
 import { azureAddressOf, isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { bitbucketAddressOf, isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
@@ -1002,9 +1003,7 @@ export class Checkouts {
       let stopped = false
       const progress = hooks.onPercent ? cloneProgress() : null
       const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', onStdout ? 'pipe' : 'ignore', 'pipe'], detached: true })
-      const kill = () => {
-        try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
-      }
+      const kill = () => endGroup(child.pid)
       const timer = setTimeout(() => {
         timedOut = true
         kill()

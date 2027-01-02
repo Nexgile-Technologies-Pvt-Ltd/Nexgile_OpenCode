@@ -295,6 +295,8 @@ test('an answer that fails or is slow: one sentence, Try again, what was typed i
   await field(page, 'labels').getByRole('button', { name: en(`${T}removeWord`, { name: 'checkout' }) }).click()
   await field(page, 'labels').getByRole('textbox').pressSequentially('Error,checkout,')
   await expect(field(page, 'labels').getByRole('listitem')).toHaveText(['error', 'checkout'])
+  // the specs and the phases of the project are there: each list that cannot be read says so itself
+  await expect(form(page).getByText(en('cloud.taskStarts.loading'))).toHaveCount(0)
   answer = 'fails'
   await saveNew(page).click()
   await expect(form(page).getByRole('alert')).toBeVisible()
@@ -360,7 +362,9 @@ test('the sign-in ends while a form is filled in: the words wait for the same pe
   await openTask(page, ws, id)
   await find(page, 'work label', 'work_item_labeled')
   await field(page, 'projectId').getByRole('button', { name: p.name }).click()
+  // Enter: the sign-in page can be there before a press that leaves the field; half a word is below
   await field(page, 'labels').getByRole('textbox').fill('a-label-that-took-long-to-find')
+  await field(page, 'labels').getByRole('textbox').press('Enter')
   await signInEnds(page, form(page).locator('[data-trigger-try]'))
   await signInAs(page, ws.org.owner.email, pageOf(ws, `automations/scheduled/automation/${id}`))
   await expect(form(page)).toBeVisible({ timeout: 60_000 })

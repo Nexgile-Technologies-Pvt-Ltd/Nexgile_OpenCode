@@ -44,6 +44,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { allMembers } from '../all-members'
+import { useToldApartInOrg } from '../told-apart-in-org'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
@@ -73,6 +74,7 @@ import {
   workspaceTitle,
   type WorkspaceControl,
 } from './workspaces-model'
+import { holdsWords } from '../../shell/find-words'
 
 /** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, the automatic review of pull requests and the searches of repositories where they are on. */
 type AgentKind = Exclude<WorkspaceKind, 'interactive'>
@@ -382,7 +384,7 @@ const WORKSPACE_LAYOUT = [
   'max-xl:[&_td:last-child:has(button)]:pt-3',
 ].join(' ')
 
-function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {
+function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {
   name: string
   caption: string
   snapshot: PagedListSnapshot<Workspace>
@@ -393,6 +395,8 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
 }) {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
+  const items = useToldApartInOrg(org.orgId, read.items)
+  const snapshot = { ...read, items }
   const [stopping, setStopping] = useState<string | null>(null)
   const now = serverNow()
 
@@ -508,10 +512,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       name={name}
       filter={{
         label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
-        match: (ws, text) => {
-          const needle = text.toLowerCase()
-          return [workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)].some(value => value.toLowerCase().includes(needle))
-        },
+        match: (ws, text) => holdsWords(text, workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)),
       }}
       caption={caption}
       columns={columns}
@@ -579,7 +580,8 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
 
   function entryName(entry: WorkspaceAccessEntry): string {
     const member = members.find(m => m.userId.toLowerCase() === entry.userId.toLowerCase())
-    return entry.displayName || (member ? memberLabel(member, t('web.settings.members.unnamed')) : t('cloud.agents.ownerUnknown'))
+    // the list of members tells two of one name apart
+    return member ? memberLabel(member, t('web.settings.members.unnamed')) : entry.displayName || t('cloud.agents.ownerUnknown')
   }
 
   /** One change at a time; a refusal stays in the dialog, and a 404 reads the list again. */

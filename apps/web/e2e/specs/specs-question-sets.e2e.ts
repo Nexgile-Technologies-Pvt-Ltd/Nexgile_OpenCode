@@ -377,6 +377,30 @@ test('on a phone, with the keyboard alone: answered in part, left, and gone on w
     expect(mine.items.map((q) => q.state)).toEqual(['answered', 'unknown', 'answered'])
   })
 
+  await test.step('what was begun is there again after a look at another question, and the list says that it is not stored', async () => {
+    const begun = vic.locator('[data-answer-begun]')
+    await vic.locator('[data-answer-change="3"]').click()
+    await vic.locator('[data-answer-number]').fill('2.75')
+    await vic.locator('[data-answer-back]').click()
+    await vic.locator('[data-answer-words]').fill('Only the tall ones, because')
+    await vic.locator('[data-answer-overview]').click()
+    await expect(begun).toHaveText([en('specs.questionSets.mine.begun'), en('specs.questionSets.mine.begun')])
+    await expect(vic.locator('[data-answer-overview-of]')).toContainText('2 days')
+    await expectNoOverflow(vic)
+    expect(await vic.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), 'the browser asks before the tab goes').toBe(true)
+    await vic.locator('[data-answer-change="2"]').click()
+    await expect(vic.locator('[data-answer-words]')).toHaveValue('Only the tall ones, because')
+    await vic.locator('[data-answer-words]').fill('')
+    await vic.locator('[data-answer-overview]').click()
+    await vic.locator('[data-answer-change="3"]').click()
+    await expect(vic.locator('[data-answer-number]')).toHaveValue('2.75')
+    await vic.keyboard.press('Tab')
+    await vic.locator('[data-answer-next]').click()
+    await expect(vic.locator('[data-answer-overview-of]')).toContainText('2.75 days')
+    await expect(begun).toHaveCount(0)
+    expect(await vic.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false)
+  })
+
   await test.step('closed meanwhile: the page says so and keeps what can be read', async () => {
     await vic.locator('[data-answer-change="3"]').click()
     await vic.locator('[data-answer-number]').fill('3')
@@ -385,7 +409,7 @@ test('on a phone, with the keyboard alone: answered in part, left, and gone on w
     await vic.keyboard.press('Enter')
     await expect(vic.locator('[data-answer-closed]')).toBeVisible()
     await expect(vic.locator('[data-answer-change]')).toHaveCount(0)
-    await expect(vic.locator('[data-answer-overview-of]')).toContainText('2 days')
+    await expect(vic.locator('[data-answer-overview-of]')).toContainText('2.75 days')
   })
 })
 
@@ -674,10 +698,10 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
   await test.step('switched off, the tab and the buttons are gone and the page of whoever is asked says so', async () => {
     await setFlag('specs.question_sets', '--deny-org', team.orgSlug)
     team.people[MIA]!.consoleGuard.allow(/status of 403/)
-    await expect(async () => {
-      await mia.goto(answerPath(team, setId))
-      await expect(mia.getByText(en('specs.questionSets.errors.off'))).toBeVisible({ timeout: 2_000 })
-    }).toPass({ timeout: 60_000 })
+    // the server knows it a moment later; the page is opened after that, and has the time that a slow browser needs for it
+    await expect.poll(async () => (await clientOf(team, team.people[EDDIE]).call('flags.org', { params: { orgId: team.orgId } })).flags['specs.question_sets'], { timeout: 60_000 }).toBe(false)
+    await mia.goto(answerPath(team, setId))
+    await expect(mia.getByText(en('specs.questionSets.errors.off'))).toBeVisible()
     await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('[data-project-page]'))
     await expect(eddie.locator('a[href$="/question-sets"]')).toHaveCount(0)
     await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), mia.locator('[data-project-page]'))

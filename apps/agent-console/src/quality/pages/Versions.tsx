@@ -6,7 +6,8 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { countOf, newlyCritical, type ScoreDays, scoreIn } from '../words.ts'
+import { scoreIn } from '../results.ts'
+import { countOf, newlyCritical, type ScoreDays } from '../words.ts'
 
 /** Before somebody asks for the others. */
 const FIRST = 4

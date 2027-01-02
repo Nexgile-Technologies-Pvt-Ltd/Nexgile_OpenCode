@@ -34,7 +34,7 @@ const ITEMS = [
 const FACTS = factsOf({ items: ITEMS })
 const of = (n: number) => FACTS.get(ID(n))!
 const titles = (nodes: readonly { title: string }[]) => nodes.map((n) => n.title)
-const found = (filter: string, only: DepthQuery['only'] = []) => titles(hitsOf(NODES, FACTS, { filter, only, locale: 'en' }))
+const found = (filter: string, only: DepthQuery['only'] = []) => titles(hitsOf(NODES, FACTS, { filter, only }))
 
 describe('what a row stands for', () => {
   test('is the feature with everything below it: numbers, open cases and flags', () => {
@@ -92,14 +92,14 @@ describe('the filters', () => {
   })
 
   test('without the numbers only the words narrow the list', () => {
-    expect(titles(hitsOf(NODES, null, { filter: '', only: ['flags'], locale: 'en' }))).toEqual(titles(NODES))
-    expect(titles(hitsOf(NODES, null, { filter: 'sea', only: ['flags'], locale: 'en' }))).toEqual(['Search'])
+    expect(titles(hitsOf(NODES, null, { filter: '', only: ['flags'] }))).toEqual(titles(NODES))
+    expect(titles(hitsOf(NODES, null, { filter: 'sea', only: ['flags'] }))).toEqual(['Search'])
   })
 
   test('a feature that somebody added since the numbers were read is no hit of a filter, but is there without one', () => {
     const more = [...NODES, node(6, 'New one', null, 1)]
-    expect(titles(hitsOf(more, FACTS, { filter: '', only: ['incomplete'], locale: 'en' }))).not.toContain('New one')
-    expect(titles(hitsOf(more, FACTS, { filter: '', only: [], locale: 'en' }))).toContain('New one')
+    expect(titles(hitsOf(more, FACTS, { filter: '', only: ['incomplete'] }))).not.toContain('New one')
+    expect(titles(hitsOf(more, FACTS, { filter: '', only: [] }))).toContain('New one')
   })
 
   test('nobody may say what is tested: it is neither with nor without', () => {

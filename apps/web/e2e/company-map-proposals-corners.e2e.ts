@@ -10,17 +10,21 @@ import type { Page } from '@playwright/test'
 import { connectHelpDesk, graphPath, readEntry, smallMap } from './support/company-map-graph.ts'
 import { ASKED, guess, line, lines, list, openProposals, proposal, PROPOSALS, propose, REFUNDED, said, say, SENT, TICKETS, together, WRONG, type Draft } from './support/company-map-proposals.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { askable, noMapTours, setCompanyMap } from './support/company-map-ask.ts'
+import { askable, noMapTours, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { approveAll, openEntry } from './support/company-map.ts'
 import { closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { shot } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
 import { layoutProblems, longer, withLongerTexts } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-proposals') })
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
@@ -241,13 +245,9 @@ test('nothing waits, and one waits', async ({ page, org }) => {
 test('a personal space: one person decides, and no word is about an organisation', async ({ browser, org }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email, '/account')
-  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
+  const space = await ownSpace(page, org)
   const speaksOfNoOrganisation = async (where: string) => expect(await page.locator('main').innerText(), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|somebody else/i)
   await setCompanyMap(page, space, true)
-  // this space outlives the test
   const run = Date.now().toString(36)
   const word = (id: string, more: Partial<Draft> = {}): Draft => ({ kind: 'word', content: { id: `${id}-${run}`, title: `${id} ${run}`, description: 'What I mean by it.', source: { kind: 'person', ref: `me ${id} ${run}` } }, ...more })
   try {

@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { findingIn, findingMark, fixMark, SUMMARY_MARK } from '../../host.ts'
 import { checkState, fileComment, findingComment, fixAnswer, fixRefusal, reasonWords, reviewWords, solvedComment, summaryComment, type FindingWords, type SummaryInput } from '../../texts.ts'
-import { productOf, withoutQuickActions, wordsOfHost, type ReviewProduct } from '../words.ts'
+import { withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
+import { productOf, wordsOfHost, type ReviewProduct } from '../words.ts'
 
 const PRODUCTS: ReviewProduct[] = ['github', 'gitlab', 'azure_devops', 'bitbucket_cloud', 'bitbucket_server']
 const OTHERS = PRODUCTS.slice(1)
@@ -14,7 +15,7 @@ const F: FindingWords = {
 }
 const summary = (product: ReviewProduct, more: Partial<SummaryInput> = {}): string =>
   summaryComment({ headSha: SHA, says: 'Adds up the orders.', counts: { must: 1, should: 0, note: 0, solved: 0, files: 3, filesRead: 2 } as SummaryInput['counts'], open: [{ ...F, url: null }], solved: [], notRead: [{ path: 'big.ts', why: 'room' }], moreFiles: false, missing: null, url: null, ...more }, wordsOfHost(product))
-const REASONS = ['cost_limit', 'day_cost_limit', 'budget_ended', 'interrupted', 'internal', 'closed', 'draft', 'author_left_out', 'fork_left_out', 'fork_unreadable', 'pr_cost_limit', 'repository_day_limit', 'repository_month_limit']
+const REASONS = ['cost_limit', 'day_cost_limit', 'budget_ended', 'interrupted', 'internal', 'closed', 'draft', 'author_left_out', 'fork_left_out', 'stranger_left_out', 'fork_unreadable', 'pr_cost_limit', 'repository_day_limit', 'repository_month_limit']
 
 test('which of the hosts a repository is on', () => {
   expect(productOf({ provider: 'github', htmlUrl: null })).toBe('github')

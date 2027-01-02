@@ -5,7 +5,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { isTold, pressedHere } from '../../notifications/left-behind'
 import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, wayFromHere, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility, visitNow } from '../router'
-import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
+import { DEV_ROUTES, SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
+
+/** What a built app has. From Bun 1.5 on, `bun test` says `import.meta.env.DEV`, so the table has the pages of a development build too. */
+const BUILT = SHELL_ROUTES.filter(route => !DEV_ROUTES.includes(route))
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
   expect(canonicalChatUrl('/o/acme/agents/start?route=allSessions')).toBe('/o/acme/agents/open?route=allSessions')
@@ -114,7 +117,7 @@ describe('matchShellRoute', () => {
 
   test('every route of the table is in the list above (a new route gets a row here)', () => {
     const tested = new Set(RESERVED.map(([, name]) => name))
-    expect(SHELL_ROUTES.map(route => route.name).filter(name => !tested.has(name))).toEqual([])
+    expect(BUILT.map(route => route.name).filter(name => !tested.has(name))).toEqual([])
   })
 
   test('a trailing slash, a query and a fragment do not change the route', () => {
@@ -134,7 +137,7 @@ describe('matchShellRoute', () => {
     '/o/%E0%A4%A/agents',
     '/__dev/runner',
   ])('%s is the not-found page', path => {
-    const route = matchShellRoute(path)
+    const route = matchShellRoute(path, BUILT)
     expect(route.name).toBe('notFound')
     expect(route.pattern).toBeNull()
   })
@@ -144,9 +147,10 @@ describe('matchShellRoute', () => {
   })
 
   test('the development runner matches only in a table that has it (development builds)', () => {
-    const withDev: ShellRouteDefinition[] = [...SHELL_ROUTES, { name: 'devRunner', pattern: '/__dev/runner', page: () => null, signIn: false, area: 'workspace', fullScreen: true }]
+    const withDev: ShellRouteDefinition[] = [...BUILT, { name: 'devRunner', pattern: '/__dev/runner', page: () => null, signIn: false, area: 'workspace', fullScreen: true }]
     expect(matchShellRoute('/__dev/runner', withDev).name).toBe('devRunner')
-    expect(SHELL_ROUTES.some(route => route.name === 'devRunner')).toBe(false)
+    expect(BUILT.some(route => route.name === 'devRunner')).toBe(false)
+    expect(SHELL_ROUTES.some(route => route.name === 'devRunner')).toBe(Boolean(import.meta.env.DEV))
   })
 
   test('every route has an area and a placeholder names its issue', () => {

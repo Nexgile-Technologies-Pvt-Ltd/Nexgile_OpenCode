@@ -81,17 +81,29 @@ test('what starts while the home is open is there within five seconds, changes i
     await expect(box(p)).toHaveCount(0)
     await mark(p)
   }
+  // #2500: Mia writes a question in the box below, and it stays under her fingers whatever comes above it
+  const question = mia.locator('[data-home-ask] textarea')
+  await question.pressSequentially('What waits for me')
+  const stands = async () => Math.round((await question.boundingBox())!.y)
+  const place = await stands()
 
   // the platform's own: an automation that somebody runs now
   const { automation } = await nightShift(team, project.id)
   await clientOf(team).call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: automation.id } })
   for (const p of [page, mia]) await expect(line(p, 'automation_run')).toContainText('Automation Tell the night shift', LIVE)
 
+  expect(await stands()).toBe(place)
+  await question.pressSequentially(' today?')
+
   // a cloud run, from its first step to its pull request
   const [run] = await agentsDo(o, [['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['plan:done', 'build:running'] }]])
   const building = line(page, 'cloud_run')
   await expect(building).toContainText('Merge the older basket', LIVE)
   await expect(building).toHaveAttribute('data-work-state', 'running')
+  await expect(line(mia, 'cloud_run')).toBeVisible(LIVE)
+  expect(await stands()).toBe(place)
+  await expect(question).toBeFocused()
+  await expect(question).toHaveValue('What waits for me today?')
   await expect(building.locator('[data-work-side]')).toHaveText(new RegExp(`^${w('step.building')}, 1[89] min$`))
   await nextStep(run!, 'build', 'tests')
   await expect(building.locator('[data-work-side]')).toContainText(w('step.testing'), LIVE)
@@ -202,7 +214,8 @@ test('one press opens each of the five; the pull request is a link of its own; w
   await expect(pullRequest).toHaveAttribute('href', 'https://github.com/shop/shop/pull/211')
   await expect(pullRequest).toHaveAttribute('target', '_blank')
   // the link lies above the one of the line: a press on it is one on it
-  expect(await pullRequest.evaluate((a) => {
+  // (what is below the numbers of the project is there once they are)
+  await expect.poll(() => pullRequest.evaluate((a) => {
     const at = a.getBoundingClientRect()
     return document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)?.closest('a') === a
   })).toBe(true)
@@ -606,7 +619,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
     await openShown(page, team, url, read(page, 6))
-    await page.locator('[data-agents-more]').click()
+    // the same address once more is a reload, and the list stays as long as it was
+    if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'false') await page.locator('[data-agents-more]').click()
     await expect(lines(page)).toHaveCount(6)
     for (const part of [box(page), goOn(page)]) expect(await wrongIn(part, width < 640), `at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -625,6 +639,9 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   // by keyboard: each line once, and the links in it after it
   await page.setViewportSize({ width: 1280, height: 800 })
   await openShown(page, team, url, read(page, 6))
+  // in Firefox the same address once more is a visit of its own, and the list begins short
+  if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'true') await page.locator('[data-agents-more]').click()
+  await expect(lines(page)).toHaveCount(5)
   await lines(page).first().locator('[data-work-open]').focus()
   const order: string[] = []
   for (let n = 0; n < 12 && !(await page.locator('[data-agents-more]').evaluate((b) => b === document.activeElement)); n++) {

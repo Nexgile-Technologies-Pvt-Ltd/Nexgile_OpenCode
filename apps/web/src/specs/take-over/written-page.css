@@ -14,7 +14,7 @@
   color: var(--foreground);
   font-family: inherit;
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   font-style: normal;
   letter-spacing: normal;
   line-height: 1;
@@ -38,7 +38,7 @@
   margin-inline-start: 0.5rem;
   color: var(--muted-foreground);
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   vertical-align: middle;
   user-select: none;
 }
@@ -53,7 +53,7 @@
   overflow-wrap: anywhere;
   user-select: none;
 }
-.written-page .written-page-flag-kind { border-radius: 0.375rem; padding: 0.125rem 0.375rem; font-weight: 500; white-space: nowrap; }
+.written-page .written-page-flag-kind { border-radius: 0.375rem; padding: 0.125rem 0.375rem; font-weight: var(--font-weight-medium, 500); white-space: nowrap; }
 
 .written-page .written-page-sources {
   display: flex;
@@ -84,6 +84,7 @@
   padding: 0 0 0 0.5rem;
   max-height: 12rem;
   overflow: auto;
+  overscroll-behavior-x: contain;
   background: transparent;
   color: inherit;
   font-size: 0.8125rem;
@@ -91,7 +92,7 @@
   overflow-wrap: anywhere;
 }
 .written-page pre.written-page-source-quote { font-family: var(--font-mono, monospace); font-size: 0.75rem; }
-.written-page-raw { max-width: 100%; overflow-x: auto; padding: 1rem; font-family: var(--font-mono, monospace); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.written-page-raw { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding: 1rem; font-family: var(--font-mono, monospace); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Front matter says to agents when they read a page. The page of the document has a panel for it; here is none, so it says nothing, and it is taken over as it is */
 .written-page .spec-editor-content > .spec-front-matter { display: none; }

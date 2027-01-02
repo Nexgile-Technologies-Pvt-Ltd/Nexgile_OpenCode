@@ -341,6 +341,12 @@ test('SGN-1.2: a project chooses a template for its new specs; changing or delet
   await dialog.locator('[data-policy-add-step]').click()
   await owner.keyboard.type('Business')
   await dialog.locator('[data-policy-step]').nth(1).locator('[data-policy-role="owner"]').check()
+  // one list after all, and back: the steps are there with their names
+  await dialog.locator('[data-policy-use-list]').click()
+  await expect(dialog.locator('[data-policy-step]')).toHaveCount(0)
+  await dialog.locator('[data-policy-use-steps]').click()
+  await expect.poll(() => stepNames(dialog)).toEqual(['Legal', 'Business'])
+  await expect(dialog.locator('[data-policy-step]').nth(1).locator('[data-policy-role="owner"]')).toBeChecked()
   await expectNoSeriousViolations(owner)
   // twice in a row makes one template
   await dialog.locator('[data-approval-template-save]').dblclick()

@@ -8,7 +8,6 @@
 import {
   ERROR_CODES,
   type AgentFinding,
-  type AgentJob,
   type AgentJobReport,
   type AnalyzeReport,
   type CheckReport,
@@ -222,11 +221,6 @@ export function checkSummary(report: CheckReport): { items: number; done: number
   const c = report.counts ?? {}
   const answered = report.verdict !== undefined
   return { items: c.items ?? report.items.length, done: answered ? (c.done ?? 0) : null, partial: answered ? (c.partial ?? 0) : null, notDone: answered ? (c.notDone ?? 0) : null }
-}
-
-/** The newest job of `kind` among a list answer (newest first). */
-export function newestOfKind(jobs: readonly AgentJob[], kind: string): AgentJob | null {
-  return jobs.find((j) => j.kind === kind) ?? null
 }
 
 // ── a refused request ───────────────────────────────────────────────────────

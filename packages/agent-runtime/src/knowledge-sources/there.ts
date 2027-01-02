@@ -4,6 +4,7 @@
  * A document keeps its name in the base for good: it is made of the id that the system never changes. So one that is renamed or moved there is the same document here, and two sources that
  * have the same file have it once.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import type { SourceChange, SourceItem } from '@nexgile/document-systems/connector'
 import { SYSTEMS, type SystemName } from './document-system.ts'
@@ -77,7 +78,7 @@ export function thereOf(item: SourceItem): FileThere {
   const name = fileName(item.name)
   return {
     id: item.externalId, name, title: titleOf(name, item.contentType), parent: item.parentId ?? null, folders: item.folderPath ? item.folderPath.map((one) => cleanName(one)) : null, url: addressOf(item.url), version: item.version, at: momentOf(item.modifiedAt),
-    type: item.contentType.slice(0, 200), size: item.sizeBytes, attachedTo: item.attachedTo ?? null, leftOut: item.leftOut ?? null,
+    type: startOf(item.contentType, 200), size: item.sizeBytes, attachedTo: item.attachedTo ?? null, leftOut: item.leftOut ?? null,
   }
 }
 export const itemOf = ({ id, name, parent, folders, url, version, at, type, size, attachedTo }: FileThere): SourceItem => ({
@@ -195,7 +196,7 @@ export function isAbout(items: readonly SourceChange[], { files, folders, topFol
   const now = placedFiles([...filesNow.values()], [...foldersNow.values()], topFolder).files
   return now.length !== before.size || now.some((file) => ((was) => !was || named.has(file.id) || file.isSharedAnew || file.folder.join('/') !== was.folder.join('/'))(before.get(file.id)))
 }
-export const folderWords = (folder: readonly string[]): string | null => (folder.length === 0 ? null : folder.join(' / ').slice(0, 2_000))
+export const folderWords = (folder: readonly string[]): string | null => (folder.length === 0 ? null : startOf(folder.join(' / '), 2_000))
 
 /** A person in a system, as the database keeps them: the address itself stands nowhere. */
 export const addressDigest = (source: string, address: string | null | undefined): string | null => {

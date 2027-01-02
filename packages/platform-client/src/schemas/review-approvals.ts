@@ -40,7 +40,7 @@ export type ApprovalState = (typeof APPROVAL_STATES)[number]
 /** Why a pull request does not fit, or what it waits for; and why an approval was not given or was taken back. */
 export const APPROVAL_WHYS = [
   // the pull request
-  'draft', 'fork', 'own', 'commits_unknown', 'author', 'author_program', 'author_unknown', 'author_left', 'changes_requested',
+  'draft', 'fork', 'own', 'commits_unknown', 'author', 'author_program', 'author_unknown', 'author_left', 'pusher', 'pushers_unknown', 'changes_requested',
   // its files
   'no_files', 'many_files', 'files_unknown', 'path', 'guarded', 'owner', 'owners_unreadable', 'link', 'submodule', 'mode', 'binary', 'no_difference', 'lines',
   // the review

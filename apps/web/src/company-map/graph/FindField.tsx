@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { findIn, type Found, type Graph, type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import type { MoreFound } from './use-more-found'
 import { KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
@@ -44,6 +45,8 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
   const hasList = isOpen && onFound !== null && words.trim() !== ''
   const active = hasList ? first[Math.min(at, first.length - 1)] : undefined
   const optionId = (place: number): string => `${id}-${place}`
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, hasList, at)
 
   function take(one: (typeof found)[number]): void {
     setIsOpen(false)
@@ -85,7 +88,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
       )}
       {onFound && (
         <ul
-          id={`${id}-list`} role="listbox" aria-label={t('companyMap.graph.find.label')} hidden={!hasList || first.length === 0}
+          ref={list} id={`${id}-list`} role="listbox" aria-label={t('companyMap.graph.find.label')} hidden={!hasList || first.length === 0}
           className="absolute inset-x-0 top-full z-20 mt-1 max-h-[min(24rem,60dvh)] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-elev-2" data-map-found=""
         >
           {hasList && first.map((one, place) => {

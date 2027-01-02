@@ -134,6 +134,25 @@ describe('a new issue', () => {
     await w.create({ project: SHOP, type: 'issue', title: 'Pay by card', purpose: '', above: epic })
     expect(see('2').parent).toBe('shop#1')
   })
+
+  test('on such a server, when nobody answers the second call: the issue that was made is told, and put there by another call', async () => {
+    for (const [times, under] of [[1, 'shop#1'], [2, null]] as const) {
+      server.clearFaults()
+      open({ types: ['Task'] }, 'nesting')
+      const w = writer()
+      const epic = (await w.create({ project: SHOP, type: 'parent', title: 'Payments', purpose: '' })) as TicketAbove
+      server.fail({ method: 'POST', path: /sub_issues$/, times }, { kind: 'cut' })
+      expect(await w.create({ project: SHOP, type: 'issue', title: 'Pay by card', purpose: '', above: epic })).toEqual({ id: '2', key: 'shop#2' })
+      expect(see('2').parent).toBe(under)
+    }
+    // it was put there, and only the answer is lost
+    server.clearFaults()
+    open({ types: ['Task'] }, 'nesting')
+    const epic = (await writer().create({ project: SHOP, type: 'parent', title: 'Payments', purpose: '' })) as TicketAbove
+    server.fail({ method: 'POST', path: /sub_issues$/ }, { kind: 'cut', afterBytes: 0 })
+    expect(await writer().create({ project: SHOP, type: 'issue', title: 'Pay by card', purpose: '', above: epic })).toEqual({ id: '2', key: 'shop#2' })
+    expect(see('2').parent).toBe('shop#1')
+  })
 })
 
 test('whether the token may write, and whether the account may set everything', async () => {

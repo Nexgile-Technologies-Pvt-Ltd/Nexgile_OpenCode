@@ -5,6 +5,7 @@
  * against repeats, but it never has two things with the same name in one folder. So the name is written down before something is made, and what has
  * it in the next try is ours when this account has made it since then, with the same content.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, FunctionParts } from './index.ts'
@@ -49,7 +50,7 @@ function numberIn(value: Json | undefined, kind: Kind): string {
   const text = String(value ?? '').trim()
   const [, there, number = text] = /^https:\/\/(?:[\w-]+\.)*box\.com\/(?:.*\/)?(file|folder)\/(\d+)(?:[/?#].*)?$/i.exec(text) ?? []
   if (there !== undefined && there.toLowerCase() !== kind) throw new BadInput(`This is the address of a ${there.toLowerCase()} and not of a ${kind}.`)
-  if (!/^\d{1,30}$/.test(number)) throw new BadInput(`"${text.slice(0, 100)}" is no number of a ${kind} at Box. It stands at the end of the address that the browser shows, such as https://app.box.com/${kind}/12345.`)
+  if (!/^\d{1,30}$/.test(number)) throw new BadInput(`"${startOf(text, 100)}" is no number of a ${kind} at Box. It stands at the end of the address that the browser shows, such as https://app.box.com/${kind}/12345.`)
   return number
 }
 const folderIn = ({ folder }: JsonObject): string => (isText(folder) ? numberIn(folder, 'folder') : ALL_FILES)
@@ -385,7 +386,7 @@ const shareFile: AppFunction = async (parts): Promise<JsonObject> => {
   const { input, known, writeDown } = parts
   const kind = kindIn(input)
   const mail = String(input.mail).trim()
-  if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
   const role = ROLES[String(input.may)]!
   const item = await itemIn(parts, kind, numberIn(input.file, kind), 'name,owned_by,parent')
   const { id, owned_by: owner } = item

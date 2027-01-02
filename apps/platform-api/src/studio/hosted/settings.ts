@@ -7,6 +7,7 @@
  * `RUNNER_…` of docs/cloud/platform-api.md counts here as `STUDIO_TRIALS_RUNNER_…`. A trial never runs among the workspaces: it has an app or a namespace of its own.
  */
 import type { NexgileEnv, RunnersConfig } from '../../config.ts'
+import { siteOf } from '../../modules/previews/site.ts'
 
 export const TRIAL_PROVIDERS = ['made-up', 'fly-machines', 'kubernetes'] as const
 export type TrialProvider = (typeof TRIAL_PROVIDERS)[number]
@@ -68,6 +69,9 @@ export interface TrialsSource {
   runnersOf(env: Record<string, string | undefined>): RunnersConfig
 }
 
+/** Whether a browser counts both as one site, so that a page at the one can set cookies for the other. */
+export const isOfTheSiteOf = (origin: string, url: URL): boolean => URL.canParse(origin) && siteOf(new URL(origin).hostname) === siteOf(url.hostname)
+
 export function parseTrials({ env, nexgileEnv, publicOrigin, runnersOf }: TrialsSource, problems: string[]): TrialsConfig | null {
   const isLocal = nexgileEnv === 'development' || nexgileEnv === 'test'
   const value = (name: (typeof KNOWN)[number]): string => env[PREFIX + name]?.trim() ?? ''
@@ -98,7 +102,7 @@ export function parseTrials({ env, nexgileEnv, publicOrigin, runnersOf }: Trials
   else if (url.protocol !== 'https:' && !(isLocal && url.protocol === 'http:' && /(?:^|\.)localhost$/.test(url.hostname))) wrong('ADDRESS', 'must begin with https:// (http:// only for localhost)')
   else if (url.hostname.length > 200 || /^[\d.]+$|^\[/.test(url.hostname)) wrong('ADDRESS', 'must have a name: each trial puts its own in front of it')
   // a page of a trial must never get a cookie of the platform, and never set one there
-  else if (!isLocal && URL.canParse(publicOrigin) && (url.hostname === new URL(publicOrigin).hostname || new URL(publicOrigin).hostname.endsWith(`.${url.hostname}`))) wrong('ADDRESS', "must not be the platform's own address, or a part of it")
+  else if (!isLocal && isOfTheSiteOf(publicOrigin, url)) wrong('ADDRESS', "must be on another domain than the platform's own (PLATFORM_PUBLIC_URL): below the same domain, a page of a trial could write and read cookies of ours")
 
   const place = value('PLACE')
   if (place === '' || place.length > 100) wrong('PLACE', 'is needed: where the machines are, as people say it, such as Europe (Frankfurt)')

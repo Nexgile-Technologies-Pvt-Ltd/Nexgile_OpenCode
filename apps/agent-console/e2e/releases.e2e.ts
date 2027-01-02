@@ -172,13 +172,13 @@ test('a release that needs an account at a business system names what is missing
   const page = await open(bench, context, 'harbour', `/${releaseId}`)
   await expect(main(page).getByText('It is active, and its steps with these systems fail')).toBeVisible()
   const list = main(page).getByRole('listitem')
-  await expect(list.filter({ hasText: '“to-dos”' })).toHaveText('“to-dos”: no account of Todoist is connected yet. An administrator of this area connects one.')
+  // the area has the pages of the connections only with every part on
+  await expect(list.filter({ hasText: '“to-dos”' })).toHaveText('“to-dos”: no account of Todoist is connected yet. An administrator of this area connects one.' + (ALL_ON ? ' Open the connection' : ''))
   await expect(list.filter({ hasText: '“shop-tasks”' })).toHaveText('“shop-tasks”: its account lacks Read and change tasks (data:read_write) and Delete tasks (data:delete). An administrator of Todoist gives it. Open the page of Todoist')
   await expect(list.filter({ hasText: '“old”' })).toContainText('the access to Todoist has ended')
   await expect(list.filter({ hasText: '“gone”' })).toContainText('has taken back the account of Todoist')
   await expect(list.filter({ hasText: '“narrow”' })).toHaveCount(2)
   await expect(list.filter({ hasText: '“narrow”: no account' })).toHaveCount(1)
-  // the area does not have the pages of the connections
   await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.' + (ALL_ON ? ' Open the connection' : ''))
   await expect(list.filter({ hasText: '“elsewhere”' })).toHaveText('“elsewhere” leads to Todoist, and this release was made for Google Workspace. An administrator of this area makes a connection to Google Workspace.')
   const link = main(page).getByRole('link', { name: 'Open the page of Todoist' })
@@ -385,7 +385,7 @@ test('what stands in the way is said before the button is pressed, and after it 
   // an area without connections and without a model
   const { releaseId } = await bench.tell('bookingRelease', { area: 'purchasing' })
   const page = await open(bench, context, 'purchasing')
-  await expect(main(page).getByText('No release is active in this area. Install one, and activate it.')).toBeVisible()
+  await expect(main(page).getByText('No release is active in this area yet. Install one below, and activate it.')).toBeVisible()
   await page.goto(`${bench.address}/areas/purchasing/releases/${releaseId}`)
   await expect(main(page)).toContainText(/It cannot be activated here now.*This area does not have these connections: ledgerly\..*The settings name no model for these roles: main\./s)
   await expect(region(page, 'What it does that the active one does not')).toContainText('No other release of this package is active')

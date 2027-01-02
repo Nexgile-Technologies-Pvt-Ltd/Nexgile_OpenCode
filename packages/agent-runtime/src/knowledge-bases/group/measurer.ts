@@ -5,6 +5,7 @@
  *
  * Each question has one row from the beginning on, so whoever goes on after a program has ended asks the rest, and none is asked twice for one measurement.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { askedAs } from '@nexgile/agent-spec/documents'
 import { basesAsOne } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../../contracts/index.ts'
@@ -163,5 +164,5 @@ function lacksOf({ chosen, asked, notSorted }: GroupAnswer): string | null {
     ...(chosen.why !== null && PASSES.has(chosen.why) ? [`choosing: ${chosen.why}`] : []), ...slow.map(({ base, trouble }) => `${base}: ${trouble!.why}`),
     ...words.map(({ base, got }) => `${base}: meaning ${got!.answer!.without}`), ...(notSorted !== null && PASSES.has(notSorted) ? [`sorting: ${notSorted}`] : []),
   ]
-  return lacks.length === 0 ? null : lacks.join(', ').slice(0, 500)
+  return lacks.length === 0 ? null : startOf(lacks.join(', '), 500)
 }

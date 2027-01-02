@@ -19,6 +19,8 @@ const PLAIN = /^(?:final|ga|release|v|jre\d*|android)$/
 const OF_COMMIT = /-(?:.*\.)?\d{14}-[0-9a-f]{12}$/
 
 function read(version: string): Read | null {
+  // no version is that long, and what a scanner says is not ours
+  if (version.length > 200) return null
   const [, epoch, rest] = /^\s*[=v]*\s*(?:(\d+)[:!])?(.+?)\s*$/i.exec(version) ?? []
   // what stands after a plus says how it was built
   const core = rest?.split('+')[0]?.toLowerCase()

@@ -95,6 +95,8 @@ export function AskForm({ values, subject, targets, search, searchable, projectK
           {targets && withNames(targets.items, namesApart(targets.items, p => p.name, p => p.key ?? '')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Labelled>
+      {/* the hint comes with the projects */}
+      {targets === null && !problem && <div data-answer-waits="" />}
       <RequestFields values={values} today={today} disabled={busy} onChange={onChange} />
       {subject === null && (
         <TextField id={`${id}-item`} label={t('specs.projectRequests.field.item')} className="max-w-48 font-mono" value={values.item} maxLength={16} autoComplete="off" spellCheck={false} placeholder={`${projectKey}-1`} disabled={busy} hint={t('specs.projectRequests.ask.itemHint')} onChange={event => onChange({ item: event.target.value })} data-request-item="" />

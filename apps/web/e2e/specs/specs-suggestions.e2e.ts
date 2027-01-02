@@ -472,7 +472,8 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await draft.locator('[data-suggest-draft-action="retry"]').click({ timeout: 5_000 })
   await expect.poll(() => inserted(commenter), soon(5_000)).toBe(' and log it')
   await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
-  expect((await pending(team, documentId)).map(s => [s.kind, s.afterText])).toEqual([['insert', ' and log it']])
+  // the text shows a moment before the record of the suggestion is written, here as well
+  await expect.poll(async () => (await pending(team, documentId)).map(s => [s.kind, s.afterText]), { timeout: 10_000 }).toEqual([['insert', ' and log it']])
   await expect(editorContent(commenter)).toContainText('SHALL refuse it and log it')
 })
 
@@ -738,6 +739,13 @@ test('the owner rejects a suggestion and says why, and accepts one that takes an
   await owner.keyboard.type(reason.split('\n')[0]!)
   await owner.keyboard.press('Enter')
   await owner.keyboard.type(reason.split('\n')[1]!)
+  // a look at what somebody else suggested takes the form away: the reason is there again
+  const author = panel.locator('#spec-suggestions-author')
+  await author.selectOption(whole.authorUserId!)
+  await expect(form).toHaveCount(0)
+  await author.selectOption('')
+  await open.click()
+  await expect(form.getByLabel(en('specs.suggestions.panel.whyNot'))).toHaveValue(reason)
   await form.locator('[data-suggestion-reject-why]').click()
   await expect(item(minutes.id)).toHaveCount(0, { timeout: 10_000 })
   const decided = (page: Page, id: string) => page.locator(`[data-suggestions-decided] > [data-suggestion-id="${id}"]`)

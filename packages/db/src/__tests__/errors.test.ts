@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbDeadlockError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isBehindPooler, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -22,6 +22,15 @@ describe('database errors', () => {
     for (const words of ['server login has been failing, try again later (server_login_retry)', 'pgbouncer cannot connect to server', 'invalid message format', '']) expect(said(words)).toBe('08P01')
     // the same words of anybody else
     expect(sqlState(Object.assign(new Error('no such user'), { code: '22023' }))).toBe('22023')
+  })
+
+  test('a pooler that refuses the settings of a connection is named, and is no server that is away', () => {
+    const said = (message: string, errno = '08P01') => Object.assign(new Error(message), { errno })
+    const refused = said('unsupported startup parameter: bytea_output')
+    expect(isBehindPooler(refused)).toBe(true)
+    const shown = mapDbError(refused, 'connect') as DbUnavailableError
+    expect([shown.reason, shown.message, isBehindPooler(shown)]).toEqual(['connection', 'The address of the database leads to a pooler, such as PgBouncer, and not to the server itself', true])
+    for (const other of [said('pgbouncer cannot connect to server'), said('unsupported startup parameter: bytea_output', '42601'), said('x', '57P01'), null, 'unsupported startup parameter']) expect(isBehindPooler(other)).toBe(false)
   })
 
   test.each([['ERR_POSTGRES_CONNECTION_REFUSED'], ['ERR_POSTGRES_CONNECTION_FAILED'], ['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {
@@ -63,6 +72,16 @@ describe('database errors', () => {
     expect(waited).toMatchObject({ reason: 'deadlock', queryName: 'q', maybeDone: false, waitedAt: 'while locking tuple (0,3) in relation "work_items"' })
     expect([isDbUnavailable(waited), sqlState(waited)]).toEqual([true, '40P01'])
     expect((mapDbError(pgError('40P01'), 'q') as DbDeadlockError).waitedAt).toBeUndefined()
+    // a table got a column while a statement was known: by PostgreSQL's words, or by the name of its function where it speaks another language
+    for (const shape of [Object.assign(new Error('cached plan must not change result type'), { errno: '0A000' }), Object.assign(pgError('0A000'), { routine: 'RevalidateCachedQuery' })]) {
+      const grew = mapDbError(shape, 'q')
+      expect(grew).toBeInstanceOf(DbNewShapeError)
+      expect(grew).toMatchObject({ reason: 'new_shape', queryName: 'q', maybeDone: false })
+      expect([isDbUnavailable(grew), sqlState(grew)]).toEqual([true, '0A000'])
+    }
+    // the same code for what PostgreSQL cannot do at all is a mistake of ours
+    const cannot = pgError('0A000')
+    expect(mapDbError(cannot, 'q')).toBe(cannot)
     const unique = pgError('23505')
     expect(mapDbError(unique, 'q')).toBe(unique)
     // the copy of another server: whoever asks again finds the new one

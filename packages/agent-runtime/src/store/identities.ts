@@ -63,7 +63,7 @@ export async function deleteIdentity(tx: AreaTx, { kind, package: pkg, id }: Ide
 
 export async function listIdentities(tx: AreaTx): Promise<IdentityRow[]> {
   const rows = await sqlOf(tx)<Omit<IdentityRow, 'connections'> & { connections: string }>`
-    select i.kind, i.package, i.id, i.sponsor, p.name as "sponsorName",
+    select i.kind, i.package, i.id, i.sponsor, shown_name(p) as "sponsorName",
       p.deactivated_at is null and exists (select 1 from area_roles r where r.area_id = i.area_id and r.person_id = i.sponsor) as "sponsorIsHere",
       to_char(i.until, 'YYYY-MM-DD') as until, i.sponsor_gone_at as "sponsorGoneAt", i.changed_by as "changedBy", i.changed_at as "changedAt",
       coalesce((select jsonb_object_agg(c.connection, c.account) from identity_connections c where c.area_id = i.area_id and c.kind = i.kind and c.package = i.package and c.id = i.id), '{}')::text as connections

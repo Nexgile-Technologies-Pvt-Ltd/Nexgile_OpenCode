@@ -4,6 +4,7 @@
  * names the documents.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { Json } from '../contracts/json.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkSignature, keyOfSecret, LEAST_SECRET_BYTES, MOST_AGE_MS, signatureOf } from '../triggers/signature.ts'
@@ -107,7 +108,7 @@ const one = (names: Array<string | null>, id: string | null, at: Date | null, bo
 /** What somebody has written into an example. Null: it is no JSON, and the address will say so. */
 function jsonOf(text: string): Json {
   try {
-    return JSON.parse(text) as Json
+    return parseJson(text)
   } catch {
     return null
   }
@@ -414,6 +415,8 @@ const formOf = (sign: Sign): Form => ((FORMS as Partial<typeof FORMS>)[sign.form
 /** Whether it has a secret at all, and who makes it. */
 export const secretOfForm = (sign: Sign): 'here' | 'there' | 'none' => (sign.form === 'salesforce' && sign.certificate ? 'none' : formOf(sign).secret)
 /** Whether a certificate shows who it is: then the proxy has to hand it on. */
+/** What the certificate of the sender is held against. Null: it shows none. */
+export const certificateRule = (sign: Sign) => (sign.form === 'certificate' ? sign : sign.form === 'salesforce' ? (sign.certificate ?? null) : null)
 export const needsCertificate = (sign: Sign): boolean => sign.form === 'certificate' || (sign.form === 'salesforce' && sign.certificate !== undefined)
 /** Whether what shows who it is comes as it is, in the message: then nothing of a message that was not proven is kept, for it may hold the right one. */
 export const isBareSecret = (sign: Sign): boolean => ['header', 'basic', 'graph', 'salesforce', 'gitlab'].includes(sign.form)

@@ -4,6 +4,7 @@
  * its text is put in its place; a second one is never added while the first is there. GitHub's are written by the App
  * (`drift/comment.ts`, `specs/github/comment.ts`).
  */
+import { withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
 import type { AzureDevOpsHostClient } from './azure-host-client.ts'
 import type { BitbucketHostClient } from './bitbucket-host-client.ts'
 import type { GitLabHostClient } from './gitlab-host-client.ts'
@@ -28,7 +29,8 @@ export interface HostComments {
 export async function gitlabComments(client: Pick<GitLabHostClient, 'currentUserId' | 'listMergeRequestNotes' | 'createMergeRequestNote' | 'updateMergeRequestNote'>, marker: string): Promise<HostComments> {
   const me = await client.currentUserId()
   return {
-    textOf: (body) => body,
+    // no line of it is an order to GitLab, such as `/merge`: what is there is compared with this
+    textOf: withoutQuickActions,
     async own(number) {
       for (let page = 1; page <= NOTE_PAGES; page++) {
         const list = await client.listMergeRequestNotes(number, page)

@@ -42,6 +42,6 @@ async function drawn(bytes: FileBytes, page: number, colorSpace: 'Gray' | 'RGBA'
   const { originalWidth, originalHeight } = sheet.getOriginalSize()
   const square = (originalWidth * originalHeight) / POINTS_AN_INCH ** 2
   if (!(square > 0)) throw new Error('the page has no size')
-  const { data, width, height } = await sheet.render({ scale: dotsOf(square, Math.max(originalWidth, originalHeight) / POINTS_AN_INCH) / POINTS_AN_INCH, colorSpace, render: 'bitmap' })
+  const { data, width, height } = await sheet.render({ scale: dotsOf(square, Math.max(originalWidth, originalHeight) / POINTS_AN_INCH) / POINTS_AN_INCH, colorSpace, render: 'bitmap', renderFormFields: true })
   return { data, width, height }
 }

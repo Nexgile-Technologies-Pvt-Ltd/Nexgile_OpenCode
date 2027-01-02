@@ -10,6 +10,7 @@
  * ours. A card says when somebody has touched it last, and it is read right before a change. Texts are Markdown on both sides, and somebody is named with
  * "@" and the name of their account.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
@@ -516,13 +517,13 @@ const addFile: AppFunction = async (parts) => {
   const { card, files } = await filesOf(parts, await cardIn(parts, input))
   const { name } = file(input.file)
   await writeDown({ before: files.map(idOf) })
-  const made = one(await ask({ method: 'POST', path: '/cards/{card}/attachments', as: 'multipart', body: { name: '${input.name}', file: { file: '${input.file}' } } }, { card, name: name.slice(0, 256), file: input.file! }))
+  const made = one(await ask({ method: 'POST', path: '/cards/{card}/attachments', as: 'multipart', body: { name: '${input.name}', file: { file: '${input.file}' } } }, { card, name: startOf(name, 256), file: input.file! }))
   return { card, file: idOf(made) }
 }
 const addedFile: AppFunction = async (parts) => {
   const { input, known, file } = parts
   const [{ card, files }, before, { name, size }] = [await filesOf(parts, await cardIn(parts, input)), new Set(numbersIn(known)), file(input.file)]
-  return { found: files.filter((each) => !before.has(idOf(each)) && each.isUpload === true && each.name === name.slice(0, 256) && each.bytes === size).map((each) => ({ card, file: idOf(each) })) }
+  return { found: files.filter((each) => !before.has(idOf(each)) && each.isUpload === true && each.name === startOf(name, 256) && each.bytes === size).map((each) => ({ card, file: idOf(each) })) }
 }
 const addLink: AppFunction = async (parts) => {
   const { input, writeDown } = parts

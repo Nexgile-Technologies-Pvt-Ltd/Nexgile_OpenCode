@@ -115,6 +115,7 @@ There is also what somebody would plant who means harm ([threat model](../securi
 100 questions have a known answer (`infra/dev/company/questions.yaml`): 70 need two sources, 20 need three, and 10 need one. `bun run company:dev answers turnover-november` prints one of them, and without a name all. Each person gets the answer out of the rows that they may see, or a refusal that names the source that they may not ask.
 
 - Each answer is worked out by two programs that share nothing but the rows: `answers.ts` counts in the truth, and the statement in `questions.yaml` asks tidy tables. These tables exist two times: written from the truth, and worked out of the systems with the rules that a right map has (`clean.ts`). `bun run company:dev check` compares all three on your machine, in about two minutes.
+- A question can have a second right answer where its words leave something open (`also`), and one for somebody who may not ask the source that counts (`instead`): the country of a customer stands in the CRM too. Both are worked out in the same two ways.
 - A client without a number belongs to a customer when name and address agree. Whoever joins by the number alone gets another answer. It is right as well, as long as it says how many clients are left out. `answers` prints both.
 - Some questions ask a person for something that one of their sources refuses, and the rest still makes sense. These are marked `partly`, and a right answer says what is missing.
 - "Now" is the evening of 31 December 2026.
@@ -157,9 +158,8 @@ left us still counts as active until the 90 days are over, and a parcel to a tes
 
 | Part | What it holds |
 | --- | --- |
-| `package/` | The entries in the [format of a package](package-format.md): 6 things, 22 tables, 25 links, 31 numbers and 18 words, in English and German |
+| `package/` | The entries in the [format of a package](package-format.md): 6 things, 22 tables, 25 links, 31 numbers and 18 words, in English and German, and 2 matches: the clients of Support and the accounts of Salesforce, where not everybody has a number |
 | `left-out.yaml` | 9 tables and ready-made reports that belong in no map, and why. A draft that proposes one is wrong, also when everything in it is true |
-| `matches.yaml` | The two lists in which not everybody has a number: the clients of Support and the accounts of Salesforce |
 | `known.yaml` | For each number: which question holds its known answer, and what its formula alone does not say yet |
 
 - **The right pairs** are in no system. `rightPairs(company)` in `right-map.ts` says for each client of Support and each account of Salesforce which customer it is, and how hard it is to find: by its number, by its name and address, or only by somebody who looks. 142 clients are no customer at all.

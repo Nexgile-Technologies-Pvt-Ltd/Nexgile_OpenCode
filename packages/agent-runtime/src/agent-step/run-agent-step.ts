@@ -28,7 +28,7 @@ import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
-import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
+import { compileSchema, oddSigns, readAnswer, schemaErrors } from './answer.ts'
 import { answerText, LOOK_UP, type GivenTold, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText, tellGiven } from './asked-step.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
@@ -1366,6 +1366,7 @@ class AgentStep {
     const known = this.tools.get(call.name)
     if (!known) return { block: true, reason: this.missingTool(call.name) }
     const errors = known.looksItself ? (isGroup(call.arguments) ? [] : ['It has to be an object with fields.']) : schemaErrors(known.check, call.arguments)
+    errors.push(...oddSigns(call.arguments))
     if (known.helper && errors.length === 0) {
       const fit = fitData(known.helper.takes, call.arguments as JsonObject)
       if (!fit.ok) errors.push(...fit.problems.map(({ path, message }) => `${path.join('.')}: ${message}`))

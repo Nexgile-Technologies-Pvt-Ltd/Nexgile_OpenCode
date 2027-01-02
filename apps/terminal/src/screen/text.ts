@@ -2,8 +2,10 @@
  * Text on a screen of cells: lines of styled pieces, cut and wrapped by what a person sees as one sign (an emoji of five characters, a
  * letter with its accents), never through the middle of one.
  *
- * Whatever a model, a file or a program wrote goes through `clean` first: a sign that steers the terminal must not come from there.
+ * Whatever a model, a file or a program wrote goes through `clean` first: a sign that steers the terminal must not come from there. Where
+ * lines are drawn or written, `harmless` looks at each piece once more, so that a place that forgot it opens nothing.
  */
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import type { Style } from './colors'
 
 export interface Piece {
@@ -32,8 +34,11 @@ export const lineWidth = (line: Line): number => line.reduce((sum, piece) => sum
 export const plain = (line: Line): string => line.map((piece) => piece.text).join('')
 
  
-/** Sequences that a terminal obeys: CSI, OSC, DCS and their like, with either form of their beginning and end. */
-const SEQUENCES = /(?:\x1b\[|\x9b)[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]|(?:\x1b[\]PX^_]|[\x9d\x90\x98\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?|\x1b[\x20-\x2f]*[\x30-\x7e]/g
+/**
+ * Sequences that a terminal obeys: CSI, OSC, DCS and their like, with either form of their beginning and end. One that never ends loses
+ * its beginning only: a terminal would swallow all that follows, and so would hide it from the person while the agent reads it.
+ */
+const SEQUENCES = /(?:\x1b\[|\x9b)[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]|(?:\x1b[\]PX^_]|[\x9d\x90\x98\x9e\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)|\x1b[\x20-\x2f]*[\x30-\x7e]/g
 const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g
 /** Signs that turn the order of a line around: what a person reads would not be what runs */
 const TURNS = /[\u202a-\u202e\u2066-\u2069]/g
@@ -45,12 +50,19 @@ export function clean(text: string): string {
   return text.replace(SEQUENCES, '').replace(/\r\n?/g, '\n').replace(CONTROLS, '').replace(TURNS, '').replaceAll('\t', ' '.repeat(TAB))
 }
 
+/** One piece of a line, or a text of several: the same when it is clean already, which it nearly always is. */
+export function harmless(text: string): string {
+  return /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(text) ? clean(text) : text
+}
+
+/** For the clipboard: what was marked, with its tabs, and without what steers the terminal into which it is pasted. */
+export function forClipboard(text: string): string {
+  return text.replace(SEQUENCES, '').replace(/\r\n?/g, '\n').replace(CONTROLS, '').replace(TURNS, '')
+}
+
 /** For what a person approves: signs that they could not see are written out instead of left out. */
 export function cleanVisibly(text: string): string {
-  const shown = text.replace(/\r\n/g, '\n')
-     
-    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu, (sign) => `\\u{${sign.codePointAt(0)!.toString(16)}}`)
-  return shown.replaceAll('\t', ' '.repeat(TAB))
+  return writtenOut(text).replaceAll('\t', ' '.repeat(TAB))
 }
 
 /** The beginning of a text that fits into `cells`, with `…` when something is missing. */

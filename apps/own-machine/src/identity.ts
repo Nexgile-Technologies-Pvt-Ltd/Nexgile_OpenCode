@@ -14,7 +14,7 @@ import { Problem } from './settings.ts'
 const Certificate = z.object({ id: z.uuid(), expiresAt: z.iso.datetime(), privateKey: z.string() })
 const IdentityFile = z.object({
   machineId: z.uuid(),
-  /** The address it was paired at: the key is of no use anywhere else. */
+  /** The address at which Nexgile knows it. Another one in the settings counts once it was let in there. */
   server: z.url(),
   name: z.string(),
   organisation: z.string(),

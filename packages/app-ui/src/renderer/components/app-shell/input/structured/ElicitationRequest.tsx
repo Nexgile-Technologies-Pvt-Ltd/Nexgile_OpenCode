@@ -30,6 +30,7 @@ import {
   type ElicitationFormValue,
 } from '@nexgile/shared/mcp/elicitation'
 import type { McpElicitationAnswer, McpElicitationRequest } from '@nexgile/shared/protocol'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { DECISION_ACTION, DecisionActions, DecisionBody, DecisionCard, DecisionDetails, DecisionHeader, DecisionSpacer } from './DecisionCard'
 
 interface ElicitationRequestProps {
@@ -99,7 +100,7 @@ export function ElicitationRequest({ request, onResponse, unstyled = false }: El
             <p className="whitespace-pre-wrap text-label text-secondary" data-elicitation-message>{request.message}</p>
             {isUrl ? (
               <>
-                <p className="mt-2 break-all font-mono text-mono-ui text-secondary" data-elicitation-url>{request.url}</p>
+                <p className="mt-2 break-all font-mono text-mono-ui text-secondary" data-elicitation-url>{writtenOut(request.url ?? '')}</p>
                 {!isWebLink(request.url) && (
                   <p className="mt-2 text-label-sm text-destructive">{t('mcp.elicitation.notWebLink')}</p>
                 )}

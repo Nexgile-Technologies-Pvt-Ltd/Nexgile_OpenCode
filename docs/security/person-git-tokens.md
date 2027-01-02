@@ -66,6 +66,10 @@ asks the platform instead (`apps/platform-api/src/modules/git/person/`):
 - **The main branch needs the right "Merge"** ([roles](../cloud/roles.md)). A push that names `main`, `master` or the default branch of the repository comes to the
   platform with the person's name on it, and is refused before the server hears of it when this person may not merge here. Who tried it stands in the audit log
   (`git.person_push`, `denied`, `right_missing`). With the right, the rules of the repository at its server decide, as for every push.
+- **A push is a push and nothing else.** With an [option of a push](https://docs.gitlab.com/topics/git/commit/#push-options) GitLab opens a merge request, has it merged
+  by itself as soon as its checks pass, or lets a secret through that it would have stopped. Such a push is refused before the server hears of it, and stands in the
+  audit log (`denied`, `push_option`). The platform passes on the three that only leave out checks: `ci.skip`, `ci.no_pipeline` and `integrations.skip_ci`.
+  The same holds for what our bot pushes where people do only what they may at the Git host ([repository rights](../cloud/repository-rights.md)).
 - **Every request is checked again:** that the feature is on and the choice is still "the person", that this person is in the workspace (its owner, or
   connected in the last 24 hours, or asked for the cloud run that runs in it), that the repository is in it, and that the account is linked. During a long
   push that is looked at every 15 seconds, and the push is broken off when it is not so any more.

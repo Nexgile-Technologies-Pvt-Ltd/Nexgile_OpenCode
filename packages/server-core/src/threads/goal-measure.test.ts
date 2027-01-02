@@ -97,7 +97,7 @@ describe('a command', () => {
     const stop = new AbortController()
     setTimeout(() => stop.abort(), 300)
     const heard: unknown[] = []
-    expect(measurer().at(where(), wanted(command('sleep 300')), [commits.first!], stop.signal, (...one) => heard.push(one))).rejects.toThrow()
+    await expect(measurer().at(where(), wanted(command('sleep 300')), [commits.first!], stop.signal, (...one) => heard.push(one))).rejects.toThrow()
     await Bun.sleep(1_500)
     expect(heard).toEqual([])
     expect(readdirSync(base)).toEqual([])

@@ -47,7 +47,7 @@ export const PYTHON_PACKAGES: Readonly<Record<string, string>> = {
   xlsxwriter: 'xlsxwriter',
 }
 
-/** What Node.js 22 brings itself. */
+/** What Node.js 24 brings itself. */
 export const NODE_LIBRARY = words(`
   assert async_hooks buffer child_process cluster console constants crypto dgram diagnostics_channel dns domain events fs http http2 https inspector
   module net os path perf_hooks process punycode querystring readline repl stream string_decoder sys test timers tls trace_events tty url util v8 vm

@@ -29,7 +29,6 @@ import { isRuledOut, lookAtWords } from '../message-rules/words'
 import { savePastedFile } from './attached-files'
 import type { ProjectCoordinator } from './coordinator'
 import { readGoal } from './goal-store'
-import { isNeverCovered } from './outside'
 import { ThreadEvents, type ThreadTelling } from './outside-events'
 import { ThreadTakesNoWords, type ThreadRunner } from './runner'
 import type { WorkItemEventTimers } from './work-item-events'
@@ -131,7 +130,7 @@ export class ChannelWorkstreams {
     const index = readThreadsIndex(project.workspaceRootPath, project.config.slug)
     if (call.do === 'asks') {
       const thread = index.threads.find((one) => one.id === call.threadId)
-      return thread ? { ok: true, do: 'asks', asks: outsideAsks(thread.asks ?? [], isNeverCovered) } : this.refuse('thread_gone', 'The thread is no longer in the workstream.')
+      return thread ? { ok: true, do: 'asks', asks: outsideAsks(thread.asks ?? []) } : this.refuse('thread_gone', 'The thread is no longer in the workstream.')
     }
     if (project.config.archivedAt) return this.refuse('archived', `"${project.config.name}" is archived.`)
     const key = `${workspaceId}/${call.projectId}/${call.key}`
@@ -367,8 +366,9 @@ function newsOf(entry: ProjectChatEntry, chat: readonly ProjectChatEntry[], deci
       if (entry.event === 'goal') {
         const { goal } = entry
         const what = WORKSTREAM_GOAL_NEWS.find((one) => one === goal?.what)
+        // a value of the company map, and why there is none, is only for people who may ask for it (#2470).
         // what a person did in the app is no news for a channel: only that the app paused it by itself
-        return goal && what && (what !== 'paused' || goal.why) ? [{ kind: 'goal', id: entry.id, what, title: goal.title ?? '', ...(goal.value ? { value: goal.value } : {}), ...(goal.target ? { target: goal.target } : {}), ...(goal.why ? { why: goal.why } : {}) }] : []
+        return goal && what && (what !== 'paused' || goal.why) ? [{ kind: 'goal', id: entry.id, what, title: goal.title ?? '', ...(goal.target ? { target: goal.target } : {}), ...(!goal.ofMap && { ...(goal.value ? { value: goal.value } : {}), ...(goal.why ? { why: goal.why } : {}) }) }] : []
       }
       const why = entry.event === 'coordinator_failed' ? 'failed' : entry.event === 'coordinator_stopped' ? 'stopped' : entry.event === 'budget_end' ? 'budget' : null
       const conversation = why && conversationOf(entry.replyTo)

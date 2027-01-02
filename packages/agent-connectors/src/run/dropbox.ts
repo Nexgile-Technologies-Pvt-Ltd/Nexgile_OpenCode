@@ -7,6 +7,7 @@
  * Dropbox knows no key against repeats and does not say who has made a folder. So we look first whether something has the name, write down that nothing
  * has it, and only then make it. What stands there in the next try is ours: a folder, or a file with the same content.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotDone, NotYet } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FunctionParts } from './index.ts'
@@ -85,8 +86,8 @@ function placeIn(value: Json | undefined): string {
   const isHome = /^https:\/\/(?:www\.)?dropbox\.com\/home(?:[/?#]|$)/i.test(text)
   if (!isHome && /^https?:/i.test(text)) throw new BadInput('This address does not say where it lies in Dropbox. Open its folder on dropbox.com and take the address that the browser shows then: https://www.dropbox.com/home/…')
   const path = isHome ? [decoded(folder ?? ''), new URLSearchParams(more).get('preview') ?? ''].map((one) => one.replace(/\/+$/, '')).filter((one) => one !== '').join('/') : text.replace(/\/+$/, '')
-  if (path !== '' && !/^\/[^/]/.test(path)) throw new BadInput(`"${text.slice(0, 100)}" is no path in Dropbox. It begins with a slash, such as /Invoices/2026/4711.pdf.`)
-  if (path.split('/').slice(1).some((one) => one.trim() === '' || one === '.' || one === '..' || one !== one.trimEnd())) throw new BadInput(`"${text.slice(0, 100)}" is no path in Dropbox.`)
+  if (path !== '' && !/^\/[^/]/.test(path)) throw new BadInput(`"${startOf(text, 100)}" is no path in Dropbox. It begins with a slash, such as /Invoices/2026/4711.pdf.`)
+  if (path.split('/').slice(1).some((one) => one.trim() === '' || one === '.' || one === '..' || one !== one.trimEnd())) throw new BadInput(`"${startOf(text, 100)}" is no path in Dropbox.`)
   return path
 }
 function decoded(text: string): string {
@@ -112,7 +113,7 @@ async function itemIn(box: Dropbox, value: Json | undefined, wanted?: Kind): Pro
   const place = placeIn(value)
   if (place === '') throw new BadInput('This is everything that the account sees. Name a file or a folder in it.')
   const item = await itemAt(box, place)
-  if (item === null) throw new BadInput(`Dropbox has nothing at "${place.slice(0, 200)}" that this account may see. It can have been moved or deleted, or nobody has shared it with this account.`)
+  if (item === null) throw new BadInput(`Dropbox has nothing at "${startOf(place, 200)}" that this account may see. It can have been moved or deleted, or nobody has shared it with this account.`)
   if (wanted !== undefined && kindOf(item) !== wanted) throw new BadInput(`"${item.name ?? ''}" is a ${kindOf(item)} and not a ${wanted}.`)
   return item
 }
@@ -152,7 +153,7 @@ const findFiles: AppFunction = async (parts) => {
   const [route, further] = words === null ? ['files/list_folder', 'files/list_folder/continue'] : ['files/search_v2', 'files/search/continue_v2']
   const arg: JsonObject = words === null ? { path: folder, limit: MOST_IN_LIST } : { query: words, options: { ...(folder !== '' && { path: folder }), max_results: MOST_IN_SEARCH, ...(since !== null && { order_by: 'last_modified_time' }) } }
   let answer = await box.ask(route!, arg, { ...QUESTION, ...refusals('not_found', 'not_folder') })
-  if (answer.status >= 400) throw new BadInput(`Dropbox has no folder at "${folder.slice(0, 200)}" that this account may see.`)
+  if (answer.status >= 400) throw new BadInput(`Dropbox has no folder at "${startOf(folder, 200)}" that this account may see.`)
   for (let page = 1; ; page++) {
     const { entries, matches, has_more: hasMore, cursor } = answer.value as unknown as { entries?: Item[]; matches?: Array<{ metadata?: { metadata?: Item } }>; has_more?: boolean; cursor?: string }
     const all = words === null ? entries : matches?.map((one) => one.metadata?.metadata)
@@ -437,7 +438,7 @@ const restore: AppFunction = async (parts) => {
   const answer = await box.ask('files/list_revisions', { path, mode: 'path', limit: 100 }, { ...QUESTION, ...refusals('not_found', 'not_file') })
   const { entries = [] } = (answer.status >= 400 ? {} : answer.value) as unknown as { entries?: Item[] }
   const last = entries.find((one) => id === null || one.id === id)
-  if (!isText(last?.rev)) throw new BadInput(`Dropbox knows no deleted file at "${path.slice(0, 200)}"${id === null ? '' : ' with this number'}.`)
+  if (!isText(last?.rev)) throw new BadInput(`Dropbox knows no deleted file at "${startOf(path, 200)}"${id === null ? '' : ' with this number'}.`)
   if (known === null) await writeDown({ hash: last.content_hash ?? '' })
   const back = await box.ask('files/restore', { path, rev: last.rev }, refusals('invalid_revision'))
   if (back.status >= 400) throw new BadInput('Dropbox does not keep this file any more. How long it keeps what was deleted depends on the plan of the account.')
@@ -476,7 +477,7 @@ async function sharedFolder(parts: FunctionParts, box: Dropbox, { id, sharing_in
 const shareFile: AppFunction = async (parts): Promise<JsonObject> => {
   const { input, known, writeDown, note } = parts
   const mail = String(input.mail).trim().toLowerCase()
-  if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
   const level = LEVELS[String(input.may)]!
   const box = await dropboxOf(parts)
   const item = await itemIn(box, input.file)

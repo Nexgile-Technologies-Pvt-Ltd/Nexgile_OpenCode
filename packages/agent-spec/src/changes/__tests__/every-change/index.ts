@@ -13,7 +13,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, matches: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -24,13 +24,18 @@ const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).pack
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
 // only its agent: what stands around it is in the others
 models.push({ name: 'v1/lamp-help', model: versionOf({ agents: readPackage(example('v1/lamp-help')).package.model.agents }).model as AgentPackage })
+models.push({ name: 'v1/client-by-name', model: versionOf({ matches: readPackage(example('v1/client-by-name')).package.model.matches }).model as AgentPackage })
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
   [/^\d+[smhd]$/, ['7s', '49h']],
   // where only whole days fit
   [/^90d$/, ['9d']],
+  [/^\d+ days$/, ['12 months']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
+  // from where on a pair is sure, and which field says when a record was changed
+  [/^0\.[5-9]\d*$/, ['0.7', '0.97']],
+  [/^(changed|updated)_on$/, ['other_day']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
   [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],
   [/^[A-Z]{3}$/, ['JPY']],
@@ -81,7 +86,7 @@ const MORE: Record<string, unknown[]> = {
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
   give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],
-  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
+  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], written: ['yyyymmdd', 'yyyy-mm-dd'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
   public: [{ tools: [], texts: { en: { name: 'Help', greeting: 'Hello.', data: 'We keep it.' } } }], hand_over: [{ workflow: 'x', contact: 'c', message: 'm' }], look: [{ color: '#000000' }, { sign: 'A' }], color: ['#ffffff'], privacy: ['https://shop.example/data'], questions: [['How are you?']], closed: ['Come back tomorrow.'], other_way: ['Write to us.'],
   by: ['role:z'], sheets: [['chart'], ['chart', 'page']], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],

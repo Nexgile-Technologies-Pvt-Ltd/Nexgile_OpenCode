@@ -11,7 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { type AnsweredPair, asksAgain, bordersNow, type Learned, type Lessons, type MatchedPair, resorted, untaught } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { factsOf } from '../../data-connections/rows-of-person.ts'
@@ -59,7 +59,7 @@ const enqueue = (env: Pick<MatchEnv, 'queue'>, tx: OrgTx, runId: string, at: Dat
 
 /** What somebody may do now, or null when they may ask no database at all. */
 export async function readerNow(tx: OrgTx, userId: string): Promise<Reader | null> {
-  const standing = await standingIn(tx, userId)
+  const standing = await memberNow(tx, userId)
   return standing !== null && memberAllows(standing, 'data.ask') ? { orgId: tx.orgId, userId, manages: memberAllows(standing, 'data.manage'), isProgram: true } : null
 }
 
@@ -246,7 +246,7 @@ async function asPeopleSay(env: MatchEnv, tx: OrgTx, { run, match, answers: give
 // ── the pairs for a question ─────────────────────────────────────────────────
 
 export interface PairsNow {
-  pairs: MatchedPair[]
+  pairs: readonly MatchedPair[]
   /** When the pairs were found, for those that were there already. Null: now. */
   at: Date | null
 }
@@ -276,7 +276,7 @@ export async function pairsFor(env: DataEnv & Pick<MatchEnv, 'matching'>, reader
   const made = madePairs(env.db)
   const before = kept.key === null ? null : made.find(kept.key, env.now())
   if (before) return { pairs: before.pairs, at: new Date(before.at) }
-  const ran = await runMatch(env, reader, match, { ...env.matching, ...kept.given, isKept: false, onStep }, signal)
+  const ran = await runMatch(env, reader, match, { ...env.matching, ...kept.given, isKept: false, onStep, ...(kept.key !== null && { made }) }, signal)
   if (ran.kind === 'nothing') return null
   if (kept.key !== null) made.put(kept.key, ran.pairs, env.now())
   return { pairs: ran.pairs, at: null }

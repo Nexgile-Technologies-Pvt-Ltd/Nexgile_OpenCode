@@ -19,6 +19,7 @@ import { useNow } from '../../shell/use-now'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
+import { useNamesInOrg } from '../told-apart-in-org'
 import { formatShortDateTime } from '../format'
 import { activityLink, activitySentence, activityTitle, relativeTime } from './activity-model'
 
@@ -48,9 +49,11 @@ export default function ActivityPage() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [now] = useNow()
 
-  const [snapshot, list] = usePagedList<ActivitySummary>(`activity:${org.orgId}:${workspaceId}`, cursor =>
+  const [read, list] = usePagedList<ActivitySummary>(`activity:${org.orgId}:${workspaceId}`, cursor =>
     platform.call('activity.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(workspaceId ? { workspaceId } : {}), ...(cursor ? { cursor } : {}) } }),
   )
+  const nameInOrg = useNamesInOrg(org.orgId, useMemo(() => read.items.flatMap(({ actor, object }) => [actor, object]), [read.items]))
+  const snapshot = { ...read, items: read.items.map(item => ({ ...item, actor: { ...item.actor, displayName: nameInOrg(item.actor) }, object: { ...item.object, displayName: nameInOrg(item.object) } })) }
 
   useEffect(() => {
     let live = true

@@ -11,7 +11,8 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { toast, Toaster, useSonner } from '@/lib/host-toast'
-import { watchToastFocus } from '@/lib/toast-focus'
+import { useFocusInToasts, watchToastFocus } from '@/lib/toast-focus'
+import { watchToastHover } from '@/lib/toast-hover'
 import { COUNTED_HERE, useToastTimes } from '@/lib/toast-time'
 import { freePlace, notePressed, NOTICES, type NoticePlace } from './free-place'
 import { connectRequestToasts } from './request-toasts'
@@ -36,14 +37,17 @@ function usePlace(): NoticePlace | null {
       const now = freePlace(count)
       setPlace((was) => (was?.isUpper === now.isUpper && was.edge === now.edge ? was : now))
     }
-    // what a press opens is there a moment later
+    // what a press opens is there a moment later, and so is a notice, as high as its text, and the pile that closes for the keyboard (`toast-hover.ts`)
+    const lookLater = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(look)))
+    }
     const lookSoon = ({ target }: Event) => {
       // whoever is in a notice reads it, and it would be drawn anew in the other place
-      if (target instanceof Element && target.closest(NOTICES)) return
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(look)
+      if (!(target instanceof Element && target.closest(NOTICES))) lookLater()
     }
     look()
+    lookLater()
     for (const event of LOOK_AT) document.addEventListener(event, lookSoon, true)
     return () => {
       cancelAnimationFrame(frame)
@@ -60,7 +64,9 @@ export default function ShellToaster() {
   const offset = place && (place.isUpper ? { top: place.edge } : { bottom: place.edge })
   useToastTimes()
   useEffect(() => connectRequestToasts(toast), [])
+  useEffect(() => watchToastHover(), [])
   useEffect(() => watchToastFocus(), [])
+  const isReadByKeyboard = useFocusInToasts()
   useEffect(() => {
     document.addEventListener('click', notePressed, true)
     return () => document.removeEventListener('click', notePressed, true)
@@ -76,6 +82,7 @@ export default function ShellToaster() {
       position={place?.isUpper ? 'top-center' : 'bottom-right'}
       {...(offset ? { offset, mobileOffset: offset } : {})}
       duration={COUNTED_HERE}
+      expand={isReadByKeyboard}
       closeButton
       icons={{ error: <CircleAlert aria-hidden="true" /> }}
       toastOptions={{ closeButtonAriaLabel: t('common.dismiss') }}

@@ -1,6 +1,6 @@
 /** ACR-3 (#2458): one question over two real databases: the answer, its record, and everything that holds for a question to one of them. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { DataConnection } from '@nexgile/platform-client'
+import { DATA_ACROSS_LIMITS, type DataConnection } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { WAYS, WHOLE_ROWS } from '../../../data-connections/statement/__tests__/ways.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -66,6 +66,25 @@ describe('an answer', () => {
     expect(ended(asked)).toEqual({ state: 'ok', reason: null, answer: [['0']] })
     expect(forIt(asked).map(({ state, rows }) => [state, rows])).toEqual([['ok', 0], ['ok', 0], ['ok', 0]])
     expect((await a.sentForIt(asked.question.id)).map(({ name }) => name)).toEqual(['CRM'])
+  })
+  test('over a table with nothing in it is 0 or no line, and over one with a single row it is that row', async () => {
+    const { admin } = a.erpShop
+    const COUNT = TURNOVER_OF_OPEN.replace('sum(i.amount) as turnover', 'count(*) as n')
+    await admin.query('create table sales.kept as select * from sales.invoices; delete from sales.invoices')
+    try {
+      expect(ended(await a.ask(COUNT))).toEqual({ state: 'ok', reason: null, answer: [['0']] })
+      // no line stands there for a region without an invoice
+      expect(ended(await a.ask(TURNOVER_OF_OPEN))).toEqual({ state: 'ok', reason: null, answer: [['0']] })
+      expect(ended(await a.ask(BY_REGION))).toEqual({ state: 'ok', reason: null, answer: [] })
+      const { customer } = OPEN[0]!
+      await admin.query('insert into sales.invoices select * from sales.kept where customer_no = $1 order by no limit 1', [debtorNo(customer)])
+      const first = INVOICES.find((one) => one.customer === customer)!
+      expect(ended(await a.ask(COUNT))).toEqual({ state: 'ok', reason: null, answer: [['1']] })
+      expect(ended(await a.ask(BY_REGION))).toEqual({ state: 'ok', reason: null, answer: [[regionOf(customer), euros(first.cents)]] })
+    } finally {
+      await admin.query('delete from sales.invoices; insert into sales.invoices select * from sales.kept; drop table sales.kept')
+    }
+    expect((await a.ask(BY_REGION)).answer?.rows).toEqual(both())
   })
   test('comes in portions when a source gives few rows at once, and is the same', async () => {
     await a.limits(a.crm, { rows: 90 })
@@ -295,10 +314,23 @@ describe('a source that gives no answer', () => {
     await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where connection_id = ${a.erp.id}`
     const no = await a.ask(TURNOVER_OF_OPEN)
     expect(ended(no)).toEqual({ state: 'over_limit', reason: 'part', answer: null })
-    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC/)
+    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC.* Without it can be asked: "Complaint" in "CRM" and "Account" in "CRM"\.$/s)
+    expect(no.instead).toEqual({ alone: [{ of: 'Complaint', in: 'CRM' }, { of: 'Account', in: 'CRM' }] })
+    // of a question to one source nothing is left
+    const alone = await a.ask(ONE_SOURCE)
+    expect([alone.question.reason, alone.question.message!.includes('Without it'), alone.instead]).toEqual(['part', false, undefined])
     expect(await a.sent(no.question.id)).toEqual([])
     expect(forIt(no).map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'waiting', null], ['CRM', 'waiting', null], ['ERP', 'over_limit', 'day']])
   })
+  test('because it needs more parts than one question may have: none is asked, and it says how many', async () => {
+    const of = (many: number) => `select count(*) as n from customer c where ${Array.from({ length: many }, (_, at) => `exists (select 1 from invoice i${at} where i${at}.customer_no = c.customer_no and i${at}.amount > ${at})`).join(' and ')}`
+    const most = DATA_ACROSS_LIMITS.parts
+    expect((await a.ask(of(most - 8))).question.state).toBe('ok')
+    const no = await a.ask(of(most))
+    expect(ended(no)).toEqual({ state: 'over_limit', reason: 'too_much', answer: null })
+    expect(no.question.message).toBe(`This question needs ${most + 1} parts, and one question may have ${most}. Ask for less at once.`)
+    expect(await a.sent(no.question.id)).toEqual([])
+  }, 30_000)
   test('because two parts together are more than the rest of its day: none of them is asked', async () => {
     await a.ask('select count(*) as n from account')
     const rest = async (bytes: number) => a.sql`update data_questions set read_bytes = ${a.crm.limits.personDayBytes - bytes} where connection_id = ${a.crm.id}`
@@ -350,10 +382,21 @@ describe('whose rows they are', () => {
     expect(ended(await answer)).toEqual({ state: 'stopped', reason: 'map_changed', answer: null })
     expect((await a.ask(BY_REGION, { who: mia })).answer?.rows).toEqual([both()[1]!])
   }, 30_000)
+  test('an answer that only this person reads does not look for others in our own database, and one in a workspace does', async () => {
+    const seen: string[] = []
+    const db = Object.create(a.x.env.db, { withOrg: { value: (orgId: string, work: never, options: { name: string }) => { seen.push(options.name); return a.x.env.db.withOrg(orgId, work, options) } } }) as typeof a.x.env.db
+    const looks = async (more: Parameters<typeof a.ask>[1]) => { seen.length = 0; const { answer } = await a.ask(BY_REGION, { who: mia, env: { db }, ...more }); return [answer?.rows, ['data.estimate_readers', 'data.readers'].map((name) => seen.includes(name))] }
+    expect(await looks({})).toEqual([[both()[1]!], [false, false]])
+    expect(await looks({ workspaceId: await a.x.workspace(mia) })).toEqual([[both()[1]!], [true, true]])
+  }, 30_000)
   test('an answer for a channel is not given out of a source in which everybody gets their own rows', async () => {
     const no = await a.ask(BY_REGION, { who: mia, isForOthers: true })
     expect(ended(no)).toMatchObject({ state: 'refused', reason: 'part', answer: null })
     expect((await a.sent(no.question.id)).filter(({ state }) => state === 'ok')).toEqual([])
+    // of that source alone, which nobody looks at before it is asked
+    const alone = 'select count(*) as n from account'
+    expect((await a.ask(alone, { who: mia })).question.state).toBe('ok')
+    expect(ended(await a.ask(alone, { who: mia, isForOthers: true }))).toMatchObject({ state: 'refused', reason: 'part', answer: null })
   })
 })
 

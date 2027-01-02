@@ -2,6 +2,7 @@
  * Online meetings that stand in no calendar, and what Teams has written down while people talked:
  * https://learn.microsoft.com/en-us/graph/api/resources/onlinemeeting. One for a day in the calendar comes with `add-event`.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, instant, isAddress, sent, timeIn } from '../asking.ts'
@@ -26,7 +27,7 @@ const makeMeeting: AppFunction = async (parts) => {
   if (end <= start) throw new BadInput('The meeting has to end after it begins.')
   const people = addressesIn(input.people)
   const wrong = people.find((mail) => !isAddress(mail))
-  if (wrong !== undefined) throw new BadInput(`"${wrong.slice(0, 100)}" is no mail address.`)
+  if (wrong !== undefined) throw new BadInput(`"${startOf(wrong, 100)}" is no mail address.`)
   const title = String(input.title).trim()
   if (title === '') throw new BadInput('The meeting needs a title.')
   const body = {

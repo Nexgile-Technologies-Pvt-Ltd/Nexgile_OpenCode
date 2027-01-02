@@ -17,6 +17,7 @@ import { autoModeVerdict, lastUserText, offeredToolName } from '../../electron/e
 import { setFlag } from './support/admin.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { type Hand, keyboardOf, pointer } from './support/hands.ts'
+import { tabRound } from './support/keys.ts'
 import { platformClient } from './support/platform.ts'
 import { barSays, openTerminal, pressInBar, run, terminalHere } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -385,7 +386,7 @@ test.describe('shown to others, as one way (#2298)', () => {
     { how: 'with the keyboard only', size: { width: 1440, height: 900 }, hand: keyboardOf },
     { how: 'at 390 pixels', size: { width: 390, height: 844 }, hand: () => pointer },
   ]) {
-    test(`@slow ${how}: an app, a chat and a page are shared, looked at, written about and ended`, async ({ page, browser, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+    test(`@slow ${how}: an app, a chat and a page are shared, looked at, written about and ended`, async ({ page, browser, browserName, org, addMember, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
       test.setTimeout(480_000)
       page.setDefaultTimeout(20_000)
       page.setDefaultNavigationTimeout(90_000)
@@ -475,11 +476,10 @@ test.describe('shown to others, as one way (#2298)', () => {
         await victor.locator('#pay').click({ force: true })
       } else {
         // The bar is behind the app's own things: its button, then the bar's
-        await victor.keyboard.press('Tab')
-        await victor.keyboard.press('Tab')
+        for (let presses = 0; presses < 5 && !(await victor.evaluate(() => document.activeElement?.localName === 'nexgile-preview')); presses++) await tabRound(victor)
         await victor.keyboard.press('Enter')
         await expect.poll(() => barSays(victor, 'Choose what your comment is about.')).toBe(true)
-        for (let presses = 0; presses < 20 && !(await victor.evaluate(() => document.activeElement?.id === 'pay')); presses++) await victor.keyboard.press('Tab')
+        for (let presses = 0; presses < 5 && !(await victor.evaluate(() => document.activeElement?.id === 'pay')); presses++) await victor.keyboard.press('Shift+Tab')
         await shot(victor, `${mark}-5a-choosing`)
         await victor.keyboard.press('Enter')
       }
@@ -487,7 +487,12 @@ test.describe('shown to others, as one way (#2298)', () => {
       await expect.poll(async () => (await words()) !== null, { timeout: 15_000, message: 'the card for the comment' }).toBe(true)
       const frame = (await words())!
       if (byVictor === pointer) await frame.locator('#text').fill('Is it ready, this button?')
-      else { await expect(frame.locator('#text')).toBeFocused(); await victor.keyboard.type('Is it ready, this button?') }
+      else {
+        // Safari's engine lets a window of another address take the keyboard into a field only with a key that is pressed in it
+        if (browserName === 'webkit') await byVictor.write(frame.locator('#text'), '')
+        await expect(frame.locator('#text')).toBeFocused()
+        await victor.keyboard.type('Is it ready, this button?')
+      }
       await shot(victor, `${mark}-5-comment`)
       await byVictor.press(frame.getByRole('button', { name: 'Send to the chat' }))
       await expect.poll(() => barSays(victor, 'Your comment is in the chat.').then(async said => said || (await frame.getByText('Your comment is in the chat.').count()) > 0), { timeout: 30_000 }).toBe(true)

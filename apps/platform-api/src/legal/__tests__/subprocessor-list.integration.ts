@@ -3,7 +3,7 @@
  * that people join from the subprocessors page, with 30 days' notice before a new subprocessor is used"):
  *
  * - the sign-up answers 202 the same way for every address, stores it once, sends one confirmation (again at most once
- *   an hour, never to a confirmed or suppressed address), refuses a bad address and limits one address to 5 an hour;
+ *   an hour and ever more seldom, never to a confirmed or suppressed address), refuses a bad address and limits one address to 5 an hour;
  * - the confirmation link confirms (audited with the address's hash), a wrong, expired or orphaned token is 400;
  * - `bun run admin subprocessors notify` refuses less than 30 days' notice, says how many it would tell without
  *   `--send`, then emails every confirmed address once (List-Unsubscribe, the footer link), and never twice;
@@ -148,6 +148,17 @@ describe('joining', () => {
     expect(await runJobs()).toBe(1)
     expect(provider.to(email)).toHaveLength(2)
     expect((await entry(email))!.confirmation_sent_at.getTime()).toBe(w.clock.now)
+  })
+
+  test('whoever writes the address of somebody else there every hour for a week sends them 9 emails, not 168', async () => {
+    const email = uniqueEmail('a-stranger', 'example.test')
+    for (let hour = 0; hour < 7 * 24; hour++) {
+      expect((await subscribe(email)).status).toBe(202)
+      w.clock.now += 3_600_000
+    }
+    // 0, 1, 2, 4, 8, 16, 32, 64 and 128 hours after the first
+    expect(await runJobs()).toBe(9)
+    expect(provider.to(email)).toHaveLength(9)
   })
 
   test('a suppressed address is not stored and gets nothing', async () => {

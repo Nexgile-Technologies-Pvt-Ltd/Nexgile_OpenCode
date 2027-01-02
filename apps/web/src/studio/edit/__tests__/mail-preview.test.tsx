@@ -38,7 +38,8 @@ describe('the preview', () => {
   test('is what a customer reads: the subject, the greeting, the text, the button and until when', () => {
     const text = previewOf(offer, OFFER, [...ASK, 'mail'])
     expect(text).toMatch(/Preview of the email English German To: \[contact\] Please look at our offer \[number\] until \w+day,? \d+ \w+ \d{4} Dear \[contact name\], we want to deliver order \[number\] in two parts: 12 pumps on /)
-    expect(text).toMatch(/Open and answer Only you can open this page, until .*\. You get a code by email first\. Do not pass this email on\. /)
+    expect(text).toMatch(/Open and answer Please answer on the page\. Nobody reads a reply to this email\. Only you can open this page, until .*\. You get a code by email first\. Do not pass this email on\. /)
+    expect(text).toContain('Whoever looks after the Runtime can name an address at which somebody reads replies. Then the email names it.')
     expect(text).toContain('This email was sent by a program.')
     expect(text).toContain('The values are made up. The true ones come from the case. This email holds nothing that an area has to allow first.')
   })
@@ -57,7 +58,7 @@ describe('the preview', () => {
     const suppliers = example('price-check')
     const FILE = 'workflows/price-check.yaml'
     const text = previewOf(suppliers, FILE, [...ASK, 'mail'])
-    expect(text).toContain('To: offers@supplier-1.test, and 7 more people get their own Is this price right? Dear Supplier 1, Please check the new price, so that we can order. Price €1,234.50 Order [number] Yes, it is right No, something is wrong Only you can open')
+    expect(text).toContain('To: offers@supplier-1.test, and 7 more people get their own Is this price right? Dear Supplier 1, Please check the new price, so that we can order. Price €1,234.50 Order [number] Yes, it is right No, something is wrong Please answer on the page. Nobody reads a reply to this email. Only you can open')
     expect(text).not.toContain('Open and answer')
     const two = set(FILE, [...ASK, 'outside'], { people: [{ email: 'a@supplier-1.test' }, { email: 'b@supplier-1.test' }] }, suppliers)
     expect(previewOf(two, FILE, [...ASK, 'mail'])).toContain('To: a@supplier-1.test, and one more person gets their own')
@@ -67,6 +68,7 @@ describe('the preview', () => {
     const text = previewOf(offer, 'workflows/month-report.yaml', [...ASK, 'mail'])
     expect(text).toContain('To: the people of the area who are asked, with a link to the Console Please compare the report of [month] until')
     expect(text).not.toContain('Open and answer')
+    expect(text).not.toContain('reads replies')
   })
 
   test('says that it comes back when the file cannot be read', () => {

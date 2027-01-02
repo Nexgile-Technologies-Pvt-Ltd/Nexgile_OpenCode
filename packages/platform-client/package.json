@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ask-lines": "./src/ask-lines.ts",
+    "./browser-address": "./src/browser-address.ts",
     "./build-server": "./src/build-server.generated.ts",
     "./company-map-routes": "./src/company-map-routes.ts",
     "./computer-line": "./src/computer-line.ts",
@@ -23,6 +24,7 @@
     "./routes": "./src/routes.ts",
     "./schemas/*": "./src/schemas/*.ts",
     "./skills-library": "./src/skills-library.ts",
+    "./source-address": "./src/source-address.ts",
     "./studio-routes": "./src/studio-routes.ts",
     "./tunnel-line": "./src/tunnel-line.ts"
   },

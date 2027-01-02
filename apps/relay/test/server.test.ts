@@ -124,6 +124,6 @@ describe('an answer', () => {
     answer = () => Response.json({ orders: [known, other, more], newest: '3.0.0', endsAt: null, note: 'new' })
     expect(await server().work(me, WORK, never)).toEqual({ orders: [known], unknown: [other.id, more.id], endsAt: null } as never)
     answer = () => Response.json({ orders: ['x'], newest: '1.0.0', endsAt: null })
-    expect(server().work(me, WORK, never)).rejects.toThrow()
+    await expect(server().work(me, WORK, never)).rejects.toThrow()
   })
 })

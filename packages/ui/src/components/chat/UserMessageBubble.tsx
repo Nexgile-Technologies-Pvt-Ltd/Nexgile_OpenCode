@@ -734,6 +734,7 @@ function UserMessageEditor({ initial, edit, className, onDone }: {
       <div className="flex items-end gap-2">
         <textarea
           autoFocus
+          enterKeyHint={sendMessageKey === 'cmd-enter' ? 'enter' : 'send'}
           value={text}
           onChange={(event) => { setText(event.target.value); setRefusal(null) }}
           onFocus={(event) => { const end = event.currentTarget.value.length; event.currentTarget.setSelectionRange(end, end) }}

@@ -35,6 +35,7 @@ import { NoRunYet, RunCard } from './RunCard'
 import { OwnSign, TargetCard } from './TargetCard'
 import { firstOf, isAtWork, useAgreement, useHoles, useRun, useRunRows, useTargets, type AttackTestsClient } from './use-attack-tests'
 import { statusWords } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 const REFRESH_MS = 60_000
 const REFRESH_WORKS_MS = 5_000
@@ -98,9 +99,8 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
   }
   const isLoading = targets.value === null && targets.error === null
   const isNone = targets.value !== null && targets.value.length === 0
-  const word = wanted.trim().toLowerCase()
   const isLong = (targets.value?.length ?? 0) > SEEN_AT_ONCE
-  const found = (targets.value ?? []).filter((one) => !isLong || one.address.toLowerCase().includes(word))
+  const found = (targets.value ?? []).filter((one) => !isLong || holdsWords(wanted, one.address))
   // the one that is open stands in the list, however old it is
   const listed = found.filter((one, i) => i < IN_THE_LIST || one.id === targetId)
 

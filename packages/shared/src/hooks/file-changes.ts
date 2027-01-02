@@ -12,7 +12,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { isAbsolute, resolve, sep } from 'node:path';
 import { canonicalToolName } from './matcher.ts';
 

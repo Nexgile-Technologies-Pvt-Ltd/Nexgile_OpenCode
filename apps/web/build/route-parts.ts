@@ -1,11 +1,12 @@
 /**
- * Which file of schemas has a route of the Specs area or of Studio (PRF, #2286).
+ * Which file of schemas has a route (PRF, #2286).
  *
  * The web app's client loads the route table at the first call that needs a route the shell does not have. The whole table is 2,700
  * routes in 370 files, and making their schemas takes the browser a third of a second, which stood before the first row of every list.
  * A page calls about a dozen of them. So the build writes down where each route of an area is (`src/specs/route-parts.ts` and
- * `src/studio/route-parts.ts` are empty in the sources), and the client loads the file of the route it calls. Whatever is not found loads
- * the whole table, as before; for Studio, whose 116 files take a sixth of a second, its own table (`studio-routes.ts`).
+ * `src/studio/route-parts.ts` are empty in the sources), and the client loads the file of the route it calls. For all other pages there is
+ * one list of every route (`src/shell/route-parts.ts`), which the client loads at the first call that no area has. Whatever is not found
+ * loads the whole table, as before; for Studio, whose 116 files take a sixth of a second, its own table (`studio-routes.ts`).
  *
  * It is read from the schema files themselves (`export const SPECS_…_ROUTES = { 'specs.…': …`), so a new route needs nothing here.
  */
@@ -18,7 +19,7 @@ export interface RoutePartsArea {
   /** The module that the build fills, and what it exports. */
   module: string
   name: string
-  /** The area's own routes, and those of others that its pages call too. */
+  /** The area's own routes, and those of others that its pages call too. `''` begins every one. */
   starts: readonly string[]
 }
 /** What the pages of both areas ask beside their own: may I, is there a model, what is left of my budget, who works here. */
@@ -38,6 +39,9 @@ export const ROUTE_PARTS_AREAS: readonly RoutePartsArea[] = [
     ],
   },
 ]
+
+/** The list for every page that is in neither area: each route that is in a file of schemas. */
+export const ALL_ROUTE_PARTS: RoutePartsArea = { module: '/apps/web/src/shell/route-parts.ts', name: 'ROUTE_PARTS', starts: [''] }
 
 /** Where a route is: its file without the ending, and the name of the table in it. */
 export interface RoutePlace {
@@ -97,7 +101,7 @@ export const webRouteParts = (): Plugin => ({
   enforce: 'pre',
   transform(_code, id) {
     const file = id.replaceAll('\\', '/').split('?')[0]!
-    const area = ROUTE_PARTS_AREAS.find(({ module }) => file.endsWith(module))
+    const area = [...ROUTE_PARTS_AREAS, ALL_ROUTE_PARTS].find(({ module }) => file.endsWith(module))
     if (!area) return null
     const files = schemaFiles()
     for (const name of files.keys()) this.addWatchFile(join(SCHEMAS_DIR, name))

@@ -144,6 +144,9 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/rule-sets/WorkspaceRules.tsx',
   '/apps/web/src/settings/pages/MessageRulesPage.tsx',
   '/apps/web/src/settings/pages/PluginsPage.tsx',
+  // what of a page is kept in code (CLI-10), which also stands on pages of Cowork and Specs, and the question before somebody changes it
+  '/apps/web/src/settings/kept-in-code/KeptCard.tsx',
+  '/apps/web/src/settings/kept-in-code/KeptQuestionDialog.tsx',
 ]
 /**
  * Lists that the whole app loads with the client and whose texts only areas show: they come with each area that reaches the list, and not at the
@@ -213,8 +216,9 @@ export function splitMessages(messages: Readonly<Record<string, string>>, shellC
     }
     const specs = inSpecs(key)
     const studio = inStudio(key)
-    const cowork = inCowork(key)
-    const settings = inSettings(key)
+    // the key of a text that is data is made of the text, so no code names it: it says itself where it is shown (`BUILT_IN_AREAS`)
+    const cowork = inCowork(key) || key.startsWith('builtIn.cowork.')
+    const settings = inSettings(key) || key.startsWith('builtIn.settings.')
     const map = inMap(key)
     if (specs) parts.specs[key] = message
     if (studio) parts.studio[key] = message

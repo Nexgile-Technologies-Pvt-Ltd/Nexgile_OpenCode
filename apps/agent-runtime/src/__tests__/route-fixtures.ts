@@ -581,6 +581,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },
   // a page that says so: this browser has not begun a sign-in
   'sign_in.complete': { who: 'anyone', status: 400, request: at('/sign-in/callback?state=x&code=x') },
+  'broken_pages.tell': { who: 'signed_in', keys: false, status: 200, request: async () => ({ path: '/api/v1/broken-pages', body: { page: 'runs', error: 'TypeError', at: 'RunPage-BxK2.js:1:20345', build: '1.4.0', isGone: true } }) },
   'sign_in.end': { who: 'signed_in', keys: false, status: 204, endsSession: true, request: at('/sign-out') },
   'area.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance') },
   'people.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/people') },
@@ -1347,6 +1348,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
   // the area has no such connection to a document system: document-systems.integration.ts has one
   'knowledge_bases.source_places': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameBase(program)).path}/source-places?connection=nobodys` }) },
+  'knowledge_records.view': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records` }) },
+  // no package in use has such a thing: document-records.integration.ts has one. A program cannot do it, because the list is read with the rights of a person
+  'knowledge_records.add': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records`, body: { package: 'refund', thing: 'customer' } }) },
+  // one that is gone already is gone
+  'knowledge_records.remove': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/01950000-0000-7000-8000-000000000001` }) },
+  'knowledge_records.compare': { who: 'any_role', keys: false, status: 404, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/01950000-0000-7000-8000-000000000001/compare` }) },
+  'knowledge_records.names': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/names?limit=5` }) },
+  // nobody is asked about it any more
+  'knowledge_records.decide': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/names/1`, body: { is: 'none' } }) },
   'knowledge_facts.view': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts` }) },
   'knowledge_facts.set_kinds': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/facts/kinds`, body: { ...FACT_KINDS, trusted: [], kindsVersion: 0 } }) },
   'knowledge_facts.read': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newFactBase(program)).path}/facts/readings`, body: { mostUsd: 1, again: true } }) },
@@ -1357,6 +1367,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_facts.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, fact } = await newFactBase(program); return { path: `${path}/facts/decisions`, body: { facts: [fact], was: 'approved', is: 'refused' } } } },
   'knowledge_facts.things': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/things?search=p&kind=part&limit=5` }) },
   'knowledge_facts.around': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/things/${part}?each=5` } } },
+  // no thing of the business map is in this base, so no system is asked: customer-papers.integration.ts has one
+  'knowledge_facts.records': { who: 'any_role', keys: false, status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/things/${part}/records` } } },
+  'knowledge_facts.records_list': { who: 'any_role', keys: false, status: 404, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/things/${part}/records/01950000-0000-7000-8000-000000000001/invoice-customer` } } },
   'knowledge_facts.pairs': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/pairs?state=open&limit=5` }) },
   // nobody has asked whether these two are the same
   'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
@@ -1523,6 +1536,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the list of its tools; an agent whose package the area does not have gets the tools of the door alone
   'door.mcp': { who: 'outside_agent', status: 200, request: async () => ({ path: '/api/v1/door/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },
+  'actions.find': { who: 'any_role', status: 200, request: async () => ({ path: '/api/v1/areas/finance/actions?number=R-A-1' }) },
   'actions.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}` }) },
   // the release of this one is not there, so nobody can ask the system
   'actions.look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}/look` }) },

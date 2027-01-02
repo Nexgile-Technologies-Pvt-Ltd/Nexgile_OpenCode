@@ -87,10 +87,11 @@ const MAP_SCOPES: ReadonlySet<string> = new Set<ApiTokenScope>(['company_map:rea
 /**
  * The scopes to choose from: Studio's while it takes tokens (`studio.gaps.opn`), those of own machines while the organisation has these
  * (`cloud.own_machines`), those of threads while they can be started from outside the app (`cloud.start_outside`), those of the company map while it is on (`cloud.company_map`), and those of the settings while a
- * program may keep them (`cloud.settings_api`, CLI-10).
+ * program may keep them (`cloud.settings_api`, CLI-10). While the company map is off, the right to ask databases does not speak of it either.
  */
 export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], on: { studio: boolean; machines: boolean; threads: boolean; settings: boolean; map: boolean }): readonly ApiTokenScopeInfo[] =>
   scopes.filter(({ area, scope }) => (area !== 'studio' || on.studio) && (area !== 'machines' || on.machines) && (area !== 'settings' || on.settings) && (!THREAD_SCOPES.has(scope) || on.threads) && (!MAP_SCOPES.has(scope) || on.map))
+    .map((info) => (info.scope === 'data:read' && !on.map ? { ...info, descriptionKey: 'web.apiTokens.scopes.dataAskAlone' } : info))
 
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {

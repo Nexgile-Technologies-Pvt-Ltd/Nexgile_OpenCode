@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ApprovalPolicy, DEFAULT_APPROVAL_POLICY, UpdateApprovalPolicyBody, type ApprovalStep } from '@nexgile/platform-client'
-import { draftComplete, draftOf, freshStepId, listOfSteps, moveStep, policyChanges, policyOfBoth, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
+import { broughtBack, draftComplete, draftOf, freshStepId, listOfSteps, moveStep, policyChanges, policyOfBoth, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const [ANN, BEN, CAT] = [id(1), id(2), id(3)]
@@ -42,6 +42,15 @@ describe('a policy as a draft and back', () => {
     // steps that name nobody yet leave the list as it was, and five approvals are the most
     expect(listOfSteps({ ...changed, steps: [{ ...changed.steps[0]!, approvers: [] }] })).toEqual({ ...saved, steps: null })
     expect(listOfSteps({ ...changed, steps: changed.steps.map((s) => ({ ...s, required: 4 })) }).required).toBe(5)
+  })
+
+  test('the steps come back with their names when nothing was changed in the list that they became', () => {
+    const was = draftOf(three()).rule
+    const became = listOfSteps(was)
+    expect(broughtBack({ was, became }, { ...became })).toBe(was)
+    expect(broughtBack({ was, became }, { ...became, required: 1 })).toBeNull()
+    expect(broughtBack({ was, became }, { ...became, approvers: [ANN] })).toBeNull()
+    expect(broughtBack(undefined, became)).toBeNull()
   })
 
   test('a change of the steps sends the steps, and never the list and number that follow from them', () => {

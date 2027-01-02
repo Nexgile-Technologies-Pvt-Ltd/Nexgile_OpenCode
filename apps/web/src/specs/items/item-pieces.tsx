@@ -12,6 +12,7 @@ import { hostNameKey } from '../../shell/git-host-name'
 import { CommentMarkdown } from '../comments/markdown'
 import { SPECS_AREA, SPECS_LABEL } from '../components/specs-styles'
 import { DiagramArea } from '../design-docs/DiagramArea'
+import { emptied } from '../hooks/emptied'
 import { pasteLines, pasteMarkdown } from '../markdown-paste'
 import { pullRequestSource } from '../prs/model'
 import type { WorkItemProblem } from './errors'
@@ -20,9 +21,6 @@ import { ItemLink } from './ItemLink'
 import { historyWords, setInJira, shownEvents, SOURCE_KEYS, sourceWords, type ItemChange } from './model'
 import { statusChange, statusChoices, statusLabel, statusValue, type StatusChoice } from './statuses'
 import { addressOf } from './web-address'
-
-/** A field once what was sent from it is stored: empty, unless somebody has typed on in it meanwhile. */
-export const emptied = (sent: string) => (now: string) => (now === sent ? '' : now)
 
 export function StatusBadge({ status, name = null }: { status: WorkItemStatus; name?: string | null }) {
   const { t } = useTranslation()

@@ -7,8 +7,8 @@ import type { MapClient } from './map'
 import type { LeadsClient } from './leads/use-leading'
 import type { MatchClient } from './matches/use-match'
 import type { NotesClient } from './notes/words'
+import type { NumbersClient } from './number-ahead'
 import { mapPath } from './paths'
-import type { NumbersClient } from './SplitBy'
 import type { VersionsClient } from './versions/use-versions'
 
 /** The query as an address has it: what is null has no place there. */

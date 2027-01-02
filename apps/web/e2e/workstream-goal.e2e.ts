@@ -465,7 +465,10 @@ test('with the keyboard only: open the page, set a goal, look at the values and 
   await tabTo(page.getByRole('button', { name: en('projectGoal.end.confirm') }))
   await page.keyboard.press('Enter')
   await expect(at(page, 'goal-state')).toHaveText(en('projectGoal.over.ended'))
-  expect(await page.evaluate(() => document.activeElement !== document.body), 'the focus is not lost with the button').toBe(true)
+  // The button went with its goal: what comes of it has the focus, and keeps it once the question is off the page
+  await expect(at(page, 'goal-title')).toBeFocused()
+  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toHaveCount(0)
+  await expect(at(page, 'goal-title')).toBeFocused()
 })
 
 test('with the switch off there is no goal: no button, no page, and nobody can ask for one or set it', async ({ browser }, testInfo) => {

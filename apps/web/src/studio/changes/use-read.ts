@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { steadyNow } from '@nexgile/ui/steady-clock'
 import { onBack } from '../../last-use'
+import { useAsksAgain } from '../../shell/asks-again'
 import { isPassing } from '../studio-errors'
 
 export interface Answer<T> {
@@ -14,21 +16,24 @@ const lost = new Set<() => void>()
 
 /**
  * The `again` of a part of the page. Pressed at one part that got no answer, it asks for every such part: a line that is back is back for all of them, and nobody has to
- * press the same button in each section. A part that was refused, or is gone, is asked for alone.
+ * press the same button in each section. A part that was refused, or is gone, is asked for alone. Where nobody was reached, it is asked for without a press as soon as
+ * somebody answers (`useAsksAgain`): `byItself` does that, for a part that can leave its words where they are until the answer is there.
  */
-export function useReadAgain(next: () => void, error: unknown): () => void {
+export function useReadAgain(next: () => void, error: unknown, byItself = next): () => void {
   const isLost = error !== null && isPassing(error)
   useEffect(() => {
     if (!isLost) return
     lost.add(next)
     return () => void lost.delete(next)
   }, [isLost, next])
+  useAsksAgain(error, byItself)
   return useCallback(() => (lost.has(next) ? [...lost] : [next]).forEach((one) => one()), [next])
 }
 
 /** What `read` answers. Another `read` (keep it with `useCallback`) stops the one before, and its answer is never shown. Null reads nothing. */
 export function useRead<T>(read: ((signal: AbortSignal) => Promise<T>) | null): Answer<T> {
-  const [turn, setTurn] = useState(0)
+  /** `isQuiet`: begun without a press. */
+  const [{ turn, isQuiet }, setTurn] = useState({ turn: 0, isQuiet: false })
   const [answer, setAnswer] = useState<{ of: unknown; turn: number; value: T | null; error: unknown }>({ of: null, turn: 0, value: null, error: null })
   useEffect(() => {
     if (!read) return
@@ -39,8 +44,10 @@ export function useRead<T>(read: ((signal: AbortSignal) => Promise<T>) | null): 
     read(stop.signal).then((value) => set(value, null), (error: unknown) => set(null, error))
     return () => stop.abort()
   }, [read, turn])
-  const isNow = answer.of === read && answer.turn === turn
-  const again = useReadAgain(useCallback(() => setTurn((last) => last + 1), []), isNow ? answer.error : null)
+  const isNow = answer.of === read && (answer.turn === turn || (isQuiet && answer.error !== null))
+  const next = useCallback(() => setTurn((last) => ({ turn: last.turn + 1, isQuiet: false })), [])
+  const byItself = useCallback(() => setTurn((last) => ({ turn: last.turn + 1, isQuiet: true })), [])
+  const again = useReadAgain(next, isNow ? answer.error : null, byItself)
   return { value: isNow ? answer.value : null, error: isNow ? answer.error : null, reading: read !== null && !isNow, again }
 }
 
@@ -58,12 +65,12 @@ export function useReadBack<T>(read: ((signal: AbortSignal) => Promise<T>) | nul
   const [kept, setKept] = useState<{ of: unknown; value: T } | null>(null)
   if (kept !== null && value !== null) setKept(null)
   const readAt = useRef(0)
-  useEffect(() => { if (!reading) readAt.current = performance.now() }, [reading, value, error])
+  useEffect(() => { if (!reading) readAt.current = steadyNow() }, [reading, value, error])
   const shown = value ?? (kept?.of === read ? kept.value : null)
   useEffect(() => {
     if (!isWanted || shown === null || reading) return
     return onBack(() => {
-      if (performance.now() - readAt.current < OLD_MS) return
+      if (steadyNow() - readAt.current < OLD_MS) return
       setKept({ of: read, value: shown })
       again()
     })

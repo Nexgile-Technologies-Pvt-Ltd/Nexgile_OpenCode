@@ -1241,6 +1241,9 @@
  * Numbers of the company map that somebody watches (USE-6: eight routes, when a number is looked at, who hears of it, and what each look found, 6 KB) make it 2,351 KB and 579 KB.
  * Where an answer over several sources comes from, and how many rows of each found no partner (ACR-6, 3 KB), makes it 2,354 KB and 580 KB.
  * In which organisations a program on somebody's computer can ask the company map (USE-2: one route, 1 KB) makes it 2,355 KB and 580 KB.
+ * The goals of workstreams that a number of the company map measures (USE-6: one route, 1 KB) make it 2,357 KB and 580 KB.
+ * What a page that broke in the browser says to the log, under the number that the person reads (END-5: one route, 1 KB), makes it 2,359 KB and 580 KB.
+ * Another sign-in service for a Runtime that Nexgile hosts (END-5: whether its people are the same, until when they are found, and whose addresses count) makes it 2,360 KB and 581 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1256,7 +1259,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2356 * 1024, gzipBytes: 582 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2361 * 1024, gzipBytes: 582 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -1409,6 +1412,9 @@ describe('browser build', () => {
     // the coding agents' setup snippets, which only the Connect a coding agent page and the guide's test read.
     expect(pkg.exports).toEqual({
       '.': './src/index.ts',
+      // two rules for an address, which the program of a workspace reads without the rest of the client (LST)
+      './browser-address': './src/browser-address.ts',
+      './source-address': './src/source-address.ts',
       // the files for a build server, which one page of Studio shows (OPN-1)
       './build-server': './src/build-server.generated.ts',
       // the lines of an answer of `companyMap.ask`, read by the web app and by our programs on somebody's computer (USE-2): it needs types only

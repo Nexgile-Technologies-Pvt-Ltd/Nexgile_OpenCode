@@ -23,11 +23,20 @@ export interface HostedSignIn {
   clientId: string
   hasSecret: boolean
   groupsClaim: string
+  /** An address counts although the service does not say that it is verified. Left out: no. */
+  trustAddresses?: boolean
   /** What the service says of itself: where its other parts are, and what it can be asked for. Null: nobody asked it yet, or it did not answer. */
   hosts: string[] | null
   scopes: string[] | null
   /** When it was asked last. */
   askedAt: string | null
+  /** The services of before whose people are found by their address until that day. None: they are other people. Left out: there was no other one. */
+  formerly?: FormerSignIn[]
+}
+export interface FormerSignIn {
+  issuer: string
+  /** The last day, `2027-04-01`. */
+  until: string
 }
 export interface Refused {
   field: string

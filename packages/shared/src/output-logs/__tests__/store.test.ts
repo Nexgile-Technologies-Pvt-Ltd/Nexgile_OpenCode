@@ -125,6 +125,14 @@ describe('createLineSplitter', () => {
     splitter.end();
     expect(lines).toEqual(['first line', 'second', 'thi']);
   });
+
+  it('keeps a letter whose bytes lie in two chunks', () => {
+    const lines: string[] = [];
+    const splitter = createLineSplitter(l => lines.push(l));
+    for (const byte of Buffer.from('Grüße aus 京都 👍\nfertig')) splitter.write(Buffer.from([byte]));
+    splitter.end();
+    expect(lines).toEqual(['Grüße aus 京都 👍', 'fertig']);
+  });
 });
 
 describe('redactSecretsInText', () => {

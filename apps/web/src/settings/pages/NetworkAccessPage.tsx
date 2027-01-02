@@ -19,7 +19,7 @@ import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useFlag, useSetFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
@@ -55,7 +55,8 @@ export default function NetworkAccessPage() {
   const org = useCurrentOrg()
   const controls = networkControls(org)
   const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
-  const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
+  const ownNetwork = useFlagOffByDefault(PRIVATE_NETWORK_FLAG, org.orgId)
+  const hasSystems = ownNetwork === 'on' && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
 
@@ -73,6 +74,7 @@ export default function NetworkAccessPage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.network.title')}>{t(hasSystems ? 'web.settings.network.descriptionSystems' : 'web.settings.network.description')}</SettingsPageHeading>
+      {ownNetwork === 'wait' && controls.canEdit && <div data-answer-waits="" />}
       {hasSystems && <PrivateNetworkCard key={org.orgId} />}
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
         {loadProblem && <ProblemNotice problem={loadProblem} inline />}

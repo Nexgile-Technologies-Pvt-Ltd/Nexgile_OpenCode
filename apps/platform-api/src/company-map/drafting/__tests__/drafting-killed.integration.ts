@@ -64,13 +64,25 @@ async function minutesLater(): Promise<void> {
   await w.w.t.admin`delete from jobs where kind in (${DRAFT_JOB}, ${DRAFT_DUE_JOB}) and status in ('queued', 'running', 'done')`
   await look()
 }
-/** The one that has the draft at this moment, or the older one. */
-async function killsOne(): Promise<void> {
+/** Which of the programs that live has the draft at this moment. -1: none of them. */
+async function whoHasIt(both: readonly PlatformProcess[]): Promise<number> {
   const [job] = (await w.w.t.admin`select locked_by as worker from jobs where kind = ${DRAFT_JOB} and status = 'running'`) as Array<{ worker: string }>
+  return both.findIndex((program) => program.entries().some(({ event, worker_id: worker }) => event === 'worker_started' && worker === job?.worker))
+}
+/** The one that has the draft, or the older one. */
+async function killsOne(): Promise<void> {
   const both = await Promise.all(programs)
-  const at = Math.max(0, both.findIndex((program) => program.entries().some(({ event, worker_id: worker }) => event === 'worker_started' && worker === job?.worker)))
+  const at = Math.max(0, await whoHasIt(both))
   both[at]!.kill('SIGKILL')
   programs = programs.filter((_, one) => one !== at)
+}
+/** For so long the model was asked nothing and no program that lives had the draft: whoever had it is gone. On a busy computer it only takes longer, and must not be taken away from one that is there. */
+async function standsStill(ms: number): Promise<void> {
+  let [last, since] = [asked, performance.now()]
+  while (performance.now() - since < ms) {
+    await Bun.sleep(50)
+    if (asked !== last || (await whoHasIt(await Promise.all(programs))) !== -1) [last, since] = [asked, performance.now()]
+  }
 }
 /** Whatever is asked is answered at once, until the draft has ended. */
 async function goesToItsEnd(id: string, ms: number): Promise<boolean> {
@@ -140,7 +152,8 @@ test(`${KILLS} kills while a map is drafted: the other program goes on, and the 
     w.w.clock.now = Date.now()
     asked = 0
     const { id } = await w.start({ model: SCRIPTED })
-    const end = goesToItsEnd(id, 90_000)
+    // on a busy machine something can be away for a moment: then it waits half a minute, and until the next minute begins
+    const end = goesToItsEnd(id, 150_000)
     await comesAbout(isTaken, 60_000)
     await Bun.sleep(next() * takes * 0.8)
     // between an answer and the next step nobody has it, and a kill would hit nothing
@@ -148,7 +161,7 @@ test(`${KILLS} kills while a map is drafted: the other program goes on, and the 
     await killsOne()
     programs.push(begins())
     // what the killed one had waits until nobody has heard of it for a minute
-    if (!(await Promise.race([end, Bun.sleep(takes * 2).then(() => false)]))) { cut += 1; await minutesLater() }
+    if (!(await Promise.race([end, standsStill(takes).then(() => false)]))) { cut += 1; await minutesLater() }
     if (!(await end)) throw new Error(`It did not come to its end in round ${round}: ${JSON.stringify(await runs())} ${JSON.stringify(await w.w.t.admin`select now(), kind, status, created_at, finished_at, run_at, dedupe_key, last_error from jobs where kind like 'company_map.draft%' order by created_at`)} ${JSON.stringify(await w.w.t.admin`select asks, answer, is_used, asked_at, answered_at from company_draft_questions`)} ${JSON.stringify(await w.w.t.admin`select next_try_at, held_until, steps from company_draft_runs`)}`)
     expect(await seen(id)).toEqual(undisturbed)
     // at most the one question that was on its way is asked and paid a second time

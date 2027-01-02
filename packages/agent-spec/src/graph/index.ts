@@ -5,6 +5,7 @@
  * Nothing is chosen quietly. A fact holds only when a person has approved it and its words still stand in the document. Facts that cannot
  * both be true are all given, and each says so. Two things with one name stay two.
  */
+import { startOf } from '../cut/index.ts'
 import { partsOfDocument, withoutStruck } from '../documents/index.ts'
 import type { PackageDocument } from '../schema/files.ts'
 import type { AgentPackage } from '../schema/package.ts'
@@ -92,7 +93,7 @@ export function passageOf({ documents }: Pick<Source, 'documents'>, document: st
   if (line.startsWith('|')) {
     let head = at
     while (lines[head - 1]?.trim().startsWith('|')) head--
-    return `${head < at ? `${lines[head]!.trim()}\n` : ''}${line}`.slice(0, 2 * PASSAGE)
+    return startOf(`${head < at ? `${lines[head]!.trim()}\n` : ''}${line}`, 2 * PASSAGE)
   }
   if (line.length <= PASSAGE) return line
   const sentences = line.split(/(?<=[.!?])\s+/)

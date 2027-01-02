@@ -4,7 +4,7 @@
  *
  * It starts all of it by itself (infra/load/company-map) and needs Docker on Linux. No model of a vendor is asked. It writes the page of the walk beside its result.
  * `COMPANY_MAP_TROUBLES`: which troubles, such as `away;slow,database` (`none`; all without it). `COMPANY_MAP_BREAKS`: how many single questions are broken (300 without it).
- * `COMPANY_MAP_OTHER_VERSION`: the folder of another checkout, for two versions beside each other. `COMPANY_MAP_SEED`: a whole number, for a company with other names and amounts (docs in README.md).
+ * `COMPANY_MAP_SIZE`: `full` for 1,200,000 orders in place of 60,000. `COMPANY_MAP_OTHER_VERSION`: the folder of another checkout, for two versions beside each other. `COMPANY_MAP_SEED`: a whole number, for a company with other names and amounts (docs in README.md).
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,6 +31,12 @@ const wholeNumber = (name: string, said: string): number => {
 }
 export const breaksOf = (said: string | undefined): number => (said === undefined || said === '' ? BREAKS : wholeNumber('COMPANY_MAP_BREAKS', said))
 
+export function sizeOf(said: string | undefined): 'small' | 'full' {
+  if (said === undefined || said === '' || said === 'small') return 'small'
+  if (said === 'full') return 'full'
+  throw new Error(`COMPANY_MAP_SIZE says ${said}. It is small or full`)
+}
+
 export const M1: Scenario = {
   id: 'M1',
   title: 'Company map: many at once, and things that break',
@@ -39,7 +45,7 @@ export const M1: Scenario = {
   plan: (scale) => { const { people, schedules, drafts, programs } = sizeAt(scale); return { people, schedules, drafts, programs } },
   run: async ({ scale, durationMs, log }) => {
     const seed = process.env.COMPANY_MAP_SEED
-    const run = await walk({ size: { ...sizeAt(scale), ...(seed && { seed: wholeNumber('COMPANY_MAP_SEED', seed) }) }, quietMs: durationMs, troubles: troublesOf(process.env.COMPANY_MAP_TROUBLES), breaks: breaksOf(process.env.COMPANY_MAP_BREAKS), log })
+    const run = await walk({ size: { ...sizeAt(scale, sizeOf(process.env.COMPANY_MAP_SIZE)), ...(seed && { seed: wholeNumber('COMPANY_MAP_SEED', seed) }) }, quietMs: durationMs, troubles: troublesOf(process.env.COMPANY_MAP_TROUBLES), breaks: breaksOf(process.env.COMPANY_MAP_BREAKS), log })
     const at = new Date()
     const folder = join(LOAD_DIR, 'results', 'local')
     mkdirSync(folder, { recursive: true })
@@ -58,7 +64,7 @@ export const M1: Scenario = {
       },
       metrics: {
         'map.asked': quiet.asked, 'map.without_answer': quiet.without.length, 'map.wrong': quiet.wrong.length + wrongAfter,
-        'map.one_source.p95_ms': known(quiet.one.p95), 'map.two_sources.p95_ms': known(quiet.two.p95), 'map.three_sources.p95_ms': known(quiet.three.p95), 'map.two_sources_over.p95_ms': known(quiet.twoOver.p95),
+        'map.one_source.p95_ms': known(quiet.one.p95), 'map.two_sources.p95_ms': known(quiet.two.p95), 'map.three_sources.p95_ms': known(quiet.three.p95), 'map.two_sources_over.p95_ms': known(quiet.twoOver.p95), 'map.two_sources_between_hours.p95_ms': known(quiet.twoBetween.p95),
         'map.number.p95_ms': known(quiet.numbers.p95), 'map.kept_answer.p95_ms': known(quiet.clock.p95), 'map.kept_answers': quiet.clock.count, 'map.drafts_done': quiet.drafts.ended, 'map.drafts_failed': quiet.drafts.failed,
         'map.memory_growth': quiet.minutes >= 10 ? Math.max(...Object.values(quiet.grew).map((share) => share ?? 0)) : null,
         ...Object.fromEntries(Object.entries(quiet.memoryMb).map(([name, mb]) => [`map.memory_mb.${name}`, mb])), ...Object.fromEntries(Object.entries(quiet.processors).map(([name, one]) => [`map.processors.${name}`, one])),

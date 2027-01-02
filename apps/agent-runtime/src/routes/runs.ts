@@ -208,7 +208,7 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs',
     who: { kind: 'any_role' },
-    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.',
+    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone.',
     query: z.object({
       ...FINDER,
       /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */
@@ -262,6 +262,8 @@ export const runRoutes = [
       parentRunId: Id.nullable(),
       /** `step`: the key of the step of this run that started it, or that of the call of an agent, as the events have it. Null for a run of long ago. */
       children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), subject: RunNames.subject, state: State, step: z.string().nullable() })),
+      /** So many more has it started that are not in `children`: it has the first 200, and of more those that are not done before the others. Left out: none. */
+      moreChildren: z.int().optional(),
       /** The other packages that it uses, and the one that has started it. Left out: none. */
       others: OthersOfRun.optional(),
       /** The code and the step alone: the words can quote what came in, and stand in the events. */
@@ -301,6 +303,8 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base, or with `#service` or `+shops+travel` for several that are searched as one. `knowledge_bases.search_of_run` says what one of them has asked. */
       searches: z.record(z.string(), z.string()).optional(),
+      /** Only in an area with the part `knowledge`: the titles of the knowledge bases in `searches`, by their ids. */
+      bases: z.record(z.string(), z.string()).optional(),
       /** Only in an area with the part `knowledge`: what its steps have put into knowledge bases and taken out of them, the first one first. */
       knowledge: z.array(KeptInBase).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
@@ -338,6 +342,7 @@ export const runRoutes = [
         release: facts.release,
         parentRunId: run.parentRunId,
         children: facts.children,
+        ...(facts.moreChildren > 0 && { moreChildren: facts.moreChildren }),
         error: run.error && { code: run.error.code, step: run.error.step ?? null },
         ...(await goingOn(runtime, area, run)),
         repeats: run.repeats && { run: run.repeats.runId, from: run.repeats.from },
@@ -353,7 +358,7 @@ export const runRoutes = [
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: isOwnOf(stop, caller.kind === 'person' ? { personId: caller.id } : null) }) }),
         ...others,
         names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
-        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
+        ...(hasFeature(runtime.settings, area, 'knowledge') && { ...(await searchesFor(runtime, area, caller, pack)), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
       }
     },
   }),

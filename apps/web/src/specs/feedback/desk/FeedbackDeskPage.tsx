@@ -120,9 +120,10 @@ function WalkedPane({ search, hasList, title, themes, ...pane }: Omit<ComponentP
         <div className="@container min-w-0">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-2.5" data-desk-walk={list.of}>
             {list.of === 'theme' || !hasList ? (
-              <ShellLink href={back} className={`${BACK} max-w-full min-w-0`} data-desk-back="">
+              <ShellLink href={back} className={`${BACK} max-w-max min-w-0 flex-1 basis-40`} data-desk-back="">
                 <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-                <span className="min-w-0 truncate" dir="auto">{list.of === 'theme' ? name : t('specs.feedback.desk.back')}</span>
+                {/* on a phone in two lines beside the arrows, which takes no more room than one, and not above them */}
+                <span className="line-clamp-2 min-w-0 break-words" dir="auto">{list.of === 'theme' ? name : t('specs.feedback.desk.back')}</span>
               </ShellLink>
             ) : <span className="text-label-sm text-secondary">{name}</span>}
             {!isEmpty && <WalkSteps state={state} label={name} title={title} onPress={(way) => walk.press(way)} />}
@@ -345,7 +346,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.feedback.desk.drag.hint') } }}
       >
         <div ref={root} className="flex min-w-0 flex-col gap-4" data-feedback-desk={hasRoom === false ? 'narrow' : 'wide'}>
-          {senders && <CannotSend senders={senders} orgSlug={org.slug} projectKey={project.key} now={now} />}
+          {senders ? <CannotSend senders={senders} orgSlug={org.slug} projectKey={project.key} now={now} /> : canTriage && <div data-answer-waits="" />}
           {sent && <Notice tone="info">{t('specs.feedback.new.sent', { key: sent })} <ShellLink href={feedbackItemPath(org.slug, project.key, sent)} className="underline underline-offset-2" data-feedback-sent-open="">{t('specs.feedback.new.addFiles')}</ShellLink></Notice>}
           {composing === 'feedback' && (
             <NewFeedbackForm
@@ -418,7 +419,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             <div className={`grid min-w-0 items-start gap-6 ${hasRoom ? 'grid-cols-[minmax(17rem,22.5rem)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
               {showsList && (
                 // on a wide page the list stays where it is while somebody reads the theme beside it
-                <div ref={list} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
+                <div ref={list} data-keeps-place={hasRoom ? 'themes' : undefined} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
                   {!hasRoom && open === null && (
                     <StandAtLastRead
                       list={feedbackPath(org.slug, project.key)}

@@ -6,6 +6,7 @@ import {
 import type { z } from 'zod'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
 import { codeOf, detailsOf, invalidPaths, reasonOf } from '../shell/errors'
+import { holdsWords } from '../shell/find-words'
 
 export const ROLES_FLAG = 'cloud.own_roles'
 
@@ -34,6 +35,12 @@ export const GROUP_WORDS: Record<RightGroup, string> = {
 
 /** The rights by group, in the order of the list. */
 export const RIGHTS_BY_GROUP: ReadonlyArray<{ group: RightGroup; rights: readonly RightId[] }> = RIGHT_GROUPS.map(group => ({ group, rights: RIGHT_IDS.filter(id => groupOf(id) === group) }))
+
+/** The switch of the company map (#2424). */
+export const MAP_FLAG = 'cloud.company_map'
+const isOfMap = (id: RightId): boolean => id.startsWith('company_map.')
+/** The rights that are not shown: while the company map is off nobody can use those in it. One that an own role has (`has`) is shown nevertheless, so that no role keeps a right which nobody sees. */
+export const unseenRights = (isMapOn: boolean, has: readonly RightId[] = []): ReadonlySet<RightId> => new Set(isMapOn ? [] : RIGHT_IDS.filter(id => isOfMap(id) && !has.includes(id)))
 
 const isBuiltIn = (id: string): id is BuiltInRole => (BUILT_IN_ROLES as readonly string[]).includes(id)
 
@@ -108,8 +115,10 @@ export interface NewRoleForm {
   from: string
 }
 /** The rights that a new role starts with: those of the other role, without the ones that the person does not have. */
-export function startOf(from: string, list: OwnRoleList): { rights: RightId[]; leftOut: RightId[] } {
-  const theirs = (from === '' ? [] : (list.own.find(role => role.id === from)?.rights ?? list.builtIn.find(role => role.id === from)?.rights ?? [])).filter(isRight)
+/** While the company map is off a new role starts without the rights in it: whoever makes it does not see them, and does not give them either. */
+export function startOf(from: string, list: OwnRoleList, isMapOn: boolean): { rights: RightId[]; leftOut: RightId[] } {
+  const unseen = unseenRights(isMapOn)
+  const theirs = (from === '' ? [] : (list.own.find(role => role.id === from)?.rights ?? list.builtIn.find(role => role.id === from)?.rights ?? [])).filter(isRight).filter(id => !unseen.has(id))
   const leftOut = lackedOf(theirs, list.mine)
   return { rights: leftOut.reduce<RightId[]>((rights, id) => withoutRight(rights, id), withTaken(theirs)), leftOut }
 }
@@ -121,7 +130,7 @@ export const createBody = (form: NewRoleForm, rights: readonly RightId[]): z.inp
 })
 
 const plain = (text: string): string => text.normalize('NFKC').toLowerCase()
-export const matches = (name: string, search: string): boolean => plain(name).includes(plain(search.trim()))
+export const matches = (name: string, search: string): boolean => holdsWords(search, name)
 
 /** Two names that would be the same for the platform. */
 export const isTaken = (name: string, list: OwnRoleList, except?: string): boolean => {
@@ -163,10 +172,11 @@ export function roleProblem(error: unknown): RoleProblem {
 export const holderName = (holder: Pick<RoleHolder, 'name' | 'email'>): string => holder.name || holder.email || ''
 
 /** The rights of a person by group, each with what gives it; none: they do not have it. */
-export function rightsOf(answer: MemberRights): Array<{ group: RightGroup; has: number; rights: Array<{ id: RightId; from: MemberRights['rights'][number]['from'] }> }> {
+export function rightsOf(answer: MemberRights, isMapOn: boolean): Array<{ group: RightGroup; has: number; rights: Array<{ id: RightId; from: MemberRights['rights'][number]['from'] }> }> {
   const from = new Map(answer.rights.map(({ right, from }) => [right, from]))
+  const unseen = unseenRights(isMapOn)
   return RIGHTS_BY_GROUP.map(({ group, rights }) => {
-    const all = rights.map(id => ({ id, from: from.get(id) ?? [] }))
+    const all = rights.filter(id => !unseen.has(id)).map(id => ({ id, from: from.get(id) ?? [] }))
     return { group, has: all.filter(one => one.from.length > 0).length, rights: all }
   })
 }

@@ -1,9 +1,10 @@
 # The company map as a graph
 
 **Map, Graph** shows what the company has and how it belongs together: things and objects as boxes, links as lines with their word, numbers and words beside what they speak
-about. It is the part GRF of the company map (#2424) and stands behind the switch `cloud.company_map`
-([kill switches](../runbooks/kill-switches.md#cloudcompany_map)). The words on the page are those of [the words of the company map](company-map-words.md); why it is drawn the
-way it is says [decision 0055](../adr/0055-own-drawing-of-the-company-map.md).
+about. It is there when the switch `cloud.company_map` is on ([the switches](company-map-run.md#the-switches)). The words on the page are those of
+[the words of the company map](company-map-words.md).
+
+![The thing Customer in the middle with what belongs to it, and beside the picture what it means and how its key is read in each system](assets/company-map-graph.webp)
 
 ## What a person sees
 
@@ -75,16 +76,16 @@ Everything in the graph can be done with the keyboard. The picture is one stop o
 | Arrow keys | Go along a link to the next box in that direction, and say the link: *Order was placed by Customer*. Where no link goes that way, to the nearest box. |
 | Shift and an arrow key | The nearest box in that direction, with or without a link. |
 | Enter | Opens the entry, or folds and unfolds a group. |
-| L | Draws a link from here. The next box that is pressed with Enter is the other end. |
-| J | Joins it with another thing or object, in the same way. |
-| M | Everything else that can be done with the box: another name, all its fields, splitting it, putting it somewhere else, taking it out. |
+| Letter L | Draws a link from here. The next box that is pressed with Enter is the other end. |
+| Letter J | Joins it with another thing or object, in the same way. |
+| Letter M | Everything else that can be done with the box: another name, all its fields, splitting it, putting it somewhere else, taking it out. |
 | A and R | Approve and reject a proposal. Where it is not open yet, the first press opens it with what it rests on, and the next one decides. R asks for the reason. Each does what the button on the page does. Where you may not approve it, A goes to the reason why. |
 | Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
-| T | The same as a list, at the same entry, and back. In the list the arrow keys, Home and End go from row to row. |
+| Letter T | The same as a list, at the same entry, and back. In the list the arrow keys, Home and End go from row to row. |
 | Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
 | + and −, 0 | Closer, farther away, everything. |
 | Esc | Closes what was opened last, and only that. The focus goes back to where it was. |
-| ? | Shows these keys, or puts them away. |
+| Question mark | Shows these keys, or puts them away. |
 
 The card **Without a mouse** says the same. It comes by itself when somebody uses the keyboard in the picture for the first time; who closes it does not see it again, and `?` or the button below the
 picture brings it back. The letters count only while the keyboard is in the picture, in a row of the list, at a line of the proposals or in the open entry: in a field they are letters. On a keyboard with other letters
@@ -192,7 +193,7 @@ Then decide, in the same words as in [the tab Entries](company-map-entries.md):
 look of its own stays behind, and is named.
 
 **Approve the sure ones** does the same for up to 50. You see each of them in short: what it means, how it is counted or which columns hold the same, the sentence of a document, and how sure it is.
-Its formula and its place in the database stand behind **All that it says**. **Not this one** leaves one out. It keeps its line, and the next list does not bring it again while the page is open. Nobody can put these into the list, also not with a request that they write by hand: actions, amounts and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is less sure than 0.9. What you wrote yourself is not among them either: its line says that somebody else has to approve it.
+Its formula and its place in the database stand behind **All that it says**. **Not this one** leaves one out. It keeps its line, and the next list does not bring it again while the page is open. Nobody can put these into the list, also not with a request that they write by hand: actions, amounts and rules about money, everything with a high risk, what something speaks against, what has a question, and a guess that is less sure than 0.9. What you wrote yourself is not among them either: its line says that somebody else has to approve it. What only the whole map says against an entry counts here as on its own page, such as another entry of the same name that means something else.
 
 Of two people who decide on the same proposal one is faster. The other one is told who it was, and nothing of their press counts. When a proposal changed since it was on the screen, it is not
 approved, and the page shows what it says now.
@@ -203,13 +204,13 @@ The order is the one in which it is easiest: first a thing, then the tables in w
 
 | Route | What it does |
 | --- | --- |
-| `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. `beside` counts what has no box in the picture, such as a match of two lists, so the page says the same number of entries as the list. |
 | `GET /orgs/{orgId}/company-map/graph/parts?of=` | The same of up to 40 entries, with everything that is in them. With `near=true` also what names them, up to 1,000 entries; `more` says that it was not all. One that is not among them is not there for the caller. Needs `company_map.read`. |
 | `GET /orgs/{orgId}/company-map/graph/find?words=` | The keys of the entries that have these letters anywhere in them, up to 2,000. Needs `company_map.read`. |
 | `PUT /orgs/{orgId}/company-map/graph/here` | Says that the caller looks at the graph, and which entry they have open. `window` is the name that the page gave its stream (`GET …/company-map/events?window=`), on which it hears of the others. An entry that is not there for the caller is taken as none, without a word. Needs `company_map.read`. |
 | `GET /orgs/{orgId}/company-map/graph/texts?of=` | What up to 40 entries say, what hangs on them, and what one of all these names: everything that a step has to know. Needs `company_map.write`. |
 | `POST /orgs/{orgId}/company-map/graph/try-link` | Tries a link between two lists, which the page describes by their tables and keys. Answers within a minute. Needs `company_map.write`, and the right to ask both sources. |
-| `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 300 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
+| `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 1,000 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
 | `PUT /orgs/{orgId}/company-map/graph/places` | Keeps places of boxes, up to 2,000 at once, for everybody. A box that the caller does not see is left out without a word. Needs `company_map.write`. |
 
 With more than 2,000 entries `…/graph` comes `short`: each entry without its fields and with how many it has (`fieldCount`), and `…/graph/parts` has the rest. 20,000 entries are 0.3 MB that way.
@@ -218,6 +219,8 @@ With more than 2,000 entries `…/graph` comes `short`: each entry without its f
 minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, links tried and changes saved 30 times each, and all of them answer 403 `feature_disabled` while the switch is off. A place says nothing about an entry, so the audit log has no record of it.
 
 ## For developers
+
+It is the part GRF of the company map (#2424). Why it is drawn the way it is says [decision 0055](../adr/0055-own-drawing-of-the-company-map.md).
 
 | Where | What |
 | --- | --- |

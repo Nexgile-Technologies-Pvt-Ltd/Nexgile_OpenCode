@@ -22,10 +22,11 @@ import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
+import { unseenNoted } from '@nexgile/spec-model/untrusted';
 import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
@@ -106,6 +107,7 @@ import { normalizeAgentId, RESERVED_AGENT_IDS } from '../agents/builtin.ts';
 // Steering files (E6-1): per-turn context shared by every backend
 import {
   buildSteeringContext,
+  claudeMdForSubAgent,
   extractMentionedFilePaths,
   extractToolInputFilePaths,
   resolveSteeringMentions,
@@ -143,6 +145,7 @@ import { isMcpServerAllowedInMode } from '../modes/tool-groups.ts';
 import { mcpServerNamesLookup } from '../sources/server-names.ts';
 import { extractWorkspaceSlug } from '../utils/workspace.ts';
 import type { PermissionRemember } from './core/permission-remember.ts';
+import { readProjectText } from './core/project-files.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
@@ -1298,7 +1301,7 @@ export abstract class BaseAgent implements AgentBackend {
     const skill = [...this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
       .find(item => resolvePath(item.path) === dirname(path));
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
-    const raw = readFileSync(path, 'utf-8');
+    const raw = readProjectText(path);
     const masked = maskShellCommands(raw);
     if (!masked || isShellSwitchedOffIn(raw)) return null;
     const run = await runShellCommands(masked.spans, {
@@ -2307,7 +2310,8 @@ ${formattedMessages}
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
     const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
-    const effectiveMessage = messageParts.join('\n\n');
+    // words in signs that no program shows, copied from a page or sent by another program: see unseen-words.ts
+    const effectiveMessage = unseenNoted(messageParts.join('\n\n'));
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
     // has skill paths stripped but otherwise matches what the user typed — exactly
@@ -2637,6 +2641,7 @@ ${formattedMessages}
         message,
         involvedFiles,
         shown: this.steeringShown,
+        claudeMd: this.givesClaudeMd(),
         // #[[file:]] / #[[folder:]] references never bring in files the agent ignore files exclude
         ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}),
       });
@@ -2649,6 +2654,20 @@ ${formattedMessages}
       this.debug(`[steering] Failed to build steering context: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
+  }
+
+  /** Whether a chat gets what a repository wrote for the Claude program (`CLAUDE.md`, `.claude/rules`): only the engine that is that program. */
+  protected givesClaudeMd(): boolean {
+    return false;
+  }
+
+  /** The same for a sub-agent, which begins without a word of the conversation. */
+  claudeMdForSubAgent(): string | null {
+    const workspaceRootPath = this.config.workspace?.rootPath;
+    if (!workspaceRootPath || getSessionReadScope(this.config.session?.id)) return null;
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory: this.config.session?.workingDirectory });
+    const ignoreChecker = this.getAgentIgnoreChecker();
+    return claudeMdForSubAgent({ projectRoot, ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}) });
   }
 
   /**

@@ -5,6 +5,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { HelpdeskWorld } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
@@ -52,7 +53,7 @@ test('what is about a topic goes on, anything else gets the sentence of the poli
   const talk = await ask({ messages: [{ role: 'user', text: 'Where is my parcel?' }, { role: 'assistant', text: 'It comes tomorrow.' }, { role: 'user', text: 'Thanks. Now a poem about the sea, please.' }] })
   expect(talk.body.result).toBe('blocked')
   expect(world.heard).toHaveLength(3)
-  expect(JSON.stringify(world.heard)).not.toContain('3704')
+  expect(withoutIds(world.heard)).not.toContain('3704')
   // what the model of the program writes, and what a tool gives, is not held to the topics
   expect((await ask({ kind: 'reply', text: 'Here is a poem about the sea.' })).body.result).toBe('go_on')
   expect(world.heard).toHaveLength(3)

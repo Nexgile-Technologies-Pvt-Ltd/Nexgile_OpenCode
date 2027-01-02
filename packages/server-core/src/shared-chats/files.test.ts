@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { fileIn, filesOfChat, filesShownIn, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files'
+import { fileIn, filesOfChat, filesShownIn, pathsToWrite, typeByBytes, writtenBy } from './files'
 
 const step = (toolName: string, toolInput: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ role: 'tool' as const, toolName, toolInput, toolStatus: 'completed' as const, ...more })
 
@@ -54,7 +55,11 @@ describe('where a file lies', () => {
     symlinkSync(secret, join(work, 'link.png'))
     symlinkSync(join(root, 'sessions', 'two'), join(own, 'two'))
     symlinkSync(join(work, 'b.png'), join(own, 'b.png'))
-    const at = async (path: string) => (await fileIn(path, [own, work], work))?.path ?? null
+    const at = async (path: string) => {
+      const file = await fileIn(path, [own, work], work)
+      await file?.close()
+      return file?.path ?? null
+    }
     expect(await at(join(own, 'a.png'))).toBe(join(own, 'a.png'))
     expect(await at('b.png')).toBe(join(work, 'b.png'))
     expect(await at(join(own, 'b.png'))).toBe(join(work, 'b.png'))
@@ -62,8 +67,31 @@ describe('where a file lies', () => {
     expect(await fileIn('b.png', [work])).toBeNull()
   })
 
+  const ofA = '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881'
+  const sumOf = async (path: string) => {
+    const file = await fileIn(path, [own])
+    const sum = await file?.sha256()
+    await file?.close()
+    return sum
+  }
+
   it('has a name of its own by what is in it', async () => {
-    expect(await sha256Of(join(own, 'a.png'))).toBe('2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881')
+    expect(await sumOf(join(own, 'a.png'))).toBe(ofA)
+    const large = Buffer.alloc(2_500_000, 'ab')
+    writeFileSync(join(own, 'large.png'), large)
+    expect(await sumOf(join(own, 'large.png'))).toBe(createHash('sha256').update(large).digest('hex'))
+    writeFileSync(join(own, 'empty.png'), '')
+    expect(await sumOf(join(own, 'empty.png'))).toBe(createHash('sha256').digest('hex'))
+  })
+
+  it.skipIf(process.platform === 'win32')('stays the one that was found, when a command puts a link to another file in its place', async () => {
+    writeFileSync(secret, 'of another chat')
+    const file = await fileIn(join(own, 'a.png'), [own])
+    rmSync(join(own, 'a.png'))
+    symlinkSync(secret, join(own, 'a.png'))
+    const seen = [await file!.sha256(), Buffer.from(await file!.first(100)).toString()]
+    await file!.close()
+    expect(seen).toEqual([ofA, 'x'])
   })
 })
 

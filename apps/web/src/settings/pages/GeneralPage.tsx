@@ -282,7 +282,7 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
       </div>
       {problem && !problem.field && <ProblemNotice problem={problem} />}
       <div className="-mx-4 -mb-4 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t border-border bg-sunken px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
-        <span role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+        <span role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
           {saved && <><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('web.settings.general.saved')}</>}
           {dirty && !busy && !saved && t('web.settings.general.unsaved')}
         </span>

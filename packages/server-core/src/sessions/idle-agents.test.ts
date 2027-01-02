@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, WAIT_FOR_ROOM_MS, watchIdleAgents, whenThereIsRoom } from './session-manager/idle-agents.ts'
+import { AGENT_SETTLE_MS, AGENT_SETTLE_WHEN_SHORT_MS, agentIsIdle, bookTurn, BOOKED_MS, idleAgentsMb, makeRoomForAgent, type Places, ROOM_FOR_TURN_MB, ROOM_WHILE_WORKING_MB, TURN_MB, WAIT_FOR_ROOM_MS, watchIdleAgents, whenThereIsRoom } from './session-manager/idle-agents.ts'
 
 const WORKSPACE = { id: 'ws-idle', name: 'Idle', rootPath: '/tmp/ws-idle', createdAt: 1 }
 const NOW = 1_800_000_000_000
@@ -251,8 +251,8 @@ describe('whenThereIsRoom', () => {
     let at = NOW
     const began: Array<[string, number]> = []
     const second = () => (at - NOW) / 1000
-    const goes = (id: string, begins = () => {}) => whenThereIsRoom.call(sm, sm.sessions.get(id)!, () => { began.push([id, second()]); begins() }, {
-      now: () => at, sleep: async (ms) => { at += ms; await Bun.sleep(0) }, freeMb: () => freeMb(second(), began.filter(([, since]) => second() - since >= 5 && second() - since < 20).length),
+    const goes = (id: string, begins = () => {}, places?: Places) => whenThereIsRoom.call(sm, sm.sessions.get(id)!, () => { began.push([id, second()]); begins() }, {
+      ...(places && { places }), now: () => at, sleep: async (ms) => { at += ms; await Bun.sleep(0) }, freeMb: () => freeMb(second(), began.filter(([, since]) => second() - since >= 5 && second() - since < 20).length),
     })
     return { sm, began, goes, all: async () => { for (let i = 0; i < 5_000 && began.length < count; i++) await Bun.sleep(0) } }
   }
@@ -281,6 +281,32 @@ describe('whenThereIsRoom', () => {
     goes('chat 1')
     await all()
     expect(began).toEqual([['chat 2', 30], ['chat 1', 30], ['chat 0', 30]])
+  })
+
+  it('of those that share places each waits for one, and chats without them go past', async () => {
+    const { began, goes, all } = line(6, () => 2_000)
+    let asked = 0
+    const working = () => began.filter(([id, at]) => id !== 'chat 0' && second() - at < 30).length
+    const second = () => Math.max(0, ...began.map(([, at]) => at), clock)
+    let clock = 0
+    // two places; somebody else has both of them for the first minute
+    const places = { of: 'project', isFree: () => { asked++; clock += 0.5; return clock > 60 && working() < 2 } }
+    for (const name of names(6)) goes(name, () => {}, name === 'chat 0' ? undefined : places)
+    await all()
+    expect(began[0]).toEqual(['chat 0', 0])
+    const [first, ...others] = began.slice(1)
+    expect(first![0]).toBe('chat 5')
+    expect(first![1]).toBeGreaterThanOrEqual(55)
+    for (const [, from] of others) expect(began.slice(1).filter(([, at]) => at >= from && at < from + 20).length).toBeLessThanOrEqual(2)
+    // once for all of them at each look
+    expect(asked).toBeLessThan(600)
+  })
+
+  it('where no place comes free for two minutes, the next one begins all the same', async () => {
+    const { began, goes, all } = line(2, () => 2_000)
+    for (const name of names(2)) goes(name, () => {}, { of: 'project', isFree: () => false })
+    await all()
+    expect(began).toEqual([['chat 1', 120], ['chat 0', 240]])
   })
 
   it('without any room one begins every two minutes, and none when the runner ends', async () => {

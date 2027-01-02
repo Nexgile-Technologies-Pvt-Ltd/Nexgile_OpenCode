@@ -23,6 +23,7 @@ describe('a command that brings a change into the main branch', () => {
     'gh api repos/acme/shop/merges -f base=main -f head=x',
     `gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`,
     `gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }'`,
+    `gh api graphql -f query='mutation { enqueuePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }'`,
     'curl -X PUT https://api.github.com/repos/acme/shop/pulls/12/merge',
     'curl -X PUT https://git.example.com/api/v4/projects/7/merge_requests/3/merge',
     'glab mr merge 3',
@@ -41,7 +42,41 @@ describe('a command that brings a change into the main branch', () => {
     'git push origin trunk',
     'git push --all origin',
     'git push --mirror backup',
-  ])('%s', (command) => expect(mergesChange(command, ['trunk'])).toBe(true))
+    // the other hosts, by their APIs
+    'curl -X POST https://api.bitbucket.org/2.0/repositories/acme/shop/pullrequests/3/merge',
+    'curl -X POST "https://git.example.test/rest/api/latest/projects/A/repos/shop/pull-requests/3/merge?version=2"',
+    `curl -X PATCH -d '{"status":"completed","lastMergeSourceCommit":{"commitId":"a"}}' "https://dev.azure.com/acme/shop/_apis/git/repositories/shop/pullRequests/3?api-version=7.1"`,
+    `curl -X PATCH -d '{"autoCompleteSetBy":{"id":"a"}}' https://dev.azure.com/acme/shop/_apis/git/repositories/shop/pullrequests/3?api-version=7.1`,
+    `az rest --method patch --uri https://dev.azure.com/acme/shop/_apis/git/repositories/shop/pullRequests/3 --body '{"status": "completed"}'`,
+    `gh api graphql -f query='mutation { mergeBranch(input: {base: "main", head: "x"}) { clientMutationId } }'`,
+    `curl -d '{"query":"mutation { mergeRequestAccept(input: {iid: 3}) { errors } }"}' https://git.example.test/api/graphql`,
+    // GitLab takes a line of a text as an order
+    'glab mr note 3 -m "/merge"',
+    'glab mr note 3 --message=/merge',
+    'glab mr update 3 --description "Ready.\n/merge"',
+    "glab mr note 3 -m \"$(cat <<'EOF'\nReady.\n\n/merge\nEOF\n)\"",
+    'glab api projects/7/merge_requests/3/notes -f body=/merge',
+    `curl -X POST -d '{"body":"Ready\\n/merge"}' https://git.example.test/api/v4/projects/7/merge_requests/3/notes`,
+    // and a push that asks for the merge
+    'git push -o merge_request.create -o merge_request.auto_merge origin feature',
+    'git push --push-option=merge_request.merge_when_pipeline_succeeds origin feature',
+    'git -c push.pushOption=merge_request.auto_merge push origin feature',
+    'git config push.pushOption merge_request.auto_merge',
+    'git config --add push.pushOption merge_request.merge_when_pipeline_succeeds && git push origin feature',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=push.pushOption GIT_CONFIG_VALUE_0=merge_request.auto_merge git push origin feature',
+    'git push -o merge_request.create -o merge_request.description=/merge origin feature',
+    'git push -o merge_request.create -o "merge_request.description=Ready.\\n/merge" origin feature',
+    // the main branch without Git
+    'gh api -X PATCH repos/acme/shop/git/refs/heads/main -f sha=abc',
+    'gh api -X PUT repos/acme/shop/contents/README.md -f message=x -f content=eA== -f branch=main',
+    'gh api --method PUT repos/acme/shop/contents/README.md -f message=x -f content=eA==',
+    'glab api projects/7/repository/commits -f branch=trunk -f commit_message=x',
+    `curl -X POST -d '{"branch":"master","commit_message":"x","actions":[]}' https://git.example.test/api/v4/projects/7/repository/commits`,
+  ])('%s', (command) => {
+    expect(mergesChange(command, ['trunk'])).toBe(true)
+    setPersonRights({ behind: () => ['mia'], refusal: (_, act) => `no ${act}`, known: () => true, mainBranches: () => ['trunk'] })
+    expect(personToolRefusal('s', { command })).toBe('no merge')
+  })
 
   it.each([
     '',
@@ -64,6 +99,24 @@ describe('a command that brings a change into the main branch', () => {
     'az repos pr create --title "completed"',
     'cat merge.txt',
     'npm run merge',
+    'az repos pr update --id 3 --auto-complete false',
+    'curl https://api.bitbucket.org/2.0/repositories/acme/shop/pullrequests/3',
+    'curl "https://dev.azure.com/acme/shop/_apis/git/repositories/shop/pullRequests/3?api-version=7.1"',
+    `curl -X PATCH -d '{"status":"abandoned"}' https://dev.azure.com/acme/shop/_apis/git/repositories/shop/pullRequests/3`,
+    'glab mr note 3 -m "please do not /merge"',
+    'glab mr note 3 -m "See docs/merge, or /merge_requests/3"',
+    'glab api projects/7/merge_requests/3/notes',
+    'printf "/merge\n" > notes.md',
+    'git push -o merge_request.create -o merge_request.title="Auto merge" origin feature',
+    'git push -o merge_request.create -o merge_request.description="See docs/merge" origin feature',
+    'git config push.pushOption ci.skip',
+    'git config --get push.pushOption',
+    'git commit -m "explains merge_request.auto_merge"',
+    'gh api repos/acme/shop/contents/README.md',
+    'gh api repos/acme/shop/contents/README.md?ref=main',
+    'gh api -X PUT repos/acme/shop/contents/README.md -f message=x -f content=eA== -f branch=feature',
+    'gh api repos/acme/shop/git/refs -f ref=refs/heads/feature -f sha=$(git rev-parse main)',
+    'glab api projects/7/repository/commits -f branch=feature -f start_branch=main -f commit_message=x',
   ])('not: %s', (command) => expect(mergesChange(command)).toBe(false))
 })
 
@@ -105,6 +158,20 @@ describe('what is asked of the host', () => {
     expect(personToolRefusal('s', { source: 'gitlab', tool: 'accept_merge_request' })).toBe('no merge')
     expect(personToolRefusal('s', { source: 'github', tool: 'create_pull_request' })).toBeUndefined()
     expect(asked).toEqual(['of-s:sources', 'of-s:merge', 'of-s:sources', 'of-s:sources', 'of-s:merge', 'of-s:sources'])
+  })
+
+  it('a tool merges by what is in its input too, and the API of a Git server by where it goes', () => {
+    host(['merge'])
+    for (const [tool, input] of [
+      ['update_pull_request', { id: 3, status: 'Completed' }], ['repo_update_pull_request', { pullRequestId: 3, autoComplete: true }], ['create_merge_request_note', { iid: 3, body: 'Ready.\n/merge' }],
+      ['api_gitlab', { method: 'PUT', path: '/projects/7/merge_requests/3/merge' }], ['api_gitlab', { method: 'POST', path: '/projects/7/merge_requests/3/notes', params: { body: '/merge' } }],
+      ['api_github', { method: 'POST', path: '/graphql', params: { query: 'mutation { mergePullRequest(input: {}) { clientMutationId } }' } }], ['api_azure', { method: 'PATCH', path: '/_apis/git/repositories/a/pullrequests/3', params: { status: 'completed' } }],
+      ['push_files', { branch: 'main', files: [] }], ['create_or_update_file', { branch: 'refs/heads/master', path: 'a.md' }], ['api_gitlab', { method: 'POST', path: '/projects/7/repository/commits', params: { branch: 'main' } }],
+    ] as [string, Record<string, unknown>][]) expect([tool, personToolRefusal('s', { source: 'git', tool, input })]).toEqual([tool, 'no merge'])
+    for (const [tool, input] of [
+      ['update_pull_request', { id: 3, status: 'Active', autoComplete: false }], ['create_merge_request_note', { iid: 3, body: 'somebody has to write /merge' }], ['create_issue', { title: 'mergePullRequest', body: 'status completed' }],
+      ['api_gitlab', { method: 'GET', path: '/projects/7/merge_requests/3' }], ['push_files', { branch: 'feature', files: [] }], ['get_file_contents', { ref: 'main', path: 'a.md' }], ['api_gitlab', { method: 'GET', path: '/projects/7/repository/commits', params: { ref_name: 'main' } }],
+    ] as [string, Record<string, unknown>][]) expect([tool, personToolRefusal('s', { source: 'git', tool, input })]).toEqual([tool, undefined])
   })
 
   it('what is refused now is told on, once for each try, and what is only asked is not (LST-3)', () => {
@@ -171,7 +238,12 @@ describe('a command that approves a change (PRQ-9)', () => {
     `curl -X POST -d '{"event":"APPROVE"}' https://api.github.com/repos/acme/shop/pulls/12/reviews`,
     'glab mr approve 3',
     'glab mr note 3 -m "/approve"',
+    'glab mr note 3 --message=/approve',
+    'glab mr note 3 -m "/submit_review approve"',
+    'glab api projects/7/merge_requests/3/notes -f body=/approve',
+    `curl -X POST -d '{"body":"Fine.\\n/approve"}' https://git.example.test/api/v4/projects/7/merge_requests/3/discussions`,
     'glab api -X POST projects/7/merge_requests/3/approve',
+    'git push -o merge_request.create -o merge_request.description=/approve origin feature',
     'curl -X POST https://git.example.test/api/v4/projects/7/merge_requests/3/approve?sha=abc',
     'az repos pr set-vote --id 3 --vote approve',
     'az repos pr set-vote --id 3 --vote=approve-with-suggestions',
@@ -191,6 +263,9 @@ describe('a command that approves a change (PRQ-9)', () => {
     `gh api repos/acme/shop/pulls/12/reviews -f event=COMMENT -f body="approve"`,
     'glab mr view 3',
     'glab mr note 3 -m "ready to approve"',
+    'glab mr note 3 -m "somebody has to write /approve"',
+    'glab api projects/7/issues/3/notes -f body=/approve',
+    'git push -o merge_request.create -o merge_request.description="somebody has to write /approve" origin feature',
     'glab api projects/7/merge_requests/3/approvals',
     'az repos pr set-vote --id 3 --vote wait-for-author',
     'echo "gh pr review --approve"',

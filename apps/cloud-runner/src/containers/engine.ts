@@ -33,8 +33,8 @@ export interface EngineEvents {
   usage(usage: EngineUsage): void
   /** The workspace's gateway refused a host. */
   refused(host: { host: string; port: number; status: number; reason?: string }): void
-  /** After it was ready: it ended by itself, with the reason in words. */
-  ended(why: string): void
+  /** After it was ready: it ended by itself, with the reason in words, and what the machine said last. */
+  ended(why: string, lastWords: string): void
 }
 
 type Told = { event: string; ports?: number[]; usage?: EngineUsage; refused?: Parameters<EngineEvents['refused']>[0]; failed?: string; ms?: number }
@@ -59,10 +59,26 @@ const STOP_AFTER_MS = 8_000
 /** The purpose's sandbox is kept for the next start under this name. */
 const SANDBOX_NAME = 'docker'
 
-/** The last line that is a sentence of ours; the lines of a kernel that ended say nothing to a person. */
+const LAST_WORDS = 2_000
+/** Killed from outside: nobody does that but the kernel. `engine/machine.go` has the same sentence. */
+export const NO_MEMORY_LEFT = 'most likely the workspace had no memory left'
+
+export class EngineFailed extends Error {
+  constructor(why: string, readonly lastWords: string) {
+    super(why)
+  }
+}
+
+/** The first line is a sentence of ours; the lines of a kernel that ended say nothing to a person. */
 export function whyEnded(text: string): string {
   const [first = ''] = text.trim().split('\n')
   return first.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, 500)
+}
+
+/** What follows the sentence: how the kernel's process ended and its last lines, for the runner's log. */
+export function lastWords(text: string): string {
+  const [, ...rest] = text.trim().split('\n')
+  return rest.join('\n').replace(/[^\P{C}\n\t]+/gu, '').trim().slice(-LAST_WORDS)
 }
 
 export class EngineProcess {
@@ -96,7 +112,7 @@ export class EngineProcess {
         clearTimeout(timer)
         child.kill('SIGKILL')
         if (engine) return
-        reject(new Error(why))
+        reject(new EngineFailed(why, lastWords(failed)))
       }
       child.once('error', error => fail(error.message))
       child.stdin!.on('error', () => undefined)
@@ -118,9 +134,9 @@ export class EngineProcess {
         else if (told.event === 'failed') failed = told.failed ?? ''
       })
       child.once('close', (code, signal) => {
-        const why = whyEnded(failed) || whyEnded(said.replace(/^nexgile-engine: /, '')) || (signal ? `it was ended by ${signal}` : `exit ${code}`)
+        const why = whyEnded(failed) || whyEnded(said.replace(/^nexgile-engine: /, '')) || (signal === 'SIGKILL' || code === 137 ? NO_MEMORY_LEFT : signal ? `it was ended by ${signal}` : `exit ${code}`)
         if (!engine) return fail(why)
-        if (!engine.stopping) events.ended(why)
+        if (!engine.stopping) events.ended(why, lastWords(failed))
       })
       child.stdin!.write(`${JSON.stringify(settings)}\n`)
     })

@@ -1,14 +1,16 @@
 /** From tables to business objects, and from links between columns to links between objects. */
-import { PACKAGE_LIMITS, textProblem, type Questions, type Source } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, sameWord, textProblem, type Questions, type Source } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
+import { codesIn, type CodeWord } from './codes.ts'
 import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
+import { DAY_AS } from './written-days.ts'
 
 /** What people say for some values of a column, as texts whatever the column holds. */
 export interface ValueWord {
@@ -23,7 +25,8 @@ export interface TableMeaning {
   /** It stands in the map in place of the comment of the table. Otherwise it only helps where there is no comment. */
   isBetter?: boolean
   also?: string[]
-  columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
+  /** `isBetter`: as for the table. The comment of the column is in another language than the map. */
+  columns: Map<string, { title?: string; description?: string; isBetter?: boolean; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
   currencies: Map<string, string>
   model: string
@@ -111,8 +114,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     const field = fields[fieldNames.get(column) ?? '']
     if (!field) continue
     if (said.title !== undefined) field.title = said.title
-    // The words of the people who made the table count more than those of a model
-    if (said.description !== undefined && field.description === undefined) field.description = said.description
+    // The words of the people who made the table count more than those of a model, unless the readers of the map may not understand them
+    if (said.description !== undefined && (field.description === undefined || said.isBetter)) field.description = said.description
   }
   for (const [amount, currency] of meaning?.currencies ?? []) {
     const field = fields[fieldNames.get(amount) ?? '']
@@ -134,6 +137,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
   const noticed = noticedIn(table, fieldNames)
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
+  const days = writtenDaysIn(table, fieldNames)
+  if (days !== null) open.push({ kind: 'warning', code: 'written_days', field: 'fields', risk: 'low', text: days })
   if (ask !== undefined) {
     open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
     if (!rowsAtSource) open.push({ kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' })
@@ -158,6 +163,19 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
 
 const KIND_WORDS: Partial<Record<ColumnKind, string>> = { text: 'a text', integer: 'a number', decimal: 'a number', boolean: 'true or false', date: 'a day', moment: 'a time', json: 'a document of its own', list: 'a list' }
 const MOST_NOTICED = 6
+
+/** Which columns hold days though their type is another one. The values said it, so a person should have seen it, and above all where something else stands between the days. */
+function writtenDaysIn({ columns }: TableDescription, names: ReadonlyMap<string, string>): string | null {
+  const days = columns.flatMap(({ name, kind, written }) => (written && names.has(name) ? [{ name, kind, ...written }] : []))
+  if (days.length === 0) return null
+  const ways = Map.groupBy(days, (one) => `${one.kind === 'text' ? 'a text' : 'a number'} such as ${DAY_AS[one.as]}`)
+  const odd = days.filter((one) => one.odd > 0).sort((a, b) => b.odd - a.odd).slice(0, MOST_NOTICED)
+  const count = (many: number): string => many.toLocaleString('en-US')
+  return [
+    ...[...ways].map(([way, those]) => `${listed(those.map(({ name }) => `"${name}"`))} ${those.length === 1 ? 'keeps' : 'keep'} each day as ${way}.`),
+    ...odd.map((one) => `In ${count(one.odd)} of ${count(one.filled)} rows "${one.name}" holds something that is no day, and it counts as nothing.`),
+  ].join(' ')
+}
 
 /** Which fields are missing in some documents, and which are of another kind there. Nothing in the database says it, so a person should have seen it. */
 function noticedIn({ columns, list }: TableDescription, names: ReadonlyMap<string, string>): string | null {
@@ -193,13 +211,19 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
     const typed = (values: readonly string[]) => (field.type === 'integer' ? values.map(Number).filter(Number.isSafeInteger) : values.filter((value) => value.trim() !== '' && textProblem(value, 'one') === null && [...value].length <= PACKAGE_LIMITS.value))
     const examples = field.enum === undefined ? typed(column.examples ?? []).slice(0, SHOWN_EXAMPLES) : []
     if (examples.length > 0) field.examples = examples
-    const valueWords = (said?.valueWords ?? []).map(({ word, values }) => ({ word, values: typed(values) })).filter(({ values }) => values.length > 0)
+    const valueWords = withCodes(said?.valueWords ?? [], codesIn(column)).map(({ word, values }) => ({ word, values: typed(values) })).filter(({ values }) => values.length > 0)
     if (valueWords.length > 0) field.value_words = valueWords
   }
   return [
     ...(unsaid.length === 0 ? [] : [{ kind: 'question' as const, code: 'agents_may', field: 'fields', risk: 'middle' as const, text: `What may agents do with ${listed(unsaid.map((name) => `"${name}"`))}? People may write anything there, also about others, so no question touches ${unsaid.length === 1 ? 'it' : 'them'} until you say so.` }]),
     ...(times.length === 0 ? [] : [{ kind: 'question' as const, code: 'time_zone', field: 'questions.time_zone', risk: 'middle' as const, text: `By which clock does a day begin, for ${listed(times.map((name) => `"${name}"`))}? Until you say it, it is UTC, and what happens in the first hours of a month can count for the month before.` }]),
   ]
+}
+
+/** What the comment says of a code for which the model gave no word. The word of the model goes first: it is in the language of the map. */
+function withCodes(ofModel: readonly CodeWord[], ofComment: readonly CodeWord[]): CodeWord[] {
+  const [words, said] = [new Set(ofModel.map(({ word }) => sameWord(word))), new Set(ofModel.flatMap(({ values }) => values))]
+  return [...ofModel, ...ofComment.map(({ word, values }) => ({ word, values: values.filter((value) => !said.has(value)) })).filter(({ word, values }) => values.length > 0 && !words.has(sameWord(word)))]
 }
 
 /** Values of a column that a draft holds: enough to see what is in it. */
@@ -244,6 +268,7 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
     content: {
       id: idFrom(`${from.id} ${role ?? ''} ${to.id}`, 'link'),
       title: upTo(`${from.title} → ${to.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+      ...(link.reason === 'texts' && { description: 'There is one row for each language. Choose one of them.' }),
       from: { object: from.id, fields: fromFields },
       to: { object: to.id, fields: toFields },
       many: link.many,
@@ -275,11 +300,12 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     together: `They belong to the same tables as the key of the other table.`,
     key_part: `"${column}" is a part of the key of its table, and only one other table has a column of this name.`,
     same_number: `"${column}" has the name of a number of the other table to which one more table points.`,
+    texts: `The other table has one row for each language, and "${column}" is the other part of its key.`,
     values: 'No name speaks for it, only the values.',
     none: '',
   }
   const share = link.matches ? shareOf(link.matches) : null
-  const isOneWitness = link.how === 'model' || link.reason === 'values' || link.many === 'both'
+  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts')
   const missing = link.matches ? link.matches.values - link.matches.found : 0
   const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
   return {

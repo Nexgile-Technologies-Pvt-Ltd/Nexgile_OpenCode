@@ -21,6 +21,8 @@ export const MAIL_SERVICE = 'mx.cloudflare.net'
 
 /** A header longer than this is none that a mail program writes. */
 const HEADER_MAX_BYTES = 256 * 1024
+/** Our mail service writes some hundred characters about what it checked. */
+const RESULTS_MAX_CHARS = 8000
 
 export type NotProven =
   | 'no_header'
@@ -84,8 +86,36 @@ function withoutComments(text: string): string {
   return out
 }
 
-/** Splits at `mark` where it is not in quotes. */
-const splitAt = (text: string, mark: string): string[] => text.match(new RegExp(`(?:"(?:\\\\.|[^"\\\\])*"|[^"${mark}])+`, 'g')) ?? []
+/** Where the quoted text that begins at `start` ends; -1: nowhere. */
+function endOfQuoted(text: string, start: number): number {
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === '\\') i++
+    else if (text[i] === '"') return i
+  }
+  return -1
+}
+
+/** Splits at each of `marks` that is not in quotes, and at a quote that nothing closes. */
+function splitAt(text: string, marks: string): string[] {
+  const out: string[] = []
+  let begun = 0
+  // behind a quote without an end every other one has none either, so it is looked for once
+  let closes = true
+  for (let i = 0; i <= text.length; i++) {
+    if (text[i] === '"' && closes) {
+      const end = endOfQuoted(text, i)
+      closes = end >= 0
+      if (closes) {
+        i = end
+        continue
+      }
+    }
+    if (i < text.length && text[i] !== '"' && !marks.includes(text[i]!)) continue
+    if (i > begun) out.push(text.slice(begun, i))
+    begun = i + 1
+  }
+  return out
+}
 
 const ADDRESS = /^[^\s<>@"(),:;[\]\\]{1,64}@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9])$/i
 
@@ -117,7 +147,7 @@ export function resultsOf(value: string): { by: string; checks: CheckResult[] } 
     if (!method || !result) continue
     const properties = new Map<string, string>()
     // a value may be quoted in part: `"ada@acme.test"@evil.test` is an address of evil.test, whatever its name says
-    for (const [, name, value] of (more ?? '').matchAll(/([a-z0-9-]+\.[a-z0-9._-]+)\s*=\s*((?:"(?:\\.|[^"\\])*"|[^\s;"])+)/gi)) properties.set(name!.toLowerCase(), value!.replace(/"((?:\\.|[^"\\])*)"/g, '$1').toLowerCase())
+    for (const [, name, value] of (more ?? '').matchAll(/(?<![a-z0-9-])([a-z0-9-]{1,60}\.[a-z0-9._-]{1,60})\s*=\s*((?:"(?:\\.|[^"\\])*"|[^\s;"])+)/gi)) properties.set(name!.toLowerCase(), value!.replace(/"((?:\\.|[^"\\])*)"/g, '$1').toLowerCase())
     checks.push({ method: method.toLowerCase(), result: result.toLowerCase(), properties })
   }
   return { by: first.split(/\s/)[0]!.toLowerCase(), checks }
@@ -151,7 +181,7 @@ export function senderOf(raw: Uint8Array, to: string): MailSender {
   const domain = domainIn(address)
 
   const field = all('authentication-results')[0]
-  const results = field ? resultsOf(field.value) : null
+  const results = field && field.value.length <= RESULTS_MAX_CHARS ? resultsOf(field.value) : null
   if (results?.by !== MAIL_SERVICE) return { problem: 'no_results' }
   const of = (method: string, property: string) => results.checks.filter((c) => c.method === method).map((c) => ({ result: c.result, domain: domainIn(c.properties.get(property)) }))
   const spf = of('spf', 'smtp.mailfrom').filter((c) => isOwn(c.domain, domain))

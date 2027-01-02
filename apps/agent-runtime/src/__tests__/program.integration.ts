@@ -46,7 +46,7 @@ describe('the start', () => {
       ['sales', 'Sales', 'America/New_York', null],
     ])
     expect(t.lines.map((line) => line.event)).toContain('database_migrated')
-    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'studio-trust', 'organization-rules', 'area-settings', 'recovery', 'outside-places', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'other_agents', 'connection_repairs', 'files', 'starts', 'budgets', 'usage', 'reports', 'guard', 'classes', 'conversations', 'public-agents', 'programs', 'alerts', 'run_questions', 'run_files', 'page_reading', 'page_reading_tests', 'channels', 'record', 'tries', 'connection checks', 'connection proofs', 'studio', 'watch', 'quality', 'case-sets', 'knowledge', 'search', 'memory-services', 'memory-health', 'person-requests', 'counting', 'memory', 'cleaning', 'sign-in', 'search_indexes'])
+    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'studio-trust', 'organization-rules', 'area-settings', 'recovery', 'outside-places', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'other_agents', 'connection_repairs', 'files', 'starts', 'budgets', 'usage', 'reports', 'guard', 'classes', 'conversations', 'public-agents', 'programs', 'alerts', 'run_questions', 'run_files', 'page_reading', 'page_reading_tests', 'channels', 'record', 'tries', 'connection checks', 'connection proofs', 'studio', 'watch', 'quality', 'case-sets', 'knowledge', 'document_records', 'search', 'memory-services', 'memory-health', 'person-requests', 'counting', 'memory', 'cleaning', 'sign-in', 'search_indexes'])
     expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
     await program.stop()
   })
@@ -141,7 +141,7 @@ describe('the start', () => {
       expect(await said()).toEqual({ code: 0, lines: [expect.stringMatching(/^Brought up to date: /)] })
       const fill = async (table: string, from: number) => {
         await fresh.owner.unsafe(`alter table ${table} set (autovacuum_enabled = false)`)
-        await fresh.owner.unsafe(`insert into ${table} (id, issuer, subject, created_at) select 'many-' || i, 'https://id.example.com', 'many-' || i, now() from generate_series(${from}, ${from + 4999}) i`)
+        await fresh.owner.unsafe(`insert into ${table} (id, issuer, subject, created_at) select 'many-' || i, 'https://sign-in.example.com', 'many-' || i, now() from generate_series(${from}, ${from + 4999}) i`)
       }
       await fill('people', 1)
       expect(await said()).toEqual({ code: 0, lines: ['PostgreSQL has looked at 1 table of which it knew nothing, as after a move to a newer version. Now it finds rows there quickly.', 'The tables are up to date.'] })

@@ -51,10 +51,10 @@ export function ComposerCard({ leading, trailing, children, hint, toolbarStart, 
         // data-composer-detached: the chat's row rules (index.css) — its buttons in regular weight
         <div className={cn('relative', COMPOSER_TOOLBAR_ROW)} data-composer-detached="" data-testid={toolbarTestId}>
           {toolbarOverlay}
-          {/* Short of room, the folder's name gives way first and the model keeps its name, as the chat's row */}
-          {toolbarStart && <div className="flex min-w-0 shrink-[10] items-center gap-1 overflow-hidden">{toolbarStart}</div>}
+          {/* Short of room, the folder's name gives way first and the model keeps its name, as the chat's row.
+              The 4px inset keeps focus rings visible inside each clipping group. */}
+          {toolbarStart && <div className="-m-1 flex min-w-0 shrink-[10] items-center gap-1 overflow-hidden p-1">{toolbarStart}</div>}
           <div className="flex-1" />
-          {/* The 4px inset keeps focus rings visible inside the clipping group, as the chat's row */}
           {toolbarEnd && <div className="-m-1 flex min-w-0 shrink items-center gap-1 overflow-hidden p-1">{toolbarEnd}</div>}
         </div>
       )}

@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { STUDIO_REGISTRY_LIMITS as L, StudioCardRead, StudioOutsidePage } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { setCardRulesForTests } from '../env.ts'
 import { askOutside } from '../jobs.ts'
 import { agent, names, OUTSIDE, registryWorld, type RegistryWorld } from './registry-world.ts'
@@ -207,6 +208,7 @@ describe('the job that asks each hour', () => {
     await r.w.t.admin`
       insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, card_address, created_at, changed_at) values (${Bun.randomUUIDv7()}, ${r.c.orgB.id}, 'Of B', 'p', 'x', 'answers', 'nothing', ${at}, now(), now())`
     network[at] = json(CARD)
+    await whileShut(r.w.t.admin, r.c.orgB.id, async () => expect(await askOutside(r.w.t.db, { enabled: (id) => id === r.c.orgB.id, now: () => r.w.clock.now })).toEqual({ asked: 0, silent: 0 }))
     expect(await askOutside(r.w.t.db, { enabled: (id) => id === r.c.orgB.id, now: () => r.w.clock.now })).toEqual({ asked: 1, silent: 0 })
     expect((await r.outside('Travel desk')).state).toBe('not_asked')
   })

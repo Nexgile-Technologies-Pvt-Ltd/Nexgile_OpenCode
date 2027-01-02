@@ -9,10 +9,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, type SpecProjectDetail, TEST_DATA_WAYS, type TestDataSet, type TestDataSetList } from '@nexgile/platform-client'
 import { Pencil, Trash2 } from 'lucide-react'
-import { unlessGone } from '../../specs-errors'
+import { DeleteForGood } from '../../components/DeleteForGood'
+import { insideTestData } from '../../inside'
 import { formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
-import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
@@ -151,22 +151,23 @@ function TestData({ org, project, client }: { org: CurrentOrg; project: SpecProj
   )
 }
 
-export function DeleteSetDialog({ set, orgId, client, onClose, onDeleted }: { set: Pick<TestDataSet, 'id' | 'name' | 'cases'>; orgId: string; client: SpecsClient; onClose(): void; onDeleted(): void }) {
+export function DeleteSetDialog({ set, orgId, client, onClose, onDeleted }: { set: TestDataSet; orgId: string; client: SpecsClient; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
+  const params = { orgId, setId: set.id }
   return (
-    <ConfirmDialog
+    <DeleteForGood
       name="test-data-delete"
+      row={set}
+      read={() => client.call('specs.testData.get', { params })}
+      inside={insideTestData}
       title={t('specs.tests.data.delete.title', { name: set.name })}
-      description={set.cases > 0 ? t('specs.tests.data.delete.textUsed', { count: set.cases }) : t('specs.tests.data.delete.text')}
+      description={({ cases }) => (cases > 0 ? t('specs.tests.data.delete.textUsed', { count: cases }) : t('specs.tests.data.delete.text'))}
       confirmLabel={t('specs.tests.data.delete.button')}
       busyLabel={t('specs.tests.data.delete.busy')}
-      danger
       describe={dataProblem}
       onClose={onClose}
-      onConfirm={async () => {
-        await unlessGone(client.call('specs.testData.delete', { params: { orgId, setId: set.id } }))
-        onDeleted()
-      }}
+      remove={() => client.call('specs.testData.delete', { params })}
+      onDeleted={onDeleted}
     />
   )
 }

@@ -26,6 +26,9 @@ const wasCut = (request: Request): boolean => {
   return text === NETWORK_CHANGED || text === CONNECTION_GONE
 }
 
+/** A file of the app without which a part of it does not open: a module, or the style sheet that a built app loads before a module. */
+const isPart = (request: Request): boolean => ['script', 'stylesheet'].includes(request.resourceType())
+
 /** A question of the app to the platform that changes nothing. */
 const isRead = (request: Request): boolean => ['fetch', 'xhr'].includes(request.resourceType()) && request.method() === 'GET' && new URL(request.url()).pathname.startsWith('/api/')
 
@@ -92,7 +95,33 @@ function interruptedByItself(error: unknown): boolean {
 }
 
 /** The same while `page.reload()` waits: the load that Chromium began by itself ends ours. The page has its time to show, and then loads once more. */
-const endedByAnother = (error: unknown): boolean => error instanceof Error && error.message.includes('net::ERR_ABORTED')
+const endedByAnother = (error: unknown): boolean => error instanceof Error && /net::ERR_ABORTED|Not attached to an active page/.test(error.message)
+
+/** At most so long a test waits in Safari's engine until the files of the page that it leaves are there. */
+const FILES_MS = 5_000
+/** So long no file was on its way: the app reads ahead in several turns. */
+const QUIET_MS = 300
+
+/**
+ * In Safari's engine for Linux `page.goto` waits until the files of the page that it leaves are there. Whoever leaves while the app reads ahead, and
+ * many of them are on their way, loses the engine's network process in about one of three tries; the cookies of the test go with it, and the
+ * person is signed out ("WebKit encountered an internal error", or a 401 that nobody expects). Safari keeps its cookies on the disk.
+ */
+export function leaveWhenLoaded(page: Page): void {
+  if (page.context().browser()?.browserType().name() !== 'webkit') return
+  const onTheirWay = new Set<Request>()
+  let lastAt = -Infinity
+  page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/assets/')) onTheirWay.add(request) })
+  const onEnd = (request: Request) => { if (onTheirWay.delete(request)) lastAt = performance.now() }
+  page.on('requestfinished', onEnd)
+  page.on('requestfailed', onEnd)
+  const goto = page.goto.bind(page)
+  page.goto = async (...to) => {
+    const until = performance.now() + FILES_MS
+    while (performance.now() < until && (onTheirWay.size > 0 || performance.now() - lastAt < QUIET_MS)) await new Promise((resolve) => setTimeout(resolve, 50))
+    return goto(...to)
+  }
+}
 
 /** How long Safari's engine has until the server's answer for the page itself is there. */
 const UNANSWERED_MS = 30_000
@@ -152,7 +181,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
   const onFailed = (request: Request) => {
     if (!wasCut(request)) return
     cut.push(request.url())
-    if (request.resourceType() === 'script') moduleCut = true
+    if (isPart(request)) moduleCut = true
   }
   page.on('requestfailed', onFailed)
   const release = holdRescue(page)
@@ -230,7 +259,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const log = options.log ?? ((line: string) => console.log(line))
   const cut: Array<{ url: string; module: boolean; at: number }> = []
   const onFailed = (request: Request) => {
-    if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
+    if (wasCut(request)) cut.push({ url: request.url(), module: isPart(request), at: Date.now() })
   }
   let lookedAt = ''
   const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
@@ -282,8 +311,11 @@ export interface RescueOptions {
 /** Whether the app did not start: index.html's start-up loader is still in the page (main.tsx replaces it). */
 export const NOT_STARTED = "document.getElementById('_loader') !== null"
 
-/** Whether the page says that nothing came ("Can't reach the server. Check your connection and try again."). */
-export const SAYS_OFFLINE = `document.body.innerText.includes(${JSON.stringify(words['cloud.common.offline'])})`
+/**
+ * Whether the page says that nothing came: "Can't reach the server. Check your connection and try again." of a list or a card, or
+ * "The cloud service did not answer. …" with Retry in place of the whole page, when it asked who is signed in or what the organisation has.
+ */
+export const SAYS_OFFLINE = `${JSON.stringify(['cloud.common.offline', 'web.shell.sessionFailed'].map(key => words[key]))}.some(text => document.body.innerText.includes(text))`
 /** So many times the app asks for the same before it says so (`DEFAULT_RETRY_DELAYS_MS` of @nexgile/platform-client, and the first time). */
 const TRIES = 3
 
@@ -358,7 +390,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
       if (n === null) return
       reads.set(request.url(), (n ?? 0) + 1)
       if ((n ?? 0) + 1 < TRIES) return
-    } else if (request.resourceType() !== 'script') return
+    } else if (!isPart(request)) return
     cut.push(request.url())
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => { void look() }, settleMs)

@@ -3,6 +3,7 @@
  * run may hold that, encrypted with the key of the case. The problems that operators read may not, and a word of a customer such as "expired"
  * does not say why a call failed.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ModelRequest } from '../contracts/index.ts'
 
 /** So many words in the same order are the question. Fewer can be chance: "is not valid" stands in many letters. */
@@ -57,7 +58,7 @@ export const withoutPictures = (said: string): string => said.replaceAll(PICTURE
 
 /** `said` without the parts of the question that it repeats, and whether there were any. */
 export function withoutQuestion(said: string, request: ModelRequest): { words: string; repeats: boolean } {
-  const text = plain(said.slice(0, LONGEST_SAID))
+  const text = plain(startOf(said, LONGEST_SAID))
   const words = wordsOf(text)
   const places = new Map<string, number[]>()
   const alone = new Map<string, number[]>()

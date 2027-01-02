@@ -40,6 +40,7 @@ export interface ApiRoutes {
           name: string
         }>
         isCheck?: true
+        isForTests?: true
       }>
       version: string
       development: boolean
@@ -56,6 +57,7 @@ export interface ApiRoutes {
       id: string
       name: string
       timeZone: string
+      isForTests?: true
       content: {
         fromStudio: boolean
         places: {
@@ -591,6 +593,12 @@ export interface ApiRoutes {
         limits: Array<"pictures" | "names" | "places" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
       features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      firstSteps?: {
+        hasOperator: boolean
+        hasModel: boolean
+        installed: number
+        hasStudio: boolean
+      }
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -3563,7 +3571,9 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
+        addressTakenAt: string | null
         lastSeenAt: string | null
         roles: Array<{
           role: string
@@ -3606,6 +3616,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         lastSeenAt: string | null
       }>
@@ -3738,6 +3749,7 @@ export interface ApiRoutes {
       people: Array<{
         id: string
         name: string
+        shownName: string
         email: string | null
         leftAt: string
         saidBy: {
@@ -5593,7 +5605,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this. */
+  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this, and without `result` those that it did not find good. */
   'quality.runs': {
     params: {
       area: string
@@ -10017,6 +10029,10 @@ export interface ApiRoutes {
       } | null
       timeZone: string
       isLook: boolean
+      copy: {
+        from: string
+        since: string
+      } | null
     }
   }
   /** Lets the actions of the area leave again after a restore. Those that their business system does not show are done now. */
@@ -10686,6 +10702,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10762,6 +10783,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10838,6 +10864,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10916,6 +10947,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10993,6 +11029,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11070,6 +11111,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11147,6 +11193,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -13447,6 +13498,334 @@ export interface ApiRoutes {
       notAsked: Array<string>
       onlyOwn: Array<string>
       ms: number
+    }
+  }
+  /** The things of the business map that the documents of a knowledge base are compared with, such as the customers of the CRM, and how far that is. For whoever may search in the base or change it. */
+  'knowledge_records.view': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Takes a thing of the map of a package into the base: from now on its documents are compared with the list of the source, which is read with the rights of this person. For the owner of the base and an administrator; only a person can do it. */
+  'knowledge_records.add': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      package: string
+      thing: string
+    }
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Takes a thing of the map out of the base. What was found in its documents goes with it, and the documents stay as they are. */
+  'knowledge_records.remove': {
+    params: {
+      area: string
+      base: string
+      kind: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Has the list of the source read again now, and not in the next night. When the person whose rights it has may ask the source no more, it has those of the caller from now on, if they may choose the things of the base. */
+  'knowledge_records.compare': {
+    params: {
+      area: string
+      base: string
+      kind: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      may: {
+        set: boolean
+        compare: boolean
+        decide: boolean
+      }
+      kinds: Array<{
+        id: string
+        package: string
+        thing: string
+        title: string | null
+        from: string | null
+        connection: string | null
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        lookedAt: string | null
+        isComparing: boolean
+        problem: "off" | "stopped" | "no_person" | "no_thing" | "no_rights" | "no_access" | "no_connection" | "not_connected" | "no_package" | "away" | "too_much" | null
+        problemSince: string | null
+        counts: {
+          records: number
+          documents: number
+          asked: number
+        } | null
+      }>
+      choices: Array<{
+        package: string
+        packageTitle: string
+        thing: string
+        title: string
+        from: string
+        connection: string
+      }>
+    }
+  }
+  /** Names in documents that fit several records, for a person who may read the document and sees each of these records in its source. Somebody else hears nothing of them, and a program cannot ask. */
+  'knowledge_records.names': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      state?: "open" | "decided"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      names: Array<{
+        id: string
+        kind: string
+        title: string
+        document: {
+          name: string
+          title: string
+        }
+        part: number
+        place: string
+        said: string
+        mayBe: Array<{
+          key: string | null
+          name: string | null
+          town: string | null
+        }>
+        decided: {
+          by: {
+            kind: "person" | "access_key" | "system"
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+      }>
+      next: string | null
+      notAsked: Array<string>
+    }
+  }
+  /** Says which of the records is meant by a name in a document, that it is none of them, or takes back what somebody has said. It holds for the next text of this document, too, as long as the record is there. Only a person can do it. */
+  'knowledge_records.decide': {
+    params: {
+      area: string
+      base: string
+      name: string
+    }
+    query: undefined
+    body: {
+      is: "one"
+      at: number
+      key: string | null
+    } | {
+      is: "none"
+    } | {
+      is: "open"
+    }
+    answer: null
+  }
+  /** The records of a thing in the systems of the company, such as the customer in the CRM and in the ERP. Each system is asked now, with the rights of the caller, and nothing of it is kept. What is not for them is left out. Who has looked stands in the record of the area. */
+  'knowledge_facts.records': {
+    params: {
+      area: string
+      base: string
+      thing: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      found: Array<{
+        kind: string
+        title: string
+        connection: string
+        records: Array<{
+          key: string | null
+          name: string | null
+          town: string | null
+        }>
+        hasMore: boolean
+        sources: Array<{
+          title: string
+          connection: string
+          state: "there" | "none" | "away" | "stopped" | "not_connected"
+          columns: Array<{
+            name: string
+            title: string
+            reads: "text" | "amount" | "moment" | "flag"
+            currency: string | null
+            currencyField: string | null
+          }>
+          rows: Array<Array<string | null>>
+          hasMore: boolean
+        }>
+        lists: Array<{
+          link: string
+          title: string
+          how: string
+          connection: string
+        }>
+      }>
+      closed: Array<{
+        title: string
+        connection: string
+        state: "there" | "none" | "away" | "stopped" | "not_connected"
+      }>
+    }
+  }
+  /** The first 20 rows of a list whose rows name the record of this thing, such as the invoices of a customer. Asked now, with the rights of the caller. */
+  'knowledge_facts.records_list': {
+    params: {
+      area: string
+      base: string
+      thing: string
+      kind: string
+      link: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      title: string
+      connection: string
+      state: "there" | "none" | "away" | "stopped" | "not_connected"
+      columns: Array<{
+        name: string
+        title: string
+        reads: "text" | "amount" | "moment" | "flag"
+        currency: string | null
+        currencyField: string | null
+      }>
+      rows: Array<Array<string | null>>
+      hasMore: boolean
     }
   }
   /** How much is read on the pages that are pictures in the documents of a knowledge base: what the base says, and what the area says for all of them, who reads everything on a page and what that costs, and how many such pages there are. `knowledge_bases.set` changes it. For whoever searches in the base. */
@@ -20114,6 +20493,7 @@ export interface ApiRoutes {
         at: string
       } | null
       service: "there" | "none" | "silent"
+      why: string | null
       state: {
         way: "gvisor" | "container" | "e2b" | null
         why: string | null
@@ -20163,6 +20543,7 @@ export interface ApiRoutes {
         at: string
       } | null
       service: "there" | "none" | "silent"
+      why: string | null
       state: {
         way: "gvisor" | "container" | "e2b" | null
         why: string | null
@@ -22562,6 +22943,7 @@ export interface ApiRoutes {
         id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
         name: string
       }>
+      realSystems: Array<string>
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
@@ -22798,6 +23180,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }>
       next: string | null
       count: number
@@ -23050,6 +23433,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
       ofPackage: {
         title: string | null
@@ -23391,6 +23775,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
     }
   }
@@ -23539,6 +23924,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
       run: {
         runId: string
@@ -27923,7 +28309,22 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
+  /** Says that a page of the Console broke in your browser. The log gets it without any words of the page, and the answer has the number under which it stands there. */
+  'broken_pages.tell': {
+    params: undefined
+    query: undefined
+    body: {
+      page: string
+      error: string
+      at: string | null
+      build: string | null
+      isGone: boolean
+    }
+    answer: {
+      number: string
+    }
+  }
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
       area: string
@@ -28096,6 +28497,7 @@ export interface ApiRoutes {
         state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         step: string | null
       }>
+      moreChildren?: number
       others?: {
         uses: Array<{
           package: string
@@ -28190,6 +28592,7 @@ export interface ApiRoutes {
         }>
       }
       searches?: Record<string, string>
+      bases?: Record<string, string>
       knowledge?: Array<{
         step: string
         at: string
@@ -29369,6 +29772,56 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** The actions with a number that another system shows, the newest first: a key field of the action, a number in the answer of the system, the key against repeats that it got, or the receipt here. Whoever has only a role that a package names gets those of the runs in their name. */
+  'actions.find': {
+    params: {
+      area: string
+    }
+    query: {
+      number: string
+    }
+    body: undefined
+    answer: {
+      actions: Array<{
+        id: string
+        action: string
+        title: string | null
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        at: string
+        isUndone: boolean
+        agent: {
+          id: string
+          title: string | null
+        } | null
+        forPerson: {
+          id: string
+          name: string | null
+        } | null
+        approvedBy: Array<{
+          id: string
+          name: string | null
+          at: string
+        }>
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          package: string
+          workflow: string
+          workflowTitle: string | null
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+      }>
+      hasMore: boolean
+    }
+  }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
   'actions.get': {
     params: {
@@ -29722,6 +30175,7 @@ export interface ApiRoutes {
         key: string
         title: string | null
       }
+      realSystem?: string
       takesBack: boolean
       effect: "reversible" | "compensated" | "final"
       amount: {
@@ -30297,6 +30751,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -30780,6 +31235,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -31261,6 +31717,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -31815,6 +32272,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
       }>
+      more: boolean
     }
   }
   /** One answer for several approvals of a list from `approvals.alike`. Each is decided by itself, so one that somebody was faster with does not hold up the others. */
@@ -32236,7 +32694,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most. */
+  /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. What does not fit comes first, and the oldest first in both: 200 at most, and `total` says how many there are. */
   'unknown_results.list': {
     params: {
       area: string
@@ -32254,6 +32712,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
       }>
+      total: number
     }
   }
   /** One of them: what was sent, what the system said when it was last asked, and who has looked. */
@@ -32652,6 +33111,7 @@ export interface ApiRoutes {
       area: {
         name: string
         timeZone: string
+        isForTests?: true
       }
       until: string | null
       design: {
@@ -32721,6 +33181,7 @@ export interface ApiRoutes {
       area: {
         name: string
         timeZone: string
+        isForTests?: true
       }
       until: string | null
       design: {
@@ -32823,6 +33284,7 @@ export interface ApiRoutes {
         area: {
           name: string
           timeZone: string
+          isForTests?: true
         }
         until: string | null
         design: {
@@ -35242,6 +35704,7 @@ export interface OtherRoutes {
         takesTalk: boolean
         keepDays: number
         mostLetters: number
+        isForTests?: true
       }
       talk: string | null
       handedOver: boolean
@@ -35898,7 +36361,15 @@ knowledge_bases.list 1knowledge-bases
 .read_again +3settings/rebuild
 .stop_rebuild !5
 .search +3*
-.scans 3*
+knowledge_records.view 3records
+.add +4
+.remove !4{kind}
+.compare +5*
+.names 4*
+.decide +5{name}
+knowledge_facts.records +3facts/things/{thing}/*
+.records_list +7{kind}/{link}
+knowledge_bases.scans 3*
 .document_place 3document/place
 .index 3* a
 .save_index =4 a
@@ -36144,7 +36615,8 @@ conversations.agents 1chat-agents
 work.get 1work
 my_tours.list 1my-tours
 .keep =2{tour}
-runs.list 1runs
+broken_pages.tell +0/api/v1/broken-pages -
+runs.list 0~/runs
 .get 2{run}
 .events 3*
 .agents 3*
@@ -36173,7 +36645,8 @@ runs.picture 1runs/{run}/*
 .step_input 3*
 .times 3*
 models.times 1models/* boua
-actions.get 1actions/{action} ou
+actions.find 1actions
+.get 2{action} ou
 .undo +3* o
 runs.decision_page 1runs/{run}/decision/page
 inbox.list 1inbox

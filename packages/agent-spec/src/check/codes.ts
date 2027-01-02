@@ -554,6 +554,11 @@ export const CODES = codes({
     says: 'A number has no known answer.',
     why: 'With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.',
   },
+  NUMBER_NOT_ASKED: {
+    group: 'questions', severity: 'warning',
+    says: 'A number is worked out over a thing of the map, and no read names this thing.',
+    why: 'No agent is told that the number is there. Whoever asks for it gets a sum that the model made up by itself, with other rows than those that count, and the answer does not look wrong.',
+  },
   EXAMPLE_NOT_USED: {
     group: 'questions', severity: 'warning',
     says: 'The query of an example names something that agents may not ask about, or that is not there any more.',
@@ -584,6 +589,16 @@ export const CODES = codes({
     says: 'A field of the key of a thing may not be used to join.',
     why: 'A question that goes across the sources is refused, although the map shows how they belong together.',
   },
+  MATCH_ELSEWHERE: {
+    group: 'things', severity: 'error',
+    says: 'A part of a thing names a match that does not go from its object to the object of another part.',
+    why: 'None of its records would find its partner, so every number over this part would leave all of them out.',
+  },
+  MATCH_NOT_USED: {
+    group: 'things', severity: 'warning',
+    says: 'No question can use the pairs of a match: it compares a field that may not join two tables, or the records of a list have no key of one field.',
+    why: 'To compare two lists by a name or a phone is a way to join them. Where nobody has allowed it, records without a number stay without a partner.',
+  },
   NO_FIRST_ROW: {
     group: 'things', severity: 'error',
     says: 'Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it.',
@@ -604,9 +619,14 @@ export const CODES = codes({
     says: 'A read lets an agent ask about a thing of several sources, and does not ask the source that leads.',
     why: 'The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.',
   },
+  THING_NOT_IN_DOCUMENTS: {
+    group: 'things', severity: 'error',
+    says: 'A search says of a document about which thing it is, and the key of this thing has several fields.',
+    why: 'A document names a customer or an order by one number. What takes two of them, such as the line of an order, is found in no text for sure.',
+  },
   SOURCE_NOT_NEEDED: {
     group: 'things', severity: 'warning',
-    says: 'A read may ask a source in which nothing lies that its questions can be about.',
+    says: 'A read may ask a source in which nothing lies that it can be about.',
     why: 'The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.',
   },
   SOURCE_NOT_LINKED: {

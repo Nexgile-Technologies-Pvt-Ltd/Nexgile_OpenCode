@@ -97,7 +97,9 @@
       "facts": [34,".RunFacts"],
       "budget": [35,".LimitWait"],
       "through_key": [36,".Run.ThroughKey"],
-      "connections": [37,"list .Run.Connection"]
+      "connections": [37,"list .Run.Connection"],
+      "bases": [38,"map string"],
+      "more_children": [39,"int64"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -803,7 +805,8 @@
       "you": [55,".Approval.You"],
       "names": [56,".Names"],
       "account": [57,".Run.Connection"],
-      "is_theirs_alone": [58,"bool"]
+      "is_theirs_alone": [58,"bool"],
+      "real_system": [59,"string"]
     },
     "Approval.Limit": {
       "name": [1,"string"],

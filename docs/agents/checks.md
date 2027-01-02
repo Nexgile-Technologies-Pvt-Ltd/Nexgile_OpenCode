@@ -1898,6 +1898,27 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Nobody has said one right answer of the number "turnover", so nothing shows when it is worked out in a wrong way.
 - **Repair:** Add "known" to ontology/numbers/turnover.yaml: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").
 
+### NUMBER_NOT_ASKED
+
+**A warning.** A number is worked out over a thing of the map, and no read names this thing. No agent is told that the number is there. Whoever asks for it gets a sum that the model made up by itself, with other rows than those that count, and the answer does not look wrong.
+
+`ontology/numbers/bills.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: bills
+-title: Number of bills
+-thing: bill
+-formula: count()
+-known: { is: "12" }
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** The number "bills" is worked out over the thing "bill", and no read names this thing. So no agent has the number, also not with the read "ask-company", which can ask its table.
+- **Repair:** Add "bill" to "things" in ontology/reads/ask-company.yaml, or delete the number when nobody asks for it.
+
 ### EXAMPLE_NOT_USED
 
 **A warning.** The query of an example names something that agents may not ask about, or that is not there any more. An example is a pattern for later questions. One that cannot be asked is told to no agent, so the questions that it answered well can go wrong again, and nobody sees why.
@@ -2044,6 +2065,44 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
 - **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
 - **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
 
+### MATCH_ELSEWHERE
+
+A part of a thing names a match that does not go from its object to the object of another part. None of its records would find its partner, so every number over this part would leave all of them out.
+
+`ontology/matches/callers-and-accounts.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ from: { object: caller, changed: changed_on }
+-to: { object: branch }
+-compare:
+-  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
+-  - { as: name, from: [name], to: [name] }
++to: { object: account, changed: updated_on }
++compare:
++  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
++  - { as: name, from: [name], to: [company] }
+   - { as: town, from: [town], to: [town] }
+```
+
+- **The check says:** The match "callers-and-accounts" goes from "caller" to "branch", and not from "caller" to another part of "customer".
+- **Repair:** Name a match in line 7 of ontology/things/customer.yaml that goes from "caller" to the object of another part.
+
+### MATCH_NOT_USED
+
+**A warning.** No question can use the pairs of a match: it compares a field that may not join two tables, or the records of a list have no key of one field. To compare two lists by a name or a phone is a way to join them. Where nobody has allowed it, records without a number stay without a partner.
+
+`ontology/objects/caller.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: { type: integer, title: Number of the caller, description: A number of the support alone., agents_may: [show, join] }
+-name: { type: string, title: Name, agents_may: [show] }
++name: { type: string, title: Name, agents_may: [show, join] }
+ town: { type: string, title: Town, agents_may: [show, group, join] }
+```
+
+- **The check says:** "name" of "caller" is compared here, and the field does not say "join". No question gets a pair of this match.
+- **Repair:** Add "join" to "agents_may" of "name" in ontology/objects/caller.yaml, or take "name" out in line 8 of ontology/matches/callers-and-accounts.yaml.
+
 ### NO_FIRST_ROW
 
 Of several rows that are one thing the first one counts, and the field by which it is the first holds no day, or agents may not use it. Another row could count each time, and with it another month, another number of stars and another answer.
@@ -2116,9 +2175,37 @@ A read lets an agent ask about a thing of several sources, and does not ask the 
 - **The check says:** Questions of the read "ask-company" can be about "customer", and its leading part lies in "crm", which this read does not ask.
 - **Repair:** Add "crm" to "across" in line 7 of ontology/reads/ask-company.yaml, or take "customer" out.
 
+### THING_NOT_IN_DOCUMENTS
+
+A search says of a document about which thing it is, and the key of this thing has several fields. A document names a customer or an order by one number. What takes two of them, such as the line of an order, is found in no text for sure.
+
+`ontology/reads/find-contracts.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: find-contracts
+-title: Find a contract
+-description: The parts of the contracts that say something about a question.
+-connection: contracts
+-call: { search: "${input.question}", things: [order-line], across: [erp], about: "${input.customer}" }
+-input: { type: object, properties: { question: { type: string }, customer: { type: string, maxLength: 200 } }, required: [question] }
+-output:
+-  type: array
+-  items:
+-    type: object
+-    properties: { text: { type: string }, title: { type: string }, place: { type: string }, address: { type: string }, about: { type: array, items: { type: string } } }
+-    required: [text, title, address]
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** A document names a thing by one number, and "order-line" has a key of 2 fields in "erp".
+- **Repair:** Take "order-line" out in line 5 of ontology/reads/find-contracts.yaml, or name another thing, such as the order in place of its lines.
+
 ### SOURCE_NOT_NEEDED
 
-**A warning.** A read may ask a source in which nothing lies that its questions can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
+**A warning.** A read may ask a source in which nothing lies that it can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
 
 `ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
 

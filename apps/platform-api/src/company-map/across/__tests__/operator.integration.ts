@@ -1,5 +1,6 @@
 /** PRV-4 (#2479): the numbers that whoever runs the platform reads of the questions to databases and to the company map, and that nobody's name, source, question or value stands in one of them. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { runAdmin } from '../../../admin/cli.ts'
 import { lookAtHealth, startDataHealth } from '../../../data-connections/health.ts'
 import { lookWhatIsDue } from '../../../data-connections/jobs.ts'
 import { accountNo, type AcrossWorld, acrossWorld, ONE_SOURCE, TURNOVER_OF_OPEN } from './across-world.ts'
@@ -166,3 +167,19 @@ test('no number names a person, an organisation, a source, an entry, a question 
   const said = all.join('\n')
   for (const word of [a.x.A, a.crm.id, a.erp.id, 'CRM', 'ERP', a.editor.userId, 'acme', 'turnover', 'invoice', 'sales', accountNo(13), 'North']) expect([word, said.toLowerCase().includes(word.toLowerCase())]).toEqual([word, false])
 })
+
+test('whoever turns the map on hears when the rows of several sources cannot be put together on this machine, and nothing when they can', async () => {
+  const said: string[] = []
+  const turn = async (more: string[], why?: string | null): Promise<number> => {
+    said.length = 0
+    return runAdmin(['flags', 'set', 'cloud.company_map', ...more, '--reason', 'For the test', '--operator', 'ops@nexgile.test'], {}, {
+      io: { out: () => undefined, err: (line) => void (line.startsWith('{') || said.push(line)) }, db: a.x.w.t.db, config: a.x.w.config, ...(why !== undefined && { whyNotTogether: async () => why }),
+    })
+  }
+  // this machine has what it needs: the process itself is tried
+  expect([await turn(['--percent', '40']), said]).toEqual([0, []])
+  expect(await turn(['--percent', '30'], 'It does not start here.')).toBe(0)
+  expect(said).toEqual(['cloud.company_map: It does not start here. Questions to one source are answered, and those over several sources are not. This was looked at on the machine where you ran this command.'])
+  // nobody needs it when it is turned off
+  expect([await turn(['--enabled', 'false'], 'It does not start here.'), said]).toEqual([0, []])
+}, 30_000)

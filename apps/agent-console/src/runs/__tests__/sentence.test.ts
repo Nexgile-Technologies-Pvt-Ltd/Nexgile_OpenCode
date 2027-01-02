@@ -172,8 +172,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['bad_query', 'canceled', 'no_partner', 'no_room', 'several_sources', 'too_expensive'] as const).map((code): RunEvent => ({ type: 'database.put_together', v: 2, requestKey: `ask-${code}`, things: ['customer'], rows: null, ms: 2, together: null, code, sources: [], map: [{ entry: 'thing/customer', title: 'Customer', from: null }], partners: null })),
   {
     type: 'database.put_together', v: 3, requestKey: 'ask-claims', things: ['customer'], rows: 12, ms: 420, together: { ms: 38, memoryBytes: 41_000_000 }, code: null, map: [{ entry: 'thing/customer', title: 'Customer', from: null }], partners: [],
-    // the last one was asked only to count rows without a partner, and gave none of the answer
-    sources: ['p0', 'x1'].map((id) => ({ id, connection: 'warehouse', title: 'Order', tables: ['order'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 })),
+    // one was asked only to count rows without a partner and one only for a match: they gave none of the answer
+    sources: ['p0', 'x1', 'm2'].map((id) => ({ id, connection: 'warehouse', title: 'Order', tables: ['order'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 })),
   },
   ...[1, 2].map((turn): RunEvent => ({ type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn, text: 'Where is the parcel of Ada Example?', data: turn === 1 ? { number: '88213' } : null, ...(turn === 2 && { isCut: true }) })),
   ...['completed', 'input_required', 'auth_required', 'submitted', 'working', 'canceled', 'failed', 'rejected', 'resting'].map((state): RunEvent => ({

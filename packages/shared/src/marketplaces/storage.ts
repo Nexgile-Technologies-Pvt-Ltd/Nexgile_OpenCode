@@ -30,7 +30,7 @@ import type {
 } from '../catalog/types.ts';
 import { pluginRules } from '../plugins/rules.ts';
 import { marketplaceAddressKey } from './address.ts';
-import { COMMIT_PATTERN, describeGitUrl, gitTransport, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
+import { COMMIT_PATTERN, describeGitUrl, folderInRepository, gitTransport, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
 import { readMarketplaceManifest, findMarketplaceManifest, type MarketplaceManifest, type MarketplacePlugin } from './manifest.ts';
 
 /** Marketplaces that ship with the app, off until the user turns them on (no network use by default) */
@@ -425,23 +425,35 @@ export function readMarketplace(m: ResolvedMarketplace, configDir: string = CONF
   const root = marketplaceRoot(m, configDir);
   if (!hasLocalCopy(m, configDir)) return { manifest: null, root, error: undefined };
   try {
+    if (m.source.type === 'git') folderInRepository(marketplaceCloneDir(m.id, configDir), normalizeRepoSubpath(m.source.path));
     return { manifest: readMarketplaceManifest(root), root };
   } catch (e) {
     return { manifest: null, root, error: errorText(e) };
   }
 }
 
+/**
+ * The folder of a plugin that lies in a marketplace, or null. In one that was downloaded a link must not lead out of it: that would be a folder of this
+ * computer. A folder that the person named is their own, and so is what they linked in it.
+ */
+export function marketplacePluginFolder(root: string, path: string, source: MarketplaceSource['type']): string | null {
+  const folder = path ? join(root, path) : root;
+  if (source === 'local') return existsSync(folder) && statSync(folder).isDirectory() ? folder : null;
+  try {
+    return folderInRepository(root, path || undefined);
+  } catch {
+    return null;
+  }
+}
+
 /** Plugins of a manifest the app can install: a relative source needs its folder */
-export function usableMarketplacePlugins(manifest: MarketplaceManifest, root: string): { plugins: MarketplacePlugin[]; warnings: string[] } {
+export function usableMarketplacePlugins(manifest: MarketplaceManifest, root: string, source: MarketplaceSource['type']): { plugins: MarketplacePlugin[]; warnings: string[] } {
   const plugins: MarketplacePlugin[] = [];
   const warnings = [...manifest.warnings];
   for (const plugin of manifest.plugins) {
-    if (plugin.source.type === 'relative') {
-      const folder = plugin.source.path ? join(root, plugin.source.path) : root;
-      if (!existsSync(folder) || !statSync(folder).isDirectory()) {
-        warnings.push(`"${plugin.name}": folder ${plugin.source.path || '.'} not found in the marketplace`);
-        continue;
-      }
+    if (plugin.source.type === 'relative' && !marketplacePluginFolder(root, plugin.source.path, source)) {
+      warnings.push(`"${plugin.name}": folder ${plugin.source.path || '.'} not found in the marketplace`);
+      continue;
     }
     plugins.push(plugin);
   }
@@ -452,7 +464,7 @@ export function marketplaceStatus(m: ResolvedMarketplace, configDir: string = CO
   const sync = readState(configDir).sync[m.id];
   const synced = sync?.key === marketplaceSourceKey(m.source) ? sync : undefined;
   const { manifest, root, error } = readMarketplace(m, configDir);
-  const usable = manifest ? usableMarketplacePlugins(manifest, root) : null;
+  const usable = manifest ? usableMarketplacePlugins(manifest, root, m.source.type) : null;
   return {
     id: m.id,
     name: m.name ?? manifest?.name ?? m.id,
@@ -529,9 +541,8 @@ export async function addMarketplace(input: string, options: { ref?: string; con
     }
   }
   try {
-    const root = staged ? (source.type === 'git' && source.path ? join(staged, normalizeRepoSubpath(source.path)!) : staged) : (source as { path: string }).path;
     try {
-      manifest = readMarketplaceManifest(root);
+      manifest = readMarketplaceManifest(source.type === 'git' ? folderInRepository(staged!, normalizeRepoSubpath(source.path)) : source.path);
     } catch (e) {
       throw new Error(`${describeMarketplaceSource(source)} is not a plugin marketplace: ${errorText(e)}`);
     }

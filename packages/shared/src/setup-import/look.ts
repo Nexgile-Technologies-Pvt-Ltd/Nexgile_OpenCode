@@ -5,7 +5,7 @@
  * Every file in the folders of a tool ends up in the list: taken over, read where it is, or named with a reason. `take.ts` writes what a person ticked, from the
  * plans that this look makes.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join } from 'node:path';
 import type { PermissionRule } from '../agent/mode-types.ts';
 import { samePermissionRule } from '../agent/core/permission-rules.ts';

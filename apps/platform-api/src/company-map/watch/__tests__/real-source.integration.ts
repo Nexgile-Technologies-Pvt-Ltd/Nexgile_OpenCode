@@ -32,6 +32,8 @@ async function approved(kind: string, content: { id: string } & Record<string, u
 }
 const changesOf = async (source: string): Promise<CompanyMapSourceChanges> => (await call(x.P.admin, 'GET', `/source-changes?source=${source}`) as { items: CompanyMapSourceChanges[] }).items[0]!
 type Said = Awaited<ReturnType<AskWorld['x']['ask']>>
+/** It counts past the map of its source: the model hears that once, and does it again all the same. */
+const twice = (one: ReturnType<typeof count>) => [[one], [one]]
 let checks = 0
 /** The checks that wait are done while `run` goes on, as the worker does. */
 async function withWorker<T>(run: () => Promise<T>): Promise<T> {
@@ -102,14 +104,14 @@ describe('a column with another name in a database that answers', () => {
     await rename('total', 'gross')
     try {
       x.w.clock.now += 11_000
-      x.model.reset(first(asks))
+      x.model.reset(first(asks, asks))
       const begun = performance.now()
       const { answer, steps } = await withWorker(() => x.ask('What is our turnover?'))
       expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'changed', message: 'The column "total" of the table "sales.orders" is gone. It is probably called "gross" now.' } })
       expect(steps).toEqual(['count'])
       // the same question, and not one later
       expect(performance.now() - begun).toBeLessThan(10_000)
-      expect(x.model.asked).toHaveLength(1)
+      expect(x.model.asked).toHaveLength(2)
       expect(await entry(at.turnover)).toMatchObject({ state: 'outdated' })
     } finally { await rename('gross', 'total') }
   }, 60_000)
@@ -122,7 +124,7 @@ describe('a column with another name in a database that answers', () => {
     const pages = `/api/v1/orgs/${x.A}/data-pages`
     const look = { question: 'What is our turnover?', unit: 'EUR', period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: 'one table' }
     x.w.clock.now += 11_000
-    x.model.reset(first([asks]))
+    x.model.reset(first(...twice(asks)))
     const before = (await withWorker(() => x.ask('What is our turnover?'))).answer!
     expect(before).toMatchObject({ result: 'card', card: { kind: 'number' } })
     const asked = await x.x.ask(at.shop.id, sql)
@@ -139,32 +141,32 @@ describe('a column with another name in a database that answers', () => {
       const no = { why: 'stopped', message: '“Turnover”: The column "total" of the table "sales.orders" is gone.' }
       const questions = await x.asked()
       // no model is paid for it, and the source is not asked
-      x.model.reset(first([asks]))
+      x.model.reset(first(...twice(asks)))
       for (const question of ['What is our turnover?', 'turnover by month', 'How high was the turnover of Berlin in 2026?']) {
         const { answer } = await x.ask(question)
         expect(answer).toMatchObject({ result: 'no', card: null, no, connection: { name: at.shop.name } })
       }
       expect(x.model.asked).toHaveLength(0)
       // a question that goes on from one of them, and one in other words: the model is told, and whatever it does there is no number
-      x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table', whole_question: 'What is our turnover in Berlin?' })]))
+      x.model.reset(first(...twice(count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table', whole_question: 'What is our turnover in Berlin?' }))))
       expect((await x.ask('And in Berlin?', { follows: before.id })).answer).toMatchObject({ result: 'no', no })
       x.model.reset(first([['cannot_answer', { reasons: [{ why: 'missing' }], closest: [], stopped: meaning.slice(-12) }]]))
       expect((await x.ask('How much did we sell?')).answer).toMatchObject({ result: 'no', no })
       expect(x.model.asked[0]!.instructions).toContain('"Turnover": There is no answer for this now, and no number: The column "total" of the table "sales.orders" is gone.')
-      x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table', notes: [meaning.slice(-12)] })]))
+      x.model.reset(first(...twice(count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table', notes: [meaning.slice(-12)] }))))
       expect((await x.ask('How much did we sell?')).answer).toMatchObject({ result: 'no', no })
       // the page says it without a press, shows the number of then as one of then, and counts none
       expect((await x.app.call(x.P.editor, 'GET', `${pages}/${kept.id}`)).body).toMatchObject({ page: { stopped: no, kept: { value: kept.kept!.value } } })
       expect(await open()).toMatchObject({ card: null, no })
       expect(await x.asked()).toBe(questions)
       // what has nothing to do with it is counted
-      x.model.reset(first([count({ source: at.shop.name, sql: COUNT })]))
+      x.model.reset(first(...twice(count({ source: at.shop.name, sql: COUNT }))))
       expect((await x.ask('How many customers do we have?')).answer).toMatchObject({ result: 'card' })
 
       // it is the same: everything has its number again
       const source = await changesOf(at.shop.name)
       await call(x.P.admin, 'POST', `/source-changes/${source.source}`, { mark: source.mark, answers: [{ id: source.changes[0]!.id, is: 'same', fit: 0 }] })
-      x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table' })]))
+      x.model.reset(first(...twice(count({ source: at.shop.name, sql: 'select sum(gross) as n from sales.orders', check_sql: null, no_check: 'one table' }))))
       expect((await x.ask('What is our turnover?')).answer).toMatchObject({ result: 'card', card: { value: before.card!.value } })
       expect((await x.app.call(x.P.editor, 'GET', `${pages}/${kept.id}`)).body).not.toHaveProperty('page.stopped')
       // its own statement still names the old column, and the source says so
@@ -174,7 +176,7 @@ describe('a column with another name in a database that answers', () => {
 
   test('a mistake of the model alone is told to it, and nothing is said about a change', async () => {
     x.w.clock.now += 11_000
-    x.model.reset(first([count({ source: at.shop.name, sql: 'select sum(nobody_knows_this) as n from sales.orders' })], [count({ source: at.shop.name, sql: COUNT })]))
+    x.model.reset(first(...twice(count({ source: at.shop.name, sql: 'select sum(nobody_knows_this) as n from sales.orders' })), [count({ source: at.shop.name, sql: COUNT })]))
     const { answer } = await withWorker(() => x.ask('How many customers have bought something?'))
     expect(answer).toMatchObject({ result: 'card' })
     expect(await entry(at.turnover)).toMatchObject({ state: 'approved' })

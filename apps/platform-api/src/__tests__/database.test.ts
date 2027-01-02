@@ -1,6 +1,6 @@
 /** The database glue of platform-api without PostgreSQL: metrics and log events, 503 mapping, startup errors (audit rows: src/audit/__tests__). */
 import { describe, expect, test } from 'bun:test'
-import { DbDeadlockError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
 import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, NAMED_QUERIES, NAMED_QUERY_MS, SLOW_QUERY_MS } from '../database.ts'
 import { toolErrorOf } from '../mcp/errors.ts'
@@ -128,6 +128,14 @@ describe('database errors in requests', () => {
     expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
   })
 
+  test('a table that got a column during an update answers 503: nothing was written, and the next try goes through', async () => {
+    const app = appThrowing(new DbNewShapeError('things.insert', { errno: '0A000' }))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '1'])
+    expect(app.logs().find((e) => e.event === 'db_new_shape')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create' })
+    expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+  })
+
   test('a lost connection answers 503 with db_unavailable', async () => {
     const app = appThrowing(new DbUnavailableError('connection', 'The database connection failed', 'things.insert'))
     expect((await post(app)).status).toBe(503)
@@ -250,6 +258,8 @@ describe('fakes and startup errors', () => {
   test('a missing migration names the files and the command', () => {
     expect(new MigrationsMissingError(['0002_next.sql']).message).toBe('The database is missing 1 migration of this release (0002_next.sql): run bun run db:migrate')
     expect(new MigrationsMissingError(['0002_a.sql', '0003_b.sql']).message).toBe('The database is missing 2 migrations of this release (0002_a.sql, 0003_b.sql): run bun run db:migrate')
+    const all = Array.from({ length: 851 }, (_, at) => `${String(at + 1).padStart(4, '0')}_x.sql`)
+    expect(new MigrationsMissingError(all).message).toBe('The database is missing 851 migrations of this release (0001_x.sql, 0002_x.sql … 0851_x.sql): run bun run db:migrate')
   })
 })
 

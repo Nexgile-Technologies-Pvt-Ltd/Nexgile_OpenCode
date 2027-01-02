@@ -15,7 +15,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { MapGate } from '@nexgile/platform-client'
-import { peopleWho, standingIn } from '../../authz/own-roles.ts'
+import { memberNow, peopleWho } from '../../authz/own-roles.ts'
 import { chatConnection } from '../../modules/ai-settings/cowork.ts'
 import { mayApprove, openSources } from '../access.ts'
 import type { SignedIn } from '../people.ts'
@@ -31,7 +31,6 @@ export const RESTS_MS = 60_000
 export const WAITS_MS = 10 * 60_000
 /** So often it is looked whether the organisation has another model. Until then the one that was measured goes on answering (`usualModel`). */
 const LOOKS_MS = 60_000
-const IN_A_LOOK = 200
 
 const newestModel = async (tx: OrgTx, userId: string): Promise<string | null> => (await chatConnection(tx, undefined, { userId }))?.model ?? null
 
@@ -55,11 +54,12 @@ export async function asksAgain(tx: OrgTx, measure: store.MeasureRow): Promise<b
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
-export async function lookAtGates(env: QualityEnv): Promise<number> {
+export async function lookAtGates(env: QualityEnv, most: number): Promise<number> {
   const now = env.now()
-  const due = await env.db.system('company_map.measure_due', (tx) => gates.gatesDue(tx, { restsSince: new Date(now - RESTS_MS), waitsSince: new Date(now - WAITS_MS), lookedBefore: new Date(now - LOOKS_MS), most: IN_A_LOOK }), { name: 'map_gate.clock' })
+  const due = await env.db.system('company_map.measure_due', (tx) => gates.gatesDue(tx, { restsSince: new Date(now - RESTS_MS), waitsSince: new Date(now - WAITS_MS), lookedBefore: new Date(now - LOOKS_MS) }), { name: 'map_gate.clock' })
   let begun = 0
-  for (const orgId of due.filter(env.mapOn)) if (await env.db.withOrg(orgId, (tx) => lookAtGate(env, tx), { name: 'map_gate.look' })) begun += 1
+  // each organisation once, and first who has the map: one without it stays due, and would stand before the others for good
+  for (const orgId of [...new Set(due)].filter(env.mapOn).slice(0, most)) if (await env.db.withOrg(orgId, (tx) => lookAtGate(env, tx), { name: 'map_gate.look' })) begun += 1
   return begun
 }
 
@@ -72,7 +72,7 @@ async function lookAtGate(env: QualityEnv, tx: OrgTx): Promise<boolean> {
   const decides = gate.measureId === null ? null : await store.measureById(tx, gate.measureId)
   // work.ts goes on with it, and decides in the transaction in which it ends
   if (decides?.state === 'waiting') return false
-  const standing = gate.personId === null ? null : await standingIn(tx, gate.personId)
+  const standing = gate.personId === null ? null : await memberNow(tx, gate.personId)
   const model = gate.personId === null ? null : await newestModel(tx, gate.personId)
   if (gate.state !== 'waits') {
     const last = gate.state === 'worse' && decides ? decides.model : gate.model
@@ -155,7 +155,7 @@ export async function decides(env: QualityEnv, tx: OrgTx, { id, person, model, v
 async function tell(env: QualityEnv, tx: OrgTx, measureId: string): Promise<void> {
   const gate = (await gates.readGate(tx))!
   for (const userId of await peopleWho(tx, 'company_map.approve')) {
-    const standing = await standingIn(tx, userId)
+    const standing = await memberNow(tx, userId)
     if (!standing) continue
     const open = await openSources(tx, { userId, standing })
     const shown = await gateView(tx, { viewer: { userId, standing, isPerson: true }, open }, gate)

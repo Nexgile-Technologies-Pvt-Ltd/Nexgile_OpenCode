@@ -15,6 +15,7 @@ import { createProject, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { ThreadGitHub } from '../../../threads/github'
 import { configureThreadsService, getThreadsService, resetThreadsServiceForTests } from '../../../threads/service'
 import { Chats, GitHub, ProcessHost } from '../../../threads/threads.test-support'
@@ -87,7 +88,7 @@ afterEach(async () => {
   await host.stopAll()
   if (savedConfig === null) rmSync(configFile, { force: true })
   else writeFileSync(configFile, savedConfig)
-  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  await removeFolder(dir, 10_000)
 })
 
 const newProject = (over: Record<string, unknown> = {}) => {

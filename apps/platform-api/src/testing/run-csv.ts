@@ -106,3 +106,6 @@ export function runExportFileName(name: string): string {
   const cut = [...safe.replace(/\.csv$/i, '')].slice(0, 100).join('').replace(/(?<![.-])[.-]+$/, '')
   return `${cut || 'test-run'}.csv`
 }
+
+/** What the name of a file says behind what it is when it does not have all lines: nobody takes a part for the whole. */
+export const partOfAll = (lines: number, all: number): string => (all > lines ? ` first ${lines} of ${all}` : '')

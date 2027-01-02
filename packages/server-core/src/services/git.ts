@@ -4,6 +4,8 @@
  */
 
 import { execFile } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 
 const GIT_TIMEOUT_MS = 5_000
 
@@ -14,10 +16,11 @@ const GIT_TIMEOUT_MS = 5_000
  */
 export const PLAIN_NAMES = ['-c', 'core.quotePath=false'] as const
 
-/** stdout of `git -C dir …`, trimmed; null when git fails, times out or prints nothing. */
+/** stdout of `git -C dir …`, trimmed; null when git fails, times out or prints nothing, and where a folder that nobody trusts could start a program with it. */
 export function runGit(dir: string, args: string[], timeoutMs = GIT_TIMEOUT_MS): Promise<string | null> {
+  if (gitProgramOf(dir, args)) return Promise.resolve(null)
   return new Promise((done) => {
-    execFile('git', [...PLAIN_NAMES, '-C', dir, ...args], { timeout: timeoutMs, maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
+    execFile(programOnPath('git'), [...PLAIN_NAMES, '-C', dir, ...args], { timeout: timeoutMs, maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
       if (error) return done(null)
       const out = stdout.trim()
       done(out.length > 0 ? out : null)
@@ -34,8 +37,10 @@ export interface GitResult {
 
 /** Like {@link runGit} but keeps git's error output, for operations whose failure the user must see. */
 export function runGitResult(dir: string, args: string[], timeoutMs = GIT_TIMEOUT_MS): Promise<GitResult> {
+  const program = gitProgramOf(dir, args)
+  if (program) return Promise.resolve({ ok: false, stdout: '', stderr: gitRestsText(program) })
   return new Promise((done) => {
-    execFile('git', [...PLAIN_NAMES, '-C', dir, ...args], { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(programOnPath('git'), [...PLAIN_NAMES, '-C', dir, ...args], { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       done({ ok: !error, stdout: String(stdout).trim(), stderr: String(stderr).trim() || (error ? error.message : '') })
     })
   })

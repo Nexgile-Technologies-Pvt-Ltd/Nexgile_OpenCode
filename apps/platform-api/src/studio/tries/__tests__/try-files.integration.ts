@@ -151,6 +151,14 @@ describe('handing in', () => {
     expect((await list(project))[0]!.addedBy).toBeNull()
     const audits = await w.t.admin<Array<{ actor: string; class: string }>>`select actor_id as actor, details->>'class' as class from audit_events where action = 'object.uploaded' and target_id = ${first.id}`
     expect([...audits]).toEqual([{ actor: editor.userId, class: 'studio_try_file' }])
+    // the log of the project says who put it there and who deleted it, and not what it was called
+    expect((await w.call(c.members.A.owner, 'DELETE', at(`/try-files/${first.id}`, project))).status).toBe(200)
+    const ofProject = await w.t.admin<Array<{ action: string; actor: string; details: unknown }>>`
+      select action, actor_id as actor, details from audit_events where action like 'studio.try_file.%' and target_id = ${project} and details->>'fileId' = ${first.id} order by occurred_at, id`
+    expect([...ofProject]).toEqual([
+      { action: 'studio.try_file.added', actor: editor.userId, details: { fileId: first.id, sizeBytes: PDF.length } },
+      { action: 'studio.try_file.deleted', actor: c.members.A.owner.userId, details: { fileId: first.id } },
+    ])
   })
 
   test('an empty one, a too large one, a wrong type, no name, and one too many: refused, and nothing of it is here', async () => {

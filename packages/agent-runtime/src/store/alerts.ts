@@ -8,6 +8,7 @@ import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { BAD_RUN_STATES } from './run-facts.ts'
 import { isTriedAgain } from './series.ts'
+import { type Titled, titledRows } from './titled.ts'
 
 // --- When there was a cause -------------------------------------------------------------------------------------------------------------------
 
@@ -242,19 +243,21 @@ export interface ToldQuestion {
   before?: { at: Date; id: string } | undefined
   /** A part of the name of the alert, or of what it was about. */
   search?: string | undefined
+  /** With `search`: what has a title in which this stands. */
+  titled?: readonly Titled[]
   /** Only those of which this person was told. */
   forPerson?: string
   limit?: number
 }
 
 /** What was found, the newest first. */
-export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, before, search, forPerson, limit }: ToldQuestion): Promise<ToldAlertRow[]> {
+export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, before, search, titled = [], forPerson, limit }: ToldQuestion): Promise<ToldAlertRow[]> {
   const part = partOf(tx)
   const nothing = part``
   const looked = lookedForIn(search ?? '')
   const rows = await sqlOf(tx)<RawTime & { takenByName: string | null; messages: string }>`
-    select ${timeColumns(tx)}, p.name as "takenByName", coalesce((
-      select json_agg(json_build_object('kind', m.kind, 'telling', m.telling, 'way', m.way, 'place', m.place, 'by', m.by, 'target', m.target, 'personId', m.person_id, 'personName', w.name, 'state', m.state,
+    select ${timeColumns(tx)}, shown_name(p) as "takenByName", coalesce((
+      select json_agg(json_build_object('kind', m.kind, 'telling', m.telling, 'way', m.way, 'place', m.place, 'by', m.by, 'target', m.target, 'personId', m.person_id, 'personName', shown_name(w), 'state', m.state,
         'tries', m.tries, 'status', m.status, 'code', m.code, 'at', m.created_at, 'endedAt', m.ended_at) order by m.telling, m.place, m.created_at, m.id)
       from alert_messages m left join people w on w.id = m.person_id where m.area_id = t.area_id and m.time_id = t.id), '[]')::text as messages
     from alert_times t left join people p on p.id = t.taken_by
@@ -264,7 +267,9 @@ export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, befo
       ${since === undefined ? nothing : part`and (t.opened_at >= ${since} or t.over_at is null)`}
       ${state === undefined ? nothing : state === 'now' ? part`and t.over_at is null` : part`and t.over_at is not null`}
       ${before === undefined ? nothing : part`and (t.opened_at, t.id) < (${before.at}::timestamptz, ${before.id})`}
-      ${search === undefined ? nothing : part`and (t.alert ~ ${looked} or exists (select 1 from jsonb_each_text(t.about) one where one.value ~ ${looked}))`}
+      ${search === undefined ? nothing : part`and (t.alert ~ ${looked} or exists (select 1 from jsonb_each_text(t.about) one where one.value ~ ${looked})
+        or exists (select 1 from ${titledRows(tx, titled)}
+          where t.about ->> 'package' = n.package and regexp_replace(t.about ->> n."of", case when n."of" = 'tool' then '^[^:]*:' else '^$' end, '') = n.id))`}
       ${forPerson === undefined ? nothing : part`and exists (select 1 from alert_messages m where m.area_id = t.area_id and m.time_id = t.id and m.person_id = ${forPerson})`}
     order by t.opened_at desc, t.id desc limit ${pageSize(limit)}`
   type Message = Omit<ToldAlertRow['messages'][number], 'at' | 'endedAt'> & { at: string; endedAt: string | null }
@@ -326,7 +331,7 @@ export async function getAlertSecrets(tx: AreaTx, alert: string, way: string, no
 /** Which ways have one, and who gave it. Never the secret. */
 export async function listAlertSecrets(tx: AreaTx, now: Date): Promise<AlertSecretRow[]> {
   return all(await sqlOf(tx)<AlertSecretRow>`
-    select s.alert, s.way, s.changed_by as "changedBy", p.name as "changedByName", s.changed_at as "changedAt",
+    select s.alert, s.way, s.changed_by as "changedBy", shown_name(p) as "changedByName", s.changed_at as "changedAt",
       (select max(o.good_until) from alert_secrets o where o.area_id = s.area_id and o.alert = s.alert and o.way = s.way and o.good_until > ${now}) as "oldUntil"
     from alert_secrets s join people p on p.id = s.changed_by where s.area_id = ${tx.area} and s.good_until is null order by s.alert, s.way`)
 }
@@ -460,7 +465,7 @@ export async function listEndingThings(tx: AreaTx, before: Date): Promise<Ending
     select t.code, (case when t.code = 'key.ends_soon' then jsonb_build_object('key', coalesce(k.name, t.about ->> 'key')) else t.about - 'state' - 'until' end)::text as about,
       coalesce((t.about ->> 'until')::timestamptz, k.ends_at) as until
     from troubles t left join access_keys k on t.code = 'key.ends_soon' and k.area_id = t.area_id and k.id = t.about ->> 'key'
-    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon', 'secret.renew_soon')
+    where t.area_id = ${tx.area} and t.code in ('connection.secret_ends', 'connection.certificate_ends', 'key.ends_soon', 'release.key_ends_soon', 'model.ends_soon', 'secret.renew_soon', 'channel.certificate_ends', 'model.certificate_ends', 'event_address.certificate_ends', 'settings.ends_soon')
     union all
     select 'identity.ends_soon', jsonb_build_object('package', i.package, i.kind, i.id)::text, (i.until + 1)::timestamp at time zone a.time_zone
     from identities i join areas a on a.id = i.area_id where i.area_id = ${tx.area} and i.until is not null and (i.until + 1)::timestamp at time zone a.time_zone < ${before}

@@ -1,7 +1,8 @@
 /** What the check of a database said stands in the reader's language; that the German page shows it so is in `company-map-walk-first-answer.e2e.ts`. */
 import { expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { checkWords } from '../words'
+import { PlatformApiError } from '@nexgile/platform-client'
+import { checkWords, isBehind } from '../words'
 
 setupI18n()
 const words = (line: string) => checkWords(line, i18n.t)
@@ -11,4 +12,11 @@ test('in English each line stays as the check said it', () => {
 })
 test('what a server said itself is never taken for a line of the check', () => {
   for (const line of ['', 'FATAL: It can read 12 tables and views.', 'It can read , tables and views. <b>', 'The server answers in {{time}} ms.', 'It can read 1 tables and views.\nand more']) expect(words(line)).toBe(line)
+})
+test('a page is behind until it has the version that somebody else saved', () => {
+  const refused = (details: object) => new PlatformApiError({ status: 409, code: 'conflict', message: 'no', details } as never)
+  const conflict = refused({ reason: 'version_conflict', currentVersion: 5 })
+  expect([4, 5, 6].map((version) => isBehind(conflict, version))).toEqual([true, false, false])
+  // one that says nothing of a version, and none at all, hold nobody up
+  for (const other of [refused({ reason: 'is_paused' }), new TypeError('Failed to fetch'), null]) expect(isBehind(other, 1)).toBe(false)
 })

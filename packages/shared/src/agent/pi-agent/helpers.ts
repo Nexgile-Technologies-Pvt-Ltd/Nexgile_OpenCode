@@ -45,6 +45,8 @@ export function mapBrowserToolErrorCode(code: string): string | null {
         'Ask the user to attach the file to the session.';
     case 'BROWSER_REMOTE_EVALUATE_BLOCKED':
       return 'JavaScript evaluation from a remote agent is not supported.';
+    case 'BROWSER_REMOTE_FILE_BLOCKED':
+      return 'The browser is on the person\'s computer, and a remote agent cannot open the files there.';
     default:
       return null;
   }

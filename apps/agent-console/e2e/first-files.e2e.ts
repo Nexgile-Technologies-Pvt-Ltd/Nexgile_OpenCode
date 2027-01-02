@@ -1,6 +1,7 @@
 /**
  * The first files of a page get lost on the way: a laptop changes the network, or a proxy restarts, while the page begins (`packages/ui/src/lib/first-files.ts`).
- * Nothing of ours runs then but the few lines in the document, which the policy of the Runtime lets in by their sum.
+ * Nothing of ours runs then but the few lines in the document, which the policy of the Runtime lets in by their sum. And the files of a page that is opened
+ * later (`packages/ui/src/lib/fetched-first.ts`).
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/bench.ts'
@@ -56,6 +57,27 @@ test('nothing comes for a while: the page says so in both languages with a butto
   await expect(said.getByRole('button', { name: 'Neu laden' })).toBeVisible()
   await page.unrouteAll()
   await expect(page.locator('main h1')).toBeVisible({ timeout: 15_000 })
+})
+
+test('every file of a page that is opened later is lost for a while: the page opens by itself, and the Console is not loaded again', async ({ page, bench, context }) => {
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  await page.evaluate(() => void Object.assign(window, { isSame: true }))
+  let since: number | null = null
+  let lost = 0
+  await page.route(/\/assets\/.*\.js$/, (route) => {
+    since ??= Date.now()
+    // longer than a file waits until it is asked for once more
+    if (Date.now() - since > 700) return route.fallback()
+    lost++
+    return route.abort('connectionreset')
+  })
+  await page.getByRole('link', { name: 'People and keys' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible({ timeout: 15_000 })
+  expect(lost).toBeGreaterThanOrEqual(2)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(await page.evaluate(() => 'isSame' in window)).toBe(true)
 })
 
 visiting('the page and the window for people without an account begin by themselves too', async ({ page, bench }) => {

@@ -28,7 +28,7 @@ const NAMES_SHOWN = 3
 export interface FirstStepsProps {
   org: Pick<CurrentOrg, 'slug' | 'role' | 'rights'>
   /** Null: they could not be read, or this person may ask none. */
-  sources: readonly Pick<KnownSource, 'name'>[] | null
+  sources: readonly (Pick<KnownSource, 'name'> & Pick<KnownSource, 'ways'>)[] | null
   /** What the map has. Nobody has to have read it for an empty one. */
   facts?: Partial<Omit<StepFacts, 'sources'>>
   /** What this person may do in the map. */
@@ -44,22 +44,27 @@ export function FirstSteps() {
   return <FourSteps org={org} sources={all} facts={useStepFacts(platform, org.orgId, memberAllows(org, 'data.ask'))} may={{ write: memberAllows(org, 'company_map.write'), approve: memberAllows(org, 'company_map.approve') }} />
 }
 
-export function FourSteps({ org, sources, facts = {}, may = { write: true, approve: true }, tabs = MAP_TABS.map(({ id }) => id) }: FirstStepsProps) {
+export function FourSteps({ org, sources: listed, facts = {}, may = { write: true, approve: true }, tabs = MAP_TABS.map(({ id }) => id) }: FirstStepsProps) {
   const { t } = useTranslation()
   const id = useId()
   const { entries = 0, waiting = 0, approved = 0, asked = null } = facts
-  const steps = firstSteps({ sources: sources?.length ?? null, entries, waiting, approved, asked })
+  // one whose connections are all deleted stays in the list, because entries may name it. Nobody can ask it, so it is none to begin with
+  const sources = listed?.filter(({ ways }) => ways === undefined || ways.some(({ state }) => state !== 'gone')) ?? null
+  // connected, and nobody has said yet what of it may be seen: no draft and no question gets anything out of it
+  const unchosen = sources?.filter(({ ways }) => ways !== undefined && ways.every(({ state }) => state === 'choose' || state === 'gone')) ?? []
+  const steps = firstSteps({ sources: sources === null ? null : sources.length - unchosen.length, entries, waiting, approved, asked })
   const isTheirs: Readonly<Record<FirstStepId, boolean>> = { sources: memberAllows(org, 'data.manage'), draft: may.write, decide: may.approve, ask: memberAllows(org, 'data.ask') }
   const to = (tab: string, query?: string) => (tabs.includes(tab) ? mapPath(org.slug, tab, query) : null)
   /** The place of a step, and what its button says. Null: that page is not there yet. */
   const place: Readonly<Record<FirstStepId, { href: string; label: string } | null>> = {
-    sources: { href: to('sources') ?? settingsPath(org.slug, 'databases'), label: t('companyMap.first.sources.do') },
+    sources: { href: to('sources') ?? settingsPath(org.slug, 'databases'), label: t(unchosen.length > 0 ? 'companyMap.first.sources.choose' : 'companyMap.first.sources.do') },
     draft: (() => { const [drafts, byHand] = [to('drafts'), to('entries', 'page=new')]; return drafts !== null ? { href: isTheirs.ask ? `${drafts}/new` : drafts, label: t('companyMap.first.draft.do') } : byHand !== null ? { href: byHand, label: t('companyMap.first.draft.byHand') } : null })(),
     decide: (() => { const href = to('entries', 'state=open'); return href === null ? null : { href, label: t('companyMap.first.decide.do') } })(),
     ask: (() => { const href = to('ask'); return href === null ? null : { href, label: t('companyMap.first.ask.do') } })(),
   }
   const there: Readonly<Record<FirstStepId, string | null>> = {
-    sources: sources === null ? null : sources.length === 0 ? t('companyMap.first.sources.none') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
+    // whoever does not look after them hears of none that is closed to them, so "none is connected" could be wrong
+    sources: sources === null ? null : sources.length === 0 ? t(isTheirs.sources ? 'companyMap.first.sources.none' : 'companyMap.first.sources.noneForYou') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
     draft: entries ? t('companyMap.first.draft.there', { count: entries, number: formatNumber(entries) }) : null,
     decide: waiting ? t('companyMap.first.decide.there', { count: waiting, number: formatNumber(waiting) }) : null,
     ask: null,
@@ -84,6 +89,7 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
               <h3 className="mt-1 text-label font-semibold">{t(`companyMap.first.${step}.title`)}</h3>
               <p className="text-label-sm text-secondary">{t(`companyMap.first.${step}.text`)}</p>
               {there[step] !== null && <p className="text-label-sm wrap-anywhere" data-step-there="">{there[step]}</p>}
+              {step === 'sources' && unchosen.length > 0 && <p className="text-label-sm wrap-anywhere" data-step-unchosen="">{t('companyMap.first.sources.unchosen', { names: namesOf(unchosen, t('companyMap.first.sources.more')) })}</p>}
               <div className="mt-auto pt-2">
                 {!isTheirs[step] ? <p className="text-label-sm text-secondary" data-step-not-you="">{t(`companyMap.first.${step}.notYou`)}</p>
                   : at === null ? <p className="text-label-sm text-secondary" data-step-soon="">{t('companyMap.first.soon')}</p>

@@ -76,6 +76,11 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
     } else expect(await tell('RUN sh basket.sh 3')).toBe('135 cents')
   })
 
+  step('a test of the project reaches the server that it started at localhost', async () => {
+    const asks = "const s = require('http').createServer((_, r) => r.end('the shop is open')).listen(0, '127.0.0.1', async () => { console.log(await (await fetch('http://127.0.0.1:' + s.address().port)).text()); s.close() })"
+    expect(await tell(`RUN bun -e "${asks}"`)).toContain('the shop is open')
+  })
+
   step('the agent is told where it works, and nothing of a container', () => {
     const asked = JSON.stringify(world.llm.requests.map((r) => r.body).filter((body) => JSON.stringify(body).includes('report_to_project')).at(-1))
     if (SYSTEM === 'linux') return

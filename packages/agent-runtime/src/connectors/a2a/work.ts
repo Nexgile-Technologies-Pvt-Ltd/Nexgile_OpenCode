@@ -322,7 +322,7 @@ export class Work {
     try {
       const { output: made, files, notes } = await outputOf(partsOf(said), line.file)
       const { value, notes: aboutNumbers } = numbersFor(schema, made)
-      const output = kind === 'write' && schema === null ? null : fitted(schema, value, name)
+      const output = kind === 'write' && schema === null ? null : fitted(schema, value, name, aboutNumbers)
       return this.with(talk, sent, { kind: 'done', output, at: this.parts.now().toISOString(), version: null, more: false, notes: [...notes, ...aboutNumbers], ...(files.length > 0 && { files }) }, { ...about, data: schema === null ? about.data : namedData(output) })
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error

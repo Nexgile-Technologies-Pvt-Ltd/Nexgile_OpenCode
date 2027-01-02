@@ -16,6 +16,7 @@ import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
+import { useToldApartInOrg } from '../settings/told-apart-in-org'
 import { apart, nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
 import { GroupBudgetDialog } from './GroupBudgetDialog'
@@ -42,6 +43,7 @@ export function GroupsCard({ orgId, mayManage, version, onChanged }: { orgId: st
     cursor => platform.call('budgets.groups', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: budget => budget.id, quiet: true },
   )
+  const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
   const head = useSaidBeside(snapshot)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const seen = useRef(version)
@@ -74,7 +76,7 @@ export function GroupsCard({ orgId, mayManage, version, onChanged }: { orgId: st
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="group-budgets" />}
       {isEmpty && <p role="status" className="text-secondary" data-group-budgets-empty="">{t(q ? 'web.budgets.groups.nothingFound' : mayManage ? 'web.budgets.groups.empty' : 'web.budgets.groups.emptyToRead')}</p>}
       {snapshot.items.length > 0 && (
-        <GroupTable budgets={snapshot.items} labelledBy={id} onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null} onRemove={mayManage ? budget => setOpen({ kind: 'remove', budget }) : null} />
+        <GroupTable budgets={items} labelledBy={id} onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null} onRemove={mayManage ? budget => setOpen({ kind: 'remove', budget }) : null} />
       )}
       {snapshot.hasMore && <SecondaryButton className="self-start" onClick={() => void list.loadMore()} disabled={snapshot.loadingMore} aria-busy={snapshot.loadingMore} data-group-budgets-more="">{t(snapshot.loadingMore ? 'web.shell.loading' : 'web.settings.table.loadMore')}</SecondaryButton>}
       {(head?.several ?? 0) > 0 && <Several orgId={orgId} count={head!.several} mayManage={mayManage} onChosen={() => { void list.refresh(); onChanged() }} />}
@@ -193,6 +195,7 @@ function SeveralList({ orgId, count, mayManage, onChosen }: { orgId: string; cou
     cursor => platform.call('budgets.several', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: person => person.user.id, quiet: true },
   )
+  const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
   return (
     <div className="mt-2 flex min-w-0 flex-col gap-2">
       <p className="text-secondary">{t('web.budgets.several.hint')}</p>
@@ -201,7 +204,7 @@ function SeveralList({ orgId, count, mayManage, onChosen }: { orgId: string; cou
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="several-groups" />}
       {snapshot.status === 'ready' && snapshot.items.length === 0 && <p role="status" className="text-secondary">{t('web.budgets.several.nobody')}</p>}
       <ul className="divide-y divide-border">
-        {snapshot.items.map(person => <OfSeveral key={person.user.id} orgId={orgId} person={person} mayManage={mayManage} onChosen={() => { void list.refresh(); onChosen() }} />)}
+        {items.map(person => <OfSeveral key={person.user.id} orgId={orgId} person={person} mayManage={mayManage} onChosen={() => { void list.refresh(); onChosen() }} />)}
       </ul>
       {snapshot.hasMore && <SecondaryButton className="self-start" onClick={() => void list.loadMore()} disabled={snapshot.loadingMore} aria-busy={snapshot.loadingMore}>{t(snapshot.loadingMore ? 'web.shell.loading' : 'web.settings.table.loadMore')}</SecondaryButton>}
     </div>

@@ -386,7 +386,7 @@ export const DatabaseAnswerSchema = z.object({
   database: z.string().nullable().optional().describe('The database, by its name in database_list. null: the numbers came from data_ask.'),
   question: z.string().describe('What the person asked, in their words (at most 300 characters).'),
   asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask or data_ask.'),
-  checked: answerText('The id of the question that counted the same in a second way.'),
+  checked: answerText('The id of the question that counted the same in a second way: in another source when one holds the same, else from another table or as a sum of parts.'),
   checked_how: answerText('How the second question counts, in a few words, for example "from the payments instead of the orders".'),
   value_column: answerText('The column with the number. null: the only one with numbers.'),
   label_column: answerText('The column that says what each row is, for example its week. With it there is a chart. null: there is one row.'),
@@ -1350,7 +1350,7 @@ Example: Completing after updating CSS
 
   run_slash_command: `Run a slash command, as the user would by typing /name in the composer: a custom command file (.nexgile/commands, .claude/commands, .cursor/commands, .github/prompts, or the global ones), a built-in prompt command (init, review, security-review, create-skill), or an MCP server's prompt (mcp__<source>__<prompt>).
 
-The result is the command's instructions with its arguments filled in: follow them in this turn. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
+The result is the command's instructions with its arguments filled in: follow them in this turn. It names the mode that the command is written for; switch_mode asks the person about the change. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
 
   run_journeys: `Rerun saved end-to-end journeys and get the pass/fail grid: journeys down, environments (on each device) across.
 
@@ -1616,7 +1616,7 @@ Use this tool when you need to transform large datasets (20+ rows) into structur
 - For datatable/spreadsheet: output must be valid JSON: \`{"title": "...", "columns": [...], "rows": [...]}\`
 - For html-preview: output is an HTML file (any valid HTML)
 
-**Security:** Runs in an isolated subprocess with no access to API keys or credentials. In a cloud workspace it has no network either and writes only in the session's data folder: use the standard library, or prepare files with Bash first. 30-second timeout.`,
+**Security:** Runs in a sandbox: it reads only its input files and the session's data folder, writes only in the data folder, and has no network and no environment variables of the person. Use the standard library, or prepare files with Bash first. 30-second timeout.`,
 
   script_sandbox: `Run quick inline diagnostics in a sandboxed subprocess with network isolation.
 
@@ -1629,9 +1629,9 @@ Use this for short Python/Node/Bun snippets when strict Explore-mode Bash parsin
 - Requires enforced network and filesystem isolation; if unsupported or unusable, execution is blocked
 
 **Safety:**
-- Sensitive credential env vars are stripped
-- Input files are restricted to the current session directory
-- Filesystem writes are restricted to the current session directory
+- Only harmless environment variables are there
+- Input files are restricted to the current session directory, and no other file of the person can be read
+- Filesystem writes are restricted to the session's data folder, where the script also starts
 - Timeout is capped (default 5000ms, max 15000ms)
 - Network/filesystem isolation is required in all permission modes; if unavailable, execution is blocked`,
 
@@ -2603,6 +2603,15 @@ const WITH_WORKSPACE_SCREEN: Readonly<Record<string, Partial<SessionToolDef>>> =
 };
 const DEFS_WITH_WORKSPACE_SCREEN: SessionToolDef[] = SESSION_TOOL_DEFS.map(def => ({ ...def, ...WITH_WORKSPACE_SCREEN[def.name] } as SessionToolDef));
 
+/** The card of an answer where there are databases and no company map (PRV-6): its arguments name neither the map nor the tool that asks it. */
+const DATABASE_ANSWER_WITHOUT_MAP = {
+  inputSchema: DatabaseAnswerSchema.omit({ not_from_map: true }).extend({
+    database: z.string().nullable().optional().describe('The database, by its name in database_list.'),
+    asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask.'),
+  }),
+};
+const withoutMap = (def: SessionToolDef): SessionToolDef => (def.name === 'database_answer' ? { ...def, ...DATABASE_ANSWER_WITHOUT_MAP } as SessionToolDef : def);
+
 /** The agent that tries out what has a window works on the screen alone, and any other that tries something out does not (CWK-4, MCH-7). */
 const isOfOtherTry = (name: string, tries: SessionToolFilterOptions['includeTryOut']): boolean =>
   tries !== undefined && (tries === 'windows' ? name === 'browser_tool' || name === 'browser_handle_dialog' : name === 'computer_use');
@@ -2623,7 +2632,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeLargeFiles = options?.includeLargeFiles ?? false;
   const coding = options?.profile === 'coding';
 
-  return (includeComputerUse === 'workspace' ? DEFS_WITH_WORKSPACE_SCREEN : SESSION_TOOL_DEFS).filter(def => {
+  const offered = (includeComputerUse === 'workspace' ? DEFS_WITH_WORKSPACE_SCREEN : SESSION_TOOL_DEFS).filter(def => {
     if (!includeDeveloperFeedback && def.name === 'send_developer_feedback') {
       return false;
     }
@@ -2733,6 +2742,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     }
     return true;
   });
+  return options?.includeCompanyMap ? offered : offered.map(withoutMap);
 }
 
 /**

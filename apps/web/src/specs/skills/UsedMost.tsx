@@ -39,7 +39,8 @@ export function UsedMost({ most, orgSlug, projectKey, headingId, heading: Headin
 export function UsedMostFoot({ org, project, client }: { org: { orgId: string; slug: string }; project: { id: string; key: string }; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const { uses } = useSkillUses(client, org.orgId, project.id).state
+  const { status, uses } = useSkillUses(client, org.orgId, project.id).state
+  if (status === 'loading') return <div data-answer-waits="" />
   if (!uses) return null
   const most = usedMost(uses)
   const count = uses.items.filter((row) => !row.skill.deleted).length

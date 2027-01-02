@@ -185,6 +185,18 @@ test('a source that was asked only to count them stands last and says so, and is
   expect(said([started, call(), asks('p0', 'support'), asks('x2', 'support')], { isGoing: true })).toContain('|2|Support|complaint, only to count the rows without a partner|')
 })
 
+test('a list that was read for a match stands behind the sources of the answer, with the match among the entries of the map', () => {
+  const list = (id: string, connection: string, title: string, rows: number) => ({ ...COMPLAINTS, id, connection, title, rows })
+  const map = [{ entry: 'match/client-account', title: 'Clients and accounts', from: null }]
+  const markup = html(views([started, call(), asks('p0', 'support'), asks('m2', 'support'), asks('m3', 'erp'), asks('p1', 'erp'), counted([], { map, sources: [COMPLAINTS, INVOICES, list('m2', 'support', 'Clients', 9_841), list('m3', 'erp', 'Accounts', 9_642)] }), done(), finished]))
+  const text = textOf(markup)
+  expect(text).toContain('|3|Support|Clients, read as a whole only to compare it with another list|9,841|')
+  expect(text).toContain('|4|ERP|Accounts, read as a whole only to compare it with another list|9,642|')
+  expect(text).toContain('put together by “Clients and accounts”')
+  expect(text).toContain('match')
+  expect(textOf(markup.slice(markup.indexOf('data-across-picture')))).not.toMatch(/9,841|9,642/)
+})
+
 test('no number because too many found no partner: the sources, how many, and why', () => {
   const [of, partner] = [{ connection: 'erp', object: 'invoice', title: 'Open invoice' }, { connection: 'support', object: 'complaint', title: 'Customer' }]
   const text = said([started, call(), asks('p0', 'support'), counted([{ kind: 'lost', of, partner, link: null, rows: 100, without: 40, keys: 40, share: 40, level: 'no_number', why: null }], { rows: null, together: null, code: 'no_partner' })])

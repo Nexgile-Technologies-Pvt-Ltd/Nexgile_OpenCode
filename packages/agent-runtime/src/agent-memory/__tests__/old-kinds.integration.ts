@@ -275,6 +275,31 @@ describe('the model', () => {
     expect(Object.fromEntries(await kinds())).toEqual({ 'Likes tea.': ['preference', 'model'], 'The pump leaks.': ['problem', 'model'], 'Runs the shop.': [null, 'model'], ok: [null, 'model'] })
   })
 
+  test('says nothing about any of them because of one: this one has no kind, and the others have theirs', async () => {
+    const texts = SET.slice(0, 40).map(({ text }) => text)
+    await fill(texts)
+    let calls = 0
+    model.writes = (those) => (calls++, those.includes(texts[13]!) ? (calls % 2 === 0 ? '' : 'I cannot help with that.') : right(those))
+    await begin()
+    expect(await sorter().sort('finance', signal)).toBe('done')
+    const now = await kinds()
+    expect(texts.filter((text) => now.get(text)![0] === null)).toEqual([texts[13]!])
+    expect(calls).toBeLessThanOrEqual(15)
+  })
+
+  test('says nothing that can be read, whatever it is asked: the work rests, and no entry is marked as one without a kind', async () => {
+    const texts = SET.slice(0, 40).map(({ text }) => text)
+    await fill(texts)
+    const asked: number[] = []
+    model.writes = (those) => (asked.push(those.length), 'I cannot help with that.')
+    await begin()
+    expect(await sorter().sort('finance', signal)).toBe('rests')
+    expect([...(await kinds()).values()].filter((kind) => kind?.[1] === 'model')).toEqual([])
+    // two questions, each of them again and then in parts, until nobody believes any more that it is one of the texts
+    expect(asked.toSorted((a, b) => b - a)).toEqual([20, 20, 20, 20, 10, 10, 5, 5, 3, 3, 2, 2, 1, 1, 1, 1])
+    expect(await job()).toMatchObject({ byModel: 0, without: 0 })
+  })
+
   test('does not take a text, or a rule of the area keeps it back: only this one is left out', async () => {
     const texts = SET.slice(0, 40).map(({ text }) => text)
     await fill(texts)

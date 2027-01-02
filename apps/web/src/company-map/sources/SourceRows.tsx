@@ -35,7 +35,7 @@ export default function SourceRows({ source }: { source: CompanySource }) {
   return own.length === 0 ? null : (
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="flex min-w-0 flex-col gap-4" data-source-rows={own.length}>
-        {own.map((one, at) => <RowsCard key={one.id} id={at === 0 ? undefined : `data-rows-${at + 1}`} connection={one} onSave={(body) => save(one, body)} onOld={read.again} />)}
+        {own.map((one, at) => <RowsCard key={one.id} id={at === 0 ? undefined : `data-rows-${at + 1}`} connection={one} isReading={read.reading} onSave={(body) => save(one, body)} onOld={read.again} />)}
         <TryCard connection={own[0]!} connections={value.items} />
       </div>
       <TriedCards isAlone={personal} />

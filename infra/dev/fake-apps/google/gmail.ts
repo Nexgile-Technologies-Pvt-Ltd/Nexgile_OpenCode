@@ -676,9 +676,9 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     },
     commands: {
       mail: {
-        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "sealed"?: "signed" | "encrypted" }: a mail arrives',
+        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "sealed"?: "signed" | "encrypted" }: a mail arrives',
         run(input) {
-          onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'cc', 'files', 'answers', 'spam', 'sealed')
+          onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'cc', 'files', 'answers', 'spam', 'headers', 'sealed')
           const target = accountIn(input.to)
           const sender = typeof input.from === 'string' && input.from.includes('@') && !accountOf(input.from) ? { name: '', mail: input.from } : accountIn(input.from ?? 'otto')
           const boxes = target.kind === 'group' ? target.members.map(m => boxOf(accountOf(m)!)) : [boxFor(input, 'to')]
@@ -691,6 +691,7 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
             { name: 'From', value: sender.name ? `"${sender.name}" <${sender.mail}>` : sender.mail }, { name: 'To', value: target.name ? `"${target.name}" <${target.mail}>` : target.mail }, ...(input.cc === undefined ? [] : [{ name: 'Cc', value: textIn(input, 'cc') }]),
             { name: 'Subject', value: textIn(input, 'subject', before ? `Re: ${(headerOf(before.read, 'Subject') ?? '').replace(/^re:\s*/i, '')}` : 'Invoice 4711') }, { name: 'Date', value: around.now().toUTCString().replace('GMT', '+0000') }, { name: 'Message-ID', value: `<${randomBytes(12).toString('hex')}@${sender.mail.split('@')[1]}>` },
             ...(before ? [{ name: 'In-Reply-To', value: id }, { name: 'References', value: [headerOf(before.read, 'References'), id].filter(Boolean).join(' ') }] : []),
+            ...(input.headers === undefined ? [] : Object.entries(input.headers as object).map(([name, value]) => ({ name, value: String(value) }))),
           ]
           let raw = writeMail({ headers, ...(text === undefined ? {} : { text }), ...(input.html === undefined ? {} : { html: textIn(input, 'html') }), files })
           if (input.sealed !== undefined) {

@@ -3,6 +3,7 @@
  * named too: nothing is passed over in silence.
  */
 import { canonical, equal } from '../../changes/values.ts'
+import { startOf } from '../../cut/index.ts'
 import { sha256 } from '../../release/index.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import type { AgentPackage } from '../../schema/package.ts'
@@ -191,7 +192,7 @@ function changedCase(was: SavedCase, changed: readonly Cell[], writing: Writing,
   const rights = of('right.')
   const mark = changed.find(({ column }) => column === 'is_it_right')
   const marked = mark ? MARKS[mark.now.trim().toLowerCase()] : markOf(was)
-  if (marked === undefined) return { column: 'is_it_right', message: `"${mark!.now.trim().slice(0, 40)}" is none of: right, wrong, open, left out.` }
+  if (marked === undefined) return { column: 'is_it_right', message: `"${startOf(mark!.now.trim(), 40)}" is none of: right, wrong, open, left out.` }
   if (mark || rights.length > 0) {
     // what a person leaves empty in a case that nobody has decided stays as it came out
     const places = new Map(placesDecided(was, was.right ?? was.said[0]!.decision))
@@ -215,7 +216,7 @@ function changedCase(was: SavedCase, changed: readonly Cell[], writing: Writing,
   const locked = changed.find(({ column }) => column === 'locked')
   if (locked) {
     const read = LOCKED[locked.now.trim().toLowerCase()]
-    if (read === undefined) return { column: 'locked', message: `"${locked.now.trim().slice(0, 40)}" is neither yes nor no.` }
+    if (read === undefined) return { column: 'locked', message: `"${startOf(locked.now.trim(), 40)}" is neither yes nor no.` }
     one.locked = read
   }
   if (one.locked && one.state !== 'ready') {

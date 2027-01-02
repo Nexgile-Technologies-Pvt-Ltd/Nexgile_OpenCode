@@ -202,6 +202,19 @@ for (const [name, run] of RUNNERS) {
       expect(frame.doc.written.join('')).toBe(`<!doctype html>${html}`)
     })
 
+    test('a page with scripts has no way to call other browsers, before its first line', () => {
+      for (const scripts of [true, false]) {
+        const frame = stubFrame()
+        const before: unknown[] = []
+        Object.assign(frame.win, { RTCPeerConnection: class {}, webkitRTCPeerConnection: class {} })
+        const write = frame.doc.write.bind(frame.doc)
+        frame.doc.write = (html: string) => { before.push(frame.win.RTCPeerConnection, frame.win.webkitRTCPeerConnection); write(html) }
+        run(frame.win)
+        frame.message(render('<p>x</p>', scripts))
+        expect(before.map(one => one === undefined)).toEqual([scripts, scripts])
+      }
+    })
+
     test('measure: after the written page loads, reports its size as the desktop preview reads it, then on each resize', () => {
       const frame = stubFrame()
       run(frame.win)

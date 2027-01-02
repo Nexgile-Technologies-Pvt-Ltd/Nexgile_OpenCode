@@ -2,6 +2,7 @@
  * The question to a model of the company how hard the work of an agent is (BLD-2). It goes the way of a judge: a Runtime asks the model of its area for tests, and says one of three
  * levels and why. What the model reads is somebody's text, so it is told that nothing in it is an order, and whatever it says moves the level by one step at most (`levelWith`).
  */
+import { startOf } from '../cut/index.ts'
 import type { AgentPackage, PackageJudge } from '../schema/index.ts'
 import type { TaskLevel } from './level.ts'
 import type { ModelNeeds } from './needs.ts'
@@ -36,7 +37,7 @@ export function aboutWork(pkg: Parts, id: string, needs: ModelNeeds): string {
     const tool = kind === 'read' ? pkg.reads[name] : kind === 'action' ? pkg.actions[name] : pkg.rules[name]
     return `- ${kind === 'action' ? 'changes something: ' : ''}${tool?.title ?? name}`
   }
-  const words = agent.instructions.length > WORDS_AT_MOST ? `${agent.instructions.slice(0, WORDS_AT_MOST)}\n[The rest is left out here.]` : agent.instructions
+  const words = agent.instructions.length > WORDS_AT_MOST ? `${startOf(agent.instructions, WORDS_AT_MOST)}\n[The rest is left out here.]` : agent.instructions
   return [
     `Its work: ${agent.role}`,
     `What it is told:\n${words.trim() === '' ? '(nothing)' : words}`,

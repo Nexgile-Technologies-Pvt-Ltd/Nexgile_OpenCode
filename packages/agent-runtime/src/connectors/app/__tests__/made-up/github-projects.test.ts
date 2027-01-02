@@ -124,6 +124,7 @@ describe('one field of an entry', () => {
     const no = (field: string, value: string, words: RegExp) => hub.refused('change-field-in-project', { project, repo: SHOP, issue: 2, field, value }, words)
     await no('Status', 'Finished', /"Status" has no "Finished"\. It has: "Todo", "In progress", "Done"/)
     await no('Effort', 'much', /a number, such as 12\.5/)
+    await no('Effort', '1234567890123456789', /a number with fewer digits, because GitHub would keep another one/)
     await no('Ship by', '30.4.2027', /a day, such as "2027-04-30"/)
     await no('Ship by', '2027-02-30', /a day, such as "2027-04-30"/)
     await no('Sprint', 'Sprint 9', /It has: "Sprint 2", "Sprint 3", "Sprint 1"/)

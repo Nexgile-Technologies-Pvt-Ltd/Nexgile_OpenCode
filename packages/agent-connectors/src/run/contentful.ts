@@ -4,11 +4,13 @@
  * What somebody writes is a draft until it is published, and each change makes the next version. A change goes over with the version that it was made
  * from, and Contentful refuses it when somebody was faster. A new entry gets a number of ours, so sent twice it is there once.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, type Query, sent, textsIn } from './asking.ts'
 import { filled, inAnswer, isText, mostOf, NOTHING_BEGUN, versionOf } from './common.ts'
+import { isHeldAsNumber, jsonOfText } from './fields.ts'
 import type { AppFile, AppFunction, AppFunctions, ChoiceReader, FunctionParts, PrepareParts } from './index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShownPart } from './shown.ts'
 import { type Pages, richTextOf } from './texts/rich-text.ts'
@@ -77,7 +79,7 @@ function idIn(named: Json | undefined, what: What, place: Place): string {
   if (/^[\w.-]{1,64}$/.test(text)) return text
   const found = linkIn(text)
   const { word } = WHERE[what]
-  if (found === null || found.what !== what) throw new BadInput(`"${text.slice(0, 200)}" is neither the number of an ${word} nor the address of its page.`)
+  if (found === null || found.what !== what) throw new BadInput(`"${startOf(text, 200)}" is neither the number of an ${word} nor the address of its page.`)
   if (found.space !== place.space) throw new BadInput(`This ${word} lies in the space "${found.space}", and the connection uses "${place.space}".`)
   if (found.environment !== place.environment) throw new BadInput(`This address leads to the environment "${found.environment}". Say it in "environment" too.`)
   return found.id
@@ -107,7 +109,7 @@ async function kindIn(asks: Asks, place: Place, named: string): Promise<Kind> {
     if (status !== 404) return value as unknown as Kind
   }
   const found = (await listOf<Kind>(asks, place, 'content_types', { order: 'name' })).items.filter(({ name }) => same(name, named))
-  if (found.length === 0) throw new BadInput(`This space has no kind of content with the name or the number "${named.slice(0, 200)}". "list-kinds-of-content" shows those that there are.`)
+  if (found.length === 0) throw new BadInput(`This space has no kind of content with the name or the number "${startOf(named, 200)}". "list-kinds-of-content" shows those that there are.`)
   if (found.length > 1) throw new BadInput(`${found.length} kinds of content have this name. Take the number of one: ${found.map(({ sys }) => sys.id).join(', ')}.`)
   return found[0]!
 }
@@ -222,6 +224,7 @@ function valueFor(field: Field, { value, list }: Asked, { place, before, mayLose
     case 'Number': {
       const number = Number(text)
       if (text === '' || !Number.isFinite(number) || (field.type === 'Integer' && !Number.isSafeInteger(number))) throw new BadInput(`${name} takes a ${field.type === 'Integer' ? 'whole ' : ''}number, such as ${field.type === 'Integer' ? '12' : '12.5'}.`)
+      if (/^-?\d+(?:\.\d+)?$/.test(text) && !isHeldAsNumber(text)) throw new BadInput(`${name} has more digits than a number can hold.`)
       checkChoice(field, [String(number)])
       return number
     }
@@ -236,9 +239,9 @@ function valueFor(field: Field, { value, list }: Asked, { place, before, mayLose
     default: {
       let json: Json
       try {
-        json = JSON.parse(value) as Json
-      } catch {
-        throw new BadInput(`${name} takes JSON${field.type === 'Location' ? ', such as {"lat":52.52,"lon":13.4}' : ''}.`)
+        json = jsonOfText(name, value)
+      } catch (error) {
+        throw error instanceof BadInput ? error : new BadInput(`${name} takes JSON${field.type === 'Location' ? ', such as {"lat":52.52,"lon":13.4}' : ''}.`)
       }
       if (field.type === 'Location' && !(isObject(json) && typeof json.lat === 'number' && typeof json.lon === 'number')) throw new BadInput(`${name} takes a place, such as {"lat":52.52,"lon":13.4}.`)
       return json
@@ -249,7 +252,7 @@ const linkTo = (what: What, named: string, place: Place): JsonObject => ({ sys: 
 function checkChoice(field: Field, all: readonly string[]): void {
   const choices = choicesOf(field)
   const wrong = choices.length === 0 ? undefined : all.find((one) => !choices.includes(one))
-  if (wrong !== undefined) throw new BadInput(`"${field.name}" does not take "${wrong.slice(0, 100)}". It takes ${choices.slice(0, 50).map((one) => `"${one}"`).join(', ')}.`)
+  if (wrong !== undefined) throw new BadInput(`"${field.name}" does not take "${startOf(wrong, 100)}". It takes ${choices.slice(0, 50).map((one) => `"${one}"`).join(', ')}.`)
 }
 
 interface Change { field: Field; language: Language; value: Json | null }

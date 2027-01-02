@@ -33,6 +33,14 @@ export const SignIn = z.object({
   clientSecret: Secret.nullable(),
   groupsClaim: Name,
   scopes: z.array(Name).max(30),
+  /** An address counts although the service does not say that it is verified, as Microsoft Entra ID never says it. */
+  trustAddresses: z.boolean().default(false),
+  /** The services of before, of which the customer said that their people are the same: who comes is found once more by the address that the service of today calls verified (docs/agents/change-sign-in.md).
+   *  None: they are other people. Null: there was no other service, or nobody was asked. */
+  formerly: z.array(z.object({ issuer: z.string().min(1).max(500), until: z.iso.date() })).max(10).nullable().default(null),
+})
+const written = ({ clientSecret: _, trustAddresses, formerly, ...rest }: z.infer<typeof SignIn>) => ({
+  ...rest, ...(trustAddresses && { trustAddresses }), ...(formerly && { formerly: formerly.map(({ issuer, until }) => ({ issuer, people: 'address', until })) }),
 })
 
 const BucketAt = z.object({ endpoint: z.string().max(500), region: Name, name: Name, accessKeyId: Name, secretAccessKey: Secret })
@@ -194,8 +202,7 @@ const CHECK_SETTINGS = { name: 'Does this Runtime work? (Nexgile)', timeZone: 'U
 const NO_SIGN_IN = { issuer: 'https://sign-in.invalid', clientId: 'nobody' }
 function signInOf({ signIn }: Spec): object {
   if (!signIn) return NO_SIGN_IN
-  const { clientSecret, ...rest } = signIn
-  return { ...rest, ...(clientSecret !== null && { clientSecret: { env: ENV.client } }) }
+  return { ...written(signIn), ...(signIn.clientSecret !== null && { clientSecret: { env: ENV.client } }) }
 }
 
 /** Who is administrator in some area: these groups of the sign-in service, and these people. */
@@ -211,9 +218,9 @@ const SIGN_IN_SECRET = 'SIGN_IN_SECRET'
  * files and its keys they write themselves. `secrets`: the names of those that it needs.
  */
 export function settingsToTake({ settings, secrets, signIn, studio }: Pick<Spec, 'settings' | 'secrets' | 'signIn' | 'studio'>): { text: string; secrets: string[] } {
-  const { clientSecret = null, ...rest } = signIn ?? {}
+  const clientSecret = signIn?.clientSecret ?? null
   const ours = {
-    ...(signIn && { signIn: { ...rest, ...(clientSecret !== null && { clientSecret: { env: SIGN_IN_SECRET } }) } }),
+    ...(signIn && { signIn: { ...written(signIn), ...(clientSecret !== null && { clientSecret: { env: SIGN_IN_SECRET } }) } }),
     releases: { keys: studio.keys },
   }
   const { text, isIn } = withAddress(settings.endsWith('\n') || settings === '' ? settings : `${settings}\n`, studio.address)

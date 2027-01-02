@@ -47,7 +47,9 @@ async function keep(env: ChatEnv, tx: OrgTx, program: ProgramRow, read: Extract<
   const isTold = program.pausedAt === null && (await tellMessage(tx, program.id, event, env.now()))
   // what another program writes, and a sign on a message, belong to no conversation with the bot
   if (event.kind === 'marked' || (event.isAside && event.stranger === 'bot')) return isTold ? 'told' : 'aside'
-  if ((event.isAside || (event.kind === 'changed' && !event.isCall) || event.kind === 'deleted') && !(await isKnownPlace(tx, program.id, place.id))) return isTold ? 'told' : 'aside'
+  // a change or a deletion can be here before its message, which the chat program brings once more when nobody has taken it
+  const isForBot = place.isPrivate || event.isCall === true
+  if ((event.kind === 'changed' || event.kind === 'deleted' ? !isForBot : event.isAside) && !(await isKnownPlace(tx, program.id, place.id))) return isTold ? 'told' : 'aside'
   if (!(await keepEvent(tx, program.id, event, place.id, new Date(env.now())))) return 'again'
   await enqueueHear(tx, { programId: program.id, place: place.id })
   return 'kept'

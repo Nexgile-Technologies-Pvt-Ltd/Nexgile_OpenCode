@@ -1715,6 +1715,8 @@ export interface ElectronAPI {
     actOnGoal(workspaceId: string, projectIdOrSlug: string, action: import('@nexgile/shared/threads/goals').GoalAction, version: number): Promise<import('@nexgile/shared/threads/goals').GoalView>
     /** AUT-7: measures once and keeps nothing. */
     tryGoal(workspaceId: string, projectIdOrSlug: string, goal: import('@nexgile/shared/threads/goals').GoalInput): Promise<import('@nexgile/shared/threads/goals').GoalTried>
+    /** #2470: approved numbers of the company map that can measure a goal and that the person may ask for, by words of their names. */
+    findGoalNumbers(workspaceId: string, projectIdOrSlug: string, words: string): Promise<import('@nexgile/shared/threads/goals').GoalNumbers>
     /** THR-07: What went wrong?: one request over the thread; its answer is kept on the thread. */
     runInsights(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-07: Use this change: What went wrong?'s change made to the project's instructions. */

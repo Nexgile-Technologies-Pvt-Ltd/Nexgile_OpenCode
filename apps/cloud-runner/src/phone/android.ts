@@ -2,9 +2,10 @@
  * One Android phone (MCH-8), as the panel and the agents use it. Its picture, touches, keys, clipboard and place go through the emulator's own service
  * (`grpc.ts`), and the rest through the Android Debug Bridge (`adb.ts`).
  */
-import { createReadStream, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { BrowserPanelInput, PhoneAction } from '@nexgile/shared/protocol'
+import { openReal } from '@nexgile/shared/utils/open-real'
 import type { ScreenPixels } from '../screen/picture.ts'
 import type { SurfaceDriver } from '../screen/surface.ts'
 import { AdbError, quoted, type Adb } from './adb.ts'
@@ -35,6 +36,8 @@ const KEYS: Readonly<Record<string, number>> = {
 }
 /** How long Android's services may take to start again. Without the help of the processor it is minutes. */
 const RESTART_LIMIT_MS = 15 * 60_000
+/** A real phone has its network some seconds later than it says that it has started, or that flight mode is off. */
+const NETWORK_LIMIT_MS = 20_000
 
 const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 
@@ -69,6 +72,8 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   /** Its natural size, and how it is held: quarter turns from upright. */
   private quarters = 0
   private installed = new Map<string, { at: string; folder: string }>()
+  /** Of fields, by the app and their id. */
+  private readonly hints = new Map<string, string>()
 
   constructor(
     private readonly adb: Adb,
@@ -80,6 +85,15 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   get size(): { width: number; height: number } {
     const { width, height } = this.natural
     return this.quarters % 2 === 0 ? { width, height } : { width: height, height: width }
+  }
+
+  /** Whether an app on it reaches anything; waits for that up to `limitMs`. */
+  async isConnected(limitMs = NETWORK_LIMIT_MS): Promise<boolean> {
+    for (const until = performance.now() + limitMs; ;) {
+      if ((await this.adb.shell(`ip route get ${WAY_OUT.split(':')[0]}`, { limitMs: 30_000 })).code === 0) return true
+      if (performance.now() >= until) return false
+      await pause(300)
+    }
   }
 
   // -- Its start -----------------------------------------------------------------------
@@ -253,7 +267,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
 
   // -- What it can do beside ------------------------------------------------------------------
 
-  async act(action: PhoneAction): Promise<void> {
+  async act(action: PhoneAction): Promise<string | void> {
     switch (action.do) {
       case 'back': case 'home': case 'recents':
         await this.adb.run(`input keyevent ${BUTTON[action.do]}`)
@@ -263,6 +277,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
         return
       case 'network':
         await this.adb.run(`cmd connectivity airplane-mode ${action.on ? 'disable' : 'enable'}`)
+        if (action.on && !(await this.isConnected())) return 'Flight mode is off, and the phone still looks for its network. Give it a moment before an app needs it.'
         return
       case 'dark':
         await this.adb.run(`cmd uimode night ${action.on ? 'yes' : 'no'}`)
@@ -296,12 +311,14 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private async speak(language: string): Promise<void> {
     const { app, language: spoken } = await this.settings()
     if (spoken === language) return
+    this.hints.clear()
     // Android writes that it has started once more, and does not take it back by itself when only its services end
     const words = `settings put system system_locales ${quoted(language)}; setprop persist.sys.locale ${quoted(language)} && setprop sys.boot_completed 0 && setprop ctl.restart zygote`
     await this.adb.run(`su 0 sh -c ${quoted(words)}`, { limitMs: 60_000 })
     for (const until = performance.now() + RESTART_LIMIT_MS; performance.now() < until;) {
       await pause(250)
       if (!(await hasStarted(this.adb).catch(() => false)) || !(await this.prepare().then(() => this.settings()).then(() => true, () => false))) continue
+      if ((await this.settings()).hasNetwork) await this.isConnected()
       // Who changes the language wants to see the app in it
       if (app && (await this.packages()).has(app)) await this.open(app)
       return
@@ -313,11 +330,15 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
 
   async screen(): Promise<PhoneScreen> {
     let said = ''
+    // It writes to a file alone: without a terminal Android has no /dev/tty
+    const file = `/data/local/tmp/nexgile-screen-${randomUUID()}.xml`
     // It says no while something still moves
     for (let tries = 0; tries < 3; tries++) {
-      said = (await this.adb.shell('uiautomator dump /dev/tty', { limitMs: 60_000 })).out
-      if (said.includes('<hierarchy')) {
-        const screen = screenOf(said)
+      const { out, error } = await this.adb.shell(`uiautomator dump ${file}; cat ${file}; rm -f ${file}; dumpsys input_method | grep -aE 'hintText=|packageName='`, { limitMs: 60_000 })
+      said = `${error} ${out}`
+      if (out.includes('<hierarchy')) {
+        const [xml = '', keyboard] = out.split('</hierarchy>')
+        const screen = screenOf(xml, keyboard, this.hints)
         this.noteTurn(screen.quarters % 2 !== 0)
         return screen
       }
@@ -329,13 +350,21 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   // -- Apps -----------------------------------------------------------------------------------------
 
   async install(path: string): Promise<InstalledApp> {
-    const before = await this.packages()
-    const { size } = statSync(path)
-    const said = await this.adb.feed(`cmd package install -r -t -S ${size}`, createReadStream(path), INSTALL_LIMIT_MS)
-    if (!/^Success/m.test(said)) throw new Error(whyNotInstalled(said))
-    const now = await this.packages()
-    const app = [...now].find(([name, at]) => before.get(name) !== at)?.[0]
-    return app ? { app } : {}
+    // Open before anything is asked of the phone: a command hears that, and could put a link to another file in its place. What goes to a phone any command can read
+    const file = await openReal(path)
+    if (!file) throw new Error('This file went, or became another one, while it was looked at. Nothing was installed.')
+    try {
+      const before = await this.packages()
+      this.hints.clear()
+      const { size } = await file.stat()
+      const said = await this.adb.feed(`cmd package install -r -t -S ${size}`, file.createReadStream({ autoClose: false }), INSTALL_LIMIT_MS)
+      if (!/^Success/m.test(said)) throw new Error(whyNotInstalled(said))
+      const now = await this.packages()
+      const app = [...now].find(([name, at]) => before.get(name) !== at)?.[0]
+      return app ? { app } : {}
+    } finally {
+      await file.close()
+    }
   }
 
   /**

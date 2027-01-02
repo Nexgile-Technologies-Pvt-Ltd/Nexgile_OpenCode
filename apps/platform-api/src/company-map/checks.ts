@@ -8,7 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { sourceChanges, type DatabaseNeed, type SourceNow } from '@nexgile/agent-ontology/evidence'
 import { aloneBecause, hasSource, recordChecks, riskOf, type CheckResult, type EntryContent } from '@nexgile/agent-ontology/entry'
-import { BIDI_CONTROLS_MESSAGE, COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapCheckResult, type CompanyMapDecided, type CompanyMapKey, type CompanyMapTried, type CompanyMapTry } from '@nexgile/platform-client'
+import { BIDI_CONTROLS_MESSAGE, COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapCheckResult, type CompanyMapDecided, type CompanyMapKey, type CompanyMapKind, type CompanyMapTried, type CompanyMapTry } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { isAskedState } from '../data-connections/seen.ts'
 import { digestOf } from '../studio/ontology/store.ts'
@@ -16,7 +16,7 @@ import { earliestToday } from '../studio/ontology/view.ts'
 import { askerOf, type OpenSources } from './access.ts'
 import { isGroup, keysIn, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
-import { lookingFor, MapRefused, onlyOpen, record, type Decider, type Doer, type MapEnv } from './service.ts'
+import { lookingFor, MapRefused, onlyOpen, record, tablePlace, type Decider, type Doer, type MapEnv } from './service.ts'
 import { tablesOf } from './sources/contents.ts'
 import type { Asker } from './sources/store.ts'
 import { asEntry, beginWrite, endWrite, fromEntry, lockMap, readEntries, readEntry, readNamed, writeAbout, writeEntries, type CompanyEntry, type NewRow } from './store.ts'
@@ -26,7 +26,7 @@ import { engineOf, isCutAt } from './watch/look.ts'
 import { needsOfEntries } from './watch/needs.ts'
 
 /** The names of the results: the page has a sentence for each. The last two are said only when something is wrong. */
-export const CHECKS = { complete: 'complete', names: 'names', tables: 'tables', days: 'days', oneName: 'one name', joins: 'joins' } as const
+export const CHECKS = { complete: 'complete', names: 'names', tables: 'tables', days: 'days', oneName: 'one name', joins: 'joins', leads: 'leads' } as const
 
 /** The tables of these sources, as this person may ask them, with their columns. None of a source that nobody has read yet. */
 async function sourcesRead(tx: OrgTx, now: number, asker: Asker, keys: ReadonlySet<string>): Promise<Map<string, SourceNow>> {
@@ -55,8 +55,8 @@ function needsIn({ kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Arr
 }
 
 /** What can be checked about this content without asking a source. */
-export async function lookAt(tx: OrgTx, { open, asker, now }: { open: OpenSources; asker: Asker; now: number }, entry: Pick<CompanyEntry, 'kind' | 'content'>): Promise<{ problems: CompanyMapTried['problems']; results: CompanyMapCheckResult[] }> {
-  const problems = await problemsOf(tx, open, entry)
+export async function lookAt(tx: OrgTx, { open, asker, now, lacks = [] }: { open: OpenSources; asker: Asker; now: number; /** What is missing in it beside what is looked at here. */ lacks?: CompanyMapTried['problems'] }, entry: Pick<CompanyEntry, 'kind' | 'content'>): Promise<{ problems: CompanyMapTried['problems']; results: CompanyMapCheckResult[] }> {
+  const problems = [...lacks, ...(await problemsOf(tx, open, entry))]
   const results: CompanyMapCheckResult[] = [problems.length === 0 ? { name: CHECKS.complete, outcome: 'passed', note: null } : { name: CHECKS.complete, outcome: 'failed', note: problems.slice(0, 5).map(({ path, message }) => `${path.join('.')}: ${message}`).join('\n').slice(0, L.checkNote) }]
   const { rows, known } = await readNamed(tx, entry.kind, entry.content, open)
   const there = new Set(rows.flatMap(({ removed, entry: { kind, content } }) => (removed ? [] : [nameOf({ kind, id: content.id })])))
@@ -75,8 +75,8 @@ export async function lookAt(tx: OrgTx, { open, asker, now }: { open: OpenSource
       : unread.size > 0 ? { name: CHECKS.tables, outcome: 'not_run', note: `The tables of ${[...unread].join(', ')} were not read yet.`.slice(0, L.checkNote) } : { name: CHECKS.tables, outcome: 'passed', note: null })
   }
   const warnings = await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
-  for (const [name, code] of [[CHECKS.oneName, 'same_name'], [CHECKS.joins, 'not_joined']] as const) {
-    const said = warnings.filter((one) => one.code === code)
+  for (const [name, codes] of [[CHECKS.oneName, ['same_name', 'same_id']], [CHECKS.joins, ['not_joined']], [CHECKS.leads, ['leads_kept']]] as const) {
+    const said = warnings.filter(({ code }) => (codes as readonly string[]).includes(code))
     if (said.length > 0) results.push({ name, outcome: 'failed', note: said.map(({ text }) => text).join(' ').slice(0, L.checkNote) })
   }
   const until = isGroup(entry.content.valid) ? entry.content.valid.until : undefined
@@ -92,6 +92,11 @@ async function sourceOf(tx: OrgTx, open: OpenSources, key: CompanyMapKey): Promi
   return cut?.more === false ? cut.content.source : undefined
 }
 
+/** What saving puts into a new entry by itself. While one of them is missing nobody hears of a mistake in the rest, such as in a formula that somebody is typing. */
+const withAdded = (kind: CompanyMapKind, content: EntryContent, now: number): EntryContent =>
+  ({ source: tablePlace(kind, content) ?? { kind: 'person', ref: 'person:new' }, owner: 'person:new', valid: { from: new Date(now).toISOString().slice(0, 10), until: null }, ...content })
+const isAdded = ({ path }: CompanyMapTried['problems'][number], content: EntryContent): boolean => path.length === 1 && ['source', 'owner', 'valid'].includes(path[0]!) && content[path[0]!] === undefined
+
 /** Tries a content that nobody has saved. Nothing of it is kept. */
 export async function tryContent(env: MapEnv, tx: OrgTx, viewer: Decider['viewer'] | Parameters<typeof lookingFor>[2], { kind, id, content: sent }: z.output<typeof CompanyMapTry>): Promise<CompanyMapTried> {
   const { open } = await lookingFor(env, tx, viewer)
@@ -104,7 +109,9 @@ export async function tryContent(env: MapEnv, tx: OrgTx, viewer: Decider['viewer
   if ((await digestOf({ kind: kind as 'object', content })) === null) return no('This holds a value that no entry can have, such as a number with a point. Write it as a text.')
   await onlyOpen({ tx, open }, kind, content)
   const entry = { kind, content } as CompanyEntry
-  const { problems, results } = await lookAt(tx, { open, asker: askerOf(viewer), now: env.now() }, entry)
+  const now = env.now()
+  const lacks = id === undefined ? (await problemsOf(tx, open, entry)).filter((one) => isAdded(one, content)) : []
+  const { problems, results } = await lookAt(tx, { open, asker: askerOf(viewer), now, lacks }, lacks.length > 0 ? { kind, content: withAdded(kind, content, now) } : entry)
   return { problems, checks: results, risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)) }
 }
 

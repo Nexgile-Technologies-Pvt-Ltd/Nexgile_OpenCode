@@ -3,20 +3,24 @@
  * person is read here, so that nothing of another source can come into a question, an answer or an example.
  */
 import { createHash } from 'node:crypto'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { isSameTerm, wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
-import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
+import { type CompanyMapKind, MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
 import { memberNow } from '../../authz/own-roles.ts'
+import { shutTables } from '../../data-connections/ask.ts'
 import { fits, type KeptNote, notesFor } from '../../data-connections/notes.ts'
 import { pageOfPages } from '../../data-connections/pages.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { ofTheDay } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
 import { stateOf } from '../../data-connections/views.ts'
-import { countingEntries } from '../counting.ts'
+import { type CountingEntry, countingEntries } from '../counting.ts'
+import { asNodes, nameOf, namesIn, partsIn, tablesBehind } from '../needs.ts'
 import { mapFor, meaningsOn } from '../notes/meanings.ts'
 import { sourceKeyOf } from '../notes/store.ts'
+import { titleOf } from '../store.ts'
 import type { MapAt } from '../tried.ts'
 
 export interface Asker {
@@ -102,27 +106,41 @@ export interface Offer extends MapAskExample {
   score: number
   /** Of a word that people explained: the table whose name, or a column of which, has it. What a word such as "week" counts is not to be seen, so it is no good example. Of a table that people or the map say something about: itself. */
   near?: string | null
+  /** Of a word of the map: one source of each of these lists has to answer, by their names. Without it the offer is of its own source alone. */
+  needs?: string[][]
+  /** What the word stands for in the map. */
+  stands?: string | undefined
 }
+/** The tables of these sources of which this person may see no row, as `<source> <schema>.<table>`: a question that reads one of them is refused, so none is offered. */
+const shutIn = async (tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'tables'>>): Promise<Set<string>> =>
+  new Set((await Promise.all(sources.map(async ({ row, tables }) => [...(await shutTables(tx, row, tables, asker))].map((table) => `${row.name} ${table}`)))).flat())
+/** Whether it has an answer while this source gives none. */
+export const isWithout = (source: string, { connection, needs = [] }: Offer): boolean => connection !== source && !needs.some((names) => names.every((name) => name === source))
+const isShared = (word: string, own: readonly string[]): boolean => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))
 /**
  * What this person can ask, without a model: the pages that people kept, the words that they explained, and the tables. Each of them has an answer today. Those that share words
  * with `question` come first, for a question that cannot be answered.
  */
-export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'notes' | 'tables'>>, question = ''): Promise<Offer[]> {
+export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'notes' | 'tables'>>, now: Date, question = ''): Promise<Offer[]> {
   if (sources.length === 0) return []
   const words = wordsOf(question)
-  const isShared = (word: string, own: readonly string[]): boolean => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))
   const score = (text: string): number => { const own = wordsOf(text); return words.length === 0 ? 0 : words.filter((word) => isShared(word, own)).length }
   const open = new Set(sources.map(({ row }) => row.id))
   const pages = (await pageOfPages(tx, { asker: { ...asker, map: null }, limit: 100 })).flatMap(({ title, connection }) => (connection && open.has(connection.id) ? [{ title, connection }] : []))
+  const names = sources.some(({ notes }) => notes.some(({ needs }) => needs !== undefined)) ? new Map(await Promise.all(sources.map(async ({ row }) => [await sourceKeyOf(tx, row.id), row.name] as const))) : new Map<string | null, string>()
+  const shut = await shutIn(tx, asker, sources)
+  // the map is read for it only where a table is closed for this person
+  const isNone = shut.size === 0 ? () => false : givesNothing(await aroundFor(tx, asker, sources, now, ['object', 'thing', 'number', 'word']), ({ place }) => shut.has(place))
   const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
   for (const { row, notes, tables } of sources) {
     const named = tables.map(({ schema, name, columns }) => ({ table: `${schema}.${name}`, own: wordsOf(name), columns: columns.flatMap((column) => wordsOf(column.name)) }))
-    for (const { term, scope, stopped } of notes) {
-      // a word of the whole company says nothing of what this source can count, and one that is stopped gives no answer now
-      if (term === null || scope !== undefined || stopped !== undefined) continue
+    for (const { entry, term, scope, stopped, needs, stands } of notes) {
+      // a word of the whole company says nothing of what this source can count, and one that is stopped, or that needs a table of which this person sees no row, gives no answer now
+      if (term === null || scope !== undefined || stopped !== undefined || (entry !== undefined && isNone(entry))) continue
       const own = wordsOf(term)
       const near = named.find((table) => own.some((word) => isShared(word, table.own))) ?? named.find((table) => own.some((word) => isShared(word, table.columns)))
-      offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null })
+      if (entry === undefined && near && shut.has(`${row.name} ${near.table}`)) continue
+      offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null, stands, ...(needs && { needs: needs.map((keys) => keys.flatMap((key) => names.get(key) ?? [])).filter((of) => of.length > 0) }) })
     }
   }
   for (const { row, tables, notes } of sources) {
@@ -131,25 +149,71 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
       const warned = notes.some((note) => note.table === table.name && note.schema === table.schema && /\b(?:never|not use|don't use|nie|nicht|old copy|alte kopie|test)\b/i.test(note.note.slice(0, 80)))
       const known = notes.some((note) => note.table === table.name && note.schema === table.schema)
       const text = `${table.schema}.${table.name}`
-      if (!warned) offers.push({ kind: 'table', text, connection: row.name, score: score(table.name), near: known ? text : null })
+      if (!warned && !shut.has(`${row.name} ${text}`)) offers.push({ kind: 'table', text, connection: row.name, score: score(table.name), near: known ? text : null })
     }
   }
   const seen = new Set<string>()
   const once = offers.filter(({ kind, text }) => { const key = `${kind} ${text.toLowerCase()}`; return !seen.has(key) && seen.add(key) })
-  return once.map((offer, at) => ({ offer, at })).sort((a, b) => b.offer.score - a.offer.score || a.at - b.at).map(({ offer }) => offer)
+  const sorted = once.map((offer, at) => ({ offer, at })).sort((a, b) => b.offer.score - a.offer.score || a.at - b.at).map(({ offer }) => offer)
+  if (words.length === 0) return sorted
+  // "Customer" and "Kunde" say the same: whoever asks gets the one that is nearer to their own words
+  const said = new Set<string>()
+  return sorted.filter(({ stands }) => stands === undefined || (!said.has(stands) && said.add(stands)))
 }
-/** The same, and a table that the map has says so. Nothing is read when there are examples enough without a table. */
+/** The entries of the map that count for this person, and what these sources are called, by their keys there. */
+interface Around { entries: CountingEntry[]; names: ReadonlyMap<string, string> }
+async function aroundFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row'>>, now: Date, kinds: CompanyMapKind[]): Promise<Around> {
+  const standing = await memberNow(tx, asker.userId)
+  const { entries } = standing ? await countingEntries(tx, { userId: asker.userId, standing, isPerson: false, readers: asker.readers }, { now, kinds }) : { entries: [] }
+  const keys = entries.length === 0 ? [] : await Promise.all(sources.map(async ({ row }) => [await sourceKeyOf(tx, row.id), row.name] as const))
+  return { entries, names: new Map(keys.flatMap(([key, name]) => (key === null ? [] : [[key, name] as const]))) }
+}
+/** The source and the table of an object, as one text. */
+const placeIn = (names: Around['names'], { questions, table }: EntryContent): { connection: string; place: string } | undefined => {
+  const connection = names.get(String((questions as { connection?: unknown } | undefined)?.connection))
+  return connection === undefined ? undefined : { connection, place: `${connection} ${String(table)}` }
+}
+/** Whether an entry, by its name such as `number/turnover`, has no answer while these tables give none: a thing where each place of it is one of them, and everything else where one that it needs is. */
+function givesNothing({ entries, names }: Around, isGone: (at: { connection: string; place: string }) => boolean): (name: string) => boolean {
+  const byName = new Map(entries.map((entry) => [nameOf(entry), entry]))
+  const known = asNodes(entries)
+  const isNone = (name: string, depth: number): boolean => {
+    const entry = byName.get(name)
+    if (!entry || depth > 4) return false
+    const { kind, content } = entry
+    if (kind === 'object') { const at = placeIn(names, content); return at !== undefined && isGone(at) }
+    if (kind === 'thing') { const parts = partsIn(content); return parts.length > 0 && parts.every(({ object }) => isNone(`object/${object}`, depth + 1)) }
+    return [...namesIn(kind, content, known), ...tablesBehind(kind, content, known)].some((key) => isNone(nameOf(key), depth + 1))
+  }
+  return (name) => isNone(name, 0)
+}
+/** What the map calls the tables of these sources, by the name of the source and the table. */
+const titlesIn = ({ entries, names }: Around): Map<string, string> => new Map(entries.filter(({ kind }) => kind === 'object').flatMap(({ content }) => { const at = placeIn(names, content); return at ? [[at.place, titleOf(content)] as const] : [] }))
+/** The same, and a table that the map has says so, by its name there. Nothing is read when there are examples enough without a table. */
 async function withMapTables(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row'>>, offers: Offer[], now: Date): Promise<Offer[]> {
-  const standing = offers.filter(({ kind }) => kind !== 'table').length < 4 ? await memberNow(tx, asker.userId) : null
-  const { entries } = standing ? await countingEntries(tx, { userId: asker.userId, standing, isPerson: false, readers: asker.readers }, { now, kinds: ['object'] }) : { entries: [] }
-  if (entries.length === 0) return offers
-  const names = new Map((await Promise.all(sources.map(async ({ row }) => [await sourceKeyOf(tx, row.id), row.name] as const))).flatMap(([key, name]) => (key === null ? [] : [[key, name] as const])))
-  const inMap = new Set(entries.flatMap(({ content: { table, questions } }) => { const name = names.get(String((questions as { connection?: unknown } | undefined)?.connection)); return name === undefined ? [] : [`${name} ${String(table)}`] }))
-  return offers.map((offer) => (offer.kind === 'table' && !offer.near && inMap.has(`${offer.connection} ${offer.text}`) ? { ...offer, near: offer.text } : offer))
+  if (offers.filter(({ kind }) => kind !== 'table').length >= 4) return offers
+  const tables = titlesIn(await aroundFor(tx, asker, sources, now, ['object']))
+  return offers.map((offer) => { const title = offer.kind === 'table' ? tables.get(`${offer.connection} ${offer.text}`) : undefined; return title === undefined ? offer : { ...offer, text: title, near: offer.near ?? offer.text } })
+}
+/**
+ * What comes closest, for whoever reads it: a table by the name that the map has for it, and no name twice. A table that the map left out, and that is called like one of its things, is an old copy
+ * or one of the places of it: the thing is what somebody asks about. Where each place of the thing gives no answer now, such a table leads to nothing all the same, so it is left out. `without`: the
+ * source that gives none.
+ */
+export async function inNamesOfMap(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'tables'>>, closest: readonly MapAskExample[], now: Date, without?: string): Promise<MapAskExample[]> {
+  const [around, shut] = [await aroundFor(tx, asker, sources, now, ['object', 'thing']), await shutIn(tx, asker, sources)]
+  const [tables, things, isNone] = [titlesIn(around), around.entries.filter(({ kind }) => kind === 'thing'), givesNothing(around, ({ connection, place }) => connection === without || shut.has(place))]
+  const thingFor = (table: string) => { const own = wordsOf(table.split('.').at(-1)!); return things.find(({ title }) => { const words = wordsOf(title); return words.length > 0 && words.every((word) => isShared(word, own)) }) }
+  const named = closest.flatMap((one) => {
+    const own = one.kind === 'table' ? tables.get(`${one.connection} ${one.text}`) : one.text
+    const thing = own === undefined ? thingFor(one.text) : undefined
+    return thing && isNone(nameOf(thing)) ? [] : [{ ...one, text: own ?? thing?.title ?? one.text }]
+  })
+  return named.filter((one, at) => named.findIndex(({ kind, text }) => kind === one.kind && text === one.text) === at)
 }
 /** What the page Ask offers before anybody has asked. */
 export const firstExamples = async (tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'notes' | 'tables'>>, now: Date): Promise<MapAskExample[]> =>
-  examplesOf(await withMapTables(tx, asker, sources, await offersFor(tx, asker, sources), now))
+  examplesOf(await withMapTables(tx, asker, sources, await offersFor(tx, asker, sources, now), now))
 
 export const exampleOf = ({ kind, text, connection }: Offer): MapAskExample => ({ kind, text: text.slice(0, 600), connection })
 

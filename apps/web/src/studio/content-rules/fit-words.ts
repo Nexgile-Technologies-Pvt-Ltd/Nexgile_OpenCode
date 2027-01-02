@@ -1,6 +1,7 @@
 /** Whether an agent works on a text, in words and without React (GRD-5, docs/agents/only-these-topics.md): by its topics, and by its sense. */
 import type { TFunction } from 'i18next'
 import { NOT_HEARD, TOPICS_BY_MEANING, TRIED_LIMITS } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioRuleTry, StudioTriedFit } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
@@ -64,7 +65,7 @@ export const asksForModel = ({ topics }: StudioTriedFit): boolean => topics?.by 
 // ── the talk before ──────────────────────────────────────────────────────────
 
 /** The last ones count: a longer talk loses its beginning. */
-export const withSaid = (before: Talk, ...said: Talk): Talk => [...before, ...said.flatMap((one) => (one.text.trim() === '' ? [] : [{ ...one, text: one.text.trim().slice(0, TRIED_LIMITS.beforeChars) }]))].slice(-TRIED_LIMITS.before)
+export const withSaid = (before: Talk, ...said: Talk): Talk => [...before, ...said.flatMap((one) => (one.text.trim() === '' ? [] : [{ ...one, text: startOf(one.text.trim(), TRIED_LIMITS.beforeChars) }]))].slice(-TRIED_LIMITS.before)
 /** The talk as the agent hears it at the next message: the text or, when it did not go on, that something is left out, and what the person has read instead. */
 export const afterTried = (before: Talk, text: string, { agent, says, topics }: StudioTriedFit): Talk =>
   withSaid(before, { by: 'person', text: agent !== 'none' ? text : NOT_HEARD[topics === null ? 'no_sense' : 'off_topic'] }, ...(says === null ? [] : [{ by: 'agent' as const, text: says }]))

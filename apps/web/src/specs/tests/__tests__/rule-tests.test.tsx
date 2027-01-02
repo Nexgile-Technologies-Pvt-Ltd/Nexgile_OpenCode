@@ -280,6 +280,11 @@ describe('the evidence of an open point', () => {
     expect(html).toContain(`href="/o/acme-dev/specs/NEX/tests/runs/${ID(6)}?execution=${ID(5)}"`)
     expect(html.match(/This result was taken back since/g)).toHaveLength(1)
   })
+  test('with more tests than are listed it says how many older ones there are', () => {
+    expect(render(<TestsOfPoint tests={[found()]} at={PLACE} />)).not.toContain('data-point-tests-more')
+    expect(textOf(render(<TestsOfPoint tests={[found()]} more={1} at={PLACE} />))).toContain('1 older test is not listed.')
+    expect(textOf(render(<TestsOfPoint tests={[found()]} more={1_204} at={PLACE} />))).toContain('1,204 older tests are not listed.')
+  })
 })
 
 describe('Draft test cases on a feature document', () => {

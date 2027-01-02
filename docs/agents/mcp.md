@@ -23,6 +23,7 @@ url: https://tools.example.com/mcp
 sign_in: bearer                # or none, { header: x-api-key }, { oauth: … }: the program itself, or { person: … }: the account of each person
 protocol: 2026-07-28           # only when the version has to be fixed; without it, the newer one is tried first
 pass_on: [x-acme-tenant]       # headers from the start of a run that go along with each call
+number_header: x-correlation-id  # the server hears our number in it: http.md#our-number-in-their-log. Not one of pass_on
 allow:                         # what of the server may be used here. Without it, whatever a package names and its owner has approved
   tools: [get_order, find_customer]
   texts: ["docs://handbook/{topic}"]

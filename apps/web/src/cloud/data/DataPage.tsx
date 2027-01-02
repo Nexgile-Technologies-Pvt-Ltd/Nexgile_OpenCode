@@ -43,6 +43,7 @@ import { RowsCard } from './RowsCard'
 import { SeenCard } from './SeenCard'
 import { TryCard } from './TryCard'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
@@ -88,8 +89,8 @@ function Connections({ slug, onOff }: PartProps) {
   const { value } = read
   const items = value?.items ?? []
   usePeriodicRefresh(read.again, items.some(({ isChecking }) => isChecking) ? CHECKING_MS : REREAD_MS)
-  const words = text.trim().toLowerCase()
-  const found = words === '' ? items : items.filter((one) => `${one.name} ${one.about} ${systemTitle(one)}`.toLowerCase().includes(words))
+  const words = text.trim()
+  const found = items.filter((one) => holdsWords(words, one.name, one.about, systemTitle(one)))
   const manages = value?.may.manage ?? false
   const isMapOn = useSetFlag(MAP_FLAG, orgId)
   return (
@@ -215,11 +216,11 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       {manages && state === 'choose' && catalogue && <Notice tone="info">{t('web.data.one.chooseNow')}</Notice>}
       <SettingsCard id="data-facts" title={t('web.data.one.title')} icon={Database}><Facts connection={connection} /></SettingsCard>
       {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} onConfirm={() => change({ confirmsReading: true })} />}
-      <SeenCard connection={connection} onSave={change} onOld={read.again} />
+      <SeenCard connection={connection} isReading={read.reading} onSave={change} onOld={read.again} />
       {connection.rows.by === 'own_account' && <OwnAccountCard connection={connection} onChanged={read.put} />}
       {manages && ((isMapOn && !personal) || hasRule(connection)) && (
         <>
-          <RowsCard connection={connection} onSave={change} onOld={read.again} />
+          <RowsCard connection={connection} isReading={read.reading} onSave={change} onOld={read.again} />
           {list.value && <TryCard connection={connection} connections={list.value.items} />}
         </>
       )}

@@ -95,7 +95,7 @@ export interface SearchInProgram {
   /** Says to which topics a text belongs where the area has no model that judges (GRD-5). */
   topics: TopicsInSearch
   /** There is another release: look now, and not only at the next round. */
-  ring(): void
+  ring(areaId?: string): void
   part: Part
 }
 
@@ -205,7 +205,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
         return isOn(question.areaId) ? search.ask({ ...question, shelf: { kind: 'release', owner: release } }) : null
       },
     },
-    ring: () => areas().length > 0 && indexer.ring(),
+    ring: (areaId) => void (areas().length > 0 && indexer.ring(areaId)),
     part: {
       name: 'search',
       async start() {
@@ -217,7 +217,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
           for (const area of its) models.of(area)?.model.warm?.()
           void warmSorting(its)
           if (isAtWork) {
-            indexer.ring()
+            for (const area of its) indexer.ring(area)
             reader.ring()
           } else working = Promise.all([indexer.run(over.signal), reader.run(over.signal)])
           isAtWork = true
@@ -227,7 +227,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
         forgetChanges = areaSettings.onChange(({ areaId, names }) => {
           if (names.some((name) => name.startsWith('parts.'))) begin(areas().filter((area) => area === areaId))
           else if (isAtWork && names.includes(`models.${EMBEDDING_ROLE}`)) {
-            indexer.ring()
+            indexer.ring(areaId)
             reader.ring()
           }
         })

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  memberAllows, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAuditedFinding, type StudioFindingsAudit, type StudioFindingState, type StudioSeverity,
+  memberAllows, STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAuditedFinding, type StudioFindingsAudit, type StudioFindingState, type StudioSeverity,
 } from '@nexgile/platform-client'
 import { browserTimeZone, formatDateTime, formatDay, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
@@ -86,7 +86,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   const query = useShellSearch()
   const asked = useMemo(() => auditAskedOf(query), [query])
   const key = JSON.stringify(queryOf(asked))
-  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key)
+  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key, true)
   const { value, error, reading, again } = useKeptFresh(useMemo(() => (may ? async (signal: AbortSignal) => {
     let list: StudioFindingsAudit | null = null
     while (list === null || (list.isMore && list.findings.length < count)) {
@@ -127,7 +127,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
       {list && (
         <>
           <search className="flex min-w-0 flex-wrap items-center gap-2">
-            {(list.projects.length > 1 || asked.project) && <FilterMenu name="project" label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={list.projects.map((project) => ({ key: project.id, label: written(project.title) }))} />}
+            {(list.projects.length > 1 || asked.project) && <FilterMenu name="project" most={L.choices} label={t('studio.findings.all.filter.project')} now={asked.project ?? undefined} onChoose={(project) => onAsked({ project: project ?? null })} options={list.projects.map((project) => ({ key: project.id, label: written(project.title) }))} />}
             <FilterMenu name="state" label={t('studio.findings.filter.state')} now={asked.state ?? undefined} onChoose={(state) => onAsked({ state: (state ?? null) as AuditAsked['state'] })} options={STUDIO_FINDING_STATES.map((state) => ({ key: state, label: t(STATES[state]) }))} />
             <FilterMenu name="severity" label={t('studio.findings.filter.severity')} now={asked.severity ?? undefined} onChoose={(severity) => onAsked({ severity: (severity ?? null) as AuditAsked['severity'] })} options={STUDIO_SEVERITIES.map((severity) => ({ key: severity, label: severityWord(t, severity) }))} />
           </search>

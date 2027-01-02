@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1121 channels.
+1122 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 874 | 0 |
+| Served by runner | 875 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 182 | |
@@ -130,7 +130,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `tasks:validate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `tasks:create` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop; a task's cwd is only a folder inside the checkouts folder or the temporary folder (runner override). |
-| `tasks:generate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:generate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop; the folder that the plan is written in is only one inside the checkouts folder or the temporary folder (runner override). |
 | `tasks:generated` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `tasks:run` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `tasks:pause` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
@@ -698,12 +698,12 @@ Works in the cloud:
 | `skills:create` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:deleteAt` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:setModes` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:marketplaceSearch` | Served by runner | viewer and up | As on the desktop. |
+| `skills:marketplaceSearch` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceSetGithubToken` | Served by runner | owner and up, with `cowork.settings` | A token every member's installs use. |
 | `skills:marketplaceDetail` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:marketplaceInstall` | Served by runner | owner and up, with `cowork.settings` | Installs a skill for every member. |
-| `skills:marketplaceUpdate` | Served by runner | owner and up, with `cowork.settings` | Updates a skill for every member. |
-| `skills:marketplaceUninstall` | Served by runner | owner and up, with `cowork.settings` | Removes a skill for every member. |
+| `skills:marketplaceInstall` | Served by runner | owner and up, with `cowork.settings` | Installs a skill for every member. Paths only inside the workspace's folders (runner override). |
+| `skills:marketplaceUpdate` | Served by runner | owner and up, with `cowork.settings` | Updates a skill for every member. Paths only inside the workspace's folders (runner override). |
+| `skills:marketplaceUninstall` | Served by runner | owner and up, with `cowork.settings` | Removes a skill for every member. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceInstalled` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceResolveUrl` | Served by runner | owner and up, with `cowork.settings` | Fetches a skill repository's address for an install. |
 | `skills:marketplaceScanCancel` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
@@ -1933,7 +1933,7 @@ Works in the cloud:
 
 ### threads
 
-81 channels: 79 work, 2 not offered.
+82 channels: 80 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1980,6 +1980,7 @@ Works in the cloud:
 | `threads:setGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above. A command that measures also needs the terminal right, a source the right to use sources. |
 | `threads:actOnGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: Pause, Resume, End, Measure now and Count from now. |
 | `threads:tryGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: measures once and keeps nothing. Needs what setting it needs. |
+| `threads:findGoalNumbers` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: the numbers of the company map that can measure a goal (`cloud.company_map`), as far as this person may ask for them. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |

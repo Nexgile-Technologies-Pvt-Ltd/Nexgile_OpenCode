@@ -7,6 +7,7 @@
  */
 
 import { execFile } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { GitHubAuthError } from './github-client'
 import { isGitHubDotCom } from './remote-url'
 
@@ -66,7 +67,7 @@ export function ghCandidate(host: string): TokenCandidate {
       const cached = ghTokenCache.get(host)
       if (cached && Date.now() - cached.at < GH_TOKEN_TTL_MS) return Promise.resolve(cached.token)
       return new Promise((done) => {
-        execFile('gh', ['auth', 'token', '--hostname', host], { timeout: 5_000, windowsHide: true }, (error, stdout) => {
+        execFile(programOnPath('gh'), ['auth', 'token', '--hostname', host], { timeout: 5_000, windowsHide: true }, (error, stdout) => {
           const token = error ? null : stdout.trim() || null
           ghTokenCache.set(host, { token, at: Date.now() })
           done(token)

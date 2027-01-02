@@ -11,7 +11,7 @@ import { parse } from 'yaml'
 import type { StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { asPerson, hasDecided, openEntry, readEntry, sendDrafts } from '../support/company-map.ts'
-import { setCompanyMap } from '../support/company-map-ask.ts'
+import { ownSpace, setCompanyMap } from '../support/company-map-ask.ts'
 import { approved, type Erp } from '../support/company-map-changes.ts'
 import { closeShop, setDatabases } from '../support/databases.ts'
 import { inBothThemes, shot, WIDE } from '../support/databases-page.ts'
@@ -199,7 +199,7 @@ test('who may not ask the source reads that and nothing that the map says; who o
     await nothingToPress(his)
     // the map says nothing of a version whose entries he may not see, so nothing of the project either
     await his.goto(`/o/${org.slug}/map/versions`)
-    await expect(his.locator('main')).toContainText(en('companyMap.versions.none'), { timeout: 60_000 })
+    await expect(his.locator('main')).toContainText(en('companyMap.find.nothingForYou'), { timeout: 60_000 })
     await expect(his.locator('[data-map-project]')).toHaveCount(0)
     await nothingToPress(his)
     // from now on he may ask the ERP, and still changes nothing
@@ -465,21 +465,18 @@ test('slow answers, and a sign-in that ends: the page says that it waits, and wh
 })
 
 test('in a personal space the one person takes and gives alone, and no word is about an organisation', async ({ org, browser }) => {
-  const MIA = 'member@acme.test'
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const mia = await context.newPage()
-    await signInAs(mia, MIA, '/account')
+    const space = await ownSpace(mia, org)
     const client = platformClient(mia.request)
-    const { org: personal } = await client.call('me.personalSpace.create', {})
-    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: MIA } }
     await Promise.all([setDatabases(mia.request, space, true), setCompanyMap(mia, space, true), openStudio(mia.request, space)])
     // an entry stays there for ever, so each run has its own
     const id = `bill-${randomUUID().slice(0, 8)}`
     let project: { id: string } | undefined
     try {
       const word = { id, title: 'Bill', description: 'What we ask for.', source: { kind: 'person', ref: 'someone' }, valid: { from: '2026-12-01', until: null }, owner: 'role:finance-lead' }
-      await approved(mia, space, [['word', word as never]], MIA)
+      await approved(mia, space, [['word', word as never]], space.owner.email)
       project = await salesDesk(mia.request, space, [], `Desk ${id}`)
       const noOrganisation = async (what: string) => expect(await mia.locator('body').innerText(), what).not.toMatch(/organisation|\bowners?\b|\badmins?\b|administrator|colleague|\bteam\b/i)
       await openMap(mia, space, project as StudioProject)
@@ -491,7 +488,7 @@ test('in a personal space the one person takes and gives alone, and no word is a
       await noOrganisation('the look')
       await dialog(mia, 'take-from-map').locator('[data-take-from-map]').click()
       await expect(said(mia)).toHaveText(words('taken_one', { number: '1' }), { timeout: 30_000 })
-      await changeInMap(mia, space, `word/${id}`, { description: 'What they pay.' }, MIA)
+      await changeInMap(mia, space, `word/${id}`, { description: 'What they pay.' }, space.owner.email)
       await mia.goto(`/o/${space.slug}/map/versions`)
       const card = mia.locator(`[data-map-project="${project.id}"]`)
       await card.locator('[data-map-newer]').click({ timeout: 60_000 })

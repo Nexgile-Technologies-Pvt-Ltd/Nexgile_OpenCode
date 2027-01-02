@@ -36,7 +36,7 @@ import {
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { likeWords, numberSought } from '../../text-search/like-words.ts'
+import { numberSought } from '../../text-search/like-words.ts'
 import { readsCode } from '../authz.ts'
 import { sayTodayOfPoints } from '../code-today/pages.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
@@ -44,6 +44,7 @@ import { rulesOfNow } from '../rule-certainty.ts'
 import { withoutPlace } from '../said-of-code.ts'
 import { bugsOf, evidenceKeys, evidenceOf, isOtherSinceKept, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
 import { oddityStage, placeJson, placesOfPoints, testsOfPoints } from './oddity-rows.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = OPEN_POINT_LIMITS
 const DAY_MS = 86_400_000
@@ -152,7 +153,7 @@ export function concernsCondition(tx: OrgTx, about: { specId?: string | null | u
 /** The points with all the words of `q` in what they say, or the one with this key or number. */
 function wordsCondition(tx: OrgTx, q: string | undefined) {
   if (!q) return tx.fragment`true`
-  return tx.fragment`(concat_ws(' ', p.title, p.note, p.rule_ref, p.rule_text, p.assumed, p.how_to_check, p.if_wrong, p.decision, p.reason) ilike all(${likeWords(q)}::text[])
+  return tx.fragment`(${holdsWords(tx, tx.fragment`concat_ws(' ', p.title, p.note, p.rule_ref, p.rule_text, p.assumed, p.how_to_check, p.if_wrong, p.decision, p.reason)`, q)}
     or p.number = ${numberSought(q, 'OP')}::int)`
 }
 

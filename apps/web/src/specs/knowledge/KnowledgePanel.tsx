@@ -56,6 +56,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FilePlus2, Files, FolderOpen, FolderUp, NotebookPen, UploadCloud } from 'lucide-react'
+import { useMoreAgain } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
 import { Id, KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
@@ -466,6 +467,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       setActionProblem(knowledgeProblem(error))
     }
   }
+  useMoreAgain('knowledge-files', list.status === 'ready' ? list.files.length : null, list.status === 'ready' && list.nextCursor && !list.loadingMore && actionProblem === null ? () => void loadMore() : null)
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault()
@@ -758,7 +760,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             </PrimaryButton>
           </form>
           {search.status === 'searching' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.search.searching')}</p>}
-          {search.status === 'done' && <NamedFiles files={search.named.files} hrefOf={hrefOf} />}
+          {search.status === 'done' && <NamedFiles files={search.named.files} isMore={search.named.isMore} hrefOf={hrefOf} />}
           {search.status === 'done' && search.named.problem && <NotRead choices={{ problem: search.named.problem, again: () => void runSearch(search.query) }} />}
           {search.status === 'done' && (search.named.problem && search.hits.length === 0
             ? <p className="text-label-sm text-foreground/70">{t('specs.knowledge.search.results', { count: 0 })}</p>

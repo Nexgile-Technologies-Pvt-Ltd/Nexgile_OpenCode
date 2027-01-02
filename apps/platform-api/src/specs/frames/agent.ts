@@ -123,7 +123,7 @@ export interface FrameSaid extends Omit<FrameBeside, 'content'> {
 export function frameText(f: FrameSaid): string {
   const facts = [
     ...(f.state === 'gone' ? ['It is not in the file any more; this is what it showed last.'] : []),
-    ...(f.state === 'waiting' ? ['It was not read yet: what it shows is not known.'] : []),
+    ...(f.state === 'waiting' ? [f.shows ? 'The file changed since this was read: what it shows now is not known yet, this is what it showed before.' : 'It was not read yet: what it shows is not known.'] : []),
     ...(f.ready ? ['Marked ready for development.'] : []),
     ...(f.cut ? ['Cut: it shows more than this.'] : []),
   ]

@@ -239,7 +239,7 @@ function WhatChanged({ org, project, client }: { org: CurrentOrg; project: SpecP
       {!data && !unread && <SkeletonRows rows={5} label={t('specs.whatChanged.loading')} />}
       {unread && <SpecsProblemNotice problem={unread} onRetry={readAgain} />}
       {refused && <SpecsProblemNotice problem={refused} />}
-      <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-recheck-said="">{said ?? ''}</p>
+      <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-recheck-said="">{said ?? ''}</p>
       {data && (
         <WhatChangedView
           projectId={project.id}

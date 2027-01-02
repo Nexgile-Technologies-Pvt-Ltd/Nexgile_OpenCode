@@ -10,7 +10,7 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import { Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { clientIdsOf, decodeAwareness, decodeClientMessage, encodeAccess, isEmptyUpdate, MAX_AWARENESS_STATE_BYTES } from '../protocol.ts'
+import { clientIdsOf, decodeAwareness, decodeClientMessage, encodeAccess, encodeAwarenessEntries, isEmptyUpdate, MAX_AWARENESS_STATE_BYTES } from '../protocol.ts'
 import { STORED_LATE_MS } from '../room.ts'
 import { appendLine, awarenessMsg, conn, md, msg, SEED, seedState, syncMsg, tick, unloadRooms, updateOf, world } from './room-helpers.ts'
 
@@ -156,6 +156,34 @@ describe('a room', () => {
     expect(room.awareness.getStates().has(a.doc.clientID)).toBe(false)
     aw.destroy()
     sw.destroy()
+  })
+
+  test('awareness: a connection is one person on the page, whatever it sends, and says nothing for somebody it has not shown', () => {
+    const { room, join } = world()
+    const member = join(conn('member'))
+    const guest = join(conn('guest', 'read', true))
+    /** What a program of the guest's own could send: a page full of people, 64 of them in one message. */
+    const crowd = (from: number, state: Record<string, unknown> | null) => awarenessMsg(encodeAwarenessEntries(Array.from({ length: 64 }, (_, i) => ({ clientId: from + i, clock: 1, state }))))
+    const own = new Awareness(guest.doc)
+    own.setLocalState({ cursor: { anchor: 1 } })
+    room.receive(guest, awarenessMsg(encodeAwarenessUpdate(own, [guest.doc.clientID])))
+    for (let i = 0; i < 20; i++) room.receive(guest, crowd(1_000 * (i + 1), { cursor: { anchor: i } }))
+    expect([...room.awareness.getStates().keys()]).toEqual([guest.doc.clientID])
+    // it goes on with its own place, also after it was away from the page
+    own.setLocalState(null)
+    room.receive(guest, awarenessMsg(encodeAwarenessUpdate(own, [guest.doc.clientID])))
+    expect(room.awareness.getStates().size).toBe(0)
+    own.setLocalState({ cursor: { anchor: 7 } })
+    room.receive(guest, awarenessMsg(encodeAwarenessUpdate(own, [guest.doc.clientID])))
+    expect(room.awareness.getStates().get(guest.doc.clientID)).toMatchObject({ cursor: { anchor: 7 } })
+    // "gone" for somebody who has not come yet takes nobody's place: a page says it of whoever it did not hear of for 30 seconds
+    room.receive(guest, awarenessMsg(encodeAwarenessEntries([{ clientId: member.doc.clientID, clock: 0, state: null }])))
+    const theirs = new Awareness(member.doc)
+    theirs.setLocalState({ cursor: { anchor: 3 } })
+    room.receive(member, awarenessMsg(encodeAwarenessUpdate(theirs, [member.doc.clientID])))
+    expect(room.awareness.getStates().get(member.doc.clientID)).toEqual({ cursor: { anchor: 3 }, user: member.user })
+    own.destroy()
+    theirs.destroy()
   })
 
   test('awareness: a guest sees that another guest is here, not who; members see everybody', () => {

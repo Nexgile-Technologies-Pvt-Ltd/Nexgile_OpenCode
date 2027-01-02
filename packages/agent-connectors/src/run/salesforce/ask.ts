@@ -2,6 +2,7 @@
  * A question of one's own, in SOQL. It only reads, in the kinds of records that the area has allowed, and with the rights of the account.
  * https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_query.htm
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { isText } from '../common.ts'
@@ -47,7 +48,7 @@ const askInSoql: AppFunction = async (parts) => {
   const { input, ask } = parts
   const kinds = listOf<string>(input.kinds)
   const odd = kinds.find((one) => !NAME.test(one))
-  if (odd !== undefined) throw new BadInput(`"${odd.slice(0, 80)}" is no kind of record.`)
+  if (odd !== undefined) throw new BadInput(`"${startOf(odd, 80)}" is no kind of record.`)
   const wanted = Math.min(typeof input.rows === 'number' ? input.rows : USUAL_ROWS, MOST_ROWS)
   const { text, kind, columns, isCount, isGrouped, hasLongTexts } = await readQuestion(String(input.question), { kinds, given: givenIn(input), most: wanted }, parts)
   if (encodeURIComponent(text).length > 15_000) throw new BadInput('This question is too long for Salesforce. Ask with fewer or shorter conditions.')

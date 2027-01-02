@@ -116,6 +116,14 @@ describe.each(FACT_PLACES)('Facts that lie %s:', (place) => {
       expect(await last(base)).toMatchObject({ state: 'done', documentsRead: 3, found: 2, unread: 1, rests: 0 })
     })
 
+    test('says nothing at all about one text: it is asked once more, the others are read, and nobody hears that the model is away', async () => {
+      const base = await made(inUnits(3))
+      w.says.now = (request, place, signal) => ((request.messages[0] as { text: string }).text.includes('P-2 ') ? ' \n' : careful(request, place, signal))
+      await read(base)
+      w.says.now = careful
+      expect(await last(base)).toMatchObject({ state: 'done', documentsRead: 3, found: 2, unread: 1, rests: 0, calls: 4 })
+    })
+
     test('never gets a text or a question that the rules for contents keep back, and the page says how many there were', async () => {
       const kept = await factsWorld({ drafts: { allowed: async (_area, text) => (/\bP-2\b/u.test(text) ? null : text.replace('U-3', '[unit]')) } })
       try {

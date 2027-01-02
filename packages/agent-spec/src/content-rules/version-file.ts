@@ -3,6 +3,7 @@
  * DSSE envelope like the statement of a release, signed with the same keys, and of a kind of its own: nobody can take one for the other.
  */
 import { z } from 'zod'
+import { startOf } from '../cut/index.ts'
 import { bytesOf, sha256, textOf } from '../release/bytes.ts'
 import { type Envelope, readEnvelope, signedBytes, writeEnvelope } from '../release/envelope.ts'
 import type { TrustedKey } from '../release/keys.ts'
@@ -98,7 +99,7 @@ interface Opened {
 function open(file: Uint8Array): Opened {
   const envelope = file.length > RULES_FILE_MOST_BYTES ? null : readEnvelope(file)
   if (!envelope) throw new NotTaken('not_rules', 'This file holds no version of the rules of an organization, or it is damaged.')
-  if (envelope.type !== RULES_TYPE) throw new NotTaken('not_rules', `This is a signed file of the kind "${envelope.type.slice(0, 100)}", and no version of the rules of an organization.`)
+  if (envelope.type !== RULES_TYPE) throw new NotTaken('not_rules', `This is a signed file of the kind "${startOf(envelope.type, 100)}", and no version of the rules of an organization.`)
   const read = async () => {
     let said: unknown
     try {
@@ -107,7 +108,7 @@ function open(file: Uint8Array): Opened {
       throw new NotTaken('not_rules', 'What was signed cannot be read.')
     }
     const { format, rules } = (typeof said === 'object' && said !== null ? said : {}) as { format?: unknown; rules?: unknown }
-    if (format !== RULES_FORMAT) throw new NotTaken('format_too_new', `This file has the format "${String(format).slice(0, 100)}", and this program knows "${RULES_FORMAT}". Use a newer version of this program.`)
+    if (format !== RULES_FORMAT) throw new NotTaken('format_too_new', `This file has the format "${startOf(String(format), 100)}", and this program knows "${RULES_FORMAT}". Use a newer version of this program.`)
     const head = Head.safeParse(said)
     if (!head.success || typeof rules !== 'object' || rules === null || Array.isArray(rules)) throw new NotTaken('not_rules', 'What was signed is no whole version of the rules of an organization.')
     return { ...head.data, ...readKnownRules(rules), digest: await sha256(envelope.body) }

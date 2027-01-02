@@ -18,9 +18,10 @@
  */
 import { mkdir as fsMkdir, realpath as fsRealpath, rm as fsRm, writeFile as fsWriteFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { sanitizeAssetFilename, WORKSPACE_UPLOADS_DIR } from '@nexgile/shared/projects'
 import { CodedError } from '@nexgile/shared/protocol'
+import { holdFolder } from '../allowed-files'
 import { folderFileName, openFolder, placeNew } from './files-place'
 
 /** The uploads folder, relative to the workspace root (RUN-10's `readUserAttachment` override reads only here). */
@@ -123,9 +124,15 @@ export async function writeWorkspaceUpload(root: string, input: unknown, options
   }
   try {
     // `.nexgile` or `uploads` made a link to somewhere else must not carry the file out of the workspace
-    const [realRoot, realFolder] = await Promise.all([fs.realpath(root), fs.realpath(folder)])
-    if (!isInside(realFolder, realRoot)) throw new WorkspaceUploadError('outside_workspace', 'The uploads folder leads outside the workspace')
-    await fs.writeFile(path, bytes, { flag: 'wx' })
+    const realRoot = await fs.realpath(root)
+    const held = await holdFolder(folder, place => {
+      if (!isInside(place, realRoot)) throw new WorkspaceUploadError('outside_workspace', 'The uploads folder leads outside the workspace')
+    })
+    try {
+      await fs.writeFile(join(held.at, basename(path)), bytes, { flag: 'wx' })
+    } finally {
+      await held.close()
+    }
   } catch (error) {
     // A write that failed part way (ENOSPC, EIO) leaves no file and no empty folder
     await fs.rm(folder, { recursive: true, force: true }).catch(() => {})

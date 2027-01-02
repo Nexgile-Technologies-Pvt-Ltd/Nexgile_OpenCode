@@ -39,7 +39,7 @@ test('a folder is made, a spec moves into it, and the index and the page of the 
   await test.step('a folder, and a spec moved into it', async () => {
     await editor.goto(specs)
     // a project without folders opens with its latest changes
-    await editor.locator('[data-specs-view-choice="contents"]').check({ force: true })
+    await editor.locator('label').filter({ has: editor.locator('[data-specs-view-choice="contents"]') }).click()
     await editor.locator('[data-new-folder]').first().click()
     await editor.getByRole('dialog').getByRole('textbox').first().fill('Money')
     await editor.locator('[data-folder-save]').click()

@@ -9,6 +9,7 @@ import type { OrgSkillsRepositoryInput } from '@nexgile/shared/skills/org-skills
 import type { SkillExportBundleRequest, SkillExportedBundle, SkillPublishRequest, SkillPublishResult } from '@nexgile/shared/skills/library-publish-types'
 import type { LibraryCatalogResult, LibraryInstallForMeResult } from '@nexgile/shared/skills/library-install-types'
 import type { SkillMcpDecision } from '@nexgile/shared/skills/skill-mcp-types'
+import { isFolderName, requireFolderName } from '@nexgile/shared/utils/folder-name'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { watchSkillFolders } from './skill-file-watcher'
@@ -427,6 +428,9 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
       return []
     }
 
+    // The name of one skill: a path would list any folder of the computer
+    if (!isFolderName(skillSlug)) return []
+
     const { getWorkspaceSkillsPath } = await import('@nexgile/shared/workspaces')
 
     const skillsDir = getWorkspaceSkillsPath(workspace.rootPath)
@@ -486,7 +490,7 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const { getWorkspaceSkillsPath } = await import('@nexgile/shared/workspaces')
 
     const skillsDir = getWorkspaceSkillsPath(workspace.rootPath)
-    const skillFile = join(skillsDir, skillSlug, 'SKILL.md')
+    const skillFile = join(skillsDir, requireFolderName(skillSlug, 'skill'), 'SKILL.md')
     await deps.platform.openPath?.(skillFile)
   })
 
@@ -498,7 +502,7 @@ export function registerSkillsHandlers(server: RpcServer, deps: HandlerDeps): vo
     const { getWorkspaceSkillsPath } = await import('@nexgile/shared/workspaces')
 
     const skillsDir = getWorkspaceSkillsPath(workspace.rootPath)
-    const skillDir = join(skillsDir, skillSlug)
+    const skillDir = join(skillsDir, requireFolderName(skillSlug, 'skill'))
     await deps.platform.showItemInFolder?.(skillDir)
   })
 

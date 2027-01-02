@@ -36,7 +36,7 @@ test('twenty questions have one answer, wherever somebody asks them, and it is t
   await slack!.close!()
   places.push(await openTeams(world))
   got.set(...(await askAll(places.at(-1)!)))
-  expect([...got.keys()]).toEqual(['Ask', 'Cowork', 'MCP', 'API', 'Terminal', 'Kept answer', 'Specs', 'Slack', 'Runtime', 'Teams'])
+  expect([...got.keys()]).toEqual(['Ask', 'Cowork', 'MCP', 'API', 'Desktop app', 'Terminal', 'Kept answer', 'Specs', 'Slack', 'Runtime', 'Teams'])
   // one number stands in a document, and not one for each country
   for (const [name, given] of got) expect([name, given.filter((one) => one !== null).length]).toEqual([name, name === 'Specs' ? QUESTIONS.filter(({ by }) => !by).length : 20])
 
@@ -55,8 +55,9 @@ test('twenty questions have one answer, wherever somebody asks them, and it is t
       if (given === null) continue
       const wanted = name === 'Runtime' ? without : right
       if (sayOf(given) !== wanted) differ.push(`${question.id}, ${name}: ${sayOf(given)}, and not ${wanted}`)
-      // which rows find nobody in the other system is said beside the number. An agent of a Runtime says it too when #2471 is there
-      if (right!.includes('belongs to none') && name !== 'Runtime' && !('says' in given && given.says.some((one) => /\b4\b.*\b285\b/s.test(one)))) differ.push(`${question.id}, ${name}: it does not say how many have none: ${JSON.stringify(given)}`)
+      // which rows find nobody in the other system is said beside the number: with the pairs of the map they are fewer
+      const none = name === 'Runtime' ? /\b49 of 285\b/ : /\b4\b.*\b285\b/s
+      if (right!.includes('belongs to none') && !('says' in given && given.says.some((one) => none.test(one)))) differ.push(`${question.id}, ${name}: it does not say how many have none: ${JSON.stringify(given)}`)
     }
   })
   expect(differ).toEqual([])

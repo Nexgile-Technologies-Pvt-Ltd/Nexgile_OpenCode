@@ -9,15 +9,15 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import { mergeLists } from '../keep-edits'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
-export type ProviderAction = 'test' | 'metadata' | 'activate' | 'disable' | 'remove'
+export type ProviderAction = 'test' | 'metadata' | 'secret' | 'activate' | 'disable' | 'remove'
 
 /**
  * The buttons of a provider: a draft is tested; a tested one is activated when no other is active; the active one can
  * be tested again and disabled; a disabled one can only be removed (add it again to use it). A SAML provider takes new
- * metadata until it is disabled: its signing certificates expire.
+ * metadata until it is disabled: its signing certificates expire. So does the client secret of an OpenID Connect provider.
  */
 export function providerActions(provider: Pick<SsoProvider, 'kind' | 'state'>, otherActive: boolean): ProviderAction[] {
-  const metadata: ProviderAction[] = provider.kind === 'saml' ? ['metadata'] : []
+  const metadata: ProviderAction[] = [provider.kind === 'saml' ? 'metadata' : 'secret']
   switch (provider.state) {
     case 'draft':
       return ['test', ...metadata, 'remove']
@@ -167,12 +167,14 @@ export interface ProviderDraft {
   oidcIssuer: string
   oidcClientId: string
   oidcClientSecret: string
+  /** Its last day at the identity provider (`YYYY-MM-DD`), or nothing. */
+  oidcClientSecretEndsOn: string
   samlMetadataXml: string
 }
 
-export const EMPTY_DRAFT: ProviderDraft = { kind: 'oidc', displayName: '', oidcIssuer: '', oidcClientId: '', oidcClientSecret: '', samlMetadataXml: '' }
+export const EMPTY_DRAFT: ProviderDraft = { kind: 'oidc', displayName: '', oidcIssuer: '', oidcClientId: '', oidcClientSecret: '', oidcClientSecretEndsOn: '', samlMetadataXml: '' }
 
-export type DraftField = 'displayName' | 'oidcIssuer' | 'oidcClientId' | 'oidcClientSecret' | 'samlMetadataXml'
+export type DraftField = 'displayName' | 'oidcIssuer' | 'oidcClientId' | 'oidcClientSecret' | 'oidcClientSecretEndsOn' | 'samlMetadataXml'
 
 /** Whether there is metadata to send: something, and at most 256 KB (the server reads it). */
 export function isMetadata(xml: string): boolean {
@@ -180,7 +182,7 @@ export function isMetadata(xml: string): boolean {
 }
 
 /** The fields of the draft that are missing or too long (the server checks them again). */
-export function draftFaults(draft: ProviderDraft): DraftField[] {
+export function draftFaults(draft: ProviderDraft, now: number): DraftField[] {
   const faults: DraftField[] = []
   const name = draft.displayName.trim()
   if (name.length === 0 || name.length > 80) faults.push('displayName')
@@ -188,6 +190,7 @@ export function draftFaults(draft: ProviderDraft): DraftField[] {
     if (!/^https?:\/\/\S+$/.test(draft.oidcIssuer.trim()) || draft.oidcIssuer.length > 2048) faults.push('oidcIssuer')
     if (draft.oidcClientId.trim().length === 0 || draft.oidcClientId.length > 512) faults.push('oidcClientId')
     if (draft.oidcClientSecret.length === 0 || draft.oidcClientSecret.length > 512) faults.push('oidcClientSecret')
+    if (draft.oidcClientSecretEndsOn && draft.oidcClientSecretEndsOn < today(now)) faults.push('oidcClientSecretEndsOn')
   } else if (!isMetadata(draft.samlMetadataXml)) {
     faults.push('samlMetadataXml')
   }
@@ -198,9 +201,35 @@ export function draftFaults(draft: ProviderDraft): DraftField[] {
 export function createBody(draft: ProviderDraft) {
   const attributeMap = { email: 'email', name: 'name' }
   if (draft.kind === 'oidc') {
-    return { kind: 'oidc' as const, displayName: draft.displayName.trim(), oidcIssuer: draft.oidcIssuer.trim(), oidcClientId: draft.oidcClientId.trim(), oidcClientSecret: draft.oidcClientSecret, attributeMap }
+    return { kind: 'oidc' as const, displayName: draft.displayName.trim(), oidcIssuer: draft.oidcIssuer.trim(), oidcClientId: draft.oidcClientId.trim(), oidcClientSecret: draft.oidcClientSecret, ...(draft.oidcClientSecretEndsOn && { oidcClientSecretEndsOn: draft.oidcClientSecretEndsOn }), attributeMap }
   }
   return { kind: 'saml' as const, displayName: draft.displayName.trim(), samlMetadataXml: draft.samlMetadataXml, attributeMap }
+}
+
+/** The day of a moment, as the service counts it (UTC). */
+export const today = (now: number): string => new Date(now).toISOString().slice(0, 10)
+
+/** From how many days before its end on the page says so aloud: the same as the first notice. */
+const SOON_DAYS = 30
+
+/** How a client secret with this last day stands: it goes on, ends soon, or is over. Null: no day is known. */
+export function secretState(endsOn: string | null, now: number): 'ends' | 'soon' | 'ended' | null {
+  if (!endsOn) return null
+  if (endsOn < today(now)) return 'ended'
+  return endsOn <= today(now + SOON_DAYS * 86_400_000) ? 'soon' : 'ends'
+}
+
+export type SecretFault = 'nothing' | 'over'
+
+/** What is wrong with a new client secret and its day: neither is there, or the day is over. */
+export function secretFault({ secret, endsOn }: { secret: string; endsOn: string }, now: number): SecretFault | null {
+  if (endsOn && endsOn < today(now)) return 'over'
+  return secret.trim() || endsOn ? null : 'nothing'
+}
+
+/** The body of `sso.providers.update` for it, the secret as typed. A new secret without a day has none: the day of the one before is not its own. */
+export function secretBody({ secret, endsOn }: { secret: string; endsOn: string }) {
+  return { ...(secret.trim() && { oidcClientSecret: secret }), ...(endsOn && { oidcClientSecretEndsOn: endsOn }) }
 }
 
 /** Hours a single sign-on session may last (the server's limits). */

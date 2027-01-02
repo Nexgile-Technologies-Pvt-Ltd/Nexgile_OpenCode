@@ -253,6 +253,36 @@ test('a file that is dragged from another program: it goes along wherever it fal
   expect(context.pages()).toHaveLength(1)
 })
 
+test('the first answer is read out also when it was there before the page of the conversation, once, and not again for whoever comes back', async ({ bench, context }) => {
+  await listen(context)
+  const { page, get } = await atWork(bench, context)
+  const answers = async (): Promise<string[]> => (await heardOn(page)).filter(({ by, text }) => by === 'voice' && text.startsWith('Refunds:')).map(({ text }) => text)
+  // a slow line: the page gets the conversation only when its answer is whole
+  let release = (): void => {}
+  const whole = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/conversations\/[0-9a-f-]{36}/, async (route) => {
+    await whole
+    await route.continue()
+  })
+  await field(page).fill('When do you close?')
+  await field(page).press('Enter')
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/)
+  const id = page.url().split('/').at(-1)!
+  await expect.poll(async () => (await get(`conversations/${id}/messages`)).messages.at(-1)?.state).toBe('answered')
+  expect(await answers()).toEqual([])
+  release()
+  await expect(main(page).getByText(ENDS)).toBeVisible()
+  await expect.poll(answers).toEqual([`Refunds: ${ENDS}`])
+
+  // whoever opens another page and comes back reads it, as every other conversation
+  await page.getByRole('link', { name: 'My cases' }).click()
+  await expect(page).toHaveURL(/\/cases$/)
+  await page.goBack()
+  await expect(main(page).getByText(ENDS)).toBeVisible()
+  await say(page, 'And on Sunday?')
+  await expect.poll(answers).toEqual([`Refunds: ${ENDS}`, `Refunds: ${ENDS}`])
+})
+
 test('the own conversations: found by what was said in them, with another name, saved, and deleted, and they are nobody else\'s', async ({ bench, context, browser }) => {
   const { page, get } = await atWork(bench, context, { area: 'desk-four' })
   await say(page, 'Where does the green parcel stand?')

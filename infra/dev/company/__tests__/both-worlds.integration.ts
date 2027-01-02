@@ -5,7 +5,7 @@
  *
  * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md).
  */
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { takeInWhatIsNew } from '../../../../apps/platform-api/src/company-map/sources/jobs.ts'
@@ -28,6 +28,7 @@ import { askedQuestions } from '../asked.ts'
 import { openWay, rightAskable, type Way } from '../asked-way.ts'
 import { installInPostgres, LOGINS, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
+import { answersOf } from '../questions.ts'
 import { entriesOf } from '../right-map.ts'
 import { makeCompany } from '../truth.ts'
 
@@ -39,14 +40,15 @@ const NAMES: Record<SystemName, string> = { crm: 'CRM', erp: 'ERP', support: 'Su
 
 // ── the Runtime ──
 
-function packageOfLamps(): PackageModel {
-  const read = readPackage(new Map([...filesOfAgent({ withCurrencies: false })].map(([path, content]) => [path, new TextEncoder().encode(content)])))
+function packageOfLamps(withMatches = false): PackageModel {
+  const read = readPackage(new Map([...filesOfAgent({ withCurrencies: false, withMatches })].map(([path, content]) => [path, new TextEncoder().encode(content)])))
   if (!read.ok) throw new Error(read.problems.map(({ file, line, message }) => `${file}:${line} ${message}`).join('\n'))
   return read.package.model
 }
 
 /** When a source had work: a question over several of them is no faster than they are. */
 const busy: Array<[from: number, until: number]> = []
+const timed = async <T>(work: () => Promise<T>): Promise<T> => { const from = performance.now(); try { return await work() } finally { busy.push([from, performance.now()]) } }
 const sent: ToolCall[] = []
 async function runtimeOfLamps(reader: { host: string; port: number }): Promise<{ w: GatewayWorld } & ReturnType<typeof talksIn>> {
   const w = await gatewayWorld()
@@ -55,7 +57,6 @@ async function runtimeOfLamps(reader: { host: string; port: number }): Promise<{
     connectionOf: (areaId, name) => Promise.resolve(areaId === 'finance' && isSystem(name) ? { settings: { system: 'postgresql', ...reader, database, user: LOGINS.reader.name, tls: 'off' }, password: LOGINS.reader.password } : null),
     now: () => w.people.clock.now(),
   })
-  const timed = async <T>(work: () => Promise<T>): Promise<T> => { const from = performance.now(); try { return await work() } finally { busy.push([from, performance.now()]) } }
   const watched: ToolConnector = Object.assign(Object.create(connector) as ToolConnector, {
     read: (call: ToolCall, signal?: AbortSignal) => { sent.push(call); return timed(() => connector.read(call, signal)) },
     forParts: (...given: Parameters<NonNullable<ToolConnector['forParts']>>) => timed(() => connector.forParts!(...given)),
@@ -76,6 +77,14 @@ async function runtimeOfLamps(reader: { host: string; port: number }): Promise<{
 
 // ── Cowork ──
 
+/** Everything that goes to a source of Cowork goes through these. */
+const watched = <T extends object>(sessions: T): T => new Proxy(sessions, {
+  get: (all, name) => {
+    const own: unknown = Reflect.get(all, name)
+    return typeof own === 'function' ? (...given: unknown[]): unknown => { const came = Reflect.apply(own, all, given) as unknown; return came instanceof Promise ? timed(() => came) : came } : own
+  },
+})
+
 const HEAD = { source: { kind: 'person', ref: 'Adam' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } }
 async function coworkOfLamps(reader: { host: string; port: number }) {
   let deps!: AppDeps
@@ -93,21 +102,22 @@ async function coworkOfLamps(reader: { host: string; port: number }) {
     expect([rest, answer.status, answer.text.slice(0, 1_500)]).toEqual([rest, status, expect.any(String)])
     return answer.body
   }
-  for (const [kind, name] of [['object', 'objects'], ['thing', 'things'], ['link', 'links']] as const) {
-    for (const [id, entry] of entriesOf(name)) {
+  const approve = async (kind: 'object' | 'thing' | 'link' | 'match', entries: Iterable<[string, Record<string, any>]>): Promise<void> => {
+    for (const [id, entry] of entries) {
       const { state: _, ...content } = kind === 'object' ? placedHere(withoutCurrencies(entry)) : entry
       await call('editor', 'POST', '/entries', { kind, content: { ...content, ...HEAD } }, 201)
       const { digest: seen, revision } = await call('admin', 'GET', `/entries/${kind}/${id}`)
       await call('admin', 'POST', `/entries/${kind}/${id}`, { decision: 'approve', seen, revision })
     }
   }
+  for (const [kind, name] of [['object', 'objects'], ['thing', 'things'], ['link', 'links']] as const) await approve(kind, entriesOf(name))
   return {
-    x,
-    ask: (question: string) => askInCowork(x.env, { orgId: x.A, id: Bun.randomUUIDv7(), userId: x.P.editor.userId, workspaceId: null, sessionId: null, title: 'A question of the hundred', question, lines: LAMPS_LINES }, new AbortController().signal),
+    x, approve,
+    ask: (question: string) => askInCowork({ ...x.env, sessions: watched(x.env.sessions) }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: x.P.editor.userId, workspaceId: null, sessionId: null, title: 'A question of the hundred', question, lines: LAMPS_LINES }, new AbortController().signal),
   }
 }
 
-interface Both { id: string; text: string; cowork: unknown; runtime: unknown; oneDatabase: unknown; isOrdered: boolean; isWhole: boolean; over: number | null; record: string; sources: number }
+interface Both { id: string; text: string; cowork: unknown; runtime: unknown; oneDatabase: unknown; isOrdered: boolean; isWhole: boolean; over: number | null; overCowork: number | null; record: string; sources: number }
 let client: pg.Client
 let way: Way
 let runtime: Awaited<ReturnType<typeof runtimeOfLamps>>
@@ -141,12 +151,14 @@ beforeAll(async () => {
       const from = performance.now()
       const { result, scope } = await runtime.ask('ina', text)
       const until = performance.now()
+      const asked = performance.now()
       const there = await cowork.ask(text)
+      const answered = performance.now()
       const { rows, more } = await way.run(checked.question)
       const output = result.kind === 'done' ? (result.output as { rows: Array<Array<string | null>>; more: boolean }) : null
       const [together] = await runtime.together(scope)
       all.push({
-        id, text, isOrdered, isWhole: !more, over: together ? until - from - busyBetween(from, until) : null, sources: new Set(together?.sources.map(({ connection }) => connection)).size,
+        id, text, isOrdered, isWhole: !more, overCowork: there.question.parts.length > 1 ? answered - asked - busyBetween(asked, answered) : null, over: together ? until - from - busyBetween(from, until) : null, sources: new Set(together?.sources.map(({ connection }) => connection)).size,
         runtime: output ? told(output.rows, isOrdered) : result, cowork: there.answer ? told(there.answer.rows, isOrdered) : there.question, oneDatabase: told(rows, isOrdered),
         record: JSON.stringify([await runtime.asked(scope), together]),
       })
@@ -177,10 +189,64 @@ test('the record of the Runtime holds no name of a customer and no number of one
   expect(found.map(({ id, record }) => [id, record.slice(0, 2_000)])).toEqual([])
 })
 
-test('what the Runtime does beside the sources takes little time', () => {
-  const over = all.flatMap(({ over: ms }) => (ms === null ? [] : [ms])).sort((a, b) => a - b)
+test.each([['the Runtime', 'over'], ['Cowork', 'overCowork']] as const)('what %s does beside the sources takes little time', (name, which) => {
+  const over = all.flatMap(({ [which]: ms }) => (ms === null ? [] : [ms])).sort((a, b) => a - b)
   const p95 = over[Math.floor(over.length * 0.95)]!
-  console.log(`beside the sources: ${over.length} questions, half of them under ${Math.round(over[Math.floor(over.length / 2)]!)} ms, 95 of 100 under ${Math.round(p95)} ms`)
-  // the target is 400 ms (#2459). A machine that runs other tests beside this one gets some more
+  console.log(`${name} beside the sources: ${over.length} questions, half of them under ${Math.round(over[Math.floor(over.length / 2)]!)} ms, 95 of 100 under ${Math.round(p95)} ms`)
+  // the target is 400 ms (#2458, #2459). A machine that runs other tests beside this one gets some more
   expect(p95).toBeLessThan(1_500)
+})
+
+/**
+ * In Support and in Salesforce not everybody has a customer number, and two matches find them by name and address (#2511). Nobody keeps their pairs here, so each world reads the two lists for the
+ * question and compares them itself.
+ */
+describe('with the matches of the map', () => {
+  const ASKED = ['claims-2026-by-region', 'claims-of-key-accounts', 'customers-with-open-claims', 'turnover-of-customers-with-open-claims', 'claims-per-thousand-orders-by-country', 'open-opportunities-of-quiet-customers']
+  const answers: Array<{ id: string; text: string; before: unknown; runtime: unknown; cowork: unknown; map: string[]; lists: string[]; notes: string; record: string }> = []
+  beforeAll(async () => {
+    await cowork.approve('match', entriesOf('matches'))
+    runtime.w.package = withChats(packageOfLamps(true))
+    runtime.w.restart()
+    for (const { id, text, isOrdered, runtime: before } of all.filter((one) => ASKED.includes(one.id))) {
+      const { result, scope } = await runtime.ask('ina', text)
+      const there = await cowork.ask(text)
+      const [together] = await runtime.together(scope)
+      answers.push({
+        id, text, before, runtime: result.kind === 'done' ? told((result.output as { rows: Array<Array<string | null>> }).rows, isOrdered) : result, cowork: there.answer ? told(there.answer.rows, isOrdered) : there.question,
+        map: ((together as { map?: Array<{ entry: string }> } | undefined)?.map ?? []).map(({ entry }) => entry), lists: (together?.sources ?? []).filter((one) => one.id.startsWith('m')).map(({ tables, times }) => `${tables.join()} ${times}`).sort(),
+        notes: result.kind === 'done' ? result.notes.join('\n') : '', record: JSON.stringify([await runtime.asked(scope), together]),
+      })
+    }
+  }, 400_000)
+
+  test('the same questions have the same answer in both worlds, and another one than without them', () => {
+    expect(new Set(answers.map(({ id }) => id)).size).toBe(ASKED.length)
+    expect(answers.filter(({ runtime: a, cowork: b }) => !Array.isArray(a) || JSON.stringify(a) !== JSON.stringify(b)).map(({ id, runtime: a, cowork: b }) => ({ id, a, b }))).toEqual([])
+    const needs = answers.filter(({ map }) => map.some((entry) => entry.startsWith('match/')))
+    expect(new Set(needs.map(({ id }) => id)).size).toBe(ASKED.length)
+    expect(needs.filter(({ runtime: a, before }) => JSON.stringify(a) === JSON.stringify(before)).map(({ id }) => id)).toEqual([])
+    // the orders by country are asked beside the claims, and take no match: no list is read for them
+    expect(answers.filter((one) => !needs.includes(one)).map(({ id, lists }) => [id, lists])).toEqual([['claims-per-thousand-orders-by-country', []]])
+  })
+
+  test('which is the known one of who made the company, or one of a hundred beside it', () => {
+    const known = answersOf(company)
+    const one = (id: string) => { const { runtime: a, before } = answers.find((each) => each.id === id)!; return [a, before].map((lines) => Number((JSON.parse((lines as string[])[0]!) as string[])[0])) as [number, number] }
+    for (const [id, near] of [['claims-of-key-accounts', 0.01], ['customers-with-open-claims', 0], ['turnover-of-customers-with-open-claims', 0.0001], ['open-opportunities-of-quiet-customers', 0]] as const) {
+      const [now, before] = one(id)
+      const right = Number(known.get(id)!.rows[0]![1])
+      expect({ id, now, isRight: Math.abs(now - right) <= right * near, wasFar: Math.abs(before - right) > right * 0.05 }).toEqual({ id, now, isRight: true, wasFar: true })
+    }
+  })
+
+  test('the record names the match and how often each list was read, and holds no record of them', () => {
+    for (const { id, map, lists, notes } of answers.filter((each) => each.lists.length > 0)) {
+      const ofSales = id === 'open-opportunities-of-quiet-customers'
+      expect([id, map.filter((entry) => entry.startsWith('match/')), lists]).toEqual([id, [ofSales ? 'match/sellers-account-account' : 'match/client-account'], ofSales ? ['account 1', 'sellers-account 1'] : ['account 1', 'client 1']])
+      expect([id, notes]).toEqual([id, expect.stringMatching(/For [\d,]+ records? without a number in common, or with a wrong one, the match "/)])
+    }
+    const names = company.customers.map(({ name }) => JSON.stringify(name).slice(1, -1))
+    expect(answers.filter(({ record }) => names.some((name) => record.includes(name)) || /C-\d{6}|\b0{4,}\d{3,6}\b/.test(record.replaceAll('000000000000000020', ''))).map(({ id }) => id)).toEqual([])
+  })
 })

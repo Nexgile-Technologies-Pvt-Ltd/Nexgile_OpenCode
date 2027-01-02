@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { GitBranch, Store } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, type StudioAccessEntry, type StudioAccessWho, type StudioProjectAccess, type StudioProjectAccessKind, type StudioProjectRight } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -126,7 +127,7 @@ export default function MembersView({ project, files, onReload, client = platfor
   const [said, setSaid] = useState('')
   const [words, setWords] = useFindInAddress('person')
   const [why, setWhy] = useState('')
-  const [most, setMost] = useState(STEP)
+  const [most, setMost] = useMoreLines(STEP)
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const isBusy = busy !== null
@@ -188,7 +189,7 @@ export default function MembersView({ project, files, onReload, client = platfor
                 {value.mayManage && entries.length >= value.limit && <p className="text-label-sm" data-access-full="">{t('studio.access.refused.entries', { max: formatNumber(value.limit) })}</p>}
                 {value.mayManage && <NextWhy value={why} onChange={setWhy} />}
                 <Refused error={refused} />
-                <SaidHere>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
+                <SaidHere isResult>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
                 {entries.length > FEW && (
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                     <label htmlFor={`${id}-find`} className="text-label-sm font-medium">{t('studio.access.findHere')}</label>

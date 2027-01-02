@@ -37,6 +37,7 @@ import { suggestionsIn } from '@nexgile/spec-editor'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { keepUnsent, useUnsentText } from '../../studio/unsent'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
@@ -243,17 +244,21 @@ function When({ at, ago }: { at: string; ago: string }) {
 /** The button of a pending suggestion that opens the field for the reason of a rejection; it gets the focus back. */
 const whyButton = (id: string) => document.querySelector<HTMLElement>(`[data-suggestions-pending] [data-suggestion-id="${CSS.escape(id)}"] [data-suggestion-why]`)
 
+/** The reason that was begun: a filter, another panel and the other marks of the page take its form away. */
+const unsentWhy = (id: string) => `suggestion.not.${id}`
+
 /** Rejects a suggestion with the reason: whoever suggested it is told that there is one, and reads it under Decided. */
 function RejectWithReason({ record, author, busy, onReject, onClose }: { record: Pick<Suggestion, 'id'>; author: string; busy: boolean; onReject(why: string): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [why, setWhy] = useState('')
+  const [why, setWhy] = useUnsentText(unsentWhy(record.id))
   // at the lower edge of the panel the field alone would be in view, and not its buttons
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
     form.current?.scrollIntoView({ block: 'nearest' })
   }, [])
   const close = () => {
+    setWhy('')
     onClose()
     focusSoon(() => whyButton(record.id))
   }
@@ -884,6 +889,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       void run(async () => {
         const at = Date.now()
         await asMine([id], () => decideSuggestion(client, { orgId: ctx.orgId, id, me, note: why }, decision))
+        keepUnsent(unsentWhy(id), null)
         latestRemember.current(decision, [id], at)
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))

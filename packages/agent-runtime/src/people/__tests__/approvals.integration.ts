@@ -285,7 +285,7 @@ describe('asking', () => {
     const runId = await w.newRun()
     w.record.isDown = true
     try {
-      expect(w.approvals.ask(refundRequest(w, runId))).rejects.toThrow('cannot be written')
+      await expect(w.approvals.ask(refundRequest(w, runId))).rejects.toThrow('cannot be written')
       await w.approvals.ask(refundRequest(w, runId)).catch(() => {})
     } finally {
       w.record.isDown = false
@@ -723,7 +723,7 @@ test('a decision that the record cannot take is no decision', async () => {
   const a = await asked()
   w.record.isDown = true
   try {
-    expect(decide(a.id, 'ada')).rejects.toThrow('cannot be written')
+    await expect(decide(a.id, 'ada')).rejects.toThrow('cannot be written')
     await decide(a.id, 'ada').catch(() => {})
   } finally {
     w.record.isDown = false

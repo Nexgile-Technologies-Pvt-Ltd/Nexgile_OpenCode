@@ -6,6 +6,7 @@
  * more. An email can come twice when the program stops right after the mail server took it. It has the same id then.
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
+import { isForTests } from '../../for-tests/index.ts'
 import {
   addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
@@ -21,7 +22,8 @@ import { withoutForeignLinks } from '../outside/words.ts'
 import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
-import { MailRefused, type Mailer } from './mailer.ts'
+import { MailDelayed, MailRefused, type Mailer } from './mailer.ts'
+import { replyFor, replyToOf } from './reply.ts'
 import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
@@ -125,14 +127,15 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
 
   const ids = taken.notices.map(({ id }) => id)
   const { lines, design } = await withOwnWords(deps, areaId, taken.lines)
-  const inMail = { area: taken.area, lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
+  const { name, timeZone } = taken.area
+  const inMail = { area: { name, timeZone, isForTests: isForTests(taken.area) }, replyTo: replyToOf(taken.area), lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
   const { subject, text } = mailText(inMail)
   try {
-    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
+    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, reply: replyFor(inMail.replyTo), ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
-    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, error: codeOf(error) })
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, ...failureOf(error) })
     const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
       if (isRefused) return await endNotices(tx, ids, 'refused', at)
@@ -201,6 +204,9 @@ export const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }
+
+/** What a log says of it: with the words of this program where it knows what a person has to repair. */
+export const failureOf = (error: unknown): { error: string; why?: string } => ({ error: codeOf(error), ...(error instanceof MailDelayed && error.why !== undefined && { why: error.why }) })
 
 /** What the person reads. An answer to what they asked back is about its question, and what still waits for them is the approval. */
 async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {

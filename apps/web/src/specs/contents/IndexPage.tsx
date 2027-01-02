@@ -36,6 +36,7 @@ import { folderChoices, folderPath, partHref, partRows, type PartItem, type Part
 import { downloadFolder, PartDownloadMenu, usePartDownloads } from './PartDownloads'
 import { contentsProblem } from './problems'
 import { useContents } from './useContents'
+import { holdsWords } from '../../shell/find-words'
 import '../components/print-sheet.css'
 
 /** How much of the index shows: the parts, the documents of each spec, the main headings, all of them. */
@@ -100,7 +101,6 @@ function useHeadings(client: SpecsClient, orgId: string, projectId: string, want
 /** Each link of the index is at least 24 px high, so that a finger meets the one it wants; on paper the lines stand close. */
 const TAP = 'inline-block py-1 print:py-0'
 
-const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
@@ -119,8 +119,8 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const documents = useMemo(() => new Map(rows.flatMap((r) => (r.item ? [[r.key, documentsOf(org.slug, project.key, r.item, nameOf)] as const] : []))), [rows, org.slug, project.key, nameOf])
   const wanted = useMemo(() => [...documents.values()].flat(), [documents])
   const depth = chosenDepth || (wanted.length > HEADINGS_AT_START ? 'documents' : 'main')
-  const words = plain(text).split(/\s+/).filter(Boolean)
-  const withHeadings = depth === 'main' || depth === 'all' || words.length > 0
+  const words = text.trim()
+  const withHeadings = depth === 'main' || depth === 'all' || words !== ''
   const headings = useHeadings(client, org.orgId, project.id, wanted, withHeadings)
   // The first headings push the parts under them down: the list waits a moment for them
   const isFilled = useSettled(headings.left === 0 || headings.left < wanted.length || headings.error !== null, contents !== null)
@@ -133,11 +133,11 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   // HLP-3: the first row of a folder's page is the folder itself
   const isEmptyFolder = folder !== null && rows.length <= 1
 
-  const has = (value: string) => words.every((w) => plain(value).includes(w))
+  const has = (value: string) => holdsWords(words, value)
   /** With words: the headings that hold them; else those of the chosen depth. */
-  const headingsOf = (id: string) => (headings.of(id)?.headings ?? []).filter((h) => (words.length > 0 ? has(h.text) : depth === 'all' || (depth === 'main' && h.level <= 2)))
+  const headingsOf = (id: string) => (headings.of(id)?.headings ?? []).filter((h) => (words !== '' ? has(h.text) : depth === 'all' || (depth === 'main' && h.level <= 2)))
   const keep = new Set<string>()
-  if (words.length > 0) {
+  if (words !== '') {
     for (const row of rows) {
       const found = has(`${row.number} ${row.title} ${row.folder?.description ?? ''}`) || (documents.get(row.key) ?? []).some((d) => headingsOf(d.id).length > 0)
       if (!found) continue
@@ -145,7 +145,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
       for (const f of folderPath(folders!, row.parentId)) keep.add(`folder:${f.id}`)
     }
   }
-  const shown = words.length > 0 ? rows.filter((r) => keep.has(r.key)) : rows
+  const shown = words !== '' ? rows.filter((r) => keep.has(r.key)) : rows
   const above = folder ? folderPath(folders!, folder.parentId) : []
   const listed = folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown
   const drawn = useFilling(listed.length)
@@ -155,7 +155,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
     const docs = documents.get(row.key) ?? []
     const spec = row.item?.spec
     const state = spec ? (spec.finished ? t('specs.contents.finished') : t(phaseWords(spec).key, phaseWords(spec, documentName).values)) : null
-    const showDocs = row.item !== undefined && (depth !== 'parts' || words.length > 0)
+    const showDocs = row.item !== undefined && (depth !== 'parts' || words !== '')
     return (
       <li key={row.key} style={{ paddingInlineStart: `calc(var(--index-step) * ${row.level - top})` }} className={`flex min-w-0 flex-col gap-0.5 ${row.folder ? (row.level === top ? 'pt-4 first:pt-0' : 'pt-2') : ''}`} data-index-row={row.key}>
         <div className="flex min-w-0 items-baseline gap-2">
@@ -171,7 +171,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
         {row.folder?.description && <p className="max-w-3xl text-label-sm text-muted-foreground">{row.folder.description}</p>}
         {showDocs && docs.map((d) => {
           const list = withHeadings ? headingsOf(d.id) : []
-          if (words.length > 0 && list.length === 0) return null
+          if (words !== '' && list.length === 0) return null
           const least = Math.min(...list.map((h) => h.level))
           return (
             <div key={d.id} className="flex min-w-0 flex-col ps-3 text-label-sm sm:ps-6" data-index-document={d.id}>
@@ -185,7 +185,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
                   ))}
                 </ul>
               )}
-              {depth === 'all' && words.length === 0 && (headings.of(d.id)?.more ?? 0) > 0 && <p className="ps-3 text-muted-foreground">{t('specs.contents.index.moreHeadings', { count: headings.of(d.id)!.more })}</p>}
+              {depth === 'all' && words === '' && (headings.of(d.id)?.more ?? 0) > 0 && <p className="ps-3 text-muted-foreground">{t('specs.contents.index.moreHeadings', { count: headings.of(d.id)!.more })}</p>}
             </div>
           )
         })}
@@ -235,12 +235,12 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             </div>
             <SpecsProblemNotice problem={downloads.problem} />
             <p role="status" className={(headings.left > 0 || isLong) && headings.error === null ? 'min-h-lh text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
-            <FoundSaid isFiltered={words.length > 0} words={headings.left > 0 ? null : shown.length === 0 ? '' : t('specs.contents.index.found', { count: shown.length })} />
+            <FoundSaid isFiltered={words !== ''} words={headings.left > 0 ? null : shown.length === 0 ? '' : t('specs.contents.index.found', { count: shown.length })} />
             {headings.error !== null && <SpecsProblemNotice problem={contentsProblem(headings.error)} onRetry={headings.retry} />}
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {listed.slice(0, drawn).map(line)}
             </ol>
-            {words.length > 0 && shown.length === 0 && headings.left === 0 && <NothingFound words={text} onClear={() => look('')} />}
+            {words !== '' && shown.length === 0 && headings.left === 0 && <NothingFound words={text} onClear={() => look('')} />}
           </>
         )}
       </section>

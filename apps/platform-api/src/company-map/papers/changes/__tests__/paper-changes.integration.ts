@@ -29,7 +29,7 @@ beforeAll(async () => {
   w = await watchWorld('papers')
   await w.flag('specs.source_changes', true)
 }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 const world = () => ({ x: { w: w.w, A: w.A }, P: { owner: w.owner, admin: w.admin, editor: w.editor, viewer: w.viewer } }) as unknown as DraftWorld
 
 /** An entry whose sentence is from this document, as a draft writes it. */

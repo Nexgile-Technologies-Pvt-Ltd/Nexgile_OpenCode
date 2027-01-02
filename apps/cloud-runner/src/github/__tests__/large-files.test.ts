@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { RunnerRepository } from '@nexgile/platform-client/internal'
 import { putPointersBack } from '@nexgile/server-core/services/coding-repos/large-files'
+import { setGitIsBoxed } from '@nexgile/shared/git/own-programs'
 import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
 import { setLogWriters } from '../../log.ts'
 import { Checkouts } from '../checkouts.ts'
@@ -62,6 +63,8 @@ afterAll(() => server.stop(true))
 const fetchImpl = ((input: URL, init?: RequestInit) => fetch(input.href.replace(HOST, `http://127.0.0.1:${server.port}`), init)) as unknown as typeof fetch
 
 beforeEach(() => {
+  // as the runner says at its start: the test's own Git settings are ones that a folder brings along
+  setGitIsBoxed(true)
   lines.length = 0
   asked = []
   content = new Map([[sha(CSV), CSV]])
@@ -98,6 +101,7 @@ beforeEach(() => {
   checkouts.setRepositories([repo('shop'), repo('core')], '1')
 })
 afterEach(() => {
+  setGitIsBoxed(false)
   restore()
   rmSync(dir, { recursive: true, force: true })
 })

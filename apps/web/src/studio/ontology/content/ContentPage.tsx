@@ -114,7 +114,7 @@ export function ContentPage({ client, org, project, version, files, read, mayEdi
           {isLate && isChanged && !isMoved && <Notice tone="info"><span data-content-late="">{t('studio.map.content.late')}</span></Notice>}
           <Refused error={error} />
         </div>
-        <SaidHere>{isDone && !isChanged && <p className="text-label-sm font-medium" data-content-saved="">{t('studio.map.content.saved')}</p>}</SaidHere>
+        <SaidHere isResult>{isDone && !isChanged && <p className="text-label-sm font-medium" data-content-saved="">{t('studio.map.content.saved')}</p>}</SaidHere>
         {isChanged && edit && (
           <div ref={barRef} data-kept-bar="top" className="kept-bar sticky top-0 z-10 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border bg-raised px-4 py-2.5 shadow-lift-1" data-content-unsaved="">
             <p className="min-w-0 flex-1 basis-60 text-label-sm">{t('studio.map.content.unsaved')}</p>

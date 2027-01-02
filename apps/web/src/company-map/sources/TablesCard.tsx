@@ -3,6 +3,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Table2 } from 'lucide-react'
 import type { CompanySource, CompanySourceTable, DataTableEntry } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { NotRead, Pill } from '../../cloud/data/parts'
 import { tableTitle } from '../../cloud/data/words'
 import { CARD, FIELD } from '../../cloud/looks'
@@ -17,6 +18,7 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { sourceProblem } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 const COLUMNS = 100
 type Schema = { name: string; tables: number }
@@ -117,10 +119,10 @@ function Columns({ table }: { table: CompanySourceTable }) {
   const { t } = useTranslation()
   const id = useId()
   const [text, setText] = useState('')
-  const [most, setMost] = useState(COLUMNS)
+  const [most, setMost] = useMoreLines(COLUMNS)
   const { columns, primaryKey, references, rows, about } = table
-  const words = text.trim().toLowerCase()
-  const matching = useMemo(() => (words === '' ? columns : columns.filter(({ name, about: said }) => `${name} ${said ?? ''}`.toLowerCase().includes(words))), [columns, words])
+  const words = text.trim()
+  const matching = useMemo(() => columns.filter(({ name, about: said }) => holdsWords(words, name, said ?? '')), [columns, words])
   /** Where the values of a column stand too. */
   const leads = useMemo(() => {
     const to = new Map<string, string[]>()

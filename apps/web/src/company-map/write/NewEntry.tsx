@@ -7,12 +7,12 @@ import type { StudioClient } from '../../studio/home-store'
 import { CARD, SECTION_TITLE } from '../../studio/layout'
 import { usePress } from '../../studio/meanwhile'
 import { useOnce } from '../../studio/once'
-import { entryName, kindWord } from '../../studio/ontology/entry-words'
+import { entryName, KIND_ICON, kindWord } from '../../studio/ontology/entry-name'
 import { useMapText } from '../../studio/ontology/map-text'
 import { conflictOf, mapProblem } from '../../studio/ontology/map-words'
 import type { MapKey } from '../../studio/ontology/map-entry'
 import { isChosenOwner, OwnerChoice, ownerOf, type ChosenOwner } from '../../studio/ontology/OwnerChoice'
-import { KIND_ICON, LINK, Problem } from '../../studio/ontology/parts'
+import { LINK, Problem } from '../../studio/ontology/parts'
 import { INPUT, Labelled, type Fields } from '../../studio/ontology/questions/form-parts'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../studio/unsent'
 import type { CompanyMapCalls } from '../map'
@@ -33,10 +33,13 @@ const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.writing =
 export function ChooseKind({ hrefOf, without }: { hrefOf(kind: CompanyMapKind): string; without?: CompanyMapKind | null }) {
   const t = useMapText()
   const id = useId()
+  // whoever came by the button "New entry" goes on here, and not behind the whole list. Whoever opened the address stays at the top of the page
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (document.activeElement?.closest('a')?.href === window.location.href) heading.current?.focus() }, [])
   return (
     <section aria-labelledby={id} className="min-w-0 p-4" data-choose-kind="">
       <div className={CARD}>
-        <h2 id={id} className={SECTION_TITLE}>{t('companyMap.write.choose')}</h2>
+        <h2 id={id} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('companyMap.write.choose')}</h2>
         <ul role="list" className="grid min-w-0 gap-2 sm:grid-cols-2">
           {ORDER.filter((kind) => kind !== without).map((kind) => {
             const Icon = KIND_ICON[kind]

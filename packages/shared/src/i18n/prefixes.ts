@@ -198,6 +198,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   toolbar: 'shared',
   toolNames: 'shared',
   transport: 'shared',
+  // Only apps/electron/src/main/open-outside.ts uses it.
+  openOutside: 'desktop',
   // Only apps/electron/src/main/tray-menu.ts uses it.
   tray: 'desktop',
   turnCard: 'shared',
@@ -700,6 +702,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   // USE-3: what changed in the company map since the last answer, on a page, in an email and in a message.
   'web.data.mapChange.*': 'packages/shared/src/databases/answer-words.ts',
+  'web.data.number.days.*': 'apps/web/src/cloud/data/UseNumberDialog.tsx',
+  'web.data.number.unit.*': 'apps/web/src/cloud/data/UseNumberDialog.tsx',
   'web.data.ways.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.wrong.*': 'apps/web/src/cloud/data/words.ts',
   'web.data.reason.*': 'apps/web/src/cloud/data/words.ts',

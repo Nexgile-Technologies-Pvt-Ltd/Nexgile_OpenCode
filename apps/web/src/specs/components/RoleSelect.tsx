@@ -2,11 +2,12 @@
  * The project role choice of the Members tab (SPC-16 step 5) and the help that says what each role may do, in plain
  * words: the matrix of `docs/specs/roles.md` (SPC-01), and how the organisation role shapes it.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPECS_ROLES, type SpecsRole } from '@nexgile/platform-client'
 import { ChevronDown } from 'lucide-react'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { ROLE_KEYS } from './parts'
 import { PROJECT_SETTINGS_SECTION } from './ProjectSettingsParts'
 
@@ -39,7 +40,7 @@ export const ROLE_HELP_KEYS: Record<SpecsRole, string> = {
 export function RoleHelp() {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen('about-roles')
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
@@ -50,7 +51,7 @@ export function RoleHelp() {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open])
+  }, [open, setOpen])
   return (
     <div className="flex flex-col gap-2" data-role-help="">
       <button
@@ -58,7 +59,7 @@ export function RoleHelp() {
         type="button"
         aria-expanded={open}
         aria-controls={`${id}-panel`}
-        onClick={() => setOpen(value => !value)}
+        onClick={() => setOpen(!open)}
         className={`${SECONDARY_BUTTON_CLASS} group gap-2 self-start`}
       >
         {t('specs.members.help.button')}

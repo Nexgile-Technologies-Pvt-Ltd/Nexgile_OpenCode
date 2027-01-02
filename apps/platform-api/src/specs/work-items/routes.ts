@@ -31,7 +31,7 @@ import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { assumptionsOfItem } from '../open-points/rests.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { registerRequestsBriefSection } from '../project-requests/brief.ts'
-import { buildBrief } from './brief.ts'
+import { type BriefOptions, buildBrief } from './brief.ts'
 import { registerCommentsBriefSection } from './comments-brief.ts'
 import { registerRewordedBriefSection } from './reworded-brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
@@ -108,7 +108,7 @@ async function located(ctx: RequestContext, tx: OrgTx, key: string): Promise<Ite
 }
 
 /** The item as its page shows it: dependencies both ways, links, children, linked criteria, and the brief when asked. */
-export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; assumptions?: boolean; oddities?: { viewerId: string } | null; brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
+export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; assumptions?: boolean; oddities?: { viewerId: string } | null; brief?: { viewerId: string } & Pick<BriefOptions, 'logger' | 'words'> } = {}): Promise<z.input<typeof WorkItemDetail>> {
   const item = itemJson(row)
   // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
   // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
@@ -137,7 +137,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     ...(assumptions.length > 0 ? { assumptions } : {}),
     ...(oddities.length > 0 ? { oddities } : {}),
   }
-  if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor, subItems: await subItemsOf(tx, spec, row) }, opts.brief.viewerId, { logger: opts.brief.logger })
+  if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor, subItems: await subItemsOf(tx, spec, row) }, opts.brief.viewerId, { logger: opts.brief.logger, words: opts.brief.words })
   return out
 }
 
@@ -212,7 +212,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         const row = await readItem(tx, loc.id)
         if (!row) throw new ApiError('not_found')
-        const item = await detailJson(tx, row, { now: deps.now(), ...assumed(ctx, params.orgId), ...(query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {}) })
+        const item = await detailJson(tx, row, { now: deps.now(), ...assumed(ctx, params.orgId), ...(query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log, words: { flagEnabled: (key, who) => deps.flags.isEnabled(key, who), now: deps.now } } } : {}) })
         // IMP-10: the finding behind the item, for the finding's people in their own session only
         const finding = ctx.principal.kind === 'user' ? await findingOfWorkItem(tx, row.id, ctx.principal.userId) : null
         return finding ? { ...item, securityFinding: finding } : item

@@ -147,7 +147,7 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
         </fieldset>
         <SaveRow name="mine" isChanged={isChanged} busy={busy !== null} onCancel={() => setTyped(null)} />
         <Refused error={error} />
-        <SaidHere>{isSaved && <p className="text-label-sm" data-saved="mine">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
+        <SaidHere isResult>{isSaved && <p className="text-label-sm" data-saved="mine">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
       </form>
       <p className="text-label-sm text-secondary">{t('studio.findings.told.noWords')}</p>
     </section>
@@ -185,7 +185,7 @@ function Fixed({ client, orgId, told, onTold }: PartProps) {
         <Grid name="fixed" label={t('studio.findings.told.everybody')} isOn={(news, way) => now[news][way]} disabled={busy !== null} onChange={(news, way, isOn) => { setSaved(false); setTyped((before) => { const next = new Map(before); if (isOn === told.fixed[news][way]) next.delete(`${news} ${way}`); else next.set(`${news} ${way}`, isOn); return next }) }} />
         <SaveRow name="fixed" isChanged={isChanged} busy={busy !== null} onCancel={() => setTyped(new Map())} />
         <Refused error={error} />
-        <SaidHere>{isSaved && <p className="text-label-sm" data-saved="fixed">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
+        <SaidHere isResult>{isSaved && <p className="text-label-sm" data-saved="fixed">{t('studio.findings.watch.did.saved')}</p>}</SaidHere>
       </form>
     </section>
   )
@@ -209,7 +209,7 @@ function Chat({ chat, maySet, busy, said, onTry, onChange, onDelete }: { chat: S
         {maySet && <div role="group" aria-label={name} className="flex flex-wrap gap-2">{button('try', busy === `try ${id}` ? 'studio.findings.chat.trying' : 'studio.findings.chat.try', onTry)}{button('change', 'studio.findings.chat.change', onChange)}{button('delete', 'studio.findings.chat.delete', onDelete)}</div>}
       </div>
       {problem && isOn && !said && <NotAll name={problem.why}>{t('studio.findings.chat.problem.said', { time: formatDateTime(problem.at), why: t(CHAT_PROBLEMS[problem.why]) })}</NotAll>}
-      <SaidHere>{said && <p className="text-label-sm" data-chat-tried="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="text-label-sm" data-chat-tried="">{said}</p>}</SaidHere>
     </li>
   )
 }

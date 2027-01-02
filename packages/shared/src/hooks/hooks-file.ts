@@ -31,7 +31,8 @@
  *   spec task or a new chat.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'node:path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
@@ -41,6 +42,7 @@ import { FILE_HOOK_EVENTS, POST_TOOL_HOOK_EVENTS, resolveHookEventName, type Hoo
 import { isReservedHookEnvKey } from './contract.ts';
 import { httpHookFieldProblem } from './network-actions.ts';
 import { maxHookTimeoutMs } from './types.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 export { HOOK_TIMEOUT_MAX_GLOBAL_MS, HOOK_TIMEOUT_MAX_PROJECT_MS, maxHookTimeoutMs } from './types.ts';
 
@@ -621,7 +623,7 @@ export function loadHooksJsonFile(filePath: string, scope: HooksJsonScope): Hook
   }
   let raw: unknown;
   try {
-    raw = parseHooksJsonText(readFileSync(filePath, 'utf-8'));
+    raw = parseHooksJsonText(scope === 'project' ? readProjectText(filePath) : readFileSync(filePath, 'utf-8'));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { hooks: [], exists: true, issues: [{ scope, filePath, level: 'error', message: `Not valid JSON: ${message}` }] };

@@ -104,8 +104,10 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
       return number
     }
     case 'integer':
+      // a longer one comes as its text from a reader that keeps its digits. Another reader has changed them, so they are not said
+      if (typeof value === 'string' && /^-?\d{16,}$/.test(value)) return report('wrong_type', `Here has to be a whole number of at most 15 digits, not ${value}.`)
       if (typeof value !== 'number') return wrong()
-      if (!Number.isSafeInteger(value)) return report('wrong_type', `Here has to be a whole number of at most 15 digits, not ${value}.`)
+      if (!Number.isSafeInteger(value)) return report('wrong_type', Number.isInteger(value) ? 'Here has to be a whole number of at most 15 digits, and this one has more.' : `Here has to be a whole number, not ${value}.`)
       if (schema.enum && !schema.enum.includes(value)) return report('wrong_value', `This is not one of the possible values: ${schema.enum.slice(0, 20).join(', ')}.`)
       if (schema.minimum !== undefined && value < schema.minimum) return report('wrong_value', `This is less than ${schema.minimum}.`)
       if (schema.maximum !== undefined && value > schema.maximum) return report('wrong_value', `This is more than ${schema.maximum}.`)

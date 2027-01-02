@@ -42,6 +42,10 @@ export interface GradeCardProps {
   focus: boolean
   /** What the person said before, when they change it; the way back to it. */
   before: { answer: RuleGrade; right: string | null; onKeep(): void } | null
+  /** What was begun here before the person changed the answer about another rule. */
+  begun?: GradeForm | undefined
+  /** What is being written; null: nothing. */
+  onForm?(form: GradeForm | null): void
   onGrade(body: GradeRuleBody): void
 }
 
@@ -57,7 +61,8 @@ function CalledBy({ client, place, code }: { client: SpecsClient; place: UsesPla
   const { state } = useLoaded<CodeUsesAnswer | null>(`called-by:${isOn}:${uses?.repository}:${uses?.name}:${uses?.file}`, () =>
     isOn ? client.call('specs.codeUses.get', { params: { orgId: place.orgId, projectId: place.projectId }, query: { repository: uses!.repository!, symbol: uses!.name, ...(uses!.file ? { match: uses!.file } : {}), steps: 1, tests: 'false' } }) : Promise.resolve(null),
   )
-  if (!isOn || state.status === 'loading') return null
+  if (!isOn) return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
   const answer = state.status === 'ready' && state.data?.state === 'answered' && state.data.target !== null ? state.data : null
   const panel = <UsesPanel place={place} client={client} name={uses!.name} repository={uses!.repository} file={uses!.file} heading="h4" />
   if (!answer) return panel
@@ -95,14 +100,21 @@ function InTheCode({ client, place, rule }: { client: SpecsClient; place: UsesPl
   )
 }
 
-export function GradeCard({ rule, size, left, client, place, keysOn, busy, problem, focus, before, onGrade }: GradeCardProps) {
+/** The words that go with a grade, as they are written. */
+export interface GradeForm {
+  answer: WrittenGrade
+  right: string
+}
+
+export function GradeCard({ rule, size, left, client, place, keysOn, busy, problem, focus, before, begun, onForm, onGrade }: GradeCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const buttons = useRef<HTMLDivElement>(null)
   const appeared = useRef(Date.now())
-  const [form, setForm] = useState<{ answer: WrittenGrade; right: string } | null>(null)
+  const [form, setForm] = useState<GradeForm | null>(begun ?? null)
+  useEffect(() => onForm?.(form), [onForm, form])
   const handbook = useLoaded<OldSpecsOfRule | null>(`grade-handbook:${rule.id}`, () => (rule.ruleId ? client.call('specs.oldSpecs.ofRule', { params: { orgId: place.orgId, projectId: place.projectId, ruleId: rule.ruleId } }) : Promise.resolve(null)))
   const said = handbook.state.status === 'ready' ? handbook.state.data : null
   const other = rule.nowText ?? rule.newWords
@@ -253,6 +265,7 @@ function RightForm({ rule, form, busy, onForm, onCancel, onSend }: { rule: strin
           id={`${id}-right`}
           rows={3}
           dir="auto"
+          enterKeyHint="done"
           value={form.right}
           readOnly={busy}
           aria-invalid={problem ? true : undefined}

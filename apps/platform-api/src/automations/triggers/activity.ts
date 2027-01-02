@@ -339,8 +339,8 @@ export async function runEventJob(env: AutomationsEnv, db: Db, orgId: string, pa
  * `automations.debounce`: the quiet period of a document's edits, or (TST-6) a test case's, ended. Runs when the last
  * edit is at least `quietMinutes` old and the last run for this document or case an hour ago or more; inside that
  * hour, it enqueues one job at the hour's end, so an edit made soon after a run is not lost. While the quiet period
- * goes on (a later edit), it does nothing: the later edit has its own job. The run keeps the deepest chain among the
- * edits (the loop guard). A case deleted meanwhile starts nothing.
+ * goes on (a later edit, or a quiet time that was made longer since), it leaves it to the job at its end. The run keeps
+ * the deepest chain among the edits (the loop guard). A case deleted meanwhile starts nothing.
  */
 export async function runDebounceJob(
   env: AutomationsEnv,
@@ -359,7 +359,11 @@ export async function runDebounceJob(
       if (matches.length === 0) return 'gone'
       const now = env.now()
       const quietUntil = debounce.lastEditAt.getTime() + quietMinutesOf(automation.triggers, matches) * 60_000
-      if (quietUntil > now) return 'waiting'
+      if (quietUntil > now) {
+        // of a later edit: its own job is this one. Of this edit, when somebody made the quiet time longer meanwhile: nobody else comes for it
+        await enqueueDebounce(tx, automation.id, subject, new Date(quietUntil))
+        return 'waiting'
+      }
       if (debounce.lastRunAt && debounce.lastRunAt.getTime() >= debounce.lastEditAt.getTime()) return 'gone'
       // AUTO-3: a creation run of this document or case that began after the last edit saw these edits already
       const created = await creationRunSince(tx, automation, subject, debounce.lastEditAt)

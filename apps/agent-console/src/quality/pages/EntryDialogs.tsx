@@ -17,7 +17,8 @@ import {
   CALLS_LOOKED_AT, type Choices, type DraftField, draftOf, type Expected, expectedOf, firstDraft, type FormPart, type JudgeChoice, judgesIn, KIND_OF, type KindDraft, moneyOf, MORE_PARTS, newName, offerOf, type PartDraft, partsFor, priceOf, type Problems, type QualityDraft, type QualityValue, RUNS_OF_PRICE, valueOf, withJudges, withoutJudge, withPart,
 } from '../form.ts'
 import { nounsOf } from '../kinds.ts'
-import { type AgentScore, HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type OwnValues, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
+import { HIGHEST, LOWEST } from '../results.ts'
+import { type AgentScore, type JudgeOfEntry, keyOf, type OwnValues, type ScaleOfJudge, type UpTo, whyText } from '../words.ts'
 import { OwnValuesFields } from './OwnValuesFields.tsx'
 import { SeverityFields } from './SeverityFields.tsx'
 

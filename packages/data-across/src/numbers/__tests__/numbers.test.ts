@@ -159,6 +159,14 @@ describe('rows that only another source takes out', () => {
       }
       expect(wrong.slice(0, 5)).toEqual([])
       expect(taken).toBeGreaterThan(QUESTIONS / 20)
+      // who is not there takes nothing out, so a row without a partner is never said to be missing for the sake of a table that only takes rows out
+      const said = all.flatMap(({ two }) => {
+        const made = planQuestion({ question: two.out, tables: named, rowsOf: () => 100, partners: { extraParts: 6 } })
+        if (!made.ok) return []
+        const inAll = new Set(two.all.tables.map(({ id }) => id))
+        return (made.plan.partners ?? []).filter(({ partner }) => two.out.tables.some(({ id }) => id === partner.object) && !inAll.has(partner.object)).map(({ kind }) => kind)
+      })
+      expect([said.length > QUESTIONS / 20, new Set(said)]).toEqual([true, new Set(['empty'])])
     }, Math.max(120_000, QUESTIONS * 400))
   }
 })
@@ -173,7 +181,7 @@ const small = (): Record<string, Row[]> => ({
   invoice_line: [], ticket: [ticket(1, '12'), ticket(2, '13', '10', '2', '2027-01-01 04:30:00'), ticket(3, null), ticket(4, '99', '10', '3', null)],
 })
 const entry = (id: string, more: Record<string, unknown>) => ({ ...THREE_MAP.numbers!.turnover!, title: id, where: undefined, day: undefined, object: undefined, id, ...more }) as never
-type Changing = { [K in keyof MapForNumbers]: Record<string, MapForNumbers[K][string]> }
+type Changing = { [K in Exclude<keyof MapForNumbers, 'matches'>]: Record<string, MapForNumbers[K][string]> }
 const withNumbers = (numbers: Record<string, Record<string, unknown>>, change?: (own: Changing) => void): MapForNumbers => {
   const own = structuredClone({ ...map, numbers: Object.fromEntries(Object.entries(numbers).map(([id, more]) => [id, entry(id, more)])) }) as Changing
   own.things.invoice = { ...own.things.customer!, id: 'invoice', title: 'Invoice', leads: undefined, leading: undefined, in: { erp: { object: 'invoice', key: ['company', 'no'] } } } as never
@@ -254,6 +262,23 @@ describe('a number of three sources', () => {
     rows.ticket = [ticket(1, '12', '10', '1', null, 'first'), ticket(2, '13', '10', '2', null, 'second'), ticket(3, null)]
     expect((await worth(one(), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ first: 100.1, second: 20 })
     expect((await worth(one({ field: 'state', equals: 'second' }), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ '': 100.1, second: 20 })
+  })
+  test('counts who did something once, and who never did is the difference', async () => {
+    const rows = small()
+    rows.debtor!.push(['0000000015', 'Never bought', 'DE', '1'])
+    rows.invoice!.push(['10', '4', '0000000012', '2026-12-05', null, '7', 'open', 'false'], ['10', '5', '0000000099', '2026-12-05', null, '7', 'open', 'false'])
+    const all = 'count_different(debtor.kunnr)'
+    const own = withNumbers(Object.fromEntries(Object.entries({
+      bought: { formula: all, where: 'invoice.state != "closed"' }, 'by-day': { formula: all, day: 'invoice.booked' }, never: { formula: `${all} - count_different(debtor.kunnr, not is_missing(invoice.no))` }, smallest: { formula: 'min(debtor.credit)', where: 'invoice.state == "open"' },
+    }).map(([id, more]) => [id, { thing: 'customer', unit: undefined, ...more }])))
+    const of = async (id: string, more: Parameters<typeof worth>[2] = {}) => (await worth(own, id, more, rows)).values
+    expect(await of('bought')).toEqual({ '': 2 })
+    expect(await of('bought', { by: ['customer.country'] })).toEqual({ DE: 1, AT: 1, '': 0 })
+    // one customer with two invoices is there in each of their months, and once in all
+    expect(await of('by-day', { day: 'month' })).toEqual({ '2026-11': 1, '2026-12': 3 })
+    expect(await of('by-day')).toEqual({ '': 3 })
+    expect(await of('never')).toEqual({ '': 1 })
+    expect(await of('smallest')).toEqual({ '': 5 })
   })
   test('asks nothing when a part of it lies where this person may not ask, and does not say where', async () => {
     const own = withNumbers({ ...numbers, 'of-each': { thing: 'customer', formula: '1 + each' }, 'of-of-each': { thing: 'customer', formula: 'of_each * 2' } })

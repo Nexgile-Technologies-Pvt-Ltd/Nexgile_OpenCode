@@ -84,7 +84,7 @@ export const CHANGE_REQUEST_LIMITS = {
   urgentFixes: 50,
   /** Quarters the sums go back. */
   quarters: 40,
-  /** Rows of one export: a project cannot have more requests and urgent fixes than it holds. */
+  /** Rows of one export: all requests of a project, and the newest urgent fixes; how many older ones there are is said in it. */
   exportRows: 10_000,
 } as const
 

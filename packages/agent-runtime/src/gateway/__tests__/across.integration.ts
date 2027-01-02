@@ -216,6 +216,28 @@ describe('what holds a question back holds it back for each of its systems', () 
     })
   })
 
+  test('the account of the person, and nothing about them in the call: the map says which rows count, and what the database rules itself holds beside it', async () => {
+    const whole = structuredClone(w.package)
+    whole.connections!.connections.crm!.access = 'person'
+    const customers = w.place('customer')
+    await has({ package: whole }, async () => {
+      w.parts.personAccess = { look: () => Promise.resolve('ready') } as never
+      w.restart()
+      const linesOf = async () => ((await w.ask('olivia', LATE)).result as unknown as { output: { rows: string[][] } }).output.rows
+      try {
+        const calls = spied()
+        expect(await linesOf()).toEqual(byHand('olivia', LATE) as string[][])
+        expect(calls.map(({ connection, forPerson, operation }) => [connection, forPerson, operation.person])).toEqual([['warehouse', null, undefined], ['crm', 'olivia', undefined]] as never)
+        await w.crm.unsafe(`alter table ${customers} enable row level security; create policy own on ${customers} using (current_setting('nexgile.person', true) = 'olivia' and cust_id like '%1')`)
+        const own = new Set(w.rows.customer.filter(({ customer_no }) => String(customer_no).endsWith('1')).map(({ name }) => name))
+        expect(await linesOf()).toEqual((byHand('olivia', LATE) as string[][]).filter(([name]) => own.has(name!)))
+      } finally {
+        delete w.parts.personAccess
+        await w.crm.unsafe(`drop policy if exists own on ${customers}; alter table ${customers} disable row level security`)
+      }
+    })
+  })
+
   test('the settings of any one of them, and a class that does not go there, also when that comes between our look and the question', async () => {
     const { connectors } = w.parts
     try {
@@ -322,6 +344,27 @@ describe('a number that is made of several systems (#2462)', () => {
       expect([person, result.kind, calls, await w.asked(scope), await w.together(scope)]).toEqual([person, 'refused', [], [], []])
       expect((result as { message: string }).message).not.toMatch(/warehouse|crm|files/)
     }
+  }))
+
+  test('of all complaints and of some orders alone says that the two are not about the same (#2461)', () => has(async () => {
+    w.package = structuredClone(w.package)
+    w.package.objects['complaint']!.questions!.rows!.push({ who: 'role:sales-de', all: true })
+    w.restart()
+    const told = async (person: string, query: string) => { const { result } = await w.ask(person, query); expect([query, result.kind]).toEqual([query, 'done']); return notesOf(result).includes('So they are not about the same') }
+    expect(notesOf((await w.ask('mia', 'select complaints_per_1000')).result)).toContain('"Number of complaints" counts all rows, and "Orders placed" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.')
+    expect([await told('mia', 'select complaints_per_1000'), await told('mia', 'select placed from order'), await told('olivia', 'select complaints_per_1000')]).toEqual([true, false, false])
+  }))
+
+  test('by the names of one system says so, when a link leads to them from another one with names of its own (#2515)', () => has(async () => {
+    w.package = structuredClone(w.package)
+    const { city } = w.package.objects['customer']!.fields, { region } = w.package.objects['order']!.fields
+    Object.assign(city!, { enum: ['Lyon', 'Graz'], agents_may: ['show', 'group', 'join'] })
+    Object.assign(region!, { agents_may: ['show', 'group', 'join'] })
+    w.package.links['order-city'] = { ...w.package.links['order-customer']!, id: 'order-city', from: { object: 'order', fields: ['region'] }, to: { object: 'customer', fields: ['city'] } }
+    w.restart()
+    const told = async (query: string) => { const { result } = await w.ask('olivia', query); expect([query, result.kind]).toEqual([query, 'done']); return notesOf(result) }
+    expect(await told('select region, count(*) from order group by region')).toContain('has names of its own for the same ones, such as "Lyon" and "Graz".')
+    expect(await told('select state, count(*) from order group by state')).not.toContain('names of its own')
   }))
 
   test('is refused with the name of the part when it is off', () => has(async () => {

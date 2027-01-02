@@ -3,6 +3,7 @@
  * (`/skills/ready/:readyId/in/:projectId/:name`): file by file, against the version that the copy is of. What people changed themselves stays, and where both changed the same
  * place, a person says whose words count.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
@@ -54,7 +55,7 @@ function Newer({ client, at, next, onAgain }: { client: StudioClient; at: ReadyC
       const [params, body] = [{ orgId, textId: at.textId }, { newest, base, choices, note: textOf(note) } satisfies StudioReadyTakeNewer]
       await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeNewer', { params, body }, { idempotencyKey }))
     } else {
-      const words = textOf(note) || t('studio.skills.ready.next.message', { name: at.name, version: newest }).slice(0, STUDIO_PROJECT_LIMITS.message)
+      const words = textOf(note) || startOf(t('studio.skills.ready.next.message', { name: at.name, version: newest }), STUDIO_PROJECT_LIMITS.message)
       const [params, body] = [{ orgId, projectId: at.projectId, name: at.name }, { newest, base, choices, message: words } satisfies StudioReadyTakeNewerIn]
       await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeNewerIn', { params, body }, { idempotencyKey }))
     }

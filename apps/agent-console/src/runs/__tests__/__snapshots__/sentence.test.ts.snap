@@ -7247,7 +7247,7 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.
     (bad)
-    Begründung: Dieser Bereich erlaubt nicht, dass Personen dieser Domain gefragt werden. Eine Person mit der Rolle Administration kann es unter „Personen außerhalb“ erlauben."
+    Begründung: Dieser Bereich erlaubt nicht, dass Personen dieser Domain gefragt werden. Ein Administrator kann es unter „Personen außerhalb“ erlauben."
 ,
   
 "outside.asked: Jemand außerhalb der Firma wurde nicht gefragt, obwohl das Paket es wollte.

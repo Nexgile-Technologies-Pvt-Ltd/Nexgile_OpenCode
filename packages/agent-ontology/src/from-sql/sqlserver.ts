@@ -1,7 +1,9 @@
 /** Reads what a SQL Server database says about itself, from version 2016 on. The same answers as `postgres.ts`, from other catalogues. */
-import { SqlFailed, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
+import { SqlFailed, asNumber, asText, orNothing, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
+import { MASK_ROWS, withMasks } from './masks.ts'
+import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   char: 'text', varchar: 'text', nchar: 'text', nvarchar: 'text', text: 'text', ntext: 'text', sysname: 'text', xml: 'text',
@@ -56,8 +58,24 @@ const TABLES = `
   from sys.objects o join sys.schemas s on s.schema_id = o.schema_id left join sys.tables t on t.object_id = o.object_id
   where o.type in ('U', 'V') and o.is_ms_shipped = 0 and isnull(t.temporal_type, 0) <> 1`
 const FULL_NAME = `(quotename(s.name) + '.' + quotename(o.name))`
+/** The same as `isAnyCaseInMysql`, for a collation such as `Latin1_General_100_CI_AS_SC`. CP1254 is the Turkish one: there the capital of "i" is another letter. */
+export const isAnyCaseOnSqlServer = (order: string): boolean => /^(?!.*_CP1254_)(?:SQL_)?(?:Latin1_General|French|German_PhoneBook|Modern_Spanish|Finnish_Swedish|Polish|Cyrillic_General)_(?:\w+_)?CI_A[SI](?:_|$)/i.test(order)
+
 const READABLE = `cast(case when has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT') = 1 then 1 when exists (select 1 from sys.columns c where c.object_id = o.object_id and has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT', c.name, 'COLUMN') = 1) then 1 else 0 end as int)`
 const WRITABLE = `(has_perms_by_name(${FULL_NAME}, 'OBJECT', 'INSERT') = 1 or has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UPDATE') = 1 or has_perms_by_name(${FULL_NAME}, 'OBJECT', 'DELETE') = 1)`
+/** Whether the account sees what a mask hides. Before 2022 there was only one such right, for the whole database. */
+const UNMASKED = `1 in (has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UNMASK', c.name, 'COLUMN'), has_perms_by_name(${FULL_NAME}, 'OBJECT', 'UNMASK'), has_perms_by_name(db_name(), 'DATABASE', 'UNMASK'))`
+/**
+ * Whether a table has rules for its rows. An ordinary account does not see them in the catalogue. But the server keeps the statistics of such a table from everybody who is not its owner, and gives those of
+ * every other one to whoever may read its columns.
+ */
+const ROW_RULES = `(exists (select 1 from sys.security_predicates p join sys.security_policies y on y.object_id = p.object_id where p.target_object_id = o.object_id and p.predicate_type = 0 and y.is_enabled = 1)
+  or exists (select 1 from (
+    select top (1) a.stats_id from sys.stats a where a.object_id = o.object_id and exists (select 1 from sys.stats_columns k where k.object_id = a.object_id and k.stats_id = a.stats_id)
+      and not exists (select 1 from sys.stats_columns k where k.object_id = a.object_id and k.stats_id = a.stats_id and isnull(has_perms_by_name(${FULL_NAME}, 'OBJECT', 'SELECT', col_name(k.object_id, k.column_id), 'COLUMN'), 0) = 0)
+    order by a.stats_id) t where not exists (select 1 from sys.dm_db_stats_properties(o.object_id, t.stats_id))))`
+/** A table with fewer rows is counted, to see whether its rules hide any of them from this account. */
+const COUNTED = 100_000
 const ROWS_BELIEVED = `(select sum(p.rows) from sys.partitions p where p.object_id = o.object_id and p.index_id in (0, 1))`
 const commentOf = (column: string): string => `(select top (1) cast(e.value as nvarchar(4000)) from sys.extended_properties e where e.class = 1 and e.major_id = o.object_id and e.minor_id = ${column} and e.name = 'MS_Description')`
 
@@ -111,15 +129,15 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     // A type that somebody made of another one ("create type dbo.Name from nvarchar(50)") is only shown to an account with a right on it, which
     // reads need not have: so it counts for nothing, and the type behind it is told
     const columns = await connection.query(
-      `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.is_nullable as nullable, c.is_identity as counted, d.definition as filled, ${commentOf('c.column_id')} as comment
-      from sys.columns c join sys.objects o on o.object_id = c.object_id left join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
+      `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.collation_name as letter_order, c.is_nullable as nullable, c.is_identity as counted, case when c.is_masked = 1 and not ${UNMASKED} then 1 else 0 end as masked, d.definition as filled, ${commentOf('c.column_id')} as comment
+      from sys.columns c join sys.objects o on o.object_id = c.object_id join sys.schemas s on s.schema_id = o.schema_id left join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
       where c.object_id in ${ids} order by c.object_id, c.column_id`,
       chosen,
     )
     // Another name for a table (a synonym) has no columns in the catalogue. The server says what comes out of it, also from another database
     for (const head of heads.filter(({ kind }) => String(kind).trim() === 'SN')) {
       const given = await connection.query(
-        `select name, type_name(system_type_id) as base, max_length, precision, scale, is_nullable as nullable, is_identity_column as counted from sys.dm_exec_describe_first_result_set(@p1, null, 0) where error_number is null order by column_ordinal`,
+        `select name, type_name(system_type_id) as base, max_length, precision, scale, collation_name as letter_order, is_nullable as nullable, is_identity_column as counted from sys.dm_exec_describe_first_result_set(@p1, null, 0) where error_number is null order by column_ordinal`,
         [`select * from ${tableName({ schema: String(head.schema), name: String(head.name) })}`],
       )
       columns.push(...given.map((row) => ({ ...row, id: head.id })))
@@ -162,14 +180,53 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     return { tables, notRead: wanted.filter((one) => !there.has(tableKey(one))).map((one) => ({ table: { schema: one.schema, name: one.name }, why: 'gone', message: `There is no table "${placeOf(one)}" any more, or the account may not see it.` })) }
   }
 
+  /** Those of them with rules that can hide rows from this account, also in a table behind a view. */
+  async function hidingRows(tables: readonly TableDescription[]): Promise<ReadonlySet<string>> {
+    const from = new Map<string, TableName[]>()
+    for (const one of tables) {
+      if (one.kind === 'table') { from.set(tableKey(one), [one]); continue }
+      const behind = await orNothing(() => connection.query(
+        `select distinct source_schema as [schema], source_table as name from sys.dm_exec_describe_first_result_set(@p1, null, 1) where error_number is null and source_table is not null and isnull(source_database, db_name()) = db_name()`,
+        [`select * from ${table(one)}`],
+      ))
+      from.set(tableKey(one), behind.map((row) => ({ schema: String(row.schema), name: String(row.name) })))
+    }
+    const all = [...new Map([...from.values()].flat().map((one) => [tableKey(one), one])).values()]
+    const ruled = new Set<string>()
+    for (let at = 0; at < all.length; at += 500) {
+      const some = all.slice(at, at + 500)
+      const rows = await orNothing(() => connection.query(
+        `select s.name as [schema], o.name as name, ${ROWS_BELIEVED} as rows from sys.objects o join sys.schemas s on s.schema_id = o.schema_id
+        where o.type = 'U' and (${some.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or ')}) and ${ROW_RULES}`,
+        some.flatMap((one) => [one.schema, one.name]),
+      ))
+      for (const row of rows) {
+        const one = { schema: String(row.schema), name: String(row.name) }
+        // a rule that lets this account see everything hides nothing from it
+        const [counted] = asNumber(row.rows) > COUNTED ? [] : await orNothing(() => connection.query(`select count_big(*) as rows from ${table(one)}`, []))
+        if (!counted || asNumber(counted.rows) !== asNumber(row.rows)) ruled.add(tableKey(one))
+      }
+    }
+    return new Set([...from].filter(([, behind]) => behind.some((one) => ruled.has(tableKey(one)))).map(([key]) => key))
+  }
+
   return {
     engine: 'sqlserver',
     name,
     async describe(wanted) {
       // Into a table of its own, so that every column is needed
-      const { tables, notRead } = await withoutBroken(await describe(wanted), (one) => one.kind === 'view', (one) => connection.query(`select top (1) * into #row from ${table(one)}; select 1 as done`, []), brokenView)
-      // A table has columns. What another name (a synonym) leads to and the account may not read tells none
-      return { tables: tables.map((one) => (one.columns.length > 0 ? one : { ...one, readable: false })), notRead }
+      const { tables: readable, notRead } = await withoutBroken(await describe(wanted), (one) => one.kind === 'view', (one) => connection.query(`select top (1) * into #row from ${table(one)}; select 1 as done`, []), brokenView)
+      const hides = await hidingRows(readable.filter((one) => one.readable))
+      const tables: TableDescription[] = []
+      for (const one of readable) {
+        const { types } = known.get(tableKey(one))!
+        const isPlain = (base: string | undefined): boolean => base !== undefined && !LONG_TEXTS.has(base)
+        // the catalogue says it of a table alone. What lies behind a view the account does not even have to see
+        const seen = one.kind === 'view' && one.readable ? await withMasks(connection, one, { quoted, value: (column) => (isPlain(types.get(column.name)) ? quoted(column.name) : null), rows: (columns) => `select top (${MASK_ROWS}) ${columns} from ${table(one)}` }) : one
+        // A table has columns. What another name (a synonym) leads to and the account may not read tells none
+        tables.push({ ...seen, ...(hides.has(tableKey(one)) ? { someRowsOnly: true as const } : {}), ...(one.columns.length > 0 ? {} : { readable: false }) })
+      }
+      return { tables, notRead }
     },
 
     async account(): Promise<AccountReport> {
@@ -294,6 +351,8 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()
       }, whyOf)
     },
+
+    writtenDays: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countDays(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
   }
 }
 
@@ -314,11 +373,14 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined)
     type: isMade ? String(row.base ?? 'a type of the company') : `${base}${sized ? `(${length ?? 'max'})` : base === 'decimal' || base === 'numeric' ? `(${asNumber(row.precision)},${scale})` : ''}`,
     nullable: row.nullable !== false,
     ...(kind === 'text' && length !== null ? { maxLength: length } : {}),
+    // a text without a limit has no index, and the two old types of it not even an equal sign
+    ...(kind === 'text' && length !== null && row.letter_order && isAnyCaseOnSqlServer(String(row.letter_order)) ? { anyCase: true as const } : {}),
     ...(base === 'bigint' || (kind === 'integer' && ['decimal', 'numeric'].includes(base)) ? { big: true } : {}),
     ...(base === 'decimal' || base === 'numeric' ? digitsOf(kind, scale) : {}),
     ...(row.counted === true || /^\(*next value for/i.test(String(row.filled ?? '')) ? { counted: true } : {}),
     ...(comment ? { comment } : {}),
     ...(choices && choices.length > 0 ? { choices } : {}),
+    ...(row.masked === 1 ? { masked: 'shown' as const } : {}),
   }
 }
 

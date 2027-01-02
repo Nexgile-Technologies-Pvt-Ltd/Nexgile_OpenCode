@@ -69,7 +69,7 @@ describe('what a model is told', () => {
       const numbers = Object.fromEntries(wheres.map((where, at): [string, PackageNumber] => [`made-${at}`, { ...turnover, id: `made-${at}`, title: `Made ${at}`, where } as PackageNumber]))
       return tellNamed(askableOf({ ...FIGURES, numbers }, TABLES, TODAY), ['order']).text
     }
-    const line = (...conditions: string[]): string => `What counts here: most of these numbers take only the rows with ${conditions.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`
+    const line = (...conditions: string[]): string => `What counts here: most numbers of the company take only the rows with ${conditions.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`
     expect(text('state != "cancelled"', 'state != "cancelled"')).toContain(line("state != 'cancelled'"))
     // each condition counts alone, and " and " inside of a text or of brackets divides nothing
     expect(text('state != "cancelled" and region != "salt and sand"', 'region != "salt and sand" and net_amount > 0', 'region != "salt and sand" and state != "cancelled"')).toContain(line("state != 'cancelled'", "region != 'salt and sand'"))
@@ -121,6 +121,16 @@ describe('of a map that is too large for one question', () => {
   })
   test('what a person has said before counts too: "and without Austria?" is about the same tables', () => {
     expect(told('and without Austria?', 'How long do complaints stay open?').onlyNamed).not.toContain('complaint')
+  })
+  test('a question in another language than a large map names the tables with numbers first, and says why nothing fitted', () => {
+    const { text, onlyNamed } = tellTables(askable, ['製品グループ別の苦情は何件ですか？'], MOST_TOLD, 10)
+    expect(onlyNamed).toHaveLength(10)
+    const counted = new Set(askable.numbers.map(({ table }) => askable.tables.find(({ id }) => id === table)!.name))
+    expect(counted.size).toBeGreaterThan(0)
+    expect([...counted].slice(0, 10).filter((name) => !onlyNamed.includes(name))).toEqual([])
+    expect(text).toContain('- and 50 others. No word of the question stands in any of them: it may be written in another language than the map.')
+    // with a word of it the others only fit less
+    expect(tellTables(askable, ['How long do complaints stay open?'], MOST_TOLD, 10).text).toContain('others that fit less. Search with other words to see them.')
   })
   test('words that fit nothing leave the names, and the model can look one up', () => {
     const { text, onlyNamed } = told('Wie ist das Wetter?')

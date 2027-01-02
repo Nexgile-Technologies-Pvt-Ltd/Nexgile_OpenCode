@@ -88,7 +88,7 @@ export async function namesOf(tx: AreaTx, keys: ReadonlyArray<{ by: UseBy; text:
   const [people, programs, releases] = [behind((text) => text.startsWith('person'), 'person'), behind((text) => text.startsWith('key'), 'person'), behind(() => true, 'release')]
   type Named = { id: string; name: string | null; email: string | null }
   const read = async (ids: string, rows: () => Promise<readonly Named[]>): Promise<Map<string, Named>> => new Map(ids === '[]' ? [] : (await rows()).map((row) => [row.id, row]))
-  const persons = await read(people, () => sql<Named>`select id, name, email from people where id = any(array(select jsonb_array_elements_text(${people}::text::jsonb)))`)
+  const persons = await read(people, () => sql<Named>`select p.id, shown_name(p) as name, p.email from people p where p.id = any(array(select jsonb_array_elements_text(${people}::text::jsonb)))`)
   const access = await read(programs, () => sql<Named>`select id, name, null as email from access_keys where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${programs}::text::jsonb)))`)
   const versions = await read(releases, () => sql<Named>`select id, version as name, null as email from releases where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${releases}::text::jsonb)))`)
   return (by, text) => {

@@ -26,6 +26,9 @@ const SWIPE_STEPS = 14
 const SWIPE_STEP_MS = 16
 const INSTALL_LIMIT_MS = 180_000
 const TURN_LIMIT_MS = 3_000
+/** While an app starts, the simulator may be too busy for a while to say where anything is. */
+const SAYS_WITHIN_MS = 30_000
+const SAYS_AGAIN_MS = 250
 const LOG_MINUTES = 10
 const CRASH_LINES = 14
 /** A picture comes at most this often while somebody watches: each one is made by a program of its own. */
@@ -71,6 +74,8 @@ export class Iphone implements PhoneDevice {
   private coming: Promise<ScreenPixels> | null = null
   private pressed = false
   private front: string | undefined
+  /** How many apps were opened so far. */
+  private opened = 0
   private frame: SaidPart['box'] | null = null
 
   constructor(private readonly o: IphoneOptions) {}
@@ -89,9 +94,11 @@ export class Iphone implements PhoneDevice {
   }
 
   async settings(): Promise<{ isDark: boolean; hasNetwork: boolean; language: string; app?: string }> {
+    const { front, opened } = this
     const [colours, languages, running] = await Promise.all([this.ctl('ui', 'appearance'), this.ctl('spawn', 'defaults', 'read', '-g', 'AppleLanguages').catch(() => ''), this.running()])
     const language = /"?([a-z]{2,3}(?:-[\w-]+)?)"?/.exec(languages.replace(/^\s*\(/, ''))?.[1] ?? 'en-US'
-    if (this.front && !running.has(this.front)) this.front = undefined
+    // one that was opened while the phone was asked may not be in the list yet
+    if (front && this.opened === opened && !running.has(front)) this.front = undefined
     return { isDark: colours.trim() === 'dark', hasNetwork: true, language, ...(this.front ? { app: this.front } : {}) }
   }
 
@@ -156,13 +163,27 @@ export class Iphone implements PhoneDevice {
 
   /** Its window in front, and where its screen is there. */
   private async window(isWhole = false): Promise<{ hands: Hands; frame: SaidPart['box']; parts: SaidPart[] }> {
-    const hands = await this.o.hands()
-    const { frame, parts = [] } = await hands.ask('phone', this.o.simulator(), Buffer.from(this.o.name).toString('base64'), isWhole ? 'all' : 'place')
-    if (!frame || frame.width <= 0 || frame.height <= 0) throw new Error('The simulator does not say where the screen of this phone is.')
+    const { hands, frame, parts } = await this.said(isWhole)
     const before = this.frame
     this.frame = frame
     if (before && before.width > before.height !== frame.width > frame.height) await this.look().catch(() => undefined)
     return { hands, frame, parts }
+  }
+
+  private async said(isWhole: boolean): Promise<{ hands: Hands; frame: SaidPart['box']; parts: SaidPart[] }> {
+    for (const until = Date.now() + SAYS_WITHIN_MS * this.scale; ;) {
+      const hands = await this.o.hands()
+      let why = 'the simulator does not say where the screen of this phone is'
+      try {
+        const { frame, parts = [] } = await hands.ask('phone', this.o.simulator(), Buffer.from(this.o.name).toString('base64'), isWhole ? 'all' : 'place')
+        if (frame && frame.width > 0 && frame.height > 0) return { hands, frame, parts }
+      } catch (error) {
+        why = error instanceof Error ? error.message : String(error)
+      }
+      // without a window, or without the simulator, waiting does not help
+      if (!/does not (say|answer)/.test(why) || Date.now() > until) throw new Error(`${why[0]!.toUpperCase()}${why.slice(1).replace(/\.$/, '')}.`)
+      await pause(SAYS_AGAIN_MS * this.scale)
+    }
   }
 
   /** From a place in its picture to one on the screen of the Mac. */
@@ -351,8 +372,10 @@ export class Iphone implements PhoneDevice {
 
   async open(app: string): Promise<void> {
     if (!(await this.apps()).some(({ CFBundleIdentifier }) => CFBundleIdentifier === app)) throw new Error(`There is no app "${app}" on this phone that can be opened.`)
+    this.front = undefined
     await this.o.simctl(['launch', '--terminate-running-process', this.o.udid, app], { limitMs: 60_000 })
     this.front = app
+    this.opened++
   }
 
   async openAddress(url: string): Promise<void> {

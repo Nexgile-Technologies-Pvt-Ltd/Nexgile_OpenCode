@@ -7,7 +7,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioAskedNumber, StudioMapPoint } from '@nexgile/platform-client'
 import { activeLanguage, formatDay, formatNumber, numberFormat, zoneName } from '../../../format'
 import * as v from '../../changes/values'
-import { speakerOf } from '../../data-words'
+import { speakerOf } from '../../changes/phrase'
 import type { MapEntry } from '../map-entry'
 
 type Fields = { readonly [name: string]: Json | undefined }

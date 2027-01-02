@@ -13,6 +13,7 @@ import type { MAP_DRAFT_NOT_TRIED } from '@nexgile/platform-client'
 import { WRITING } from '../../../data-connections/statement/systems.ts'
 import { askAcross } from '../../across/ask.ts'
 import { partWithout } from '../../across/asked.ts'
+import { OVER_LIMITS } from '../../across/source.ts'
 import { offersOf, questionFor } from '../../numbers/offers.ts'
 import { DRAFT_TITLE, type DraftWork, NoDraft } from '../run.ts'
 import { draftedMap, type NewNumber } from './map.ts'
@@ -20,7 +21,8 @@ import type { SourceOfNumbers } from './places.ts'
 
 export type NotTried = (typeof MAP_DRAFT_NOT_TRIED)[number]
 /** A value, and the days for which it holds. Null: for all there are. */
-export interface Value { days: Days | null; value: string | null }
+export interface Value { days: Days | null; value: string | null; /** It was added up out of so many lines, and each of them was written with so many digits behind the point. */ of?: Lines }
+export interface Lines { lines: number; digits: number }
 export type Told = Value | { why: NotTried }
 
 /** Times that a place gives in one answer, the newest first. Of days it takes more than of months to get to one that is over. */
@@ -46,7 +48,7 @@ export async function askPlace({ counts }: Pick<SourceOfNumbers, 'counts'>, numb
     let rows: Row[]
     try { rows = await counts.query(statement ?? overView(counts, group)) } catch (error) {
       if (!(error instanceof SqlFailed)) throw error
-      all('no_answer', group)
+      all(OVER_LIMITS.has(error.code) ? 'limit' : 'no_answer', group)
       continue
     }
     for (const one of group) told.set(one.column, newest(one, statement === null ? group.indexOf(one) : null, rows, today))
@@ -64,7 +66,7 @@ function overView({ system }: SourceOfNumbers['counts'], numbers: readonly Place
   const { quoted } = WRITING[system]
   const [first] = numbers
   const shown = columnsOf(first!).map(quoted)
-  const values = numbers.map(({ column, isSum }, at) => `${isSum ? 'sum' : 'max'}(${quoted(column)}) as ${quoted(`c${at}`)}`)
+  const values = numbers.flatMap(({ column, isSum }, at) => (isSum ? [`sum(${quoted(column)}) as ${quoted(`c${at}`)}`, `count(${quoted(column)}) as ${quoted(`l${at}`)}`] : [`max(${quoted(column)}) as ${quoted(`c${at}`)}`]))
   const from = first!.place.name!.split('.').map(quoted).join('.')
   const begin = system === 'sqlserver' && shown.length > 0 ? `select top (${MOST_TIMES})` : 'select'
   const times = shown.length === 0 ? '' : ` where ${shown[0]} is not null group by ${shown.join(', ')} order by ${shown.map((name) => `${name} desc`).join(', ')}${system === 'sqlserver' ? '' : ` limit ${MOST_TIMES}`}`
@@ -75,28 +77,34 @@ function overView({ system }: SourceOfNumbers['counts'], numbers: readonly Place
 function newest(one: PlaceNumber, at: number | null, rows: readonly Row[], today: string): Told {
   const valueOf = (row: Row): string | null => textOf(row[at === null ? one.column : `c${at}`])
   const { day, period, isSum } = one
+  /** Of a view the database has added up the lines already, and says how many. */
+  const ofLines = (all: readonly Row[]): { of?: Lines } => {
+    const lines = all.reduce((sum, row) => sum + Number(row[`l${at}`] ?? 1), 0)
+    return !(lines > 1) ? {} : { of: { lines, digits: Math.max(...all.map((row) => digitsIn(valueOf(row)))) } }
+  }
   if (!day?.shown || !day.unit) {
     const values = rows.map(valueOf)
     const value = values.length === 1 ? values[0]! : isSum ? sumOf(values) : null
     if (value === null) return { why: 'no_rows' }
-    if (!period) return { days: null, value }
-    return period.from !== undefined && period.to !== undefined ? (period.to < today ? { days: { from: period.from, to: period.to }, value } : { why: 'still_open' }) : { why: 'still_open' }
+    if (!period) return { days: null, value, ...ofLines(rows) }
+    return period.from !== undefined && period.to !== undefined ? (period.to < today ? { days: { from: period.from, to: period.to }, value, ...ofLines(rows) } : { why: 'still_open' }) : { why: 'still_open' }
   }
-  const lines = new Map<string, { days: Days; values: (string | null)[] }>()
+  const lines = new Map<string, { days: Days; rows: Row[] }>()
   let isOpen = false
   for (const row of rows) {
     const days = daysOf(day.shown, day.unit, (column) => textOf(row[column]))
     if (!days) continue
     // the first and the last time of a query with fixed days can be only a part of one
     if (days.to >= today || (period?.to !== undefined && days.to > period.to) || (period?.from !== undefined && days.from < period.from)) { isOpen = true; continue }
-    const line = lines.get(days.from) ?? { days, values: [] }
-    line.values.push(valueOf(row))
+    const line = lines.get(days.from) ?? { days, rows: [] }
+    line.rows.push(row)
     lines.set(days.from, line)
   }
   const found = [...lines.values()].toSorted((a, b) => (a.days.from < b.days.from ? 1 : -1))
-  for (const { days, values } of found) { const value = values.length === 1 ? values[0]! : sumOf(values); if (value !== null) return { days, value } }
+  for (const { days, rows: all } of found) { const values = all.map(valueOf); const value = values.length === 1 ? values[0]! : sumOf(values); if (value !== null) return { days, value, ...ofLines(all) } }
   return { why: rows.length > 0 && lines.size === 0 && !isOpen ? 'no_time' : isOpen && lines.size === 0 ? 'still_open' : 'no_rows' }
 }
+const digitsIn = (value: string | null): number => value?.trim().split('.')[1]?.length ?? 0
 function sumOf(values: readonly (string | null)[]): string | null {
   const numbers = values.flatMap((value) => { const exact = value === null ? null : exactOf(value); return exact ? [exact] : [] })
   return numbers.length === 0 ? null : plainly(numbers.reduce(plus))
@@ -139,8 +147,11 @@ export async function askNumberOf(work: DraftWork, { title, said, objects, thing
 
 // ── both beside each other ───────────────────────────────────────────────────
 
-/** As the place wrote it, up to its digits. */
-export function isTheSame(value: string, there: string): boolean {
+/**
+ * As the place wrote it, up to its digits. `of`: a view that rounds the turnover of each month and region to cents is a few cents off after 200 of them, and it is the same number. So much as the
+ * rounding can do, and no more. What is counted in whole numbers on both sides was never rounded, and one more is another number.
+ */
+export function isTheSame(value: string, there: string, of?: Lines): boolean {
   const exact = exactOf(value)
   const other = exactOf(there)
   if (!exact || !other) return value === there
@@ -148,6 +159,10 @@ export function isTheSame(value: string, there: string): boolean {
   // a database that divides in floating numbers is right to 12 digits or so
   const difference = minus(exact, other)
   const size = other.over < 0n ? -other.over : other.over
+  if (of && digitsIn(writtenWith(exact, 12).replace(/0+$/, '')) > 0) {
+    const half = 0.5 / 10 ** of.digits
+    if (Math.abs(Number(writtenWith(difference, 12))) <= half * Math.min(of.lines, 3 * Math.sqrt(of.lines)) * (1 + 1e-9)) return true
+  }
   return (difference.over < 0n ? -difference.over : difference.over) * other.under * 10n ** 10n <= size * difference.under
 }
 /** How much more the second is than the first, in percent with one digit, and with more where one would say nothing. Null: of nothing nobody can say it. */

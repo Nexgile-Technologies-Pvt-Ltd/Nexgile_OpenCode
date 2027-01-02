@@ -59,8 +59,15 @@ const REFUSED: Record<NoStop['code'], { code: HttpErrorCode; field: string }> = 
 
 /** Why a run of theirs does not go on, without a word about the runs of others. */
 async function holdingOwnRuns({ store }: Runtime, area: string, caller: Caller, stops: readonly HeldStop[]): Promise<Array<z.input<typeof OpenStop>>> {
-  const runs = await store.inArea(area, (tx) => listRuns(tx, { ...runsOf(caller, area), states: ['queued', 'running', 'waiting', 'paused'], limit: 200 }), 'stops.own')
-  const isTheirs = ({ covers, id }: HeldStop): boolean => covers === 'area' || covers === 'runtime' || (covers === 'run' ? runs.some((run) => run.id === id) : covers === 'workflow' && runs.some(({ workflow }) => workflow === id))
+  const own = { ...runsOf(caller, area), states: ['queued', 'running', 'waiting', 'paused'] } as const
+  const named = (kind: 'run' | 'workflow'): string[] => [...new Set(stops.flatMap(({ covers, id }) => (covers === kind && id !== null ? [id] : [])))]
+  // asked for what is stopped, and not for their runs: somebody can have thousands that are open
+  const { runs, workflows } = await store.inArea(area, async (tx) => {
+    const [runs, workflows] = [new Set((await listRuns(tx, { ...own, ids: named('run') })).map(({ id }) => id)), new Set<string>()]
+    for (const workflow of named('workflow')) if ((await listRuns(tx, { ...own, workflow, limit: 1 })).length > 0) workflows.add(workflow)
+    return { runs, workflows }
+  }, 'stops.own')
+  const isTheirs = ({ covers, id }: HeldStop): boolean => covers === 'area' || covers === 'runtime' || (id !== null && (covers === 'run' ? runs.has(id) : covers === 'workflow' && workflows.has(id)))
   return stops.filter(isTheirs).map((stop) => ({ ...stop, openRuns: null, waitingRuns: null, actions: null }))
 }
 

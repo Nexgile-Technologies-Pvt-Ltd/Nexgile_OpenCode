@@ -11,6 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { CutoverEntry, CutoverEntryKind, CutoverPerson, CutoverRun, CutoverStep } from '@nexgile/platform-client'
 import { N, serializeSpecDoc } from '@nexgile/spec-editor'
 import { clockChanges, forecastOf, partsOf, runOf, scheduleOf, toUndo, type CutoverPlanLike } from '@nexgile/spec-model/cutover'
+import { onPaper } from '../../languages/in-place.ts'
 import { ApiError } from '../../http/errors.ts'
 import { translator, type Translate } from '../doc-files/words.ts'
 import { designPlace, createProjectDoc } from '../project-docs.ts'
@@ -110,7 +111,9 @@ const whoLines = (s: CutoverStep, t: Translate): Line[] => [[text(personName(s.o
 const contactsPart = (plan: PlanWords, t: Translate, level: number): JSONContent[] => (plan.contacts ? [heading(level, t('specs.cutover.contacts')), paragraph(...typed(plan.contacts))] : [])
 
 /** The plan, as it is printed or downloaded. */
-export function planDocument(plan: PlanWords, t: Translate = translator()): JSONContent {
+export const planDocument = (plan: PlanWords, t: Translate = translator()): JSONContent => onPaper(plan, (held) => documentOf(held, t))
+
+function documentOf(plan: PlanWords, t: Translate): JSONContent {
   const own = modelOf(plan)
   const schedule = scheduleOf(own)
   const clock = clockOf(plan.timeZone, [schedule.start, schedule.end, schedule.windowEnd])
@@ -150,8 +153,11 @@ export function planDocument(plan: PlanWords, t: Translate = translator()): JSON
 const ms = (iso: string) => Date.parse(iso)
 const forModel = (entries: readonly CutoverEntry[]) => entries.map((e) => ({ kind: e.kind, step: e.stepId, at: ms(e.at), condition: e.condition }))
 
+/** What `runContent` says, as it is printed or downloaded. */
+export const runDocument = (run: CutoverRun, t: Translate = translator()): JSONContent => onPaper(run, (held) => ({ type: N.doc, content: runContent(held, t) }))
+
 /** What a run was: when each step was planned and when it happened, and its log. `level`: of its headings. */
-export function runDocument(run: CutoverRun, t: Translate = translator(), level = 1): JSONContent[] {
+export function runContent(run: CutoverRun, t: Translate = translator(), level = 1): JSONContent[] {
   const { plan } = run
   const own = modelOf(plan)
   const state = runOf(own.steps, forModel(run.entries))
@@ -225,7 +231,7 @@ export async function writeRecord(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const t = translator()
   const day = run.plan.startsAt.slice(0, 10)
   const title = cut(t('specs.cutover.file.title', { day: new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)), name: oneLine(run.plan.name) }), ctx.limits.maxTitleChars)
-  const markdown = serializeSpecDoc({ type: N.doc, content: [heading(1, title), ...runDocument(run, t, 2)] })
+  const markdown = serializeSpecDoc({ type: N.doc, content: [heading(1, title), ...runContent(run, t, 2)] })
   const base = `switch-over-${day}`
   for (const name of [base, ...Array.from({ length: 20 }, (_, n) => `${base}-${n + 2}`)]) {
     try {

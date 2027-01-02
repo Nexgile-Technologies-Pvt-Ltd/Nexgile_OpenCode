@@ -11,8 +11,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { placesNow } from '../design-docs/places-now'
 import { ReadOnlyLinks } from '../design-docs/ReadOnlyLinks'
 import { langOf } from '../text-lang'
+import { copiesOut } from './copy-out'
 import { createSourceBlockView } from './nodes/SourceBlockView'
 
 /** How long until the text is asked for again, while it does not come. */
@@ -60,13 +62,13 @@ export function StoredText({ client, orgId, documentId, kind, title, onShown }: 
     <div data-editor-not-here="" data-stored-text={kind}>
       <p className="mb-4 text-label-sm text-muted-foreground" role="note">{t('specs.editor.status.storedText')}</p>
       <ReadOnlyLinks orgId={orgId} documentId={documentId} client={client}>
-        <DrawnText markdown={markdown} kind={kind} title={title} />
+        <DrawnText documentId={documentId} markdown={markdown} kind={kind} title={title} />
       </ReadOnlyLinks>
     </div>
   )
 }
 
-function DrawnText({ markdown, kind, title }: { markdown: string; kind: SpecDocumentKind; title: string }) {
+function DrawnText({ documentId, markdown, kind, title }: { documentId: string; markdown: string; kind: SpecDocumentKind; title: string }) {
   const { t } = useTranslation()
   const content = useMemo(() => {
     try {
@@ -78,12 +80,12 @@ function DrawnText({ markdown, kind, title }: { markdown: string; kind: SpecDocu
   // an API contract's text has its line numbers here too (DSI-1)
   const extensions = useMemo(
     () =>
-      specEditorExtensions(kind).map((extension) =>
+      [...specEditorExtensions(kind).map((extension) =>
         extension.name === N.specSource
           ? (extension as unknown as { extend: (config: object) => AnyExtension }).extend({ addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createSourceBlockView(node, view) })
           : extension,
-      ),
-    [kind],
+      ), copiesOut(t, () => placesNow(documentId))],
+    [kind, t, documentId],
   )
   const editor = useEditor(
     {

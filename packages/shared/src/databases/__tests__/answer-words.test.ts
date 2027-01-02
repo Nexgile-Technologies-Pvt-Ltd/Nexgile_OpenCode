@@ -1,6 +1,6 @@
 /** How the numbers of an answer are written, and a value beside the limit that it is held against (USE-6). */
 import { describe, expect, test } from 'bun:test'
-import { exactInWords, heldInWords, numberInWords } from '../answer-words.ts'
+import { checkOf, exactInWords, heldInWords, numberInWords, otherOf, countedOnce, lineName } from '../answer-words.ts'
 
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -30,5 +30,28 @@ describe('a value beside its limit', () => {
     expect(plain(exactInWords('95.50', '%', 'en'))).toBe('95.5%')
     expect(plain(exactInWords('95.5', 'EUR', 'en'))).toBe('€95.50')
     expect(plain(exactInWords('0.000001', null, 'en'))).toBe('0.000001')
+  })
+})
+
+test('a line whose value is empty in the source has a name', () => {
+  expect(['East', '', ' '].map((label) => lineName(label, (key) => key))).toEqual(['East', 'dataAnswer.emptyLine', 'dataAnswer.emptyLine'])
+})
+test('a word that is called like the number or the thing beside it is named once, unless it is new', () => {
+  const [number, thing, word, other] = [{ kind: 'number', title: 'Turnover' }, { kind: 'thing', title: 'Customer' }, { kind: 'word', title: ' turnover' }, { kind: 'word', title: 'Region' }]
+  expect(countedOnce([number, thing, word, other])).toEqual([number, thing, other])
+  expect(countedOnce([number, { ...word, isNew: true as const }, other])).toHaveLength(3)
+  expect(countedOnce([word, other])).toHaveLength(2)
+})
+
+describe('the second way of counting', () => {
+  const check = (state: 'same' | 'differs' | 'none', value: string | null, sources?: string[]) => ({ state, statement: null, value, how: null, because: null, ...(sources && { sources }) })
+  test('says in which other system the same was counted', () => {
+    expect([checkOf(check('same', '12'), 'en'), checkOf(check('same', '12', ['CRM', 'Support']), 'de'), checkOf(check('differs', '13', ['CRM']), 'en'), checkOf(check('none', null), 'en')]).toEqual([
+      { key: 'dataAnswer.check.same', values: {} }, { key: 'dataAnswer.check.sameIn', values: { sources: 'CRM und Support' } }, { key: 'dataAnswer.check.differs', values: {} }, { key: 'dataAnswer.check.none', values: {} },
+    ])
+  })
+  test('gives its own number only where it differs', () => {
+    expect([otherOf({ check: check('differs', '1300'), unit: null }, 'en'), otherOf({ check: check('differs', '1300', ['CRM']), unit: null }, 'de')]).toEqual([{ key: 'dataAnswer.other', values: { value: '1,300' } }, { key: 'dataAnswer.otherIn', values: { value: '1.300', sources: 'CRM' } }])
+    for (const none of [check('same', '12', ['CRM']), check('differs', null), check('none', null)]) expect(otherOf({ check: none, unit: null }, 'en')).toBeNull()
   })
 })

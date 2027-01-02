@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Bot, ChevronRight, Lock, StickyNote } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import { LookFor } from '@nexgile/ui/look-for'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatNumber, formatRelative } from '../../format'
 import { holdsWords } from '../../shell/find-words'
 import { ShellLink } from '../../shell/ShellLink'
@@ -26,6 +27,7 @@ export interface ProjectListProps {
 }
 
 export function ProjectList({ projects, orgSlug, search, onSearch, units }: ProjectListProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useTypedSearch(search, onSearch)

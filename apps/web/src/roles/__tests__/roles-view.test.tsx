@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { BUILT_IN_ROLES, RIGHT_IDS, rightsOfRole, type MemberRights, type OwnRole, type OwnRoleList, type RightId } from '@nexgile/platform-client'
 import { render, textOf } from '../../specs/__tests__/fixtures'
-import { formOf } from '../model'
+import { formOf, unseenRights } from '../model'
 import { RightsView } from '../PersonRights'
 import { BuiltInCard, OwnRoleCard, type Draft } from '../RoleCard'
 import { heldBy } from '../RoleDialogs'
@@ -17,7 +17,7 @@ const nothing = () => {}
 function card(over: { role?: OwnRole; mine?: readonly string[]; draft?: Draft | null; isSaved?: boolean } = {}): string {
   const shown = over.role ?? role()
   const list: OwnRoleList = { builtIn: BUILT_IN_ROLES.map(id => ({ id, rights: [], people: 0 })) as OwnRoleList['builtIn'], own: [shown], mine: [...(over.mine ?? RIGHT_IDS)], limit: 200 }
-  return render(createElement(OwnRoleCard, { orgId: ID, list, role: shown, draft: over.draft ?? null, isSaved: over.isSaved ?? false, onDraft: nothing, onSaved: nothing, onReadAgain: nothing, onCopy: nothing, onDelete: nothing }))
+  return render(createElement(OwnRoleCard, { orgId: ID, isMapOn: true, list, role: shown, draft: over.draft ?? null, isSaved: over.isSaved ?? false, onDraft: nothing, onSaved: nothing, onReadAgain: nothing, onCopy: nothing, onDelete: nothing }))
 }
 /** The row of a right: its markup. */
 const row = (markup: string, right: RightId) => markup.split(`data-role-right="${right}"`)[1]!.split('</li>')[0]!
@@ -93,12 +93,25 @@ describe('an own role', () => {
 })
 
 test('a built-in role is only looked at: no switch, what it has and has not is said', () => {
-  const markup = render(createElement(BuiltInCard, { role: { kind: 'builtIn', id: 'editor', rights: rightsOfRole('editor') as RightId[], people: 4 }, onCopy: nothing }))
+  const markup = render(createElement(BuiltInCard, { role: { kind: 'builtIn', id: 'editor', rights: rightsOfRole('editor') as RightId[], people: 4 }, isMapOn: true, onCopy: nothing }))
   expect(markup).not.toContain('role="switch"')
   expect(markup).not.toContain('data-role-save')
   expect(textOf(row(markup, 'cowork.merge'))).toContain('Yes')
   expect(textOf(row(markup, 'budgets.manage'))).toContain('No')
   expect(textOf(markup)).toContain('A built-in role cannot be changed.')
+})
+
+test('without the company map no right in it is named, unless an own role has it (#2424)', () => {
+  const builtIn = (isMapOn: boolean) => textOf(render(createElement(BuiltInCard, { role: { kind: 'builtIn', id: 'editor', rights: rightsOfRole('editor') as RightId[], people: 4 }, isMapOn, onCopy: nothing })))
+  const person = (isMapOn: boolean) => textOf(render(createElement(RightsView, { isMapOn, answer: { userId: ID, role: 'editor', roles: [], rights: [{ right: 'company_map.write', from: [{ via: 'role', role: null, group: null }] }] } })))
+  for (const shown of [builtIn, person]) expect([shown(true), shown(false)].map((said) => /company map/i.test(said))).toEqual([true, false])
+  // the numbers say what stands there
+  const all = RIGHT_IDS.length
+  const has = rightsOfRole('editor').length
+  expect([builtIn(true).includes(`${has} of ${all}`), builtIn(false).includes(`${has - 1} of ${all - 2}`)]).toEqual([true, true])
+  expect([...unseenRights(false)]).toEqual(['company_map.write', 'company_map.approve'])
+  expect([...unseenRights(false, ['company_map.approve'])]).toEqual(['company_map.write'])
+  expect([...unseenRights(true)]).toEqual([])
 })
 
 test('what somebody may do: through which role and which group, and No', () => {
@@ -111,7 +124,7 @@ test('what somebody may do: through which role and which group, and No', () => {
       { right: 'audit.read', from: [{ via: 'auditor', role: null, group: null }] },
     ],
   }
-  const markup = render(createElement(RightsView, { answer }))
+  const markup = render(createElement(RightsView, { answer, isMapOn: true }))
   const said = (right: RightId) => textOf(markup.split(`data-person-right="${right}"`)[1]!.split('</li>')[0]!).replace(/\s+/g, ' ')
   expect(textOf(markup)).toContain('Built-in role: Editor. Own roles: Release lead.')
   expect(said('cowork.threads.start')).toContain('Editor and Release lead (group Shop team)')

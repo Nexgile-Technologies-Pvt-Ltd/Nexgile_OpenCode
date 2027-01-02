@@ -19,6 +19,7 @@ import {
   type ProductMergeSide,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { digestOf, sideState } from '../parity/sync.ts'
 import { isDone, type Loaded, type Side } from './load.ts'
@@ -188,8 +189,7 @@ export async function rowsJson(tx: OrgTx, l: Loaded, rows: readonly RowRow[], kn
 }
 
 export async function listRows(tx: OrgTx, l: Loaded, query: { limit: number; cursor?: string | undefined; show?: ProductMergeRowsQuery['show']; q?: string | undefined }): Promise<ProductMergeRowList> {
-  const words = query.q?.toLocaleLowerCase() ?? ''
-  const says = (r: RowRow) => words === '' || [r.name, r.reason, ...r.features.map((f) => f.title)].some((t) => t?.toLocaleLowerCase().includes(words))
+  const says = (r: RowRow) => wordsStandIn(query.q, r.name ?? '', r.reason ?? '', ...r.features.map((f) => f.title))
   let asked: Map<string, PromiseRow[]> | undefined
   if (query.show === 'promised') asked = await promises(tx, l, l.rows)
   const shown = (r: RowRow): boolean => {

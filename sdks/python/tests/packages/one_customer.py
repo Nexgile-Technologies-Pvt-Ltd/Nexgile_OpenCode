@@ -151,7 +151,9 @@ order_line = business_object(
         "country": data.field(data.text(title="Country"), column="LAND1", agents_may=GROUP),
         "plant": data.field(data.text(title="Plant"), column="WERKS", agents_may=GROUP),
         "customs_duty": data.field(
-            data.decimal(currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."),
+            data.decimal(
+                currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."
+            ),
             column="ZOLLB",
             agents_may=ADD_UP,
         ),
@@ -373,6 +375,20 @@ freight_share = number(
     owner=FINANCE,
     valid_from=SINCE,
 )
+depots_in_use = number(
+    "depots-in-use",
+    description="The depots from which something was sent in the 30 days up to the one that somebody asks about.",
+    thing=line_of_order,
+    formula=lambda c: c.count_different(c.row.depot),
+    unit="depots",
+    day="sent_on",
+    looks_back="30 days",
+    known=known("3", from_="2026-12-02", to="2026-12-31"),
+    state="approved",
+    source=WAREHOUSE,
+    owner=FINANCE,
+    valid_from=SINCE,
+)
 
 customer_plant = link(
     "customer-plant",
@@ -501,6 +517,7 @@ package = agent_package(
         credit_given,
         ask_company,
         freight_share,
+        depots_in_use,
         customer_plant,
         invoice_customer,
         invoice_order_line,

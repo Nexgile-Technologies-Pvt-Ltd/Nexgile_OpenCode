@@ -40,10 +40,11 @@ const span = (node: TurndownNode, name: string) => {
 
 const wholeNumber = (text: string | null): number | null => (text !== null && /^\s*-?\d{1,9}\s*$/.test(text) ? Number(text) : null)
 
-const insideCell = (node: TurndownNode): boolean => {
-  for (let at = node.parentNode; at; at = at.parentNode) if (at.nodeName === 'TD' || at.nodeName === 'TH') return true
+const isInside = (node: TurndownNode, ...names: string[]): boolean => {
+  for (let at = node.parentNode; at; at = at.parentNode) if (names.includes(at.nodeName)) return true
   return false
 }
+const insideCell = (node: TurndownNode): boolean => isInside(node, 'TD', 'TH')
 
 /** A cell's Markdown as one line. */
 function cellLine(text: string): string {
@@ -137,6 +138,8 @@ function service(): TurndownService {
       filter: (node) => node.nodeName === 'PRE' && !node.querySelector('p, div, h1, h2, h3, h4, h5, h6, ul, ol, table'),
       replacement: (_, node) => codeMarkdown(node),
     })
+    // one that is never closed has the next one inside: each would get longer signs around it than all of those
+    .addRule('code in code', { filter: (node) => node.nodeName === 'CODE' && isInside(node, 'CODE'), replacement: (content) => content })
     .addRule('raised', { filter: 'sup', replacement: (content, node) => (/^\d/.test(content) && /[\p{L}\p{N}]$/u.test(node.previousSibling?.textContent ?? '') ? `^${content}` : content) })
     .addRule('own line', { filter: ['details', 'summary', 'legend', 'dialog', 'option'], replacement: (content) => `\n\n${content.trim()}\n\n` })
     .addRule('macro', { filter: MACRO_ELEMENT, replacement: (_, node) => `[Confluence macro: ${node.textContent}, not included]` })

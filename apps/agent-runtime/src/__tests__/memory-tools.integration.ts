@@ -3,7 +3,7 @@
  * them, what is refused, and a server that is changed later. What such servers do otherwise, and the check:
  * packages/agent-runtime/src/agent-memory/service/mcp/__tests__.
  */
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type MadeUpToolsMemory, madeUpToolsMemory, type MadeUpToolsOptions } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
@@ -164,6 +164,21 @@ test('who may look, where, and at what', async () => {
   expect((await look(ledger, { key: { value: 'another-one' } })).body.error).toMatchObject({ reason: 'key', fields: [{ field: 'key' }] })
   expect((await look(ledger, { address: 'http://127.0.0.1:1/mcp' })).body.error).toMatchObject({ reason: 'away', fields: [{ field: 'address' }] })
 }, 30_000)
+
+test('a server that takes the look and never answers: this is said at its address, and it is no failure of the Runtime', async () => {
+  const { timeout } = AbortSignal
+  // the 20 seconds of a look
+  const short = spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout.call(AbortSignal, ms === 20_000 ? 300 : ms))
+  // one says nothing at all, and the other gives its head and then nothing
+  for (const first of ['', 'HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n']) {
+    const server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: (line) => void (first !== '' && line.write(first)) } })
+    const { status, body } = await look(ledger, { address: `http://127.0.0.1:${server.port}/mcp` })
+    server.stop(true)
+    expect(status).toBe(400)
+    expect(body.error).toMatchObject({ reason: 'away', fields: [{ field: 'address', message: 'The server did not answer within 20 seconds.' }] })
+  }
+  short.mockRestore()
+})
 
 test('joined in another way while it is used: with the kept key, and only when the entries of the area are still seen', async () => {
   await keep(['Has a dog.'])

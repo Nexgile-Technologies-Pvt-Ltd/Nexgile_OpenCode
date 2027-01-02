@@ -9,6 +9,7 @@
  * With `cloud.data_agent` off for an organisation none of its databases is called.
  */
 import { DATA_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS } from '@nexgile/platform-client'
+import { unlessHalted } from '../authz/halted.ts'
 import { tell as tellAcross } from '../company-map/across/ask.ts'
 import { acrossById, dropOldAcross, endForgottenAcross, forgottenAcross } from '../company-map/across/asked.ts'
 import { dropOldAsked } from '../company-map/ask/store.ts'
@@ -92,14 +93,14 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv, af
     samplePayload: { connectionId: '0190a0a0-0000-7000-8000-000000000001', checkId: '0190a0a0-0000-7000-8000-000000000002' },
     maxAttempts: 3,
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler({ connectionId, checkId, isProgram }, ctx) {
+    handler: unlessHalted(async ({ connectionId, checkId, isProgram }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || typeof connectionId !== 'string' || typeof checkId !== 'string' || !env.isOn(orgId)) return
       const isOver = await check(env, orgId, connectionId, checkId, ctx.signal, isProgram === true)
       if (isOver) await afterCheck?.(orgId, connectionId)
       ctx.log.info(isOver ? 'A database that chats can ask was checked' : 'This check has not ended: another one took its place, or its turn did not come', { event: CHECK_JOB, connection_id: connectionId })
-    },
+    }),
   })
   registry.register(DATA_DUE_JOB, {
     samplePayload: {},
@@ -114,12 +115,12 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv, af
     samplePayload: { runId: '0190a0a0-0000-7000-8000-000000000001' },
     maxAttempts: 3,
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler({ runId }, ctx) {
+    handler: unlessHalted(async ({ runId }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
       if (!orgId || typeof runId !== 'string' || !env.isOn(orgId)) return
       const state = await askByTheClock(env, orgId, runId, ctx.signal)
       ctx.log.info('A question that is asked by the clock', { event: CLOCK_JOB, run_id: runId, state })
-    },
+    }),
   })
 }

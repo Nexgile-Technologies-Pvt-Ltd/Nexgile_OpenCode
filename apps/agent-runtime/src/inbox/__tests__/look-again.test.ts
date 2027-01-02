@@ -37,7 +37,7 @@ test('a question that broke is not kept', async () => {
     if (isBroken) throw new Error('closed')
     return { kind: 'same' }
   })
-  expect(look()).rejects.toThrow('closed')
+  await expect(look()).rejects.toThrow('closed')
   await Bun.sleep(0)
   isBroken = false
   expect(await look()).toMatchObject({ kind: 'same' })

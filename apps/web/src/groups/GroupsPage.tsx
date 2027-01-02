@@ -104,7 +104,7 @@ function Loaded() {
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setOpen({ kind: 'new' })} data-group-new=""><Plus aria-hidden="true" className="size-4" />{t('web.groups.new')}</PrimaryButton>
         )}
       </div>
-      <p ref={place} tabIndex={-1} role="status" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-groups-said="">{said}</p>
+      <p ref={place} tabIndex={-1} role="status" data-press-result="" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-groups-said="">{said}</p>
       {wanted !== null && wanted === gone && <Notice tone="info">{t('web.groups.gone')}</Notice>}
       {snapshot.status === 'loading' && <SettingsLoading />}
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="groups" />}

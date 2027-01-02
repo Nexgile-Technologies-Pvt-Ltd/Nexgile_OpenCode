@@ -59,7 +59,7 @@ export function DesignsView({ client, orgId, slug }: Of) {
       </div>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!list && error === null && <LoadingRows label={t('studio.mailDesigns.reading')} />}
-      <SaidHere>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
       {list && (
         <>
           {list.mayWrite && !list.key && <Notice tone="info"><span data-no-key="">{t('studio.mailDesigns.refused.noKey')} <ShellLink href={mailDesignKeyPath(slug)} className={`${LINK} underline underline-offset-2`}>{t('studio.releases.need.key.link')}</ShellLink></span></Notice>}

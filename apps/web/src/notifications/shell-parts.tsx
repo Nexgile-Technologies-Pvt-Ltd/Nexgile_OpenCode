@@ -25,7 +25,8 @@ export function ShellNotificationBell() {
   const snap = useKnownSession()
   if (snap.state !== 'signed-in') return null
   return (
-    <Suspense fallback={null}>
+    // Its place is there before its code is: what stands beside it does not move
+    <Suspense fallback={<span aria-hidden="true" className="shell-bell-place" />}>
       <Bell variant="shell" />
     </Suspense>
   )

@@ -56,6 +56,14 @@ describe('a finished sentence', () => {
     expect(sentenceInPlace(`${first(ARABIC)} opened it: ${HEBREW} (2)`, [`${first(ARABIC)} opened it`, HEBREW])).toBe(`${first(ARABIC)} opened it: ${held(HEBREW)} (2)`)
   })
 
+  test('that begins with two names put together before says that it is ours, and the two alone do not', () => {
+    const both = `${held(ARABIC)}: Requirements`
+    expect(sentenceInPlace(`“${both}”, 2 parts`, [both, 2])).toBe(`“${first(ARABIC)}: Requirements”, 2 parts`)
+    expect(sentenceInPlace(`Share “${both}”`, [both])).toBe(`Share “${both}”`)
+    expect(sentenceInPlace(`“${both}”.`, [both])).toBe(`“${both}”.`)
+    expect(outOfItsPlace(`“${first(ARABIC)}: Requirements”, 2 parts`)).toBe(`“${ARABIC}: Requirements”, 2 parts`)
+  })
+
   test('stays letter for letter as it is when nothing in it changes places', () => {
     for (const same of [`From “${ARABIC}” in the app store`, `3 rows of ${ARABIC} (the large one)`, 'Anna, 3 Jan 2027', ARABIC.slice(0, 3)]) expect(sentenceInPlace(same, [ARABIC, 'Anna', 3])).toBe(same)
   })

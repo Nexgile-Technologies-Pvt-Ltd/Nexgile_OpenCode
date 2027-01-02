@@ -381,7 +381,7 @@ describe('a recording that cannot be written down', () => {
     heard = async function* () {
       throw new ExtractUnavailable('away')
     }
-    expect(transcribe(u.fileId)).rejects.toThrow(ExtractUnavailable)
+    await expect(transcribe(u.fileId)).rejects.toThrow(ExtractUnavailable)
     await lookAfterWaiting(jobDeps(), ctx())
     expect(await transcribe(u.fileId, { attempt: 3 })).toBe('waiting')
     expect((await detail(u.fileId)).file.status).toBe('processing')

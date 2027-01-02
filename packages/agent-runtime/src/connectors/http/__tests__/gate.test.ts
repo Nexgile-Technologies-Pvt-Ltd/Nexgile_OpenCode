@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { workFor } from '../../../clock/index.ts'
 import { CallFailure } from '../../failure.ts'
 import { Gate, type Place } from '../gate.ts'
 
@@ -26,6 +27,29 @@ describe('the gate of a system', () => {
     leaves[2]!()
     await Promise.all(all)
     expect(inside).toEqual([0, 1, 2, 3, 4])
+  })
+
+  test('those for whom it is asked take turns: one call for somebody else does not wait behind hundreds, and what is for the same one keeps its order', async () => {
+    const gate = new Gate('the system')
+    const order: string[] = []
+    const ask = (whom: string, index: number) => workFor(whom, async () => {
+      const leave = await gate.enter({ atOnce: 2, perSecond: null }, never)
+      order.push(`${whom} ${index}`)
+      await Bun.sleep(0)
+      leave()
+    })
+    const all = Array.from({ length: 300 }, (_, index) => ask('invoices', index))
+    while (order.length < 50) await Bun.sleep(0)
+    const before = order.length
+    all.push(ask('answers', 0), ask('answers', 1), ask('letters', 0))
+    await Promise.all(all)
+    // within the next two rounds
+    for (const one of ['answers 0', 'answers 1', 'letters 0']) expect(order.indexOf(one)).toBeWithin(before, before + 8)
+    expect(order.filter((one) => one.startsWith('invoices'))).toEqual(Array.from({ length: 300 }, (_, index) => `invoices ${index}`))
+    // nobody waits any more, and the rounds begin anew for everybody
+    order.length = 0
+    await Promise.all([ask('invoices', 1), ask('answers', 1), ask('answers', 2), ask('invoices', 2)])
+    expect(order).toHaveLength(4)
   })
 
   test('of a thing that it takes only once in some time, the next call waits for its turn, also of other work, and what is asked beside it does not', async () => {

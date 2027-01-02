@@ -56,7 +56,7 @@ async function load(testHandlers: boolean): Promise<Loaded> {
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof registerRunnerHandlers>[2]
   // The browser host (RUN-14): registration only subscribes to its pushes
   const browser = new Proxy({}, { get: () => () => undefined }) as Parameters<typeof registerRunnerHandlers>[4]['browser']
-  registerRunnerHandlers(guard, server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers, browser, codeCompletion: {} as CodeCompletion })
+  registerRunnerHandlers(guard, server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers, browser, codeCompletion: { forget() {} } as unknown as CodeCompletion })
   return { table: runnerChannelTable(testHandlers) as Loaded['table'], server, unused: guard.unusedOverrides() }
 }
 

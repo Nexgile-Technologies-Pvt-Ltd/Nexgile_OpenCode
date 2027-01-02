@@ -25,6 +25,7 @@ import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
+import { useToldApartInOrg } from '../told-apart-in-org'
 import { adviceOf, diskText, IDLE_REFRESH_MS, ISOLATION_KEYS, LOAD_KEYS, LOAD_PARTS, machineProblem, memoryText, SYSTEM_KEYS } from './machines-model'
 import { LoadBar } from './MachineLoad'
 
@@ -92,10 +93,11 @@ function RenameDialog({ machine, onRename, onClose }: { machine: Machine; onRena
 }
 
 /** Who may have a workspace there, while it is for trusted people only. Owners and admins always may, so they need no line. */
-function TrustedPeople({ machineId, people, onChanged }: { machineId: string; people: ReadonlyArray<{ userId: string; displayName: string | null }>; onChanged(): void }) {
+function TrustedPeople({ machineId, people: trusted, onChanged }: { machineId: string; people: ReadonlyArray<{ userId: string; displayName: string | null }>; onChanged(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const members = useOrgPeople(platform, org.orgId)
+  const people = useToldApartInOrg(org.orgId, trusted)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const listed = useMemo(() => new Set(people.map((p) => p.userId)), [people])
@@ -208,7 +210,7 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
   const details = useLoaded(`machine:${org.orgId}:${machine.id}`, () => platform.call('machines.get', { params: { orgId: org.orgId, machineId: machine.id } }))
   usePeriodicRefresh(details.refresh, IDLE_REFRESH_MS)
   const { facts } = machine
-  const more = details.state.status === 'ready' ? details.state.data : null
+  const more = useToldApartInOrg(org.orgId, details.state.status === 'ready' ? details.state.data : null)
   const load = machine.awaySince ? null : machine.load
 
   const set = async (change: { trustedOnly: boolean } | { poolId: string | null }) => {

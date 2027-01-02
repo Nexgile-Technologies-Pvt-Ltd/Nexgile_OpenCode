@@ -12,6 +12,7 @@ import type { ArtifactType } from '@nexgile/core/types'
 import { getSessionToolRegistry, type SessionToolContext } from '@nexgile/session-tools-core'
 import { DEFAULT_ARTIFACTS_POLICY, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { createArtifact, updateArtifact } from '@nexgile/shared/artifacts/store'
+import { docxToMarkdown } from '@nexgile/shared/artifact-types/office'
 import { createProject, listProjectLibrary } from '@nexgile/shared/projects'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import {
@@ -153,6 +154,18 @@ describe('buildArtifactExportFiles', () => {
     expect(xml).toContain('<w:tbl>')
     expect(xml).toContain('const x = 1')
   })
+
+  it.skipIf(!hasUv)('a doc is the same after it was a Word file (#2215)', async () => {
+    const content = [
+      '# Plan für 2026', 'Some **bold**, *slanted* and `bun test`, **`both`**, `` a`b `` and $x_1^2$ for \\*5\\* or $6 a\\_b.', 'A line that breaks.  \nAnd goes on.',
+      '- one\n   - inner `code`\n- two', '5. five\n6. six', '- [ ] open\n- [x] done', '> Said `so`.\n>\n> Twice.', '```\nif (a < b) {\n\n\treturn "`"\n}\n```', '`alone`', '---',
+      '| Name | Sum | Way |\n| --- | ---: | :---: |\n| a \\| b | -1,250.00 € | `x` |\n| **c** | 2 | y |', '2026\\. was good', '#### Small\n',
+    ].join('\n\n')
+    const word = async (text: string) => docxToMarkdown(await exportDocDocx(text, { script: DOCX_TOOL }))
+    expect(await word(content)).toEqual({ content, dropped: [] })
+    // lines that somebody wrapped for the eye are one paragraph, as the page shows them
+    expect((await word('One line\ngoes on\nhere.\n\n- an item\n  too\n')).content).toBe('One line goes on here.\n\n- an item too\n')
+  }, 60_000)
 
   it.skipIf(!hasUv)('writes an Arabic doc right to left: the HTML page, and the DOCX paragraphs, runs and tables', async () => {
     const content = '# ترحيب بالطلاب\n\nتبدأ الدروس يوم الثلاثاء 5 يناير 2027.\n\n| البيان | التفاصيل |\n| --- | --- |\n| الغرفة | 12 |\n'

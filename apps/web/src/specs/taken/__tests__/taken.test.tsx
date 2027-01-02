@@ -132,6 +132,10 @@ describe('a model that cannot look at pictures', () => {
     expect(blindModel(null, 'other')).toBeNull()
     expect(words(html(<BlindModel blind={blindModel(by(), 'other')!} disabled={false} onChoose={() => {}} />))).toContain('reader cannot look at pictures. It would use only what is written. Choose a model that can: Use looker')
     expect(words(html(<BlindModel blind={{ model: 'reader', others: [] }} disabled={false} onChoose={() => {}} />))).toContain('no other model of this project can')
+    // the first three, and one press for the others
+    const many = { model: 'reader', others: Array.from({ length: 8 }, (_, n) => ({ connection: 'main', model: `looker-${n + 1}` })) }
+    expect(words(html(<BlindModel blind={many} disabled={false} onChoose={() => {}} />))).toContain('Use looker-1 Use looker-2 Use looker-3 5 more')
+    expect(words(html(<BlindModel blind={{ ...many, others: many.others.slice(0, 3) }} disabled={false} onChoose={() => {}} />))).not.toContain('more')
   })
 })
 

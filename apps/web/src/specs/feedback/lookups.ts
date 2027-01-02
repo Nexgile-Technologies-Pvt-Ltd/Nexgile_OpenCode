@@ -1,9 +1,9 @@
 /**
  * The feedback pages' addresses name items and themes by their keys (`FB-12`, `THM-3`), the routes by their ids. These
- * find one from the other: an item by searching for its key (the list matches a key exactly), a theme in the
- * project's themes (at most 1,000, one read). And the change of an item, which the inbox, the desk and the item's page share.
+ * find one from the other: an item by searching for its key (the list matches a key exactly), a theme by asking for
+ * the one of its key. And the change of an item, which the inbox, the desk and the item's page share.
  */
-import type { FeedbackAnswer, FeedbackSummary, Theme, UpdateFeedbackBody } from '@nexgile/platform-client'
+import { THEME_KEY_PATTERN, type FeedbackAnswer, type FeedbackSummary, type Theme, type UpdateFeedbackBody } from '@nexgile/platform-client'
 import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 
@@ -15,7 +15,8 @@ export async function findItemByKey(client: SpecsClient, orgId: string, projectI
 
 /** The project's theme with this key, or null. */
 export async function findThemeByKey(client: SpecsClient, orgId: string, projectId: string, key: string): Promise<Theme | null> {
-  const list = await client.call('specs.themes.list', { params: { orgId, projectId }, query: {} })
+  if (!THEME_KEY_PATTERN.test(key)) return null
+  const list = await client.call('specs.themes.list', { params: { orgId, projectId }, query: { key } })
   return list.items.find((theme) => theme.key === key) ?? null
 }
 

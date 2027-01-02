@@ -138,6 +138,8 @@ describe('the way of a visitor', () => {
     world.model.script = () => ({ status: 400 })
     const { talk } = await nora.say('Hello')
     expect((await nora.answered(talk)).messages).toMatchObject([{ state: 'failed', canTryAgain: true }])
+    // the number that the window shows then: whoever looks after the agent finds the run with it
+    expect((await area('GET', `/runs?search=${talk}`)).body.runs).toMatchObject([{ state: 'failed', workflow: 'chat:help' }])
     world.model.script = () => 'Here I am.'
     expect((await nora.ask('POST', `/talks/${talk}/again`)).body).toEqual({ turn: 1 })
     expect((await nora.answered(talk, ['answered'])).messages).toMatchObject([{ state: 'answered', answer: 'Here I am.' }])

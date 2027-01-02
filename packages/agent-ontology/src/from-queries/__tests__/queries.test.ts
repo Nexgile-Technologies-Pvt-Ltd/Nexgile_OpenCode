@@ -1,6 +1,6 @@
 /** What the queries of a company say about its numbers: each kind of query once, with the formula that comes out, or with the reason why none does. */
 import { describe, expect, test } from 'bun:test'
-import { said } from './shop.ts'
+import { numberIn, said } from './shop.ts'
 
 const JOINED = 'from lines l join orders o on o.id = l.order_id join products p on p.id = l.product'
 const IN_EUROS = `select date_trunc('month', o.ordered_on)::date as month, sum(o.amount * coalesce(r.rate, 1)) as turnover_eur, count(*) as orders
@@ -15,6 +15,18 @@ describe('one query over tables', () => {
       c: 'count_different(orders.customer) | where one_of(orders.state, "open", "done") | [blank_text customer]', each_one: 'sum(orders.amount) / count() | where one_of(orders.state, "open", "done")',
       max: 'max(orders.amount) | where one_of(orders.state, "open", "done")',
     })
+  })
+  test('the table of its day is one of its tables, also when nothing else of it is named', () => {
+    const { tables, day } = numberIn("select date_trunc('month', c.since)::date m, sum(o.amount) n from orders o join customers c on c.id = o.customer group by 1", 'n')
+    expect([tables.toSorted(), day?.column]).toEqual([['customers', 'orders'], { table: 'customers', field: 'since' }])
+  })
+  test('rows that are counted by their key are those of their own table, also when nothing else of it is named', () => {
+    const counted = (sql: string) => { const { formula, tables } = numberIn(sql, 'n'); return { over: 'over' in formula ? formula.over : null, tables } }
+    const join = 'on c.id = o.customer where not c.is_test'
+    for (const sql of [`select count(o.id) n from customers c join orders o ${join}`, `select count(o.id) n from orders o join customers c ${join}`, `select count(*) n from orders o join customers c ${join}`]) {
+      const { over, tables } = counted(sql)
+      expect([sql, over, tables.toSorted()]).toEqual([sql, 'orders', ['customers', 'orders']])
+    }
   })
   test('a share of two counts, as PostgreSQL writes it back', () => {
     expect(said(`SELECT (date_trunc('month'::text, (o.ordered_on)::timestamp with time zone))::date AS month, o.channel,

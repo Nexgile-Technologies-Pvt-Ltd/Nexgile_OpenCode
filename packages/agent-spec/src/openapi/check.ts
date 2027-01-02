@@ -2,6 +2,7 @@
  * The objects of an OpenAPI document, one after the other: the fields of each (`shapes.ts`), and what the standard asks for beside them, sentence by sentence
  * where it says MUST: a reference leads to an object of the right kind, each part of a path in braces has its parameter, an operation id stands there once.
  */
+import { startOf } from '../cut/index.ts'
 import { unknownField } from '../schema/unknown-field.ts'
 import { type Field, fieldsOfObject, type Version } from './shapes.ts'
 import { isBrokenPattern, isEmail, nameOfPart, partsInBraces } from './single-texts.ts'
@@ -80,7 +81,7 @@ export class Check {
 
   private say(path: readonly string[], message: string): void {
     // the names in the path are those of the document, and a long one says no more than its beginning
-    const place = path.map((part) => (/^[\w$.-]+$/.test(part) ? part : JSON.stringify(part.slice(0, 80)))).join(' > ')
+    const place = path.map((part) => (/^[\w$.-]+$/.test(part) ? part : JSON.stringify(startOf(part, 80)))).join(' > ')
     this.problems.push(`${place === '' ? 'At the top' : place}: ${message}`)
     if (this.problems.length >= MOST_PROBLEMS) throw new Enough()
   }

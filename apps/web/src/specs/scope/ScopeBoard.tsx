@@ -13,7 +13,8 @@ import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable,
 import type { ScopeImportance } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
+import { useKeptMost } from '../../shell/kept-place'
 import { useBoardSensors } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
 import { BADGE } from '../standards/parts'
@@ -128,8 +129,8 @@ function Line({ children, name }: { children: ReactNode; name: string }) {
 function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumnsProps }) {
   const { t } = useTranslation()
   const drop = useDroppable({ id: `column:${column.id}`, data: { column: column.id }, disabled: !props.editable })
-  const [asked, setShown] = useState(CARDS_SHOWN)
-  const shown = usePrinting() ? Infinity : asked
+  const [asked, setShown] = useKeptMost(`scope-${column.id}`, CARDS_SHOWN)
+  const shown = useWhole() ? Infinity : asked
   const count = column.cards.length + column.apart.length
   const name = t(COLUMN_KEYS[column.id])
   const seen = columnFound(column, props.found ?? null)
@@ -159,7 +160,7 @@ function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumn
         {list(below, t('specs.scope.belowOf', { column: name }), 'below')}
         {apart.length > 0 && <p className="px-1 pt-1 text-caption font-medium" data-scope-apart={seen.apart.length}>{t('specs.scope.apart', { count: seen.apart.length })}</p>}
         {list(apart, t('specs.scope.apartOf', { column: name }), 'apart')}
-        {rest > 0 && <SecondaryButton onClick={() => setShown((n) => n + CARDS_SHOWN)} data-scope-more={rest}>{t('specs.scope.column.more', { count: rest })}</SecondaryButton>}
+        {rest > 0 && <SecondaryButton onClick={() => setShown(asked + CARDS_SHOWN)} data-scope-more={rest}>{t('specs.scope.column.more', { count: rest })}</SecondaryButton>}
       </div>
     </section>
   )
@@ -194,7 +195,7 @@ export function ScopeColumns(props: ScopeColumnsProps) {
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.scope.drag.hint') } }}
     >
       {/* the region scrolls sideways, so the keyboard has to reach it */}
-      <div ref={region} role="region" tabIndex={0} aria-label={t('specs.scope.columns')} className="overflow-x-auto rounded-md pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-scope-columns="">
+      <div ref={region} data-keeps-place="scope" role="region" tabIndex={0} aria-label={t('specs.scope.columns')} className="overflow-x-auto rounded-md pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-scope-columns="">
         {/* every column is as high as the highest: a card is let go anywhere in it, also under the last card of a short one */}
         <div className="flex w-max items-stretch gap-3 print:w-auto print:flex-wrap">
           {props.columns.map((column) => <Column key={column.id} column={column} props={props} />)}

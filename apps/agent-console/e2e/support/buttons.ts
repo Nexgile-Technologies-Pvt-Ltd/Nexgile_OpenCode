@@ -433,6 +433,26 @@ async function ofFacts(bench: Bench, context: BrowserContext, path: string, { fa
   })
   return { ...opened, facts: (more = ''): Promise<any> => opened.its(`/facts${more}`) }
 }
+/** A base whose documents name customers of the map (USE-11): one the same name as another one has. `isTaken`: the customers are in it, and it is compared. */
+async function ofMap(bench: Bench, context: BrowserContext, { isTaken = true, before }: { isTaken?: boolean; /** What somebody has decided about the name already. */ before?: (name: any) => object } = {}) {
+  const area = 'papers-one'
+  const base = unique('contracts').toLowerCase().replaceAll(/[^a-z0-9]+/g, '-')
+  await bench.tell('papers', { area, base, put: [{ key: 'call.md', title: 'Note of a call', text: '# Call\n\nAlderhain Technik asked when we deliver.' }] })
+  const from = `knowledge-bases/${base}/records`
+  const { page, get } = await at(bench, context, area, `knowledge-bases/${base}/map`, ['administrator', 'finance-lead', 'operator', 'staff'], {
+    async first(send, get) {
+      if (!isTaken) return
+      await send('POST', from, { package: 'customer-papers', thing: 'customer' })
+      await expect.poll(async () => (await get(from)).kinds.every((one: any) => !one.isComparing && one.lookedAt !== null), { timeout: 30_000 }).toBe(true)
+      const [name] = (await get(`${from}/names`)).names
+      if (before) await send('POST', `${from}/names/${name.id}`, before(name))
+    },
+  })
+  await expect(main(page).getByRole('heading', { name: 'Things of the company map' })).toBeVisible()
+  await settled(page)
+  const button = (name: string | RegExp) => (): Locator => main(page).getByRole('button', { name, ...(typeof name === 'string' && { exact: true }) })
+  return { page, button, kinds: async (): Promise<any[]> => (await get(from)).kinds, names: async (state: 'open' | 'decided'): Promise<any[]> => (await get(`${from}/names?state=${state}`)).names }
+}
 /** The same with a Neo4j of the company (KNW-4), in which the facts lie too. `isTyped`: somebody has typed only how to get there. `isChanged`: somebody has deleted the pump P-18 there. */
 async function ofGraph(bench: Bench, context: BrowserContext, path: string, { about, isTyped = false, isChanged = false }: { about?: Parameters<typeof connectGraph>[4]; isTyped?: boolean; isChanged?: boolean } = {}) {
   const graph = await newGraph(bench)
@@ -5549,6 +5569,62 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, button, facts } = await ofFacts(bench, context, '', { facts: PLANT_FACTS })
       return { page, button: button('The same'), shows: isGone(button('The same')), count: async () => 1 - (await facts()).counts.pairs }
+    },
+  },
+  'customers of the company map that documents may name': {
+    route: 'knowledge_records.add',
+    hears: /^“Customer” is in this base now/,
+    async open(bench, context) {
+      const { page, button, kinds } = await ofMap(bench, context, { isTaken: false })
+      const take = (): Locator => button('Take in')().first()
+      return { page, button: take, shows: () => expect(button('Take out')()).toBeVisible(), count: async () => (await kinds()).length }
+    },
+  },
+  'customers of the company map that are compared again': {
+    route: 'knowledge_records.compare',
+    hears: /^“Customer” is being compared again$/,
+    // it was compared in this minute already, and nothing in the documents is another one
+    looksAsBefore: true,
+    async open(bench, context) {
+      const { page, button, kinds } = await ofMap(bench, context)
+      const [{ lookedAt }] = await kinds()
+      const count = async (): Promise<number> => ((await kinds())[0].lookedAt === lookedAt ? 0 : 1)
+      return {
+        page, button: button('Compare again'), count,
+        async shows() {
+          await expect.poll(count, { timeout: 20_000 }).toBe(1)
+          await expect(main(page).getByText('Compared', { exact: true })).toBeVisible()
+        },
+      }
+    },
+  },
+  'customers of the company map that are taken out again': {
+    route: 'knowledge_records.remove',
+    hears: /^“Customer” is out of this base$/,
+    async open(bench, context) {
+      const { page, button, kinds } = await ofMap(bench, context)
+      await button('Take out')().click()
+      return { page, button: button('Take it out'), shows: () => expect(button('Take in')().first()).toBeVisible(), count: async () => 1 - (await kinds()).length }
+    },
+  },
+  'which of two customers a document means': {
+    route: 'knowledge_records.decide',
+    hears: /^It is C-\d+ · Alderhain Technik/,
+    async open(bench, context) {
+      const { page, button, names } = await ofMap(bench, context)
+      const one = (): Locator => button(/^C-\d+ · Alderhain/)().first()
+      return { page, button: one, shows: isGone(one), count: async () => (await names('decided')).length }
+    },
+  },
+  'a decision about a customer that is taken back': {
+    route: 'knowledge_records.decide',
+    hears: /^Taken back\./,
+    async open(bench, context) {
+      const { page, button, names } = await ofMap(bench, context, { before: ({ mayBe: [{ key }] }) => ({ is: 'one', at: 0, key }) })
+      await button('Decided')().click()
+      await expect(button('Take back')()).toBeVisible()
+      await settled(page)
+      return { page, button: button('Take back'), shows: isGone(button('Take back')), count: async () => 1 - (await names('decided')).length }
     },
   },
   'two names that mean two things, in the list of all': {

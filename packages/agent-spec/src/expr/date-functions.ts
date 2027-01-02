@@ -1,4 +1,5 @@
 /** The functions that calculate with dates and times, write them with a pattern and read them. */
+import { startOf } from '../cut/index.ts'
 import { MAX_DAY, MIN_DAY, parseDay, writeDay } from './dates.ts'
 import { readPattern, readWith, writeWith } from './date-patterns.ts'
 import type { DatePattern } from './date-patterns.ts'
@@ -129,7 +130,7 @@ function checkPattern(name: string, [pattern, ...more]: readonly CheckedArg[], i
 
 const whyNoPlace = (name: string): string => {
   const near = languageLike(name)
-  return `"${name.slice(0, 60)}" is no time zone and no language that is known here. A time zone is written as its place: "Europe/Berlin". The languages are ${LANGUAGE_NAMES.join(', ')}.${near && !name.includes('/') ? ` Did you mean "${near}"?` : ''}`
+  return `"${startOf(name, 60)}" is no time zone and no language that is known here. A time zone is written as its place: "Europe/Berlin". The languages are ${LANGUAGE_NAMES.join(', ')}.${near && !name.includes('/') ? ` Did you mean "${near}"?` : ''}`
 }
 
 /** What stands behind the pattern, in the run. */

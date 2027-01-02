@@ -128,7 +128,8 @@ test('what a coding agent changed on five items goes back with one press; what a
   await reloadShown(page, team, page.locator('[data-program-work-taken]'))
   await expect(button(page)).toHaveCount(0)
   await expect(said(page)).toHaveText('')
-  // everybody else's page says it without a reload
+  // everybody else's page says it without a reload, and brings the line with a press
+  await victor.locator('[data-history-new]').click()
   await expect(victor.locator('[data-activity-verb="specs.work_items.taken_back"]')).toHaveCount(1)
 })
 

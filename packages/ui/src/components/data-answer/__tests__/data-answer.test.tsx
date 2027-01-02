@@ -137,6 +137,14 @@ describe('the card', () => {
       expect([checked, plain].map((text) => [text.includes('dataAnswer.checkedNumber'), text.includes('data-answer-check="none"')])).toEqual([[true, false], [false, true]])
       expect(html({ ...made(), checkedNumber: 'turnover' })).toContain('data-answer-check="same"')
     })
+    it('says above its rows which number they are, when the page has the question already', () => {
+      const title = (more: Partial<AnswerCard>) => /data-answer-title="">([^<]*)</.exec(renderToStaticMarkup(<DataAnswerCard card={{ ...ofMap(), kind: 'rows', value: null, unit: 'EUR', checkedNumber: 'turnover', ...more }} hasTitle />))![1]
+      expect(title({})).toBe('Turnover &lt;b&gt;net&lt;/b&gt;')
+      expect(title({ unit: 'invoices' })).toBe('Turnover &lt;b&gt;net&lt;/b&gt; (invoices)')
+      expect(title({ unit: 'turnover' })).toBe('Turnover &lt;b&gt;net&lt;/b&gt;')
+      const { checkedNumber: _, ...own } = ofMap()
+      expect([title({ ...own, kind: 'rows', value: null, checkedNumber: undefined as never, unit: 'parcels' }), title({ checkedNumber: undefined as never })]).toEqual(['parcels', 'dataAnswer.rows'])
+    })
     it('a card that the app did not write says so, and nothing about how it was counted', () => {
       const text = html({ ...made(), notOurs: true })
       expect(['data-answer-not-ours', 'dataAnswer.notOurs', 'data-answer-check='].map((part) => text.includes(part))).toEqual([true, true, false])
@@ -154,6 +162,9 @@ describe('the card', () => {
     expect(text).toContain('data-answer-check="differs"')
     expect(text).toContain('It has the orders of tests.')
     expect(html(made({ because: 'There is one table only.' }, WEEKS, null))).toContain('data-answer-check="none"')
+    // with the name of the other system when it was counted there (#2461)
+    const elsewhere = (one: AnswerCard): string => html({ ...one, check: { ...one.check, sources: ['CRM', 'Support'] } })
+    expect([elsewhere(made()), elsewhere(made({ because: 'It has the orders of tests.' }, WEEKS, '3001'))].map((one) => [one.includes('dataAnswer.check.sameIn'), one.includes('dataAnswer.otherIn')])).toEqual([[true, false], [false, true]])
   })
   it('says that the data does not say it, without a number, a chart or a file', () => {
     const text = html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes: [] }))
@@ -192,12 +203,22 @@ describe('where an answer comes from (ACR-6)', () => {
     // one of before says it as it did
     expect([html(made()).includes('dataAnswer.askedAt'), html(made()).includes('dataAnswer.from.title')]).toEqual([true, false])
   })
+  it('names a source once for all that it was asked at that time, and once more for another time', () => {
+    const [one, other] = [from[0]!, from[1]!]
+    const text = html(card({ from: [other, one, { ...other, about: 'Rates' }, { ...other, about: 'Old', at: '2026-12-29T23:00:00.000Z' }] }))
+    expect(text.match(/data-source-of-answer="(?:ERP|Support)"/g)).toEqual(['data-source-of-answer="ERP"', 'data-source-of-answer="Support"', 'data-source-of-answer="ERP"'])
+    expect([text.match(/<bdi>ERP<\/bdi>/g)?.length, text.match(/dataAnswer\.from\.(?:addedUp|one|rows)/g)?.length]).toEqual([2, 4])
+  })
   it('says a few without a partner below, and many beside the number', () => {
     const [few, many] = [html(card({ missing: [missing('below')] })), html(card({ missing: [missing('beside', { without: 40, keys: 2 }), missing('below', { partnerIn: 'CRM' })] }))]
     expect([few.includes('data-answer-missing="below"'), few.includes('data-answer-missing="beside"'), few.includes('dataAnswer.missing.lost'), few.includes('dataAnswer.missing.keys')]).toEqual([true, false, true, false])
     expect(many.indexOf('data-answer-missing="beside"')).toBeGreaterThan(many.indexOf('data-answer-number'))
     expect(many.indexOf('data-answer-missing="beside"')).toBeLessThan(many.indexOf('dataAnswer.from.title'))
     expect([many.match(/data-missing=/g)?.length, many.includes('dataAnswer.missing.keys'), many.includes('data-answer-missing="below"')]).toEqual([2, true, true])
+  })
+  it('leaves no room for a reason that nobody gave', () => {
+    const check = { state: 'none' as const, statement: null, value: null, how: null }
+    expect(['one list', '', null].map((because) => html(card({ check: { ...check, because } })).includes('data-answer-because'))).toEqual([true, false, false])
   })
   it('says what nobody could count, and shows how it was worked out only where there is a place for it', () => {
     const not = { of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', why: 'rights' as const }
@@ -211,6 +232,13 @@ describe('where an answer comes from (ACR-6)', () => {
     expect(text.indexOf('data-answer-says')).toBeGreaterThan(text.indexOf('data-source-of-answer'))
     // one that has nothing else to say beside its rows keeps its place for it
     expect([html(card({ from: undefined, says: ['Something new.'] })).includes('data-answer-says'), html(card({})).includes('data-answer-says')]).toEqual([true, false])
+  })
+  it('says beside the number that two things in it do not count the same rows, with the signs of what is missing, and not once more below', () => {
+    const apart = '"Claims" counts all rows, and "Orders" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong.'
+    const text = html(card({ says: [apart, 'Something new.'] }))
+    expect([text.match(/dataAnswer\.says\.notTheSame/g)?.length, text.match(/data-answer-says=/g)?.length, text.includes('data-answer-missing="beside"')]).toEqual([1, 2, true])
+    expect(text.indexOf('data-answer-says="beside"')).toBeGreaterThan(text.indexOf('data-answer-number'))
+    expect(text.indexOf('data-answer-says="beside"')).toBeLessThan(text.indexOf('dataAnswer.from.title'))
   })
   it('writes a time of today without its day, and how far behind a copy is without making it newer', () => {
     const t = (key: string, { time }: Record<string, string>) => `${key} ${time}`

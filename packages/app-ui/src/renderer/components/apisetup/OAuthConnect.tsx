@@ -65,6 +65,7 @@ export function OAuthConnect({
             "bg-foreground-2 focus-within:bg-background"
           )}>
             <Input
+              spellCheck={false}
               id="auth-code"
               type="text"
               value={authCode}

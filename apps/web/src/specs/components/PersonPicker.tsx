@@ -8,6 +8,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { matchPeople, nobodyToChoose, personLabel, type OrgPeople, type Pickable } from '../org-people'
@@ -88,6 +89,8 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
   const nobody = people.status === 'ready' && value === null ? nobodyToChoose(people.value, exclude) : null
   const searching = query.trim() !== '' && value === null
   const expanded = open && searching
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, expanded, active)
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
 
   // Enter pressed before the people were read picks the first match as soon as they are there
@@ -170,6 +173,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
             data-person-input=""
           />
           <ul
+            ref={list}
             id={`${id}-listbox`}
             role="listbox"
             aria-label={t('specs.members.matches')}
@@ -196,7 +200,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
         {children}
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
         {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t(people.again ? 'specs.members.peopleNotRead' : 'specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">

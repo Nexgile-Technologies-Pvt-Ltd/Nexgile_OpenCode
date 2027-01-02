@@ -294,7 +294,7 @@ export function RowTable({ table, rows }: { table: Pick<ConfigTable, 'name' | 'c
   const { t } = useTranslation()
   const used = rows.some((row) => row.sources > 0)
   return (
-    <div className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border" tabIndex={0} role="region" aria-label={t('specs.configTables.rowsOf.region', { table: table.name })}>
+    <div data-keeps-place="rows" className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border" tabIndex={0} role="region" aria-label={t('specs.configTables.rowsOf.region', { table: table.name })}>
       <table className="w-full border-collapse text-left text-label-sm">
         <thead className="sticky top-0 bg-background">
           <tr className="border-b border-border">

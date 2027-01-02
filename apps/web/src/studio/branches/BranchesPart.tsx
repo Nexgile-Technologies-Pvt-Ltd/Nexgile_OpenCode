@@ -126,7 +126,7 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
         </div>
       </div>
       {isFull && list.may.change && <p id={fullId} className="text-label-sm text-secondary" data-branches-full="">{t('studio.branches.errors.limit', { max: formatNumber(list.limit) })}</p>}
-      <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-branches-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-branches-said="">{said}</p>}</SaidHere>
       <div className="grid min-w-0 items-start gap-4 min-[70rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           {error !== null && <Problem error={error} onRetry={again} reading={reading} />}

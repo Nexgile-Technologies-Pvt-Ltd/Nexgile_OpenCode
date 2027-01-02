@@ -228,6 +228,19 @@ describe('a thing with many rows of which the map says which one counts', () => 
     const nobody = await ask("country = 'IT'")
     expect([lines(nobody.result), nobody.sources.asked.length]).toEqual([[], 1])
   })
+  test('a row without a number stands for itself, and no key finds it, so it is asked for as the one that fits', async () => {
+    const nobodys = [{ country: 'DE', credit: '5' }, { country: 'DE', credit: '7' }, { country: 'IT', credit: '9' }]
+    const both = async (where: string) => {
+      const sources = await sourcesWith({ debtor: [...debtor, ...nobodys] }, MOVED)
+      const of = async (rows: number) => lines(await runPlan(plan(`select kunnr, country, credit from customer where ${where} order by 1, 3`, { rowsOf: () => rows }, MOVED), sources.source(), { asker }))
+      const small = await of(100)
+      sources.asked.length = 0
+      return { small, large: await of(5_200_000), asked: sources.asked.map(({ keys, rows: count }) => [keys, count]) }
+    }
+    // one with a number and two without, and then only those without
+    expect(await both("country = 'DE'")).toEqual({ small: [['2', 'DE', null], [null, 'DE', '5'], [null, 'DE', '7']], large: [['2', 'DE', null], [null, 'DE', '5'], [null, 'DE', '7']], asked: [[null, 3], [1, 3], [null, 3]] })
+    expect(await both("country = 'IT'")).toEqual({ small: [[null, 'IT', '9']], large: [[null, 'IT', '9']], asked: [[null, 1], [null, 1]] })
+  })
   test('when too many fit: all of its rows, or what to ask in its place where they are too many', async () => {
     const limits = { keys: 20 }
     const all = await ask("country = 'CH'", { limits, rowsOf: () => 2_000_000 })
@@ -236,7 +249,7 @@ describe('a thing with many rows of which the map says which one counts', () => 
   })
   test('a source that is away says so once, and nobody waits for its keys', async () => {
     const source: Source = { mostKeys: () => 100, async *ask() { await Bun.sleep(1); throw new Error('The ERP does not answer.') } }
-    expect(runPlan(plan("select kunnr from customer where country = 'DE'", { rowsOf: () => 5_200_000 }, MOVED), source, { asker })).rejects.toThrow('The ERP does not answer.')
+    await expect(runPlan(plan("select kunnr from customer where country = 'DE'", { rowsOf: () => 5_200_000 }, MOVED), source, { asker })).rejects.toThrow('The ERP does not answer.')
   })
 })
 
@@ -264,9 +277,9 @@ describe('when something fails', () => {
   test('whoever asked goes away: the sources are told, and nothing comes', async () => {
     const ends = new AbortController()
     let told = 0
-    const source: Source = { mostKeys: () => 100, async *ask(_part: PlanPart, _among, signal) { await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })); told++; yield [] } }
+    // they go while a source is at work: on a busy computer the closed process takes its time before anything is asked
+    const source: Source = { mostKeys: () => 100, async *ask(_part: PlanPart, _among, signal) { setTimeout(() => ends.abort(new Error('The person left.')), 50); await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true })); told++; yield [] } }
     const running = runPlan(plan(SQL), source, { asker, signal: ends.signal })
-    setTimeout(() => ends.abort(new Error('The person left.')), 600)
     await expect(running).rejects.toThrow('The person left.')
     await Bun.sleep(20)
     expect(told).toBe(1)

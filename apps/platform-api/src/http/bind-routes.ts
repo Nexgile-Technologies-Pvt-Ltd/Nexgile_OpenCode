@@ -134,6 +134,17 @@ export class JsonText<T> {
   constructor(readonly json: string) {}
 }
 
+/** An answer that is the same for everybody who asks: written and packed once, not for each request. Its route needs no `packed`. */
+export class KeptJson<T> extends JsonText<T> {
+  readonly plain: Buffer<ArrayBuffer>
+  readonly packed: Uint8Array<ArrayBuffer>
+  constructor(json: string) {
+    super(wholeJson(json))
+    this.plain = Buffer.from(this.json)
+    this.packed = Bun.gzipSync(this.plain)
+  }
+}
+
 export interface RedirectOutput {
   location: string
   /**
@@ -747,7 +758,7 @@ function buildResponse(
   config: PlatformConfig,
   redirectOrigins: ReadonlySet<string>,
   /** What stays open ends when its caller may not be here any more (CTL-4). */
-  until?: (body: ReadableStream) => ReadableStream,
+  until: (body: ReadableStream) => ReadableStream,
   takes?: string,
 ): Response {
   const headers = new Headers()
@@ -781,7 +792,7 @@ function buildResponse(
       headers.set('Content-Type', 'text/event-stream; charset=utf-8')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Accel-Buffering', 'no')
-      return new Response(until ? until(o.body as ReadableStream) : (o.body as ReadableStream), { status: 200, headers })
+      return new Response(until(o.body as ReadableStream), { status: 200, headers })
     }
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
@@ -805,6 +816,13 @@ function buildResponse(
         }
       }
       if (status === 204) return sent(new Response(null, { status, headers }), null)
+      if (out instanceof KeptJson) {
+        const isPacked = takesGzip(takes)
+        headers.set('Content-Type', 'application/json; charset=utf-8')
+        headers.append('Vary', 'Accept-Encoding')
+        if (isPacked) headers.set('Content-Encoding', 'gzip')
+        return sent(new Response(isPacked ? out.packed : out.plain, { status, headers }), out.json)
+      }
       let json: string
       try {
         // a name that was cut to a length for this answer may end with half of an emoji
@@ -1038,9 +1056,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
-    // CTL-4, LST-3: a stream of an organisation ends once its list keeps the caller out, or its own sign-in is a must that they did not use
-    const streamOf = orgRule && (input.params as { orgId: string }).orgId
-    const until = streamOf ? (body: ReadableStream) => untilEnded(body, [onceOutside(deps.addressLists, ctx.principal, streamOf), deps.openStreams.onceToSignIn(ctx.principal, streamOf)]) : undefined
+    // CTL-4, LST-3: an event stream ends once a request of its caller would be refused: they signed out, or the organisation is halted, keeps their address out, or wants its own sign-in
+    const streamOf = orgRule ? (input.params as { orgId: string }).orgId : null
+    const until = (body: ReadableStream) => untilEnded(body, [...(streamOf ? [onceOutside(deps.addressLists, ctx.principal, streamOf)] : []), deps.openStreams.onceRefused(ctx.principal, streamOf)])
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {

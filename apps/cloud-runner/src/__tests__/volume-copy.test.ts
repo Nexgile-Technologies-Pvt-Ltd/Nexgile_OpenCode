@@ -148,6 +148,27 @@ describe('the repositories of a copy', () => {
     expect(Bun.spawnSync(['grep', '-r', 'not-a-real-secret', data]).stdout.toString()).toBe('')
   })
 
+  it('links that the workspace left where the cleaning writes and removes lead nowhere', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'runner-copy-outside-'))
+    try {
+      mkdirSync(join(outside, 'folder'))
+      writeFileSync(join(outside, 'folder/config'), '[credential]\n\thelper = x\n')
+      writeFileSync(join(outside, 'file'), 'as it was')
+      put(`${repo}/.git/config`, '[remote "origin"]\n\turl = https://x:not-a-real-secret@git.example.test/a/b.git\n')
+      symlinkSync(join(outside, 'file'), at(`${repo}/.git/config.nexgile`))
+      for (const name of ['worktrees', 'modules']) {
+        rmSync(at(`${repo}/.git/${name}`), { recursive: true, force: true })
+        symlinkSync(outside, at(`${repo}/.git/${name}`))
+      }
+      expect(cleanCopy(data, []).settings).toBe(1)
+      expect(readFileSync(at(`${repo}/.git/config`), 'utf8')).toBe('[remote "origin"]\n\turl = https://git.example.test/a/b.git\n')
+      expect(readFileSync(join(outside, 'file'), 'utf8')).toBe('as it was')
+      expect(readFileSync(join(outside, 'folder/config'), 'utf8')).toContain('helper')
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
   it.each([
     ['[remote "origin"]\n\turl = git@github.com:a/b.git\n', null],
     ['[remote "origin"]\n\turl = https://github.com/a/b.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n', null],

@@ -5,6 +5,7 @@
  * description). So a question here is as few calls as possible. Its answers are Atom, also when it says no, and at times it says how many papers there
  * are and gives none of them. That must never become "there is nothing".
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotReady } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { isText, mostOf, squeezed } from './common.ts'
@@ -59,7 +60,7 @@ function subjectsAsked(value: Json | undefined): string[] {
   const all = [...new Set(many(value).filter(isText).map((one) => one.trim()))]
   if (all.length === 0) return []
   const wrong = all.find((one) => !/^[a-z][a-z-]*(?:\.[a-z-]{2,10})?$/i.test(one))
-  if (wrong !== undefined) throw new BadInput(`"${wrong.slice(0, 60)}" is no subject of arXiv. They are named as cs.AI or hep-th. "List subjects" gives all of them.`)
+  if (wrong !== undefined) throw new BadInput(`"${startOf(wrong, 60)}" is no subject of arXiv. They are named as cs.AI or hep-th. "List subjects" gives all of them.`)
   const asked = all.map((one) => (one.includes('.') || ALONE.has(one.toLowerCase()) ? `cat:${one}` : `(cat:${one} OR cat:${one}.*)`))
   return [asked.length === 1 ? asked[0]! : `(${asked.join(' OR ')})`]
 }

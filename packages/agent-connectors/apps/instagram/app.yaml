@@ -500,6 +500,7 @@ starts:
       properties: *comment_fields
       required: [comment, post, text, writtenAt, isOurs, link]
     personal: { handle: name }
+    circle: { of: [{ comment: comment }, { comment: answerTo }] }
     ask: { every: 5m, id: "{comment}", time: writtenAt, code: new-comments, answer: { list: found } }
 
   message-came:
@@ -528,4 +529,5 @@ starts:
         hasFile: { type: boolean, title: "A picture, a video or a voice came with it" }
       required: [message, talk, person, text, writtenAt, answerUntil]
     personal: { handle: name }
+    circle: { of: [{ person: person }] }
     ask: { every: 5m, id: "{message}", time: writtenAt, code: new-messages, answer: { list: found } }

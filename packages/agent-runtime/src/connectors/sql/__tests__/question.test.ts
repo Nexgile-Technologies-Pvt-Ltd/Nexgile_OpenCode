@@ -52,6 +52,10 @@ describe('a table', () => {
     expect(sql({ table: 'a."b.c"."d""e"', columns: { id: 'x"y' }, order: [{ column: 'x"y', direction: 'up' }, { column: 'n', direction: 'down' }], limit: 1 }).text).toBe(
       'select "x""y" as "id" from "a"."b.c"."d""e" order by "d""e"."x""y" asc nulls last, "d""e"."n" desc nulls last limit 2',
     )
+    // a condition has left out the empty ones, and then an index of the table has this order
+    const order = [{ column: 'at', direction: 'down' }]
+    expect(sql({ table: 't', columns: { id: 'id' }, where: [{ column: 'at', is: 'less', value: '2027-01-01' }], order, limit: 1 }).text).toBe('select "id" as "id" from "t" where "at" < $1 order by "t"."at" desc limit 2')
+    expect(sql({ table: 't', columns: { id: 'id' }, where: [{ column: 'at', is: 'not_equals', value: '2027-01-01' }], order, limit: 1 }).text).toEndWith('"at" desc nulls last limit 2')
   })
 
   test('no attack becomes a part of the text', () => {
@@ -121,6 +125,8 @@ test('what a reader has to know about where the rows come from', () => {
   const behind = operationOf({ ...TABLE, behind: '10m', order: [{ column: 'order_no', direction: 'up' }] })
   expect(notesAbout(table, { behindSeconds: null, more: false })).toEqual([])
   expect(notesAbout(table, { behindSeconds: null, more: true })).toEqual(['There are more rows than the 5 that are asked for. The read names no order, so these are any of them.'])
+  expect(notesAbout(table, { behindSeconds: null, more: false, hides: { rows: false, values: false } })).toEqual([])
+  expect(notesAbout(table, { behindSeconds: null, more: false, hides: { rows: true, values: true } })).toEqual([expect.stringMatching(/^The database has rules for rows,/), expect.stringMatching(/^The database hides a value from this connection \(a mask\)/)])
   expect(notesAbout(behind, { behindSeconds: null, more: true })).toEqual(['The database is a copy, and what stands in it can be 10 minutes old.'])
   expect(notesAbout(behind, { behindSeconds: 0, more: false })).toEqual(['The database is a copy and is not behind.'])
   expect(notesAbout(behind, { behindSeconds: 600, more: false })).toEqual(['The database is a copy and can be 10 minutes behind.'])

@@ -135,7 +135,7 @@ describe('openNetwork', () => {
     expect(env.HTTPS_PROXY).toBe(`http://runtime:${encodeURIComponent(PASSWORD)}@proxy.example.test:3128/`)
     for (const name of ['https_proxy', 'HTTP_PROXY', 'http_proxy']) expect(env[name]).toBe(env.HTTPS_PROXY!)
     expect(env.no_proxy).toBe(env.NO_PROXY!)
-    expect(env.NO_PROXY!.split(',')).toEqual(expect.arrayContaining(['localhost', '127.0.0.1', '169.254.169.254', 'metadata.google.internal', '.internal.example.test']))
+    expect(env.NO_PROXY!.split(',')).toEqual(expect.arrayContaining(['localhost', '127.0.0.1', '169.254.169.254', '169.254.170.23', 'metadata.google.internal', '.internal.example.test']))
     expect(secrets).toContain(PASSWORD)
   })
 

@@ -92,7 +92,7 @@ describe('the plan', () => {
     // only the way to the folder of the app is the real one
     expect(args(['/home/me/.app/sessions/s'])).toContain('--bind /disk/app/sessions/s /disk/app/sessions/s')
     const inHiddenHome = buildSandboxPlan({ ...input, readable: ['/home/me/.app/docs'], hidden: [folder('/home/me'), folder('/home/me/.app')] }, resolve).args.join(' ')
-    expect(inHiddenHome).toContain('--ro-bind /disk/app/docs /disk/app/docs')
+    expect(inHiddenHome).toContain('--ro-bind-try /disk/app/docs /disk/app/docs')
     for (const one of ['/home/me/project/sub', '/home/me/.app/sessions/s']) expect(args([one])).not.toContain('Documents')
   })
 
@@ -100,15 +100,15 @@ describe('the plan', () => {
     const resolve = leadsTo({ '/home/me/.app': '/disk/app', '/disk/app/worktrees/one/sub': '/disk/app' })
     const args = (said: string) => buildSandboxPlan({ ...input, writable: [], readable: [said], hidden: [folder('/home/me/.app')] }, resolve).args.join(' ')
     for (const app of ['/home/me/.app', '/disk/app']) {
-      expect(args(`${app}/worktrees/one/sub`)).not.toContain('--ro-bind /disk/app')
-      expect(args(`${app}/worktrees/one`)).toContain('--ro-bind /disk/app/worktrees/one /disk/app/worktrees/one')
+      expect(args(`${app}/worktrees/one/sub`)).not.toMatch(/--ro-bind(-try)? \/disk\/app/)
+      expect(args(`${app}/worktrees/one`)).toContain('--ro-bind-try /disk/app/worktrees/one /disk/app/worktrees/one')
     }
   })
 
   it('shows no name of what lies in a folder that is hidden as a whole', () => {
     const args = (readable: string[]) => buildSandboxPlan({ ...input, readable, hidden: [folder('/home/me'), folder('/home/me/.ssh'), { path: '/home/me/notes/.netrc', isDirectory: false }] }, (path) => path).args.join(' ')
     expect(args([])).not.toMatch(/\.ssh|\.netrc/)
-    expect(args(['/home/me/notes'])).toMatch(/--tmpfs \/home\/me .*--ro-bind \/home\/me\/notes \/home\/me\/notes .*--ro-bind \/dev\/null \/home\/me\/notes\/\.netrc/)
+    expect(args(['/home/me/notes'])).toMatch(/--tmpfs \/home\/me .*--ro-bind-try \/home\/me\/notes \/home\/me\/notes .*--ro-bind \/dev\/null \/home\/me\/notes\/\.netrc/)
   })
 
   it('macOS: what is hidden in a folder that came back is hidden again, and what came back in there too', () => {
@@ -119,11 +119,13 @@ describe('the plan', () => {
       '(allow file-read* (subpath "/home/me/project"))',
       '(allow file-write* (subpath "/home/me/project"))',
       '(deny file-read* file-write* (subpath "/home/me/project/dotfiles/ssh"))',
+      '(allow file-read-metadata (literal "/home/me"))',
     ])
-    expect(profile({ readable: ['/home/me/project/dotfiles/ssh/public'], writable: ['/home/me/project', '/home/me/project/dotfiles/ssh/own'] }).slice(-3)).toEqual([
+    expect(profile({ readable: ['/home/me/project/dotfiles/ssh/public'], writable: ['/home/me/project', '/home/me/project/dotfiles/ssh/own'] }).slice(-4)).toEqual([
       '(deny file-read* file-write* (subpath "/home/me/project/dotfiles/ssh"))',
       '(allow file-read* (subpath "/home/me/project/dotfiles/ssh/public") (subpath "/home/me/project/dotfiles/ssh/own"))',
       '(allow file-write* (subpath "/home/me/project/dotfiles/ssh/own"))',
+      '(allow file-read-metadata (literal "/home/me/project/dotfiles/ssh") (literal "/home/me/project/dotfiles") (literal "/home/me/project") (literal "/home/me"))',
     ])
   })
 
@@ -131,7 +133,7 @@ describe('the plan', () => {
     const resolve = leadsTo({ '/home/me/project/sub': '/home/me/.ssh', '/home/me/.app': '/Volumes/Data/app' })
     const profile = (writable: string[]) => buildSeatbeltProfile({ ...input, backend: 'sandbox-exec', writable, hidden: [folder('/home/me/.ssh'), folder('/home/me/.app')] }, resolve).split('\n').slice(6)
     expect(profile(['/home/me/project/sub'])).toEqual([])
-    expect(profile(['/Volumes/Data/app/sessions/s'])).toEqual(['(allow file-read* (subpath "/Volumes/Data/app/sessions/s"))', '(allow file-write* (subpath "/Volumes/Data/app/sessions/s"))'])
+    expect(profile(['/Volumes/Data/app/sessions/s'])).toEqual(['(allow file-read* (subpath "/Volumes/Data/app/sessions/s"))', '(allow file-write* (subpath "/Volumes/Data/app/sessions/s"))', '(allow file-read-metadata (literal "/Volumes/Data/app/sessions") (literal "/Volumes/Data/app"))'])
   })
 
   it('Windows: the same in its Linux', () => {

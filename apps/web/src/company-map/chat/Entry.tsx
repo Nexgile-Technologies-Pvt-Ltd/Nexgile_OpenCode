@@ -4,7 +4,7 @@ import type { COMPANY_MAP_VERSION_ROUTES, CompanyMapEntry, PlatformClient } from
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatList } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
-import { kindWord } from '../../studio/ontology/entry-words'
+import { kindWord } from '../../studio/ontology/entry-name'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import { useMapText } from '../../studio/ontology/map-text'
 import { LINK } from '../../studio/ontology/parts'

@@ -112,7 +112,7 @@ export function useFindFiles(client: Client, { orgId, projectId }: KnowledgeScop
         client.call('specs.knowledge.org.list', { params: { orgId }, query: projectId === null ? page : { ...page, inProject: projectId } }),
         ...(projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: page })]),
       ])
-      return lists.reverse().flatMap((l) => l.items.filter((f) => f.status === 'ready').map((f) => ({ id: f.id, name: f.name })))
+      return { files: lists.reverse().flatMap((l) => l.items.filter((f) => f.status === 'ready').map((f) => ({ id: f.id, name: f.name }))), isMore: lists.some((l) => l.nextCursor !== null) }
     },
     [client, orgId, projectId],
   )

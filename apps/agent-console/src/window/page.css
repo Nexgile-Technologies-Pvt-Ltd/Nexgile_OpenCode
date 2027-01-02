@@ -340,6 +340,7 @@ main > * {
 
 .answer pre {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -354,6 +355,7 @@ code {
 .table {
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -382,6 +384,12 @@ thead + tbody td {
 .data {
   color: var(--second);
   font-size: 13px;
+}
+
+/* One tap takes all of it, to send it along */
+.number {
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .turns {

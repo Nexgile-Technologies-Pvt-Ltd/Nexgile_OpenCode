@@ -17,7 +17,9 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useJobInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptOpen } from '../../shell/kept-place'
 import { guardLeaving } from '../../shell/router'
+import { useUnsentText } from '../../studio/unsent'
 import { useWithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { LeaveDialog } from '../components/LeaveDialog'
@@ -431,12 +433,12 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
           {mayChange && ideas.length > 0 && <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={leaveIdeas} data-tree-leave-ideas="">{t('specs.recovery.tree.new.leaveIdeas')}</button>}
         </div>
       )}
-      {changing !== null && mayChange && <ChangeLine id={changing} tree={tree} store={store} onAdd={() => setAsk({ do: 'add', parentId: null })} />}
+      {changing !== null && mayChange && <ChangeLine id={changing} place={`tree.change.${params.runId}`} tree={tree} store={store} onAdd={() => setAsk({ do: 'add', parentId: null })} />}
       {tree.ask && !isReading && <Answer key={tree.ask.id} ask={tree.ask} marked={features.filter((f) => f.state === 'in' && fresh.has(f.id)).length} isMine={tree.ask.person?.id === userId} client={client} params={params} onRead={() => void store.read()} />}
       {stuck && <NotStored stuck={stuck} features={features} store={store} onSaid={say} />}
       <SpecsProblemNotice problem={undo.problem} />
       <div className={said || isSaving || changing !== null ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1' : 'contents'}>
-        <p role="status" className={said ? `min-w-0 flex-1 text-label-sm wrap-anywhere ${said.isRefused ? 'text-destructive' : 'text-secondary'}` : 'sr-only'} data-tree-said={said ? (said.isRefused ? 'refused' : 'done') : undefined}>{said?.text}</p>
+        <p role="status" data-press-result="" className={said ? `min-w-0 flex-1 text-label-sm wrap-anywhere ${said.isRefused ? 'text-destructive' : 'text-secondary'}` : 'sr-only'} data-tree-said={said ? (said.isRefused ? 'refused' : 'done') : undefined}>{said?.text}</p>
         {isSaving && <span className="inline-flex items-center gap-1.5 text-label-sm text-secondary" data-tree-saving=""><LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />{t('specs.recovery.tree.saving')}</span>}
         {!isReading && tree.allowed.includes('undo') && (said || changing !== null) && !stuck && (
           <button type="button" className={`inline-flex items-center gap-1.5 text-label-sm ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={undo.busy} onClick={() => void undo.send(async () => { await store.undo(); say(t('specs.recovery.tree.undone')) })} data-tree-undo=""><Undo2 aria-hidden="true" className="size-4" />{t('specs.recovery.tree.undo')}</button>
@@ -482,9 +484,9 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
 }
 
 /** In words, or by hand: how the tree is changed. */
-function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree; store: ProductTreeStore; onAdd(): void }) {
+function ChangeLine({ id, place, tree, store, onAdd }: { id: string; /** Under which name the words are kept while the line is folded, as when a part is chosen. */ place: string; tree: RecoveryTree; store: ProductTreeStore; onAdd(): void }) {
   const { t } = useTranslation()
-  const [text, setText] = useState('')
+  const [text, setText] = useUnsentText(place)
   const [round, setRound] = useState(0)
   const keyFor = useRequestKey()
   const { busy, problem, send } = useSendOf(treeProblem, () => void store.read())
@@ -522,6 +524,7 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
             id={`${id}-words`}
             dir="auto"
             rows={1}
+            enterKeyHint="send"
             className={`${SPECS_FIELD} field-sizing-content max-h-40 !w-auto min-w-0 flex-1 basis-56 py-2.5`}
             placeholder={t('specs.recovery.tree.ask.example')}
             value={text}
@@ -618,7 +621,7 @@ const LEFT_SHOWN = 6
 function LeftOutAndWhy({ left, tree, features, onTakeBack }: { left: readonly RecoveryFeature[]; tree: RecoveryTree; features: readonly RecoveryFeature[]; /** Null for who may not. */ onTakeBack: ((f: RecoveryFeature) => void) | null }) {
   const { t } = useTranslation()
   const id = useId()
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useKeptOpen('tree-left-out')
   const lines = [
     ...left.map((f) => {
       const parts = features.filter((one) => one.leftWith === f.id).length

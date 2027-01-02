@@ -169,7 +169,7 @@ export function cleanMessage(text: string): string {
   return redactSecretsInText(text)
     .replace(/[\r\n\t]+/g, ' ')
     // `/a/b`, `C:\a`, `./a`, `a/b/c.ts`: any word with a slash or backslash is a path or a ref
-    .replace(/\S*[\\/]\S*/g, '[path]')
+    .replace(/(?<!\S)\S*[\\/]\S*/g, '[path]')
     .replace(/\s{2,}/g, ' ')
     .trim()
     .slice(0, ERROR_MESSAGE_CHARS)

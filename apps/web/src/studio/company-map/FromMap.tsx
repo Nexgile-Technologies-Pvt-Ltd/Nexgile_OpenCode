@@ -59,7 +59,7 @@ function Part({ client, project, version, entry, onReload, of: { copies, own, ma
   const inside = ({ tests, buttons, refused }: { tests: string; buttons: JSX.Element | null; refused: JSX.Element | null }) => (
     <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-from-company-map={copy?.state ?? (mine?.inMap ? 'beside' : 'own')} data-copy-changed={copy?.changed || undefined}>
       <p className="wrap-anywhere">{words}{copy?.changed && ` ${t('studio.companyMap.entry.changed')}`}{tests !== '' && ` ${tests}`}</p>
-      <SaidHere>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
       {refused}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {buttons}

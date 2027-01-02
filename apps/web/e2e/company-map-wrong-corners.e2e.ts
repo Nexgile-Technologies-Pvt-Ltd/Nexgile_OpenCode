@@ -6,6 +6,7 @@
  * - The longest words, other scripts and `<b>`; 1280 pixels, 200 % zoom, 390 and 360 pixels; in German; the keyboard alone with less movement; a personal space.
  * - With 1,000 entries and 1,000 questions of which somebody said it, the page Quality stands within a second.
  */
+import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { answersWith, ask as askIt, call, ended, openAsk, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { ANSWERS, became, BILLED, button, dialog, EDITOR, INVOICES, isLook, openBefore, openQuality, plantMistake, say, takeAway, words, WRONG, wrongs } from './support/company-map-wrong.ts'
@@ -14,13 +15,17 @@ import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { fillWrong, setDatabases } from './support/databases.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
-import { STAGING_DIR } from './support/people.ts'
+import { freshOwner } from './support/notifications.ts'
+import { signInNew, STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { CUSTOMERS, twoSources, type TwoSources } from './support/two-sources.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-wrong') })
 
 let sources: TwoSources | undefined
 test.beforeEach(async ({ page, org, addMember, browser }, { title }) => {
@@ -53,7 +58,7 @@ test('Enter twice, two tabs, a reload and Back and Forward while the agent looks
   await button(one).click()
   await field(page, 'words').fill('There have to be fewer.')
   await field(page, 'number').fill('371')
-  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), send(page).click({ force: true }).catch(() => {})])
+  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), send(page).click({ force: true, timeout: 5_000 }).catch(() => {})])
   await expect(dialog(page)).toHaveCount(0)
   expect(new Set(sent).size, 'one thing was said').toBe(1)
   await expect(became(one)).toHaveAttribute('data-wrong-state', 'looking')
@@ -258,8 +263,9 @@ test('the whole way with the keyboard alone, with less movement: say it, take it
 test('a personal space: one person has the whole of it, and no word is about an organisation', async ({ org, browser, scriptedModel }) => {
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  await signInAs(page, email)
+  // somebody of their own, so that nothing stands there from a run before: a personal space stays with its account
+  const email = `wrong-${randomBytes(4).toString('hex')}@example.test`
+  await signInNew(page, email, '/')
   const client = platformClient(page.request)
   const { org: personal } = await client.call('me.personalSpace.create', {})
   const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
@@ -269,8 +275,6 @@ test('a personal space: one person has the whole of it, and no word is about an 
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
   const own = { model: '', sources: undefined as TwoSources | undefined }
   try {
-    // the space of this person is the same one in every run: a source of an earlier one is not of this one
-    for (const { key } of (await client.call('companySources.list', { params, query: {} })).items) await client.call('companySources.delete', { params: { ...params, source: key } })
     own.sources = await twoSources(page, space)
     const { model } = await scriptedModel(nothing)
     own.model = (await client.call('ai.connections.create', {

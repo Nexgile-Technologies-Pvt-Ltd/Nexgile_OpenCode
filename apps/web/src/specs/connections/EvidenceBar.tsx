@@ -109,7 +109,7 @@ export function EvidenceBar({ orgId, projectId, client, answer, locale }: Eviden
           </Menu.Portal>
         </Menu.Root>
       </div>
-      <p role="status" className={said ? 'connections-evidence-said' : 'sr-only'} data-evidence-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'connections-evidence-said' : 'sr-only'} data-evidence-said="">{said}</p>
       {problem && <div className="connections-evidence-said"><SpecsProblemNotice problem={problem} /></div>}
       {isChecking && (
         <CheckEvidenceDialog

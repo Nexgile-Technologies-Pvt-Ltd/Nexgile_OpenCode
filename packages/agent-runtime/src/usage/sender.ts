@@ -7,8 +7,10 @@
  * may see a report is asked when it is due and once more right before it goes out.
  */
 import type { Clock } from '../contracts/index.ts'
+import { isForTests } from '../for-tests/index.ts'
 import { type Mail, type Mailer, MailRefused } from '../people/mail/mailer.ts'
 import { codeOf } from '../people/mail/outbox.ts'
+import { replyFor, replyToOf } from '../people/mail/reply.ts'
 import { type Answered, sendSigned, type SendDeps } from '../programs/send.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
@@ -233,10 +235,11 @@ export class ReportSender {
     const { mailer, store } = this.options
     if (mailer === null) return failed('no_mail')
     if (planned.to.by !== 'email') return failed('changed')
-    const { name: area } = (await store.inArea(areaId, getArea, 'reports.area'))!
+    const area = (await store.inArea(areaId, getArea, 'reports.area'))!
     const isTooLarge = file.bytes.byteLength > MOST_MAIL_BYTES
-    const words = letterOf({ language: planned.to.language, area, title: planned.title ?? null, what: planned.what, each: planned.each, at: planned.at, days, beside, total, file: isTooLarge ? 'too_large' : file.as, link, isTest })
-    const mail: Mail = { id, to, ...words, ...(!isTooLarge && { files: [{ name: file.name, type: file.type, bytes: file.bytes }] }) }
+    const replyTo = replyToOf(area)
+    const words = letterOf({ language: planned.to.language, area: area.name, isForTests: isForTests(area), title: planned.title ?? null, what: planned.what, each: planned.each, at: planned.at, days, beside, total, file: isTooLarge ? 'too_large' : file.as, link, isTest, replyTo })
+    const mail: Mail = { id, to, ...words, reply: replyFor(replyTo, planned.to.language), ...(!isTooLarge && { files: [{ name: file.name, type: file.type, bytes: file.bytes }] }) }
     try {
       await mailer.send(mail)
       return { status: null, code: null, isTaken: true, waitMs: null }
@@ -309,6 +312,8 @@ export function reasonOfReport({ status, code }: Pick<Outcome, 'status' | 'code'
     case 'connection': return 'nobody answers at its address'
     case 'certificate': return 'the other side shows a certificate that this installation does not trust'
     case 'handshake': return 'the other side speaks no encryption that the Runtime takes'
+    case 'proxy': return 'the proxy of this installation does not let the call through'
+    case 'host_refused': return 'its host is none of those that the settings of this installation let the Runtime call'
     case 'no_such_host': return 'nobody knows the name of its host'
     case 'host_inside': return 'its address leads into your own network, and the settings of the installation do not allow that'
     case 'host_never': return 'its address leads to a place that the Runtime never calls'

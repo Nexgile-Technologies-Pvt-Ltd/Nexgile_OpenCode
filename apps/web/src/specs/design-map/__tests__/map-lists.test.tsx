@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DesignMap, DesignMapDocument, FeatureOfDesigns, MapAbout } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { AboutDesigns } from '../AboutLists'
+import { FeatureTray } from '../FeatureTray'
 import { MapTree } from '../MapTree'
 import { SHOP } from './a-system'
 
@@ -22,6 +23,12 @@ describe('the tree beside the map', () => {
   test('is as before where the features have none', () => {
     expect(tree({})).not.toContain('system-overview')
   })
+})
+
+test('the hint of a feature that nothing places says its name and then what is open, also when the name is written from right to left', () => {
+  const of = (title: string) => render(<FeatureTray features={[{ id: 'f1', name: 'f1', title, parentId: null, flags: 3, work: 'not_built', hasTests: false, code: 0, boxes: [], said: null, lost: [], version: 1 }]} look={null} onLook={() => {}} onGrab={null} />)
+  expect(of('Gift cards')).toContain('title="Gift cards: 3 flags')
+  expect(of('سلة')).toContain('title="\u2068سلة\u2069: 3 flags')
 })
 
 describe('the designs of a feature on the map', () => {

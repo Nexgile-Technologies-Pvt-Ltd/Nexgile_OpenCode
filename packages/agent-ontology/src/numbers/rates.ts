@@ -2,6 +2,7 @@
  * Amounts in several currencies become amounts in one (#2462), each with the rate that holds on its day: the newest one that began on this day or before.
  * An amount without a rate gives no number. A sum without it would look right, and be too small.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDay } from '@nexgile/agent-spec/expr'
 import { exactOf, type Exact } from '../questions/exact.ts'
 import { NoNumber, type RateLine } from './ask.ts'
@@ -46,7 +47,7 @@ export class Rates {
     for (const { currency: written, since, rate } of lines) {
       const currency = written.trim()
       const exact = exactOf(rate)
-      if (exact === null || exact.over <= 0n) throw new NoNumber(`The table of rates says "${rate.slice(0, 40)}" for ${currency} from ${since} on, and that is no rate. So nobody can add up these amounts.`, 'not_possible', true)
+      if (exact === null || exact.over <= 0n) throw new NoNumber(`The table of rates says "${startOf(rate, 40)}" for ${currency} from ${since} on, and that is no rate. So nobody can add up these amounts.`, 'not_possible', true)
       const all = this.of.get(currency) ?? []
       this.of.set(currency, all)
       const same = all.find((one) => one.since === since)

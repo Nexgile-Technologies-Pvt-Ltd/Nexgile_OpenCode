@@ -23,6 +23,8 @@ export interface Jump {
   what: string
   from: number
   to: number | null
+  /** It moved to the side: `from` and `to` are from the left edge. */
+  aside?: true
   /** How long it had stood there, and how long the last press of a key or a button was ago, in milliseconds. */
   stood: number
   pressed: number | null
@@ -33,8 +35,9 @@ export interface Jump {
 
 const MARK = '[jumps] '
 
-/** Runs in the page before its own scripts. */
-export function noteJumps(mark: string): void {
+/** Runs in the page before its own scripts. What moves only to the side is written down for what is within `asideIn`. */
+export function noteJumps(how: string | { mark: string; asideIn: string }): void {
+  const { mark, asideIn } = typeof how === 'string' ? { mark: how, asideIn: null } : how
   if (mark in window || !PerformanceObserver.supportedEntryTypes.includes('layout-shift')) return
   Object.assign(window, { [mark]: true })
   /** Long enough for somebody to have seen it and to reach for it. */
@@ -73,6 +76,27 @@ export function noteJumps(mark: string): void {
     for (let up: Node | null = node; up; up = up.parentNode) at = Math.max(at, since.get(up) ?? 0)
     return at
   }
+  const edgeOf = (part: Node, edge: 'top' | 'left'): number => {
+    if (part instanceof Element) return part.getBoundingClientRect()[edge]
+    const range = document.createRange()
+    range.selectNodeContents(part)
+    return range.getBoundingClientRect()[edge]
+  }
+  /**
+   * A box can begin somewhere else, and what somebody reads in it stays: the box was empty until now, or what came stands in it before the words that were
+   * there, where something else stood before. `from` and `to`: where the box began.
+   */
+  const readsTheSame = (box: Node, edge: 'top' | 'left', from: number, to: number, at: number): boolean => {
+    const parts = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+    let came: number | null = null
+    for (let part: Node | null = box; part; part = parts.nextNode()) {
+      if (!(part instanceof Element ? part.matches('img, svg, canvas, video, input, textarea, select') : /\S/.test(part.nodeValue ?? ''))) continue
+      const begins = edgeOf(part, edge)
+      if (at - stoodSince(part) >= STOOD_MS) return Math.abs(begins - (from + (came ?? begins) - to)) < MOVED_PX
+      came ??= begins
+    }
+    return true
+  }
   const highest = (at: number): string | null => {
     let best: { name: string; height: number } | null = null
     for (const one of came) {
@@ -86,13 +110,19 @@ export function noteJumps(mark: string): void {
     for (const shift of list.getEntries() as Shift[]) {
       const at = shift.startTime
       if (!shift.hadRecentInput) for (const { node, previousRect: before, currentRect: now } of shift.sources) {
-        if (!node?.isConnected) continue
+        // what was out of the window before, nobody saw
+        if (!node?.isConnected || before.height === 0) continue
+        const part = node instanceof Element ? node : node.parentElement
+        // notices lie on each other, and the next one pushes those back that are there
+        if (part?.closest('[data-sonner-toaster]')) continue
         const stood = at - stoodSince(node)
         const isOut = now.height === 0
-        if (stood >= STOOD_MS && (isOut || Math.abs(now.y - before.y) >= MOVED_PX)) {
+        const isAside = !isOut && Math.abs(now.y - before.y) < MOVED_PX
+        if (isAside && !(asideIn !== null && Math.abs(now.x - before.x) >= MOVED_PX && part?.closest(asideIn))) continue
+        if (stood >= STOOD_MS && !(isAside ? readsTheSame(node, 'left', before.x, now.x, at) : readsTheSame(node, 'top', before.y, now.y, at))) {
           const words = gone.filter((one) => one.at <= at + 20 && at - one.at <= REASON_MS).map((one) => one.words)
           console.debug(mark + JSON.stringify({
-            path: location.pathname + location.search, width: innerWidth, what: nameOf(node), from: Math.round(before.y), to: isOut ? null : Math.round(now.y), stood: Math.round(stood),
+            path: location.pathname + location.search, width: innerWidth, what: nameOf(node), from: Math.round(isAside ? before.x : before.y), to: isOut ? null : Math.round(isAside ? now.x : now.y), ...(isAside ? { aside: true } : {}), stood: Math.round(stood),
             pressed: pressedAt === null ? null : Math.round(at - pressedAt), came: highest(at), gone: words[0] ?? null,
           }))
         }

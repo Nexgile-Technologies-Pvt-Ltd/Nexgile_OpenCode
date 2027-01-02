@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
 import { internals } from '../src/internal.ts'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
 import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
@@ -75,6 +75,28 @@ describe('timeouts', () => {
       expect(await db.system('jobs.claim', (tx) => tx.sql`select pg_sleep(0.1)`)).toHaveLength(1)
     } finally {
       await db.close()
+    }
+  })
+})
+
+describe('an update while people work', () => {
+  test('a table gets a column: a statement that reads all columns and was known before is asked for again once, writes nothing then, and goes through the next time', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    try {
+      await t.admin.unsafe('create table grows (id int primary key, word text)')
+      await t.admin.unsafe('grant select, insert, update on grows to public')
+      const write = (id: number) => db.withOrg(ORG_A.id, (tx) => tx.sql`insert into grows (id, word) values (${id}, 'a') returning *`, { name: 'test.grows' })
+      for (const id of [1, 2, 3]) expect(await write(id)).toEqual([{ id, word: 'a' }])
+      await t.admin.unsafe('alter table grows add column more int')
+      const err = await write(4).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(DbNewShapeError)
+      expect(err).toMatchObject({ reason: 'new_shape', queryName: 'test.grows', maybeDone: false })
+      // the one that failed is not there, and the same one again is stored once
+      expect(await write(4)).toEqual([{ id: 4, word: 'a', more: null }])
+      expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select id from grows order by id`)).toEqual([1, 2, 3, 4].map((id) => ({ id })))
+    } finally {
+      await db.close()
+      await t.admin.unsafe('drop table if exists grows')
     }
   })
 })

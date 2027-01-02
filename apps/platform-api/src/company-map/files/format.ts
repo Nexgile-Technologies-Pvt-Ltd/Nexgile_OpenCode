@@ -5,7 +5,6 @@
  * Each entry has a file in the format of a package, `ontology/numbers/turnover.yaml`. Two things are not in a package: a match across two lists has a folder of its own, and the head `company-map.yaml`
  * says to which area an entry belongs, which is no part of what it says. The same map gives the same bytes, whoever asks and whenever: nothing about a state, an approval or a day stands in them.
  */
-import { MatchEntrySchema } from '@nexgile/data-across/match'
 import { canonicalText, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { readYamlFile, yamlFileOf, type PackageFiles, type YamlProblem } from '@nexgile/agent-spec/files'
 import { idProblem, PACKAGE_PARTS, readPart, type PartName } from '@nexgile/agent-spec/schema'
@@ -16,10 +15,10 @@ export const HEAD = 'company-map.yaml'
 const FORMAT = 'nexgile.company-map/v1'
 const ROOT = 'ontology/'
 
-const FOLDERS: Readonly<Record<CompanyMapKind, string>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
+const FOLDERS: Readonly<Record<CompanyMapKind, PartName>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
 const KIND_OF: ReadonlyMap<string, CompanyMapKind> = new Map(COMPANY_MAP_KINDS.map((kind) => [FOLDERS[kind], kind]))
 /** What the file of an entry of this kind can say. */
-export const schemaOf = (kind: CompanyMapKind): z.ZodType => (kind === 'match' ? MatchEntrySchema : PACKAGE_PARTS[FOLDERS[kind] as PartName].schema as z.ZodType)
+export const schemaOf = (kind: CompanyMapKind): z.ZodType => PACKAGE_PARTS[FOLDERS[kind]].schema as z.ZodType
 
 export const fileOf = ({ kind, id }: CompanyMapKey): string => `${ROOT}${FOLDERS[kind]}/${id}.yaml`
 /** The entry of a file, or null: no entry has a file of this name. */

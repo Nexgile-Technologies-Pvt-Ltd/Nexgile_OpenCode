@@ -156,6 +156,13 @@ An admin or owner (`git.installation.manage`) starts it from the organisation's 
      `installation_id` ("About the setup URL" warns that "bad actors can hit this URL with a
      spoofed installation_id");
    - the installation as the App sees it (`GET /app/installations/{id}` with the App JWT);
+   - that it is this person's to hand over. GitHub lists an installation to everybody who can read one of its repositories,
+     a member or a guest as well as an owner. So an account of one's own has to be theirs (`GET /user`), and for an
+     organisation they are an active owner (`GET /user/memberships/orgs`) or, with "Only select repositories", the
+     administrator of every repository the installation reaches
+     ([GitHub lets such a person install the App](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party)).
+     For the second the App asks with a token of Metadata read how many repositories there are (`GET /installation/repositories`),
+     and the person's own list says which of them they administer (`GET /user/installations/{id}/repositories`);
    - that no other organisation holds it (an installation belongs to one organisation at a time).
    Then, in one transaction: the installation row (a detached row of the same organisation comes
    back with its repositories), the attempt consumed, a repository sync queued, the audit event.
@@ -194,7 +201,7 @@ registered.
 | `state_invalid` | no matching attempt (expired, used, another person's, several open without a `state`), no `installation_id`, a code GitHub refuses (`bad_verification_code`) |
 | `cancelled` | the person did not authorize the App (GitHub sent `error`, such as `access_denied`); the attempt stays usable for its 15 minutes |
 | `approval_requested` | the person does not manage the GitHub organisation, so GitHub asked its owners to approve the App: it sends the person back with `setup_action=request` and no `installation_id`. Nothing is attached until somebody installs it from the Git page again |
-| `not_owner` | the GitHub account of the person cannot see the installation, or it is not one of this App |
+| `not_owner` | the GitHub account of the person cannot see the installation or does not manage it (no owner of the organisation, and not the administrator of every repository in it), or it is not one of this App |
 | `personal_not_installed` | GitHub did not list exactly one installation owned by the signed-in person's own account |
 | `already_attached` | another organisation holds the installation; `&account=<login>` names the GitHub account, never the organisation that has it |
 | `github_unavailable` | GitHub did not answer the code exchange, `/user/installations` or `/app/installations/{id}` within 10 s, answered 5xx or was rate limited; the attempt stays usable for its 15 minutes, so the person can try again from the page |

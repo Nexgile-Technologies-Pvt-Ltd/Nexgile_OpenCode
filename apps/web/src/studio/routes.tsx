@@ -122,8 +122,13 @@ function WithGap({ group, loading: words, children }: { group: StudioGapsGroup; 
   return state === 'wait' ? loading : <Suspense fallback={loading}>{children}</Suspense>
 }
 
-/** Projects that go from one organisation to others (LIB-4) have a switch of their own: `studio.given_projects`. */
+/** Projects that go from one organisation to others (LIB-4) come from the library (`studio.gaps.lib`), and have a switch of their own beside it: `studio.given_projects`. */
 function WithGiven({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  return <WithGap group="lib" loading={t('studio.store.loadingOne')}><WithOthers>{children}</WithOthers></WithGap>
+}
+
+function WithOthers({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const state = useFlagOffByDefault('studio.given_projects', useCurrentOrg().orgId)
   if (state === 'off') return <FeatureDisabledPage flag="studio.given_projects" />

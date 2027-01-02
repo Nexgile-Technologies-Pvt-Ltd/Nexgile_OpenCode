@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { hostNow } from '@nexgile/ui/host-clock'
+import { afterMs } from '@nexgile/ui/steady-clock'
 import type { GoalView } from '@nexgile/shared/threads/goals'
 import { useFeatureOn } from '@/host'
 import { useKeptRead } from '@/hooks/useKeptRead'
@@ -12,8 +13,6 @@ import { useKeptRead } from '@/hooks/useKeptRead'
 const PAUSE_MS = 1_000
 /** Until the workspace itself has begun the round, or the new week. */
 const AFTER_MS = 2_000
-/** `setTimeout` takes no longer time than this. */
-const LONGEST_MS = 2 ** 31 - 1
 
 export interface WorkstreamGoalState {
   view: GoalView | null | undefined
@@ -75,8 +74,7 @@ export function useWorkstreamGoal(workspaceId: string, projectId: string, slug: 
   useEffect(() => {
     const at = view && isWatched ? goalChangesAt(view) : Infinity
     if (at === Infinity) return
-    const timer = setTimeout(() => void refresh(), Math.min(LONGEST_MS, Math.max(AFTER_MS, at - hostNow() + AFTER_MS)))
-    return () => clearTimeout(timer)
+    return afterMs(Math.max(AFTER_MS, at - hostNow() + AFTER_MS), () => void refresh())
   }, [view, isWatched, refresh])
 
   return { view: isOn ? state.view : null, error: state.error, refresh, show }

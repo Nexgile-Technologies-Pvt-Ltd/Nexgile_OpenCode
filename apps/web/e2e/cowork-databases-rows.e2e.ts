@@ -336,7 +336,7 @@ test('what goes wrong says so, nothing is lost, and a rule holds without the swi
   for (const { request } of [admin, asMia]) await request.dispose()
 })
 
-test('1,000 tables, several at once, a narrow window and the keyboard alone', async ({ page, org, addMember }) => {
+test('1,000 tables, several at once, a narrow window and the keyboard alone', async ({ page, org, browserName, addMember }) => {
   test.slow()
   await page.setViewportSize(WIDE)
   await inShop(shop, `do $$ begin for n in 1..998 loop execute format('create table erp.%I (id int primary key, region text)', 'part_' || lpad(n::text, 4, '0')); end loop; end $$; grant select on all tables in schema erp to ${shop.user}`)
@@ -376,6 +376,8 @@ test('1,000 tables, several at once, a narrow window and the keyboard alone', as
   await whose(page).locator('[data-rows-is]').selectOption('field')
   await whose(page).locator('[data-rows-field]').focus()
   await page.keyboard.type('region')
+  // in Safari the first Enter takes the name that the field proposes. The engine of these tests shows no proposals and keeps every Enter there, so the button is next
+  if (browserName === 'webkit') await whose(page).locator('[data-take-over]').focus()
   await page.keyboard.press('Enter')
   await expect(whose(page)).toHaveCount(0)
   await page.locator('[data-save-rows]').focus()

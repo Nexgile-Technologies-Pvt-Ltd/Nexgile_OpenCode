@@ -2,22 +2,15 @@
 import { expect, type Frame, type Locator, type Page } from '@playwright/test'
 import { said } from './languages.ts'
 import { en } from './session-checks.ts'
+import { buttonInBar } from './visitors-bar.ts'
 
-/** Presses a button of the visitor's bar. It lies in a closed shadow tree, where the app cannot reach it, so it is found by its name as a screen reader finds it. */
+/** Presses a button of the visitor's bar. */
 export async function pressInBar(page: Page, name: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    await expect(async () => {
-      const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-      const button = nodes.find(node => node.role?.value === 'button' && node.name?.value === name)
-      expect(button?.backendDOMNodeId, `the bar has the button "${name}"`).toBeDefined()
-      const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: button!.backendDOMNodeId! })
-      const [x1, y1, , , x3, y3] = model.border as [number, number, number, number, number, number]
-      await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2)
-    }).toPass({ timeout: 20_000 })
-  } finally {
-    await cdp.detach()
-  }
+  await expect(async () => {
+    const button = await buttonInBar(page, name)
+    expect(button, `the bar has the button "${name}"`).not.toBeNull()
+    await page.mouse.click(button!.x, button!.y)
+  }).toPass({ timeout: 20_000 })
 }
 
 /** Points at a part of the app and writes what should be different. The card with the words stands open; its frame is answered. */
@@ -33,16 +26,7 @@ export async function commentAt(page: Page, part: Locator, words: string, code =
   return frame
 }
 
-/** Whether the bar, or what covers a page that is over, says this. */
-export async function barSays(page: Page, text: string): Promise<boolean> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-    return nodes.some(node => typeof node.name?.value === 'string' && node.name.value.includes(text))
-  } finally {
-    await cdp.detach()
-  }
-}
+export { barSays } from './visitors-bar.ts'
 
 /** A new chat with its terminal, running. */
 export async function openTerminal(page: Page): Promise<void> {

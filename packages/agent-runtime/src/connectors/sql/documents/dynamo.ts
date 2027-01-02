@@ -4,6 +4,7 @@
  * of a model ever stands in an expression.
  */
 import { type AskDocuments, type DocumentService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, MAX_READ_MS, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
 import { noQueries, SqlFailure } from '../failure.ts'
 import { guarded, openedInTime, Rows, tooSlow } from '../guard.ts'
@@ -356,7 +357,7 @@ class DynamoSession implements Session {
 
   private async tableAt(name: string, signal: AbortSignal): Promise<TableAt> {
     // another name would be an address, which can lead to the table of somebody else
-    if (!/^[\w.-]{3,255}$/.test(name)) throw new SaidNo('refused', 'no_table', `"${name.slice(0, 100)}" is no name of a table of ${TITLE}.`, 'ValidationException')
+    if (!/^[\w.-]{3,255}$/.test(name)) throw new SaidNo('refused', 'no_table', `"${startOf(name, 100)}" is no name of a table of ${TITLE}.`, 'ValidationException')
     const { Table: table } = await this.client.ask('DescribeTable', { TableName: name }, signal)
     if (!table) throw new SaidNo('refused', 'no_table', `${TITLE} has no table "${name}" in ${this.settings.region}.`, 'ResourceNotFoundException')
     return table

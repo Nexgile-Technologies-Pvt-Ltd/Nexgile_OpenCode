@@ -3,7 +3,8 @@
  * the runner knows. How old it is, is for the caller to judge: one from yesterday is still genuine.
  */
 import { decodeJwt, jwtVerify, type JWTPayload } from 'jose'
-import { MessageRuleWhat, PluginRulesToHold } from '@nexgile/platform-client'
+import { MessageRuleWhat } from '@nexgile/platform-client/schemas/message-rules'
+import { PluginRulesToHold } from '@nexgile/platform-client/schemas/org-plugins'
 import { HeldSetRules, RULES_ANSWER_TYPE, RulesAnswer, rulesAudience, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
 import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
 import { z } from 'zod'

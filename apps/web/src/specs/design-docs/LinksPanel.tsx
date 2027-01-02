@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type Backlink, type DocumentLink, type DocumentLinkStatus } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useDocumentFrame } from '../editor/DocumentFrame'
@@ -91,7 +92,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const [askedAfter, setAskedAfter] = useState<{ attemptedAt: string | null } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const isInFrame = useDocumentFrame() !== null
-  const [hasAll, setAll] = useState(false)
+  const [hasAll, setAll] = useKeptOpen('document-links')
   const list = view.list
   if (!list) {
     return view.status === 'error' ? (

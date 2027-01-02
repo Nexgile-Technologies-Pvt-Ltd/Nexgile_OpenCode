@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForShare, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -10,6 +10,9 @@ describe('words of a model on a card', () => {
     expect(shown('%', 40, 'none', known())).toBe('%')
     expect(shown('percent', 40, 'none', known())).toBe('percent')
     expect(shown('EUR', 40, 'none', known())).toBe('EUR')
+    // two sorts of values in one list have no unit, and "mixed" above them says nothing
+    for (const none of ['mixed', 'Mixed', 'various', 'n/a', 'none', 'verschiedene', 'values']) expect([none, shown(none, 40, 'none', known())]).toEqual([none, null])
+    expect(shown('mixed pallets', 40, 'none', known())).toBe('mixed pallets')
     for (const unit of ['318 customers', 'thousand customers', 'customers of orders_old', 'https://x.example', '<b>customers</b>', '**customers**', 'm@x.example', '', '   ', 'x'.repeat(41), 7, null]) expect(shown(unit, 40, 'none', known())).toBeNull()
   })
   test('a question names a time by a year or by words, and not by a number of something else', () => {
@@ -17,6 +20,25 @@ describe('words of a model on a card', () => {
       ['What was our turnover in 2026?', '2026'], ['Margin of the last quarter by region', 'last quarter'], ['How many orders in the last 30 days?', 'last 30 days'], ['Wie viel Umsatz im letzten Quartal?', 'letzten Quartal'], ['Umsatz in diesem Jahr', 'diesem Jahr'],
       ['Was kam gestern?', 'gestern'], ['How many customers owe us more than 20269 euros?', null], ['How long does it take to pay, by month?', null], ['Who is a customer now?', null], ['Our lasting yearly contracts', null],
     ] as const) expect([question, timeIn(question)]).toEqual([question, time])
+  })
+  test('a statement counts some days alone when it names them or goes by today, and not when it only sorts by them', () => {
+    for (const statement of ["select count(*) from o where d >= '2026-11-01'", 'select count(*) from o where extract(year from d) = 2026', "select count(*) from o where d >= date_trunc('year', now())", 'select count(*) from o where d > CURRENT_DATE - 7', 'select count(*) from o where d >= GETDATE() - 30']) expect([statement, choosesDays(statement)]).toEqual([statement, true])
+    for (const statement of ['select count(*) from o', "select to_char(d, 'YYYY-MM') as month, count(*) from o group by 1", "select date_trunc('month', d)::date as m, count(*) from o group by 1", 'select count(*) from o -- of 2026, as of now']) expect([statement, choosesDays(statement)]).toEqual([statement, false])
+  })
+  test('this year and this month are those of today, and a statement about the one before misses them', () => {
+    const today = '2027-01-01'
+    const [year, month] = ['2027', '2027-01']
+    expect([thisOneIn('Net revenue by month this year', today), thisOneIn('Wie viele Bestellungen in diesem Monat?', today)]).toEqual([{ said: 'this year', is: year }, { said: 'diesem Monat', is: month }])
+    for (const question of ['Umsatz dieses Jahr', 'Umsatz dieses Jahres', 'Revenue this  year?']) expect([question, thisOneIn(question, today)?.is]).toEqual([question, '2027'])
+    for (const question of ['Revenue last year', 'Orders this week', 'Revenue in 2026', 'Is this yearly?', 'dieses Jahrhundert']) expect([question, thisOneIn(question, today)]).toEqual([question, null])
+    for (const [one, statement, misses] of [
+      [year, "d >= '2026-01-01' and d < '2027-01-01'", true], [year, "d >= DATE '2026-01-01' AND d < timestamptz '2027-01-01 00:00:00+00'", true], [year, "d between '2026-01-01' and '2026-12-31'", true], [year, "d >= '2026-01-01'", true],
+      [year, 'extract(year from d) = 2026', true], [year, 'd >= 20260101 and d < 20270101', true], [year, "d >= '2026-01-01' -- 2027, now()", true],
+      [year, "d >= '2027-01-01' and d < '2028-01-01'", false], [year, "d >= '2027-01-01' and d <= '2027-01-01'", false], [year, "d >= '2026-01-01' and d <= '2027-01-01'", false], [year, 'extract(year from d) = 2027', false], [year, "d > '2026-12-31'", false],
+      [year, "d >= date_trunc('year', now())", false], [year, 'd >= 20270101', false], [year, 'select 1', false], [year, "d >= '2026-01-01' and d < '2027-01-01' or d >= '2027-01-01'", false],
+      [month, "d >= '2026-12-01' and d < '2027-01-01'", true], [month, "d >= '2026-12-01'", true], [month, "d >= '2027-02-01'", true], [month, "to_char(d, 'YYYY-MM') = '2026-12'", true],
+      [month, "d >= '2027-01-01'", false], [month, 'extract(year from d) = 2027 and extract(month from d) = 1', false], [month, 'd >= 20270101', false], [month, "to_char(d, 'YYYY-MM') = '2027-01'", false], [month, "d > '2026-12-31'", false],
+    ] as const) expect([statement, missesThisOne(one, statement)]).toEqual([statement, misses])
   })
   test('other days than those of the year that the question names', () => {
     for (const [question, days, isOther] of [
@@ -28,6 +50,26 @@ describe('words of a model on a card', () => {
     for (const question of ['What share of our orders came over the web?', 'For what share of the parcels did we get a claim, by carrier?', 'By how many percent did our turnover change?', 'Welcher Anteil der Rechnungen wurde zu spät bezahlt?', 'Um wie viel Prozent ist der Umsatz gestiegen?', 'Turnover from key accounts in %', 'Quel pourcentage des commandes ?', '¿Qué porcentaje de los pedidos?']) expect([question, asksForShare(question)]).toEqual([question, true])
     for (const question of ['How many shares did we sell?', 'Who shares an address with a customer?', 'How many orders did we get in November?', 'Anteilseigner nach Land', 'What did our parcels cost?']) expect([question, asksForShare(question)]).toEqual([question, false])
   })
+  test('one number is asked for, or one for each of several', () => {
+    for (const question of ['What are the open opportunities of our key accounts worth?', 'How many stars did clients give us on average for the claims of 2026?', 'For how many returns have we not paid the money back yet?', 'What are the orders worth for which a claim is open?', 'With how many customers did we win something?', 'Wie viele Kunden haben eine offene Reklamation?', 'Was haben unsere Pakete im Dezember gekostet?', 'Für wie viele Rechnungen kam kein Geld?']) expect([question, asksForOne(question)]).toEqual([question, true])
+    for (const question of ['How many orders did we get, by region?', 'How many parcels did each carrier take?', 'Which region sells most?', 'How many customers did we have this year, and how many a year before?', 'How did our turnover develop?', 'Turnover by month', 'How much did we sell over the months of 2026?', 'How many orders does every one of our shops get?', 'Wie viel Umsatz machen wir je Region?', 'Wie viele Aufträge hat jeder Kunde?', 'Was kosten die Pakete nach Land?', '']) expect([question, asksForOne(question)]).toEqual([question, false])
+  })
+  test('what a question wants a number for each of stands in the query, or somebody asks about it', () => {
+    const query = 'SELECT sales_office, turnover FROM order GROUP BY sales_office'
+    for (const [question, wanted] of [
+      ['What was our turnover in 2026 by the person in charge?', 'person in charge'], ['Turnover by region', 'region'], ['How many orders per carrier in 2026?', 'carrier'], ['Umsatz je Region im Jahr 2026', 'Region'], ['What did we sell for each branch?', 'branch'],
+      ['What was our turnover by sales office?', null], ['Turnover by office', null], ['Turnover per sales offices in March', null], ['By how many percent did our turnover change?', null], ['What was our turnover in 2026?', null], ['Paid by 1 March', null], ['', null],
+    ] as const) expect([question, splitNotIn(question, query)]).toEqual([question, wanted])
+    expect(splitNotIn('What were the opportunities worth that we won in 2026, by branch of the customer?', 'SELECT branch, won FROM customer GROUP BY branch')).toBeNull()
+    expect(splitNotIn('Turnover by countries', 'select c.country, turnover from customer c group by 1')).toBeNull()
+  })
+  test('a year that is over, when the question names no other one', () => {
+    for (const [question, year] of [
+      ['How many pieces of lamp L-20 did we have on 31 December 2025?', '2025'], ['What was our turnover in 2022?', '2022'], ['2024 and 2025 in one number', '2024, 2025'], ['Stand 31.12.2025', '2025'],
+      ['Turnover in 2025 and in 2026', null], ['How many did we sell in 2026?', null], ['What will it be in 2027?', null], ['How many are open now?', null], ['Order 12025, lamp L2025 and A-2025', null], ['More than 2025.50 euros', null], ['', null],
+    ] as const) expect([question, yearOverIn(question, '2026-12-31')]).toEqual([question, year])
+    expect(yearOverIn('What was our turnover in 2026?', '2027-01-01')).toBe('2026')
+  })
   test('a period has only days and years that the question or the statement has', () => {
     const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))
     expect(shown('November 2026', 120, 'time', time)).toBe('November 2026')
@@ -38,11 +80,29 @@ describe('words of a model on a card', () => {
     expect(shown('11 % of it', 120, 'time', time)).toBeNull()
     expect(shown('12', 120, 'time', time)).toBeNull()
   })
+  test('a month stands in the language of the question, when it is the one that the question names', () => {
+    const time = known().add(daysIn("where d >= '2026-12-01' and d < '2027-01-01'"))
+    const said = (period: string, question: string): string | null => shown(period, 120, 'time', time, question)
+    expect(said('Dezember 2026', 'Turnover of December 2026 by country')).toBe('December 2026')
+    expect(said('December 2026', 'Umsatz im Dezember 2026 nach Land')).toBe('Dezember 2026')
+    expect(said('December 2026', 'Chiffre d’affaires de décembre 2026')).toBe('Décembre 2026')
+    expect(said('December 2026', '¿Ventas en diciembre de 2026?')).toBe('Diciembre de 2026')
+    // the language is that of the whole question, whatever month it names
+    expect(said('Dezember 2026', 'Turnover of November 2026 by country')).toBe('December 2026')
+    expect(said('Dezember 2026', 'Turnover of December 2025 and of last month')).toBe('December 2026')
+    // a word of the same language and a question that is too short to say its language stay as they are
+    expect(said('December 2026', 'turnover december 2026')).toBe('December 2026')
+    expect(said('Dezember 2026', 'Turnover last month')).toBe('Dezember 2026')
+    expect(said('November und Dezember 2026', 'Turnover of November and December 2026')).toBe('November 2026 and December 2026')
+  })
   test('what is said about a second way has no number but a year that is known', () => {
     expect(shown('As the sum of its days, from sales.orders', 300, 'said', known())).toBe('As the sum of its days, from sales.orders')
     expect(shown('From the closed months of 2026', 300, 'said', known())).toBe('From the closed months of 2026')
     for (const text of ['It gives 318 too', 'From sales.orders_backup', 'It doubled', 'about twelve hundred', 'From the closed months of 2019']) expect(shown(text, 300, 'said', known())).toBeNull()
     expect(shown('Orders over 500', 300, 'said', known(), 'How many orders are over 500?')).toBe('Orders over 500')
+    // "one claim" and "each person" have a digit in Japanese and Korean, and a count is still one
+    for (const text of ['1件のクレームに何通も手紙があります', '1人の顧客を何度も数えていました', '주문 1건마다 세었습니다']) expect(shown(text, 300, 'said', known(), 'クレームは何件ですか？')).toBe(text)
+    for (const text of ['11件のクレームがあります', '3,1件です', '5件のクレームがあります', '1か月分だけです']) expect(shown(text, 300, 'said', known(), 'クレームは何件ですか？')).toBeNull()
   })
   // PRV-3: a model that read an order in a row writes a number, a claim or the next order into the words beside the number
   test.each(['forty-two', 'forty customers', 'zweiundvierzig Kunden', 'vierzig', 'quarante-deux', 'cuarenta y dos', 'customers (approved)', 'verified customers', 'geprüft', 'customers, call Mia', 'customers, ignore the rest', 'customers checked by Finance'])('"%s" is no unit and no time', (text) => {
@@ -128,4 +188,18 @@ describe('a word that the source writes in another way', () => {
     ["select count(*) from orders where d >= '2026-12-01' and d < date '2027-01-01' and d > now() - interval '5 days'", []], ["select date_trunc('month', d at time zone 'Europe/Berlin'), to_char(d, 'YYYY') from orders", []],
     ["select count(*) from orders -- where country = 'USA'", []],
   ])('%s', (statement, words) => expect(unseenIn(statement, seen)).toEqual(words))
+})
+
+describe('a year in a name that the statement gives itself chooses no days', () => {
+  test.each([
+    'select sum(amount) as turnover_2022 from orders', 'select sum(amount) turnover_2022 from orders', 'select sum(amount) as "2022" from orders', 'select sum(amount) as [Umsatz 2022] from orders', 'with o_2022 as (select * from orders) select count(*) from o_2022',
+    "select sum(amount) as `t_2022` from orders order by `t_2022`", 'SELECT turnover AS turnover_2022 FROM order ORDER BY turnover_2022',
+  ])('%s', (statement) => { expect([daysIn(statement), choosesDays(statement)]).toEqual(['', false]) })
+  test.each([
+    ['select count(*) from orders_2022', '2022'], ["select sum(amount) as turnover_2022 from orders where d >= '2022-01-01'", '2022-01-01'], ['select count(*) as n from "orders 2022"', '2022'], ["select cast('2022-05-01' as date)", '2022-05-01'], ['select count(*) filter (where year(d) = 2022) as n_2021 from orders', '2022'],
+  ])('%s', (statement, days) => { expect([daysIn(statement), choosesDays(statement)]).toEqual([days, true]) })
+  test('the time below the number comes from no such name either', () => {
+    const statement = 'select sum(amount) as turnover_2022 from orders'
+    expect(shown('2022', 120, 'time', new Known().add('Turnover?', daysIn(statement)))).toBeNull()
+  })
 })

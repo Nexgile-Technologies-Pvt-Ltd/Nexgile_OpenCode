@@ -1,20 +1,22 @@
 /** Bitbucket Data Center, a server of the company. https://developer.atlassian.com/server/bitbucket/rest/ */
 import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, PAGE, recordIn, textAt } from './api.ts'
-import type { Host } from './host.ts'
+import { type Host, newestOf } from './host.ts'
 
-const MOST_PAGES = 10
-async function all(api: Api, path: string, query: Record<string, string | number | undefined>, most: number): Promise<Given[]> {
+/** So much of what happened in one pull request is read: each comment, each push, each yes. */
+const MOST_ACTS = 1_000
+/** `isAll` false: the server has more of them. */
+async function all(api: Api, path: string, query: Record<string, string | number | undefined>, most = Infinity): Promise<{ found: Given[]; isAll: boolean }> {
   const found: Given[] = []
   let start = 0
-  for (let page = 0; page < MOST_PAGES && found.length < most; page++) {
+  while (found.length < most) {
     const answer = await api.get(path, { ...query, limit: Math.min(PAGE, most), start })
     found.push(...listIn(at(answer, 'values'), api.system.name))
     const next = at(answer, 'nextPageStart')
-    if (at(answer, 'isLastPage') !== false || typeof next !== 'number') break
+    if (at(answer, 'isLastPage') !== false || typeof next !== 'number' || next <= start) return { found: found.slice(0, most), isAll: found.length <= most }
     start = next
   }
-  return found.slice(0, most)
+  return { found: found.slice(0, most), isAll: false }
 }
 
 const base = (repository: string): string => {
@@ -47,7 +49,7 @@ export const bitbucketServer: Host = {
   longestText: 32_000,
   pathOf: (repository) => `/scm/${repository.split('/').map(encodeURIComponent).join('/')}.git`,
   pullRequests: async (api, repository, { branch, state, most }) =>
-    (await all(api, `${base(repository)}/pull-requests`, { state: state === 'open' ? 'OPEN' : 'ALL', order: 'NEWEST', ...(branch !== undefined && { at: `refs/heads/${branch}`, direction: 'OUTGOING' }) }, most)).map(pullOf),
+    (await all(api, `${base(repository)}/pull-requests`, { state: state === 'open' ? 'OPEN' : 'ALL', order: 'NEWEST', ...(branch !== undefined && { at: `refs/heads/${branch}`, direction: 'OUTGOING' }) }, most)).found.map(pullOf),
   async pullRequest(api, repository, number) {
     const path = `${base(repository)}/pull-requests/${number}`
     const [one, merge] = await Promise.all([api.get(path), api.getIfThere(`${path}/merge`)])
@@ -57,20 +59,20 @@ export const bitbucketServer: Host = {
   open: async (api, repository, { branch, into, title, text }) =>
     pullOf(recordIn(await api.post(`${base(repository)}/pull-requests`, { title, description: text, fromRef: { id: `refs/heads/${branch}` }, toRef: { id: `refs/heads/${into}` } }), api.system.name)),
   async checks(api, _repository, { commit }) {
-    const statuses = await all(api, `/build-status/1.0/commits/${commit}`, {}, 300)
-    return statuses.map((one) => ({ name: textAt(one, 'name') || textAt(one, 'key'), state: CHECKS[textAt(one, 'state')] ?? 'red', address: textAt(one, 'url'), words: textAt(one, 'description') }))
+    const statuses = await all(api, `/build-status/1.0/commits/${commit}`, {})
+    return statuses.found.map((one) => ({ name: textAt(one, 'name') || textAt(one, 'key'), state: CHECKS[textAt(one, 'state')] ?? 'red', address: textAt(one, 'url'), words: textAt(one, 'description') }))
   },
   async comments(api, repository, number, most) {
-    const acts = await all(api, `${base(repository)}/pull-requests/${number}/activities`, {}, 500)
+    const acts = await all(api, `${base(repository)}/pull-requests/${number}/activities`, {}, MOST_ACTS)
     const known = new Set<string>()
-    return acts.filter((act) => textAt(act, 'action') === 'COMMENTED')
+    // the newest comes first
+    return newestOf(acts.found.reverse().filter((act) => textAt(act, 'action') === 'COMMENTED')
       .flatMap((act) => {
         const line = at(act, 'commentAnchor', 'line')
         return talkOf(at(act, 'comment'), textAt(act, 'commentAnchor', 'path'), typeof line === 'number' ? line : null)
       })
       // an answer stands in the list by itself, too
-      .filter(({ id }) => !known.has(id) && known.add(id))
-      .sort((a, b) => a.at.localeCompare(b.at)).slice(-most)
+      .filter(({ id }) => !known.has(id) && known.add(id)), most, acts.isAll)
   },
   async answer(api, repository, number, { text, to }) {
     const made = await api.post(`${base(repository)}/pull-requests/${number}/comments`, { text, ...(to !== null && /^\d+$/.test(to) && { parent: { id: Number(to) } }) })

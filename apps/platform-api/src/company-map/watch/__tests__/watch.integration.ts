@@ -14,7 +14,7 @@ const INVOICES_NOW = { name: 'invoices', columns: INVOICES }
 const CUSTOMERS_NOW = { name: 'customers', columns: CUSTOMERS }
 
 beforeAll(async () => { w = await watchWorld('watch') }, 120_000)
-afterAll(async () => { await w?.w.close() })
+afterAll(async () => { await w?.w.close() }, 60_000)
 /** A source of its own for each test, with two tables and five entries that count. */
 let invoice: string
 let customer: string

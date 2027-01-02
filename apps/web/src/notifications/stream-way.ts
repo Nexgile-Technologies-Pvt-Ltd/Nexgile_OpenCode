@@ -4,6 +4,7 @@
  * come after some seconds, the page asks again and again instead, and after some minutes it tries a stream once more. (The Console does the same:
  * apps/agent-console/src/api/follow-stream.ts.)
  */
+import { steadyNow } from '@nexgile/ui/steady-clock'
 import { readSse, type SseHandlers } from './sse'
 
 export interface WayTimes {
@@ -28,10 +29,10 @@ export class StreamWay {
 
   /** Streams do not come through: the page asks instead. */
   isHeld(): boolean {
-    return this.heldSince !== null && performance.now() - this.heldSince < this.times.againMs
+    return this.heldSince !== null && steadyNow() - this.heldSince < this.times.againMs
   }
   held(): void {
-    this.heldSince = performance.now()
+    this.heldSince = steadyNow()
   }
   /** A stream came through, or a question did not either: then nobody knows that it is about streams. */
   free(): void {

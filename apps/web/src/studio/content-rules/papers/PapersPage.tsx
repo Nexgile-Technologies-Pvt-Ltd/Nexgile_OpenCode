@@ -55,7 +55,7 @@ function Papers({ client, orgId, slug, set, rules, sets }: Omit<PapersPageProps,
   if (!papers) return error === null ? <LoadingRows label={t('studio.contentRules.reading')} /> : <Problem error={error} onRetry={again} />
   return (
     <div className="flex min-w-0 flex-col gap-4" data-papers={set} data-files={papers.files.length} data-states={papers.states.length} data-seen={sets.seen ? '' : undefined}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-papers-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-papers-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
       <Shown client={client} orgId={orgId} slug={slug} set={set} rules={rules} sets={sets} papers={papers} onSaid={setSaid} onChanged={(words) => { setSaid(words); again() }} onMoved={again} />

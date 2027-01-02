@@ -119,6 +119,7 @@ interface OutboxRow {
   data_encrypted: Uint8Array | null
   attempts: number
   digest: boolean
+  created_at: Date
 }
 
 /** `guest`: the person is not a member but a guest of the organisation (SGN-2): the links are those of their own page. */
@@ -132,6 +133,9 @@ interface UnsubscribeLinks {
 }
 
 const HOUR = 3_600_000
+/** An email of a kind that came with a newer release waits for it: both run side by side while an update is put in place. After a day nobody knows it. */
+const NEWER_AGAIN_MS = 5 * 60_000
+const NEWER_WITHIN_MS = 24 * HOUR
 const DAY = 24 * HOUR
 
 /** PLT-02's backoff after attempt `n` (1 for the first), or the provider's own wait. */
@@ -161,7 +165,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         )
         update email_outbox o set status = 'sending', locked_until = ${lease}, attempts = o.attempts + 1, sent_with = null
         from due where o.id = due.id
-        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest`,
+        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest, o.created_at`,
     )
   }
 
@@ -341,13 +345,26 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         )
         update email_outbox o set status = 'sending', locked_until = ${lease}, sent_with = ${leader.id}
         from mine where o.id = mine.id
-        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest`,
+        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest, o.created_at`,
     )
+  }
+
+  /** False: it has waited long enough. */
+  async function leftToNewer(row: OutboxRow, now: Date): Promise<boolean> {
+    if (now.getTime() - row.created_at.getTime() >= NEWER_WITHIN_MS) return false
+    await release([row.id], { sendAfter: new Date(now.getTime() + NEWER_AGAIN_MS), uncount: true })
+    return true
   }
 
   async function processRow(row: OutboxRow, summary: SendSummary, claimedWith: readonly OutboxRow[] = []): Promise<void> {
     const now = o.now()
     if (!isNotificationType(row.template)) {
+      if (await leftToNewer(row, now)) {
+        summary.deferred++
+        count('unknown', 'deferred')
+        logSend(row, 'unknown', 'deferred')
+        return
+      }
       await finish([row.id], 'failed', { lastError: `unknown template ${row.template.slice(0, 100)}`, at: now })
       summary.failed++
       count('unknown', 'failed')
@@ -424,6 +441,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         }
       }, { name: 'email.check_digest' })
       for (const d of dropped) {
+        if (d.reason === 'unknown_template' && (await leftToNewer(d.row, now))) continue
         await finish([d.row.id], 'cancelled', { lastError: d.reason, at: now })
         summary.cancelled++
         count(d.row.template, 'cancelled')
@@ -451,6 +469,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         detail: leaderCheck.guest ? 'minimal' : org.detail,
         guest: leaderCheck.guest,
         fixed: isFixed && items.length === 1,
+        replyTo: o.replyTo,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
         unsubscribeUrl: links?.page ?? null,
         unsubscribeAllUrl: links?.pageAll ?? null,

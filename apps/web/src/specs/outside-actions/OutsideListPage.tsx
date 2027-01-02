@@ -310,7 +310,7 @@ export function OutsideListOf({ org, project, client, listId }: OutsideListPageV
               {list.askedBy ? t('specs.outsideActions.askedBy', { name: list.askedBy.name || t('specs.outsideActions.somebody'), when: formatDateTime(list.createdAt, { locale }) }) : formatDateTime(list.createdAt, { locale })}{' '}
               {mayDecide && <strong className="font-medium text-foreground">{t('specs.outsideActions.nothingYet')}</strong>}
             </p>
-            <div ref={status} role="status" tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm font-medium outline-none empty:hidden" data-outside-said="">
+            <div ref={status} role="status" data-press-result="" tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm font-medium outline-none empty:hidden" data-outside-said="">
               {said && <span>{'yes' in said ? saidOf(list.entries, said.yes, t) : said.words}</span>}
               {said && 'left' in said && said.left.length > 0 && (
                 <SecondaryButton className="!px-3 !py-1 !text-label-sm" disabled={open.busy !== null} data-outside-bring-back="" onClick={() => void open.leaveOut(said.left, false).then((isDone) => {

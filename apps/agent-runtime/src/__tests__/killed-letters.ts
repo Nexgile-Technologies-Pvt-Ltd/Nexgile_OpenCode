@@ -231,6 +231,8 @@ ${more}`),
       let isOver = false
       const working = this.work(program, letterOf, () => isOver)
       await Bun.sleep(life)
+      // on a slow machine only a few letters are in by then. The last of the short lives ends when enough of them are on their way
+      if (n === 6) await until('enough letters are on their way, or all are in', () => runs.size - ends.size > 20 || runs.size === LETTERS, 60_000)
       const pids = finderOf(program)
       for (const pid of pids) finders.add(pid)
       // sometimes the small process alone dies first, and the program goes on for a moment

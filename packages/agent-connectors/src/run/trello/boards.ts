@@ -7,6 +7,7 @@
  * Trello knows no key against repeats, so what was there before is written down before something new is made. What a change writes can be written twice
  * without doing more, so it goes again at once when no answer comes.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, KeptClosed, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
@@ -51,7 +52,7 @@ export async function workspaceIn(parts: Asks, value: Json | undefined): Promise
 /** What Trello says when a workspace has as many boards as its plan allows. */
 const BOARD_LIMIT = /board limit/i
 const saysOf = ({ value }: AskedAnswer): string => (isObject(value) ? String(value.message ?? '') : isText(value) ? value : '')
-const itSays = (answer: AskedAnswer): string => (saysOf(answer) === '' ? '' : ` Trello says: "${saysOf(answer).slice(0, 300)}"`)
+const itSays = (answer: AskedAnswer): string => (saysOf(answer) === '' ? '' : ` Trello says: "${startOf(saysOf(answer), 300)}"`)
 function roomFor(answer: AskedAnswer, workspace: string, doing: string): JsonObject {
   if (answer.status < 300) return one(answer)
   if (BOARD_LIMIT.test(saysOf(answer))) throw new KeptClosed(`The workspace ${workspace} has as many open boards as its plan allows. A free one has 10, and the plan Standard has no such limit. Close a board that nobody needs, or take another plan.${itSays(answer)}`)

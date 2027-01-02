@@ -10,6 +10,7 @@ import {
   memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
 import { LookFor } from '@nexgile/ui/look-for'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -45,7 +46,7 @@ const REFRESH_MS = 15_000
 
 /** A list that is read in parts: the parts before stay when it grows, and it is read again as a whole. Other words begin with the first part again. `name`: for whoever comes back to it. */
 export function useParts<T extends { total: number }, I>(name: string, ask: (at: { q: string; offset: number }) => Promise<T>, itemsOf: (part: T) => I[], q: string) {
-  const [count, setCount] = useKeptMost(name, 1, q)
+  const [count, setCount] = useKeptMost(name, 1, q, true)
   const store = useMemo(() => new AccessStore(() => readParts((part) => ask({ q, offset: part * L.page }), itemsOf, count)), [ask, itemsOf, q, count])
   const shown = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])
@@ -90,7 +91,7 @@ function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: st
         </fieldset>
       )}
       <Refused error={refused} />
-      <SaidHere>{isSaved && <p className="text-label-sm" data-access-saved="">{t('studio.access.newProjects.saved')}</p>}</SaidHere>
+      <SaidHere isResult>{isSaved && <p className="text-label-sm" data-access-saved="">{t('studio.access.newProjects.saved')}</p>}</SaidHere>
     </section>
   )
 }
@@ -109,6 +110,7 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
 const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => projects
 
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
+  useDrawnEachMinute()
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()

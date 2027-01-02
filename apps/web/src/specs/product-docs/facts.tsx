@@ -42,7 +42,7 @@ export function pointsFact(list: ReturnType<typeof usePointsOfDocument>['list'],
     words: t('specs.frame.facts.points', { count, formatted: formatNumber(count) }),
     isWarning: true,
     label: t('specs.frame.facts.label.points'),
-    details: <PointsList points={list.items} {...place} />,
+    details: <PointsList points={list.items} more={count - list.items.length} {...place} />,
   }
 }
 

@@ -176,7 +176,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
         ) : (
           (isPart ? partFiles !== null : data.state === 'ready') && needs.length === 0 && !hasConnected && <p className="text-label text-foreground/70">{t('specs.knowledge.home.intro')}</p>
         )}
-        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:hidden">
+        <div ref={parts} className="flex min-w-0 flex-col gap-6 empty:not-data-kept-room:not-data-answer-waits:hidden" data-answer-waits={!isRead ? '' : undefined}>
           {isReading && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
           {!isReading && (needs.length > 0 || (copies !== null && copies.total > 0)) && (
             <Part id="knowledge-needs" title={t('specs.knowledge.home.needs.title')}>
@@ -371,7 +371,7 @@ export function KnowledgeSearchPage({ where, text, search, hrefOf, onAgain, onCl
           <>
             {/* seen only while the names are not known: "nothing matches" would say more than the passages do */}
             <p role="status" className={noNames && search.hits.length === 0 ? 'text-label text-foreground/70' : 'sr-only'}>{t('specs.knowledge.search.results', { count: search.hits.length })}</p>
-            <NamedFiles files={search.named.files} hrefOf={hrefOf} />
+            <NamedFiles files={search.named.files} isMore={search.named.isMore} hrefOf={hrefOf} />
             <NotRead choices={{ problem: noNames, again: onAgain }} />
             {search.hits.length === 0 && search.named.files.length === 0 ? noNames === null && <NothingFound words={search.query} onClear={onClear} /> : <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
             <NotChecked sources={search.notChecked} />

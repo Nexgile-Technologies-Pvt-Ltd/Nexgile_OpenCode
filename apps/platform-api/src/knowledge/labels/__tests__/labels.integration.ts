@@ -19,16 +19,17 @@ import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeGraphWorld, freshGraph, graphDeps, library, librarySource, openGraphWorld, served, server } from '../../__tests__/graph-world.ts'
 import { createAttachmentsHandler } from '../../attachments.ts'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
-import { A, B, clearSources, drain, log, MANY, now, P, project, start, w } from '../../__tests__/sync-world.ts'
+import { A, B, clearSources, drain, log, MANY, nextJob, now, P, project, runJob, start, w } from '../../__tests__/sync-world.ts'
 import { p as paragraph, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../../config.ts'
 import { createDocumentIndexHandler } from '../../documents.ts'
 import { processExtractor } from '../../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../../ingest.ts'
-import { ATTACHMENTS_JOB, DOCUMENT_INDEX_JOB, INGEST_JOB, LABEL_CONTENTS_JOB, SYNC_INGEST_JOB } from '../../queue.ts'
+import { ATTACHMENTS_JOB, DOCUMENT_INDEX_JOB, INGEST_JOB, LABEL_CONTENTS_JOB, SYNC_COPY_JOB, SYNC_INGEST_JOB } from '../../queue.ts'
 import { createPgKnowledgeRetriever } from '../../retrieve.ts'
 import { listNotCopied } from '../../sources.ts'
+import { startDueSyncs } from '../../sync.ts'
 import { createLabelContentsHandler } from '../contents.ts'
 import { useLabelsSwitch } from '../switch.ts'
 import { labelId, labelledWord } from './labelled-files.ts'
@@ -315,6 +316,36 @@ describe('"Do not copy"', () => {
     expect(await copySoon(source)).toBe(true)
     expect(await found('narwhalterm')).toEqual(['Hours.md', 'Prices.md'])
     expect(await found('narwhalterm', UNKNOWN_MODEL)).toEqual([])
+  })
+
+  test('a less strict rule while the source is being copied: the files that are not in its list come right after it, not with the full listing of next week (#2506)', async () => {
+    library.addFile('Hours.md', '# Hours\n\nThe narwhalterm shop opens at 9.')
+    library.field('Hours.md', LABEL, 'Secret')
+    const source = await librarySource()
+    await copy(source)
+    expect(await change('Secret', { rule: 'no_copy', takesContentsOf: 1 })).toBe('200')
+    await takeContents()
+    library.addFile('Prices.md', '# Prices\n\nThe narwhalterm costs 40 euros.')
+    library.field('Prices.md', LABEL, 'Secret')
+    w.clock.now += 3_601_000
+    await start(source)
+    for (let left = 5; (await nextJob(source))?.kind !== SYNC_COPY_JOB; left--) {
+      expect(left).toBeGreaterThan(0)
+      await runJob((await nextJob(source))!, { deps: graphDeps(), options: MANY })
+    }
+    // the list is through, and the file whose contents were taken is not in it: nothing changed at the source
+    expect(await change('Secret', { rule: 'search_only' })).toBe('200')
+    const due = () => startDueSyncs(graphDeps(), { db: w.t.db, now, log: log.logger })
+    w.clock.now += 60_000
+    expect((await due()).started).toBe(0)
+    await drain(source, { deps: graphDeps(), options: MANY })
+    await convert()
+    expect(await found('narwhalterm')).toEqual(['Prices.md'])
+    w.clock.now += 60_000
+    expect((await due()).started).toBe(1)
+    await drain(source, { deps: graphDeps(), options: MANY })
+    await convert()
+    expect(await found('narwhalterm')).toEqual(['Hours.md', 'Prices.md'])
   })
 
   test('a label that comes later takes away what is here, with every version', async () => {

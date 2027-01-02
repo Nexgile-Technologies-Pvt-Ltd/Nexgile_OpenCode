@@ -11,7 +11,7 @@
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { MESSAGE_RULE_LIMITS } from '@nexgile/platform-client'
+import { MESSAGE_RULE_LIMITS } from '@nexgile/platform-client/schemas/message-rules'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { type MessageRulesHere, NOT_KNOWN_YET } from '../rules/index.ts'
 import { isWorkstreamChat, type MessageRulesInForce } from '@nexgile/shared/message-rules'

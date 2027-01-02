@@ -38,7 +38,7 @@ beforeAll(async () => {
   await put(finds)
   await m.w.t.admin`analyze company_map_entries, company_map_texts, company_map_places`
 }, 170_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const graph = async (who: Person): Promise<CompanyMapGraph> => {
   const answer = await m.w.call(who, 'GET', m.url('/graph'))

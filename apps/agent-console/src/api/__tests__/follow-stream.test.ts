@@ -2,7 +2,7 @@
  * What `follow` does with the request of a stream. Safari forgets a signal of `AbortSignal.any` while the answer is still read, so that nothing ends
  * the request any more (seen in WebKit on 2026-12-31: four of four stayed open). Here it never says that it was ended, as there.
  */
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test'
 import { follow, type Source } from '../follow-stream.ts'
 
 const any = AbortSignal.any.bind(AbortSignal)
@@ -65,3 +65,22 @@ for (const [name, first, last] of [['of which nothing comes', '', 3], ['that is 
     expect(asked.slice(0, 2)).toEqual([last, last])
   })
 }
+
+test('a stream that is open when the computer goes to sleep is opened anew when it wakes up, from where it was', async () => {
+  const { source, signals, asked } = silent('event: said\ndata: {"type":"said","number":4}\n\n')
+  const from: number[] = []
+  const come: number[] = []
+  const open: typeof source.open = (last, signal) => (from.push(last), source.open(last, signal))
+  const close = follow({ ...source, open }, 3, { onEvents: (events) => come.push(...events.map(({ number }) => number)), onEnd: () => {} }, { ...TIMES, firstMs: 60_000, silentMs: 60_000 })
+  try {
+    await until(() => come.length === 1)
+    setSystemTime(new Date(Date.now() + 14 * 3_600_000))
+    await Bun.sleep(2_200)
+    // what comes a second time is known already
+    expect([from, come, asked]).toEqual([[3, 4], [4], []])
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true, false])
+  } finally {
+    setSystemTime()
+    close()
+  }
+})

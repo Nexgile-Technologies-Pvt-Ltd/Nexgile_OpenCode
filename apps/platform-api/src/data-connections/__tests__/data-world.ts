@@ -153,7 +153,7 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}, more: (dep
     return id
   }
   /** As the runner of a workspace. */
-  const runner = (workspaceId: string, { orgId = A, app = api, signal }: { orgId?: string; app?: WorldApp; signal?: AbortSignal } = {}) => (path: 'data' | 'data/ask' | 'data/note' | 'data/map' | 'data/map-words' | 'data/ask-across', body: unknown) =>
+  const runner = (workspaceId: string, { orgId = A, app = api, signal }: { orgId?: string; app?: WorldApp; signal?: AbortSignal } = {}) => (path: 'data' | 'data/ask' | 'data/note' | 'data/map' | 'data/map-words' | 'data/ask-across' | 'data/map-numbers' | 'data/number', body: unknown) =>
     app.request(`/internal/v1/runner/${path}`, { listener: 'internal', method: 'POST', headers: { authorization: `Bearer runner-session:${orgId}:${workspaceId}`, 'content-type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) })
   const audits = async (id: string) => ((await w.t.admin`select action, actor_type as actor, outcome, details from audit_events where target_id = ${id} and action like 'data.%' order by occurred_at, id`) as Array<{ action: string; actor: string; outcome: string; details: Record<string, unknown> }>).map((row) => ({ ...row }))
   /** A source that gave no answer is tried once in half a minute (ACR-9), by the clock of the database, which does not go with the one of the tests. This lets that time pass at all sources. */

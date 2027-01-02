@@ -6,8 +6,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { KnowledgeConnection, MeetingConnectionKind } from '@nexgile/platform-client'
 import type { FakeMeeting, FakeMeetingPlace } from '../../../../test/fakes/fake-meetings.ts'
-import { P, w } from '../../__tests__/sync-world.ts'
+import { A, P, w } from '../../__tests__/sync-world.ts'
 import { lookForDue } from '../look.ts'
+import { askedForTime } from '../store.ts'
 import {
   answer, back, call, came, CARLA, choose, CLIENT, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, KINDS, look, MINUTE, mine, nothingThere, ok, openMeetingsWorld, PLACES, REDIRECT, runDue, SAID, server, signedIn, signInAt, stayHere, T,
 } from './meetings-world.ts'
@@ -172,6 +173,83 @@ describe('of a place', () => {
       })
     }
   }
+})
+
+describe('while a look is at work (#2506)', () => {
+  /** The look whose time it is; `meanwhile` happens as it first asks `host`. */
+  async function lookWith(host: string, meanwhile: () => Promise<unknown>): Promise<void> {
+    const { connections } = look
+    const { fetch } = connections.fetchRules!
+    let isDone = false
+    look.connections = {
+      ...connections,
+      fetchRules: {
+        ...connections.fetchRules,
+        async fetch(...asked: Parameters<NonNullable<typeof fetch>>) {
+          if (!isDone && new URL(asked[0]).hostname === host) {
+            isDone = true
+            await meanwhile()
+          }
+          return fetch!(...asked)
+        },
+      },
+    } as typeof connections
+    try {
+      await looks(1)
+    } finally {
+      look.connections = connections
+    }
+    expect(isDone).toBe(true)
+  }
+  /** The next minute: whether somebody is looked for in it. */
+  async function nextMinute(): Promise<number> {
+    w.clock.now += MINUTE
+    await lookForDue(look)
+    const { length } = await runDue('looks')
+    await runDue('files')
+    return length
+  }
+
+  for (const kind of KINDS) {
+    test(`${kind}: whoever signs in again while the look still finds them signed out is signed in, is not asked to do it again, and their meeting comes`, async () => {
+      const place = await ready(kind)
+      held(place, 'Weekly')
+      place.signIn.signOut(P.editor.email.toLowerCase())
+      await lookWith(TOKENS[kind], async () => expect(await signedIn(P.editor, connection)).toBe('ok'))
+      expect(await page()).toMatchObject({ signIn: 'done', problem: null })
+      expect(await nextMinute()).toBe(1)
+      await looks(1)
+      expect(await page()).toEqual({ signIn: 'done', problem: null, meetings: { Weekly: 'taken' } })
+      expect(await names()).toEqual(['Weekly'])
+      expect(await inbox(P.editor)).toEqual([])
+    })
+  }
+
+  test('one more choice: what it is for is looked for in the next minute, not in five', async () => {
+    const place = await ready('zoom_meetings')
+    await lookWith(HOST.zoom_meetings, async () => {
+      ok(await choose(P.editor, { kind: 'words', connectionId: connection.id, words: 'planning', isPrivate: false, everyoneKnows: true, outsideKnow: false }), 201)
+      w.clock.now += 1000
+      held(place, 'Planning')
+    })
+    expect(await nextMinute()).toBe(1)
+    expect((await page()).meetings).toHaveProperty('Planning')
+    expect(await nextMinute()).toBeLessThanOrEqual(1)
+  })
+
+  test('the place asked for time when the files were read: the look that ends meanwhile does not take that time away', async () => {
+    await ready('zoom_meetings')
+    await lookWith(HOST.zoom_meetings, () => w.t.db.withOrg(A, (tx) => askedForTime(tx, connection.id, P.editor.userId, new Date(w.clock.now + 20 * MINUTE)), { userId: P.editor.userId }))
+    expect(await page()).toMatchObject({ problem: 'too_many_requests' })
+    for (let i = 0; i < 3; i++) {
+      w.clock.now += 6 * MINUTE
+      await lookForDue(look)
+      expect(await runDue('looks')).toEqual([])
+    }
+    w.clock.now += 3 * MINUTE
+    await looks(1)
+    expect(await page()).toMatchObject({ problem: null })
+  })
 })
 
 const partOf = (meeting: FakeMeeting) => new RegExp(meeting.stretches[0]!.id)

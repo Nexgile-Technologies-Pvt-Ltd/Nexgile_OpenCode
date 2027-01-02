@@ -38,6 +38,10 @@ const toTheFirst = (page: Page): Promise<boolean> =>
     return document.activeElement === first
   })
 
+/** A frame, or an element that keeps its tree to itself: the focus may have moved in there, and the page does not see it. */
+const keepsItsFocus = (page: Page): Promise<boolean> =>
+  page.evaluate(() => !!document.activeElement && (document.activeElement.localName === 'iframe' || (document.activeElement.localName.includes('-') && !document.activeElement.shadowRoot)))
+
 /**
  * Tab, which goes round: behind the last button of a page the next one is the first again. A browser with its own bars goes
  * through them on the way; Firefox without them stays where it is, so the test goes to the first one itself.
@@ -45,6 +49,15 @@ const toTheFirst = (page: Page): Promise<boolean> =>
 export async function tabRound(page: Page): Promise<void> {
   const before = await page.evaluateHandle(() => document.activeElement)
   await page.keyboard.press('Tab')
-  if ((await page.evaluate((last) => last === document.activeElement, before)) && !(await hasPlaces(page))) await toTheFirst(page)
+  if ((await page.evaluate((last) => last === document.activeElement, before)) && !(await hasPlaces(page)) && !(await keepsItsFocus(page))) await toTheFirst(page)
   await before.dispose()
+}
+
+/**
+ * A command of an editor, `s` or `Shift+z`: with Cmd where the editor takes the browser for one on a Mac, as Playwright's Safari says of
+ * itself on every system (`ControlOrMeta` asks the system that the browser runs on), and with Ctrl elsewhere. The editor reads the same words. `End` is what goes to the end of a text, on a Mac Cmd with the arrow down.
+ */
+export async function pressCommand(page: Page, key: string): Promise<void> {
+  const isMac = await page.evaluate(() => navigator.userAgent.includes('Macintosh'))
+  await page.keyboard.press(isMac ? `Meta+${key === 'End' ? 'ArrowDown' : key}` : `Control+${key}`)
 }

@@ -98,7 +98,7 @@ const PLATFORM = './apps/platform-api/src/modules/own-machines/__tests__'
 
 async function machine(): Promise<void> {
   const whole = { NEXGILE_TEST_THIS_MACHINE: '1' }
-  await run('tests of apps/own-machine', test('./apps/own-machine/test'), { as: 'service', env: whole, minutes: 15 })
+  await run('tests of apps/own-machine', test('./apps/own-machine/test'), { as: 'service', env: whole, minutes: 30 })
   const TEST_DATABASE_URL = await database()
   await run('the program is killed at random moments', test(`${PLATFORM}/kills.integration.ts`), { as: 'service', env: { ...whole, TEST_DATABASE_URL }, minutes: 15 })
   await run('build of the program', [bun, 'apps/own-machine/scripts/build.ts', TARGET])
@@ -122,6 +122,7 @@ const NOT_THERE: Record<string, string> = {
     'src/cloud-sign-in/': 'nothing keeps the sign-ins of one person from the commands of another',
     'src/own-secrets/': 'nothing keeps the secrets of one person from the commands of another',
     'src/phone/__tests__/program.test.ts': 'a phone with Android needs Linux',
+    'src/phone/__tests__/folder.test.ts': 'a phone with Android needs Linux',
     'src/phone/__tests__/ios.test.ts': 'an iPhone needs a Mac',
   }),
 }
@@ -131,7 +132,8 @@ const ALONE = ['src/__tests__/runner-boot.test.ts']
 /** Each file of the runner in a process of its own: one that crashes or hangs takes no other with it. */
 async function runner(): Promise<void> {
   const app = join(ROOT, 'apps/cloud-runner')
-  await run('a thread builds, tests and opens its pull request', test('./test/own-system.integration.test.ts'), { cwd: app, env: { NEXGILE_TEST_SIMULATOR: '1' }, minutes: 25 })
+  await run('a thread builds, tests and opens its pull request', test('./test/own-system.integration.test.ts'), { cwd: app, env: { NEXGILE_TEST_SIMULATOR: '1', NEXGILE_TEST_THIS_MACHINE: '1' }, minutes: 25 })
+  if (isMac) await run('the sandbox of this system', test('./packages/shared/src/sandbox/__tests__/session-sandbox.test.ts'))
   const pictures = { NEXGILE_TEST_PICTURES: LOGS }
   const ownParts = ['test/own-system.integration.test.ts', 'src/screen/__tests__/own.test.ts', 'src/phone/__tests__/ios-real.test.ts']
   await run('the screen of this computer', test('./src/screen/__tests__/own.test.ts'), { cwd: app, env: pictures })

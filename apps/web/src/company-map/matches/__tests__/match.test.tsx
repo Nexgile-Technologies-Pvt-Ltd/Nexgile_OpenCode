@@ -140,7 +140,7 @@ describe('beside it', () => {
 
 describe('words', () => {
   test('every reason is a sentence, with what it is about', () => {
-    const details = { list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
+    const details = { entry: 'Clients with Customer', list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
     for (const reason of MAP_MATCH_REASONS) {
       const words = whyWords(t, { reason, details })
       expect([reason, RAW.exec(words)?.[0] ?? null, /[.]$/.test(words)]).toEqual([reason, null, true])
@@ -202,9 +202,14 @@ describe('the entry of a match beside the others of the map', () => {
     expect(rowsOf(t, 'match', { compare: 'everything' }).map(({ lines }) => lines)).toEqual([['everything']])
   })
 
-  test('a change of it is shown in whole lines', () => {
+  test('a change of it is said in whole sentences, and in whole lines as long as something is missing in it', () => {
     const after = { ...clients, compare: [clients.compare[0]!, { as: 'phone', from: ['tel'], to: ['phone'] }], look: '0.5' }
-    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after })).toEqual([
+    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after }).map((line) => (line.form === 'sentence' ? [line.risk, line.sentence.pieces.map(({ text }) => text).join('')] : line))).toEqual([
+      ['unclear', 'These fields are compared now: name: company with name; phone: tel with phone. Before: name: company with name; street: street and house_no with street.'],
+      ['neutral', 'A person now looks at a pair from 50% on.'],
+    ])
+    const open = (content: object) => ({ id: 'it', ...content, to: {} })
+    expect(changeLines(t, 'match', open(clients), open(after))).toEqual([
       { form: 'values', label: 'What is compared', before: 'name: company with name; street: street and house_no with street', after: 'name: company with name; phone: tel with phone' },
       { form: 'values', label: 'A person looks from', before: null, after: '0.5' },
     ])

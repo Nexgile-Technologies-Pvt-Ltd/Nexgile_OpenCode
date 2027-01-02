@@ -360,6 +360,9 @@ async function nameTheBots(ports: AgentsPorts): Promise<void> {
 /** The name under which the Runtime asks the scripted model. That one answers to every name. */
 export const SCRIPTED_MODEL = 'scripted'
 
+/** The address in the browser, of a settings file that this command has written. */
+export const addressIn = (settings: string): string | null => /^address: (\S+)$/m.exec(settings)?.[1] ?? null
+
 /**
  * The settings of the Runtime on this machine, as the text of its YAML file (docs/agents/runtime.md). The file lies in
  * the data folder, so the folders in it are named from there. Nothing secret stands in it: the addresses of the
@@ -1263,7 +1266,12 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel, studio, pageModels))
+      const file = join(dataDir, RUNTIME_SETTINGS_FILE)
+      const before = existsSync(file) ? addressIn(readFileSync(file, 'utf8')) : null
+      const settings = runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel, studio, pageModels)
+      writeFileSync(file, settings)
+      // with other ports it is the same Runtime at another address, and no copy of it. When this does not work, the Runtime itself says what it waits for
+      if (before !== null && before !== addressIn(settings)) Bun.spawnSync({ cmd: [...RUNTIME, 'recovery', 'moved', '--settings', file], cwd: part.cwd, env: { ...childEnv, ...part.env, [SIGN_IN_SECRET_VARIABLE]: client.secret }, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore', timeout: 30_000 })
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)

@@ -11,6 +11,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, Clock, LoaderCircle, Maximize, Minimize, Pause, Play } from 'lucide-react'
+import { steadyNow } from '@nexgile/ui/steady-clock'
 import type { CloudRunFilm, CloudRunFilmNote } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
@@ -110,7 +111,7 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
   const renew = (goesOn: boolean) => {
     const player = video.current
     if (!player) return
-    renewedAt.current = performance.now()
+    renewedAt.current = steadyNow()
     setIsLost(false)
     player.load()
     player.currentTime = second
@@ -202,7 +203,7 @@ const Player = forwardRef<FilmHandle, PlayerProps & { poster: string | undefined
             tell(e.currentTarget.currentTime)
           }}
           onError={(e) => {
-            if (performance.now() - renewedAt.current > RENEW_AFTER_MS) return renew(!e.currentTarget.paused)
+            if (steadyNow() - renewedAt.current > RENEW_AFTER_MS) return renew(!e.currentTarget.paused)
             setIsPlaying(false)
             setIsWaiting(false)
             setIsLost(true)

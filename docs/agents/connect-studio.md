@@ -333,6 +333,19 @@ for a person who asks for it, in an area for tests:
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
 Runtime notices, and asks shortly every 10 seconds from then on.
 
+## A Runtime that is older than Studio
+
+Studio changes every day, and a company updates its Runtime when it has time for it. So a Runtime is nearly always older than the Studio that it is connected with. Everything
+that it knew before goes on:
+
+| What Studio has that came later than the Runtime | What happens |
+| --- | --- |
+| A new kind of order, such as a round of made-up people | Studio does not send it. The page says that this Runtime is too old for it |
+| A version of a project that says something new: a field, a kind of step, a judge that is a program | The Runtime refuses the version and says what it does not know. Studio holds its own check beside that: when it finds no mistake there, the try, the tests or the change say "This Runtime is older than Studio, and version 7 says something that came later", with the file and the field. Update the Runtime, or take that part out |
+| A release with such a version | The Runtime does not install it. Its page says that the release was made for a newer Runtime, with the file and the field. What is active there stays active |
+| A kind of [rule about content](content-rules.md) | The rules that it knows hold. Studio says for each Runtime [which ones do not](content-rules.md#in-studio) |
+| A field beside an order, a list or an answer | The Runtime leaves it out, and does the rest as it always did |
+
 ## When something is wrong
 
 Agents work on in each of these cases. The log has a line for each, and what an operator has to do stands among the
@@ -344,6 +357,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `certificate` | The certificate is not trusted here: a proxy that looks into HTTPS? Name its authority in `network.certificates` |
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
 | `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the [clock of the database](runtime.md#one-time-for-all-runtimes), which says about the same as that of the server: put both right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
+| `studio_hears_of_some_areas`, and a sentence on [the page **Studio**](#the-page-studio) | Studio takes 200 areas of one Runtime, and this one has more. It hears of the first 200 in the settings file; the page says in each area whether it is one of them. The others work as before, and releases from Studio can be installed there. Put the areas that Studio has to see at the beginning of `areas`, or give some of them a Runtime of their own |
 | `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
 | `studio_cost_counts` | `studio.keepsBack` holds back the cost, but a [unit](units.md#in-a-runtime) of this Runtime has a budget, so the cost goes to Studio all the same: it counts for the budget. Who looks at the numbers sees "Kept back" |
 | `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |

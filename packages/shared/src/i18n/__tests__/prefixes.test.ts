@@ -293,6 +293,8 @@ describe("prefix registry", () => {
       "web.data.fields.*": "apps/web/src/cloud/data/ConnectDialog.tsx",
       "web.data.hints.*": "apps/web/src/cloud/data/ConnectDialog.tsx",
       "web.data.mapChange.*": "packages/shared/src/databases/answer-words.ts",
+      "web.data.number.days.*": "apps/web/src/cloud/data/UseNumberDialog.tsx",
+      "web.data.number.unit.*": "apps/web/src/cloud/data/UseNumberDialog.tsx",
       "web.data.ways.*": "apps/web/src/cloud/data/ConnectDialog.tsx",
       "web.data.wrong.*": "apps/web/src/cloud/data/words.ts",
       "web.data.reason.*": "apps/web/src/cloud/data/words.ts",

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListChecks, Pencil, Trash2 } from 'lucide-react'
 import type { CloudSignIn, CloudSignInList } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { SettingsCard } from '../../components/SettingsCard'
@@ -35,7 +36,7 @@ export interface SignInsCardProps {
 export function SignInsCard({ list, shownId, isFull, mayChange, onShow, onAdd, onChange, onDelete }: SignInsCardProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
-  const [shown, setShown] = useState(ROWS_SHOWN)
+  const [shown, setShown] = useMoreLines(ROWS_SHOWN)
   const search = useSettled(text, SEARCH_MS)
   const found = useMemo(() => matching(list.items, search, t), [list.items, search, t])
   const items = useMemo(() => found.slice(0, shown), [found, shown])

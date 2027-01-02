@@ -49,6 +49,9 @@ export const askSeveral: AskSeveral = ({ map, tables, today, signal }) => {
       const made = planQuestion({ question, tables: over, rowsOf, ...(fits && { fits }) })
       if (!made.ok) throw new NoNumber(made.message, made.why === 'too_many_rows' ? 'too_much' : 'not_possible')
       const { plan } = made
+      // what a person was told has the pairs in it, and here nobody compares two lists
+      const [match] = plan.pairs ?? []
+      if (match) throw new NoNumber(`It needs the match "${match.title}", and this check compares no two lists. Ask an agent for it, and hold its answer against the known one.`, 'too_much')
       if (plan.last !== null) {
         const found = await runPlan(plan, source, { asker: CHECK, signal })
         if (!found.ok) throw new NoNumber(found.message, WRONG.has(found.why) ? 'not_possible' : 'too_much')

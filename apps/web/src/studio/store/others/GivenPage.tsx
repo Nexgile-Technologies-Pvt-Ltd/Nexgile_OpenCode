@@ -97,7 +97,7 @@ function Given({ client, one: { project, versions, reported: before }, number, o
         ) : (
           <Part name="report" title={t('studio.gift.report.title')}>
             <p className="text-label-sm text-secondary">{t('studio.gift.report.when')}</p>
-            <SaidHere>{said && <p className="text-label-sm" data-given-reported="">{t('studio.gift.report.done')}</p>}</SaidHere>
+            <SaidHere isResult>{said && <p className="text-label-sm" data-given-reported="">{t('studio.gift.report.done')}</p>}</SaidHere>
             {reported.length > 0 && <Reported reported={reported} />}
             <SecondaryButton onClick={() => setIsReporting(true)} className="self-start" data-given-report="">{t('studio.gift.report.button')}</SecondaryButton>
           </Part>

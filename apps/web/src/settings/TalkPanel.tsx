@@ -128,7 +128,7 @@ export function TalkChoiceView({ stored, choice, busy, isSaved, problem, onChang
       {problem && !problem.conflict && <ProblemNotice problem={problem} />}
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryButton type="submit" disabled={busy || !isChanged || !isListed || !isNumber}>{t('common.save')}</PrimaryButton>
-        <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-talk-saved={isSaved && !isChanged ? '' : undefined}>
+        <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-talk-saved={isSaved && !isChanged ? '' : undefined}>
           {isSaved && !isChanged && <><CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success" />{t('web.settings.ai.talk.saved')}</>}
         </p>
       </div>

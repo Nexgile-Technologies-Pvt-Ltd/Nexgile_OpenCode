@@ -3,6 +3,7 @@
  * added. Whoever may edit the spec adds a name, takes one away, and chooses which of several things of a name is meant;
  * each of these has the spec looked at again. A spec with no starting point says how to get some.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +12,7 @@ import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FileLink } from '../code-uses/UsesResult'
 import { oneLine, whatWord } from '../code-uses/model'
+import { emptied } from '../hooks/emptied'
 import { FIELD, Labelled } from '../urgent/parts'
 import { withChoice, withName } from './model'
 
@@ -85,7 +87,7 @@ export function AddName({ names, busy, onNames }: { names: readonly ImpactName[]
     const next = words ? withName(names, { name: words }) : null
     setFault(words ? (next ? null : 'specs.impact.starts.there') : 'specs.impact.starts.nameEmpty')
     if (!next) return field.current?.focus()
-    if (await onNames(next)) setName('')
+    if (await onNames(next)) setName(emptied(name))
   }
   return (
     <form onSubmit={(event) => void submit(event)} className="flex min-w-0 max-w-xl flex-col gap-2" data-impact-add-name="">
@@ -109,7 +111,7 @@ export interface ImpactStartsProps {
 export function ImpactStarts({ report, busy, onNames }: ImpactStartsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('impact-starts')
   // what waits for a choice comes first: nothing of it is in the report
   const starts = [...report.starts].sort((a, b) => Number(b.state === 'choose') - Number(a.state === 'choose'))
   const shown = all ? starts : starts.slice(0, LISTED)

@@ -30,3 +30,11 @@ export function LoadingStatus({ children, ...props }: HTMLAttributes<HTMLParagra
     </p>
   )
 }
+
+/**
+ * In a line, before what would move to the side when an answer brings something beside it: a button, or the number of a chip. What stands after it in the line is not
+ * seen until the answer is there, for two seconds at most (`@nexgile/ui/from-above`).
+ */
+export function WaitsBeside() {
+  return <span aria-hidden="true" className="absolute size-0" data-answer-waits="beside" />
+}

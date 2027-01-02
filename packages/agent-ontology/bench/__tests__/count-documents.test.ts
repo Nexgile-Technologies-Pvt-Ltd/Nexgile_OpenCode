@@ -284,7 +284,7 @@ describe('the measured run', () => {
     expect(estimateMeasured([party!], { input: '3', output: '15', currency: 'USD' }).cost).toMatchObject({ currency: 'USD' })
     expect(estimateMeasured([party!], null).cost).toBeNull()
     const asked = model()
-    expect(measureDocuments({ procedures: [party!], model: asked, price: null, readAt: 'x', signal: AbortSignal.abort(new Error('stopped')) })).rejects.toThrow('stopped')
+    await expect(measureDocuments({ procedures: [party!], model: asked, price: null, readAt: 'x', signal: AbortSignal.abort(new Error('stopped')) })).rejects.toThrow('stopped')
     expect(asked.asked).toEqual([])
   })
   test('a sentence more that is not in the document is counted among the thrown ones', async () => {
@@ -296,7 +296,7 @@ describe('the measured run', () => {
     const kept = new Map<string, string>()
     const stops = modelThat((request) => { if (request.text.includes('party.md')) throw new Error('dead'); return isComparison(request) ? REFUNDS_COMPARED(request) : placed(REFUNDS, request.text) })
     const options = { procedures: [refunds!, party!], price: null, readAt: 'x', progressOf: (name: string) => (kept.has(name) ? (JSON.parse(kept.get(name)!) as DocumentProgress) : undefined), save: (name: string, progress: DocumentProgress) => { kept.set(name, JSON.stringify(progress)) } }
-    expect(measureDocuments({ ...options, model: stops })).rejects.toThrow('dead')
+    await expect(measureDocuments({ ...options, model: stops })).rejects.toThrow('dead')
     while (!stops.asked.some(({ text }) => text.includes('party.md'))) await Bun.sleep(1)
     const rest = model()
     const measured = await measureDocuments({ ...options, model: rest })

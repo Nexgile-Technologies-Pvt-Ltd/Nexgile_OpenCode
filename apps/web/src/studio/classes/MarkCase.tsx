@@ -121,7 +121,7 @@ export function MarkCase({ client, params, step, one, mayEdit, nextOf, onNext, o
                 {shown.class !== null && mark === null && ` ${t('studio.classes.mark.gone')}`}
               </p>
             )}
-            <SaidHere>
+            <SaidHere isResult>
               {said !== null && (
                 <section aria-labelledby={`${id}-said`} className="flex min-w-0 flex-col gap-1 rounded-lg bg-sunken px-3 py-2" data-model-said={said.class ?? ''}>
                   <h3 id={`${id}-said`} className="text-label-sm font-medium">{t('studio.classes.mark.modelSaid')}{differs(shown) && ` ${t('studio.judges.mark.differs')}`}</h3>

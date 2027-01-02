@@ -5,6 +5,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PageToTake } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -111,7 +112,7 @@ export function SendPagesDialog({ client, orgId, projectId, pages, ofRun = false
 function Which({ pages, flagged, chosen, busy, onChange }: { pages: readonly PageToTake[]; flagged: readonly PageToTake[]; chosen: ReadonlySet<string>; busy: boolean; onChange(next: ReadonlySet<string>): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const n = (count: number) => ({ count, n: formatNumber(count) })
   const pick = (some: readonly PageToTake[], words: string, name: string) => (
     <button type="button" className={`${SPECS_LINK_ACTION} text-accent pointer-coarse:min-h-11`} disabled={busy} onClick={() => onChange(new Set(some.map(pageKey)))} data-send-pick={name}>{words}</button>

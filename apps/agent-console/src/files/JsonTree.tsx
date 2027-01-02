@@ -1,5 +1,6 @@
 /** A JSON file as a tree (BLD-5): each part opens and closes, a closed one stands in one line, and what does not fit the shape of the file is marked where it stands. */
 import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { type JsonNode } from '@nexgile/agent-spec/json-text'
 import { useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -60,7 +61,7 @@ function Part({ node, name, depth, isLast, isOnlyInList, unfit, found }: PartPro
   const id = useId()
   // the file itself is open, and in a file with names what it names: an entry of a list stands in one line until somebody opens it
   const [isOpen, setOpen] = useState(depth === 0 || (depth === 1 && !isOnlyInList) || found !== null || unfit.holds.has(node))
-  const [shown, setShown] = useState(SHOWN)
+  const [shown, setShown] = useMoreLines(SHOWN)
   const isUnfit = unfit.at.has(node)
   const begin = name === null ? '' : `${visible(name)}: `
   const end = isLast ? '' : ','

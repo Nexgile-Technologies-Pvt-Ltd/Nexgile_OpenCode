@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import type { TalkSettings, WindowSettings } from '@nexgile/agent-spec/public-window'
+import type { CodeFiles, ConsoleBuilds } from './console-builds.ts'
 
 /** Where `vite build` writes it. In the image, the two apps lie beside each other as they do here. */
 export const CONSOLE_FOLDER = resolve(import.meta.dir, '../../agent-console/dist')
@@ -100,8 +101,12 @@ export interface ConsoleFiles {
   readonly visitors: VisitorPages | null
   /** Names the files of this build. A page that was opened with another one is old. */
   readonly build: string
+  /** The files in `assets/`, for the programs of other versions beside this one. */
+  readonly code: CodeFiles
   /** The answer to a `GET` below the address of the Runtime; null when the Console has none and wants none. */
   answer(request: Request, path: string): Response | null
+  /** The answer to a `GET` for a file of the Console of another version (`console-builds.ts`); null when there is none. */
+  answerOfOther(request: Request, path: string): Promise<Response | null>
 }
 
 const hash = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex')
@@ -117,7 +122,7 @@ const OF_VISITORS = ['/talk.html', '/window.js']
 const asJson = (value: unknown): string => JSON.stringify(value).replace(/[<\u2028\u2029]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 /** Null when nobody built the Console. `basePath`: the path of the Runtime's address, `/agents`, or an empty text. */
-export function openConsole(folder: string, options: { basePath: string; version: string }): ConsoleFiles | null {
+export function openConsole(folder: string, options: { basePath: string; version: string; builds?: Pick<ConsoleBuilds, 'find'> | null }): ConsoleFiles | null {
   if (!existsSync(join(folder, 'index.html'))) return null
   const document = readFileSync(join(folder, 'index.html'), 'utf8')
   const files = new Map<string, ConsoleFile>()
@@ -165,13 +170,21 @@ export function openConsole(folder: string, options: { basePath: string; version
     },
   } : null
 
+  // the names in assets/ have a hash of their content in them
+  const forEver = { 'cache-control': 'public, max-age=31536000, immutable' }
+  const code = new Map([...files].filter(([name]) => name.startsWith('/assets/')).map(([name, { bytes, zipped, type, etag }]) => [name, { type, etag, bytes: zipped ?? bytes, isZipped: zipped !== null }]))
+
   return {
     build,
+    code,
     visitors,
+    async answerOfOther(request, path) {
+      const file = (await options.builds?.find(path)) ?? null
+      return file && send(request, { type: file.type, etag: file.etag, ...(file.isZipped ? { bytes: Bun.gunzipSync(file.bytes), zipped: file.bytes } : { bytes: file.bytes, zipped: null }) }, forEver)
+    },
     answer(request, path) {
       const file = files.get(path)
-      // The names in assets/ have the hash of their content in them
-      if (file) return send(request, file, { 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
+      if (file) return send(request, file, path.startsWith('/assets/') ? forEver : { 'cache-control': 'no-cache' })
       // A page of an older version asks for its code: an answer with a document would look like broken code
       if (/^\/(?:api|health|assets)(?:\/|$)/.test(path)) return null
       // `placeOf` in apps/agent-console/src/state/address.ts has the same five

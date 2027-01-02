@@ -4,7 +4,7 @@
  * organisation, and then the names that these agents have. Such a file can be taken in again (`values-file.ts`).
  */
 import type { StudioRegistryItem } from '@nexgile/platform-client'
-import { csvFile, csvNumber, csvTimes, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvAmount, csvFile, csvName, csvNumber, csvTimes, csvWords, type CsvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
 import { daysIn } from './filters.ts'
 import type { Row } from './list.ts'
@@ -27,18 +27,18 @@ function cellsOf(item: StudioRegistryItem, words: Words, dayAt: (at: string) => 
   }
   if (item.kind === 'outside') {
     const { name, platform, purpose, does, address, sees, contractUntil } = item.outside
-    return { ...noted, name, id: '', project: platform, description: purpose, does: words(`studio.agents.does.${does}`), model: '', tools: '', release: '', places: '', address, sees, contractUntil: contractUntil ?? '' }
+    return { ...noted, name: csvName(name), id: '', project: csvName(platform), description: purpose, does: words(`studio.agents.does.${does}`), model: '', tools: '', release: '', places: '', address, sees, contractUntil: contractUntil ?? '' }
   }
   const { agent } = item
   return {
-    ...noted, name: agent.title ?? agent.id, id: agent.id, project: agent.project.title, description: agent.description, does: words(`studio.agents.does.${agent.does}`), model: agent.model ?? '',
+    ...noted, name: csvName(agent.title ?? agent.id), id: csvName(agent.id), project: csvName(agent.project.title), description: agent.description, does: words(`studio.agents.does.${agent.does}`), model: agent.model ?? '',
     tools: agent.tools.map(({ kind, id }) => `${kind}:${id}`).join(', '), release: agent.release?.version ?? '', places: agent.places.map(({ area, runtime, version }) => `${area} (${runtime.name}, ${version})`).join(', '),
     address: '', sees: '', contractUntil: '',
   }
 }
 
-const noteWords = (note: NoteNow | undefined, separator?: CsvSeparator): string =>
-  !note ? '' : note.kept.personId !== null ? (note.row?.personName ?? '') : note.kind === 'number' && !note.problem ? csvNumber(note.kept.vals[0]!, separator) : note.kept.vals.join(', ')
+const noteWords = (note: NoteNow | undefined, separator?: CsvSeparator): string | CsvNumber =>
+  !note ? '' : note.kept.personId !== null ? (note.row?.personName ?? '') : note.kind === 'number' && !note.problem ? csvAmount(note.kept.vals[0]!, separator) : csvWords(note.kept.vals.join(', '))
 
 export function registryCsv(rows: ReadonlyArray<Pick<Row, 'item' | 'notes'>>, fields: readonly FieldRow[], { separator, timeZone = 'UTC' }: { separator?: CsvSeparator; timeZone?: string } = {}, words: Words = englishWords): string {
   const [dayAt, time] = [daysIn(timeZone), csvTimes(timeZone)]

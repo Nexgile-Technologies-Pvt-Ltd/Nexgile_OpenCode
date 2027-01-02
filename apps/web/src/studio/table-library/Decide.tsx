@@ -46,7 +46,7 @@ export function Decide({ client, tableId, shown, onDecided }: DecideProps) {
   return (
     <Part name="decide" title={t('studio.tableLibrary.decide.title')}>
       <div className="flex min-w-0 flex-col gap-3" data-library-decide={mayDecide}>
-        <SaidHere>{words !== null && <p className="text-label-sm text-secondary" data-library-decided="">{words}</p>}</SaidHere>
+        <SaidHere isResult>{words !== null && <p className="text-label-sm text-secondary" data-library-decided="">{words}</p>}</SaidHere>
         {reason !== '' && <blockquote dir="auto" className="border-s-2 border-border ps-3 text-label-sm whitespace-pre-line wrap-anywhere" data-library-reason="">{written(reason)}</blockquote>}
         <Refused error={error} />
         {mayDecide === 'yes' && (

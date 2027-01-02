@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { canWorkIn, DATA_LIMITS, type Member } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { allMembers } from '../../settings/all-members'
@@ -9,6 +10,7 @@ import { ListSearch } from '../../settings/components/SettingsList'
 import { nameProps } from '../../shell/display'
 import { useAnswer, type Read } from '../use-answer'
 import { NotRead } from './parts'
+import { holdsWords } from '../../shell/find-words'
 
 const ROWS = 50
 export const nameOf = ({ displayName, email }: Pick<Member, 'displayName' | 'email'>): string => displayName || email || ''
@@ -24,9 +26,9 @@ export const isTooMany = (people: readonly string[]): boolean => people.length >
 export function PeopleChoice({ members, chosen, busy, onChosen }: { members: Read<Member[]>; chosen: ReadonlySet<string>; busy: boolean; onChosen(chosen: ReadonlySet<string>): void }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
-  const [most, setMost] = useState(ROWS)
-  const words = text.trim().toLowerCase()
-  const found = useMemo(() => (members.value ?? []).filter((member) => words === '' || `${nameOf(member)} ${member.email ?? ''}`.toLowerCase().includes(words)), [members.value, words])
+  const [most, setMost] = useMoreLines(ROWS)
+  const words = text.trim()
+  const found = useMemo(() => (members.value ?? []).filter((member) => holdsWords(words, nameOf(member), member.email ?? '')), [members.value, words])
   const people = stillThere(members.value, chosen)
   const toggle = (person: string, is: boolean) => {
     const next = new Set(chosen)

@@ -90,4 +90,33 @@ describe.skipIf(fixture.isMissing)('how long a notice stays', () => {
     await seconds(page, 1)
     expect(await notices(page).count()).toBe(0)
   }), 60_000)
+
+  test('two hundred at once are three notices at most, and they go as any others do', () => open(async (page) => {
+    // with those that are just on their way out
+    await page.evaluate(() => {
+      const most = { notices: 0 }
+      Object.assign(window, { most })
+      new MutationObserver(() => { most.notices = Math.max(most.notices, document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"])').length) }).observe(document.body, { childList: true, subtree: true })
+    })
+    await come(page, 'Many', 2)
+    await page.clock.runFor(1_000)
+    await drawn()
+    expect(await notices(page).allInnerTexts().then((all) => all.map((text) => text.split('\n')[0]))).toEqual(['A thread is done', '199 unread notifications'])
+    expect(await page.evaluate(() => (window as unknown as { most: { notices: number } }).most.notices)).toBeLessThanOrEqual(6)
+    await seconds(page, 30)
+    expect(await notices(page).count()).toBe(0)
+  }), 60_000)
+
+  test('the notice for all comes again with the next two hundred after it was closed', () => open(async (page) => {
+    await come(page, 'Many', 2)
+    const all = notices(page).filter({ hasText: '199 unread' })
+    await all.locator('[data-close-button]').dispatchEvent('click')
+    // it is gone when it has faded out
+    await seconds(page, 1)
+    expect(await all.count()).toBe(0)
+    await press(page, 'Many')
+    await page.clock.runFor(1_000)
+    await drawn()
+    expect(await all.count()).toBe(1)
+  }), 60_000)
 })

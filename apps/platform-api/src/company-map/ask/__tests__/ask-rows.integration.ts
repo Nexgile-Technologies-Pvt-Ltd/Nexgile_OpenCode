@@ -48,6 +48,10 @@ test('whoever has no value reads why, and neither the model nor a second try get
   const got = await w.ask(QUESTION, { who: nowhere })
   expect(got.answer).toMatchObject({ result: 'no', card: null, no: { why: 'closed', message: expect.stringContaining('"city"') } })
   expect(w.model.asked).toHaveLength(1)
+  // neither there nor at the start is a table offered that gives them no row
+  expect(got.answer!.closest).toEqual([])
+  const offered = async (who: Person) => ((await w.x.api.call(who, 'GET', `/api/v1/orgs/${w.A}/company-map/ask`)).body as { examples: Array<{ text: string }> }).examples.map(({ text }) => text)
+  expect([await offered(nowhere), await offered(berlin)]).toEqual([['sales.orders'], ['sales.customers', 'sales.orders']])
   // the same once more is counted as it was, without a model
   const again = await w.ask(QUESTION, { who: nowhere })
   expect([again.answer!.result, again.answer!.isAgain, w.model.asked.length]).toEqual(['no', true, 1])

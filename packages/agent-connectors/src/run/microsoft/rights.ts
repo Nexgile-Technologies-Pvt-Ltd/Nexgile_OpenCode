@@ -11,6 +11,7 @@
  *
  * "Limited access" is no right: SharePoint gives it by itself to whoever may open something further below.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, KeptClosed, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, isAddress, refusalIn } from '../asking.ts'
@@ -265,20 +266,20 @@ async function named(parts: Reads, thing: Thing, now: State, text: string): Prom
   if (its) return its
   if (isAddress(text)) {
     const picked = await pickedBy(parts, thing, text)
-    if (picked === null) throw new BadInput(`Your company does not know "${text.slice(0, 200)}". "share-file" invites somebody from outside to one file.`)
+    if (picked === null) throw new BadInput(`Your company does not know "${startOf(text, 200)}". "share-file" invites somebody from outside to one file.`)
     const { all } = await listedAt<Member>(parts, thing.place, `${WEB}/siteusers`, 1, { query: { $filter: `LoginName eq '${inQuotes(picked.login)}'` } })
     return { principal: all[0]?.Id ?? NEW, name: picked.name, mail: text, kind: picked.kind, isGuest: isGuest({ LoginName: picked.login }), members: [], login: picked.login }
   }
   const { all } = await listedAt<Member>(parts, thing.place, `${WEB}/sitegroups`, 5_000, { query: { $expand: 'Users' } })
   const group = all.filter((one) => !isLink(one)).find(({ Title = '' }) => isSameText('text', Title, text))
-  if (!group) throw new BadInput(`"${text.slice(0, 200)}" is no mail address, and this site has no group with this name.`)
+  if (!group) throw new BadInput(`"${startOf(text, 200)}" is no mail address, and this site has no group with this name.`)
   return { principal: group.Id, name: group.Title!, mail: null, kind: 'site_group', isGuest: false, members: (group.Users ?? []).map((one) => ({ name: one.Title ?? '', mail: isText(one.Email) ? one.Email : null })) }
 }
 /** Somebody who has a right here already, by the number, the mail address or the name. */
 function heldBy({ holders }: State, text: string): Holder | undefined {
   const wanted = text.toLowerCase()
   const found = holders.filter(({ principal, mail, name }) => String(principal) === wanted || mail?.toLowerCase() === wanted || name.toLowerCase() === wanted)
-  if (found.length > 1) throw new BadInput(`Several have the name "${text.slice(0, 100)}" here. Say the mail address, or the number from "read-who-may-open".`)
+  if (found.length > 1) throw new BadInput(`Several have the name "${startOf(text, 100)}" here. Say the mail address, or the number from "read-who-may-open".`)
   return found[0]
 }
 
@@ -323,7 +324,7 @@ async function toTake(parts: Reads): Promise<Change> {
   ofItsOwn({ thing, now })
   const who = heldBy(now, text)
   const through = now.holders.filter(({ kind, members }) => kind === 'site_group' && members.some(({ mail, name }) => mail?.toLowerCase() === (who?.mail ?? text).toLowerCase() || name.toLowerCase() === text.toLowerCase())).map(({ name }) => `"${name}"`)
-  if (!who) throw new BadInput(`"${text.slice(0, 200)}" has no right of their own on "${thing.name}".${through.length === 0 ? '' : ` They may open it through ${through.join(' and ')}.`}`)
+  if (!who) throw new BadInput(`"${startOf(text, 200)}" has no right of their own on "${thing.name}".${through.length === 0 ? '' : ` They may open it through ${through.join(' and ')}.`}`)
   if (mayWith(who.levels) === 'own') throw new KeptClosed(`"${who.name}" looks after "${thing.name}". Only a person takes the right of an owner away.`)
   return {
     thing, now, after: now.holders.filter((one) => one !== who), steps: { add: [], remove: who.levels.map(({ Id }): Pair => [who.principal, Id]) },

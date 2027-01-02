@@ -9,7 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { APIRequestContext } from '@playwright/test'
-import type { FlagKey } from '@nexgile/platform-client'
+import * as platform from '@nexgile/platform-client'
 import { setFlag } from './admin.ts'
 import { platformClient } from './platform.ts'
 
@@ -21,8 +21,10 @@ const ON = 'NEXGILE_TEST_PARTS_ON'
 export const noteParts = (keys: readonly string[]): void => { process.env[ON] = keys.join(' ') }
 export const partsOn = (): readonly string[] => (process.env[ON] ?? '').split(' ').filter(Boolean)
 
-/** They name a switch for what is cleared away after a test, and every second file imports them. */
-const FOR_ALL = new Set(['fixtures.ts', 'workspace.ts', 'admin.ts'])
+/** They name a switch for what is cleared away after a test, or as an example, as this file does, and every second file imports them. */
+const FOR_ALL = new Set(['fixtures.ts', 'workspace.ts', 'admin.ts', 'parts.ts'])
+/** Switches that the platform's client names for everybody: `PERSONAL_SECRETS_FLAG`. A test that says this word is about that part too. */
+const WORDS = new Map(Object.entries(platform).flatMap(([word, key]) => (/_FLAG$/.test(word) && typeof key === 'string' ? [[word, key] as const] : [])))
 const texts = new Map<string, { names: readonly string[]; imports: readonly string[] }>()
 
 function read(file: string): { names: readonly string[]; imports: readonly string[] } {
@@ -30,7 +32,7 @@ function read(file: string): { names: readonly string[]; imports: readonly strin
   if (known) return known
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
   const said = {
-    names: [...text.matchAll(/['"`]((?:cloud|specs)\.[a-z_]+)['"`]/g)].map((one) => one[1]!),
+    names: [...text.matchAll(/['"`]((?:cloud|specs)\.[a-z_]+)['"`]/g)].map((one) => one[1]!).concat([...text.matchAll(/\b[A-Z_]+_FLAG\b/g)].flatMap(([word]) => WORDS.get(word) ?? [])),
     imports: [...text.matchAll(/from '(\.{1,2}\/[^']+)'/g)].map((one) => join(dirname(file), one[1]!)),
   }
   texts.set(file, said)
@@ -57,7 +59,7 @@ export function partsNamedBy(file: string, parts: readonly string[] = partsOn())
  * how something is without a part which it is not about. The platform reads its switches again every few seconds: the test begins when it knows (`request`: somebody
  * of the organisation), for a page that still has a part on asks for it and is refused. The answer puts that in order again, before the organisation is deleted.
  */
-export async function leaveToTheTest(request: APIRequestContext, org: { id: string; slug: string }, file: string, others: readonly FlagKey[] = []): Promise<() => Promise<void>> {
+export async function leaveToTheTest(request: APIRequestContext, org: { id: string; slug: string }, file: string, others: readonly platform.FlagKey[] = []): Promise<() => Promise<void>> {
   const own = partsNamedBy(file)
   const named = [...own, ...partsOn().filter((part) => others.some((one) => one === part) && !own.includes(part))]
   for (const part of named) await setFlag(part, '--deny-org', org.slug)

@@ -370,12 +370,17 @@ async function repositoryOf(tx: OrgTx, repositoryId: string): Promise<Repository
   return rows[0] ?? null
 }
 
+/** The links to one pull request of `repo`, by the function that finds them by an index, or to all of them. */
+const ofRequests = (tx: OrgTx, repo: SyncRepository, number: number | null) =>
+  number === null
+    ? tx.fragment`lower(ref->>'repo') = lower(${repo.fullName}) and coalesce(ref->>'provider', 'github') = ${repo.provider}`
+    : tx.fragment`id in (select links_of_pull_request(${repo.fullName}, ${String(number)})) and coalesce(ref->>'provider', 'github') = ${repo.provider}`
+
 /** Marks the active links of `repo` (pull request `number`, or all of them) Not reachable since `at`. */
 async function markStale(tx: OrgTx, repo: SyncRepository, number: number | null, at: string): Promise<number> {
   const rows = await tx.named('specs.pr_sync.mark_stale')<{ id: string }>`
     update work_item_links set ref = ref || jsonb_build_object('staleSince', ${at}::text)
-    where org_id = ${tx.orgId} and kind = 'pull_request' and unlinked_at is null and lower(ref->>'repo') = lower(${repo.fullName}) and coalesce(ref->>'provider', 'github') = ${repo.provider}
-      and (${number === null} or ref->>'number' = ${String(number ?? 0)}) and ref->>'staleSince' is null
+    where org_id = ${tx.orgId} and kind = 'pull_request' and unlinked_at is null and ${ofRequests(tx, repo, number)} and ref->>'staleSince' is null
     returning id`
   return rows.length
 }
@@ -570,7 +575,7 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
         join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
         join organizations o on o.id = l.org_id
         where l.org_id = ${tx.orgId} and l.kind = 'pull_request' and l.unlinked_at is null
-          and lower(l.ref->>'repo') = lower(${repo.fullName}) and coalesce(l.ref->>'provider', 'github') = ${repo.provider} and l.ref->>'number' = ${String(input.number)}
+          and l.id in (select links_of_pull_request(${repo.fullName}, ${String(input.number)})) and coalesce(l.ref->>'provider', 'github') = ${repo.provider}
           and l.project_id = any(${uuidArray(projects.map((p) => p.projectId))}::uuid[])
           -- PAS-2: what was merged before the project was planned here gets no comment now
           and ${ofToday(tx)}
@@ -753,8 +758,7 @@ async function repositoryLinks(tx: OrgTx, repo: SyncRepository, projects: readon
   return tx.named('specs.pr_sync.repository_links')<RepositoryLink>`
     select (ref->>'number')::int as number, item_id as "itemId", ref->>'state' as state, unlinked_at is null as "isActive"
     from work_item_links
-    where org_id = ${tx.orgId} and kind = 'pull_request' and coalesce(ref->>'provider', 'github') = ${repo.provider} and lower(ref->>'repo') = lower(${repo.fullName})
-      and (${number === null} or ref->>'number' = ${String(number ?? 0)}) and project_id = any(${uuidArray(projects.map((p) => p.projectId))}::uuid[])`
+    where org_id = ${tx.orgId} and kind = 'pull_request' and ${ofRequests(tx, repo, number)} and project_id = any(${uuidArray(projects.map((p) => p.projectId))}::uuid[])`
 }
 
 interface ListedRequests {

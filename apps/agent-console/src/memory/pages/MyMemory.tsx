@@ -2,14 +2,11 @@
  * What agents remember about whoever is signed in: they see it with the agent, the case and the day, put it right, delete it, and take it along as a
  * file. Everybody with a sign-in has this page, also without a role in the area. Whom the entries are about comes from the sign-in, never from the page.
  */
-import { type ReactNode, useRef, useState } from 'react'
-import { addressOf, type Answer } from '../../api/client.ts'
+import { type ReactNode, useState } from 'react'
 import { type AreaOfMe, seesAllRuns } from '../../pages/index.ts'
-import type { Texts } from '../../i18n/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
-import { FileMenu } from '../../ui/FileMenu.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -17,11 +14,10 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { aboutText, begunText, foundByText, whoseText } from '../words.ts'
+import { aboutText, foundByText, whoseText } from '../words.ts'
 import { EntryCard, NotDone } from './entry.tsx'
+import { countText, DeleteMine, type Mine, SaveMine } from './Mine.tsx'
 import { ProposalList } from './Proposals.tsx'
-
-type Mine = Answer<'my_memory.list'>
 
 export interface MyMemoryProps {
   area: Pick<AreaOfMe, 'id' | 'roles'>
@@ -141,10 +137,6 @@ function FoundBy({ mine: { foundBy, isSetUp } }: { mine: Mine }) {
   )
 }
 
-/** How many entries there are, and of how many agents. Programs are none of these. */
-export const countText = ({ t }: Pick<Texts, 't'>, { count, agents }: Pick<Mine, 'count' | 'agents'>, name: string): string =>
-  [t('memories.mine.count', { count, name: visible(name) }), ...(agents > 0 ? [t('memories.mine.agents', { count: agents })] : [])].join(' ')
-
 /** Whoever does not want that anything is remembered about them says so here, and takes it back here. */
 function Objection({ area, mine: { objectedAt, foundBy, timeZone }, at, refresh }: { area: string; mine: Mine; at: number | null; refresh(): void }) {
   const { t, language } = useTexts()
@@ -222,39 +214,5 @@ function Elsewhere({ area }: { area: string }) {
         ))}
       </ul>
     </section>
-  )
-}
-
-/** Everything that the pages of the list show, in one file. */
-export function SaveMine({ area }: { area: string }) {
-  const { t, language } = useTexts()
-  const { address } = useConsole()
-  const href = (format: 'markdown' | 'json'): string => address.base + addressOf('my_memory.export', { area }, { format, language })
-  return <FileMenu label={t('memories.mine.save')} files={[{ href: href('markdown'), name: t('memories.mine.save.text') }, { href: href('json'), name: t('memories.mine.save.json') }]} />
-}
-
-export function DeleteMine({ area, mine, at, refresh, goesAway }: { area: string; mine: Pick<Mine, 'count' | 'held' | 'objectedAt'>; at: number | null; refresh(): void; goesAway: true | (() => HTMLElement | null) }) {
-  const texts = useTexts()
-  const { t } = texts
-  const { client } = useConsole()
-  const begun = useRef<Answer<'my_memory.delete'> | null>(null)
-  return (
-    <ReasonDialog
-      label={t('memories.mine.delete')}
-      confirmLook="danger"
-      title={t('memories.mine.delete.title')}
-      confirm={t('memories.mine.delete.now')}
-      reasonLabel={null}
-      send={() => client('my_memory.delete', { params: { area } }).then((answer) => (begun.current = answer))}
-      failed={(failure: Failure) => <NotDone failure={failure} />}
-      refresh={refresh}
-      at={at}
-      said={() => (begun.current ? begunText(texts, begun.current) : t('memories.mine.gone'))}
-      onDone={refresh}
-      goesAway={goesAway}
-    >
-      <p className="text-label">{t(mine.objectedAt === null ? 'memories.mine.delete.more' : 'memories.mine.delete.objected', { count: mine.count - mine.held })}</p>
-      {mine.held > 0 && <p className="text-label">{t('memories.held.stays')}</p>}
-    </ReasonDialog>
   )
 }

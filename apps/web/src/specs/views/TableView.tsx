@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { WorkItemGroupField, WorkItemListItem, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
-import { usePrinting } from '../../printing'
+import { useWhole } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { SecondaryButton } from '../../pages/page-parts'
 import { inLetters, textScale } from '../components/text-scale'
@@ -154,14 +154,14 @@ export function TableView(props: TableViewProps) {
   const tabStop = rows.length > 0 ? cellId(pos, kinds) : null
 
   const rowHeight = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
-  const isPrinting = usePrinting()
+  const isWhole = useWhole()
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => regionRef.current,
     estimateSize: () => rowHeight,
     overscan: 12,
     // the row with the Tab stop is drawn even when it is scrolled away, so Tab always finds the grid
-    rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null)), [isPrinting, pos.row, rows.length]),
+    rangeExtractor: useCallback((range: Range) => (isWhole ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), rows.length > 0 ? pos.row : null)), [isWhole, pos.row, rows.length]),
     ...(props.initialRect ? { initialRect: props.initialRect } : {}),
   })
   useEffect(() => {
@@ -271,7 +271,7 @@ export function TableView(props: TableViewProps) {
   const bodyCell = `${cellBox} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent`
   return (
     <CellActionsContext.Provider value={props.actions}>
-      <div ref={regionRef} className="@container w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: rowHeight }} data-table-region="">
+      <div ref={regionRef} className="@container w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: rowHeight }} data-table-region="" data-keeps-place="table">
         <div role="grid" aria-label={props.label} aria-rowcount={rows.length + 1} aria-colcount={headers.length + (selection ? 1 : 0)} aria-multiselectable={selection ? true : undefined} style={{ width: inLetters(width), minWidth: '100%' }} className="text-label-sm">
           <div role="rowgroup" className="sticky top-0 z-10 bg-sunken">
             <div role="row" aria-rowindex={1} className="flex border-b border-border" style={{ height: rowHeight }}>

@@ -2,6 +2,7 @@
  * The ready skills, `/o/:orgSlug/studio/skills/ready` (BLD-6, docs/agents/skills.md#ready-skills): know-how for tasks that every company has. They come with Studio. One of them opens
  * below its row: when it is needed, what lies beside its text, what it needs, how its ten cases ended, and the way to try it and to take it.
  */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
@@ -84,7 +85,7 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
   const query = new URLSearchParams(useShellSearch())
-  const [search, area] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', areaIn(query.get('area'))]
+  const [search, area] = [startOfMaybe(query.get('search'), STUDIO_PROJECT_LIMITS.title) ?? '', areaIn(query.get('area'))]
   const from = query.get('project')
   /** The words of the page follow the app. The skill itself is there in both languages, and whoever looks at it chooses. */
   const words = languageFor(i18n.language)

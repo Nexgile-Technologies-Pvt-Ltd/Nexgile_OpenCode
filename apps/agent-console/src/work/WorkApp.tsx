@@ -5,11 +5,13 @@
 import { useEffect, useMemo } from 'react'
 import type { Answer } from '../api/client.ts'
 import { hasWork, isHere, type AreaOfMe } from '../pages/index.ts'
+import { withArea } from '../shell/areas.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
 import { PART_OFF } from '../shell/part-off.ts'
 import { type Place, workPath } from '../state/address.ts'
 import { InOtherWords, useAnswer, useConsole } from '../state/console.tsx'
+import { PagesForTests } from '../ui/ForTests.tsx'
 import { WhosePages } from '../ui/Page.tsx'
 import { visible } from '../ui/outside.ts'
 import { giveColour } from './look.ts'
@@ -32,7 +34,9 @@ export function WorkApp({ me, place, isOff }: { me: Answer<'me.get'>; place: Ext
     if (goTo !== null) address.go(goTo, { replace: true })
   }, [address, goTo])
   useEffect(() => {
-    if (area) memory.set('area', area.id)
+    if (!area) return
+    memory.set('area', area.id)
+    memory.set('lastAreas', withArea(memory.get('lastAreas'), area.id))
   }, [area?.id, memory])
 
   return (
@@ -61,9 +65,11 @@ function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
   return (
     <WhosePages value={visible(look?.name ?? area.name)}>
       <WorkFrame me={me} areas={areas} area={area} page={page?.path ?? ''} look={look}>
-        <PageGuard fallback={null}>
+        <PagesForTests value={area.isForTests === true}>
+          <PageGuard>
           {page ? <OpenPage key={page.path} page={{ ...page, path: `work/${page.path}` }} area={area} me={me} look={look} rest={rest} /> : !isGoing && <Main><NoSuchPage /></Main>}
-        </PageGuard>
+          </PageGuard>
+        </PagesForTests>
       </WorkFrame>
     </WhosePages>
   )

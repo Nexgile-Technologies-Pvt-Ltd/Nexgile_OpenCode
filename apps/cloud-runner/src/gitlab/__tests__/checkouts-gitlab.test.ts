@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { GitCredentialsResponse, RunnerRepository } from '@nexgile/platform-client/internal'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
 import { lineIn } from '../../__tests__/helpers/line-in.ts'
@@ -115,7 +115,7 @@ function make(root: string, over: Partial<ConstructorParameters<typeof Checkouts
     runnerId: 'runner-1',
     host: hostOf(GITHUB),
     broker: { get: async () => { brokerCalls++; throw new Error('no GitHub here') }, current: () => null } as never,
-    stateFile: join(dir, `${root.split('/').slice(-2, -1)[0]}-state.json`),
+    stateFile: join(dir, `${basename(dirname(root))}-state.json`),
     helpersDir: HELPERS,
     allowHttp: true,
     env: () => env,

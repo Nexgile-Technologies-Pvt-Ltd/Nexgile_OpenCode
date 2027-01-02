@@ -124,7 +124,7 @@ export const JudgeValuesSchema = z.record(FieldNameSchema, JudgeValueSchema).sup
 })
 export const JudgeCodeSchema = z
   .strictObject({
-    language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22.'),
+    language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24.'),
     script: IdSchema.describe('A file in scripts/: "sums" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function "judge" that gets what the judge sees, and gives "mark", "reason" and "places".'),
     values: JudgeValuesSchema.describe('What can be set without changing the program, with the names that the function has for it: "tolerance: \"0.01\"". A number with a point is written as text.').optional(),
     limits: z

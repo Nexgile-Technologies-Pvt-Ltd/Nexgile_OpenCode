@@ -9,6 +9,8 @@
  * - **Only what changed is written** (`content_hash`), or what somebody changed there since (`external_version`).
  * - **What somebody changed in a page of Confluence** comes back into the document first (SRC-18, edits.ts): until somebody has
  *   decided it, nothing of the spec is written.
+ * - **A page whose answer got lost** is there, and nobody told us its id. So what is asked for is noted before (`asked`), and the
+ *   next run looks for that one before it asks again. Else each lost answer would leave a page behind that says nothing.
  * - **A page of ours that is gone** fails with `page_deleted`. A new one is made when somebody asks for it (`remake`), who may
  *   have deleted it on purpose.
  *
@@ -26,11 +28,11 @@ import { addTemplate } from '../doc-files/files.ts'
 import { fileWords, languageTag, phaseWord, translator, type Translate } from '../doc-files/words.ts'
 import type { FolderPlace, SpacePlace } from './check.ts'
 import { PublishedEdits, type EditsEnv, type Looked } from './edits.ts'
-import { ConfluencePages, isTitleOf, titleOf, TITLE_ATTEMPTS, type PageThere } from './confluence.ts'
+import { ConfluencePages, isTitleOf, markOf, titleOf, TITLE_ATTEMPTS, type PageThere } from './confluence.ts'
 import { ContentFolder, dayOf, phaseBanner, readLinks, specBanner, type ContentEnv, type Subject } from './content.ts'
 import { PublishProblem } from './problem.ts'
 import { fileNameOf, SharePointFiles, type FileThere } from './sharepoint.ts'
-import { insertPage, letPageGo, pagesOfSpec, storePage, systemOf, type ApprovedPhase, type PageRow } from './store.ts'
+import { askedPage, insertPage, letPageGo, noteAsked, pagesOfOurs, pagesOfSpec, storePage, systemOf, type ApprovedPhase, type PageRow } from './store.ts'
 
 export interface PublishEnv extends ContentEnv {
   now(): number
@@ -108,6 +110,34 @@ class Publisher {
     return answer.ok
   }
 
+  /**
+   * Makes a page under the first name that is free. `isOlder`: an earlier run had made it, and its answer got lost; `lost` looks
+   * for the one that was noted.
+   */
+  private async freeName<T extends PageThere | FileThere>(
+    { phase, base }: Wanted,
+    system: string,
+    nameOf: (base: string, key: string, attempt: number) => string,
+    writer: { mark: string; lost: (name: string, mark: string) => Promise<T | null>; create: (name: string) => Promise<T | 'taken'> },
+  ): Promise<{ there: T; name: string; isOlder: boolean }> {
+    const { targetId, subject } = this.task
+    const { key } = subject.project
+    const documentId = phase?.documentId ?? null
+    const asked = await this.inTx('page_asked', (tx) => askedPage(tx, subject.spec.id))
+    if (asked && asked.targetId === targetId && asked.documentId === documentId) {
+      const there = await writer.lost(asked.name, asked.mark)
+      const isKnown = there && (await this.inTx('page_known', (tx) => pagesOfOurs(tx, system, [there.id]))).has(there.id)
+      if (there && !isKnown) return { there, name: asked.name, isOlder: true }
+    }
+    for (let attempt = 0; attempt < TITLE_ATTEMPTS; attempt++) {
+      const name = nameOf(base, key, attempt)
+      await this.inTx('page_asks', (tx) => noteAsked(tx, subject.spec.id, { targetId, documentId, name, mark: writer.mark }))
+      const there = await writer.create(name)
+      if (there !== 'taken') return { there, name, isOlder: false }
+    }
+    throw new PublishProblem('refused')
+  }
+
   // ── Confluence ─────────────────────────────────────────────────────────────
 
   async toConfluence(place: SpacePlace): Promise<Published> {
@@ -135,12 +165,13 @@ class Publisher {
         pages.push({ ...w, row, there, title: keep || isTitleOf(row.title, w.base, key) ? row.title : titleOf(w.base, key, 0), keep })
         continue
       }
-      const made = await freeName(w.base, key, titleOf, (title) => writer.create(title, bannerStorage(banner)))
+      const first = bannerStorage(banner)
+      const made = await this.freeName(w, system, titleOf, { mark: markOf(first), lost: (title, mark) => writer.lost(title, mark), create: (title) => writer.create(title, first) })
       const id = await this.inTx('page_made', (tx) =>
         insertPage(tx, { system, externalId: made.there.id, targetId, specId: subject.spec.id, documentId: w.phase?.documentId ?? null, title: made.name, url: made.there.url, version: String(made.there.version) }),
       )
       this.out.made++
-      pages.push({ ...w, row: { id, externalId: made.there.id, documentId: w.phase?.documentId ?? null, title: made.name, url: made.there.url, externalVersion: String(made.there.version), contentHash: null, versionId: null, seenVersion: null, files: [] }, there: made.there, title: made.name, keep: false })
+      pages.push({ ...w, row: { id, externalId: made.there.id, documentId: w.phase?.documentId ?? null, title: made.name, url: made.there.url, externalVersion: String(made.there.version), contentHash: null, versionId: null, seenVersion: null, files: [] }, there: made.there, title: isTitleOf(made.name, w.base, key) ? made.name : titleOf(w.base, key, 0), keep: false })
     }
 
     // a title that another page took meanwhile changes the links to it, so all is made once more
@@ -261,23 +292,32 @@ class Publisher {
     })
   }
 
+  private async replace(writer: SharePointFiles, id: string, bytes: Uint8Array): Promise<FileThere> {
+    const after = await writer.update(id, bytes)
+    if (after === 'gone') throw new PublishProblem('page_deleted')
+    return after
+  }
+
   private async writeFile(file: SharePointFile, place: FolderPlace, writer: SharePointFiles, bytes: Uint8Array, hash: string): Promise<void> {
     const { targetId, subject } = this.task
     const { phase, base } = file
+    let there: FileThere
     if (!file.row || !file.there) {
-      const { there } = await freeName(base, subject.project.key, fileNameOf, (name) => writer.create(name, bytes))
-      const page = { system: systemOf.library(place.driveId), externalId: there.id, targetId, specId: subject.spec.id, documentId: phase.documentId, title: there.name || fileNameOf(base, subject.project.key, 0), url: there.url, version: there.version }
+      const system = systemOf.library(place.driveId)
+      const made = await this.freeName(file, system, fileNameOf, { mark: String(bytes.byteLength), lost: (name, mark) => writer.lost(name, mark), create: (name) => writer.create(name, bytes) })
+      there = made.there
+      const page = { system, externalId: there.id, targetId, specId: subject.spec.id, documentId: phase.documentId, title: there.name || fileNameOf(base, subject.project.key, 0), url: there.url, version: there.version }
       const id = await this.inTx('page_made', (tx) => insertPage(tx, page))
       this.out.made++
       file.row = { id, externalId: there.id, documentId: phase.documentId, title: page.title, url: there.url, externalVersion: there.version, contentHash: null, versionId: null, seenVersion: null, files: [] }
-      file.there = there
+      // the one of an earlier run says what was approved then
+      if (made.isOlder) there = await this.replace(writer, there.id, bytes)
     } else {
-      const after = await writer.update(file.there.id, bytes)
-      if (after === 'gone') throw new PublishProblem('page_deleted')
-      file.there = after
+      there = await this.replace(writer, file.there.id, bytes)
       this.out.changed++
     }
-    const { there, row } = file
+    file.there = there
+    const { row } = file
     const title = there.name || row.title
     await this.inTx('page_written', (tx) => storePage(tx, row.id, { title, url: there.url, version: there.version, hash, files: [], approved: phase, at: new Date(this.env.now()) }))
     file.row = { ...row, title, url: there.url, externalVersion: there.version, contentHash: hash }
@@ -289,16 +329,6 @@ interface SharePointFile {
   base: string
   row: PageRow | null
   there: FileThere | null
-}
-
-/** Makes a page under the first name that is free. */
-async function freeName<T extends PageThere | FileThere>(base: string, key: string, nameOf: (base: string, key: string, attempt: number) => string, make: (name: string) => Promise<T | 'taken'>): Promise<{ there: T; name: string }> {
-  for (let attempt = 0; attempt < TITLE_ATTEMPTS; attempt++) {
-    const name = nameOf(base, key, attempt)
-    const there = await make(name)
-    if (there !== 'taken') return { there, name }
-  }
-  throw new PublishProblem('refused')
 }
 
 function nextTitle(title: string, base: string, key: string): string {

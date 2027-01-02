@@ -47,8 +47,8 @@ export const COMPANY_MAP_LIMITS = {
   page: 100,
   /** Entries that one click may decide together. */
   together: STUDIO_MAP_LIMITS.together,
-  /** Entries that one save of the graph changes (GRF-2). */
-  saved: 300,
+  /** Entries that one save of the graph changes (GRF-2). Two things that are joined can have hundreds of numbers and links, and all of them change with one step. */
+  saved: 1_000,
   /** Bytes of one entry, and of everything that a program sends at once. */
   entryBytes: STUDIO_MAP_LIMITS.entryBytes,
   draftBytes: STUDIO_MAP_LIMITS.draftBytes,
@@ -72,10 +72,10 @@ export const COMPANY_MAP_LIMITS = {
 const L = COMPANY_MAP_LIMITS
 
 /**
- * The kinds of a package, and those that go across sources: what a company knows in several of them (`thing`), what people say (`word`), and two
- * lists whose records are matched without a common number (`match`, which no package has: `MatchEntrySchema` of `@nexgile/data-across/match`).
+ * The kinds of a package. Some go across sources: what a company knows in several of them (`thing`), what people say (`word`), and two lists whose
+ * records are matched without a common number (`match`).
  */
-export const COMPANY_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'match'] as const
+export const COMPANY_MAP_KINDS = STUDIO_MAP_FILE_KINDS
 export type CompanyMapKind = (typeof COMPANY_MAP_KINDS)[number]
 export const COMPANY_MAP_STATES = STUDIO_MAP_STATES
 export type CompanyMapState = (typeof COMPANY_MAP_STATES)[number]

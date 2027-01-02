@@ -246,6 +246,40 @@ describe('every rule of the gateway holds', () => {
   })
 })
 
+describe('what a run has worked on there', () => {
+  const noted = async () => [...(await w.people.sql`select thing, is_made as "isMade" from things_done where run_id = ${scope.runId} order by sent_at, thing`)] as Array<{ thing: string; isMade: boolean }>
+
+  test('is written down for the starts as a digest: what it has made and what it has changed, once for each, and not what it only reads', async () => {
+    const { task } = done(await act('add-task', { title: 'A thing' })).output as { task: string }
+    const [made, ...others] = await noted()
+    expect([made!.isMade, others]).toEqual([true, []])
+    expect(made!.thing).toMatch(/^[\w-]{20,}$/)
+    expect(made!.thing).not.toContain(task)
+    await act('one-task', { task })
+    await act('open-tasks', { title: 'A thing' })
+    expect(await noted()).toEqual([made!])
+    // another run that only changes it has not made it
+    const maker = scope
+    scope = await w.newRun()
+    done(await act('tick-off', { task, title: 'A thing' }))
+    expect(await noted()).toEqual([{ ...made!, isMade: false }])
+    // the same work is done once, so this run has changed nothing
+    scope = maker
+    done(await act('tick-off', { task, title: 'A thing' }))
+    expect(await noted()).toEqual([made!])
+  })
+
+  test('also when the answer was lost and a look has found it, and never when nothing was done', async () => {
+    apps.fault({ fault: 'lost_answer', service: 'todoist', method: 'POST', path: '/sync', times: 2 })
+    done(await act('add-task', { title: 'Lost twice' }))
+    expect((await noted()).map(({ isMade }) => isMade)).toEqual([true])
+    scope = await w.newRun()
+    secret = 'wrong-key-0815' // gitleaks:allow: a test value, not a secret (OPS-05)
+    expect((await act('add-task', { title: 'Refused' })).kind).not.toBe('done')
+    expect(await noted()).toEqual([])
+  })
+})
+
 describe('what the settings of the area say', () => {
   test('only the actions and the values that they allow, whatever the package wants', async () => {
     settings = { actions: ['find-tasks'] }
@@ -301,7 +335,7 @@ describe('an action of several requests is done once', () => {
     byFunction = async (parts) => { late = () => parts.writeDown({ mark: 'late' }); return make(parts) }
     expect(codeOf(await act('add-task', { title: 'It is over' }))).toBe('done')
     const before = await noted()
-    expect(late()).rejects.toMatchObject({ code: 'not_written' })
+    await expect(late()).rejects.toMatchObject({ code: 'not_written' })
     expect(await noted()).toEqual(before)
   })
 })

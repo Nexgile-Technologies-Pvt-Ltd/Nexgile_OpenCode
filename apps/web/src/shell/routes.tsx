@@ -188,19 +188,20 @@ async function loadStudio() {
   const [page] = await Promise.all([import('../studio/routes'), loadStudioStrings(i18n)])
   return page
 }
+/** The company map (#2424) with its strings. It asks for the code of its open tab itself (`company-map/tabs.ts`). */
+const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
 /**
- * The code of a page of Specs or of Studio is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what
+ * The code of a page of Specs, of Studio or of the company map is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what
  * such a page waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the
  * session.
  */
 export function startAreaCode(pathname: string): void {
-  const area = /^\/o\/[^/]+\/(specs|studio)(?:\/|$)/.exec(pathname)?.[1]
+  const area = /^\/o\/[^/]+\/(specs|studio|map)(?:\/|$)/.exec(pathname)?.[1]
   if (area === 'specs') loadSpecsCode(pathname).catch(() => undefined)
   if (area === 'studio') loadStudio().catch(() => undefined)
+  if (area === 'map') loadMap().catch(() => undefined)
 }
 const StudioArea = lazy(loadStudio)
-/** The company map (#2424) with its strings. */
-const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
 const MapPage = lazy(loadMap)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
@@ -231,7 +232,7 @@ const TriesPage = lazy(withSpecsStrings(i18n, () => import('../specs/connection-
 const MemberAnswerPage = lazy(withSpecsStrings(i18n, () => import('../specs/question-sets/MemberAnswerPage')))
 
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
-const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
+export const DEV_ROUTES: readonly ShellRouteDefinition[] = import.meta.env.DEV
   ? [
       { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
       // A creation's own tab (WEB-09's Open in browser) on the development server

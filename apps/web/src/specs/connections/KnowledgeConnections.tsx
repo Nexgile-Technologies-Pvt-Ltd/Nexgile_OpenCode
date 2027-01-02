@@ -21,6 +21,7 @@ export function KnowledgeConnections(props: KnowledgeConnectionsProps) {
 function OfFile({ org, projectKey, fileId, client }: KnowledgeConnectionsProps) {
   const { state } = useSpecsProject(org.orgId, projectKey, client)
   const connections = useConnectionsAction(state.status === 'ready' && !seesLess(state.project) ? `knowledge:${fileId}` : null)
+  if (state.status === 'loading') return <div data-answer-waits="" />
   if (state.status !== 'ready' || !connections) return null
   return (
     <>

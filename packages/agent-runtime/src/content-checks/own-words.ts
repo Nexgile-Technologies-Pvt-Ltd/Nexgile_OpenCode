@@ -12,6 +12,14 @@ import { isLong, readingOf, withoutLookalikes } from '@nexgile/agent-spec/orders
 const AROUND = String.raw`(?:<[^<>]{1,200}>|[*~]){0,6}`
 /** A mail program writes `> ` in front of each line that it quotes. */
 const QUOTED = String.raw`(?:>[>\s]{0,8})?`
+/**
+ * A line end with what a program writes in front of the next line: its number in a file that an agent reads (`13→`, `13\t`, `13:`, `13 |`), the sign of a comparison, and the sign of a
+ * comment, so that a name stays one in `// for Blue` and `// Heron`.
+ */
+const COMMENT = String.raw`(?:/{2,3}!?|#{1,6}|--|;{1,3}|%{1,2}|/?\*{1,2}|>[>\s]{0,8})`
+const NUMBER = String.raw`\d{1,7}(?:[\t→:-]|[^\S\n]?[|│])`
+const SIGNS = String.raw`(?:${COMMENT}|[+-][^\S\n]{0,40}${COMMENT}?)`
+const NEXT_LINE = String.raw`[^\S\n]{0,20}\r?\n[^\S\n]{0,40}(?:${NUMBER}[^\S\n]{0,40}${SIGNS}?|${SIGNS})[^\S\n]{0,40}`
 
 /** A kind of place between two parts of a word. In the one form of a word it is one character, which Unicode keeps free for programs. */
 const SPACE = '\uFDD0'
@@ -22,13 +30,16 @@ const BETWEEN: readonly (readonly [kind: string, pattern: RegExp])[] = [
   [SPACE, new RegExp(String.raw`${AROUND}(?:[\s_]{1,20}${QUOTED}|[-+.]|<br\s{0,3}/?>\s{0,20})${AROUND}`, 'uy')],
   [DASH, new RegExp(String.raw`${AROUND}(?:-\s{0,20}${QUOTED}|[\s_]{1,20})${AROUND}`, 'uy')],
   [DASH_BEFORE_DIGIT, new RegExp(String.raw`${AROUND}(?:-\s{0,20}${QUOTED}|_)${AROUND}`, 'uy')],
+  [SPACE, new RegExp(AROUND + NEXT_LINE + AROUND, 'uy')],
+  [DASH, new RegExp(`${AROUND}-?${NEXT_LINE}${AROUND}`, 'uy')],
+  [DASH_BEFORE_DIGIT, new RegExp(`${AROUND}-${NEXT_LINE}${AROUND}`, 'uy')],
 ]
 /** A line of a document may end inside of a word: `Falken-` and `horst`. */
-const LINE_END = new RegExp(String.raw`-\s{0,3}\n[^\S\n]{0,20}${QUOTED}`, 'uy')
+const LINE_ENDS = [new RegExp(String.raw`-\s{0,3}\n[^\S\n]{0,20}${QUOTED}`, 'uy'), new RegExp(`-${NEXT_LINE}`, 'uy')]
 const APOSTROPHE = /^['’‘ʼ´`]$/
 
 /** What may still become a place between two parts, or a character that is written as `&uuml;`, `%C3%BC` or `\u00fc`, when the text goes on. */
-const NOT_YET = /^(?:(?:<[^<>]{0,200}>|[\s_*~+.>-])*(?:<[^<>]{0,200})?|&[#\w]{0,12}|%[0-9a-fA-F%]{0,11}|\\{1,8}\w{0,5})$/u
+const NOT_YET = /^(?:(?:<[^<>]{0,200}>|[\s_*~+.>-])*(?:<[^<>]{0,200})?|[\s*~-]{0,40}\n[^\n\p{L}]{0,100}|&[#\w]{0,12}|%[0-9a-fA-F%]{0,11}|\\{1,8}\w{0,5})$/u
 /** What may stand directly behind a word and say that it is none, because no word ends there. */
 const TAIL = /^[^\s\p{Lo}]{0,12}$/u
 const LONGEST_BETWEEN = 3_000
@@ -156,8 +167,12 @@ export class OwnWords {
           if (pattern.test(text)) longest = Math.max(longest, this.goOn(text, pattern.lastIndex, from, to, depth + 1, true))
         }
         if (isOfWord(letterBefore(text, at)) && APOSTROPHE.test(text[at] ?? '')) longest = Math.max(longest, this.goOn(text, at + 1, low, high, depth, false))
-        LINE_END.lastIndex = at
-        if (text[at] === '-' && isLetter(letterBefore(text, at)) && LINE_END.test(text)) longest = Math.max(longest, this.goOn(text, LINE_END.lastIndex, low, high, depth, false))
+        if (text[at] === '-' && isLetter(letterBefore(text, at))) {
+          for (const lineEnd of LINE_ENDS) {
+            lineEnd.lastIndex = at
+            if (lineEnd.test(text)) longest = Math.max(longest, this.goOn(text, lineEnd.lastIndex, low, high, depth, false))
+          }
+        }
       }
       if (at >= text.length || (!mayStop && !isOfWord(text.slice(at, at + 2)))) {
         if (at >= text.length) this.isOpen = true

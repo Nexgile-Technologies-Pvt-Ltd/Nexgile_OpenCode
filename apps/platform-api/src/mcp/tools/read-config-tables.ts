@@ -29,6 +29,7 @@ import { askFlagReads } from '../../specs/config-tables/flag-reads.ts'
 import { flagsNow } from '../../specs/config-tables/flags.ts'
 import { CONFIG_TABLES_FLAG } from '../../specs/config-tables/service.ts'
 import { rowsPage, tablesNamed, tablesOf, type TableRow } from '../../specs/config-tables/store.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { McpToolFailure } from '../errors.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -103,8 +104,7 @@ export const readConfigTablesTool = defineSpecsTool(
       }
       const table = await named(tx)
       if (table.kind === 'flags') {
-        const words = input.search?.toLowerCase()
-        const all = (await flagsNow(tx, table)).filter((flag) => words === undefined || flag.name.toLowerCase().includes(words))
+        const all = (await flagsNow(tx, table)).filter((flag) => wordsStandIn(input.search, flag.name))
         const { flags, next } = flagsShown(all, from)
         return { result: { ...head, flags, total: all.length, next }, text: flagsText(tableFacts(table), flags, { total: all.length, next, search: input.search ?? null }) }
       }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chatLookPath, readWorkspaceLook, workspaceLookPath } from '@nexgile/shared/look-back/node'
 import { updateProject } from '@nexgile/shared/projects'
@@ -155,7 +155,7 @@ describe('taking a proposal over', () => {
     await world.look.answer('ws', 'a', proposal, { answer: 'take', target }, EDDIE)
     expect(world.details()).toBe('- Tests need the database: run `npm run db` first.')
     expect(world.acts).toHaveLength(1)
-    expect(world.look.answer('ws', 'a', proposal, { answer: 'no', target }, EDDIE)).rejects.toThrow(DECIDED)
+    await expect(world.look.answer('ws', 'a', proposal, { answer: 'no', target }, EDDIE)).rejects.toThrow(DECIDED)
     // The next chat with the same detour, in the same workstream
     world.add('b', voucherChat(), inShop())
     expect((await world.made('b')).proposals.map(({ kind }) => kind)).toEqual(['environment'])
@@ -179,7 +179,7 @@ describe('taking a proposal over', () => {
     world.hasModel = false
     world.add('a', voucherChat(), inShop())
     const { id, target } = (await world.made('a')).proposals[0]!
-    expect(world.look.answer('ws', 'a', id, { answer: 'take', target, text: 'x'.repeat(401) }, MIA)).rejects.toThrow('at most 400')
+    await expect(world.look.answer('ws', 'a', id, { answer: 'take', target, text: 'x'.repeat(401) }, MIA)).rejects.toThrow('at most 400')
     await world.look.answer('ws', 'a', id, { answer: 'take', target, text: 'Vor `npm test`\n zuerst `npm run db`.' }, MIA)
     expect(world.details()).toBe('- Vor `npm test` zuerst `npm run db`.')
     world.add('b', voucherChat(), inShop())
@@ -189,8 +189,8 @@ describe('taking a proposal over', () => {
   it('refuses a proposal that is not there, and one that goes somewhere else than the person saw', async () => {
     world.add('a', voucherChat(), inShop())
     const { id } = (await world.made('a')).proposals[0]!
-    expect(world.look.answer('ws', 'a', 'instructions-nothing', { answer: 'take', target: 'workstream' }, MIA)).rejects.toThrow('not there any more')
-    expect(world.look.answer('ws', 'a', id, { answer: 'take', target: 'ask' }, MIA)).rejects.toThrow('not there any more')
+    await expect(world.look.answer('ws', 'a', 'instructions-nothing', { answer: 'take', target: 'workstream' }, MIA)).rejects.toThrow('not there any more')
+    await expect(world.look.answer('ws', 'a', id, { answer: 'take', target: 'ask' }, MIA)).rejects.toThrow('not there any more')
     expect(world.details()).toBe('')
     expect(readWorkspaceLook(world.root).decisions).toEqual([])
   })
@@ -299,10 +299,14 @@ describe('what is kept', () => {
   it('a file that cannot be read is said, and not written over', async () => {
     world.add('a', voucherChat(), inShop())
     writeFileSync(workspaceLookPath(world.root), '{"version":2}')
-    expect(world.look.view('ws', 'a', MIA)).rejects.toThrow('newer version')
+    await expect(world.look.view('ws', 'a', MIA)).rejects.toThrow('newer version')
     writeFileSync(workspaceLookPath(world.root), 'oh')
     expect(() => world.look.setForAll(world.workspace, true, MIA)).toThrow('cannot be read')
     expect(readFileSync(workspaceLookPath(world.root), 'utf8')).toBe('oh')
+    // it is there and does not open
+    rmSync(workspaceLookPath(world.root))
+    mkdirSync(workspaceLookPath(world.root))
+    expect(() => world.look.setForAll(world.workspace, true, MIA)).toThrow('cannot be read')
   })
 
   it('looks at every chat only where somebody turned it on, and says who did only to the audit log', () => {

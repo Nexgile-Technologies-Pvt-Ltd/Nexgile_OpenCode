@@ -1,5 +1,7 @@
 /** What the documents say about one thing (KBS-9): its picture, and each fact with its words, its document and who has approved it. And how somebody finds a thing. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -16,6 +18,9 @@ import { FactSourceLink, Sentence } from './fact-parts.tsx'
 import { FactsPicture } from './FactsPicture.tsx'
 import { NotAsked } from './NotAsked.tsx'
 
+/** Most bases know no system, so its words and its tables come when one does. */
+const IN_SYSTEMS = { path: 'knowledge-bases/in-systems', load: async () => (await withLateTexts(import('./InSystems.tsx'), 'bases', 'bases.facts', 'bases.map', 'files', 'inbox.files', 'inbox.values')).InSystems }
+
 interface AroundProps {
   area: string
   base: OneBase
@@ -23,10 +28,12 @@ interface AroundProps {
   thing: string
   /** Of the answer that is shown beside it. */
   way: readonly Linked[]
+  /** The area has the map of the company, so a customer in the facts can have a record in a system. */
+  hasMap: boolean
   onPress(thing: string): void
 }
 
-export function AroundThing({ area, base, view, thing, way, onPress }: AroundProps) {
+export function AroundThing({ area, base, view, thing, way, hasMap, onPress }: AroundProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -112,8 +119,15 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
           )}
         </div>
       </section>
+      {hasMap && <OfTheMap area={area} base={base} thing={thing} />}
     </div>
   )
+}
+
+/** Only a base that has things of the map knows systems that could have a record of this one. */
+function OfTheMap(props: { area: string; base: OneBase; thing: string }) {
+  const { data } = useAnswer('knowledge_records.view', { params: { area: props.area, base: props.base.id } })
+  return data !== undefined && data.kinds.length > 0 && <OpenPage page={IN_SYSTEMS} {...props} />
 }
 
 /** So many names are in the list at once. Whoever looks for another one writes more of it. */

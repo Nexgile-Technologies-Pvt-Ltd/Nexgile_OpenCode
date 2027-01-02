@@ -5,7 +5,7 @@
  * project's members, and lists at most 50: past that it asks for more letters.
  */
 import type { Member, PlatformClient } from '@nexgile/platform-client'
-import { folded } from '../shell/find-words'
+import { folded, holdsWords } from '../shell/find-words'
 import { peopleAsKnown } from './areas/model'
 import { byPersonName, peopleToChoose } from './people-order'
 
@@ -21,12 +21,12 @@ export interface OrgPeople<P extends Pickable = Member> {
   truncated: boolean
 }
 
-/** As the server names them. */
-export async function readOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
+/** As the server names them. `q`: only those who have this in their name. */
+export async function readOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES, q?: string): Promise<OrgPeople> {
   const people: Member[] = []
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page += 1) {
-    const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    const answer = await client.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
     people.push(...answer.items)
     if (!answer.nextCursor || answer.nextCursor === cursor) return { people, truncated: false }
     cursor = answer.nextCursor
@@ -76,7 +76,7 @@ export interface PickerMatches<P extends Pickable = Member> {
 export function matchPeople<P extends Pickable>(people: readonly P[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches<P> {
   const needle = folded(query.trim())
   if (needle === '') return { shown: [], more: false }
-  const matching = people.filter(p => !p.accountDeleted).filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
+  const matching = people.filter(p => !p.accountDeleted).filter(p => holdsWords(needle, p.displayName ?? '', p.email ?? ''))
   const found = matching.filter(p => !exclude.has(p.userId))
   if (found.length === 0) return { shown: [], more: false, ...(matching[0] ? { leftOut: matching[0] } : {}) }
   found.sort(byPersonName)

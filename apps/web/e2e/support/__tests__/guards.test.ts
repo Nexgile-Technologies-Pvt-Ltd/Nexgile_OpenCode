@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
+import en from '../../../../../packages/shared/src/i18n/locales/en.json'
+import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, CUT_OFF, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, noteTakenAway, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
 import { stackFromEnv } from '../stack.ts'
 
 const message = (type: string, text: string, url?: string) => ({ type: () => type, text: () => text, location: () => ({ url }) })
@@ -27,6 +28,32 @@ describe('ConsoleGuard', () => {
     p.emit('console', message('error', 'the page is broken'))
     p.emit('pageerror', new Error('so is this'))
     expect(guard.problems().map(({ text }) => text)).toEqual([refused.text(), 'the page is broken', 'so is this'])
+  })
+
+  it('a 404 about the workspace that the test takes away at its end is no mistake of the page; one from before that, and every other answer, is', () => {
+    const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    const at = (workspaceId: string, rest = '/shared-chats/270101-calm-river') => `http://localhost:5180/api/v1/orgs/o/workspaces/${workspaceId}${rest}`
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', NOT_FOUND, at('ws-1')))
+    noteTakenAway('ws-1')
+    for (const rest of ['/shared-chats/270101-calm-river', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('ws-1', rest)))
+    const asked = (id: string) => `http://localhost:5180/api/v1/orgs/o/budgets/mine/chat?workspaceId=${id}&threadId=thr_1`
+    p.emit('console', message('error', NOT_FOUND, asked('ws-1')))
+    const BROKEN = 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)'
+    for (const [text, url] of [[NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]] as const) p.emit('console', message('error', text, url))
+    expect(guard.problems().map(({ text, where }) => [text, where])).toEqual([[NOT_FOUND, at('ws-1')], [NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]])
+  })
+
+  it('what a page had asked a workspace a moment before the test deletes it gets no answer; a connection that ends at another time counts', () => {
+    const p = Object.assign(page(), { url: () => 'http://localhost:5180/orgs/o/workspaces/ws-7/shared-chats/270101-calm-river' })
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('pageerror', new Error(CUT_OFF))
+    noteTakenAway('ws-7')
+    p.emit('pageerror', new Error(CUT_OFF))
+    p.emit('pageerror', new Error('x is undefined'))
+    expect(guard.problems().map(({ text }) => text)).toEqual([CUT_OFF, 'x is undefined'])
+    expect(CUT_OFF).toBe(en['workbench.fileError.connection'])
   })
 
   it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {
@@ -52,6 +79,24 @@ describe('ConsoleGuard', () => {
     const alone = new ConsoleGuard().attach(p)
     p.emit('console', message('error', NOT_FOUND, at('gone-1')))
     expect(alone.problems()).toHaveLength(1)
+  })
+
+  it('a 403 about an organisation that another test made is no mistake of the page: that test may have shut it; every other 403 is', () => {
+    const SHUT = 'Failed to load resource: the server responded with a status of 403 (Forbidden)'
+    const at = (orgId: string) => `http://localhost:5180/api/v1/orgs/${orgId}/flags`
+    const p = page()
+    const guard = new ConsoleGuard(() => new Set(['gone']), () => new Set(['theirs'])).attach(p)
+    p.emit('console', message('error', SHUT, at('theirs')))
+    expect(guard.problems()).toEqual([])
+    const wrong: Array<[string, string]> = [
+      [SHUT, at('own')],
+      [SHUT, at('gone')],
+      [SHUT, 'http://localhost:5180/api/v1/me/flags'],
+      ['Failed to load resource: the server responded with a status of 404 (Not Found)', at('theirs')],
+      ['Failed to load resource: the server responded with a status of 500 (Internal Server Error)', at('theirs')],
+    ]
+    for (const [text, url] of wrong) p.emit('console', message('error', text, url))
+    expect(guard.problems().map(({ text, where }) => [text, where!])).toEqual(wrong)
   })
 
   it('with every part on, the list of all work may be refused by an organisation of another test, and nothing else may; in an ordinary run not even that', () => {
@@ -200,6 +245,7 @@ describe('ConsoleGuard', () => {
     const address = 'ws://localhost:5180/api/v1/orgs/01a2b668-308e-7328-8737-f1883f648fdb/collab?ticket=M-Hf7z_x&documentId=01a2b668-7bf4-7590-8fa1-660837f3b3ea'
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address}.`))
     p.emit('console', said(`The connection to ${address} was interrupted while the page was loading.`))
+    p.emit('console', said(`The connection to ${address.replace('collab?', 'workspaces/01a2d1fe-7ba8-7657-833d-5a2e1507a8ac/rpc?')} was interrupted while the page was loading.`))
     expect(guard.problems()).toEqual([])
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('localhost:5180', 'evil.example')}.`))
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('collab?', 'terminal?')}.`))

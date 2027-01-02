@@ -41,6 +41,8 @@ export class MadeUpPhone {
   private readonly now: () => number
   private readonly apps = new Map<string, Installed>()
   private readonly settings = new Map<string, string>()
+  /** What commands wrote on it. */
+  readonly files = new Map<string, string>()
   private front: string = HOME
   private isDark = false
   private quarters = 0
@@ -107,6 +109,12 @@ export class MadeUpPhone {
   language = 'en-US'
   private next: string | null = null
   restartMs = 300
+  /** How long it looks for its network after flight mode. */
+  connectMs = 400
+  private connectsAt = 0
+  private hasConnection(): boolean {
+    return this.settings.get('global/airplane_mode_on') !== '1' && !this.isRestarting && this.now() >= this.connectsAt
+  }
   /** Android writes that it has started; who starts only its services again has to take that back. */
   private hasBooted = true
   /** The moment after that in which its user is not let in yet, so that no app opens. */
@@ -133,7 +141,7 @@ export class MadeUpPhone {
     const written = this.nodes().map(({ kind, text, description, hint, id, app, box: [left, top, right, bottom], ...is }, i) => `<node index="${i}"${node('text', is.isPassword && text !== hint ? '•'.repeat(text?.length ?? 0) : text)}${node('resource-id', id ? `${app ?? this.front}:id/${id}` : '')}`
       + `${node('class', kind)}${node('package', app ?? this.front)}${node('content-desc', description)}${node('checkable', false)}${node('checked', is.isChecked ?? false)}${node('clickable', is.isClickable ?? false)}${node('enabled', true)}`
       + `${node('focusable', is.isClickable ?? false)}${node('focused', is.isFocused ?? false)}${node('scrollable', is.isScrollable ?? false)}${node('long-clickable', false)}${node('password', is.isPassword ?? false)}${node('selected', false)}`
-      + ` bounds="[${left},${top}][${right},${bottom}]"${node('hint', hint)} />`)
+      + ` bounds="[${left},${top}][${right},${bottom}]" />`)
     return `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="${this.quarters}"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="${escaped(this.front)}" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][${width},${height}]">${written.join('')}</node></hierarchy>UI hierchary dumped to: /dev/tty\n`
   }
 
@@ -308,6 +316,7 @@ export class MadeUpPhone {
     let error = ''
     for (const command of partsOf(line, ';')) {
       answer = this.one(command.trim(), input)
+      if (command.trim().endsWith('> /dev/null')) answer = { ...answer, out: '' }
       out += answer.out
       error += answer.error ?? ''
     }
@@ -346,6 +355,11 @@ export class MadeUpPhone {
     const not = (error: string, code = 1): MadeUpAnswer => ({ out: '', error, code })
     const named = (name: string | undefined) => this.apps.get(name ?? '')
     if (this.isRestarting && ['cmd', 'settings', 'dumpsys', 'locksettings', 'wm', 'am', 'input'].includes(program ?? '')) return not(`cmd: Can't find service: ${program === 'cmd' ? args[0] : program}`, 20)
+    if (program === 'cat') return this.files.has(args[0]!) ? ok(this.files.get(args[0]!)) : not(`cat: ${args[0]}: No such file or directory\n`)
+    if (program === 'rm') {
+      for (const file of args) this.files.delete(file)
+      return ok()
+    }
     switch (`${program} ${args[0] ?? ''}`.trim()) {
       // It ends with 0 in either case, as the real one does: only who looks at its words knows
       case 'service check': return this.isRestarting && command.includes('| grep') ? not('') : ok(`Service ${args[1]}: ${this.isRestarting ? 'not found' : 'found'}\n`)
@@ -372,7 +386,9 @@ export class MadeUpPhone {
           this.changed()
         }
         return ok(`Night mode: ${this.isDark ? 'yes' : 'no'}\n`)
+      case 'ip route': return this.hasConnection() ? ok('10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000 \n    cache \n') : not('RTNETLINK answers: Network is unreachable\n', 2)
       case 'cmd connectivity':
+        if (args[2] === 'disable' && this.settings.get('global/airplane_mode_on') === '1') this.connectsAt = this.now() + this.connectMs
         this.settings.set('global/airplane_mode_on', args[2] === 'enable' ? '1' : '0')
         this.changed()
         return ok()
@@ -391,7 +407,17 @@ export class MadeUpPhone {
         this.keepAll()
         this.changed()
         return ok()
-      case 'uiautomator dump': return ok(this.dump())
+      // It says so and ends with 0 also where it wrote nothing. Nobody has a terminal here, so /dev/tty is none
+      case 'uiautomator dump': {
+        const file = args[1] ?? '/sdcard/window_dump.xml'
+        if (!file.startsWith('/dev/')) this.files.set(file, this.dump())
+        return ok(`UI hierchary dumped to: ${file}\n`)
+      }
+      case 'dumpsys input_method': {
+        // What the keyboard knows of the field with the cursor; the dump of the screen does not say what a hint is before Android 16
+        const field = this.nodes().find(({ isFocused, hint }) => isFocused && hint !== undefined)
+        return ok(field ? `    hintText=${field.hint} label=null\n    packageName=${field.app ?? this.front} autofillId=1073741824 fieldId=2130837507 fieldName=null\n` : `        packageName=com.android.inputmethod.latin\n`)
+      }
       case 'dumpsys activity': return ok(`    topResumedActivity=ActivityRecord{1a2b u0 ${this.front}/.MainActivity t7}\n`)
       case 'dumpsys package': return ok([...this.apps].filter(([name]) => args[1] === 'packages' || args[1] === name).map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
       case 'am start': {

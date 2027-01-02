@@ -66,7 +66,7 @@ export function ProposalSheets(p: ProposalSheetsProps) {
   const title = proposal ? titleOf(proposal, say) : t('specs.automations.learned.title.one')
   const here = p.neighbours.findIndex((n) => n.id === open.id)
   const to = (n: SkillProposalSummary | undefined): SheetRef | null => (n ? proposalSheet(n.id) : null)
-  const acts = proposal && <ProposalActs proposal={proposal} canDecide={p.canDecide} at={p.at} now={p.now} proposals={proposals} withTry={!open.isTry} />
+  const acts = proposal && <ProposalActs key={proposal.id} proposal={proposal} canDecide={p.canDecide} at={p.at} now={p.now} proposals={proposals} withTry={!open.isTry} />
   return (
     <SideSheet
       sheet={sheet}

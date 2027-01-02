@@ -107,6 +107,15 @@ export async function insertSourceMeasurement(tx: OrgTx, sourceId: string, proje
   await markTargets(tx, projectId, [seen.key], now)
 }
 
+/** These sources count again after a while in which an import may have passed them by: the targets of their names are held against the newest values. */
+export async function followTargetsAgain(tx: OrgTx, projectId: string, sourceIds: readonly string[], now: Date): Promise<void> {
+  const names = await tx.named('specs.measurements.targets_again')<{ key: string }>`
+    select distinct name_key as key from requirement_source_measurements where org_id = ${tx.orgId} and source_id = any(${uuidArray(sourceIds)}::uuid[])`
+  if (names.length === 0) return
+  await lockMeasurements(tx, projectId)
+  await markTargets(tx, projectId, names.map((n) => n.key), now)
+}
+
 interface TargetRow extends MeasuredLimit {
   id: string
   key: string

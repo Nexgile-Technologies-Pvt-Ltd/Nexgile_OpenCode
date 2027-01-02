@@ -73,6 +73,11 @@ describe('what PostgreSQL says about itself and not about the statement', () => 
     expect(problem.message).not.toContain('4111')
   })
 
+  test('a table that got a column while the statement was known: nothing was written, and whoever has time asks again', () => {
+    const problem = storeError(mapDbError(Object.assign(new Error('cached plan must not change result type'), { code: '0A000' }), 'save'), 'save') as StoreError
+    expect([problem.code, isDown(problem), problem.message]).toEqual(['busy', true, 'A table of the database has just got another shape (save). Nothing was written.'])
+  })
+
   test('a transaction that ended for another one is as busy when it comes from the layer above the driver', () => {
     const problem = storeError(mapDbError(Object.assign(new Error('of a row with 4111'), { code: '40P01' }), 'save'), 'save') as StoreError
     expect([problem.code, isDown(problem), problem.message]).toEqual(['busy', true, said('40P01').message])

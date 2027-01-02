@@ -51,14 +51,14 @@ export function useRoleRequest(): { busy: boolean; problem: RoleProblem | null; 
   return { busy, problem, setProblem, run }
 }
 
-export function NewRoleDialog({ orgId, list, from, onMade, onClose }: { orgId: string; list: OwnRoleList; /** The role that it starts from. */ from: string; onMade(role: OwnRole): void; onClose(): void }) {
+export function NewRoleDialog({ orgId, isMapOn, list, from, onMade, onClose }: { orgId: string; isMapOn: boolean; list: OwnRoleList; /** The role that it starts from. */ from: string; onMade(role: OwnRole): void; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const [form, setForm] = useState<NewRoleForm>({ name: '', description: '', from })
   const [asked, setAsked] = useState(false)
   const name = useRef<HTMLInputElement>(null)
   const { busy, problem, setProblem, run } = useRoleRequest()
-  const { rights, leftOut } = startOf(form.from, list)
+  const { rights, leftOut } = startOf(form.from, list, isMapOn)
   const wrong = form.name.trim() === '' ? 'web.roles.problem.name' : isTaken(form.name, list) ? 'web.roles.problem.nameTaken' : null
   const change = (next: Partial<NewRoleForm>) => {
     setForm(before => ({ ...before, ...next }))

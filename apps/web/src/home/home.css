@@ -218,7 +218,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-setup-ways, .home-progress { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .home-setup-ways .home-quiet { display: inline-flex; gap: .375rem; align-items: center; text-decoration: none; min-height: 2rem; font-size: .8125rem; }
 .home-setup-ways .home-quiet:hover { background: var(--product-tint); }
-.home-setup-ways button.home-quiet { color: var(--text-secondary); font-weight: 500; }
+.home-setup-ways button.home-quiet { color: var(--text-secondary); font-weight: var(--font-weight-medium, 500); }
 .home-progress { margin-top: .25rem; font-size: .8125rem; color: var(--text-secondary); }
 .home-progress progress {
   appearance: none;

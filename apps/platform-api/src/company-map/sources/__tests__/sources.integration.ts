@@ -358,6 +358,8 @@ describe('what happens to a way', () => {
       m.w.clock.now += 10_000
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).reason).toBe('sign_in')
       expect((await m.get(made.id)).isChecking).toBe(true)
+      // the list says it at once, and not only when the check is through, which waits for the next try
+      expect(await m.source('shop')).toMatchObject({ state: 'not_ready', ways: [{ state: 'failing', share: { away: { since: expect.any(String) } } }] })
       // once, however many ask
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).state).not.toBe('ok')
       await m.x.halfAMinute()

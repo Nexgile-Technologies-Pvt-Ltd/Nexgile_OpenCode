@@ -112,9 +112,10 @@ export async function mainRuns(ctx: GateContext, workflow: string, query = ''): 
   return { ok: true, runs: answer.body.workflow_runs.filter((r) => r.head_branch === 'main') }
 }
 
+/** Every job of a run: a run of Cloud CI has more than the 100 of one page. */
 export async function runJobs(ctx: GateContext, run: Run): Promise<Job[] | null> {
-  const answer = await ctx.github.get<{ jobs: Job[] }>(`repos/{repo}/actions/runs/${run.id}/jobs?per_page=100`)
-  return answer.status === 200 ? answer.body.jobs : null
+  const answer = await ctx.github.list<Job>(`repos/{repo}/actions/runs/${run.id}/jobs`, 'jobs')
+  return answer.status === 200 ? answer.body : null
 }
 
 const OK_JOB = new Set(['success'])

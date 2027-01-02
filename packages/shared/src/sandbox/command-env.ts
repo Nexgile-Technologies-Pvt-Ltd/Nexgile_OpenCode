@@ -67,7 +67,10 @@ export const COMMAND_ENV_DENY_ENV = 'NEXGILE_COMMAND_ENV_DENY'
  */
 export const SECRET_ENV_NAMES_ENV = 'NEXGILE_SECRET_ENV_NAMES'
 
-/** `env` without the names `COMMAND_ENV_DENY_ENV` lists, and without that variable itself. */
+/** The folder on the `PATH` of an agent's process that is for its own file tools (`agent-view.ts`). */
+export const AGENT_SEARCH_ENV = 'NEXGILE_VIEW_SEARCH'
+
+/** `env` without the names `COMMAND_ENV_DENY_ENV` lists, without that variable itself, and without the folder of the file tools' own programs. */
 export function stripDeniedCommandEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const denied = new Set((env[COMMAND_ENV_DENY_ENV] ?? '').split(',').map(name => name.trim()).filter(Boolean))
   denied.add(COMMAND_ENV_DENY_ENV)
@@ -75,5 +78,8 @@ export function stripDeniedCommandEnv(env: Readonly<Record<string, string | unde
   for (const [name, value] of Object.entries(env)) {
     if (value !== undefined && !denied.has(name)) out[name] = value
   }
+  const search = env[AGENT_SEARCH_ENV]
+  // Only a runner has it, so the folders of PATH stand between `:`. The pages read this module too, and have no `node:path`
+  if (search && out.PATH) out.PATH = out.PATH.split(':').filter(folder => folder !== search).join(':')
   return out
 }

@@ -162,10 +162,13 @@ export function checkDatabaseRole(url: string): Promise<void> {
   return assertAppRole(url)
 }
 
+const NAMED_MIGRATIONS = 10
 export class MigrationsMissingError extends Error {
   override readonly name = 'MigrationsMissingError'
   constructor(readonly pending: string[]) {
-    super(`The database is missing ${pending.length} ${pending.length === 1 ? 'migration' : 'migrations'} of this release (${pending.join(', ')}): run bun run db:migrate`)
+    // a new database has none of them, and nobody reads a thousand names
+    const named = pending.length > NAMED_MIGRATIONS ? `${pending.slice(0, 2).join(', ')} … ${pending.at(-1)}` : pending.join(', ')
+    super(`The database is missing ${pending.length} ${pending.length === 1 ? 'migration' : 'migrations'} of this release (${named}): run bun run db:migrate`)
   }
 }
 

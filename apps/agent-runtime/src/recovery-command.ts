@@ -1,25 +1,34 @@
 /**
  * `recovery check`, `recovery since`, `recovery status`, `recovery restored` and `recovery open`: after the database came back from a backup, for whoever may use
  * the server. They need the settings, the database and the object store and nothing else. docs/agents/restore.md is the guide.
+ *
+ * `recovery moved` and `recovery apart` say what it means that the database names another address than the settings: docs/agents/copies.md.
  */
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { createRecordVerifier, signersOf } from '@nexgile/agent-runtime/record'
-import { type AreaRecovery, askDatabaseBefore, type AskedBefore, checkRestored, Installation, isWhole, openArea, recoveryOf, type RestoredArea } from '@nexgile/agent-runtime/recovery'
-import { listAreas, openStore, type RecoveryReason, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaRecovery, askDatabaseBefore, type AskedBefore, checkRestored, Installation, isSameAddress, isWhole, openArea, recoveryOf, type RestoredArea, setApart, worksHere } from '@nexgile/agent-runtime/recovery'
+import { listAreas, openStore, readInstallation, type RecoveryReason, type Store, type TakenApart } from '@nexgile/agent-runtime/store'
+import { leaveStudio } from '@nexgile/agent-runtime/studio-link'
 import { csvRow } from '@nexgile/agent-runtime/usage'
 import { reason as reasonField } from './http/fields.ts'
 import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
+import { placeOf } from './place.ts'
 import type { Settings } from './settings.ts'
+import { createStudioTrust } from './studio-trust-part.ts'
 
 export const RECOVERY_USAGE = `Usage: recovery check [--area <area>]      is everything there? Ask it before you start the Runtime on a restored database
        recovery since --before <VARIABLE> [--list]   what was done outside after the backup. The database of before is still there, and this variable of the environment holds its address
        recovery status [--area <area>]
        recovery restored --back-to <time>   the database came back from a backup, and the object store too: no action leaves until each area is opened
        recovery open --area <area> --reason <what you compared> [--by <your name>]
+       recovery moved                       the Runtime has another address in the browser now: the one in the settings
+       recovery apart --from <address> [--by <your name>]   this is a copy of the Runtime at that address, for example to try something. Every key, bot and open
+                                            run of the first one goes out of the copy, and cannot be brought back. Before the first start of the copy
 Each takes --settings <file> too. A time looks like 2027-01-31T08:00:00Z.`
 
 const text = { type: 'string' } as const
@@ -29,15 +38,17 @@ const OPTIONS = {
   status: { settings: text, area: text },
   restored: { settings: text, 'back-to': text },
   open: { settings: text, area: text, reason: text, by: text },
+  moved: { settings: text },
+  apart: { settings: text, from: text, by: text },
 } as const
 
-export type RecoveryCommand = { settings?: string } & ({ what: 'check' | 'status'; area?: string } | { what: 'since'; before: string; list: boolean } | { what: 'restored'; backTo: Date } | { what: 'open'; area: string; reason: string; by: string })
+export type RecoveryCommand = { settings?: string } & ({ what: 'check' | 'status'; area?: string } | { what: 'since'; before: string; list: boolean } | { what: 'restored'; backTo: Date } | { what: 'open'; area: string; reason: string; by: string } | { what: 'moved' } | { what: 'apart'; from: string; by: string })
 
 /** Null: this is no such command, or it does not say clearly what it wants. */
 export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
   const [what, ...rest] = args
   if (what === undefined || !Object.hasOwn(OPTIONS, what)) return null
-  let values: { settings?: string; area?: string; reason?: string; by?: string; before?: string; list?: boolean; 'back-to'?: string }
+  let values: { settings?: string; area?: string; reason?: string; by?: string; before?: string; list?: boolean; 'back-to'?: string; from?: string }
   try {
     values = parseArgs({ args: rest, options: OPTIONS[what as keyof typeof OPTIONS], allowPositionals: false }).values as typeof values
   } catch {
@@ -53,6 +64,9 @@ export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
     const backTo = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(values['back-to'] ?? '') ? new Date(values['back-to']!) : null
     return backTo === null || Number.isNaN(backTo.getTime()) || backTo.getTime() > Date.now() ? null : { what, backTo, ...common }
   }
+  if (what === 'moved') return { what, ...common }
+  // without its scheme, nobody knows whether a word is an address
+  if (what === 'apart') return /^https?:\/\/[^\s/?#@]+(\/[^\s?#@]*)?$/.test(values.from ?? '') ? { what, from: values.from!.replace(/\/+$/, ''), by, ...common } : null
   const { success, data: reason } = reasonField('is missing').safeParse(values.reason)
   return !success || area === undefined ? null : { what: 'open', area, reason, by, ...common }
 }
@@ -90,11 +104,66 @@ export async function recoveryCommand(command: RecoveryCommand, settings: Settin
       }
       case 'open':
         return await open(store, installation, command, output)
+      case 'moved':
+        return await moved(store, settings, output)
+      case 'apart':
+        return await apart(store, settings, command, output)
     }
   } finally {
     await store.close()
   }
 }
+
+/** The same Runtime at another address. Nobody has to stop it for this: it is for the next start. */
+async function moved(store: Store, settings: Settings, { out, err }: Output): Promise<number> {
+  const place = placeOf(settings)
+  if ((await store.asAdministrator((tx) => readInstallation(tx), 'recovery.installation')) === null) {
+    err('No program has worked with this database yet, so there is nothing to say: start it.')
+    return 1
+  }
+  const before = (await worksHere(store, place))?.address ?? null
+  out(before !== null && isSameAddress(before, place.address) ? `This Runtime works at ${place.address} already.` : `From the next start on, this Runtime works at ${place.address}.${before === null ? '' : ` Before, it was ${before}.`}`)
+  out('What else has the address of before, such as the sign-in service, bots and the systems that send events, stands in docs/agents/copies.md.')
+  return 0
+}
+
+/** A Runtime of its own out of a copy. Everything that it says was taken away is taken away for good, and only here. */
+async function apart(store: Store, settings: Settings, { from, by }: Extract<RecoveryCommand, { what: 'apart' }>, { out, err }: Output): Promise<number> {
+  const place = placeOf(settings)
+  const done = await setApart({ store, clock: systemClock, place, from, by, onLook: () => out('Looking for a quarter of a minute whether a Runtime works here …') })
+  switch (done.kind) {
+    case 'itself':
+      err(`${from} is the address in these settings, so this is no copy of it. Nothing was changed. A copy needs an address of its own: write it into its settings, and name the one of the first Runtime here.`)
+      return 1
+    case 'another':
+      err(`This database is not from the Runtime at ${from}: it worked at ${done.address}. Nothing was changed.`)
+      return 1
+    case 'same_objects':
+      err('These settings name the object store of the first Runtime. Nothing was changed. The copy would delete files there as soon as their time is over, and the first one would take the copy for its own restore. Copy the objects to a place of their own, and name that one.')
+      return 1
+    case 'still_works':
+      err(done.where === 'database' ? 'A Runtime works with this database at this moment, so this is no copy. Nothing was changed.' : 'A Runtime works with this object store at this moment: it is the one of the first Runtime. Nothing was changed. Copy the objects to a place of their own, and name that one.')
+      return 1
+    case 'is_apart':
+      out(`This Runtime was set apart already, on ${done.at.toISOString().slice(0, 10)}, from the one at ${done.from}. Nothing was changed.`)
+      return 0
+    case 'apart':
+      break
+  }
+  await useKeyOfPrograms(store, settings.encryptionKeys)
+  const { studioTrust } = await createStudioTrust({ settings, store, clock: systemClock, log: { info: () => {}, warn: () => {} } })
+  const link = await leaveStudio(store, (tx, left) => studioTrust.noteIn(tx, 'left', left, { kind: 'server', name: by }))
+  for (const [area, taken] of [...done.areas].sort(([a], [b]) => a.localeCompare(b, 'en'))) out(`${area}: ${WHAT_WENT.flatMap(([what, one, more]) => (taken[what] === 0 ? [] : plural(taken[what], one, more))).join(', ')}.`)
+  if (link) out('The connection with Studio was forgotten. The first Runtime keeps its own.')
+  out(`This is a Runtime of its own from now on. Every open run ends at the first start, and nothing new begins before somebody lifts the stop: "stops list" names it.`)
+  out('Everybody has to sign in again. Each connection has a stop of its own: lift it when the connection leads to a system for tests.')
+  return 0
+}
+const WHAT_WENT = [
+  ['keys', 'key'], ['accounts', 'account at a business system', 'accounts at business systems'], ['programs', 'access key of a program', 'access keys of programs'], ['addresses', 'address that was called', 'addresses that were called'],
+  ['connections', 'connection stopped', 'connections stopped'], ['sources', 'source of a knowledge base paused', 'sources of knowledge bases paused'], ['people', 'question to people outside ended', 'questions to people outside ended'],
+  ['places', 'place outside forgotten', 'places outside forgotten'],
+] as const satisfies readonly (readonly [keyof TakenApart | 'connections', string, string?])[]
 
 const NOT_ASKED = {
   no_runtime: 'There is no Runtime in that database.',

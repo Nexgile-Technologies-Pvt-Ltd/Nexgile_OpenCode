@@ -11,7 +11,7 @@ import type { MapText, MapTexts, Step } from '../types.ts'
 import { afterSave, apply, done, isWork, mapAfter, netOf, NO_WORK, redo, takenBack, undo, type Work } from '../work.ts'
 import { COMPANY, inputsOf, mapOf, packageOf, text, TWO_THINGS } from './made-up.ts'
 
-const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/freight-cost', 'number/freight-share'].includes(key)))
+const ONLY_OBJECTS: MapTexts = new Map([...COMPANY].filter(([key]) => !key.startsWith('thing/') && !key.startsWith('link/') && !key.startsWith('word/') && !['number/credit-given', 'number/depots-in-use', 'number/freight-cost', 'number/freight-share'].includes(key)))
 const into = (map: MapTexts, one: string, other: string): Joined => { const both = joined(map, { into: one, from: other }); if (typeof both === 'string') throw new Error(both); return both }
 const thing = (id: string, content: Record<string, unknown>): MapText => text('thing', id, content)
 const lines = ({ effects }: Plan) => Object.fromEntries(effects.map(({ key, becomes, why, choices }) => [key, [becomes, why, choices.join(' ')].filter((one) => one !== undefined).join(', ')]))
@@ -327,7 +327,7 @@ describe('the steps of a person', () => {
     expect(joinStep(COMPANY, { into: 'thing/customer', from: 'thing/plant', thing: thing('customer', both.content) }, '1').what).toEqual({ do: 'join', from: 'Plant', into: 'Customer' })
   })
   test('a new entry gets an id that is free', () => {
-    expect([newId(COMPANY, 'thing', 'Customer'), newId(COMPANY, 'thing', 'Größe'), newId(COMPANY, 'thing', '顧客'), newId(COMPANY, 'object', 'Customer'), newId(COMPANY, 'thing', 'Customer', ['customer-2'])]).toEqual(['customer-2', 'groesse', 'thing', 'customer', 'customer-3'])
+    expect([newId(COMPANY, 'thing', 'Customer'), newId(COMPANY, 'thing', 'Größe'), newId(COMPANY, 'thing', '顧客'), newId(COMPANY, 'object', 'Customer'), newId(COMPANY, 'thing', 'Customer', ['customer-2'])]).toEqual(['customer-2', 'groesse', 'thing', 'customer-2', 'customer-3'])
   })
   test('back and forward, and a new step after going back leaves the old ones behind', () => {
     const work = two()

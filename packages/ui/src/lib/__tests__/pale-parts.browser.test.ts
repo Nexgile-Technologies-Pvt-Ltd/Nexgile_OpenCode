@@ -55,6 +55,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(body)).toEqual([said].flat())
   })
 
+  test('a list to choose from is found by what is chosen; one where nothing is chosen yet needs its edge', async () => {
+    const list = (chosen: string) => `<select class="pale" aria-label="Status"><option value="">${chosen}</option><option>Done</option></select>`
+    expect(await found(list('Any'))).toEqual([])
+    expect(await found(list(''))).toEqual([expect.stringContaining('select "Status" (.pale)')])
+  })
+
   test('a cell that can be changed where it stands is found by what is in it; an empty one is not', async () => {
     const cell = (value: string) => `<input style="border-color: transparent" aria-label="Labels" data-cell-edit="labels" value="${value}">`
     expect(await found(cell('checkout'))).toEqual([])
@@ -67,6 +73,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     const tick = (color: string, ground = 'none') => `<button role="checkbox" aria-checked="false" aria-label="Done" style="background: ${ground}">${sign(color)}</button>`
     expect(await found(tick('#555') + tick('#555', '#eee'))).toEqual([])
     expect(await found(tick('#bbb', '#eee'))).toContain('a box to tick or a switch is too pale (1.7 on #ffffff): button "Done" (.)')
+  })
+
+  test('a button that lies over a drawing may bring its sign with the mouse; alone it would not be seen at all', async () => {
+    const over = (drawing: string) => `<div style="position: relative; width: 200px; height: 90px">${drawing}<button aria-label="Show it large" style="position: absolute; inset: 0"><span style="opacity: 0">${sign('#555')}</span></button></div>`
+    expect(await found(over(`<span>${sign('#555')}</span>`))).toEqual([])
+    expect(await found(over('<span></span>'))).toEqual(['the sign of a button is too pale (1.0 on #ffffff): button "Show it large" (.)'])
   })
 
   test('a line that the box around cuts off on all sides is not there', async () => {
@@ -120,6 +132,14 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })
 
+  test('a button that was pressed with the mouse has no line, also when the next stop of Tab is in the bars of the browser', async () => {
+    // as in Firefox after the last stop of a page: the page hears nothing of the key
+    await found('<button class="faint">Checks</button>')
+    await page!.click('button')
+    expect(await palePartsOf({ evaluate: page!.evaluate.bind(page), keyboard: { press: async () => {} } }, { stops: 2 })).toEqual([])
+    await page!.mouse.move(0, 0)
+  })
+
   test('the name of a page that has just arrived, and the box of a menu that has just opened, need no line: nothing there can be pressed', async () => {
     const bare = '<style>:focus-visible { outline: none }</style>', goes = '<script>document.querySelector("[tabindex]").focus(); document.onkeydown = (event) => event.preventDefault()</script>'
     expect(await found(`${bare}<h1 tabindex="-1">Good afternoon</h1>${goes}`, 1)).toEqual([])
@@ -143,6 +163,10 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<style>.dot:focus-visible { outline: none } .dot::before { content: ""; display: block; width: 9px; height: 9px } .dot:focus-visible::before { box-shadow: 0 0 0 2px #1a73e8 }</style><button class="dot" aria-label="Note"></button>', 1)).toEqual([])
     expect(await found(edge('#1a73e8'), 1)).toEqual([])
     expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+    const lineInIt = (color: string) => `<style>.edge { width: 9px; height: 40px; outline: none } .edge b { display: block; width: 2px; height: 40px; background: ${color}; opacity: 0 } .edge:focus-visible .shown { opacity: 1 }</style><div role="separator" tabindex="0" aria-label="Width" class="edge"><b></b><b class="shown"></b></div>`
+    expect(await found(lineInIt('#1a73e8'), 1)).toEqual([])
+    expect(await found(lineInIt('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+    expect(await found(lineInIt('#1a73e8').replace(' class="shown"', ''), 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): div "Width" (.edge)'])
   })
 
   test('a button that lies over its whole card has its line around the card, however deep it stands in it', async () => {

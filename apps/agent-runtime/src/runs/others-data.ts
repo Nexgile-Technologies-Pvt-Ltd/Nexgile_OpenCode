@@ -417,13 +417,20 @@ export function looksAs(pack: AgentPackage | null, action: string): 'person' | '
 /** The read answers questions about tables. */
 export const asksTables = (pack: AgentPackage | null, read: string): boolean => pack !== null && Object.hasOwn(pack.reads, read) && 'question' in pack.reads[read]!.call
 
+/** The read says which things of the map the documents name that it finds (docs/agents/knowledge-facts.md). */
+const namesRecords = (pack: AgentPackage | null, read: string): boolean => {
+  const call = pack !== null && Object.hasOwn(pack.reads, read) ? pack.reads[read]!.call : null
+  return call !== null && 'search' in call && 'things' in call && call.things !== undefined
+}
+
 /**
  * With whose account a read asks its system. An agent that works for a person can also read with an account of the application. A question about
  * tables always counts as theirs: the login is one of the application, and the map gives it the rows of this person and no others (docs/agents/questions.md).
+ * So does a search that says which customers and orders its documents name.
  * Null: without the package nobody can say it.
  */
 export function accessOf(pack: AgentPackage | null, read: string): 'person' | 'itself' | null {
-  if (asksTables(pack, read)) return 'person'
+  if (asksTables(pack, read) || namesRecords(pack, read)) return 'person'
   const name = pack && Object.hasOwn(pack.reads, read) ? pack.reads[read]!.connection : null
   const connections = pack?.connections?.connections ?? {}
   return name !== null && Object.hasOwn(connections, name) ? connections[name]!.access : null

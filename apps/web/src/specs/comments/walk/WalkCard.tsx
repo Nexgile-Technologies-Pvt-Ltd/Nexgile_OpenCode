@@ -201,6 +201,7 @@ export function WalkCard(props: WalkCardProps) {
       {props.isApproved && <p className="text-label-sm text-foreground/80">{t('specs.comments.offers.approved')}</p>}
       {isAsking ? (
         <AskSomebody
+          place={`comment.ask.${finding.id}`}
           people={props.people}
           unread={props.unread}
           userId={props.userId}

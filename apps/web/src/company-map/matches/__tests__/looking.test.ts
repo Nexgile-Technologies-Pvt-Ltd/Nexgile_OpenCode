@@ -17,6 +17,8 @@ class Service implements LookCalls {
   putOff = new Set<string>()
   asked: string[] = []
   has: string[][] = []
+  /** What the page said of the pairs that wait, with each answer. */
+  waits: string[][] = []
   fails: unknown = null
   /** After so many answers the service has learned. */
   teachesAt = Infinity
@@ -44,8 +46,9 @@ class Service implements LookCalls {
     const wanted = open.filter((pair) => !has.some((one) => textOf(one) === textOf(pair)) && (later || !isPutOff(pair))).map((pair) => ({ ...pair, later: isPutOff(pair) }))
     return { pairs: wanted.toSorted((a, b) => Number(b.later) - Number(a.later)).slice(0, MAP_MATCH_LIMITS.looks), ...counts, why: null }
   }
-  async answer({ from, to, answer, instead }: Parameters<LookCalls['answer']>[0]): Promise<MapMatchAnswered> {
+  async answer({ from, to, answer, instead, waits }: Parameters<LookCalls['answer']>[0]): Promise<MapMatchAnswered> {
     const key = textOf({ from, to })
+    this.waits.push(waits.map(({ from: [one] }) => one!))
     await this.answers(`${from[0]} ${answer}${instead ? ` instead of ${instead}` : ''}`)
     const before = this.said.get(key)
     if (before && before.id !== instead && answer !== 'later') throw refused(409, { reason: 'answered', answer: before.answer, by: 'Adam Admin', at: '2027-01-01T10:00:00.000Z', id: before.id })
@@ -256,6 +259,16 @@ describe('an answer', () => {
     await settle()
     expect(desk.getSnapshot()).toMatchObject({ failure: null, unsent: 0, last: null })
     expect(refusals).toBe(0)
+    // they said that the two are the same, and that does not hold: they hear it, and have nothing to choose
+    const [lost] = desk.getSnapshot().others
+    expect([desk.getSnapshot().others.length, lost!.theirs, lost!.pair.from]).toEqual([1, 'gone', ['s1']])
+    desk.settle(lost!, false)
+    expect(desk.getSnapshot().others).toEqual([])
+    // two things is what the match says of them already
+    service.pairs = service.pairs.slice(1)
+    says(desk, 'other')
+    await settle()
+    expect(desk.getSnapshot()).toMatchObject({ others: [], unsent: 0 })
     service.fails = refused(409, { reason: 'not_kept' })
     says(desk, 'same')
     await settle()
@@ -272,6 +285,18 @@ describe('an answer', () => {
     const told: boolean[] = []
     for (let no = 0; no < 4; no++) { told.push(desk.getSnapshot().hasLearned); says(desk, 'same'); await settle() }
     expect(told).toEqual([true, true, true, false])
+  })
+
+  test('says which pairs wait behind it, so that the program takes none of them away when it learns', async () => {
+    const service = new Service(many(30))
+    const desk = await opened(service)
+    const go = service.holds()
+    for (let no = 0; no < 4; no++) says(desk, no === 2 ? 'later' : 'same')
+    go()
+    await settle()
+    // the first one was on its way when the others were decided: for it they were the next ones on the page
+    expect(service.waits.map((waits) => waits.slice(0, 4))).toEqual([['s2', 's3', 's4', 's5'], ['s3', 's4', 's5', 's6'], ['s4', 's5', 's6', 's7'], ['s5', 's6', 's7', 's8']])
+    expect(service.waits.every((waits) => waits.length <= MAP_MATCH_LIMITS.has)).toBe(true)
   })
 
   test('about one that was decided before replaces what stood there', async () => {

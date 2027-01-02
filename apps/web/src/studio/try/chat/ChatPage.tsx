@@ -9,6 +9,7 @@ import { readOut } from '@nexgile/agent-spec/answer-text'
 import { talkNamesPerson } from '@nexgile/agent-spec/changes'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { type SheetWords, titleOrKind } from '@nexgile/agent-picture/sheets/card'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { TrySource } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -211,7 +212,7 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, withAgent, ta
     shownChat.current = chatId
   }, [chatId, onMove])
   useEffect(() => { if (isReady) onArrived() }, [isReady, chatId, onArrived])
-  const title = isNew ? null : chat ? (chat.turns[0]!.text.replace(/\s+/g, ' ').trim().slice(0, STUDIO_TRY_LIMITS.chatTitle) || t('studio.try.chat.list.onlyFile')) : undefined
+  const title = isNew ? null : chat ? (startOf(chat.turns[0]!.text.replace(/\s+/g, ' ').trim(), STUDIO_TRY_LIMITS.chatTitle) || t('studio.try.chat.list.onlyFile')) : undefined
   useNameInTitle(title === null ? t('studio.try.chat.new') : title === undefined && error !== null ? null : title)
 
   // --- What stands beside the conversation ------------------------------------------------------------------------------------------------------
@@ -508,7 +509,7 @@ function useAnnounced(columns: ReadonlyArray<{ title: string; last: TurnOfModel 
     if (isOpenTry(one)) seenOpen.current.add(one.id)
     else if (seenOpen.current.has(one.id) && seen) over.push({ title, one, text: readOut(answerIn(seen).text) })
   }
-  return over.map(({ title, one, text }) => t(one.state === 'done' ? 'studio.try.chat.said' : 'studio.try.chat.saidNothing', { model: title, text: text.slice(0, 500) })).join(' ')
+  return over.map(({ title, one, text }) => t(one.state === 'done' ? 'studio.try.chat.said' : 'studio.try.chat.saidNothing', { model: title, text: startOf(text, 500) })).join(' ')
 }
 
 /** No agent of the project says who may talk with it. */

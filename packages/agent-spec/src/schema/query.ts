@@ -5,6 +5,7 @@
  * to the database with a place for each parameter, and the values go beside it. So a value cannot change the query, whatever is in it, also
  * when this file reads a text in another way than the database does: then the database refuses the query.
  */
+import { startOf } from '../cut/index.ts'
 import { FieldNameSchema } from './text.ts'
 
 /** The parameter for the person in whose name it is read. The Runtime fills it in, and no input can. */
@@ -107,7 +108,7 @@ export function readQuery(text: string): QueryText {
       const name = NAME.exec(text)![0]
       const to = at + 1 + name.length
       if (!BEFORE_NO_PARAMETER.test(text[at - 1] ?? ' ')) {
-        if (!FieldNameSchema.safeParse(name).success) problem(`":${name.slice(0, 60)}" cannot be the name of a field.`, at, to)
+        if (!FieldNameSchema.safeParse(name).success) problem(`":${startOf(name, 60)}" cannot be the name of a field.`, at, to)
         parts.push(text.slice(kept, at), { parameter: name })
         parameters.set(name, [...(parameters.get(name) ?? []), { from: at, to }])
         kept = to
@@ -119,7 +120,7 @@ export function readQuery(text: string): QueryText {
   }
   parts.push(text.slice(kept, end < 0 ? text.length : end))
   const word = first < 0 ? '' : /^[^\s(]*/.exec(text.slice(first))![0]
-  if (!/^(select|with|values|table)$/i.test(word)) problem(`A read begins with "select" or "with"${word ? `, not with "${word.slice(0, 40)}"` : ''}. It can change nothing.`, Math.max(first, 0), Math.max(first, 0) + word.length)
+  if (!/^(select|with|values|table)$/i.test(word)) problem(`A read begins with "select" or "with"${word ? `, not with "${startOf(word, 40)}"` : ''}. It can change nothing.`, Math.max(first, 0), Math.max(first, 0) + word.length)
   return { parts: parts.filter((part) => part !== ''), parameters, problems }
 }
 

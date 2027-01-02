@@ -8,6 +8,7 @@
 import { useCallback, useEffect } from 'react'
 import { atom, useAtom } from 'jotai'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
+import { readUntilAnswered } from '@/lib/read-until-answered'
 
 /** null until the server answered: readers treat it as the defaults (Threads on). */
 export const threadsSettingsAtom = atom<ThreadsSettings | null>(null)
@@ -21,12 +22,12 @@ export function useThreadsSettings() {
   useEffect(() => {
     const api = window.electronAPI?.threads
     if (!api) return
-    let cancelled = false
     subscribers++
-    void api.getSettings().then((next) => { if (!cancelled) setSettings(next) }).catch(() => {})
+    // Without an answer a project page has no threads at all
+    const stop = readUntilAnswered(() => api.getSettings(), setSettings)
     if (!unsubscribe) unsubscribe = api.onSettingsChanged((next) => setSettings(next))
     return () => {
-      cancelled = true
+      stop()
       subscribers--
       if (subscribers === 0 && unsubscribe) {
         unsubscribe()

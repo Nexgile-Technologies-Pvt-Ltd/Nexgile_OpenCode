@@ -3,6 +3,7 @@
  * and a knowledge base (KBS-10) read a file in the same way, and differ in how much of it they read.
  */
 import { pagesOf, WHY_UNREADABLE, type Cutting, type Part, type ReadFile, type Unreadable } from '@nexgile/agent-spec/documents'
+import { LINES_ON_TOP } from '@nexgile/file-readers/pdf-placed'
 import { pagesOfPicture } from '@nexgile/text-recognition/picture'
 import { nameOfPage, type Paper, paperOf } from '../documents/whole/papers.ts'
 import type { WholeFile } from '../documents/whole/read-whole.ts'
@@ -128,9 +129,12 @@ function withPages(written: Written | null, seen: readonly SeenOn[]): { parts: P
 function betweenPages(texts: readonly Part[], pages: ReadonlyMap<number, Part[]>, name: string): Part[] {
   const before = name === '' ? '' : `${name}, `
   // a page with a stamp on it has a text too, and the picture shows the stamp once more
-  const written = texts.map((part) => ({ part, page: pageOf(part.place.slice(before.length)) })).filter(({ page }) => !pages.has(page))
+  const all = texts.map((part) => ({ part, page: pageOf(part.place.slice(before.length)) }))
+  const written = all.filter(({ page }) => !pages.has(page))
+  // the answers of a form over it are known for certain, and the recognition of a picture does not see what a tick is about
+  const onTop = all.flatMap(({ part, page }) => { const lines = pages.has(page) ? part.text.match(LINES_ON_TOP) : null; return lines ? [{ part: { ...part, text: lines.join('\n') }, page }] : [] })
   const read = [...pages].flatMap(([page, some]) => some.map((part) => ({ part: { ...part, place: part.place === '' ? name : `${before}${part.place}` }, page })))
-  return [...written, ...read].map((one, index) => ({ ...one, index })).sort((a, b) => a.page - b.page || a.index - b.index).map(({ part }) => part)
+  return [...written, ...read, ...onTop].map((one, index) => ({ ...one, index })).sort((a, b) => a.page - b.page || a.index - b.index).map(({ part }) => part)
 }
 const upTo = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1)
 const sum = (pages: readonly PageOfFile[], what: 'words' | 'unsure'): number => pages.reduce((all, page) => all + page[what], 0)

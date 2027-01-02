@@ -250,7 +250,7 @@ describe('an answer in XML', () => {
     expect(await read('<O><No>1</No></O>', ORDER, page)).toMatchObject({ kind: 'done', output: { No: '1' } })
   })
   test('that does not fit is refused as in JSON, and says where', async () => {
-    expect(await read('<O><No>1</No><Pieces>many</Pieces></O>')).toMatchObject({ kind: 'refused', code: 'bad_answer', message: 'The answer of the system "ledger" does not fit the output that the package names: "Pieces" is of another kind.' })
+    expect(await read('<O><No>1</No><Pieces>many</Pieces></O>')).toMatchObject({ kind: 'refused', code: 'bad_answer', message: 'The answer of the system "ledger" does not fit the output that the package names: "Pieces" is of another kind: the package names a whole number, and it came as a text.' })
   })
 })
 

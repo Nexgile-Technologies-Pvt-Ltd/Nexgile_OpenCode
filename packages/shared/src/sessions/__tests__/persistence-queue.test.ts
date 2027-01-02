@@ -104,8 +104,8 @@ describe('session persistence header conflict helpers', () => {
 
 // /dev/full answers each write as a disk without room does, which only Linux has
 describe.skipIf(process.platform !== 'linux')('a full disk', () => {
-  /** Until the write is under way. */
-  const begun = async (queue: SessionPersistenceQueue) => { while (queue.hasPending('270101-full-disk')) await Promise.resolve() }
+  /** Until the write is under way. One before it may still be at its end, which comes only when the loop of events goes round. */
+  const begun = async (queue: SessionPersistenceQueue) => { while (queue.hasPending('270101-full-disk')) await new Promise(next => setImmediate(next)) }
   const world = () => {
     const root = mkdtempSync(join(tmpdir(), 'queue-full-'))
     const session = (name: string, text: string): StoredSession => ({
@@ -151,7 +151,7 @@ describe.skipIf(process.platform !== 'linux')('a full disk', () => {
     queue.enqueue(session('First', 'again'))
     const failing = queue.flush('270101-full-disk')
     await begun(queue)
-    queue.cancel('270101-full-disk')
+    await queue.drop('270101-full-disk')
     await failing
     rmSync(folder, { recursive: true, force: true })
     expect(queue.pendingCount).toBe(0)
@@ -159,6 +159,28 @@ describe.skipIf(process.platform !== 'linux')('a full disk', () => {
     expect(existsSync(folder)).toBe(false)
     rmSync(root, { recursive: true, force: true })
   })
+})
+
+it('a chat that is deleted while it is written is gone, and does not come back with all that was said', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'queue-deleted-'))
+  const queue = new SessionPersistenceQueue(1, 20)
+  const session = (id: string, text: string) => ({ ...makeHeader({ id, workspaceRootPath: root }), messages: [{ id: 'm1', type: 'user', content: text, timestamp: 1 }] }) as unknown as StoredSession
+  const long = 'what was said '.repeat(20_000)
+  for (let i = 0; i < 120; i++) {
+    const id = `270101-deleted-${i}`
+    queue.enqueue(session(id, 'before'))
+    await queue.flush(id)
+    queue.enqueue(session(id, long))
+    const writing = queue.flush(id)
+    // at every moment of the write
+    for (let turns = 0; turns < i % 6; turns++) await new Promise(next => setImmediate(next))
+    await queue.drop(id)
+    rmSync(getSessionPath(root, id), { recursive: true })
+    await writing
+    await new Promise(next => setImmediate(next))
+    expect([i, existsSync(getSessionPath(root, id)), queue.hasPending(id)]).toEqual([i, false, false])
+  }
+  rmSync(root, { recursive: true, force: true })
 })
 
 const expectSoon = async <T>(read: () => T, wanted: T) => {

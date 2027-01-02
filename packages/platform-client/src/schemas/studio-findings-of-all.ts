@@ -42,14 +42,14 @@ export const STUDIO_ALL_FINDINGS_LIMITS = {
   /** US dollars in a month, for all agents that share a limit. */
   sharedUsd: 100_000,
   /** Shared limits that the page tells. */
-  limits: 20,
+  limits: 200,
   /** Months of a report. */
   months: 24,
   /** Chats and addresses of an organisation. */
   chats: 20,
   chatName: 80,
   address: 2_000,
-  /** Values of a filter that are offered. */
+  /** Values of a filter that are offered: the one that is chosen, and then by their names. */
   choices: 200,
 } as const
 const L = STUDIO_ALL_FINDINGS_LIMITS

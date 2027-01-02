@@ -1,10 +1,11 @@
 /** PRV-2 (#2477) on a real PostgreSQL: a new version of the company map, and a new model, are measured before they count (gate.ts), with a model that does what each test says. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { MapKnownNew, MapQuality } from '@nexgile/platform-client'
+import { type MapKnownNew, type MapQuality, RIGHT_IDS } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { GotByModel } from '../../../../test/helpers/scripted-chat.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { askTheMap } from '../../ask/answer.ts'
-import { RESTS_MS, WAITS_MS } from '../gate.ts'
+import { lookAtGates, RESTS_MS, WAITS_MS } from '../gate.ts'
 import { type Call, MODEL } from '../../ask/__tests__/ask-world.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
 
@@ -91,6 +92,7 @@ describe('a new version of the map', () => {
     expect(await q.clock()).toMatchObject({ begun: 0 })
     expect((await q.map.counts()).titles).not.toContain(`Number ${n}`)
     rest(21_000)
+    await whileShut(q.w.w.t.admin, q.A, async () => expect(await q.clock()).toMatchObject({ begun: 0 }))
     expect(await q.clock()).toMatchObject({ begun: 1 })
     expect(await q.clock()).toMatchObject({ begun: 0 })
     expect(await gate()).toMatchObject({ state: 'waits', version: { at: second }, since: first })
@@ -291,6 +293,18 @@ describe('what nobody can measure counts, and the page says why', () => {
     await q.clock()
     await work()
     expect((await q.quality()).notMeasured).toBeNull()
+  })
+  test('a gate of an organisation without the map does not stand before the others, however long nobody looked at it', async () => {
+    const [sql, B] = [q.w.w.t.admin, q.w.x.c.orgB.id]
+    const looks = async (isOn: (orgId: string) => boolean): Promise<string[]> => {
+      await sql`delete from company_map_gates`
+      for (const [org, days] of [[B, 30], [q.w.A, 1]] as const) await sql`insert into company_map_gates (org_id, looked_at) values (${org}, ${new Date(q.w.w.clock.now - days * 86_400_000)})`
+      await lookAtGates(q.env({ mapOn: isOn }), 1)
+      return ((await sql`select org_id as id from company_map_gates where looked_at = ${new Date(q.w.w.clock.now)}`) as unknown as Array<{ id: string }>).map(({ id }) => id)
+    }
+    expect(await looks(() => true)).toEqual([B])
+    expect(await looks((orgId) => orgId !== B)).toEqual([q.w.A])
+    await sql`delete from company_map_gates`
   })
   test('databases are switched off', async () => {
     await rightSoFar()
@@ -505,6 +519,33 @@ describe('whoever does not see all of it', () => {
     await q.clock()
     await work()
     expect(await gate(P.editor)).toMatchObject({ state: 'worse', version: { at: open }, worse: 0, hidesWorse: true, mayLetCount: false })
+  })
+
+  test('tells nobody who sees none of the questions that came out worse, also when they may approve', async () => {
+    const [sql, role] = [q.w.w.t.admin, Bun.randomUUIDv7()]
+    await q.flag('cloud.own_roles', true)
+    await sql`insert into org_roles (org_id, id, name, description, rights, known) values (${q.A}, ${role}, 'Approves', '', ${['company_map.approve']}, ${[...RIGHT_IDS]})`
+    await sql`insert into org_role_grants (org_id, id, role_id, user_id) values (${q.A}, ${Bun.randomUUIDv7()}, ${role}, ${P.editor.userId})`
+    try {
+      for (const sources of [['shop', 'finance'], ['shop']]) {
+        await sql`delete from notifications where type = 'company_map.worse'`
+        await q.add(CUSTOMERS, known, { who: q.fiona, sources })
+        q.answers({ [CUSTOMERS]: [right] })
+        await q.order(P.admin)
+        await work()
+        await approve()
+        q.answers({ [CUSTOMERS]: inTurn([wrong], [wrong], [right]) })
+        rest()
+        await q.clock()
+        await work()
+        const heardOfIt = (await told()).map(({ who }) => who)
+        expect([sources, (await gate())?.state, heardOfIt.includes(P.admin.userId), heardOfIt.includes(P.editor.userId)]).toEqual([sources, 'worse', true, sources.length === 1])
+        await q.clean()
+      }
+    } finally {
+      await sql`delete from org_role_grants where org_id = ${q.A} and role_id = ${role}`
+      await q.flag('cloud.own_roles', false)
+    }
   })
 })
 

@@ -337,7 +337,8 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
       cut.child.kill('SIGKILL')
       await cut.child.exited
       const pid = Number((await readFile(join(folder, 'two', 'pg.half', 'postmaster.pid'), 'utf8').catch(() => '')).split('\n')[0])
-      if (pid > 0) process.kill(pid, 'SIGKILL')
+      // it can have ended by itself in between
+      if (pid > 0) try { process.kill(pid, 'SIGKILL') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
     }
     const back = await start('two')
     await put(back, spec)

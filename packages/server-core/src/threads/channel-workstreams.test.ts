@@ -312,6 +312,17 @@ describe('a workstream that lives in a channel', () => {
     expect([of('said'), of('goal')]).toEqual([[], [{ kind: 'goal', id: expect.any(String), what: 'reached', title: 'Builds under ten minutes', value: '9.8 minutes', target: '10 minutes' }]])
   })
 
+  it('tells a channel that a goal of a number of the company map is reached, and neither its value nor what was wrong with it (#2470)', async () => {
+    await live(BUILD)
+    await settle()
+    told = []
+    for (const what of ['reached', 'not_measured']) appendProjectChatEntry(root, slug, { id: newThreadsId('msg'), at: new Date(now).toISOString(), kind: 'event', event: 'goal', goal: { id: 'goal_1', what, title: 'Builds under ten minutes', value: '9.8 minutes', target: '10 minutes', why: 'Mia may not ask for "Builds".', ofMap: true } } as never)
+    channels.changed('ws', projectId)
+    await settle()
+    expect(of('goal')).toEqual(['reached', 'not_measured'].map((what) => ({ kind: 'goal', id: expect.any(String), what, title: 'Builds under ten minutes', target: '10 minutes' })) as never)
+    expect(JSON.stringify(told)).not.toMatch(/9\.8|Mia/)
+  })
+
   it('lists the workstreams, and refuses what it cannot read, what is off and what is archived', async () => {
     expect(await channels.call('ws', { do: 'list' })).toEqual({ ok: true, do: 'list', workstreams: [{ projectId, slug, name: 'Faster builds' }] })
     expect(await channels.call('ws', { do: 'raise the budget', projectId })).toMatchObject({ ok: false, code: 'invalid_input' })

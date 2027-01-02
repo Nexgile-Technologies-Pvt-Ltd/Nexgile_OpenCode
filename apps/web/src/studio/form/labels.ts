@@ -44,7 +44,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
   access: 'access', age_counts: 'ageCounts', age_day: 'ageDay', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', call_finds: 'finds', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
-  git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', reading: 'reading', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', but_state: 'end', when_none: 'whenNone', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
+  git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', reading: 'reading', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', but_state: 'end', when_none: 'whenNone', then: 'failure', as: 'written', when_missed: 'missed', written: 'writtenDay', call_as: 'sentFile',
   lists_as: 'lists', lists_input: 'lists', lists_tools: 'lists', lists_knowledge: 'lists', lists_answer: 'lists',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
   amounts: 'amounts', layout: 'layout',
@@ -77,6 +77,7 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'class' && isInformationClass(value)) return nameOfClass(value)
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
+  if (part === 'matches' && name === 'as') return wordOf(t, `studio.map.match.field.${value}`) ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
     ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)
 }

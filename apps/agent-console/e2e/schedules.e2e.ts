@@ -407,6 +407,20 @@ test('what does not fit is said at its field, by the Runtime too, and nothing th
   await its.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(its.getByRole('textbox', { name: 'Title' })).toHaveValue('Every night')
 
+  // whoever pressed it too soon has their words back with Ctrl+Z, and the form knows that nobody has kept them
+  const title = its.getByRole('textbox', { name: 'Title' })
+  await title.fill('Once a year, at night')
+  await its.getByRole('button', { name: 'Undo my changes' }).click()
+  await expect(title).toHaveValue('Every night')
+  await expect(its).not.toContainText('Your changes are not kept yet.')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(title).toHaveValue('Once a year, at night')
+  await expect(title).toBeFocused()
+  await expect(its).toContainText('Your changes are not kept yet.')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(title).toHaveValue('Every night')
+  await expect(its).not.toContainText('Your changes are not kept yet.')
+
   // one that somebody takes away while it is open: the page says so, and does not make it again
   const gone = await make(api, 'gonesoon', { title: 'Soon gone' })
   await page.goto(`${bench.address}/areas/clepsydra/starts/clock?open=${gone}`)

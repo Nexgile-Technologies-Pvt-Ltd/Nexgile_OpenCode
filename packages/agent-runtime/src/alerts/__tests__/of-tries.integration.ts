@@ -84,6 +84,35 @@ test('a service that is away for two hours is one message for each schedule that
   expect(alertOfCalls({ mine: alertSchema.parse({ when: { kind: 'calls_wrong' }, tell: [{ by: 'email', roles: ['administrator'] }], on: false }) })).toEqual({})
 })
 
+test('of a call that goes wrong for weeks it says how often, and since when', async () => {
+  const say = async (): Promise<string> => {
+    w.rules = alertOfCalls({})
+    await w.goOn(desk, 10 * MINUTE)
+    return w.mails.at(-1)!.subject
+  }
+  const now = w.clock.now().getTime()
+  await w.callOf('call._export01', new Date(now - 1_501 * 15 * MINUTE))
+  for (let n = 1_500; n > 0; n--) await w.callOf('call._export01', new Date(now - n * 15 * MINUTE), { status: 503 })
+  expect(await say()).toBe('[Finance] The call "Export 1" went wrong 1,500 times one after the other')
+  // nobody counts further back than a month, and it says so
+  await w.callOf('call._export02', new Date(now - 60 * 24 * 60 * MINUTE))
+  for (let day = 59; day > 0; day--) await w.callOf('call._export02', new Date(now - day * 24 * 60 * MINUTE), { status: 503 })
+  expect(await say()).toMatch(/^\[Finance\] The call "Export 2" went wrong at least 3[01] times one after the other$/)
+}, 60_000)
+
+test('an alert that waits two days before it tells comes for a call that is made every ten minutes', async () => {
+  const now = w.clock.now().getTime()
+  for (let n = 280; n > 0; n--) await w.callOf('call._export01', new Date(now - n * 10 * MINUTE), { status: 503 })
+  w.rules = { mine: alertSchema.parse({ when: { kind: 'calls_wrong' }, forMinutes: 2 * 24 * 60, tell: [{ by: 'email', roles: ['operator'] }] }) }
+  await w.goOn(desk, 5 * MINUTE)
+  expect(w.mails).toEqual([])
+  for (let n = 0; n < 12; n++) {
+    await w.callOf('call._export01', w.clock.now(), { status: 503 })
+    await w.goOn(desk, 10 * MINUTE)
+  }
+  expect(w.mails).toHaveLength(1)
+}, 60_000)
+
 test('good calls of schedules do not hide that the runs of agents fail', async () => {
   w.rules = { failed: alertSchema.parse({ when: { kind: 'runs_failed', percent: 5, atLeast: 3 }, tell: [{ by: 'email', roles: ['operator'] }] }) }
   for (let n = 0; n < 60; n++) await w.callOf('call._export01', w.clock.now())

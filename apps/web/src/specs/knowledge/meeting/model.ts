@@ -7,6 +7,7 @@ import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, OPEN_POINT_LIMITS, type CreateOpenP
 import { clockOf, saidIn, type ShownLine } from '@nexgile/file-readers/transcript-text'
 import { isDecision } from '@nexgile/spec-model/meeting-points'
 import { folderPath } from '@nexgile/spec-model/spec-contents'
+import { holdsWords } from '../../../shell/find-words'
 import { treeItems } from '../../contents/spec-tree'
 import { featurePath, isDocumentKind, specPath, suggestionHref, threadHref, workItemPath, workItemsPath } from '../../paths'
 import type { Span } from '../text-blocks'
@@ -265,9 +266,5 @@ export const foldersOf = (tree: Pick<SpecTree, 'tree'>): string[][] =>
 
 /** The pages with every word of the search in their name or their folders. */
 export function matchingPages(pages: readonly PageChoice[], query: string): PageChoice[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return pages.filter((p) => {
-    const all = [...p.folder, p.title].join(' ').toLowerCase()
-    return words.every((w) => all.includes(w))
-  })
+  return pages.filter((p) => holdsWords(query, ...p.folder, p.title))
 }

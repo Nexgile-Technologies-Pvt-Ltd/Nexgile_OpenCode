@@ -6,7 +6,7 @@ import { isSigned } from '../../programs/testing/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import { tellSecretsToRenew } from '../../secrets/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
+import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, putArea, putPerson, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
 import { ALERT_TIMES, type AlertDesk, alertsOfBudgets, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
 import { AlertsWorld, DAY, HOUR, KEYS, MINUTE, SECOND, SECRET } from './world.ts'
 
@@ -559,6 +559,25 @@ describe('an email', () => {
     }
   })
 
+  test('reaches the new colleague who has the address of somebody who has left, and is theirs alone', async () => {
+    await leaves('otto')
+    await w.t.store.asAdministrator((tx) => putPerson(tx, { id: 'next-otto', issuer: 'https://id.example.com', subject: 'next-otto', email: 'otto@acme.test', name: 'Otto', at: new Date(w.clock.now().getTime() + 1) }))
+    try {
+      // without a role here they read it as anybody with an address does
+      await away({ tell: [{ by: 'email', people: ['otto@acme.test'] }], forMinutes: 1 })
+      await w.goOn(desk, 3 * MINUTE)
+      expect(w.mails.splice(0).map(({ to }) => to)).toEqual(['otto@acme.test'])
+      // the account of the one before has the role still: nobody has said that they left
+      await comesBack('otto', 'operator')
+      await away({ tell: [{ by: 'email', roles: ['operator'] }], forMinutes: 1 })
+      await w.goOn(desk, 3 * MINUTE)
+      expect(w.mails.filter(({ to }) => to === 'otto@acme.test')).toEqual([])
+    } finally {
+      await w.sql`delete from people where id = 'next-otto'`
+      await comesBack('otto', 'operator')
+    }
+  })
+
   test('goes to the roles, the owner of the agent, the group of the approval and to addresses, once to each', async () => {
     w.rule('waits', { when: { kind: 'approval_waits' }, forMinutes: 60, tell: [{ by: 'email', group: true, roles: ['operator'], people: ['Otto@acme.test', 'desk@acme.test'] }] })
     w.rule('ends', { when: { kind: 'ends_soon', days: 14 }, tell: [{ by: 'email', owner: true }], againMinutes: null })
@@ -605,6 +624,21 @@ describe('an email', () => {
 })
 
 describe('a test', () => {
+  test('of an area that is there for tests names the area so, by every way', async () => {
+    const area = { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at: w.clock.now() }
+    await w.t.store.asAdministrator((tx) => putArea(tx, { ...area, settings: { forTests: true } }))
+    try {
+      await away({ tell: [hook(), { by: 'teams', name: 'Finance agents' }, { by: 'slack', name: '#on-call' }, mail('finance-lead')] })
+      await desk.test('finance', 'away', w.rules.away!.tell as AlertWay[], { secrets: {}, by: w.person('ann') })
+      expect(w.mails.map(({ subject }) => subject)).toEqual(['[Finance (test area)] Test: This is a test, and nothing is wrong'])
+      expect(w.mails[0]!.text).toContain('\nArea: Finance (test area)\n')
+      for (const { body } of w.receiver.got) expect(JSON.stringify(body)).toContain('Finance (test area)')
+      expect(w.receiver.got).toHaveLength(3)
+    } finally {
+      await w.t.store.asAdministrator((tx) => putArea(tx, area))
+    }
+  })
+
   test('goes by every way, by email only to whoever presses, and leaves an entry in the record', async () => {
     const tell = (await (async () => {
       await away({ tell: [hook(), { by: 'teams', name: 'Finance agents' }, { by: 'slack', name: '#on-call' }, mail('finance-lead')] })

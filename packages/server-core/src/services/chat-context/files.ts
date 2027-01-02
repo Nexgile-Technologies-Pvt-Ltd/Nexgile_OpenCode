@@ -8,8 +8,10 @@ import { execFile } from 'node:child_process'
 import { open, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { PLAIN_NAMES } from '../git'
 import { CODE_GRAPH_WORK_FOLDER } from '@nexgile/shared/code-graph/work-folder'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 
 /** Folders never worth listing or reading. */
 const SKIP_DIRS = new Set([
@@ -28,8 +30,10 @@ export interface GitOutput {
 
 /** `git -C dir …` without a shell; never throws. */
 export function git(dir: string, args: string[], maxBuffer = 32 * 1024 * 1024): Promise<GitOutput> {
+  const program = gitProgramOf(dir, args)
+  if (program) return Promise.resolve({ ok: false, stdout: '', stderr: gitRestsText(program) })
   return new Promise((done) => {
-    execFile('git', [...PLAIN_NAMES, '-C', dir, ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(programOnPath('git'), [...PLAIN_NAMES, '-C', dir, ...args], { timeout: GIT_TIMEOUT_MS, maxBuffer, windowsHide: true }, (error, stdout, stderr) => {
       done({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '').trim() || (error ? error.message : '') })
     })
   })

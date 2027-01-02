@@ -110,6 +110,7 @@ function TestSets({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const isStarted = list !== null && list.items.length > 0
   const own: OwnInBar = {
     fact: t('specs.ai.sets.fact'),
+    waits: state.status === 'loading',
     action: mayImport && isStarted && { id: 'import', label: t('specs.ai.sets.import'), icon: FileUp, data: { 'data-ai-import': '' }, onSelect: () => setIsOpen(true) },
   }
   return (

@@ -22,6 +22,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { countsWords } from '../feature-rules/certainty'
 import { featuresPath, requirementsWithoutSourcePath } from '../paths'
+import type { HomeAskOutcome } from './ask-from-home'
 import {
   knownPrompts,
   promptHref,
@@ -67,7 +68,7 @@ export interface HomeAskProps {
   /** The chips that apply (null while the home is read: none shown yet). */
   prompts: readonly string[] | null
   /** `from`: the question box, where the focus goes back when the drawer closes. */
-  onAsk(text: string, from: Element | null): Promise<'sent' | 'filled' | 'empty'>
+  onAsk(text: string, from: Element | null): Promise<HomeAskOutcome>
   /** `from`: the chip (a click does not focus a button in every browser). */
   onPrompt(prompt: ProjectHomePrompt, from: Element | null): void
 }
@@ -94,7 +95,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
     try {
       const outcome = await onAsk(text, box.current)
       // sent, or in the drawer's box now: the home's box is free for the next question
-      if (outcome !== 'empty') emptyAtOnce(() => setText(now => writtenSince(text, now)))
+      if (outcome === 'sent' || outcome === 'filled') emptyAtOnce(() => setText(now => writtenSince(text, now)))
     } finally {
       inFlight.current = false
       setAsking(false)
@@ -123,6 +124,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
             value={text}
             onChange={event => setText(event.target.value)}
             onKeyDown={onKeyDown}
+            enterKeyHint="send"
             rows={2}
             placeholder={t('specs.project.ask.placeholder')}
             aria-describedby={hintId}

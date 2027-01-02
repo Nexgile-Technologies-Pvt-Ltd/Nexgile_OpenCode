@@ -554,7 +554,9 @@ the charts, who is on duty and who is woken at night.
   without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `Probe 7` and `Probe 8`, are two. An open page reads the numbers
   again each minute.
 - **Over**: when the tool says so, the item says "Over" and since when. It becomes **Done** by itself only while nobody worked on it: it is still New,
-  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
+  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it. A tool sends again what nobody answered, so "it began" may
+  come after "it is over". PagerDuty, Datadog and the metric alerts of Sentry say when each of the two was: then the item is over at once,
+  and one that is over already is not open again.
 - **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
   names the old one. An item that you set to Declined or Duplicate stays so, and counts on.
 - **What was merged before**: "Began 12 minutes after pull request 219 was merged". It names up to five pull requests of the 24 hours before that

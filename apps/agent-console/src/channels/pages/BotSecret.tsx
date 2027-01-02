@@ -75,7 +75,7 @@ export function BotSecret({ field: { name, label, hint, isLong, isNeeded }, secr
       {choice}
       {!isChosen && (
         <Field field={`secret.${name}`} label={t('connect.part.label', { part: words })} hint={hint && t(hint)} error={error}>
-          {(shared) => (isLong ? <LongText given={shared} value={value} set={change} hasFile /> : <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => change(event.target.value)} />)}
+          {(shared) => (isLong ? <LongText given={shared} value={value} set={change} hasFile isSecret /> : <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => change(event.target.value)} />)}
         </Field>
       )}
       {(state === 'kept' || named !== null || !isNeeded) && (

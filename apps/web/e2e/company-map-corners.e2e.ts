@@ -4,7 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { asPerson, begin, card, decide, done, entriesPath, field, hasDecided, openEntries, openEntry, openForm, ORDER, readEntry, row, rows, sendDrafts, TURNOVER } from './support/company-map.ts'
-import { noMapTours, setCompanyMap } from './support/company-map-ask.ts'
+import { noMapTours, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { layoutProblems } from './support/layout.ts'
@@ -227,12 +227,8 @@ test('with the keyboard alone: find, open, change, save, Escape, and the approva
 test('a personal space: one person writes and approves, and no word is about an organisation', async ({ browser, org }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  const email = 'member@acme.test'
-  // this space outlives the test
-  const id = `takings-${Date.now().toString(36)}`
-  await signInAs(page, email, '/account')
-  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
+  const id = 'takings'
+  const space = await ownSpace(page, org)
   const speaksOfNoOrganisation = async (where: string) => expect(await page.locator('main').innerText(), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|somebody else/i)
   await setCompanyMap(page, space, true)
   try {

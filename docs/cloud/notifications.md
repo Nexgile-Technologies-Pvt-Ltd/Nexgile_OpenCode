@@ -68,6 +68,7 @@ an agent said or a credential.
 | `git.account_needed` | agents | PRQ-6 | the person | on | on | They link their account at a Git server for commits in their name ([person-git-tokens.md](../security/person-git-tokens.md)): the organisation chose that, or an owner or admin reminds those who have not (at most once a day for each person), or the server takes their access no more. |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day for one token). For a server behind a relay the text says that the relay needs the new token, not Nexgile. |
 | `knowledge.connection_ending` | security | SRC-9 | the Owner or Admin who looks after the connection, and the owners | on | on | What a connection to SharePoint, Google Drive, Confluence, Jira or Figma signs in with ends: 30, 14, 7 and 1 day before and on the day, once each (the hourly `knowledge.connections_due`); or it was refused before that, once, after a check found the same ([knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)). |
+| `ending.near` | security | END-5 | whoever looks after it; a day before, and once it is over, everybody who may change it; for the client secret of a sign-in the owners | on | on | Something with a last day ends by itself: the client secret of an identity provider, a secret of the organization, of a workspace or of a person, the sign-in of a place to publish to or of a tracker that changes are sent to, the contract for an agent on another platform. 30, 7 and 1 day before and once it is over, once each, from `endings.tell` every 12 hours ([what-ends.md](what-ends.md)). |
 | `knowledge.relay_away` | security | SRC-10 | the Owner or Admin who looks after the connection, and the owners | on | on | Nothing was heard for an hour of the relay that reads documents inside the company's network; once for each silence, from `relay.watch` every five minutes ([knowledge-sources.md](../specs/knowledge-sources.md)). |
 | `environment.builds_failing` | agents | MCH-4 | who may look after environments (`environment.manage`) | on | on | Two builds of an environment failed one after the other; once until one ends well. New workspaces go on with the version of before ([environments.md](environments.md)). |
 | `data.answer` | agents | WIS-5 | who ordered it | on | on | An answer from a database that was asked by the clock ([questions about data](data-questions.md)): the number, the change and whether two ways of counting agree. Its email is encrypted while it waits. |
@@ -98,9 +99,15 @@ an agent said or a credential.
 | `privacy.breach_notice` | security | OPS-07 | owners | on | on | Mandatory, and sent to an organisation in its deletion grace period too. An operator sends it when a security incident affected the organisation's data (`bun run admin breach-notice`, [data-breach.md](../runbooks/data-breach.md)): the incident's reference, when it was found and the kinds of data; the details follow from support. Once per incident and organisation. |
 | `skills.version.waits` | organization | SAG-03 | owners and admins, but not the person who published it | on | on | A version of a skill waits for a review in the [Skills library](../specs/skills-library.md#who-is-told). Once a day for each skill while nobody has decided. |
 | `skills.version.decided` | organization | SAG-03 | the person who published the version | on | off | Somebody else approved or rejected it. |
+| `studio.library.waits` | agents | LIB-2 | everybody who may approve it and wrote nothing in it, in the [unit](../agents/units.md) to which it belongs; for the app store nobody when whoever put it in may approve it themselves | on | on | A version of a [skill](../agents/skills.md) or of a [decision table](../agents/decision-tables.md) of the library, or a project for the [app store](../agents/app-store.md), waits for a second person. Once a day for each, however often it changes, and one message for all skills that came in together. Not by email when somebody has decided in the meantime. |
+| `studio.library.decided` | agents | LIB-2 | everybody who wrote in the version; for the app store whoever put it in | on | on | Batched. Somebody approved or refused it. The reason is read on its page. One message for all that one press decided. |
+| `studio.proposal.waits` | agents | EVA-4 | everybody who may approve entries in the project and sees it, but not whoever wrote or proposed it | on | on | Cases of real runs that would be tests of a project ([test sets](../agents/test-sets.md)), or a [judge that is a program](../agents/judges.md#a-program-of-your-own) for the library, wait for a second person. Once a day for each. |
+| `studio.proposal.decided` | agents | EVA-4 | whoever proposed the cases or wrote in the judge, when they can see the project | on | on | Batched. Somebody accepted or approved it, or said no. |
 | `studio.access.let_in` | agents | ORG-1 | everybody who manages the project of Studio, up to 50, but not the person who did it | on | on | An Owner or Admin gave themselves access to a project that was shut to them ([members of a project](../agents/project-members.md)). |
 | `studio.lock.asked` | agents | ORG-4 | the person who locked it; when they cannot unlock any more, everybody who can, up to 50 | on | on | Somebody asks to unlock a project of Studio, a folder or a file ([locks](../agents/project-locks.md)). Once for each person and lock. |
 | `studio.note.named` | agents | FLW-8 | whoever the note or the answer names, up to 50, when they can see the project, but not the person who wrote it | on | on | A note on the picture of a workflow names them for the first time ([notes](../agents/notes.md)). Its words are not in the notice. Several within ten minutes come as one email. |
+| `studio.agents.nobody` | agents | LIB-1 | owners and admins, and who looks after a project of some people | on | on | Batched. Somebody who answered for agents has left: how many agents, each person only of those that they see ([agents-list.md](../agents/agents-list.md)). |
+| `studio.unit.no_administrator` | agents | ORG-3 | the administrators of the nearest unit above, or the owners and admins | on | on | Batched. The last administrator of a [unit](../agents/units.md) has left or gave it up. |
 | `studio.answer.not_right` | agents | DAT-6 | whoever answers for the meaning of the number or the table in the business map, or where that is nobody, those who may approve entries in the project, but not the person who said it | on | on | Somebody tried an agent in Studio and says that its answer was not right ([was that right?](../agents/questions.md#was-that-right)). Neither the question nor what the person wrote is in the notice. Several within ten minutes come as one email. |
 | `studio.lock.ended` | agents | ORG-4 | everybody who asked for it, and the person who locked it, but not the person who did it | on | on | Somebody unlocked it. |
 | `studio.given.decided` | agents | LIB-4 | whoever sent the project; the owners and admins too when it was taken down | on | on | Somebody at Nexgile let every organisation see a project of the organisation, refused it, or took it down ([projects for other organisations](../agents/given-projects.md)). The reason is read on its page. |
@@ -230,6 +237,11 @@ one document can be told apart. The inbox and the bell's list show it; an alert 
 A notice that comes while its page is on the screen stays unread. One about a comment thread that the person has open as far as its last
 comment is read at once and shows no toast (`isThreadInView` in `apps/web/src/specs/comments/read-event.ts`).
 
+**When very much comes at once**, as when a hundred agents finish within a minute, the web app shows three toasts at most. With
+more, those that only say that something is over go, and one says how many notifications are unread and leads to the inbox, which has
+them all; the newest two that wait for the person (an agent asks, a budget is used up) stay beside it. What the page in front of the
+person says already is marked read in calls of up to 100 (`apps/web/src/notifications/many-at-once.ts`).
+
 **The page is open already.** A link to the page that the person is on changes only the query of the address, so nothing is drawn anew. What goes
 to a place that an address names (a comment thread, a suggestion) hears of such a link with `onLinkWithin()` of the web app's router.
 
@@ -274,6 +286,10 @@ minutes) and for each, after it has made sure that no other run has taken the ro
    wait), and `failed` after 32 attempts, which is about a day: a mail server that is away for the night loses no
    email.
 
+A row of a kind that this release does not know comes from a newer one: both run side by side during an update, and the
+older one runs alone after a step back. It goes back to `pending` for five minutes, without an attempt that counts, until
+a release that knows it takes it. After a day it ends `failed` (`unknown template …`).
+
 A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
 claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
 `<outbox id>@<sender's domain>`) can recognise the second copy.
@@ -307,6 +323,8 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   the button is the cell of a table (`inMailWidth` and `mailButton` in `packages/agent-spec/src/mails/form.ts`; the
   emails of the Runtime and the designs of Studio use the same two). Every other program gets a width that fits a
   telephone. Before the heading stands the first sentence, hidden: lists of emails show it beside the subject.
+- People press Reply under "Anna asks you ...", and think that Anna gets it. So the first line of every footer says who gets
+  a reply: nobody, or the mailbox of `PLATFORM_EMAIL_REPLY_TO`, and never the people whom the email names.
 - `Auto-Submitted` and `X-Auto-Response-Suppress` say that a program wrote the email, so nobody's holiday reply comes back.
 - A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
   organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
@@ -329,9 +347,10 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 ### Digests
 
-A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
+A batched type (`company_map.watch_stopped`, `member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
-`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.promotion.decided`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.test_bug.assigned`, `studio.agents.nobody`, `studio.answer.not_right`, `studio.finding.given`, `studio.library.decided`, `studio.note.named`, `studio.promotion.decided`, `studio.proposal.decided`, `studio.release.decided`, `studio.rules.decided`,
+`studio.unit.no_administrator`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
 about a document, each with its link, then "and N more", and a link
@@ -361,11 +380,40 @@ the default limits in the time `email-outbox.integration.ts` prints (the fake cl
 - `smtp`: `PLATFORM_SMTP_URL` with `nodemailer` (MIT-0, pinned in `apps/platform-api/package.json`). The local stack
   sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
   TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
-  for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
+  for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient. So is
+  a no to the login (530, 534, 535, 538) or to the sender (Microsoft's 5.7.60 and 5.2.252): that is a fault of the
+  settings, and the emails that wait go out after the repair.
   `production` accepts only `smtp` and `none`.
 - `none`: an installation of its own [without a mail server](single-customer.md#without-a-mail-server). No email is
   put into `email_outbox`, so none waits, and whatever asks for one says that none goes out. The same happens while
   an administrator has the outgoing connection `mail` switched off.
+
+#### A mailbox of Microsoft 365
+
+Microsoft ends the sign-in with a password for programs that send emails: it is switched off
+[by default from the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835),
+and an administrator can switch it on again for a time. From then on a password is answered with
+`535 5.7.139 Authentication unsuccessful, basic authentication is disabled`. The platform can sign in as an application of
+your company instead. An administrator does steps 1 to 4 of
+[A mailbox of Microsoft 365](../agents/approvals.md#a-mailbox-of-microsoft-365) once, which are the same for the Agent
+Runtime. Then set:
+
+```sh
+PLATFORM_SMTP_URL=smtp://agents%40example.com@smtp.office365.com:587?requireTLS=true   # the mailbox, and no password
+PLATFORM_SMTP_MICROSOFT_TENANT=example.onmicrosoft.com
+PLATFORM_SMTP_MICROSOFT_CLIENT_ID=00000000-0000-0000-0000-000000000000
+PLATFORM_SMTP_MICROSOFT_CLIENT_SECRET=…   # its value, not the id beside it. Or a certificate, or the token of a pod (platform-api.md)
+PLATFORM_EMAIL_FROM="Agents <agents@example.com>"   # another address than the mailbox needs the right SendAs
+```
+
+- The platform asks `login.microsoftonline.com` for a token, which lasts about an hour, and keeps it in memory only. A
+  token that the mail server does not take is asked for once more.
+- While there is no token, or the mailbox does not let the application in, emails wait as for a mail server that is away.
+  `last_error` of the row in `email_outbox`, and the log line of a sign-in code, say why: `No sign-in to the mailbox at
+  Microsoft 365: The app's secret has expired. (AADSTS7000222)`.
+- A secret ends after two years at most. Write its day into the calendar of whoever looks after the platform.
+- Built with Microsoft's pages of 1 January 2027, and tested against a made-up mail server and a made-up sign-in. It was
+  not tried at Microsoft 365 itself.
 
 The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
 

@@ -4,9 +4,10 @@
  * a text, or a day that another one has written so, is let through and read afterwards.
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { dayAfter } from './clock.ts'
-import { beginAt, partsOf, type DocumentField, type DocumentRows } from './document-rows.ts'
-import { Beside, withoutLists, type Part } from './documents.ts'
+import { dayAfter, FAR } from './clock.ts'
+import { beginAt, nameOf, partsOf, type DocumentField, type DocumentRows } from './document-rows.ts'
+import { Beside, withoutLists, WRITABLE, type Part } from './documents.ts'
+import { textOf } from './write.ts'
 
 type Filter = { [name: string]: Part }
 /** Values between two ends, and besides them those of these types. */
@@ -55,13 +56,21 @@ function looksOf(rows: DocumentRows, expr: Expr, own: string, mayUse: (as: strin
     const all = others.map((right) => looksOf(rows, { kind: 'compare', op: '==', left: of!, right, from: expr.from, to: expr.to }, own, mayUse))
     return all.every((one) => one !== null) ? [{ filter: oneOf(all.map((one) => written(one)!)) }] : null
   }
+  const words = expr.kind === 'call' ? WORDS[expr.name] : undefined
+  if (expr.kind === 'call' && words) {
+    const field = rows.field(nameOf(expr.args[0]!), own)
+    return field.sort === 'text' && mayUse(field.as) ? [{ filter: anyCase(rows, withoutLists(field.path), textOf(expr.args[1]!), words) }] : null
+  }
   if (expr.kind !== 'compare' || expr.op === '!=') return null
   const [op, left, right] = rows.sides(expr, own)
   const field = left.is === 'text field' || left.is === 'day field' || left.is === 'number' ? left.field : null
   if (!field || !mayUse(field.as)) return null
   const path = withoutLists(field.path)
-  if (left.is === 'text field') return right.is === 'text' && op === '==' ? sameText(rows, path, right.text) : null
-  if (left.is === 'day field') return right.is === 'day' ? [dayLook(field, path, op, right.day)] : null
+  if (left.is === 'text field') return op !== '==' ? null : right.is === 'text' ? sameText(rows, path, right.text) : right.is === 'address' ? [{ filter: anyCase(rows, path, right.text, 'whole') }] : null
+  if (left.is === 'day field') {
+    const look = right.is === 'day' ? dayLook(field, path, op, right.day) : null
+    return look && [look]
+  }
   if (right.is !== 'number' || right.fixed === null) return null
   const near = around(right.fixed)
   if (!near) return null
@@ -84,6 +93,11 @@ function around(text: string): { low: Beside; high: Beside } | null {
   return { low: new Beside('about', String(value - more)), high: new Beside('about', String(value + more)) }
 }
 
+const WORDS: Readonly<Record<string, 'whole' | 'begin'>> = { same_word: 'whole', begins_word: 'begin' }
+/** A text in which capitals do not count: an address, or what somebody looks for. Its first letters are in the index in one of few ways. A number and an id can be this text too when somebody writes them down. */
+const anyCase = (rows: DocumentRows, path: string, text: string, where: 'whole' | 'begin'): Filter =>
+  ({ $or: [{ [path]: { $in: rows.texts.beside(text, 'begins'), $regex: rows.pattern(text, where), $options: 'i' } }, { [path]: { $type: [...WRITABLE] } }] })
+
 /** Everything that is this text when somebody writes it down: also a number, yes or no, a time and an id. */
 function sameText(rows: DocumentRows, path: string, text: string): Look[] | null {
   if (/^-?(infinity|nan)$/i.test(text)) return null
@@ -97,8 +111,17 @@ function sameText(rows: DocumentRows, path: string, text: string): Look[] | null
   return [{ filter: near ? { $or: [same, { [path]: { $gte: near.low, $lte: near.high } }] } : same }]
 }
 
-function dayLook(field: DocumentField, path: string, op: string, day: string): Range {
+/** What is beyond the last day there is counts as this day, and what is before the first one as that one, so there the range is open. */
+function dayLook(field: DocumentField, path: string, op: string, day: string): Range | null {
+  if (field.isInDigits) {
+    const digits = new Beside('about', day.replaceAll('-', ''))
+    const ends = op === '==' ? { $gte: digits, $lte: digits } : op === '>=' ? { $gte: digits } : op === '>' ? { $gt: digits } : op === '<' ? { $lt: digits } : { $lte: digits }
+    return { path, ends, types: ['string', 'timestamp', 'date'] }
+  }
   const begin = (one: string): Beside => beginAt(one, field.sort === 'day' ? field.clocks.from : field.clocks.to)
-  const ends = op === '==' ? { $gte: begin(day), $lt: begin(dayAfter(day)) } : op === '>=' ? { $gte: begin(day) } : op === '>' ? { $gte: begin(dayAfter(day)) } : op === '<' ? { $lt: begin(day) } : { $lt: begin(dayAfter(day)) }
+  const from = day !== FAR.first && { $gte: begin(day) }
+  const until = day !== FAR.last && { $lt: begin(dayAfter(day)) }
+  const ends: { [name: string]: Part } = op === '==' ? { ...from, ...until } : op === '>=' ? { ...from } : op === '>' ? { $gte: begin(day === FAR.last ? day : dayAfter(day)) } : op === '<' ? { $lt: begin(day) } : { ...until }
+  if (Object.keys(ends).length === 0) return null
   return { path, ends, types: ['string', 'timestamp'] }
 }

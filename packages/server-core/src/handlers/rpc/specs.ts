@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, watch, writeFileSync, type FSWatcher } from 'fs'
+import { existsSync, readdirSync, watch, writeFileSync, type FSWatcher } from '@nexgile/shared/utils/guarded-fs'
 import { dirname, join, resolve } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -10,6 +10,7 @@ import { getTaskRunner } from './task-runners'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import { setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import type { HandlerDeps } from '../handler-deps'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.LIST,
@@ -397,7 +398,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
     const prompt = buildSyncFilesPrompt({
       specName: spec.name,
       specDir: `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}`,
-      parsed: parseTasksMd(readFileSync(tasksPath, 'utf-8')),
+      parsed: parseTasksMd(readProjectText(tasksPath)),
       firstDocFile: spec.type === 'bugfix' ? 'bugfix.md' : 'requirements.md',
     })
     if (!prompt) return { sessionId: null }
@@ -420,7 +421,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
           asksPerson: () => deps.sessionManager.pendingPermissionAsks(session.id).length > 0,
         })
         // Re-read: the file may have changed while the agent looked at the code
-        const markdown = readFileSync(tasksPath, 'utf-8')
+        const markdown = readProjectText(tasksPath)
         const verdict = parseSyncFilesReply(reply, parseTasksMd(markdown))
         if (!verdict) {
           push({ marked: [], partial: [], notes: {}, error: 'The agent did not answer with the list of implemented tasks.' })

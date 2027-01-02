@@ -10,14 +10,14 @@ const toolNames = (body: unknown): string[] => ((body as { tools?: Array<{ funct
 /** What the model was offered to ask the map with. */
 export const mapToolsOf = (body: unknown): string[] => toolNames(body).filter((name) => name.endsWith(TOOL))
 
-/** Asks the map what somebody says after "Map:", and puts the block of the answer into its message. `told`: what the tool said to it, in order. */
-export const mapAgent = (told: string[] = []): FakeResponder => (body) => {
+/** Asks the map what somebody says after "Map:", and puts the block of the answer into its message. `told`: what the tool said to it, in order. `organisation`: the one that it asks in, where the person has several. */
+export const mapAgent = (told: string[] = [], organisation?: string): FakeResponder => (body) => {
   const [, question] = /Map: (.+)/.exec(lastUserText(body)) ?? []
   if (!question) return undefined
   // the name of the chat is a question of its own
   if (toolNames(body).length === 0) return { content: 'Numbers of December' }
   const [name] = mapToolsOf(body)
-  if (lastMessageRole(body) !== 'tool') return name ? { toolCalls: [{ name, arguments: { question } }] } : { content: NO_MAP }
+  if (lastMessageRole(body) !== 'tool') return name ? { toolCalls: [{ name, arguments: { question, ...(organisation !== undefined && { organisation }) } }] } : { content: NO_MAP }
   const { messages } = body as { messages: Array<{ content: unknown }> }
   const said = JSON.stringify(messages.at(-1)!.content)
   told.push(said)

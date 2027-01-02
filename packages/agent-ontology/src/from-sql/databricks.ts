@@ -1,5 +1,5 @@
 /** Reads what a Databricks says about itself. Only the tables of the catalogue that the connection names. The same answers as `postgres.ts`. */
-import { asNumber, asText, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
+import { asNumber, asText, orNothing, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { countsOf, plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
 
@@ -124,6 +124,10 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
         left join information_schema.key_column_usage o on o.constraint_catalog = r.unique_constraint_catalog and o.constraint_schema = r.unique_constraint_schema and o.constraint_name = r.unique_constraint_name and o.ordinal_position = u.position_in_unique_constraint
         where ${only('k.table_schema', 'k.table_name')} order by k.table_schema, k.table_name, k.constraint_name, u.ordinal_position`,
       )
+      // the two name the function that hides something, and not what it does for this account
+      const hiding = (what: string) => orNothing(() => about(what))
+      const masks = await hiding(`select m.table_schema as \`schema\`, m.table_name as \`table\`, m.column_name as name from information_schema.column_masks m where ${only('m.table_schema', 'm.table_name')}`)
+      const filters = await hiding(`select f.table_schema as \`schema\`, f.table_name as \`table\` from information_schema.row_filters f where ${only('f.table_schema', 'f.table_name')}`)
       // the catalogue knows no number of rows. It answers "how many" out of what it keeps about the files of a table, without reading them
       const counted = await countsOf(connection, databricksSql, there.filter((one) => heads.get(tableKey(one))!.kind !== 'FOREIGN' && !isView(heads.get(tableKey(one))!)))
       const described = there.map((one): TableDescription => {
@@ -141,7 +145,8 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
           ...(comment ? { comment } : {}),
           rows: counted.get(tableKey(one)) ?? unknown,
           readable: true,
-          columns: columns.filter(isOf).map(columnFrom),
+          ...(filters.some(isOf) ? { someRowsOnly: true as const } : {}),
+          columns: columns.filter(isOf).map(columnFrom).map((column) => (masks.some((row) => isOf(row) && row.name === column.name) ? { ...column, masked: 'maybe' as const } : column)),
           primaryKey: primary.length > 0 ? primary : null,
           uniqueKeys: [],
           foreignKeys: links,

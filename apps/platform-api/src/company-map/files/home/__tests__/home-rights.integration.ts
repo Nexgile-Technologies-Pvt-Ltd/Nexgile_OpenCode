@@ -1,5 +1,6 @@
 /** Who may see and choose the home of the company map (USE-9): whoever reads the repository reads the whole map. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { whileShut } from '../../../../../test/helpers/shut-organisation.ts'
 import { COMPANY_MAP_FLAG } from '../../../flag.ts'
 import { putDrafts } from '../../../drafts.ts'
 import { smallMap } from '../../__tests__/files-world.ts'
@@ -203,6 +204,27 @@ describe('a repository', () => {
     expect((await h.shown()).problem).toBeNull()
   })
 
+  test('of an organisation without the map does not stand before the others, however long it is due', async () => {
+    const [sql, B] = [h.w.t.admin, h.c.orgB.id]
+    const copy = async (table: string, of: string, others: Record<string, unknown>) =>
+      sql.unsafe(`insert into ${table} select (jsonb_populate_record(null::${table}, to_jsonb(s) || $1::text::jsonb)).* from ${table} s where ${of}`, [JSON.stringify({ org_id: B, ...others })])
+    const [installation, repository] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const [{ installation_id: first }] = (await sql`select installation_id from repositories where id = ${h.repositoryId}`) as unknown as [{ installation_id: string }]
+    await copy('git_installations', `id = '${first}'`, { id: installation, external_id: '43' })
+    await copy('repositories', `id = '${h.repositoryId}'`, { id: repository, installation_id: installation, external_id: '50002' })
+    await copy('company_map_homes', `org_id = '${h.A}'`, { repository_id: repository, next_at: new Date(h.w.clock.now - 30 * 86_400_000), lease_until: null })
+    await sql`update company_map_homes set next_at = ${new Date(h.w.clock.now)}, lease_until = null where org_id = ${h.A}`
+    const ordered = async (isOn: (orgId: string) => boolean) => {
+      await sql`delete from jobs where kind = 'company_map.home'`
+      const count = await orderLooks({ ...h.env, isOn }, 1)
+      return [count, ...((await sql`select org_id from jobs where kind = 'company_map.home'`) as unknown as Array<{ org_id: string }>).map(({ org_id }) => org_id)]
+    }
+    expect(await ordered(() => true)).toEqual([1, B])
+    expect(await ordered((orgId) => orgId !== B)).toEqual([1, h.A])
+    await sql`delete from git_installations where id = ${installation}`
+    await sql`delete from company_map_homes where org_id = ${B}`
+  })
+
   test('of an organisation without the map is left alone', async () => {
     const on = h.env.isOn
     // also the look that somebody asked for a moment before
@@ -217,6 +239,7 @@ describe('a repository', () => {
     expect([await asked(), await orderLooks(h.env)]).toEqual([wanted, 0])
     h.env.isOn = on
     expect((await h.shown()).lookedAt).toBe(before)
+    await whileShut(h.w.t.admin, h.A, async () => expect(await orderLooks(h.env)).toBe(0))
     expect(await orderLooks(h.env)).toBe(1)
     await h.w.t.admin`update feature_flags set rules = ${{ enabled: false, percent: 0 }} where key = ${COMPANY_MAP_FLAG}`
     await h.w.deps.flags.refresh()

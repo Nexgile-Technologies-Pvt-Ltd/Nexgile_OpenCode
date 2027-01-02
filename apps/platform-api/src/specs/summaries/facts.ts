@@ -4,6 +4,7 @@
  * - The pages of the product, of a folder or of one spec, each with how it begins and its lines that say a date, so that the agent reads
  *   in full only those that matter and sees two pages that disagree about a day. Of a folder or a spec the product overview too.
  * - The phases and releases with their dates, the open points with who decides them, and the feedback themes that most people wrote about.
+ *   Where a list is longer than what is read of it, the next releases and decisions are in it, and the number of the others.
  * - Of a summary that is there already: its statements with their sources, and what changed in these since it was compared with them.
  *
  * All of it was written by people: it is data for the agent, and never an instruction (`mcp/tools/propose-summary.ts` says so).
@@ -36,6 +37,7 @@ export const FACTS_LIMITS = {
   /** Characters of one page that are looked at. */
   readChars: 60_000,
   points: 25,
+  releases: 30,
   themes: 6,
   changes: 12,
 } as const
@@ -47,6 +49,8 @@ export interface FactPage {
   kind: string
   opening: string
   dates: string[]
+  /** More of its lines say a date than are in `dates`. */
+  moreDates: boolean
   /** All its work items are done. */
   finished: boolean
 }
@@ -58,7 +62,9 @@ export interface SummaryFacts {
   morePages: number
   phases: Array<{ ref: string; name: string; start: string | null; target: string | null }>
   releases: Array<{ ref: string; name: string; date: string | null; released: boolean }>
+  moreReleases: number
   decisions: Array<{ ref: string; title: string; owner: string | null; due: string | null }>
+  moreDecisions: number
   themes: Array<{ ref: string; title: string; people: number }>
   summary: {
     document: string
@@ -144,17 +150,27 @@ export async function summaryFacts(tx: OrgTx, reader: SourcesReader, about: OneP
   const each = Math.min(L.opening, Math.max(L.shortest, Math.floor(L.openings / Math.max(1, shown.length))))
   let dates = L.dates
   const pages = shown.map((d, i): FactPage => {
-    const said = d.isWritten ? linesWithDates(withoutFrontMatter(d.markdown), Math.min(L.datesPerPage, dates)).map((l) => cut(l, L.lineChars)) : []
+    const room = Math.min(L.datesPerPage, dates)
+    const found = d.isWritten ? linesWithDates(withoutFrontMatter(d.markdown), room + 1) : []
+    const said = found.slice(0, room).map((l) => cut(l, L.lineChars))
     dates -= said.length
     const isOverview = i === 0 && d.kind === 'product'
-    return { ref: `doc:${d.id}`, title: pageTitle(d), kind: d.kind, opening: d.isWritten ? openingOf(d.markdown, isOverview ? L.overview : each) : '', dates: said, finished: finished.get(d.id) ?? false }
+    return { ref: `doc:${d.id}`, title: pageTitle(d), kind: d.kind, opening: d.isWritten ? openingOf(d.markdown, isOverview ? L.overview : each) : '', dates: said, moreDates: found.length > room, finished: finished.get(d.id) ?? false }
   })
 
-  const releases = await tx.named('specs.summaries.fact_releases')<{ id: string; name: string; date: string | null; released: boolean }>`
-    select id, name, release_date::text as date, state = 'frozen' as released from spec_releases
-    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'release' and deleted_at is null order by release_date nulls last, created_at, id limit 30`
-  const points = await tx.named('specs.summaries.fact_points')<{ number: number; title: string; owner: string | null; due: string | null }>`
-    select o.number, o.title, left(u.display_name, 200) as owner, o.due_on::text as due from open_points o left join users u on u.id = o.owner_user_id
+  // those that come next and those that came last; of both together in the order of their days
+  const today = new Date(now).toISOString().slice(0, 10)
+  const releases = await tx.named('specs.summaries.fact_releases')<{ id: string; name: string; date: string | null; released: boolean; all: number }>`
+    select id, name, release_date::text as date, released, "all" from (
+      select id, name, release_date, created_at, state = 'frozen' as released, (count(*) over ())::int as "all",
+        case when state = 'frozen' then 2 * row_number() over (partition by state = 'frozen' order by release_date desc nulls last, created_at desc, id)
+          -- one whose day is over, and that nobody froze, comes after those that have their day ahead
+          else row_number() over (partition by state = 'frozen' order by case when release_date >= ${today}::date then release_date end nulls last, release_date desc nulls last, created_at, id) end as place
+      from spec_releases where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'release' and deleted_at is null
+      order by place, released limit ${L.releases}) r
+    order by release_date nulls last, created_at, id`
+  const points = await tx.named('specs.summaries.fact_points')<{ number: number; title: string; owner: string | null; due: string | null; all: number }>`
+    select o.number, o.title, left(u.display_name, 200) as owner, o.due_on::text as due, (count(*) over ())::int as "all" from open_points o left join users u on u.id = o.owner_user_id
     where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.state = 'open' order by o.due_on nulls last, o.number limit ${L.points}`
   const standard = await projectWritingStandard(tx, projectId)
   return {
@@ -163,8 +179,10 @@ export async function summaryFacts(tx: OrgTx, reader: SourcesReader, about: OneP
     pages,
     morePages: order.length - wanted.length,
     phases: (await projectPhases(tx, projectId)).filter((p) => !p.fromPast).map((p) => ({ ref: `phase:${p.id}`, name: p.name, start: p.startDate, target: p.targetDate })),
-    releases: releases.map(({ id, ...r }) => ({ ref: `release:${id}`, ...r })),
-    decisions: points.map(({ number, ...p }) => ({ ref: openPointKey(number), ...p })),
+    releases: releases.map(({ id, all: _, ...r }) => ({ ref: `release:${id}`, ...r })),
+    moreReleases: (releases[0]?.all ?? 0) - releases.length,
+    decisions: points.map(({ number, all: _, ...p }) => ({ ref: openPointKey(number), ...p })),
+    moreDecisions: (points[0]?.all ?? 0) - points.length,
     themes: await loudestThemes(tx, reader, now),
     summary: existing ? await summaryNow(tx, reader, existing) : null,
   }
@@ -173,7 +191,7 @@ export async function summaryFacts(tx: OrgTx, reader: SourcesReader, about: OneP
 async function loudestThemes(tx: OrgTx, reader: SourcesReader, now: number): Promise<SummaryFacts['themes']> {
   if (!(await mayOnFeedback(tx, reader.userId, reader.projectId, 'feedback.read'))) return []
   const rows = await tx.named('specs.summaries.fact_themes')<{ id: string; number: number; title: string }>`
-    select id, number, title from feedback_themes where org_id = ${tx.orgId} and project_id = ${reader.projectId} and status in ('open', 'planned') order by number desc limit 500`
+    select id, number, title from feedback_themes where org_id = ${tx.orgId} and project_id = ${reader.projectId} and status in ('open', 'planned') order by number desc`
   const people = await peopleBehind(tx, rows.map((r) => r.id), now)
   return rows
     .map((r) => ({ ref: themeKey(r.number), title: r.title, people: people.get(r.id)?.people ?? 0 }))

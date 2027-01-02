@@ -6,12 +6,15 @@
  *   lines of a table, links that lead somewhere, and nothing of ours.
  * - Another document of ours gets it as it was, and one Undo takes it out; a comment gets its Markdown.
  * - A spreadsheet gets every value of a table as it is on the page (`sheet-cell.ts`).
+ * - A text that is only read goes out in the same way: an older version, a variant, a document of a frozen release, a template.
  * - A cut puts the same on the clipboard. Text with suggestions that wait is copied as it stands.
  */
-import type { Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import type { Locator, Page } from '@playwright/test'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorContent, editorMarkdown, editorSpec, openDocument, pasteHtml, seedDocument, seedDocuments, selectText } from './support/spec-editor.ts'
-import { expect, test } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
+import { clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { steady } from '../support/waits.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -228,4 +231,70 @@ test('a table in a spreadsheet: every value as it is on the page, and nothing in
   await expect.poll(() => editorMarkdown(page, 'design')).toContain(`The end\n\n# Design\n\n${table.replace('---', ':---').replace('"https://example.com"', '"[https://example.com](https://example.com)"')}`)
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => editorMarkdown(page, 'design')).toBe(before)
+})
+
+test('a text that is only read: an older version, a variant, a document of a frozen release and a template go out as the editor\'s own do', async ({ browser, browserName, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'CR')
+  const { orgId, orgSlug } = team
+  const at = { orgId, projectId: target.project.id }
+  const client = clientOf(team)
+  const text = `# Requirements\n\n## Requirement 1: Saved basket\n\n**User Story:** As a customer, I want my basket kept, so that I can go on later.\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL keep a basket.\n2. THE SYSTEM SHALL say so, as [the design](design.md) has it.\n\n| Article | Value |\n| --- | --- |\n| A1 | 00123 |\n| A2 | =1+1 |\n\nThe end.\n`
+  await seedDocuments(team, [{ document: target.documents.requirements!, markdown: text }, { document: target.documents.design!, markdown: '# Design\n\nBefore\n' }], { links: true })
+  const version = await client.call('specs.versions.create', { params: { orgId, documentId: target.documents.requirements! }, body: { name: 'First' } })
+  const { release } = await client.call('specs.releases.create', { params: at, body: { name: 'Offer', kind: 'baseline', freeze: true } }, { idempotencyKey: randomUUID() })
+  const { version: none } = await client.call('specs.variants.get', { params: at })
+  await client.call('specs.variants.put', { params: at, body: { dimensions: [{ name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'AT', name: 'Austria' }] }], version: none } })
+  const { page } = team.people[EDITOR]!
+
+  /** Marks the second criterion and all behind it, as somebody does with the mouse, and copies it. */
+  const copied = async (text: Locator): Promise<Found> => {
+    let found!: Found
+    await expect(async () => {
+      await text.evaluate((element) => {
+        const range = document.createRange()
+        range.setStart(element.querySelectorAll('ol > li')[1]!.querySelector('p')!.firstChild!, 0)
+        range.setEnd(element, element.childNodes.length)
+        getSelection()!.removeAllRanges()
+        getSelection()!.addRange(range)
+      })
+      await page.keyboard.press('ControlOrMeta+c')
+      found = await elsewhere(page)
+      // the links of a text that is only read are read with it
+      expect(found.links).toHaveLength(1)
+    }).toPass({ timeout: 30_000 })
+    return found
+  }
+  const isWhole = (found: Found, leadsTo: RegExp) => {
+    expect(found.text).toBe('2. THE SYSTEM SHALL say so, as the design has it.\n\nArticle\tValue\nA1\t00123\nA2\t=1+1\n\nThe end.')
+    expect(found.lists).toEqual([['2', 1]])
+    expect(found.tables).toEqual(['1'])
+    expect(found.links).toEqual([[expect.stringMatching(leadsTo), 'the design']])
+    expect(found.ours).toEqual([])
+    if (browserName !== 'webkit') for (const value of ['00123', '=1\\+1']) expect(found.html).toMatch(new RegExp(`<td[^>]*x:str[^>]*>${value}</td>`))
+  }
+  const design = new RegExp(`^${stack.web}/o/[^/]+/specs/CR/s/[^/]+/design$`)
+
+  await openShown(page, team, `${specsPaths.project(orgSlug, 'CR')}/releases/${release.id}/${target.documents.requirements!}`, page.locator('[data-frozen-document]'))
+  isWhole(await copied(page.locator('[data-frozen-document]')), new RegExp(`^${stack.web}/o/[^/]+/specs/CR/releases/${release.id}/${target.documents.design!}$`))
+
+  await openDocument(page, team, target, 'requirements')
+  await page.locator('[data-variant-select]').first().selectOption('DE')
+  isWhole(await copied(page.locator('[data-variant-text]')), design)
+  await page.locator('[data-variant-select]').first().selectOption({ index: 0 })
+
+  await openPanel(page, 'history')
+  await page.locator('[data-history-row]').filter({ has: page.locator('[data-history-name]', { hasText: 'First' }) }).locator('[data-history-open]').click()
+  isWhole(await copied(page.locator(`[data-version-preview="${version.id}"] [data-version-content]`)), design)
+
+  // a template is a page of its own: it has no file beside it to which a link leads
+  await openShown(team.owner.page, team, `${specsPaths.project(orgSlug, 'CR')}/settings/templates?tab=feature`, team.owner.page.locator('[data-feature-template]').getByRole('textbox'))
+  const template = team.owner.page.locator('[data-template-page]').first()
+  await template.click()
+  await team.owner.page.keyboard.press('ControlOrMeta+a')
+  await team.owner.page.keyboard.press('ControlOrMeta+c')
+  const words = await elsewhere(team.owner.page)
+  expect(words.ours).toEqual([])
+  expect(words.html).toMatch(/<h2[ >]/)
 })

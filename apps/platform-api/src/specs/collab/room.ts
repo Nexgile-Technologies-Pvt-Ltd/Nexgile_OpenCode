@@ -559,6 +559,9 @@ export class Room {
     for (const e of entries) {
       const owner = this.awarenessOwners.get(e.clientId)
       if ((owner && owner !== conn) || this.remoteAwareness.has(e.clientId)) continue
+      // One connection is one person on the page: whoever only reads could fill it with made-up ones. And a page that heard nothing of somebody for 30 seconds
+      // says that they are gone; about somebody who is not here that is no word of this connection
+      if (!owner && (e.state === null || conn.awarenessIds.size > 0)) continue
       const state = e.state === null ? null : { ...e.state, user: conn.user }
       if (state && Buffer.byteLength(JSON.stringify(state)) > MAX_AWARENESS_STATE_BYTES) continue
       if (!owner) {

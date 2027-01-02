@@ -12,6 +12,8 @@ const SMALL_BYTES = 250_000
 const MOST_OF_ONE = 100_000_000
 /** Whoever comes in will soon hold more, and is not sent away for it at once. */
 const FULL_ENOUGH = 0.8
+/** With so much in it, no new run should begin: each one that is at work will hold more, and a thousand small ones take five times of what they keep. */
+const ENOUGH_FOR_NEW = 0.3
 const LOOK_EVERY_MS = 1_000
 
 /** What works on a run here. */
@@ -46,6 +48,11 @@ export class Room {
     /** Hears how many runs wait for room, whenever there is one more. */
     private readonly onWait: (runs: number) => void = () => {},
   ) {}
+
+  /** Nobody new should come. */
+  get isFilled(): boolean {
+    return this.waiting > 0 || this.taken > this.mostBytes * ENOUGH_FOR_NEW
+  }
 
   place(since: number): Place {
     return { since, bytes: 0, state: 'new', guest: null }

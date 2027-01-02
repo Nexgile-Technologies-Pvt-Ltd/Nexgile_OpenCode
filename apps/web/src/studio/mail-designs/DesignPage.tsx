@@ -121,7 +121,7 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
           )}
         </div>
       </header>
-      <SaidHere>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-design-done="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-design-done="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {asks === null && <Refused error={refused} problemOf={designProblem} />}
       {!written && error === null && <LoadingRows label={t('studio.mailDesigns.readingOne')} />}

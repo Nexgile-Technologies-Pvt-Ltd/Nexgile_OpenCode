@@ -150,7 +150,8 @@ export function ChatInputZone({
       'mx-auto w-full mt-1',
       // The card lines up with the transcript's text edge: the 16px gutter in compact, the column's
       // 24px gutters on desktop, where the controls row under the card sits close to the window edge
-      compactMode ? 'px-gutter pb-gutter' : 'px-3 @xs/panel:px-6 pb-2.5',
+      // (10px: the row has 4 of them itself, for the focus rings; a decision takes the row's place)
+      compactMode ? 'px-gutter pb-gutter' : cn('px-3 @xs/panel:px-6', inputProps.structuredInput ? 'pb-2.5' : 'pb-1.5'),
       className,
     )}>
       {shouldShowOptionBadges && (

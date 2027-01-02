@@ -38,7 +38,7 @@ With a [company map](company-map.md) the agent looks there first and asks with i
 - **When there is an approved number and the agent did not take it**, it gets no card at first and hears which number it is. If it stays with its own, the card names the approved number, says that
   this answer does not use it, and gives the reason of the agent.
 - **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
-
+- **Something is not right?** **This is wrong** stands on the card, with the right number or in your own words, and you hear [what became of it](company-map-wrong-answers.md).
 - **Beside the chat, under "How it was worked out"**, stands the same with more room: a small picture of the number and its things, and below it each entry with its formula, its sentence and who
   approved it. Press on a box of the picture, and its entry opens. When the chat asked a source after that without the map, the panel says so.
 
@@ -91,10 +91,36 @@ An answer can be **kept as a page**. It has a title, the statement, the second w
 - **Opening it asks the database again**, with the rights of whoever opens it. A page can also open with its kept numbers; then it says when they were asked, and a
   button asks again.
 - **Who may not ask the database sees no page of it**, not even its title. Kept numbers are shown only while what may be seen in the database is what it was when they
-  were kept: after a column was hidden, the page asks again and shows no old number.
+  were kept: after a column was hidden, or after somebody said [by which clock](data-connections.md#times-without-a-zone) the database writes its times, the page asks again and shows no old number.
 - What an agent said about the numbers of then ("because of the holidays") is not said about new ones.
 - Whoever kept a page changes and deletes it. Owners and Admins change and delete all.
 - An answer without a number is not kept.
+
+### A page over the company map
+
+An answer that was asked with the names of the [company map](company-map.md) is kept in the same way, also when it comes out of several sources:
+
+- **The page keeps the question and no statement.** Opened, it asks each of its sources with the rights of whoever opens it, and counts as the map says it today. It is whole or not at all: when one
+  source does not answer, there is no number, and the page says which source it was.
+- **Who may not ask one of its sources sees no page of it.** It is in no list, its address says that nothing is there, and the same goes for an entry of the map that is not for them. While the
+  company map is switched off the page is there for nobody, and its schedules wait.
+- **"Last month" is another month each time**, and the page says which one.
+
+**When something changed in the map**, such as what the number leaves out, the page says what, when and with which version, with the note of whoever approved it. Each person reads it until they press
+**Got it**, for at most 90 days. Older values in the chart are worked out anew with the words of today, and the day of the change is marked in the chart. Where a source has no rows any more for the
+first months, such as one that keeps only the last 90 days, the values of then stay there, and the page says for which months and of which day they are. A change of the formula is not taken for lost
+rows: the page asks the sources for the first day that they have.
+
+### Use the number of the map
+
+A page that counts in SQL of its own stays as it is. When the map has a number that the title, the question or a note of the page names, the page says so to whoever may change it:
+
+1. Press **Use the number of the map**. Where there are several, choose one. The days and the lines (for each month, each region) are those of the page, as far as it says them.
+2. **Try it** asks the number with your rights and shows it, with what the page says now beside it. Nothing is changed by that.
+3. **Use this number** puts it in the place of the old question. The page keeps its title, its address, whoever made it and its schedules. From then on it is a page over the company map, and it is
+   there for whoever may ask the sources of the number. The old question goes away, and the notes on its tables with it.
+
+Lines for each single customer or person cannot be chosen, because others see the page. When somebody else changed the page in the meantime, nothing is done and the page is read again.
 
 ## Each Monday at 8
 
@@ -112,7 +138,13 @@ Each person orders this for themselves, and only they see and change it. The ans
   out: the schedule says which.
 - A question that fails is told to whoever ordered it with the reason. A channel only reads that there is no answer.
 - A channel or a chat that is not there any more stops the schedule, and the person is told in the app.
+- A number that the company map has approved is called **a checked number** in the message too, and not one that was counted in one way.
+- **With several sources** the answer waits until all of them have answered, tried again for at most 12 hours, and is sent whole or not at all. The page says which source did not answer, and when it came
+  after all. When something changed in the map since the last time, the next answer says it once.
+- On a locked phone the first line of such a mail is the question, and never the number.
 - Whoever switches the feature off stops all of it. A time that was more than 12 hours ago when it is on again is left out and not caught up.
+- While a release from before the company map runs, beside a newer one during an update or alone after a step back, an answer over several sources waits for a release that knows the map. After 12
+  hours that time is left out, and the next one comes as always.
 
 ## Where it is in the app
 
@@ -186,6 +218,8 @@ leave out the same rows: read the statement of a number that you decide somethin
 - The notes are in the table `data_notes` ([the schema of the database](database.md)). They go with their connection. They are in the export of the organisation,
   and those that a person wrote are in that person's export.
 - The audit log says who wrote, changed, took over or deleted a note (`data.note_added`, `data.note_changed`, `data.note_deleted`), and never its text.
+- A page over the company map has no connection: `source_ids` names the sources that it reached, `kept_asked` what each of them was asked, without keys and rows, and `map_version_at` the version of its
+  question. Up to which version somebody has read what changed is in `data_page_changes_read`.
 - Kept pages are in `data_pages`, schedules in `data_schedules`, and each time that came in `data_schedule_runs`, for 180 days. They go with their connection, a
   schedule also with its page and its person. The export of a person holds the pages that they kept and their schedules (`data-pages.json`).
 - `data.due` looks once a minute what is due and what has to go on, and `data.by_clock` asks one question and sends its answer. What is said and that it was said are
@@ -197,6 +231,6 @@ leave out the same rows: read the statement of a number that you decide somethin
 - The notifications are `data.answer` and `data.answer_missing` ([notifications](notifications.md)).
 - The limits are in [limits](limits.md).
 - Routes for pages and schedules take a session of a browser and no token: `data.pages`, `data.keepPage`, `data.page`, `data.updatePage`, `data.deletePage`, `data.openPage`,
-  `data.askAgain`, `data.places`, `data.addSchedule`, `data.updateSchedule`, `data.deleteSchedule` and `data.sendNow`.
+  `data.readChanges`, `data.useNumber`, `data.askAgain`, `data.places`, `data.addSchedule`, `data.updateSchedule`, `data.deleteSchedule` and `data.sendNow`.
 - Routes of notes: `data.notes`, `data.addNote`, `data.updateNote` and `data.deleteNote` for people; a token with `data:read` reads them. For a workspace the notes come
   with `runner.data` and `runner.dataAsk`, and `runner.dataNote` proposes one.

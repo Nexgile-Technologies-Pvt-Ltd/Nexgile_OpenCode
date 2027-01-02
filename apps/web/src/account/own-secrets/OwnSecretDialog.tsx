@@ -31,6 +31,7 @@ import { type Membership, useSession } from '../../shell/session'
 import { spaceWording } from '../../shell/space-wording'
 import { isBegun, keepForm, type KeptForm } from './kept-form'
 import { bodyOf, dayIn, faultsOf, formOf, isChangedMeanwhile, type OwnSecretFaults, type OwnSecretField, type OwnSecretForm, refusalOf } from './model'
+import { holdsWords } from '../../shell/find-words'
 
 const INPUT = 'w-full min-w-0 rounded-md border bg-background px-3 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -214,7 +215,7 @@ function Places({ space: { orgId }, id, form, fault, isBusy, onChange }: PlacesP
   const search = useSettled(typed.slice(0, 100), 250)
   const workspaces = useLoaded<Named[]>(`own-secret-workspaces:${orgId}`, async () => (await listAllWorkspaces(platform, orgId)).filter((one) => worksThere({ role: one.myAccess })).map(({ id, name }) => ({ id, name })))
   const repositories = useLoaded<Named[]>(`own-secret-repositories:${orgId}:${search}`, async () => repositoryChoices((await platform.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(search ? { query: search } : {}) } })).items, new Set()))
-  const found = useMemo(() => (workspaces.state.status === 'ready' ? workspaces.state.data.filter((one) => one.name.toLowerCase().includes(typed.toLowerCase())) : []), [workspaces.state, typed])
+  const found = useMemo(() => (workspaces.state.status === 'ready' ? workspaces.state.data.filter((one) => holdsWords(typed, one.name)) : []), [workspaces.state, typed])
   const listed = repositories.state.status === 'ready' ? repositories.state.data : []
   const isLoading = [workspaces, repositories].some(({ state }) => state.status === 'loading')
   const failed = [workspaces, repositories].find(({ state }) => state.status === 'error')

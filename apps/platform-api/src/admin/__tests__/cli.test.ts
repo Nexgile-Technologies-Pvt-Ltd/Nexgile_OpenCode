@@ -30,6 +30,12 @@ const usage = (argv: string[]) => {
 }
 
 describe('parseAdminArgs', () => {
+  test('the new addresses of an installation', () => {
+    expect(parseAdminArgs(['installation', 'addresses', 'list.csv', ...OP])).toEqual({ kind: 'installation.addresses', list: 'list.csv', isSure: false, operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['installation', 'addresses', '-', '--sure', ...OP])).toEqual({ kind: 'installation.addresses', list: '-', isSure: true, operator: 'ops@nexgile.test' })
+    for (const args of [[], ['a.csv'], ['a.csv', 'b.csv', ...OP], ['--sure', ...OP], ['a.csv', '--sure', '--sure', '--name', 'x', ...OP]]) expect(() => parseAdminArgs(['installation', 'addresses', ...args])).toThrow(AdminUsageError)
+  })
+
   test('the commands of step 6', () => {
     expect(parseAdminArgs(['flags', 'list'])).toEqual({ kind: 'flags.list' })
     expect(parseAdminArgs(['flags', 'kill', 'cloud.tasks.start', ...WHY, ...OP])).toEqual({ kind: 'flags.kill', key: 'cloud.tasks.start', reason: 'incident 42', operator: 'ops@nexgile.test' })

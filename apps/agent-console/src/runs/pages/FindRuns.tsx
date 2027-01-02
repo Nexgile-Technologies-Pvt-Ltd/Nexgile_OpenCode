@@ -28,9 +28,9 @@ import { besideTime } from '../cards.ts'
 import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
+import { ActionsOfNumber } from './ActionsOfNumber.tsx'
 import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
 import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
-import { RunColumns } from './RunColumns.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
 import type { RunUsesProps } from './RunUses.tsx'
@@ -51,11 +51,13 @@ const HIDDEN: ReadonlySet<Arranged['sort']> = new Set(['cost', 'saved', 'score']
 const BESIDE = 1280
 const NONE: ReadonlySet<string> = new Set()
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+/** A button above the table, whose dialog is for whoever wants other columns: the table does not wait for it. */
+const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
 /** Below the charts, after a press. */
-const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'inbox.problem', 'runs.find')).RunUses }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'runs.find')).RunUses }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
 
 /** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
 const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
@@ -163,6 +165,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           {mayMakeTests && (found?.runs ?? 0) > 0 && <LinkButton to={makePath(area.id, { filter })}>{t('runs.find.tests')}</LinkButton>}
         </div>
       </div>
+      {filter.search !== undefined && !before && <ActionsOfNumber area={area} number={filter.search} />}
       {found && !found.isComplete && (
         <div className="mb-4">
           <Notice title={t(found.completeFrom === null ? 'runs.find.counting.none' : 'runs.find.counting', { at: found.completeFrom === null ? '' : timesIn(language, timeZone, found.completeFrom, found.completeFrom).moment(found.completeFrom) })}>{t('runs.find.counting.more')}</Notice>
@@ -229,7 +232,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
                   ))}
                 </nav>
                 <div className="ms-auto">
-                  <RunColumns by={by} columns={columns.shown} look={columns.look.data} at={columns.look.at} isOfAddress={columns.isOfAddress} onKeep={columns.keep} refresh={() => void columns.look.refresh()} />
+                  <OpenPage page={COLUMNS} isQuiet by={by} columns={columns.shown} look={columns.look.data} at={columns.look.at} isOfAddress={columns.isOfAddress} onKeep={columns.keep} refresh={() => void columns.look.refresh()} />
                 </div>
                 {(chosen?.look?.hidden ?? 0) > 0 && <p className="basis-full text-label text-secondary">{t('runs.rows.columns.hidden', { count: chosen!.look!.hidden })}</p>}
                 {columns.hasFailed && (
@@ -333,7 +336,7 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
         onSearch(String(new FormData(event.currentTarget).get('search')).trim())
       }}
     >
-      <input name="search" type="search" maxLength={200} defaultValue={search} aria-label={t('runs.list.search')} placeholder={t('runs.find.search')} className={FIELD} />
+      <input name="search" type="search" maxLength={200} defaultValue={search} aria-label={t('runs.list.search')} placeholder={t('runs.list.search')} className={FIELD} />
       <Button type="submit" className="shrink-0">
         {t('runs.list.find')}
       </Button>

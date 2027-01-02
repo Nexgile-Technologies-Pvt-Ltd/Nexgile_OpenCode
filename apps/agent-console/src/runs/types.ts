@@ -71,6 +71,8 @@ export interface RunNames {
   keys: Record<string, string>
   /** The searches of this run in knowledge bases that this person can ask once more, by the ids of the reads: the page of such a search without its receipt. */
   searches?: Record<string, (receipt: string) => string>
+  /** The titles of the knowledge bases in which they search, by their ids. */
+  bases?: Record<string, string>
 }
 
 export interface VariantNames {

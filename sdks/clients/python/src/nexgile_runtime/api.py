@@ -161,6 +161,8 @@ knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
 knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
 knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -337,6 +339,7 @@ runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
+actions.find GET /api/v1/areas/{area}/actions
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
@@ -388,6 +391,7 @@ class _MeAreas(TypedDict, total=False):
     features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
+    isForTests: Any
 
 
 class MeAreas(_MeAreas):
@@ -880,6 +884,7 @@ class StartForm(TypedDict):
     examples: list[StartFormExamples]
     connections: list[StartFormConnections]
     classes: list[StartFormClasses]
+    realSystems: list[str]
 
 
 class _StartRequestWebhook(TypedDict, total=False):
@@ -1613,10 +1618,12 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 class _RunInfo(TypedDict, total=False):
     connections: list[RunInfoConnections]
+    moreChildren: int
     others: RunInfoOthers
     hasTries: bool
     throughKey: RunInfoThroughKey
     searches: dict[str, str]
+    bases: dict[str, str]
     knowledge: list[RunInfoKnowledge]
     facts: RunInfoFacts | None
     budget: RunInfoBudget | None

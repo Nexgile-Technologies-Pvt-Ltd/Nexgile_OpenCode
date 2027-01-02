@@ -340,7 +340,7 @@ describe('which model did which step', () => {
     const { key } = await h.newItem()
     const other = await runOf(key)
     const bad = [{ role: 'boss', model: BIG, costUsd: 1 }] as unknown as Told['models']
-    expect(tell(other, [did('build', bad)])).rejects.toThrow()
+    await expect(tell(other, [did('build', bad)])).rejects.toThrow()
     expect(((await shown(other.id)).steps as CloudRunStep[]).every((s) => s.models.length === 0)).toBe(true)
   })
 })

@@ -2,10 +2,12 @@
  * What a query says about each row: its conditions, and the values that are worked out in each of them. It makes trees of the same language as the conditions
  * of a package, so that one program writes both for every database. A column stands in them as `t0.region`.
  */
+import { startOf } from '../cut/index.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
 import { allOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
+import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
 import { dayIn, unitIn } from './days.ts'
 import type { AskedExpr, CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
@@ -80,6 +82,15 @@ export interface PeriodUsed extends Days {
   field: string
 }
 
+/** The numbers of the company that count the rows of a table, each row once. Those that nobody may ask here are none of them. */
+export const numbersOfRows = ({ numbers, overThings }: Askable, { id }: AskableTable): Array<AskableNumber | AskableAcross> =>
+  [...numbers, ...(overThings?.numbers ?? []).filter(({ number }) => number !== null)].filter(({ table, written }) => table === id && written.formula === 'count()')
+/** The one that counts the rows of a table of this query, all of them if there is one. */
+export function countOf({ askable, used }: Scope): { name: string; table: string } | null {
+  const of = used.flatMap(({ table }) => numbersOfRows(askable, table).map(({ name, written }) => ({ name, table: table.id, where: written.where })))
+  return of.find(({ where }) => where === null) ?? of[0] ?? null
+}
+
 export class Rows {
   /** The days that words stand for, so that an answer can name them. */
   readonly periods: PeriodUsed[] = []
@@ -116,9 +127,16 @@ export class Rows {
         return value.expr
       }
       case 'call': return this.called(expr)
-      case 'rows': return this.fail('not_allowed', 'EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.', expr)
+      case 'rows': return this.fail('not_allowed', `EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.${this.besideFilter()}`, expr)
       default: return this.fail('wrong_type', 'A condition has to stand here, such as region = \'DE\'.', expr)
     }
+  }
+
+  /** A share of the rows that have another row: only a number of the company takes EXISTS behind it. */
+  private besideFilter(): string {
+    // who counts rows is told the number that counts them, and not one that adds up something else
+    const name = (countOf(this.scope) ?? this.scope.askable.numbers.find(({ table }) => this.scope.used.some((used) => used.table.id === table)))?.name
+    return name === undefined ? '' : ` Only a number of the company takes it in its FILTER: ${name} FILTER (WHERE EXISTS (…)) / ${name}.`
   }
 
   private called(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
@@ -150,14 +168,14 @@ export class Rows {
   }
   /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. */
   private daysHere(span: AskedExpr | undefined): string {
-    const words = span?.kind === 'text' ? span.value.slice(0, 60).replaceAll("'", "''") : 'last month'
+    const words = span?.kind === 'text' ? startOf(span.value, 60).replaceAll("'", "''") : 'last month'
     const days = this.scope.used.flatMap(({ table, called }) => [...new Set(this.scope.askable.numbers.flatMap((one) => (one.table === table.id && one.day !== null ? [`${called}.${one.day}`] : [])))])
     return (days.length === 0 ? ['order_day'] : days.slice(0, 4)).map((one) => `during(${one}, '${words}')`).join(' or ')
   }
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {
     if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
-    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${span.value.slice(0, 60)}" are. There are ${PERIOD_HELP}`, span)
+    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${startOf(span.value, 60)}" are. There are ${PERIOD_HELP}`, span)
     if (!this.periods.some(({ words, field }) => words === span.value && field === path)) this.periods.push({ words: span.value, field: path, ...days })
     return days
   }
@@ -186,7 +204,7 @@ export class Rows {
     if (inside === undefined || inside.includes('_')) return this.fail('bad_pattern', 'LIKE knows a beginning (\'Mu%\') and a part (\'%ler%\'), and no other pattern.', spot)
     if (inside.trim() === '') { const missing = call('is_missing', [this.textIn(of).expr], spot); return begin === '' && end === '' ? missing : not(missing) }
     if (begin === '' && end === '') return this.compared('=', { kind: 'call', name: 'lower', args: [of], isDistinct: false, only: null, from: of.from, to: of.to }, { kind: 'text', value: inside, ...spot }, spot)
-    if (begin !== '' && end === '') this.fail('bad_pattern', `An end cannot be asked for alone. Write '%${inside.slice(0, 40)}%' for a part.`, spot)
+    if (begin !== '' && end === '') this.fail('bad_pattern', `An end cannot be asked for alone. Write '%${startOf(inside, 40)}%' for a part.`, spot)
     return this.holds(begin === '' ? 'begins_word' : 'holds_word', of, inside, spot)
   }
   /** Big and small letters are the same here: who asks for a part of a name does not know how it is written. */

@@ -90,6 +90,8 @@ function markStruck(page: HtmlElement): number {
 
 /** Tasks, tables and preformatted text as `html-markdown.ts` reads them. */
 function prepare(page: HtmlElement): void {
+  /** Ends of lines that have their sign: a `<pre>` can stand in hundreds of others, and each of them has the line in it. */
+  const ended = new Set<HtmlNode>()
   for (const el of elementsOf(page)) {
     const parent = el.parentNode
     if (!parent) continue
@@ -103,7 +105,11 @@ function prepare(page: HtmlElement): void {
       parent.insertBefore(textNode(el, ' '), el.nextSibling)
       replace(el, box)
     } else if (el.localName === 'pre') {
-      for (const line of elementsOf(el)) if (line.localName === 'br') line.parentNode!.insertBefore(textNode(line, '\n'), line)
+      for (const line of elementsOf(el)) {
+        if (line.localName !== 'br' || ended.has(line)) continue
+        ended.add(line)
+        line.parentNode!.insertBefore(textNode(line, '\n'), line)
+      }
       linesOfCode(el)
     } else if (el.localName === 'caption') {
       const table = parent.localName === 'table' ? parent : null
@@ -146,9 +152,9 @@ function unwrapLayout(page: HtmlElement): void {
   }
 }
 
-/** The page's text as Markdown, and the notes of what it holds beside plain text. `mail`: it is the page of an email. */
-export function convertHtml(html: string, { mail = false }: { mail?: boolean } = {}): { markdown: string; notes: ReadingNote[] } {
-  return convertPage(parseHtml(readableStorage(withoutMarks(html))), { mail, hasStyleSheet: hasStyles(html) })
+/** The page's text as Markdown, and the notes of what it holds beside plain text. `mail`: it is the page of an email. `isQuick`: see `parseHtml`. */
+export function convertHtml(html: string, { mail = false, isQuick = false }: { mail?: boolean; isQuick?: boolean } = {}): { markdown: string; notes: ReadingNote[] } {
+  return convertPage(parseHtml(readableStorage(withoutMarks(html)), { isQuick }), { mail, hasStyleSheet: hasStyles(html) })
 }
 
 export const hasStyles = (html: string): boolean => /<style\b|<link\b[^>]*stylesheet/i.test(html)

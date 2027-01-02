@@ -101,7 +101,7 @@ function lookOf(t: Translate, { node, expanded }: KnowledgeRow): TreeLook {
     case 'failed':
       return { icon, title: t('specs.knowledge.tree.failed') }
     case 'waiting':
-      return { icon, title: t('specs.knowledge.loading') }
+      return { icon, title: t('specs.knowledge.loading'), isWaiting: true }
     case 'hidden':
       return { icon, title: t('specs.knowledge.tree.hidden', { count: node.left ?? 0 }) }
     case 'source': {

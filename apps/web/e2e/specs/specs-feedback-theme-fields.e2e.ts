@@ -119,9 +119,21 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await editor.keyboard.press('Enter')
   await expectLabels(details(editor), ['Mobile', 'web 🌐'])
   await expect(labelInput).toHaveValue('')
+  // the next label, typed while this one is being saved, stays in the field
+  let saves = () => {}
+  const isTyped = new Promise<void>((done) => (saves = done))
+  const saving = new RegExp(`/themes/${slow.id}$`)
+  await editor.route(saving, async (route) => {
+    if (route.request().method() === 'PATCH') await isTyped
+    await route.fallback()
+  })
   await labelInput.fill('slow')
   await details(editor).locator('[data-theme-label-add]').click()
+  await labelInput.fill('tomorrow')
+  saves()
   await expectLabels(details(editor), ['Mobile', 'slow', 'web 🌐'])
+  await expect(labelInput).toHaveValue('tomorrow')
+  await editor.unroute(saving)
   await details(editor).locator('[data-theme-label-remove="slow"]').click()
   await expectLabels(details(editor), ['Mobile', 'web 🌐'])
   // a label of 51 characters is refused before it is sent
@@ -142,6 +154,15 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await expect(brief).toHaveValue('')
   const text = `**12 people** say checkout is slow 🛒.\n\n- On mobile\n- ${MARKUP}`
   await brief.fill(text)
+  // "More" is folded and opened again: what was begun in it is there
+  await labelInput.fill('begun')
+  const more = editor.locator('[data-desk-more-toggle]')
+  await more.click()
+  await expect(brief).toBeHidden()
+  await more.click()
+  await expect(brief).toHaveValue(text)
+  await expect(labelInput).toHaveValue('begun')
+  await labelInput.fill('')
   await expect(details(editor).locator('[data-theme-brief-size]')).toHaveText(en('specs.feedback.themes.field.briefSize', { used: String(new TextEncoder().encode(text).length), max: '8,192' }))
   await expectNoSeriousViolations(editor)
   await details(editor).locator('[data-theme-brief-save]').click()
@@ -248,7 +269,9 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   expect(Object.fromEntries(address.searchParams)).toMatchObject({ feature: checkout.id, label: 'web 🌐', priority: 'high' })
   await editor.reload()
   await expectListed(editor, [slow.key])
-  await editor.locator(FILTERS).click()
+  // the filters were open, and a reload leaves them open (#2508)
+  await expect(editor.locator(FILTERS)).toHaveAttribute('aria-expanded', 'true')
+  await expect(filter(editor, 'priority')).toBeVisible()
   await expect(filter(editor, 'priority')).toHaveValue('high')
   await filter(editor, 'type').selectOption('feature_request')
   await expectListed(editor, [])

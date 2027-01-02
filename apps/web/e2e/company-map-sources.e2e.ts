@@ -11,16 +11,21 @@ import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { ask, bodyOf, change, closeShop, connect, openShop, readConnection, setDatabases, type Shop } from './support/databases.ts'
 import { field, fact, inBothThemes, shot, tableRow, WIDE } from './support/databases-page.ts'
+import { noMapTours, ownSpace } from './support/company-map-ask.ts'
 import { dialog, done, found, foundOf, madeUpTable, MadeUpHouse, oneSource, pathOf, row, runtimeWith, say, sourcesOf, switchOn, takeInAll, toldOf, way } from './support/company-sources.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { said, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-sources') })
 
 const shops: Shop[] = []
 async function shopOf(name: string): Promise<Shop> {
@@ -42,11 +47,12 @@ test.afterEach(async ({ page, org }) => {
 })
 
 /** Somebody else, in a browser of their own. */
-async function asPerson<T>(browser: Browser, email: string, run: (page: Page) => Promise<T>): Promise<T> {
+/** `email` null: nobody is signed in yet, for somebody new (`ownSpace`). */
+async function asPerson<T>(browser: Browser, email: string | null, run: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: WIDE })
   try {
     const page = await context.newPage()
-    await signInAs(page, email)
+    if (email) await signInAs(page, email)
     return await run(page)
   } finally {
     await context.close()
@@ -211,7 +217,8 @@ test('a way that is cut is said within a minute, and is there again by itself', 
     await inBothThemes(page)
     // Cowork hears of it with the first question
     expect(await ask(page.request, org, id, 'Orders', 'SELECT count(*) AS n FROM sales.orders')).toMatchObject({ rows: [] })
-    await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'not_ready', { timeout: 30_000 })
+    // a source that is away is tried once in 30 seconds (ACR-9), also by the check that says it to everybody, and the list is read each 10
+    await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'not_ready', { timeout: 60_000 })
     await expect(row(page, 'erp')).toContainText(say('way.failing'))
     await runtime.tell('lay')
     await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'partly', { timeout: 60_000 })
@@ -521,10 +528,10 @@ test('in German nothing is cut, and in a personal space no word is about an orga
     await setLanguages(page.request, org, false)
   }
 
-  await asPerson(browser, 'member@acme.test', async (mia) => {
-    const { org: personal } = await platformClient(mia.request).call('me.personalSpace.create', {})
-    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: 'member@acme.test' } }
+  await asPerson(browser, null, async (mia) => {
+    const space = await ownSpace(mia, org)
     await switchOn(mia.request, space, true, ['cloud.company_map', 'cloud.data_agent'])
+    await noMapTours(mia, space)
     const shop = await shopOf('own')
     await emptied(mia, space)
     try {

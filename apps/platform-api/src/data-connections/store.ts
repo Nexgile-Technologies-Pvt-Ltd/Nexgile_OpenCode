@@ -5,10 +5,13 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { DATA_CALLS_DEFAULTS, isDataApp } from '@nexgile/platform-client'
 import type { CompanySourceReference, DataBudget, DataCalls, DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataRowRules, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
+import { isOpenOrg } from '../authz/halted.ts'
 import { isActiveRow, memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
+import { withoutLists } from './statement/lists.ts'
 import type { Uses } from './statement/uses.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 export interface CataloguePlace {
   /** What stands before the schema in the whole name of a table. */
@@ -200,6 +203,8 @@ export interface ChangedConnection extends Pick<ConnectionRow, 'name' | 'about' 
   confirmedBy: string | null
   /** Another place or another secret: what was found out about the one before is gone. */
   place: { way: DataWay; settings: DataSettings; account: string | null; relay: { systemId: string; digest: string } | null; secret: Uint8Array | null | undefined; isMoved: boolean } | null
+  /** The settings with another time zone for times that are kept without one. It is the same database with the same account, so everything that is known of it stays. */
+  clock: DataSettings | null
   at: Date
 }
 /** The caller has locked the row and compared its version. */
@@ -211,7 +216,8 @@ export async function updateConnection(tx: OrgTx, id: string, row: ChangedConnec
       at_once = ${row.budget.atOnce}, hour_minutes = ${row.budget.hourMinutes}, people_only = ${row.budget.peopleOnly === null ? null : json(row.budget.peopleOnly)}::text::jsonb,
       max_calls = ${row.calls?.question ?? null}, day_calls = ${row.calls?.day ?? null}${row.confirmedBy === null ? tx.fragment`` : tx.fragment`, reading_confirmed_by = ${row.confirmedBy}, reading_confirmed_at = ${row.at}`}
     where org_id = ${tx.orgId} and id = ${id}`
-  const { place } = row
+  const { place, clock } = row
+  if (!place && clock) await tx.named('data.update_clock')`update data_connections set settings = ${json(clock)}::text::jsonb, place_version = place_version + 1 where org_id = ${tx.orgId} and id = ${id}`
   if (!place) return
   await tx.named('data.update_place')`
     update data_connections set way = ${place.way}, settings = ${json(place.settings)}::text::jsonb, account = ${place.account}, relay_system_id = ${place.relay?.systemId ?? null}, relay_digest = ${place.relay?.digest ?? null},
@@ -283,7 +289,7 @@ export async function dueConnections(tx: Tx, orgIds: { all: readonly string[]; a
     select org_id as "orgId", id from data_connections where org_id = any(${textArray(orgIds.all)}::uuid[]) and (max_calls is null or org_id = any(${textArray(orgIds.apps)}::uuid[])) and not is_paused and (check_until < ${at} or (check_id is null and next_check_at <= ${at})) order by coalesce(check_until, next_check_at), id limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
-export const organisationsWithConnections = async (tx: Tx): Promise<string[]> => (await tx.named('data.orgs')<{ id: string }>`select distinct org_id as id from data_connections`).map(({ id }) => id)
+export const organisationsWithConnections = async (tx: Tx): Promise<string[]> => (await tx.named('data.orgs')<{ id: string }>`select id from (select distinct org_id as id from data_connections) o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 
 // ── what is in it ────────────────────────────────────────────────────────────
 
@@ -310,10 +316,11 @@ export async function tableByName(tx: OrgTx, connectionId: string, { schema, nam
   return row ? { ...row } : null
 }
 
-/** The tables whose name stands in a statement: all that it can be about, and a few more. */
+/** The tables whose name stands in a statement: all that it can be about, and a few more. Its long lists are values, and the keys of a source have nothing to do here. */
 export async function tablesIn(tx: OrgTx, connectionId: string, statement: string): Promise<TableRow[]> {
+  const { text } = withoutLists(statement, { isWide: true })
   const rows = await tx.named('data.tables_of')<TableRow>`
-    select ${tableColumns(tx)} from data_tables t, (select ${statement}::text as said, lower(${statement}::text) as low) s
+    select ${tableColumns(tx)} from data_tables t, (select ${text}::text as said, lower(${text}::text) as low) s
     where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.state <> 'not_chosen' and (strpos(s.said, t.name) > 0 or strpos(s.low, lower(t.name)) > 0 or t.name ~ '["\`\\]\\\\]')
     order by t.schema_name, t.name limit 2000`
   return rows.map((row) => ({ ...row }))
@@ -375,16 +382,12 @@ export interface TableEntryRow extends DataTableName {
   hidden: number
   state: TableState
 }
-/** The words of a search, each to be found somewhere in the whole name or in what is said about the table. */
-export const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
-
 export async function pageOfTables(tx: OrgTx, connectionId: string, { query, schema, state, isAsked, after, limit }: TablePage): Promise<TableEntryRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.tables_page')<TableEntryRow>`
     select t.schema_name as schema, t.name, t.kind, t.about, case when ${isAsked} and t.state <> 'seen' then null else t.row_count end as rows, jsonb_array_length(t.columns) as columns, (select count(*)::int from jsonb_object_keys(t.hidden)) as hidden, t.state from data_tables t
     where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (${!isAsked && state !== 'seen'} or t.state in ('seen', 'own_rows')) and (${state !== 'to_look_at'} or t.state in ('look_at_view', 'lost_rule'))
       and (${state !== 'rows_not_set'} or t.state = 'rows_not_set') and (${state !== 'chosen'} or t.state <> 'not_chosen')
-      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and (t.schema_name || '.' || t.name || ' ' || coalesce(t.about, '')) ilike all (${textArray(words)}::text[])
+      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.schema_name || '.' || t.name, t.about)`, query)}
       and (${after?.schema ?? null}::text is null or (t.schema_name, t.name) > (${after?.schema ?? null}::text, ${after?.name ?? null}::text))
     order by t.schema_name, t.name limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -583,13 +586,12 @@ export interface QuestionPage {
   asker: Asker
 }
 export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, sessionId, askedBy, across, state, query, after, limit, asker }: QuestionPage): Promise<QuestionRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.questions_page')<QuestionRow>`
     select ${questionColumns(tx)} from data_questions q
     where q.org_id = ${tx.orgId} and (${connectionId ?? null}::uuid is null or q.connection_id = ${connectionId ?? null}::uuid) and (${workspaceId ?? null}::uuid is null or q.workspace_id = ${workspaceId ?? null}::uuid)
       and (${sessionId ?? null}::text is null or q.session_id = ${sessionId ?? null}::text) and (${askedBy ?? null}::uuid is null or q.user_id = ${askedBy ?? null}::uuid) and (${state ?? null}::text is null or q.state = ${state ?? null}::text)
       and (${across?.id ?? null}::uuid is null or (q.across_id = ${across?.id ?? null}::uuid and q.part = ${across?.part ?? null}::text))
-      and (q.title || ' ' || q.statement) ilike all (${textArray(words)}::text[]) and (${asker.manages} or exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id and ${isOpenFor(tx, asker)}))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', q.title, q.statement)`, query)} and (${asker.manages} or exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id and ${isOpenFor(tx, asker)}))
       and (${after?.at ?? null}::timestamptz is null or (q.asked_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.asked_at desc, q.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))

@@ -126,7 +126,7 @@ function AllRuntimes({ client, find, list: { items, status, error, hasMore, load
         <h2 id={id} className={SECTION_TITLE}>{t('studio.hosted.operators.all')}</h2>
         {all && <SecondaryButton onClick={() => { setSaid(null); setOpen(true) }} className="min-h-10" data-hosted-action="announce">{t('studio.hosted.operators.announce')}</SecondaryButton>}
       </div>
-      <SaidHere>{said !== null && <p data-hosted-announced={said}>{t('studio.hosted.operators.announced', { count: said, formatted: formatNumber(said) })}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p data-hosted-announced={said}>{t('studio.hosted.operators.announced', { count: said, formatted: formatNumber(said) })}</p>}</SaidHere>
       {all && (
         <p className="text-label-sm text-secondary wrap-anywhere" data-hosted-places={all.places.length}>
           {all.places.length === 0 ? t('studio.hosted.operators.noPlaces') : t('studio.hosted.operators.places', { places: formatList(all.places.map(({ name, lastAt }) => (lastAt ? t('studio.hosted.operators.place', { name, time: formatDateTime(lastAt) }) : t('studio.hosted.operators.placeSilent', { name })))) })}

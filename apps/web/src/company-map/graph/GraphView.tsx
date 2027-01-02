@@ -158,7 +158,8 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
   const hues = useMemo(() => huesOf(entries), [entries])
   const [problem, setProblem] = useState<'png' | 'places' | null>(null)
   const waiting = useMemo(() => answer.entries.filter(({ state, leaving, proposed }) => state !== 'approved' || leaving || proposed).length, [answer.entries])
-  useSayFacts({ entries: answer.entries.length, waiting: mayWrite ? waiting : null, mayWrite })
+  // above every tab stands the same count, also of what has no box here
+  useSayFacts({ entries: answer.entries.length + (answer.beside?.entries ?? 0), waiting: mayWrite ? waiting + (answer.beside?.waiting ?? 0) : null, mayWrite })
 
   const at = useMemo(() => (wanted.entry === null ? null : whereIs(entries, graph, wanted.entry, own.keys.has(wanted.entry) ? undefined : details)), [entries, graph, wanted.entry, details, own])
   useEffect(() => { if (wanted.entry !== null) look([wanted.entry]) }, [wanted.entry, look, answer])
@@ -601,7 +602,8 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
         </div>
         )}
       </div>
-      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{isOpen ? null : keys}{beside}{isOpen && keys}{show()}</aside>}
+      {/* In a low window the page scrolls, and the picture would be as high as all that stands beside it, with its boxes in the middle of that */}
+      {isWide && <aside className={`-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1 ${isLow ? '[contain:size]' : ''}`} data-map-side="">{isOpen ? null : keys}{beside}{isOpen && keys}{show()}</aside>}
       {editing.bar}
       {editing.over}
       {deciding.over}

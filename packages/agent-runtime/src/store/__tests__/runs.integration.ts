@@ -76,9 +76,9 @@ describe('values', () => {
   })
 
   test('what JSON does not have is refused before anything is written', async () => {
-    expect(t.store.keep('finance', 'runs/x', undefined as unknown as Json)).rejects.toThrow('not JSON')
-    expect(t.store.keep('finance', 'runs/x', (() => 1) as unknown as Json)).rejects.toThrow('not JSON')
-    expect(t.store.keep('finance', 'runs/../../sales/runs/x', 'z'.repeat(INLINE_BYTES))).rejects.toThrow('not a key')
+    await expect(t.store.keep('finance', 'runs/x', undefined as unknown as Json)).rejects.toThrow('not JSON')
+    await expect(t.store.keep('finance', 'runs/x', (() => 1) as unknown as Json)).rejects.toThrow('not JSON')
+    await expect(t.store.keep('finance', 'runs/../../sales/runs/x', 'z'.repeat(INLINE_BYTES))).rejects.toThrow('not a key')
   })
 
   test('bytes that are gone or changed are not taken for the value', async () => {
@@ -92,7 +92,7 @@ describe('values', () => {
     expect(await codeOf(t.store.load('finance', kept))).toBe('value_lost')
     // the value of another run cannot be written into this one, it would be deleted with the other
     await t.store.inArea('finance', async (tx) => {
-      expect(startStep(tx, { runId: 'another', key: 'a', step: 'a', kind: 'agent', input: kept, at: at(1) })).rejects.toThrow('belongs to')
+      await expect(startStep(tx, { runId: 'another', key: 'a', step: 'a', kind: 'agent', input: kept, at: at(1) })).rejects.toThrow('belongs to')
     })
   })
 })
@@ -134,7 +134,7 @@ describe('a case and its runs', () => {
     expect(await t.store.inArea('finance', (tx) => countOpenRuns(tx, releaseId))).toBe(open - 1)
     // an end without its time, or a time without an end, is refused by the table
     const owner = new SQL(t.ownerUrl, { max: 1 })
-    expect(owner`update runs set ended_at = null where id = ${runId}`.then(() => 'done')).rejects.toThrow()
+    await expect(owner`update runs set ended_at = null where id = ${runId}`.then(() => 'done')).rejects.toThrow()
     await owner.close()
   })
 
@@ -185,7 +185,7 @@ describe('a case and its runs', () => {
     expect(await only({ states: [] })).toEqual([])
     expect(await only({ workflow: 'refund', package: 'refunds', limit: 1 })).toEqual(['run-24'])
     expect(await only({ workflow: 'another' })).toEqual([])
-    expect(only({ limit: 0 })).rejects.toThrow('page')
+    await expect(only({ limit: 0 })).rejects.toThrow('page')
   })
 })
 
@@ -196,14 +196,14 @@ describe('when something is wrong with the database', () => {
       await startStep(tx, { runId, key: 'a', step: 'a', kind: 'agent', at: at(1) })
       throw new Error('stopped on purpose')
     })
-    expect(work).rejects.toThrow('stopped on purpose')
+    await expect(work).rejects.toThrow('stopped on purpose')
     await work.catch(() => {})
     expect(await t.store.inArea('finance', (tx) => listSteps(tx, runId))).toEqual([])
   })
 
   test('a transaction that is over takes no more work', async () => {
     const late = await t.store.inArea('finance', async (tx) => tx)
-    expect(listRuns(late)).rejects.toThrow('over')
+    await expect(listRuns(late)).rejects.toThrow('over')
   })
 
   test('the disk is full while a step ends: a clear error, the step is still open, and its end works once there is room', async () => {

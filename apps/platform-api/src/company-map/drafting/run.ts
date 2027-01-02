@@ -25,6 +25,7 @@ import { memberNamed } from '../people.ts'
 import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
+import { unsaidClocks } from '../unsaid-clocks.ts'
 import { type DraftEnv, enqueueDraft } from './env.ts'
 import type { DraftNumbers } from './numbers/numbers.ts'
 import { viewsThatCount } from './numbers/places.ts'
@@ -331,8 +332,8 @@ export class DraftWork {
         const own = (this.decisions.inside[question.source!] ??= [])
         own.push(...moved.filter((link) => !own.some((one) => linkName(one) === linkName(link))))
         told.push(said === MAP_DRAFT_UNKNOWN
-          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so you can write it now, and ${other} stays out.`
-          : `A person said that in ${question.source} the table ${counts} counts. You can write it now, and ${not} stays out.`)
+          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so write it now with write_tables, and ${other} stays out.`
+          : `A person said that in ${question.source} the table ${counts} counts. Write it now with write_tables, and ${not} stays out.`)
       } else if (asks === 'agent') told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
     }
     // somebody has to write what was waiting
@@ -362,14 +363,14 @@ export class DraftWork {
     }
     const gone = new Set(out)
     const own = this.sources.map((source) => without(source, this.insides.get(source.connection)!, new Set([...gone].flatMap((ref) => { const one = partsOfRef(ref); return one.connection === source.connection ? [one.place] : [] }))))
-    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
+    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], unheard: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
     this.signal.throwIfAborted()
     this.comparison = { without: out, proposals }
     this.newPool()
     this.count()
     await this.save('compared', (tx) => store.putWork(tx, this.run.id, 'comparison', this.comparison))
   }
-  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map) }
+  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map, this.run.about.language) }
   /** For the agent, which takes in tables that were left out. */
   async bringIn(connection: string): Promise<Pool> {
     const source = this.sources.find((one) => one.connection === connection)!
@@ -384,7 +385,9 @@ export class DraftWork {
     const out = new Set(pool.leftOut.map(({ connection, table }) => refOf(connection, table)))
     const tables = [...this.insides].flatMap(([connection, { drafts }]) => drafts.tables.map((table) => refOf(connection, placeOf(table)))).filter((ref) => !out.has(ref) && !(this.waiting.has(ref) && !pool.thingWith(ref) && this.questions.some(({ question, isUsed }) => !isUsed && question.source && refOf(question.source, question.other!) === ref)))
     const things = pool.things
-    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length })
+    // a comparison that was kept before there was this list has none
+    const unheard = (this.comparison!.proposals as Partial<Proposals>).unheard?.length ?? 0
+    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length, ...(unheard > 0 && { unheard }) })
     const drafts = [...this.insides.values()].map((inside) => inside.drafts)
     const hold = drafts.reduce((sum, { links }) => sum + links.length, 0) + this.comparison!.proposals.links.length + Object.values(decisions.inside).reduce((sum, links) => sum + links.length, 0) + decisions.across.length
     const dropped = drafts.reduce((sum, one) => sum + one.dropped.length, 0) + Math.max(0, this.comparison!.proposals.tried.links - this.comparison!.proposals.links.length) + Math.max(0, decisions.tried - Object.values(decisions.inside).flat().length - decisions.across.length)
@@ -477,10 +480,17 @@ export class DraftWork {
     return points.slice(0, L.openPoints)
   }
 
+  /** PRV-8: of each source the tables in this draft that have times without a time zone, while nobody has said by which clock the source writes them. They come first: with one answer all of them are right. */
+  private async unsaidClocks(): Promise<CompanyMapDraftPoint[]> {
+    const tables = [...this.insides].flatMap(([source, { drafts }]) => drafts.tables.flatMap((table) => (this.pool.stateOf(refOf(source, placeOf(table))) === 'in_map' ? [{ source, table: placeOf(table) }] : [])))
+    const found = Map.groupBy(await this.read('clocks', (tx) => unsaidClocks(tx, tables)), ({ source }) => source)
+    return [...found].map(([source, all]) => ({ why: 'clock_unsaid', source, of: null, count: all.length, said: null }))
+  }
+
   private async end(): Promise<'asking' | 'done'> {
     const hasSources = this.sources.length > 0
     if (hasSources) this.count()
-    const [leftOut, openPoints] = [hasSources ? this.leftOut() : [], this.openPoints()]
+    const [leftOut, openPoints] = [hasSources ? this.leftOut() : [], [...(hasSources ? await this.unsaidClocks() : []), ...this.openPoints()].slice(0, L.openPoints)]
     this.step('rest', { isDone: true, points: openPoints.length })
     return this.save('end', async (tx) => {
       if (hasSources) await this.regroup(tx)

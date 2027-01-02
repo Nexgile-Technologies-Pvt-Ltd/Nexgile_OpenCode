@@ -1,0 +1,15 @@
+/* What belongs to `habits.ts` and comes with it, a moment after the page. */
+
+/* An iPhone lays its keyboard over the lower half of the window: a dialog, and a bar that stays at the bottom, stand above it (@nexgile/ui/above-keyboard) */
+html[data-above-keyboard] {
+  dialog:modal {
+    inset-block: var(--seen-top) var(--seen-below);
+  }
+
+  :is([data-kept-bar]:not([data-kept-bar="top"]), .sticky:has(> [data-kept-bar])) {
+    bottom: var(--seen-below) !important;
+  }
+}
+
+/* Two fingers on the trackpad of a Mac that push a wide table further than its edge would go to the page before, away from what somebody is about to do */
+:where(.overflow-x-auto, .overflow-auto) { overscroll-behavior-x: contain; }

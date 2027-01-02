@@ -8,8 +8,9 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PackedFolder } from '@nexgile/shared/chat-moves/types'
+import { addTrustedFolder } from '@nexgile/shared/config/trusted-folders'
 import { closeFolders, commitsToAskFor, FolderChangedError, lookAtFolder, openFolder, openFolders, packFolder } from '../folders'
-import { assertSafePath, choosePlace, makeFolder, removePlace, validBranch } from '../git-apply'
+import { assertSafePath, choosePlace, isSafePath, makeFolder, removePlace, validBranch } from '../git-apply'
 import { isFolderAddress, withoutCredentials } from '../git-look'
 import { PackReader, PackWriter, TooLargeError } from '../pack-file'
 import { commit, env, files, git, gitFolderOf, move, put, says, setUp, tearDown, top, world, type World } from './move-lib'
@@ -268,6 +269,9 @@ describe.concurrent('what Windows and programs of this computer do to files', ()
     put(w.computer, 'pay.vault', 'readable\n')
     commit(w.computer, 'vault')
     put(w.computer, 'pay.vault', 'readable and more\n')
+    // Until somebody trusts the folder, none of its programs starts
+    await expect(move(w)).rejects.toThrow('Git is not asked in this folder until you trust it: the folder brings Git settings of its own that can start a program (filter.vault.clean).')
+    addTrustedFolder(w.computer)
     const moved = await move(w)
     expect(readFileSync(join(moved.folder, 'pay.vault'), 'utf8')).toBe('READABLE AND MORE\n')
   })
@@ -448,6 +452,8 @@ describe.concurrent('the file that travels', () => {
 
   it('leads nowhere outside of its folder', async () => {
     for (const path of ['../x', 'a/../../x', '/etc/passwd', '.git/hooks/pre-commit', 'a/.GIT/config', '.git ', 'git~1/x', '', 'a//b', 'a\0b']) expect(() => assertSafePath(path)).toThrow()
+    // Windows takes both signs for the way down, and a colon for a drive or a second stream of a file
+    for (const path of ['..\\..\\x', 'a\\..\\..\\x', 'C:/x', 'a.txt:b']) expect([isSafePath(path, 'win32'), isSafePath(path, 'linux')]).toEqual([false, true])
     for (const path of ['a', '.gitignore', '.github/x.yml', 'a b/ä.md', '..a/b', 'x.git/y']) expect(() => assertSafePath(path)).not.toThrow()
     const w = world()
     put(w.computer, 'sub/x.ts', 'x\n')

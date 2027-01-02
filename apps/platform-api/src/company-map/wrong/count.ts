@@ -6,7 +6,7 @@ import type { MapText } from '@nexgile/agent-ontology/repairs'
 import { checkQuestion } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapKey, type DataAnswerCard, DATA_LIMITS, type DataNoAnswer, type MapAnswer, type MapAskLine, type MapRightNumber } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { Viewer } from '../access.ts'
 import { mapOf, objectsOf, type OpenMap, restsOn } from '../across/map.ts'
@@ -38,7 +38,7 @@ export async function mapHere(env: Pick<WrongEnv, 'now'>, tx: OrgTx, viewer: Vie
 }
 const ASKED: ReadonlySet<string> = new Set(['object', 'link', 'number', 'example', 'thing'])
 export const viewerNow = async (tx: OrgTx, userId: string): Promise<(Viewer & { userId: string; standing: Standing }) | null> => {
-  const standing = await standingIn(tx, userId)
+  const standing = await memberNow(tx, userId)
   return standing && { userId, standing, isPerson: false }
 }
 

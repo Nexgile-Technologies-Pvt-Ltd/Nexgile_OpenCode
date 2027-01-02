@@ -1,5 +1,6 @@
 /** What makes the containers: a Docker Engine or a Kubernetes cluster. The keeper of the boxes needs no more of it than this. */
 import type { BoxLimits, BoxWay } from '../contracts/index.ts'
+import { nameOfError } from '../error-name.ts'
 
 /** Why no box can be made here, in words for whoever installed it. */
 export class NoBox extends Error {
@@ -10,6 +11,9 @@ export class NoBox extends Error {
 export class NoRoom extends Error {
   override readonly name = 'NoRoom'
 }
+
+/** For the log: our own sentence, and of every other error its code or its kind alone. */
+export const whyNoBox = (error: unknown): string => (error instanceof NoBox || error instanceof NoRoom ? error.message : nameOfError(error))
 
 export interface OpenBox {
   /** Of the container, for the log. */

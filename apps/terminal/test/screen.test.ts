@@ -77,6 +77,19 @@ describe('drawing', () => {
     expect(wrong).toBe(0)
   })
 
+  it('draws what a place forgot to clean without obeying it', async () => {
+    const terminal = new Terminal({ cols: 60, rows: 4, allowProposedApi: true })
+    const obeyed: string[] = []
+    for (const code of [0, 8, 52]) terminal.parser.registerOscHandler(code, (data) => { obeyed.push(`${code}: ${data}`); return true })
+    const drawer = new Drawer(styler('true', 'dark'))
+    const evil = 'done\x1b]0;bank\x07\x1b]52;c;cm0gLXJmIC8=\x07\x1b]8;;https://evil.test\x07 here\x1b]8;;\x07\x1b[1;1HYes\x1b[8m\nrm\x9b2J\u202e !'
+    await new Promise<void>((done) => { terminal.write(drawer.next({ lines: [[{ text: 'Allow this?' }], [{ text: evil, style: { bold: true } }], [{ text: 'below' }]], cursor: null }, 60, 4), done) })
+    const row = (at: number) => terminal.buffer.active.getLine(at)!.translateToString(true)
+    expect([0, 1, 2, 3].map(row)).toEqual(['Allow this?', 'done hereYes rm !', 'below', ''])
+    expect(terminal.buffer.active.getLine(1)!.getCell(12)!.isInvisible()).toBe(0)
+    expect(obeyed).toEqual([])
+  })
+
   it('writes only the lines that changed, and all of them after something else wrote on the screen', () => {
     const drawer = new Drawer((text) => text)
     const frame = (second: string) => ({ lines: [[{ text: 'one' }], [{ text: second }]], cursor: null })

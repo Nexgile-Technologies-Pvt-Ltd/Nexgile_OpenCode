@@ -251,8 +251,8 @@ test('/account lists the sessions of two browsers; signing out one and then all 
   await expect(page.getByRole('status').filter({ hasText: en('web.account.sessions.revokedOthers_one', { count: 1 }) })).toBeVisible()
   await expect(others).toBeFocused()
   await expect(rows).toHaveCount(1)
-  await second.goto('/account')
-  await expect(second).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
+  // the page that lies open there hears of it by itself: its line of live updates ends, and the next one is refused
+  await expect(second).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`, { timeout: 30_000 })
   await expect(second.getByRole('heading', { level: 1, name: en('web.signIn.title') })).toBeVisible()
 
   await expectCsrfOnEveryCall(calls, page.request, call => call.url.endsWith('/api/v1/me/sessions/revoke-others'))

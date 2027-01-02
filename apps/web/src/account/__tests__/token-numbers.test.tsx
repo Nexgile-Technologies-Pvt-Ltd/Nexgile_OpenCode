@@ -58,6 +58,12 @@ describe('the numbers of a token', () => {
     expect(boxOf(row(TURNOVER, { isFull: true, chosen: { id: 'turnover', by: [] } }))).not.toContain('disabled')
   })
 
+  test('the unit stands behind the title, but not when the title says it already', () => {
+    expect(row(TURNOVER)).toContain('> EUR</span>')
+    expect(row({ ...TURNOVER, title: 'Open claims', unit: 'Claims' })).not.toContain('> Claims</span>')
+    expect(row({ ...TURNOVER, unit: null })).not.toContain('> EUR</span>')
+  })
+
   test('words of the map are shown as they are, never as markup', () => {
     const html = row({ ...TURNOVER, title: '<img src=x onerror=alert(1)>', description: '<b>bold</b>', unit: '<i>' })
     expect(html).not.toContain('<img')

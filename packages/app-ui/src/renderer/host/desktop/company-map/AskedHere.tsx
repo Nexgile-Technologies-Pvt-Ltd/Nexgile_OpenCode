@@ -164,7 +164,7 @@ function Problem({ problem: { why, end, seconds }, onAgain, onAnew }: { problem:
 }
 
 function Answer({ answer, asked, onAsk, onAgain }: { answer: MapAnswer; asked: OwnMapAsked; onAsk(question: string, follows: string | null): void; onAgain(): void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
     const from = connection?.name ?? card.connection
@@ -182,18 +182,18 @@ function Answer({ answer, asked, onAsk, onAgain }: { answer: MapAnswer; asked: O
     return (
       <div className={TINTED} data-asked-which="">
         <p className="m-0 text-label wrap-anywhere" dir="auto">{which.question ?? t('companyMap.ask.which')}</p>
-        <ul role="list" className="m-0 flex list-none flex-wrap gap-2 p-0">{which.options.map((option) => <li key={option} className="m-0 min-w-0 !p-0"><Go onClick={() => onAsk(option, asked.id)} data-which-option=""><bdi>{option}</bdi></Go></li>)}</ul>
+        <ul role="list" className="!m-0 flex list-none flex-wrap gap-2 p-0">{which.options.map((option) => <li key={option} className="m-0 min-w-0 !p-0"><Go onClick={() => onAsk(option, asked.id)} data-which-option=""><bdi>{option}</bdi></Go></li>)}</ul>
       </div>
     )
   }
-  const why = no && noAnswerWords(no, t)
+  const why = no && noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language)
   return (
     <div className={TINTED} data-asked-none={no ? no.why : reasons.map((one) => one.why).join(' ')}>
       {why ? <div role="alert" className="text-label wrap-anywhere">{why.said}{why.more !== null && <span className="block text-secondary">{why.more}</span>}</div> : <p className="m-0 text-label wrap-anywhere">{cannotWords(reasons, t)}</p>}
       {closest.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-label" data-closest="">
           <span>{t('companyMap.ask.closest')}</span>
-          <ul role="list" className="m-0 flex min-w-0 list-none flex-wrap gap-x-3 gap-y-1 p-0">
+          <ul role="list" className="!m-0 flex min-w-0 list-none flex-wrap gap-x-3 gap-y-1 p-0">
             {closest.map((example) => <li key={`${example.kind} ${example.text}`} className="m-0 min-w-0 !p-0"><Button type="button" variant="link" className="min-h-6 text-start whitespace-normal wrap-anywhere" title={exampleQuestion(example, t)} onClick={() => onAsk(exampleQuestion(example, t), null)} data-closest-one=""><bdi>{exampleLabel(example, t)}</bdi></Button></li>)}
           </ul>
         </div>

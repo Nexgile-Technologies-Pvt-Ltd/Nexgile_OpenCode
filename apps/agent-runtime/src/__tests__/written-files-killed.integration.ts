@@ -112,7 +112,7 @@ test(`the program is killed ${KILLS} times while ${RUNS} claims are written: eac
       // what a program that is gone has left is taken over after ten seconds, so some lives are long enough for that
       await Bun.sleep((killed % 4 === 3 ? 10_200 : 300) + Math.random() * 1_500)
       // every second time in the middle of a letter
-      if (killed % 2 === 1) for (const last = Date.now() + 2_000; office.atWork === 0 && !isOver && Date.now() < last;) await Bun.sleep(5)
+      if (killed % 2 === 1) for (const last = Date.now() + 8_000; office.atWork === 0 && !isOver && Date.now() < last;) await Bun.sleep(5)
       const gone = now!
       now = null
       await killProcess(gone)

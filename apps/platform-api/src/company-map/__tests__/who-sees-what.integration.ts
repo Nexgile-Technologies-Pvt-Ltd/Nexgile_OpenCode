@@ -42,7 +42,7 @@ beforeAll(async () => {
   hidden = await m.entry('object/board-wages')
   decision = hidden.history[0]!.id
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 type Attempt = readonly [name: string, method: string, path: string, body?: unknown]
 /** Everything that names something hidden. */

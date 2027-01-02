@@ -58,6 +58,8 @@ export interface NumberCount {
 /** Over years of orders the right one may have no value, because nobody knows the rate of a dollar before this year: then the months say it alone. */
 const isNear = (one: string | null, other: string | null): boolean => one !== null && other !== null && Math.abs(Number(one) - Number(other)) <= 1e-6 * Math.max(1, Math.abs(Number(other)))
 type Proposed = Pick<CompanyMapDraftNumber, 'id' | 'title' | 'state' | 'formula' | 'where' | 'day' | 'entry'>
+/** What the agent calls it, and its id: that one is in English in a draft of any language. */
+const namesOf = ({ id, title }: Pick<Proposed, 'id' | 'title'>): string[] => [title, id.split(' ').at(-1)!.replaceAll('-', ' ')]
 export async function countNumbers(proposed: readonly Proposed[], right: readonly RightValues[], valueOf: ValueOf): Promise<NumberCount> {
   const own = proposed.filter(({ state, entry }) => state === 'proposed' && entry !== null)
   const values = new Map(await inTurn(own, async (one) => [one.id, await Promise.all(TIMES.map((days) => (days !== null && one.day === null ? null : valueOf(one.entry!.id, days))))] as const))
@@ -65,7 +67,7 @@ export async function countNumbers(proposed: readonly Proposed[], right: readonl
   const used = new Set<string>()
   const said = ({ title, formula, where, day }: Proposed, all: readonly (string | null)[]): string => `${title}: ${formula}${where ? ` where ${where}` : ''}${day ? ` by ${day}` : ''} = ${all.map((one) => one ?? '-').join(', ')}`
   // two of them can give the same, such as the turnover of the orders and of their lines: each gets the one that is called like it
-  const isCalled = ({ id, title }: Pick<RightValues, 'id' | 'title'>, one: Proposed): boolean => [title, ...(CALLED[id] ?? [])].some((name) => isSameName(name, one.title))
+  const isCalled = ({ id, title }: Pick<RightValues, 'id' | 'title'>, one: Proposed): boolean => [title, ...(CALLED[id] ?? [])].some((name) => namesOf(one).some((other) => isSameName(name, other)))
   const calledFirst = right.toSorted((a, b) => Number(own.some((one) => isCalled(b, one))) - Number(own.some((one) => isCalled(a, one))))
   for (const { id, title, values: [all, ...months], ninety } of calledFirst) {
     const isInTimes = (one: Proposed): boolean => months.every((month, at) => month !== null && isNear(values.get(one.id)![at + 1] ?? null, month))
@@ -87,15 +89,15 @@ export async function countNumbers(proposed: readonly Proposed[], right: readonl
 /** As somebody who knows the company: of the numbers of one name the one that gives what the right one gives for the same month. Null: none of them, or nobody can see it. */
 export function knowsNumber(ids: readonly string[], numbers: readonly CompanyMapDraftNumber[], right: readonly RightValues[]): number | null {
   const own = ids.map((id) => numbers.find((one) => one.id === id))
-  const names = own.flatMap((one) => (one ? [one.title] : []))
+  const names = own.flatMap((one) => (one ? namesOf(one) : []))
   const meant = right.filter(({ id, title }) => [title, ...(CALLED[id] ?? [])].some((name) => names.some((other) => isSameName(name, other))))
   const at = own.findIndex((one) => one?.tried?.value != null && meant.some(({ values: [all, november] }) => isNear(one.tried!.value, one.tried!.from === null ? all! : november!)))
   return at < 0 ? null : at
 }
 /** As the person who is in charge of these numbers: what the right map leaves out of them does not count. Null: they are in no right map, so nobody knows. */
 export function knowsRows({ rows, numbers: ids }: Pick<CompanyMapDraftQuestion, 'rows' | 'numbers'>, numbers: readonly CompanyMapDraftNumber[]): 'out' | 'in' | null {
-  const titles = ids.flatMap((id) => numbers.find((one) => one.id === id)?.title ?? [])
-  const meant = [...entriesOf('numbers').values()].filter(({ id, title }) => [title, ...(CALLED[id] ?? [])].some((name) => titles.some((other) => isSameName(name, other))))
+  const names = ids.flatMap((id) => { const one = numbers.find((number) => number.id === id); return one ? namesOf(one) : [] })
+  const meant = [...entriesOf('numbers').values()].filter(({ id, title }) => [title, ...(CALLED[id] ?? [])].some((name) => names.some((other) => isSameName(name, other))))
   const leavesOut = (where: string): boolean => (rows!.values === null ? /\bis_test\b/.test(where) : rows!.values.some((value) => where.includes(`"${value}"`)) || /\bcancelled\b/.test(where))
   const out = meant.filter(({ where }) => typeof where === 'string' && leavesOut(where)).length
   return meant.length === 0 ? null : 2 * out >= meant.length ? 'out' : 'in'

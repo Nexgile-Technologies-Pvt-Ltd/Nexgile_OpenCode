@@ -17,6 +17,7 @@ import { RightsNote } from '../repository-rights/RightsNote'
 import { choicesOf, RepositorySearch, type ChatRepository } from './repository-search'
 import { useWorkspaceUploads } from './UploadedCodeChoice'
 import { useWorkspaces } from './workspaces-store'
+import { holdsWords } from '../../shell/find-words'
 import './chat-parts.css'
 
 /** Where a repository is, as a line of its own. */
@@ -47,8 +48,7 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   const workspaces = useWorkspaces(orgId).items
   const uploads = useWorkspaceUploads(platform, orgId, true)
   const uploaded = useMemo<ChatRepository[]>(() => {
-    const words = query.trim().toLowerCase()
-    return (uploads.items ?? []).filter(one => !leftOut.includes(one.repositoryId) && `${one.name} ${one.fullName}`.toLowerCase().includes(words)).map(one => ({ id: one.repositoryId, fullName: one.fullName, provider: 'import' }))
+    return (uploads.items ?? []).filter(one => !leftOut.includes(one.repositoryId) && holdsWords(query, one.name, one.fullName)).map(one => ({ id: one.repositoryId, fullName: one.fullName, provider: 'import' }))
   }, [uploads.items, query, leftOut])
   const choices = useMemo(() => choicesOf(items, workspaces, userId).filter(one => !leftOut.includes(one.id)), [items, workspaces, userId, leftOut])
   const none = status === 'ready' && answered === '' && query === '' && choices.length === 0 && uploaded.length === 0

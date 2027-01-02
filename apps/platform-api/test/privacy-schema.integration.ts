@@ -81,9 +81,9 @@ describe('the schema walk', () => {
   test('every table with an org_id goes with its organisation', async () => {
     const fks = await foreignKeys()
     const covered = new Set(['organizations'])
-    // A table is covered when a cascading key points at a covered table and holds its org_id (a row without one is a
-    // platform row, such as a platform job) or is never null (a workspace's id): repeated to a fixed point.
-    const carries = (fk: ForeignKey) => fk.columns.includes('org_id') || !fk.nullable.some(Boolean)
+    // A table is covered when a cascading key points at a covered table and is never null: repeated to a fixed point. Only its org_id may be null (a row without one is a platform row, such as
+    // a platform job). A key with another column that is empty holds nothing in PostgreSQL, also when its org_id is there: a page over the company map has no connection that takes it along.
+    const carries = (fk: ForeignKey) => fk.columns.every((column, at) => column === 'org_id' || !fk.nullable[at])
     for (let changed = true; changed; ) {
       changed = false
       for (const fk of fks) {

@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, isLowResult, namesOf, newlyCritical, placeOfLimit, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, scoreIn, worstFirst } from '../results.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, namesOf, newlyCritical, placeOfLimit, type ScoreDay, type ScoreDays, severityWords, spanIn, type Warning, warningText, whyText } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')

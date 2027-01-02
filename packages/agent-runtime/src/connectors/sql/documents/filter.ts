@@ -2,6 +2,7 @@
  * The conditions of a read as a filter of MongoDB. Nobody else writes one: a person writes conditions into a package and a model gives values, and both
  * become comparisons here. `$where`, `$function` and `$expr`, with which a filter runs a program, are signs that this file does not know.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { Decimal128, ObjectId, UUID } from 'mongodb'
 import { withoutExponent } from '../../numbers.ts'
 import type { Condition, Scalar } from '../driver.ts'
@@ -144,7 +145,7 @@ export function onlyCompares(filter: unknown): void {
   if (typeof filter !== 'object' || filter === null || [Date, Decimal128, ObjectId, UUID].some((sort) => filter instanceof sort)) return
   for (const [name, inside] of Object.entries(filter)) {
     const isKnown = name.startsWith('$') ? KNOWN.has(name) : !name.split('.').some((part) => part === '' || part.startsWith('$'))
-    if (!isKnown) throw new SqlFailure('refused', 'not_allowed', `A read does not have "${name.slice(0, 100)}" in its filter.`)
+    if (!isKnown) throw new SqlFailure('refused', 'not_allowed', `A read does not have "${startOf(name, 100)}" in its filter.`)
     onlyCompares(inside)
   }
 }

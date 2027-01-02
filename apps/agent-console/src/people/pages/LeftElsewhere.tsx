@@ -11,7 +11,10 @@ import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { pathToPerson } from '../asked.ts'
 
-type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'email'>
+type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'shownName' | 'email'>
+/** Some look after hundreds of areas: everything else on the page is still answered meanwhile. */
+const ASKED_AT_ONCE = 6
+
 interface Elsewhere {
   id: string
   name: string
@@ -36,7 +39,12 @@ export function LeftElsewhere({ area, person }: { area: string; person: Person }
         return { id, name, hasRole: null }
       }
     }
-    void Promise.all((JSON.parse(asked) as Array<[string, string]>).map(look)).then((all) => !isOver && setFound(all.filter(({ hasRole }) => hasRole !== false)))
+    const all = (JSON.parse(asked) as Array<[string, string]>).map((of) => ({ of, said: null as Elsewhere | null }))
+    const waiting = [...all]
+    const next = async (): Promise<void> => {
+      for (let one = waiting.shift(); one && !isOver; one = waiting.shift()) one.said = await look(one.of)
+    }
+    void Promise.all(Array.from({ length: ASKED_AT_ONCE }, next)).then(() => !isOver && setFound(all.flatMap(({ said }) => (said && said.hasRole !== false ? [said] : []))))
     return () => {
       isOver = true
     }
@@ -44,7 +52,7 @@ export function LeftElsewhere({ area, person }: { area: string; person: Person }
   return (
     <Said when={found.length} className="mb-3 empty:hidden">
       {found.length > 0 && (
-        <Notice title={t('access.hasLeft.elsewhere', { name: visible(person.name) })}>
+        <Notice title={t('access.hasLeft.elsewhere', { name: visible(person.shownName) })}>
           <ul className="space-y-1">
             {found.map(({ id, name, hasRole }) => (
               <li key={id} className="break-words">

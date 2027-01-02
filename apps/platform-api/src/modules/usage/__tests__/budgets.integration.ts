@@ -771,7 +771,7 @@ describe('the exceptions', () => {
     const { admin, editor } = ctx.members.A
     const ids = Array.from({ length: 60 }, () => Bun.randomUUIDv7())
     for (const [i, id] of ids.entries()) {
-      await w.t.admin`insert into users (id, display_name, primary_email) values (${id}, ${`Person ${String(i).padStart(2, '0')}`}, ${`bud-${id}@acme.test`})`
+      await w.t.admin`insert into users (id, display_name, primary_email) values (${id}, ${`Person ${String(i).padStart(2, '0')}`}, ${`bud-${String(i).padStart(2, '0')}@acme.test`})`
       await w.t.admin`insert into memberships (org_id, user_id, role) values (${A()}, ${id}, 'viewer')`
       await w.t.admin`insert into spend_budgets (org_id, id, scope, user_id, work, period, amount_microusd, created_at) values (${A()}, ${Bun.randomUUIDv7()}, 'person', ${id}, 'all', 'month', ${usd(5)}, ${new Date(w.clock.now + i * 1000)})`
     }

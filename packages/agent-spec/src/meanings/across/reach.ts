@@ -7,8 +7,10 @@
  */
 import type { BusinessObject } from '../../schema/objects.ts'
 import { isObjectLink, type Link, type LinkEnd } from '../../schema/links.ts'
+import type { Match } from '../../schema/matches.ts'
 import { commonNames, isSeveralRows, keyFields, leadingPart, ownField, type MapThing } from '../../schema/things.ts'
 import { isNever, rightsOf } from '../rows.ts'
+import { withMatches } from './matched.ts'
 
 /** An object or a thing of the map: `object/order`, `thing/customer`. */
 export type Place = `object/${string}` | `thing/${string}`
@@ -34,6 +36,8 @@ export interface MapForReach {
   objects: Readonly<Record<string, BusinessObject>>
   things: Readonly<Record<string, MapThing>>
   links: Readonly<Record<string, Link>>
+  /** Of a package, or of a map whose things do not know yet what its matches find (`withMatches`). */
+  matches?: Readonly<Record<string, Match>>
 }
 
 /** Two ways of the same length: the map does not say which one is meant. */
@@ -60,7 +64,7 @@ export function mapOfOne<M extends MapForReach>(map: M, fixed: ReadonlyMap<strin
   return isChanged ? { ...map, links } : map
 }
 
-/** Whoever asks knows the pairs of this match (`withMatches` of `asked/things.ts`). */
+/** Whoever asks knows the pairs of this match (`withMatches`). */
 const hasPairs = (part: object): boolean => 'paired' in part && part.paired !== undefined
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 /** No way of a question that somebody means is longer, and a map can have thousands of links. */
@@ -82,7 +86,7 @@ export class Reach {
   constructor(map: MapForReach, { isSaidAlready = false }: { isSaidAlready?: boolean } = {}) {
     this.map = map
     this.isSaidAlready = isSaidAlready
-    for (const thing of Object.values(map.things)) this.partsOf(thing)
+    for (const thing of Object.values(map.matches ? withMatches(map.things, Object.values(map.matches), map.objects) : map.things)) this.partsOf(thing)
     for (const link of Object.values(map.links)) this.along(link)
   }
 
@@ -275,7 +279,7 @@ export function whyIn(map: MapForReach, reach: Reach, from: string, object: stri
   }
   const closed = reach.whyClosed(from, object, over)
   if (closed) {
-    if ('match' in closed) return `The rows of ${titleOf(objectPlace(closed.object))} find their partners by the match "${closed.match}", and no number goes over a match.`
+    if ('match' in closed) return `The rows of ${titleOf(objectPlace(closed.object))} find their partners only by the match "${closed.match}", and that one cannot be used here: it is not in the map, it is not approved yet, or a key of its two lists may not bring tables together.`
     return `"${own(own(map.objects, closed.object)!.fields, closed.field)?.title ?? closed.field}" of ${titleOf(objectPlace(closed.object))} may not bring tables together: "agents_may" does not say "join" for it.`
   }
   const several = reach.severalOn(objectPlace(from), to)

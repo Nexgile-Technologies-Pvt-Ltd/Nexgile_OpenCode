@@ -2,12 +2,13 @@
  * The app store with every project in one list (LIB-4, `studio.gaps.lib`): a search in the words of people, the industry, the area of work and who made them. Each card says what the project
  * does and how many tests it has; "Use it" and "Look inside" are on it. What waits for a decision, and what was taken out, stand below as before.
  */
-import { useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { INDUSTRIES } from '@nexgile/agent-spec/app-store'
 import { STUDIO_STORE_AREAS, type StudioStoreArea } from '@nexgile/platform-client'
 import { LookFor } from '@nexgile/ui/look-for'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -109,10 +110,10 @@ export function AllProjects({ client, words, entries, ready, wanted: asked, onWa
   const { list, isNear } = useMemo(() => findBest(all, late, ({ key, area, industry }) => [words?.[key], t(AREAS[area].label), industry && t(INDUSTRY_WORDS[industry].label)].filter(Boolean).join(' ')), [all, late, words, t])
   const isOwnList = late.whose !== 'others'
   const shelf = useGivenShelf(client, orgId, hasOthers && (late.whose === 'everybody' || late.whose === 'others') ? late : null)
-  const [most, setMost] = useState(MOST_CARDS)
+  const [most, setMost] = useMoreLines(MOST_CARDS)
   // Another search begins at the top again
   const question = JSON.stringify(late)
-  useEffect(() => setMost(MOST_CARDS), [question])
+  useEffect(() => setMost(MOST_CARDS), [question, setMost])
   const card = (one: OnShelf) => <ProjectCard key={`${one.key} ${'entry' in one.from ? one.from.version.number : ''}`} client={client} one={one} orgSlug={orgSlug} mayUse={mayPutIn} />
   return (
     <div className={STUDIO_PAGE} data-studio-store="all" data-ready={entries && words && ready[0]?.summary ? '' : undefined}>

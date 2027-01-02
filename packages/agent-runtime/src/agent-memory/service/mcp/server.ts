@@ -4,6 +4,7 @@
  *
  * Each tool is the one that an administrator has seen when they joined it (`digest`). With another one nothing goes there: nobody knows what it does.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import type { ReadTool } from '@nexgile/agent-spec/mcp'
 import type { Clock, Json, JsonObject } from '../../../contracts/index.ts'
@@ -154,7 +155,7 @@ export class McpMemoryServer {
   private wordsOf({ content }: JsonObject): string | null {
     const texts = (Array.isArray(content) ? content : []).flatMap((part: Json) => (typeof part === 'object' && part !== null && !Array.isArray(part) && typeof part.text === 'string' ? [part.text] : []))
     const said = this.clean(texts.join(' ')).replace(/\s+/g, ' ').trim()
-    return said === '' ? null : said.length > MOST_SAID ? `${said.slice(0, MOST_SAID)}…` : said
+    return said === '' ? null : said.length > MOST_SAID ? `${startOf(said, MOST_SAID)}…` : said
   }
 
   /** The last lists, each for as long as a moment: whoever looks for many entries one after the other does not ask for the same list each time. */

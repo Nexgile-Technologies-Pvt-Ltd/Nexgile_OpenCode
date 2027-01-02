@@ -6,6 +6,7 @@
  * Studio says whose tables it wants to know. They are read one database after the other, beside the messages, so that a slow one holds nobody up, and not sooner
  * again than after `READ_AGAIN_MS`, whatever Studio says: how often a database of the company is asked is decided here.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { STUDIO_LINK_LIMITS, STUDIO_LINK_SOURCE_LIMITS as L, type StudioLinkSource, type StudioLinkSourceTable } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
@@ -149,4 +150,4 @@ export function tablesToTell({ tables, isCut, hasKeys }: {
     })),
   }
 }
-const upTo = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
+const upTo = (text: string, most: number): string => (text.length <= most ? text : `${startOf(text, most - 1)}…`)

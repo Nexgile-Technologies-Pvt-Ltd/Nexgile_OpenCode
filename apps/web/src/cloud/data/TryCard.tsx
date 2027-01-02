@@ -15,7 +15,7 @@ import { FIELD } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { NotRead, Pill, Refused } from './parts'
-import { doesNotAnswer, inOrder, linesOf, openAndClosed, type Holds, type Tried, type TryLine } from './try-rows'
+import { doesNotAnswer, inOrder, linesOf, openAndClosed, uncounted, type Holds, type Tried, type TryLine } from './try-rows'
 import { dataProblem, listOf, namesOf, type Said } from './words'
 
 /** People in the choice at once. Of more, a part of the name finds them. */
@@ -120,7 +120,7 @@ function Line({ line: { source, table, rows, of, holds, message }, isFirst }: { 
         <span className={isFirst ? 'block font-semibold wrap-anywhere' : 'sr-only'} {...nameProps(source)} />
         {table !== null && <span className="block font-mono text-label-sm text-secondary wrap-anywhere" dir="auto">{table}</span>}
       </th>
-      <td className="py-2.5 pe-3 tabular-nums" data-try-rows={rows ?? ''}>{rows === null ? t('web.data.try.none') : of === null ? formatNumber(rows) : t('web.data.try.of', { rows: formatNumber(rows), all: formatNumber(Math.round(of)) })}</td>
+      <td className="py-2.5 pe-3 tabular-nums" data-try-rows={rows ?? ''}>{rows === null ? t(uncounted(holds)) : of === null ? formatNumber(rows) : t('web.data.try.of', { rows: formatNumber(rows), all: formatNumber(Math.round(of)) })}</td>
       <td className="min-w-0 py-2.5">
         <HoldsPill holds={holds} />
         {message && <span className="mt-1 block text-label-sm text-secondary wrap-anywhere">{message}</span>}

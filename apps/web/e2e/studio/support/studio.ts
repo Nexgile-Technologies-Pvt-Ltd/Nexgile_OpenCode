@@ -74,6 +74,19 @@ export async function setGaps(request: APIRequestContext, org: StudioOrg, group:
   if (group === 'lib' && on && !tours) await noTour(request, org)
 }
 
+/** The newest message of Studio in this person's inbox, with its link, for this organisation. `about`: what it says it is about. */
+export async function openNotice(page: Page, org: { name: string }, about?: string): Promise<Locator> {
+  await page.goto('/inbox')
+  const notices = page.locator('[data-inbox-item]').filter({ has: page.locator('[data-inbox-link]') })
+  await expect(notices.first()).toBeVisible()
+  // whoever belongs to one organisation has nothing to choose
+  const choose = page.locator('select[data-inbox-org]')
+  if (await choose.count() > 0) await choose.selectOption({ label: org.name })
+  const notice = (about === undefined ? notices : notices.filter({ hasText: about })).first()
+  await expect(notice).toBeVisible()
+  return notice
+}
+
 /**
  * Turns Studio off when a test is over. The page goes first: an open page asks for its project again every few seconds,
  * and a 403 in this moment would fail a test that had passed.
@@ -107,7 +120,7 @@ export async function expectNoSidewaysScroll(page: Page, what: string): Promise<
  * it. Text that is meant to break anywhere (code, addresses, what a person made up with many letters) is no such word.
  */
 export async function expectWholeWords(page: Page, what: string): Promise<void> {
-  const broken = await page.evaluate(() => {
+  const broken = () => page.evaluate(() => {
     const found: string[] = []
     /** Such as the head of a table whose rows stand below each other. */
     const isForEarsOnly = (box: Element | null): boolean => box !== null && (getComputedStyle(box).clipPath === 'inset(50%)' || isForEarsOnly(box.parentElement))
@@ -129,7 +142,8 @@ export async function expectWholeWords(page: Page, what: string): Promise<void> 
     }
     return found.slice(0, 5)
   })
-  expect(broken, `${what}: words that are broken in their middle`).toEqual([])
+  // right after the window has become narrow a table still stands as it was: it reads its new room first, on a slow computer later than this look
+  await expect.poll(broken, { message: `${what}: words that are broken in their middle` }).toEqual([])
 }
 
 /**

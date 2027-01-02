@@ -1537,6 +1537,8 @@ export const RPC_CHANNELS = {
     SET_GOAL: 'threads:setGoal',
     ACT_ON_GOAL: 'threads:actOnGoal',
     TRY_GOAL: 'threads:tryGoal',
+    /** #2470: the numbers of the company map that can measure a goal, as the person may ask for them. */
+    FIND_GOAL_NUMBERS: 'threads:findGoalNumbers',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',

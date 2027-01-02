@@ -482,7 +482,7 @@ test('a test in which two transactions waited for each other fails at its end, a
     })
   const ends = await Promise.allSettled([hold(ids[0], ids[1]), hold(ids[1], ids[0])])
   expect(ends.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected'])
-  expect(other.drop()).rejects.toThrow('Once, two transactions waited for each other')
+  await expect(other.drop()).rejects.toThrow('Once, two transactions waited for each other')
   expect(await countDeadlocks(t.ownerUrl).catch(() => -1)).toBe(0)
 }, 20_000)
 

@@ -374,7 +374,7 @@ describe('the import of a log', () => {
 
   test('a file that went away says so, and one that is there is sent with the type of its name', async () => {
     const gone = { name: 'x.csv', arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotFoundError')) } as unknown as File
-    expect(bodyOf(gone)).rejects.toBeInstanceOf(FileGone)
+    await expect(bodyOf(gone)).rejects.toBeInstanceOf(FileGone)
     expect((await bodyOf(new File(['a'], 'Calls.XLSX'))).contentType).toContain('spreadsheetml')
     expect((await bodyOf(new File(['a'], 'calls.tsv'))).contentType).toBe('text/csv')
   })

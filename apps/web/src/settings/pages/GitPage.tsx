@@ -43,7 +43,6 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CodeIndexPanel } from '../code-index/CodeIndexPanel'
@@ -87,6 +86,7 @@ import type { HostConnected } from './HostConnectionDialog'
 import { HostHooksDialog, hooksHostOf, hooksWords, type HooksHost } from './HostHooksDialog'
 import { RelayedConnection } from './RelayedConnection'
 import { RelayGitDialog } from './RelayGitDialog'
+import { holdsWords } from '../../shell/find-words'
 
 /** After "Refresh list" is queued, and again and again after a new connection, the list is read this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
@@ -134,7 +134,7 @@ export default function GitPage() {
   const reviews = useReviewRepositories(org.orgId, reviewOn)
   // a command starts a thread from outside: the platform reads none unless both switches are on (DOR-9)
   const startsOutside = useSetFlag('cloud.start_outside', org.orgId)
-  const commandsOn = useSetFlag('cloud.comment_commands', org.orgId) && startsOutside && !handed && hasRoute('commentCommands.repositories.list')
+  const commandsOn = useSetFlag('cloud.comment_commands', org.orgId) && startsOutside && !handed
   const commands = useCommandRepositories(org.orgId, commandsOn)
   const wayBack = useWayBack(org.slug)
   const [returned] = useState(() => installReturnOf(window.location.search))
@@ -329,33 +329,33 @@ export default function GitPage() {
       })}
 
       {/* WIS-1: of which commit the platform has an index of each repository; read again when a connection came or went */}
-      {!handed && hasCodeIndex && installations && installations.length > 0 && hasRoute('codeIndex.list') && <CodeIndexPanel key={`index:${installations.length}`} />}
+      {!handed && hasCodeIndex && installations && installations.length > 0 && <CodeIndexPanel key={`index:${installations.length}`} />}
 
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
-      {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
+      {!handed && installations && installations.length > 0 && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* PRQ-6: whose name stands on what agents commit */}
-      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} accountsStay={byRights && rule === 'person'} onIdentity={setIdentity} />}
+      {!handed && names && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} accountsStay={byRights && rule === 'person'} onIdentity={setIdentity} />}
 
       {/* Two cards beside each other where there is room; one alone, such as in a personal space, has all of it */}
       {!handed && (signs || byRights) && (
         <div className="grid min-w-0 gap-6 empty:hidden xl:grid-cols-2 [&>:only-child]:col-span-full [&>div>section]:h-full" data-git-pair="">
           {/* PRQ-7: the key that signs what agents commit */}
-          {signs && hasRoute('git.signing.get') && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
+          {signs && <SignedCommitsPanel canEdit={canManage} connections={installations?.length ?? 0} onKeys={setHasKeys} />}
 
           {/* CTL-5: the repositories of the list for everybody, or what each person may read at the Git host */}
-          {byRights && hasRoute('git.settings.get') && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} identity={names ? identity : 'bot'} onRule={setRule} />}
+          {byRights && <RepositoryRightsPanel canEdit={canManage} connections={installations?.length ?? 0} identity={names ? identity : 'bot'} onRule={setRule} />}
         </div>
       )}
 
       {/* ... and the commits, with their names and signatures */}
-      {!handed && canManage && ((names && identity !== 'bot') || (signs && hasKeys)) && hasRoute('git.commits.list') && <LastCommitsPanel />}
+      {!handed && canManage && ((names && identity !== 'bot') || (signs && hasKeys)) && <LastCommitsPanel />}
 
       {/* PRQ-5: approvals of one's own work */}
-      {!handed && hasPullRequests && hasRoute('git.settings.get') && <OwnApprovalsPanel canEdit={canManage} />}
+      {!handed && hasPullRequests && <OwnApprovalsPanel canEdit={canManage} />}
 
       {/* BRN-4: whose access the agent reads with */}
-      {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} isIncluded={byRights && rule === 'person'} />}
+      {!handed && usesAi && <PersonAccessPanel canEdit={canManage} isIncluded={byRights && rule === 'person'} />}
 
       {connecting && (
         <Connect
@@ -695,7 +695,7 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, command
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{
               label: t('web.settings.git.search'),
-              match: (repo, text) => repo.fullName.toLowerCase().includes(text.toLowerCase()),
+              match: (repo, text) => holdsWords(text, repo.fullName),
               onSearch: search,
             }}
             name={`repositories-${inst.accountLogin}`}

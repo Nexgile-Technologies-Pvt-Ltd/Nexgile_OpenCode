@@ -25,6 +25,7 @@ import type { CsvSeparator } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { csvEventLine, csvHeaderLine, exportEventRecord, exportFileName, exportFooterRecord, exportHeaderRecord, JsonlChain, type ExportRow } from './export-format.ts'
+import { targetNamesIn } from './named.ts'
 import { displayNames, filtersRecord, matching, planWithValues, tokenNames, writtenName, type AuditFilters } from './search.ts'
 import type { AuditActorType, AuditMetrics, AuditSink } from './sink.ts'
 
@@ -58,6 +59,8 @@ export interface AuditExportOptions {
   timeZone?: string | undefined
   filters: AuditFilters
   actor: { type: AuditActorType; id: string | null }
+  /** Whose eyes the names in a CSV file are for: what they may not see has none. */
+  reader: { userId?: string; isServiceToken?: boolean }
   request: { ip: string | null; userAgent: string | null; requestId: string | null }
   /** The service version, for the header's `app.version`. */
   version: string
@@ -90,12 +93,12 @@ const exportRunning = () => new ApiError('conflict', 'An export of this organisa
  * Up to `limit` sealed rows of the chain with `afterSeq < seq <= untilSeq`, in the range and matching the filters.
  * The columns are those of `CHAIN_ROW_COLUMNS` (canonical.ts), so each record carries what the chain hashed.
  */
-async function readRows(tx: OrgTx, f: AuditFilters, page: { afterSeq: number; untilSeq: number; limit: number }): Promise<ExportRow[]> {
+async function readRows(tx: OrgTx, f: AuditFilters, page: { afterSeq: number; untilSeq: number; limit: number }): Promise<Array<ExportRow & { occurred_at: Date }>> {
   const to = rangeEnd(f)
-  return tx.named('audit.export_page')<ExportRow>`
+  return tx.named('audit.export_page')<ExportRow & { occurred_at: Date }>`
     select e.id, e.org_id, to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ts, e.actor_type, e.actor_id,
       e.action, e.target_type, e.target_id, e.outcome, e.request_id, host(e.ip) as ip, e.user_agent, e.details,
-      e.seq::text as seq_text, e.hash, null::text as display_name
+      e.seq::text as seq_text, e.hash, null::text as display_name, null::text as target_name, e.occurred_at
     from audit_events e
     where e.chain_id = ${tx.orgId} and e.org_id = ${tx.orgId}
       and e.seq > ${page.afterSeq}::bigint and e.seq <= ${page.untilSeq}::bigint
@@ -255,14 +258,17 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
         if (beat.length === 0) throw new Error('the export lock was taken over by another export')
         await planWithValues(tx)
         const rows = await readRows(tx, f, { afterSeq, untilSeq: Math.min(afterSeq + seqWindow, lastSeq), limit: pageRows })
-        // Names only for the CSV's actor_name column (JSON Lines holds ids only).
+        // Names only for the CSV's actor_name and target_name columns (JSON Lines holds ids only).
         if (o.format === 'csv' && rows.length > 0) {
-          const [names, tokens] = [await displayNames(tx, rows), await tokenNames(tx, rows)]
-          for (const row of rows) row.display_name = writtenName(names, tokens, row)
+          const [names, tokens, targetOf] = [await displayNames(tx, rows), await tokenNames(tx, rows), await targetNamesIn(tx, rows)]
+          for (const row of rows) {
+            row.display_name = writtenName(names, tokens, row)
+            row.target_name = targetOf(row)
+          }
         }
         return rows
       },
-      { name: 'audit.export_read' },
+      { name: 'audit.export_read', ...o.reader },
     )
 
   const body = new ReadableStream<Uint8Array>(

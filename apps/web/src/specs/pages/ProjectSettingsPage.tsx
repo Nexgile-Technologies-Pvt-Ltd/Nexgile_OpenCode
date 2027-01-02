@@ -244,7 +244,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
                 ))}
               </select>
             </label>
-            <div ref={navList} data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:@[30rem]:block md:@[30rem]:rounded-t-none">
+            <div ref={navList} data-keeps-place="settings" data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:@[30rem]:block md:@[30rem]:rounded-t-none">
               {groups.map(group => (
                 <div key={group.id} className="not-first:mt-3" data-settings-group={group.id}>
                   <p id={`${id}-${group.id}`} className="px-3 pt-1 pb-1.5 text-label-sm text-foreground/70">{t(group.titleKey)}</p>

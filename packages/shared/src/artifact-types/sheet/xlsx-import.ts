@@ -9,7 +9,7 @@
  */
 
 import { strFromU8, unzipSync } from 'fflate'
-import { cellFormats, cellKey, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, sharedStrings, storedCells, xmlAttribute as attr } from '@nexgile/sheet-cells'
+import { cellFormats, cellKey, parseCellKey, SHEET_MAX_COLS, SHEET_MAX_ROWS, sharedStrings, shiftFormula, storedCells, xmlAttribute as attr } from '@nexgile/sheet-cells'
 import type { SheetCell, SheetContent, SheetTab } from './sheet.ts'
 import { currencyOfFormatCode, DEFAULT_CURRENCY } from '../../utils/currency.ts'
 import { sheetFormatOf } from './xlsx-formats.ts'
@@ -32,6 +32,12 @@ export class XlsxImportError extends Error {
 const MAX_SHEETS = 50
 /** Column width in Excel characters to pixels, as `sheetToXlsxSpec` divides by 7 */
 const PX_PER_CHAR = 7
+
+/** Workbooks that began on an old Mac count their days from 1904. */
+const DAYS_UNTIL_1904 = 1_462
+
+/** Excel writes a newer function as `_xlfn.XLOOKUP`, and shows `XLOOKUP`. */
+const withoutPrefix = (formula: string): string => formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|\b_xl(?:fn|ws|pm)\./g, (found) => (found.startsWith('_') ? '' : found))
 
 interface WorkbookSheet {
   name: string
@@ -72,6 +78,7 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
     const cur = fmt === 'currency' && code ? currencyOfFormatCode(code) : undefined
     return { fmt, ...(cur && cur !== DEFAULT_CURRENCY ? { cur } : {}) }
   }) : []
+  const isSince1904 = /^(?:1|true)$/.test(attr(/<workbookPr\b[^>]*>/.exec(files['xl/workbook.xml'] ? strFromU8(files['xl/workbook.xml']) : '')?.[0] ?? '', 'date1904') ?? '')
   const dropped = new Set<string>()
   const list = workbookSheets(files)
   if (list.length === 0) throw new XlsxImportError('The workbook has no sheets.')
@@ -91,16 +98,21 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
     if (/<dataValidation\b/.test(xml)) dropped.add('data validation')
 
     const cells: Record<string, SheetCell> = {}
+    /** A formula that somebody filled down has its text in its first cell only. */
+    const masters = new Map<string, { text: string; row: number; col: number }>()
     let sharedFormulas = false
     for (const { ref, type, style, value, formula } of storedCells(xml)) {
       const at = ref ? parseCellKey(ref) : undefined
       if (!at) continue
+      if (formula?.text && formula.group !== undefined) masters.set(formula.group, { text: formula.text, ...at })
       if (at.row >= SHEET_MAX_ROWS || at.col >= SHEET_MAX_COLS) {
         dropped.add('cells past the sheet size limit')
         continue
       }
       const cell: SheetCell = {}
-      if (formula?.text) cell.f = formula.text
+      const master = formula?.shared && !formula.text ? masters.get(formula.group ?? '') : undefined
+      if (formula?.text) cell.f = withoutPrefix(formula.text)
+      else if (master) cell.f = withoutPrefix(shiftFormula(master.text, at.row - master.row, at.col - master.col))
       else if (formula?.shared) sharedFormulas = true
       if (cell.f === undefined) {
         if (type === 's' && value !== undefined) cell.v = shared[Number(value)] ?? ''
@@ -112,6 +124,7 @@ export function xlsxToSheetContent(bytes: Uint8Array): XlsxImport {
       const format = formats[style]
       if (format && format.fmt !== 'general') Object.assign(cell, format)
       if (cell.v === undefined && cell.f === undefined) continue
+      if (isSince1904 && cell.fmt === 'date' && typeof cell.v === 'number') cell.v += DAYS_UNTIL_1904
       cells[cellKey(at.row, at.col)] = cell
     }
     if (sharedFormulas) dropped.add('shared formulas copied across cells (their computed values are kept)')

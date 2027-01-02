@@ -56,7 +56,7 @@ export const OUTGOING: Readonly<Record<OutgoingKind, Outgoing>> = {
   },
   mail: {
     to: 'Your mail server', what: 'Invitations, codes and messages, with their text', from: ['platform'], atFirst: 'on',
-    settings: ['PLATFORM_SMTP_URL'], addresses: (config) => given(config.email.smtpUrl),
+    settings: ['PLATFORM_SMTP_URL', 'PLATFORM_SMTP_MICROSOFT_TENANT'], addresses: (config) => given(config.email.smtpUrl, config.email.microsoft && 'https://login.microsoftonline.com'),
   },
   push: {
     to: 'The services of phones and browsers for messages', what: 'That something waits. Only the device of the person can read what', from: ['platform'], atFirst: 'on',

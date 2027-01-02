@@ -18,6 +18,7 @@ import {
   type OutsideComputersMessage, removeOutsideComputer, type Store, takeOutsideAnswer, takeOutsideComputer, tellOutsideComputers, unwantOutsideComputer,
 } from '../store/index.ts'
 import { Bell } from '../store/bell.ts'
+import { whyOf } from './ask.ts'
 import type { PlaceName } from './kinds.ts'
 
 export interface OutsideComputersOptions {
@@ -213,14 +214,14 @@ export class OutsideComputers {
       }, 'outside.forget')
       this.unsaid.delete(name)
     } catch (error) {
-      log.warn('outside_computer_not_noted', { area: areaId, why: (error as Error).message })
+      log.warn('outside_computer_not_noted', { area: areaId, why: whyOf(error) })
     }
   }
 
   // --- What the copies tell each other -----------------------------------------------------------------------------------------------------------
 
   private heard({ for: holder, act }: OutsideComputersMessage): void {
-    if (holder === this.me) void this.serve().catch((error: unknown) => this.options.log.warn('outside_acts_not_read', { why: (error as Error).message }))
+    if (holder === this.me) void this.serve().catch((error: unknown) => this.options.log.warn('outside_acts_not_read', { why: whyOf(error) }))
     if (act !== undefined) for (const wake of this.waits.get(act) ?? []) wake()
   }
 
@@ -239,7 +240,7 @@ export class OutsideComputers {
       if (this.doing.has(name)) continue
       this.doing.add(name)
       void this.answer(areaId, computer, id)
-        .catch((error: unknown) => this.options.log.warn('outside_act_not_answered', { area: areaId, why: (error as Error).message }))
+        .catch((error: unknown) => this.options.log.warn('outside_act_not_answered', { area: areaId, why: whyOf(error) }))
         .finally(() => this.doing.delete(name))
     }
   }
@@ -280,7 +281,7 @@ export class OutsideComputers {
         for (const name of [...this.unsaid]) if (!this.mine.has(name)) await this.forget(...(JSON.parse(name) as [string, string]))
         if (round % 12 === 0) await store.asAdministrator((tx) => cleanOutsideComputers(tx), 'outside.clean_computers')
       } catch (error) {
-        log.warn('outside_computers_not_held', { why: (error as Error).message })
+        log.warn('outside_computers_not_held', { why: whyOf(error) })
       }
     }
   }

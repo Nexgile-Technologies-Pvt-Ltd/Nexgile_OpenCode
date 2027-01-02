@@ -9,6 +9,7 @@
  * With `cloud.repository_wiki` off for an organisation nothing is begun, and a run that goes on stands still until it is on again.
  */
 import { type OrgTx, type Tx } from '@nexgile/db'
+import { unlessHalted } from '../authz/halted.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { RetryJobAt, type JobRegistry } from '../jobs/registry.ts'
 import type { WikiEnv } from './env.ts'
@@ -97,7 +98,7 @@ export function registerWikiJobs(registry: JobRegistry, envOf: () => WikiJobsEnv
     samplePayload: { runId: '0190a0a0-0000-7000-8000-000000000001' },
     maxAttempts: 5,
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
-    async handler(payload, ctx) {
+    handler: unlessHalted(async (payload, ctx) => {
       const env = envOf()
       const { orgId } = ctx
       const runId = typeof payload.runId === 'string' ? payload.runId : ''
@@ -114,7 +115,7 @@ export function registerWikiJobs(registry: JobRegistry, envOf: () => WikiJobsEnv
       } catch {
         throw new RetryJobAt(end.at, 'The next step of a wiki could not be ordered')
       }
-    },
+    }),
   })
   registry.register(WIKI_DUE_JOB, {
     samplePayload: {},

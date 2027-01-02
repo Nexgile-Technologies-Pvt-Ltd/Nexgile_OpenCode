@@ -103,7 +103,7 @@ export class Pictures {
         from = withoutPicture(text, markdown, from)
         continue
       }
-      const place = found.place ?? (heading ? `under "${heading.replace(/[*_\\~]/g, '').slice(0, 100)}"` : '')
+      const place = found.place ?? (heading ? `under "${heading.replace(/[*_\\~]/g, '').slice(0, 100).replace(/[\ud800-\udbff]$/, '')}"` : '')
       pictures.push({ key: found.key, number: seen.size, place, at: text.length, viewable: found.viewable })
       text += pictureWords(seen.size)
     }

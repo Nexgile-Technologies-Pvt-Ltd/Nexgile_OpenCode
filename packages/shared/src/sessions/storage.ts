@@ -12,16 +12,7 @@
  * - downloads/ (binary files downloaded from API sources: PDFs, images, archives, etc.)
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-} from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from 'fs';
 import { readdir } from 'fs/promises';
 import { join, basename } from 'path';
 import { getWorkspaceSessionsPath } from '../workspaces/storage.ts';
@@ -43,7 +34,9 @@ import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
 import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl, settleSessionTmp, settleSessionTmpSync } from './jsonl.ts';
 import { mapWithConcurrency } from '../utils/async.ts';
+import { removeFolderNow } from '../utils/remove-folder.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
+import { readProjectText, writeProjectFile } from '../agent/core/project-files.ts';
 
 // Re-export types for convenience
 export type { SessionConfig } from './types.ts';
@@ -504,10 +497,14 @@ function headerToMetadata(header: SessionHeader, workspaceRootPath: string): Ses
  */
 export function deleteSession(workspaceRootPath: string, sessionId: string): boolean {
   try {
-    // Delete session directory (includes session.json, attachments, plans)
     const sessionDir = getSessionPath(workspaceRootPath, sessionId);
     if (existsSync(sessionDir)) {
-      rmSync(sessionDir, { recursive: true });
+      // What was said goes first. A file of the chat that another program holds open (Windows) ends the removal of
+      // the folder half way, and the chat came back at the next start when its session.jsonl was still there. The
+      // copies go before the file: one without the file is taken for the only copy of the chat.
+      for (const copy of ['.tmp', '.header.tmp', '']) rmSync(getSessionFilePath(workspaceRootPath, sessionId) + copy, { force: true });
+      // then the folder, with attachments and plans
+      removeFolderNow(sessionDir);
     }
 
     return true;
@@ -1084,7 +1081,7 @@ export function savePlanToFile(
   const filePath = join(plansDir, `${name}.md`);
   const content = formatPlanAsMarkdown(plan);
 
-  writeFileSync(filePath, content, 'utf-8');
+  writeProjectFile(filePath, content);
   return filePath;
 }
 
@@ -1103,7 +1100,7 @@ export function loadPlanFromFile(
   }
 
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readProjectText(filePath);
     return parsePlanFromMarkdown(content, fileName);
   } catch {
     return null;
@@ -1119,7 +1116,7 @@ export function loadPlanFromPath(filePath: string): Plan | null {
   }
 
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readProjectText(filePath);
     const fileName = basename(filePath).replace('.md', '') || 'unknown';
     return parsePlanFromMarkdown(content, fileName);
   } catch {

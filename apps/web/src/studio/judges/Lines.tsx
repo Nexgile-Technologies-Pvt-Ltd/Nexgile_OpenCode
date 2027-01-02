@@ -1,4 +1,5 @@
 /** A list of short lines that a person writes: the points or the levels of a scale. Enter goes on with a new line, and a pasted list is one line for each of its lines. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
@@ -53,7 +54,7 @@ export function Lines({ label, hint, nameOf, addWords, value, most, least, maxLe
     }
   }
   const onPaste = (event: ClipboardEvent<HTMLInputElement>, at: number) => {
-    const pasted = event.clipboardData.getData('text/plain').split(/\r\n?|\n/).map((one) => one.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim().slice(0, maxLength)).filter((one) => one !== '')
+    const pasted = event.clipboardData.getData('text/plain').split(/\r\n?|\n/).map((one) => startOf(one.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim(), maxLength)).filter((one) => one !== '')
     if (pasted.length < 2) return
     event.preventDefault()
     put(at, value[at] === '' ? 1 : 0, pasted)

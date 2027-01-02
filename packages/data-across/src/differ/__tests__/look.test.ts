@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { Looking, type PartToLook, type ToLook } from '../look.ts'
 import type { Held } from '../same.ts'
 
+/** A number below `most`, and the same ones in each run. */
+const chance = (seed: number) => (most: number): number => { seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0; return Math.floor((seed / 2 ** 32) * most) }
+
 const TEXT: Held = { sort: 'text', currency: null, zone: null }
 const MONEY: Held = { ...TEXT, sort: 'number', currency: 'EUR' }
 const field = (at: number, held = TEXT, currencyAt: number | null = null) => ({ at, held, currencyAt })
@@ -97,6 +100,45 @@ test('which one counts can hang on another field: two systems for two countries'
   const shop = [['1', 'US', '200', 'EUR'], ['2', 'DE', '200', 'EUR'], ['3', null, '200', 'EUR']]
   const { list } = look([crm, erp, shop], { fields: [FIELDS[0]!, FIELDS[1]!, { name: 'limit', leads }], list: { field: 'limit', kinds: ['different'], most: 9 } })
   expect(list!.items.map(({ key, counts }) => [key[0], counts])).toEqual([['C-1', 'shop'], ['C-2', 'erp'], ['C-3', 'erp']])
+})
+
+describe('one system has several rows of a record, and the map does not say which one counts (#2427)', () => {
+  const crm = [['C-1', 'Nordwerk', 'DE', OLD]]
+  const narrow = (part: PartToLook, field: number): PartToLook => ({ ...part, fields: part.fields.map((one, at) => (at === field ? one : null)) })
+  /** As the list of one field is read: nothing of the other columns is there. */
+  const only = (part: PartToLook, field: number, rows: ReadonlyArray<ReadonlyArray<string | null>>) => {
+    const { at, currencyAt = null } = part.fields[field] ?? { at: -1 }
+    return rows.map((row) => row.map((value, place) => (part.key.at.includes(place) || place === at || place === currencyAt || place === part.changed?.at ? value : null)))
+  }
+
+  test('the count of all fields and the list of one say the same, whatever stands in the other columns', () => {
+    const erp = [['1', null, 'DE', '5', OLD], ['01', 'Nordwerk', 'AT', '5', OLD]]
+    // the second row says more, and for the country alone the first value is the one that counts
+    for (const rows of [erp, erp.toReversed()]) {
+      const { fields: [, country], rows: read } = look([crm, rows])
+      expect([country, read.erp]).toMatchObject([{ compared: 1, differ: 1, parts: { erp: { filled: 1 } } }, { all: 2, twice: 1 }])
+      const { list } = look([only(CRM, 1, crm), only(ERP, 1, rows)], { parts: [narrow(CRM, 1), narrow(ERP, 1)], list: { field: 'country', kinds: ['different'], most: 9 } })
+      expect(list).toMatchObject({ all: 1, items: [{ values: ['DE', 'AT'] }] })
+    }
+  })
+  test('of two rows with one value the one that was changed last says when', () => {
+    const erp = [['1', 'Südwerk', 'DE', '5', '2025-01-01 10:00'], ['1', 'Südwerk', 'FR', null, NEW]]
+    for (const rows of [erp, erp.toReversed()]) expect(look([crm, rows]).fields[0]!.parts.erp!.newest).toBe(1)
+  })
+  test('with any rows', () => {
+    const next = chance(11)
+    const one = (from: readonly (string | null)[]) => from[next(from.length)]!
+    for (let round = 0; round < 60; round++) {
+      const ours = Array.from({ length: 6 }, (_, at) => [`C-${at}`, one(['a', 'b', null]), one(['DE', 'FR', null]), one([OLD, NEW])])
+      const theirs = Array.from({ length: 14 }, () => [String(next(6)).padStart(1 + next(3), '0'), one(['a', 'b', 'c', null]), one(['DE', 'FR', 'AT', null]), one(['1', '2', null]), one([OLD, NEW, null])])
+      const shop = Array.from({ length: 9 }, () => [String(next(6)), one(['DE', 'AT', null]), one(['1', '3', null]), one(['EUR', 'USD', null])])
+      const { fields } = look([ours, theirs, shop])
+      for (const [at, { name }] of FIELDS.entries()) for (const [said, kinds] of [['differ', ['different']], ['apart', ['apart']]] as const) {
+        const { list } = look([only(CRM, at, ours), only(ERP, at, theirs), only(SHOP, at, shop)], { parts: [CRM, ERP, SHOP].map((part) => narrow(part, at)), list: { field: name, kinds, most: 99 } })
+        expect([round, name, said, list!.all]).toEqual([round, name, said, fields[at]![said]])
+      }
+    }
+  })
 })
 
 test('names that JavaScript has for itself are names as all others', () => {

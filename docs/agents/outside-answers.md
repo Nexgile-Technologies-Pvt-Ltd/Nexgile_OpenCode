@@ -57,7 +57,7 @@ The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1
 
 ### An email in your own words
 
-- **The Runtime writes around your words:** the greeting with the name, the button, until when the link is good and for whom, and that a program has sent it. So write neither a greeting nor a link.
+- **The Runtime writes around your words:** the greeting with the name, the button, that an answer by email does not count and [who reads it](approvals.md#when-somebody-answers-an-email), until when the link is good and for whom, and that a program has sent it. So write neither a greeting nor a link.
 - **No link comes out of a value.** A mail program makes a link of everything that looks like an address, also of a name that somebody typed into a form, such as `Ada, claim at shop.example`. Below the name of your company a reader would trust it. So an address in a name or among the words of a value is there to read, and nobody can press it. An address that you write into the words yourself stays a link, and so does a value that is a whole `https://…` and nothing else, such as the page of a parcel. A sign that nobody sees is left out of an email, and is written out on the page.
 - **`${deadline.day}` and `${deadline.time}`** say until when, in the language and in the time zone of the area. The day alone has the weekday. To somebody outside whose time ends sooner (`outside.end`), they say their own end.
 - **Languages** are English and German. Somebody outside gets the language that `language` says, and the first one when it says nothing. People of the area get the first one.
@@ -155,6 +155,7 @@ The page of the question or of the approval in the inbox shows **Asked outside t
 With a rule it is called **Who has to say yes**, and shows the rule, how it stands, and of each person the group, what they said and why.
 
 - **Half of the time later** they get a reminder with the same link, and the people of the area are asked too. Whoever answers first counts. With a rule, people of the area are asked only when those outside are too few.
+- **One email for each thing that somebody is asked.** Each has a link of its own, so nothing is put together as in the emails to people of the area. When something starts a package again and again, the same person could get many: a [budget](budgets.md) with `runs` for an `hour` and `atEnd: wait` lets the other runs begin later, and a [stop](stops.md) holds every email that has not gone out.
 - **When nobody answers,** it goes on as with everybody else: the stand-in, and then the end ([Time](approvals.md#time)). The link is good until the deadline.
 - **Send a new link** when an email was lost or the link was closed. The one before opens nothing any more.
 - **Take back** what they do not need to answer any more. They hear it by email, when the first one went out. People of the area are asked in their place, with a rule only when too few others are left.

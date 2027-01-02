@@ -9,7 +9,7 @@
  *   --most 5         so many US dollars one draft may cost
  *   --language de    the language in which the agent writes
  *   --number 8       another made-up company of the same shape
- *   --papers         it reads the papers of the company too, and its numbers are held against the 31 of the right map (DRF-2, #2447)
+ *   --papers         it reads the papers of the company too, and its numbers are held against those of the right map (DRF-2, #2447)
  *   --write          adds the runs to docs/agents/company-map-drafts-measured.json and writes its tables anew
  *   --show           says each entry that is not right, and what it could not find out
  *
@@ -19,6 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { MINUTES } from '@nexgile/agent-ontology/bench'
+import { otherLanguageOf, shortCode } from '@nexgile/agent-ontology/drafting'
 import type { KeyReading } from '@nexgile/agent-spec/key-rules'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
 import { SCHEMAS, SYSTEMS, type SystemName, withClient } from '../../infra/dev/company/install.ts'
@@ -96,7 +97,7 @@ export interface DraftRun {
   counts: Omit<Record<Proposed, ProposalCount>, 'pairs'>
   /** Of a run that read the papers too. */
   numbers?: { found: number; of: number; otherDay: string[]; wrong: string[]; missing: string[]; /** Nobody in the right map has them. */ more: number }
-  /** Objects that have a name of their own and a sentence that says what they are. */
+  /** Objects that have a name of their own and a sentence that says what they are, in the language of the draft. */
   named: number
   questions: number
   points: number
@@ -111,13 +112,13 @@ export interface DraftRun {
  * As somebody who knows the company: the table and the number that stand in the right map, and whether its numbers leave out what is cancelled or a test. What is asked in words of the agent is not
  * answered, because only a person understands it, and neither is a limit in days: it stands in the papers, and whoever asks for it has overlooked it.
  */
-const whoKnows = (right: readonly RightValues[]) => (question: CompanyMapDraftRun['questions'][number], run: CompanyMapDraftRun): string | null => {
+export const whoKnows = (right: readonly RightValues[]) => (question: CompanyMapDraftRun['questions'][number], run: CompanyMapDraftRun): string | null => {
   if (question.asks === 'which_table') { const tables = new Set([...entriesOf('objects').values()].map(({ table }) => short(table))); return question.options.find(({ text }) => tables.has(short(text)))?.id ?? null }
   if (question.asks === 'which_number') { const at = knowsNumber(question.numbers, run.numbers, right); return at === null ? null : String(at + 1) }
   return question.rows ? knowsRows(question, run.numbers) : null
 }
 /** What each number of the right map gives, asked through the product in a world that has this map. */
-async function valuesOfRightMap(seed: number, say: (line: string) => void): Promise<RightValues[]> {
+export async function valuesOfRightMap(seed: number, say: (line: string) => void): Promise<RightValues[]> {
   const world = await openMeasuredWorld({ way: 'map', model: null, seed, say })
   try { return await rightValues(world.valueOf) } finally { await world.close() }
 }
@@ -137,7 +138,9 @@ export async function measureDrafts({ model, runs, language, most, seed = FIXED_
       const numbers = withPapers ? await countNumbers(run.numbers, rightOnes, world.valueOf) : null
       const { counts: { pairs: _pairs, ...counts }, right, proposed } = await countProposals(draftedOf(entries), world.company, keysOf)
       const objects = entries.filter(({ kind }) => kind === 'object').map(({ content }) => content)
-      const named = objects.filter(({ title, description, table }) => description && String(title).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() !== short(table).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).length
+      // a few words of German can be Dutch too, and no word of Japanese is
+      const isOther = (text: unknown): boolean => typeof text === 'string' && (text.length > 40 || ['ja', 'ko', 'zh'].includes(shortCode(language))) && otherLanguageOf([text], language) !== null
+      const named = objects.filter(({ title, description, table }) => description && !isOther(description) && String(title).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() !== short(table).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).length
       const { ok: _ok, ...refused } = asked
       made.push({
         at: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: commitNow(), model: model?.id ?? 'programs', language, run: n, number: seed, ended: run.why ?? run.state, right, proposed, counts, ...(numbers && { numbers: shortOf(numbers) }), named,
@@ -152,6 +155,10 @@ export async function measureDrafts({ model, runs, language, most, seed = FIXED_
         for (const point of run.openPoints) say(`open: ${[point.source && NAMES[point.source as SystemName], point.of, point.why, point.said].filter(Boolean).join(' ')}`)
         for (const { source, table, why, said } of run.leftOut) say(`left out: ${source} ${table} ${why} ${said ?? ''}`)
         for (const { title, description, table } of objects) say(`object: ${table} = ${title}: ${description ?? ''}`)
+        const columns = objects.flatMap(({ table, fields }) => Object.entries(fields as Record<string, { description?: string }>).flatMap(([name, { description }]) => (description ? [{ name: `${table}.${name}`, description }] : [])))
+        const others = columns.filter(({ description }) => isOther(description))
+        say(`${others.length} of ${columns.length} columns with a sentence have it in another language`)
+        for (const { name, description } of others) say(`another language: ${name}: ${description}`)
       }
     }
     return made

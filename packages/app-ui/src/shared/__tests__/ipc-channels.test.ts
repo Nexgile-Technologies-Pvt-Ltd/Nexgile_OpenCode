@@ -988,6 +988,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:continueChat',
   'threads:deleteMessage',
   'threads:editMessage',
+  'threads:findGoalNumbers',
   'threads:getApps',
   'threads:getGoal',
   'threads:getMoveTargets',

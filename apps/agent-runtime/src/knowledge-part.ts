@@ -7,10 +7,11 @@ import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/knowledge'
 import type { Clock, DurableEngine, ModelClient, PageReaders, ServiceState, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { RecordSeals, RecordsInSearch } from '@nexgile/agent-runtime/document-records'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
-import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, GroupDesk, GroupMeasurements, GroupMeasurer, type GroupParts, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
+import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, GroupDesk, GroupMeasurements, GroupMeasurer, type GroupParts, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, Measurer, type RightsThere, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FactGraphDesk, FactGraphSearch, FactGraphWriter, type FactGraphWriterParts, FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, NoticeDoor, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
@@ -92,6 +93,9 @@ export interface KnowledgeInProgram {
   /** Writes the facts of bases into a Neo4j of the customer (KNW-4), and what people do with what was changed there. */
   factGraphs: FactGraphWriter
   changedThere: FactGraphDesk
+  /** What the database holds of the records that documents name, and who may read a document where it comes from: for `document-records-part.ts`. */
+  recordSeals: RecordSeals
+  there: RightsThere
   /** Null: the area has it switched off. */
   connectorOf(areaId: string): ToolConnector | null
   part: Part
@@ -139,9 +143,10 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     }),
     again: { isThere: (area) => search.models.sorting(area) !== null, read: (asker, question, hits, isTry, signal) => own.again(asker, question, hits, isTry, signal) },
   }
-  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, group, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf, classes })
+  const recordSeals = new RecordSeals(createSealer(settings.encryptionKeys))
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, group, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf, records: new RecordsInSearch({ store, seals: recordSeals }), classes })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
-  const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring(), onDocuments()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
+  const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: (area) => (search.ring(area), factKeeper.ring(), onDocuments()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId), withLabelOf(await store.inArea(areaId, basesByLabel, 'bases.labels'))), indexOf: indexes.whereIs, hasGraph: (area, base) => graphs.of(area, base) !== null, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const asGroup = { search: asks, drafts, ...group }
@@ -191,6 +196,8 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     facts,
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there, origin: `${origin}${path}` }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
     notices: new NoticeDoor({ store, clock, isOn, ring: () => reader.ring(), log }),
+    recordSeals,
+    there,
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: {
       name: 'knowledge',

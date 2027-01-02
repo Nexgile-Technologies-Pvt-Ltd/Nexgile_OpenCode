@@ -12,6 +12,8 @@ import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
+import { startOf } from '@nexgile/agent-spec/cut'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
@@ -27,6 +29,7 @@ import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
+import { realSystems } from '../real-systems.ts'
 import { giverOf, refusedFile } from './files.ts'
 import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { classStated, NamedClass, namedClass } from './classes.ts'
@@ -243,7 +246,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
       continue
     }
     const field = FORM_FIELDS.find((one) => one === name)
-    if (!field) throw wrong(name.slice(0, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
+    if (!field) throw wrong(startOf(name, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
     if (texts.has(field)) throw wrong(field, 'is there twice')
     texts.set(field, await textOf(field, bytes))
   }
@@ -251,7 +254,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
     const text = texts.get(field)
     if (text === undefined) return undefined
     try {
-      return JSON.parse(text)
+      return parseJson(text)
     } catch {
       throw wrong(field, 'is not JSON')
     }
@@ -364,6 +367,8 @@ const Form = z.object({
   connections: z.array(FormChoices),
   /** The classes of information that `class` of a start can be, from the lowest to the highest. Empty: the area has no rules for them. */
   classes: z.array(NamedClass),
+  /** Of an area for tests: the connections through which its runs can change something outside, and that the settings do not call ones for tests. Empty: there are none, or the area is one for real work. */
+  realSystems: z.array(z.string()),
 })
 
 /** What a start waits for, in words for people and with the address for its events. */
@@ -422,7 +427,7 @@ export const startRoutes = [
       await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined, { personId: caller.kind === 'person' ? caller.id : null, accessKey: caller.kind === 'access_key' ? caller.id : null })
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null }
+      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null, realSystems: (await realSystems(runtime, area, [found]))[0]! }
     },
   }),
   route({
@@ -597,9 +602,10 @@ export const startRoutes = [
     answer: z.object({ heard: z.number() }),
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
-      const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId, by: actorOf(caller) })
-      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
+      const name = idempotencyKey(request)
+      const eventId = name === undefined ? undefined : sha256(JSON.stringify([actorOf(caller), event, key, name]))
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, ...(eventId !== undefined && { eventId }), by: actorOf(caller) })
+      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now(), eventId)
       return { heard }
     },
   }),

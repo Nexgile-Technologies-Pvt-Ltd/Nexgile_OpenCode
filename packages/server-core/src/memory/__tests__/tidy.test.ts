@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { appendProjectMemoryEntry, createProject, loadProject, loadProjectMemory } from '@nexgile/shared/projects'
 import { formatProjectMemoryHeading } from '@nexgile/shared/memory'
+import { SANDBOX_REQUIRED_ENV } from '@nexgile/shared/sandbox'
 import { readTidyState, setMemoryTidyOn, workstreamPlace, writeTidyState, type MemoryPlace, type TidyView } from '@nexgile/shared/memory/tidy'
 import { DECIDED, MemoryTidy, type MemoryTidyHost } from '../tidy'
 
@@ -360,6 +361,37 @@ describe('files that somebody wrote by hand', () => {
     expect(() => tidy.view(place)).toThrow('cannot be read')
     expect(() => tidy.look(place, MIA)).toThrow('cannot be read')
     expect(readFileSync(place.statePath, 'utf8')).toBe('{ broken')
+  })
+
+  it('nor is it begun anew where the file is there and does not open', () => {
+    mkdirSync(place.statePath, { recursive: true })
+    expect(() => tidy.view(place)).toThrow('cannot be read')
+    expect(() => tidy.look(place, MIA)).toThrow('cannot be read')
+  })
+
+  /** The settings of the app, beside which the look over the account memory is kept, are closed to the agents of a cloud workspace, and not to the app itself. */
+  it('in a cloud workspace the look over the account memory is kept too, and a link of a command leads to nothing', async () => {
+    const before = { ...process.env }
+    Object.assign(process.env, { NEXGILE_CONFIG_DIR: join(root, 'config'), [SANDBOX_REQUIRED_ENV]: '1' })
+    try {
+      const account = { ...place, key: 'account', statePath: join(root, 'config', 'memory-tidy.json') }
+      write('We test with Jest.', 60)
+      write('We test with Vitest.', 5)
+      tidy.look(account, MIA)
+      await tidy.idle()
+      const view = tidy.view(account)
+      expect(view.look).toMatchObject({ by: MIA, notes: 2 })
+      const done = tidy.answer(account, only(view).id, 'keep_newer', undefined, MIA)
+      expect(texts()).toEqual(['We test with Vitest.'])
+      expect(tidy.undo(account, done.changes[0]!.id, MIA).changes).toMatchObject([{ undone: { by: MIA } }])
+      expect(texts()).toEqual(['We test with Jest.', 'We test with Vitest.'])
+      // the same file, by a link that stands among the files of the workstream
+      mkdirSync(dirname(place.statePath), { recursive: true })
+      symlinkSync(account.statePath, place.statePath)
+      expect(() => tidy.view(place)).toThrow('cannot be read')
+    } finally {
+      for (const name of ['NEXGILE_CONFIG_DIR', SANDBOX_REQUIRED_ENV]) if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name]
+    }
   })
 
   it('no note and exactly one', async () => {

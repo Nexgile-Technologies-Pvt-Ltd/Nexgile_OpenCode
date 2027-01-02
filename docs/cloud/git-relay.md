@@ -181,7 +181,8 @@ to the internet decides: at 100 Mbit per second out, 1 GB takes about 90 seconds
 - **A push breaks off:** whether the server took it is only known there. Git says that it failed. Fetch, and push again when it is missing.
 - **The server refuses the token:** the card says so. Write a new one into the file from step 2.
 - **What it does** is in the relay's log: the name of the server, how long it took and what failed. There are no names of repositories and no
-  tokens in it.
+  tokens in it. What did not work also has the number of the request (`order`). Nexgile's log has the same number, so send it along when you ask for
+  help.
 - **Run each relay once.** Two programs with the same key and the same file take each other's requests for lost. For two relays, pair each with a
   connection of its own.
 
@@ -200,7 +201,8 @@ belongs to, reads the list of the repositories of `*`, and looks whether each re
 - Backups hold what was deleted for 35 days more.
 
 Everybody in your organisation in Nexgile sees the list of the repositories, also people who cannot open them on your server. Whoever may use a
-workspace can reach the repositories that it was made with, and no others of your server.
+workspace can reach the repositories that it was made with, and no others of your server. It cannot approve a merge request there, neither with a request of its
+own nor with a line `/approve` in a comment: for GitLab, [a text gives no orders](gitlab.md#a-text-gives-no-orders).
 
 ## How to stop it
 

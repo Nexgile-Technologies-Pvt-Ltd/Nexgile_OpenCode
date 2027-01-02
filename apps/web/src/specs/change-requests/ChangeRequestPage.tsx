@@ -13,7 +13,8 @@
  * somebody changes the request.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideChangeRequest } from '../inside'
 import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -604,20 +605,19 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
         />
       )}
       {dialog === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-change-request"
-          danger
+          row={r}
+          read={async () => (await client.call('specs.changeRequests.get', { params })).request}
+          inside={insideChangeRequest}
           title={t('specs.changes.delete.title', { key: changeRequestKey(number) })}
-          description={<p>{t('specs.changes.delete.intro')}</p>}
+          description={() => <p>{t('specs.changes.delete.intro')}</p>}
           confirmLabel={t('specs.changes.delete.confirm')}
           busyLabel={t('specs.changes.delete.busy')}
           describe={describe}
           onClose={close}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.changeRequests.delete', { params }))
-            leadOn(changesPath(org.slug, project.key), { isGone: true })
-          }}
+          remove={() => client.call('specs.changeRequests.delete', { params })}
+          onDeleted={(leadOn) => leadOn(changesPath(org.slug, project.key), { isGone: true })}
         />
       )}
     </Frame>

@@ -9,7 +9,7 @@
  * same comparison. The counts are always the whole numbers; a list that was cut says so. **Compare the code** asks the
  * agent for the same of the code the two sides name (RPO-10).
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Release, ReleaseCompare, ReleaseDocumentChange, ReleaseRequirementChange, SpecProjectDetail } from '@nexgile/platform-client'
 import { Bot, Package } from 'lucide-react'
@@ -18,6 +18,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptMost } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { approverName } from '../approvals/model'
@@ -105,6 +106,7 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
       current="releases"
       title={t('specs.releases.compare.title')}
       own={{
+        waits: release.status === 'loading' || others.status === 'loading',
         action: code !== null && compareCodeShown(org.orgId, code.from, code.to) && { id: 'code', label: t('specs.releases.code.compare'), icon: Bot, data: { 'data-release-compare-code': '' }, onSelect: () => compareCode(org.orgId, project.id, code.from, code.to) },
         entries: [{ id: 'releases', label: t('specs.releases.back'), icon: Package, href: releasesPath(org.slug, project.key), data: { 'data-releases-back': '' } }],
       }}
@@ -187,9 +189,9 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
   const documentName = useDocumentName()
   const phaseWords = usePhaseWords()
   const id = useId()
-  const [documents, setDocuments] = useState(SHOWN)
-  const [requirements, setRequirements] = useState(SHOWN)
-  const [decisions, setDecisions] = useState(SHOWN)
+  const [documents, setDocuments] = useKeptMost('compare-documents', SHOWN)
+  const [requirements, setRequirements] = useKeptMost('compare-requirements', SHOWN)
+  const [decisions, setDecisions] = useKeptMost('compare-decisions', SHOWN)
   const { documents: d, requirements: r, approvals: a, scope: decided = 0 } = c.counts
   const scope = c.scope ?? []
   const summary = [
@@ -221,7 +223,7 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
               </li>
             ))}
           </ul>
-          <More shown={documents} total={c.documents.length} onMore={() => setDocuments((n) => n + SHOWN)} />
+          <More shown={documents} total={c.documents.length} onMore={() => setDocuments(documents + SHOWN)} />
         </section>
       )}
       {c.requirements.length > 0 && (
@@ -233,14 +235,14 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
               <ul className="divide-y divide-border">{g.changes.map((one, i) => <Requirement key={`${one.id}:${i}`} change={one} />)}</ul>
             </section>
           ))}
-          <More shown={requirements} total={c.requirements.length} onMore={() => setRequirements((n) => n + SHOWN)} />
+          <More shown={requirements} total={c.requirements.length} onMore={() => setRequirements(requirements + SHOWN)} />
         </section>
       )}
       {scope.length > 0 && (
         <section aria-labelledby={`${id}-scope`} className="flex min-w-0 flex-col gap-3" data-compare-scope={scope.length}>
           <h2 id={`${id}-scope`} className="text-label-lg font-semibold">{t('specs.scope.title')}</h2>
           <ul className={`${SPECS_PANEL} divide-y divide-border`}>{scope.slice(0, decisions).map((one) => <ScopeChangeRow key={`${one.documentId} ${one.id}`} change={one} />)}</ul>
-          <More shown={decisions} total={scope.length} onMore={() => setDecisions((n) => n + SHOWN)} />
+          <More shown={decisions} total={scope.length} onMore={() => setDecisions(decisions + SHOWN)} />
         </section>
       )}
       {c.approvals.length > 0 && (

@@ -4,6 +4,7 @@
  * The code runs in a process of its own, with the copy of the kit that the project has. So nothing that it prints, changes or leaves open
  * reaches the command, `dev` always sees the newest state of every file, and the key of the command is not in its environment.
  */
+import { endOf, startOf, startOfMaybe } from '@nexgile/agent-spec/cut'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -131,9 +132,9 @@ function run(entry: string, folder: string, { env, tell }: Surroundings, seconds
  */
 function wordsOf(text: string): string {
   const drawn = /^(SyntaxError: )?\s*x ([^\n]+)\n\s*,-\[(\d+):\d+\]/.exec(text)
-  if (!drawn) return text.replaceAll(/\s+/g, ' ').slice(0, 2_000)
+  if (!drawn) return startOf(text.replaceAll(/\s+/g, ' '), 2_000)
   const [, kind = '', what, line] = drawn
-  const code = new RegExp(`^\\s*${line} \\| (.*)$`, 'm').exec(text)?.[1]?.trim().slice(0, 200)
+  const code = startOfMaybe(new RegExp(`^\\s*${line} \\| (.*)$`, 'm').exec(text)?.[1]?.trim(), 200)
   return `${kind}${what}, in line ${line} of a file that Node.js ${process.versions.node} does not name${code ? `: ${code}` : ''}`
 }
 
@@ -180,7 +181,7 @@ export async function openProject(entry: string, folder: string, show: (path: st
     case 'other':
       return wrong('no_package', `This file ${sent.is === 'nothing' ? 'has no default export' : 'exports something else as its default'}. It has to be the package: export default agentPackage({ ... }).`)
     case 'ended':
-      return wrong('project_failed', `The code of the project ${sent.how} before it gave a package.${sent.said === '' ? '' : ` It said: ${sent.said.slice(-1_000)}`}`)
+      return wrong('project_failed', `The code of the project ${sent.how} before it gave a package.${sent.said === '' ? '' : ` It said: ${endOf(sent.said, 1_000)}`}`)
     case 'error':
       return wrong('project_failed', `${wordsOf(sent.text)}${sent.more! > 0 ? `. Bun names ${sent.more} more after this one, and many of them are gone when it is repaired.` : ''}`, lineAt(placeOfError(sent, real)), repairOf(sent))
     case 'package':

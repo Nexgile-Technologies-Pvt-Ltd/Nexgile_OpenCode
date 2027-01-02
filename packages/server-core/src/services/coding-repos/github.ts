@@ -5,6 +5,7 @@
  */
 
 import { execFile } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import type { GitHubRepo, RepoListing } from '@nexgile/shared/protocol'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
@@ -72,7 +73,7 @@ export function listGitHubRepos({ fresh = false }: { fresh?: boolean } = {}): Pr
   if (!fresh && cache && Date.now() - cache.at < CACHE_MS) return Promise.resolve(cache.value)
   return new Promise((done) => {
     execFile(
-      'gh',
+      programOnPath('gh'),
       ['repo', 'list', '--limit', String(LIST_LIMIT), '--json', 'nameWithOwner,description,isPrivate,updatedAt'],
       { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
       (error, stdout) => {

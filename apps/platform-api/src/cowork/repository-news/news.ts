@@ -26,8 +26,11 @@ export interface RepositoryEvent {
   fields: EventFields
   /** Whose right to write counts. */
   by: NewsPerson | null
-  /** Only who may write to the repository can do it: nobody has to be asked. */
-  isByWriter: boolean
+  /**
+   * Only who may write to the repository can do it: nobody has to be asked. `unless_told`: it is about a branch of the repository itself, which somebody made
+   * who may write; but at some hosts whoever may only read can ask for two branches to be merged, with words of their own. What the host says of them counts.
+   */
+  isByWriter: boolean | 'unless_told'
   /** The same one again and again within an hour is a loop; null where each is another thing. */
   subject: string | null
 }
@@ -42,6 +45,9 @@ export type PullsSeen = Record<string, { s: string | null; d: boolean; r?: Recor
 export const PULLS_SEEN_MAX = 500
 
 const OUR_MARK = /(?:<!--|\[\/\/\]: # \()\s*nexgile-/
+/** Whether it counts as the work of somebody who may write; `told`: what the host says of whoever did it, null when it says nothing. */
+export const isOfWriter = ({ isByWriter }: Pick<RepositoryEvent, 'isByWriter'>, told: boolean | null): boolean => told ?? isByWriter === 'unless_told'
+
 const isOurBranch = (branch: string | null | undefined): boolean => !!branch?.startsWith(THREAD_BRANCH_PREFIX)
 const who = (p: NewsPerson): string => p.id ?? p.login ?? p.name ?? ''
 const yesNo = (is: boolean): string => (is ? 'yes' : 'no')
@@ -89,7 +95,7 @@ export function newsOfPulls({ pulls, before }: PullsRead): { events: RepositoryE
     const told: NonNullable<PullsSeen[string]['f']> = {}
     const common = { ...pulled(pull), by: pull.author }
     const isOurs = isOurBranch(pull.head) && !pull.isFromFork
-    const isByWriter = !pull.isFromFork
+    const isByWriter: RepositoryEvent['isByWriter'] = !pull.isFromFork && (pull.author?.isProgram || 'unless_told')
     if (!isOurs) {
       if (pull.openedAt) events.push({ ...common, type: 'pr_opened', key: `pr_opened:${pull.number}`, at: pull.openedAt, isByWriter, subject: byAuthor('pr_opened', pull.author) })
       // whoever merged it may write, whoever opened it
@@ -151,7 +157,7 @@ export function newsOfChecks(checks: readonly CheckNow[], mainBranch: string | n
     const where = c.branch ?? c.sha?.slice(0, 12) ?? null
     const title = `${c.name}: ${ENDED[c.result]}${where ? ` (${where})` : ''}`
     return [{
-      type: 'ci_finished', key: `ci:${c.id}`, at: c.at, title, by: c.by, isByWriter: !c.isOfFork, subject: c.branch === mainBranch && !c.by?.isProgram ? null : `ci:${where ?? c.id}`.slice(0, 200),
+      type: 'ci_finished', key: `ci:${c.id}`, at: c.at, title, by: c.by, isByWriter: !c.isOfFork && (c.isOfAnybody !== true || c.by?.isProgram === true), subject: c.branch === mainBranch && !c.by?.isProgram ? null : `ci:${where ?? c.id}`.slice(0, 200),
       values: { result: c.result, name: c.name, author: author ?? '', ...(c.branch ? { branch: c.branch } : {}) },
       fields: { title, name: c.name, result: c.result, branch: c.branch, commit: c.sha, author, number: c.number, link: c.link },
     }]

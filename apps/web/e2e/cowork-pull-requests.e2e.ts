@@ -478,7 +478,11 @@ test('without a model the page has everything else and says so in one line; one 
 
   // a commit that takes away every line it spoke of: the change is explained anew, without a press, and the box is never empty (#2296)
   const told = await page.locator('[data-what]').innerText()
+  const headNow = async () => (await platformClient(page.request).call('pullRequests.get', { params: { orgId: org.id, repositoryId: shop!.id, number } })).head
+  const before = await headNow()
   await fakeGithub.pushToPullRequest(shop!.fullName, number, Object.fromEntries(Object.keys(AFTER).map((path) => [path, `// ${path} begins anew\n`])), 'Begin anew')
+  // opened before the host has told of the commit, the page keeps the older one and says that there are newer ones
+  await expect.poll(headNow, { timeout: 60_000 }).not.toBe(before)
   await openPage(page, org, shop!, number)
   await expect(page.locator('[data-what]')).toContainText('begins anew', { timeout: 40_000 })
   await expect(page.locator('[data-what]')).not.toHaveText(told)

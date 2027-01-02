@@ -106,7 +106,7 @@ const GIVES_NONE: Readonly<Record<string, readonly string[]>> = {
   ],
   'a person passes on, for some days or for good, what they look after themselves': ['member.work_passed_on', 'member.deputy_set', 'member.deputy_changed', 'member.handover_answered', 'member.end_changed'],
   'it says how people sign in or join, and gives nobody a right': [
-    'sso.domain.added', 'sso.domain.verified', 'sso.provider.created', 'sso.provider.updated', 'sso.provider.tested', 'sso.provider.activated', 'sso.settings.changed', 'guest.settings_changed',
+    'sso.domain.added', 'sso.domain.verified', 'sso.provider.created', 'sso.provider.updated', 'sso.provider.tested', 'sso.provider.activated', 'sso.provider.secret_changed', 'sso.settings.changed', 'guest.settings_changed',
     'oauth.client_registered', 'oauth.client_changed',
   ],
   'a program gets no more than the person has who allowed it': ['oauth.grant_created', 'api_token.numbers_chosen', 'api_token.workspaces_named'],

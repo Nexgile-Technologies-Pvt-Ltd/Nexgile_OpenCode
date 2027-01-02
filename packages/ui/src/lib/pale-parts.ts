@@ -121,6 +121,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
       return [...active.querySelectorAll('*')].filter((at) => { const box = at.getBoundingClientRect(); return [box.left - left, box.top - top, box.width - width, box.height - height].every((by) => Math.abs(by) <= 2) })
     }
     for (const one of named ? [active, named] : [active]) {
+      // the mouse pressed here, which draws no line, and the keyboard did not go on in the page: after the last stop Firefox goes to its own bars
+      if (one === active && !one.matches(':focus-visible, [role="option"], [role^="menuitem"]')) continue
       // the caret, and the part of a date that is written, say it themselves. A menu that has just opened has no entry yet on which one stands.
       // On a heading that a page gives the focus as it arrives, or that stands in for what is gone (`focus-when-gone.ts`), nothing can be pressed
       if (one.matches('[contenteditable="true"], [role="menu"], [role="dialog"]:has([role^="menuitem"]), [role="listbox"], [data-stand-in], :is(h1, h2, h3)[tabindex="-1"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
@@ -144,7 +146,7 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         // an entry of a menu or a list may be filled
         if (at === one && !part && one.matches('[role="option"], [role^="menuitem"]')) lines.push(style.backgroundColor)
         // the edge between two parts of a page shows it with a line that stands in it
-        if (part && one.matches('[role="separator"]')) lines.push(style.backgroundColor)
+        if (one.matches('[role="separator"]') && (part || (at !== one && one.contains(at) && style.opacity !== '0'))) lines.push(style.backgroundColor)
         // a part of a drawing has its line in the drawing. The sign on a button has one too, always
         if (one instanceof SVGElement && at instanceof SVGGeometryElement && style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) >= 2) lines.push(style.stroke)
         return Math.max(1, ...lines.map((color) => contrast(over(parts(color), around), around)))
@@ -227,7 +229,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
   for (const one of document.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), textarea, select, [role="textbox"], [role="combobox"]')) {
     if (isOff(one) || !isSeen(one) || one.closest('.cm-editor, .monaco-editor, .xterm, .spec-editor-content')) continue
     // a list to choose from shows what is chosen, and people find it by these words
-    if (one.matches('select, button, [role="combobox"]:not(input)') && (one as HTMLElement).innerText?.trim()) continue
+    // (Firefox says of a list itself that it has no words)
+    if (one.matches('select') ? (one as HTMLSelectElement).selectedOptions[0]?.text.trim() : one.matches('button, [role="combobox"]:not(input)') && (one as HTMLElement).innerText?.trim()) continue
     // so does the cell of a table that can be changed where it stands: it has an edge while the mouse or the keyboard is on it. A field for a day
     // without a day has words too: the browser writes how a day is typed
     if (one.matches('[data-cell-edit]') && ((one as HTMLInputElement).value || one.matches('[type="date"]'))) continue
@@ -261,6 +264,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
     if (isOff(one) || !isSeen(one) || (one as HTMLElement).innerText?.trim() || (one instanceof SVGElement && one.querySelector('text'))) continue
     const signs = drawnIn(one)
     if (signs.length === 0) continue
+    // it lies over a drawing, which is what can be pressed, and its sign comes with the mouse, the keyboard or a finger
+    if (getComputedStyle(one).position === 'absolute' && !signs.some((sign) => sign.checkVisibility({ opacityProperty: true })) && [...one.parentElement!.children].some((other) => other !== one && other.querySelector('svg, img, canvas') && isSeen(other))) continue
     const behind = area(one)
     if (!behind) continue
     const best = bestOf(signs, behind)

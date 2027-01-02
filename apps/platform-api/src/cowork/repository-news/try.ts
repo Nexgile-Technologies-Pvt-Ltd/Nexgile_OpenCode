@@ -12,7 +12,7 @@ import { answerOf, exampleOf } from '../task-triggers/try.ts'
 import type { NewsEnv } from './env.ts'
 import { eventOfRepository, readNews } from './look.ts'
 import { matchRepository } from './match.ts'
-import type { PullsSeen, RepositoryEvent } from './news.ts'
+import { isOfWriter, type PullsSeen, type RepositoryEvent } from './news.ts'
 import { calledAt, NO_HINTS, PART_OF, type NewsHost, type NewsPart, type PullNow } from './shape.ts'
 
 export type RepositoryTriggerOf = TaskTriggerOf<RepositoryEventType>
@@ -64,10 +64,10 @@ export async function tryRepository(env: NewsEnv, orgId: string, repository: Rep
       const { event, isMade } = found
       const checks = matchRepository(trigger.filters, event.values)
       // what only people who may write can do names nobody
-      if (trigger.requireWriteAccess && event.isByWriter) checks.matched.push(checkOf('requireWriteAccess', []))
+      if (trigger.requireWriteAccess && event.isByWriter === true) checks.matched.push(checkOf('requireWriteAccess', []))
       else if (trigger.requireWriteAccess) {
         const may = event.by && !event.by.isProgram ? await Promise.race([env.mayWrite(orgId, repository, event.by), late]) : false
-        checks[may === true ? 'matched' : 'missed'].push(checkOf('requireWriteAccess', [calledAt(event.by)]))
+        checks[isOfWriter(event, may) ? 'matched' : 'missed'].push(checkOf('requireWriteAccess', [calledAt(event.by)]))
       }
       const happened = eventOfRepository(event, repository)
       return answerOf('event', isMade ? null : event.at, happened.title, checks, happened)

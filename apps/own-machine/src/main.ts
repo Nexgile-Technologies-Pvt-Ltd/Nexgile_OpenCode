@@ -19,23 +19,22 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { MACHINE_KEY, type MachineGraphicsCard, type MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import service from '../linux/nexgile-machine.service' with { type: 'text' }
-import { dockerCall } from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { groupOfKvm, NoKvm } from '../../platform-api/src/modules/runners/providers/docker-kvm.ts'
 import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
 import { ask, askOrWaits, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
-import { OUTSIDE } from './egress.ts'
 import { diskOf, dockerInfo, type DockerInfo } from './facts.ts'
 import { Cards, cardsAtFirst, factOf } from './graphics.ts'
 import { mayKeep, newKey, readIdentity, writeIdentity } from './identity.ts'
 import { Images } from './images.ts'
 import { defaultName } from './line.ts'
 import { consoleLog, errorWords } from './log.ts'
-import { MACHINE_LABEL } from './machine.ts'
 import { Programs, thisProgram } from './programs.ts'
 import { saysWord } from './question.ts'
 import { FOLDER, folderOf, Problem, readSettings, SETTINGS_FILE, takeProxy, type CompanyProxy, type Settings } from './settings.ts'
+import { ofThisMachine, removeOfThisMachine } from './remove.ts'
 import { ENDS_WITH_INPUT, HOPELESS, supervise } from './supervisor.ts'
 import { VERSION } from './version.ts'
 import { newestRelease, NoWay, pairWith, Refused } from './way.ts'
@@ -160,6 +159,8 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   const account = await accountFor(settings, system)
   say(`Workspaces run on this ${system === 'macos' ? 'Mac' : 'Windows'} without a container, as programs of the account "${account.name}", which has no rights of an administrator.`)
   say('They cannot read the files of other people, and reach the network only as your organisation allows.')
+  if (system === 'macos') say('For that this Mac opens no shared folder of another computer any more, for nobody here, but those at the addresses of "network.macos" in the settings.')
+  if (system === 'windows') say('For that Windows opens no shared folder and no printer of another computer any more, for nobody here, but those at the addresses of "network.windows" in the settings.')
   say('But workspaces here are not held apart from each other, and a program in one can use the processors, the memory and the disk of the whole machine.')
   say('So use a machine that has no other task, and give it only to people whom you trust.')
   if (!switches.has('yes') && !(await saysWord('yes'))) return null
@@ -309,6 +310,7 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
 const REFUSED: Record<string, string> = {
   machine_removed: 'This machine was removed from the organisation. Pair it again with a new key, or take everything off it: nexgile-machine remove',
   certificate_unknown: 'Nexgile does not know the certificate of this machine. Pair it again with a new key.',
+  signature_invalid: 'Nexgile has another address than the one in the settings of this machine, or the file with its key is not its own. Write the address of today as "server" into the settings, and start it again.',
   certificate_ended: 'The certificate of this machine ended. Make a key for it on the page "Your own machines", and pair it again: it keeps its name and its workspaces.',
   another_copy: 'Another program with the same certificate is connected, for instance on a copy of this machine\'s disk. Each machine needs a key of its own.',
   feature_disabled: 'Machines of your own are switched off for your organisation.',
@@ -372,18 +374,11 @@ async function remove({ switches }: Command, folder: string): Promise<number> {
   const system = systemHere()
   if (system !== 'linux') return removeWithoutDocker(system, switches.has('yes'), folder)
   if (await askOrWaits(folder, 'status')) throw new Problem('It runs. Stop it first: systemctl disable --now nexgile-machine')
-  const list = async (args: string[]) => (await dockerCall(machineDocker, args)).stdout.split('\n').map((l) => l.trim()).filter(Boolean)
-  const mine = `label=${MACHINE_LABEL}`
-  const [containers, volumes, networks] = [await list(['ps', '--all', '--quiet', '--filter', mine]), await list(['volume', 'ls', '--quiet', '--filter', mine]), await list(['network', 'ls', '--filter', mine, '--format', '{{.Name}}'])]
+  const { volumes } = await ofThisMachine(machineDocker)
   say(`This takes ${volumes.length} disk${volumes.length === 1 ? '' : 's'} of workspaces with everything on them, the snapshots, the images and ${folder} off this machine.`)
   say('What was not pushed to your Git server is lost. Remove the machine on the page "Your own machines", too.')
   if (!switches.has('yes') && !(await saysWord('remove'))) return 1
-  if (containers.length > 0) await dockerCall(machineDocker, ['rm', '--force', ...containers], { ok: ['not_found'], timeoutMs: 300_000 })
-  for (const network of networks.filter((n) => n !== OUTSIDE)) await dockerCall(machineDocker, ['network', 'rm', network], { ok: ['not_found'] })
-  if (networks.includes(OUTSIDE)) await dockerCall(machineDocker, ['network', 'rm', OUTSIDE], { ok: ['not_found'] })
-  for (const volume of volumes) await dockerCall(machineDocker, ['volume', 'rm', volume], { ok: ['not_found'] })
-  const images = await list(['image', 'ls', '--quiet', '--no-trunc', 'nexgile-machine/runner'])
-  if (images.length > 0) await machineDocker(['image', 'rm', '--force', ...new Set(images)])
+  await removeOfThisMachine(machineDocker)
   rmSync(folder, { recursive: true, force: true })
   good('Everything is gone.')
   say(`What is left: ${[dirname(SETTINGS_FILE), UNIT, PROGRAM].filter((path) => existsSync(path)).join(', ') || 'nothing'}`)
@@ -402,13 +397,15 @@ async function removeWithoutDocker(system: NativeSystem, isSure: boolean, folder
   await removeService(system)
   if (await askOrWaits(folder, 'status')) throw new Problem('The service is gone, and another nexgile-machine still runs with this folder. Stop it first.')
   for (const name of namesIn(at.runners)) await stopKeeper(join(at.runners, name), 5)
-  const left = await removeNative({ folder }, system).then(() => null, (err: unknown) => (err instanceof Error ? err.message : String(err)))
+  let later: string | null = null
+  const left = await removeNative({ folder }, system).then((said) => void (later = said), (err: unknown) => (err instanceof Error ? err.message : String(err)))
   // also when something of the account stayed: what the workspaces wrote goes
-  rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
-  if (left !== null) {
+  await removeFolder(folder, 20_000)
+  if (left !== undefined) {
     bad(left)
     return 1
   }
+  if (later !== null) say(`Something still holds the home folder of the account, so it goes when this Windows starts again: ${later}`)
   good('Everything is gone.')
   say(`What is left: ${[dirname(SETTINGS_FILE), INSTALLED[system].program].filter((path) => existsSync(path)).join(', ') || 'nothing'}`)
   return 0

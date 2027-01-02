@@ -197,13 +197,21 @@ export class RemoteBoxes implements Boxes {
     return this.ask(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
   }
 
-  /** How the service is. Null: it does not answer. */
+  /** How the service is. Null: nobody can say. */
   async state(): Promise<ServiceState | null> {
+    return (await this.look()).state
+  }
+
+  /** The same, and why there is none. Whoever reads "does not answer" looks at the network, and the reason may be the key. */
+  async look(): Promise<{ state: ServiceState } | { state: null; why: string | null }> {
     try {
       const response = await this.ask('/v1/state', { signal: AbortSignal.timeout(STATE_MS) })
-      return response.ok ? State.parse(await response.json()) : null
-    } catch {
-      return null
+      if (response.status === 401) return { state: null, why: 'The service of the sealed boxes does not take the key of this Runtime.' }
+      if (!response.ok) return { state: null, why: `The service of the sealed boxes has a mistake (${response.status}).` }
+      return { state: State.parse(await response.json()) }
+    } catch (error) {
+      const isOdd = error instanceof z.ZodError || error instanceof SyntaxError
+      return { state: null, why: isOdd ? 'The service of the sealed boxes gave no answer that makes sense. Is it of the same version as this Runtime?' : null }
     }
   }
 

@@ -43,6 +43,17 @@ describe('checking what goes in', () => {
     expect(places({ id: 'a', amount: '1e3' })).toEqual(['amount wrong_value'])
   })
 
+  test('a number that has lost its last digits is never said again, as the one that was meant', () => {
+    const said = (value: unknown) => checkData(invoice, { id: 'a', ...(value as object) }).map(({ message }) => message)
+    // what is left of 1234567890123456.78, and of 1234567890123456789
+    expect(said({ amount: JSON.parse('1234567890123456.78') })).toEqual(['An amount is a text, so that no digit is lost.'])
+    expect(said({ count: JSON.parse('1234567890123456789') })).toEqual(['Here has to be a whole number of at most 15 digits, and this one has more.'])
+    // with its digits it comes as a text
+    expect(said({ count: '1234567890123456789' })).toEqual(['Here has to be a whole number of at most 15 digits, not 1234567890123456789.'])
+    expect(said({ count: '12' })).toEqual(['Here has to be a whole number, not a text.'])
+    expect(said({ amount: 123456789012.5 })[0]).toContain('Write "123456789012.50".')
+  })
+
   test('formats', () => {
     const format = (name: string, value: string) => places(value, { type: 'string', format: name as never }).length === 0
     expect(['2028-02-29', '2027-02-29', '1.2.2027'].map((value) => format('date', value))).toEqual([true, false, false])

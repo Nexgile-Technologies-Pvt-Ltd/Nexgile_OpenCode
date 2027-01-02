@@ -59,7 +59,7 @@ function OneList({ orgId, releaseId, list, client, save }: { orgId: string; rele
           </SecondaryButton>
         ))}
       </div>
-      <p role="status" className={said ? 'wrap-anywhere' : 'sr-only'} data-release-controls-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'wrap-anywhere' : 'sr-only'} data-release-controls-said="">{said}</p>
       <SpecsProblemNotice problem={problem} />
     </li>
   )

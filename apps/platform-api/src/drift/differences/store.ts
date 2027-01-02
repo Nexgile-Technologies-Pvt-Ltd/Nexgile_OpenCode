@@ -15,6 +15,7 @@ import { codeIdentity, type DifferencePlaceKey } from '@nexgile/spec-model/diffe
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 type Fragment = ReturnType<OrgTx['fragment']>
 
@@ -329,12 +330,11 @@ export interface DifferenceSearch {
 }
 /** Only in what the reader sees of it: a side in another part of the project is in no row they read, and code that they may not open is left out here. */
 const saysSql = (tx: OrgTx, { words, repositories }: DifferenceSearch): Fragment => {
-  const likes = [...new Set(words.split(/\s+/).filter(Boolean))].map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
-  return tx.fragment`concat_ws(' ', d.question, '#' || d.number, (
+  return holdsWords(tx, tx.fragment`concat_ws(' ', d.question, '#' || d.number, (
     select string_agg(concat_ws(' ', x.value, x.says, x.anchor, x.anchor_text, x.path, t.title, t.name, s.title), ' ') from drift_difference_places x
       left join spec_documents t on t.org_id = x.org_id and t.id = x.document_id and t.deleted_at is null left join specs s on s.org_id = t.org_id and s.id = t.spec_id and s.deleted_at is null
     where x.org_id = d.org_id and x.difference_id = d.id and (x.kind <> 'code' or ${repositories === null ? tx.fragment`true` : tx.fragment`x.repository_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: [...repositories] }}::jsonb) -> 'v') as v))`})
-  )) ilike all (${textArray(tx, likes)})`
+  ))`, words)
 }
 
 interface ListFilter extends DifferenceFilter {

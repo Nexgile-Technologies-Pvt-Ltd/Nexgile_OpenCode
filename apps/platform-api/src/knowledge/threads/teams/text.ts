@@ -50,7 +50,7 @@ interface Body {
 
 /** The elements of Teams' own as ones that every page has. */
 function readBody(html: string): Body {
-  const page = parseHtml(html)
+  const page = parseHtml(html, { isQuick: true })
   const pictures: string[] = []
   const preformatted = (el: HtmlElement) => {
     for (const line of elementsOf(el)) if (line.localName === 'br') replace(line, element(line, 'span', ['\n']))
@@ -80,7 +80,7 @@ function readBody(html: string): Body {
     } else if (el.localName === 'codeblock') preformatted(el)
     else if (el.localName === 'attachment' || (el.localName === 'blockquote' && /schema\.skype\.com\/(?:Reply|Forward)/i.test(el.getAttribute('itemtype') ?? ''))) remove(el)
   }
-  return { text: withoutUnseenMarks(convertHtml(page.innerHTML).markdown.replace(UNSEEN, '')), pictures }
+  return { text: withoutUnseenMarks(convertHtml(page.innerHTML, { isQuick: true }).markdown.replace(UNSEEN, '')), pictures }
 }
 
 /** The words of a program's card: of the fields that hold some, in their order. */

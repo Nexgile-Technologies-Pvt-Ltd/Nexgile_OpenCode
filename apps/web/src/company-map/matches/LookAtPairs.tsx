@@ -88,7 +88,7 @@ export function LookingAt({ view, names, until, onSay, onTakeBack, onSettle, onA
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-match-first={other.theirs}>
             <p className="min-w-0 flex-1 basis-56 wrap-anywhere">{t(`companyMap.match.beside.first.${other.theirs}`, { name: somebody(other.by), ...both(other.pair) })}</p>
             <SecondaryButton onClick={() => onSettle(other, false)} data-match-leave="">{t('companyMap.match.beside.leave')}</SecondaryButton>
-            {other.said !== 'later' && <SecondaryButton onClick={() => onSettle(other, true)} data-match-instead="">{t(`companyMap.match.beside.instead.${other.said}`)}</SecondaryButton>}
+            {other.said !== 'later' && other.theirs !== 'gone' && <SecondaryButton onClick={() => onSettle(other, true)} data-match-instead="">{t(`companyMap.match.beside.instead.${other.said}`)}</SecondaryButton>}
           </div>
         </Notice>
       ))}
@@ -204,6 +204,15 @@ export function LookAtPairs({ state, names }: { state: MatchState; names: ListNa
     if (shownOf.current !== null && foundAt !== null && shownOf.current !== foundAt) desk.is.refresh()
     shownOf.current = foundAt
   }, [desk, foundAt])
+
+  // an answer that was taken back in the list of what people said: its pair waits again, also where all of them were looked at
+  const waits = match?.kept?.numbers?.look ?? 0
+  const waited = useRef(waits)
+  const isThrough = isOpen && view.pair === null && !view.isReading && view.unsent === 0
+  useEffect(() => {
+    if (waits > waited.current && isThrough) desk.is.start()
+    waited.current = waits
+  }, [desk, isThrough, waits])
 
   const close = useCallback(() => {
     isPressed.current = 'close'

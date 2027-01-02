@@ -6,7 +6,7 @@ import { History } from 'lucide-react'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { memberAllows, type CompanyMapVersionChange, type CompanyMapVersionMark } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { type CurrentOrg, useCurrentOrg } from '../../shell/OrgRoute'
@@ -92,7 +92,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   }
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5" data-versions-page="" data-versions-turn={turn}>
-      <div role="status" className="empty:hidden">{done !== null && <p className="rounded-lg bg-fill-selected px-4 py-2 text-label-sm" data-went-back="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done !== null && <p className="rounded-lg bg-fill-selected px-4 py-2 text-label-sm" data-went-back="">{done}</p>}</div>
       {place.entry !== null && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-versions-of={place.entry}>
           <span className="min-w-0 wrap-anywhere">{t('companyMap.versions.only', { name: nameIn(versions, place.entry) })}</span> <ShellLink href={mapPath(slug, 'versions')} className={`${LINK} ${THUMB}`}>{t('companyMap.versions.every')}</ShellLink>
@@ -180,6 +180,7 @@ function Comparison({ org, client, place, read, versions, now, turn, isLast, isO
           <h2 id="versions-pair" className="min-w-0 text-title font-semibold wrap-anywhere">{pairName(t, from, to)}</h2>
           {mayGoBack && <SecondaryButton onClick={() => setBack({ to: target!, only: null })} data-go-back={target!.number ?? target!.at}>{t('companyMap.goBack.to', { version: shortVersion(target!) })}</SecondaryButton>}
         </div>
+        {to.number !== null && !isNow && <p className="text-label-sm text-secondary" data-version-time="">{t('companyMap.versions.began', { version: versionName(t, to), time: formatDateTime(to.at) })}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm">
           <label className="flex min-w-0 flex-wrap items-center gap-2"><span className="text-secondary">{t('companyMap.versions.compareWith')}</span>
             <select

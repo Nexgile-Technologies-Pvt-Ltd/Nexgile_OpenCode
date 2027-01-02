@@ -8,9 +8,10 @@
  * that the person typed is ever written over: where the editor and a command of the agent changed the same file, the editor's text stays as it is.
  */
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from '../../utils/guarded-fs-promises.ts'
 import { basename } from 'node:path'
 import { readTextBytes } from '../../utils/text-file.ts'
+import { readProjectFile } from '../../agent/core/project-files.ts'
 
 /** What an editor lets the agent do with its texts. */
 export interface EditorText {
@@ -45,7 +46,7 @@ async function onDisk(path: string): Promise<OnDisk | null> {
   try {
     const info = await stat(path)
     if (!info.isFile() || info.size > MAX_BYTES) return null
-    const read = readTextBytes(await readFile(path))
+    const read = readTextBytes(await readProjectFile(path))
     return read ? { text: read.text, mtimeMs: info.mtimeMs, isPlain: read.form.charset === 'utf-8' && !read.form.mark } : null
   } catch {
     return null

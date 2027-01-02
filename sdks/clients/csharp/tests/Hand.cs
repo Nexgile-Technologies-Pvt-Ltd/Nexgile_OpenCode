@@ -226,7 +226,7 @@ object Failed(Exception error)
     return new
     {
         kind, status = no?.Status, reason = no?.Reason, code = (error as NexgileException)?.Code, say = no?.Say, state = run?.State, runId = run?.RunId, message = error.Message, text = error.ToString(),
-        retryAfterMs = no?.RetryAfter?.TotalMilliseconds, fields = no?.Fields.Select(one => new { field = one.Field, message = one.Message, code = one.Code }),
+        requestId = no?.RequestId, retryAfterMs = no?.RetryAfter?.TotalMilliseconds, fields = no?.Fields.Select(one => new { field = one.Field, message = one.Message, code = one.Code }),
     };
 }
 

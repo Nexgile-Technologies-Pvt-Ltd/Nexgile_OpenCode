@@ -27,10 +27,11 @@
  * never from the pages barrel the renderer uses.
  */
 import { query as sdkQuery, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { PageClaudeArtifactInfo, PageConfig, PageKind } from '@nexgile/core';
+import { readProjectText } from '../agent/core/project-files.ts';
 import { CLAUDE_AUTH_ENV_KEYS, getDefaultOptions } from '../agent/options.ts';
 import { isAdaptiveThinkingAlwaysOnModel } from '../config/models.ts';
 import {
@@ -375,7 +376,7 @@ export async function publishPageAsClaudeArtifact(options: PublishPageAsClaudeAr
   const snapshotPath = getPageSnapshotPath(workspaceRootPath, pageSlug);
   if (existsSync(snapshotPath)) {
     try {
-      snapshot = JSON.parse(readFileSync(snapshotPath, 'utf-8'));
+      snapshot = JSON.parse(readProjectText(snapshotPath));
     } catch {
       snapshot = null; // a damaged snapshot publishes as "no data yet"
     }

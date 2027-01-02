@@ -1,7 +1,7 @@
 /**
  * A long list while the others go on working (#1865): one person has read far down, another one changes something.
  *
- * - The list keeps its length: who stands in the third page stays there, and reads the change in its place.
+ * - The list keeps its length: who stands in the third page stays there, and reads the change in its place, also after a reload.
  * - "Load more" that was pressed while the list is read again brings its page, whichever of the two answers first.
  * - A page that does not come is said, and the press can be repeated; the rows stay.
  * - The history beside a document never stays on "Loading…".
@@ -53,7 +53,8 @@ test('a list of a project keeps its length and its place, and "Load more" is nev
   const more = kim.locator('[data-points-more]')
   const newest = (title: string) => rows.filter({ hasText: title })
   const points = /\/open-points\?/
-  await openShown(kim, team, `${specsPaths.project(team.orgSlug, project.key)}/open-points`, rows.first())
+  const address = `${specsPaths.project(team.orgSlug, project.key)}/open-points`
+  await openShown(kim, team, address, rows.first())
   await expect(rows).toHaveCount(PAGE)
 
   await test.step('a colleague adds a point: whoever stands in the third page stays there', async () => {
@@ -73,6 +74,10 @@ test('a list of a project keeps its length and its place, and "Load more" is nev
 
   await test.step('pressed while the list is read again: the page comes', async () => {
     await reloadShown(kim, team, rows.first())
+    await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(3 * PAGE)
+    // whoever comes anew begins with the first page
+    await kim.goto('about:blank')
+    await openShown(kim, team, address, rows.first())
     await expect(rows).toHaveCount(PAGE)
     const again = await hold(kim, points, (url) => !url.searchParams.has('cursor'))
     await addPoint(team, project.id, 'Who tells the customer?')

@@ -3427,7 +3427,7 @@ const ReadBusinessMapInput = z
   .strictObject({
     find: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words that stand in the id, the title or the description of an entry'),
     entries: z
-      .array(z.string().max(300).regex(/^(object|link|thing|word|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
+      .array(z.string().max(300).regex(/^(object|link|thing|word|match|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
       .min(1)
       .max(30)
       .optional()
@@ -6656,11 +6656,13 @@ const ProposeSummaryOutput = z.strictObject({
     .strictObject({
       about: OnePageAbout,
       language: z.string().max(8),
-      pages: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, kind: z.string().max(40), opening: z.string().max(4000), dates: z.array(SummaryLine).max(20), finished: z.boolean() })).max(200),
+      pages: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, kind: z.string().max(40), opening: z.string().max(4000), dates: z.array(SummaryLine).max(20), /** More of its lines say a date. */ moreDates: z.boolean(), finished: z.boolean() })).max(200),
       morePages: z.number().int().min(0),
       phases: z.array(z.strictObject({ ref: SummaryRef, name: SummaryLine, start: z.string().nullable(), target: z.string().nullable() })).max(200),
       releases: z.array(z.strictObject({ ref: SummaryRef, name: SummaryLine, date: z.string().nullable(), released: z.boolean() })).max(50),
+      moreReleases: z.number().int().min(0),
       decisions: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, owner: z.string().max(200).nullable(), due: z.string().nullable() })).max(50),
+      moreDecisions: z.number().int().min(0),
       themes: z.array(z.strictObject({ ref: SummaryRef, title: SummaryLine, people: z.number().int().min(0) })).max(20),
       /** The summary that was named, with what changed in its sources since. */
       summary: z

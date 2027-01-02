@@ -8,6 +8,9 @@ import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { withOnly } from '../../../../test/helpers/own-role.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { openSources } from '../../access.ts'
+import { listEntries } from '../../store.ts'
+import { draftRunsView, draftRunView } from '../view.ts'
 import { type DraftWorld, draftWorld, MODEL } from './draft-world.ts'
 import { addPaper } from './papers-world.ts'
 
@@ -161,6 +164,33 @@ test('the list comes in pages, newest first, and its choice names what a run can
   const second = await w.ok<{ runs: Array<{ id: string }>; next: string | null; start: unknown }>(w.call(w.P.editor, 'GET', `?before=${first.next}`))
   expect([second.runs.map(({ id }) => id), second.next, second.start]).toEqual([ids.slice(MAP_DRAFT_LIMITS.page), null, null])
 }, 90_000)
+
+// PostgreSQL takes what it does not know yet for very little, and joins it by going through all of it for each entry: half a second for a draft of 1,000. Here it has no other way to join
+test('a draft of 5,000 entries in an organisation that is new: the run, the list of the runs and the entries of a group are there in one pass', async () => {
+  const run = await w.start({ sources: ['crm'] })
+  await w.stop(run.id)
+  await w.ok(w.app.call(w.P.editor, 'POST', `/api/v1/orgs/${w.A}/company-map/drafts`, { from: 'a-test', entries: [{ kind: 'word', content: { id: 'parcel', title: 'Parcel', description: 'What goes to a customer.', source: { kind: 'person', ref: 'Olivia' } } }] }))
+  await w.w.t.admin`
+    insert into company_map_entries (org_id, kind, entry_id, state, revision, content, digest, about, counts_from, title, owner, area, risk, rank, alone, sources, words, names, own, needs, needs_before, changed, updated_at)
+    select org_id, kind, entry_id || '-' || n, state, revision, content, digest, about, counts_from, title || ' ' || lpad(n::text, 4, '0'), owner, area, risk, rank, alone, sources, words, names, own, needs, needs_before, changed, updated_at
+    from company_map_entries, generate_series(1, 5000) n where org_id = ${w.A} and kind = 'word' and entry_id = 'parcel'`
+  await w.w.t.admin`
+    insert into company_draft_entries (org_id, run_id, kind, entry_id, part, title, place, written_at)
+    select ${w.A}, ${run.id}, 'word', 'parcel-' || n, 'paper ' || n % 2, 'Words', n % 2, now() from generate_series(1, 5000) n`
+  const viewer = { userId: w.P.editor.userId, standing: { role: 'editor' as const }, isPerson: true }
+  const { all, runs, group, ms } = await w.env.db.withOrg(w.A, async (tx) => {
+    await tx.named('test.joins')`select set_config('enable_hashjoin', 'off', true), set_config('enable_mergejoin', 'off', true)`
+    const started = performance.now()
+    const all = await draftRunView(tx, viewer, run.id)
+    const runs = await draftRunsView(w.env, tx, viewer, null)
+    const group = await listEntries(tx, viewer, await openSources(tx, viewer), { states: ['draft'], kind: null, risk: null, owner: null, area: null, source: null, search: '', draft: { id: run.id, group: 'paper 1' } }, null, 50)
+    return { all, runs, group, ms: performance.now() - started }
+  })
+  expect(ms).toBeLessThan(1_000)
+  expect([all.drafts, all.openDrafts, runs.runs.find(({ id }) => id === run.id)?.drafts, group.facets.total]).toEqual([5_000, 5_000, 5_000, 2_500])
+  // the page shows so many of them, the first group first and each in the order of its name
+  expect(all.groups.map(({ id, entries }) => [id, entries.length, entries[0]!.title, entries.at(-1)!.title])).toEqual([['paper 0', MAP_DRAFT_LIMITS.entries, 'Parcel 0002', 'Parcel 4000']])
+}, 60_000)
 
 test('what a draft can read: each person finds the files, folders and sources that they may open, and can begin with no other', async () => {
   const sql = w.w.t.admin

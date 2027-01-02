@@ -41,14 +41,14 @@ import { whyRefused, type WhyRefused } from '../threads/refused.ts'
 import { refusedAtDoor, startThread, stopAtDoor } from '../threads/service.ts'
 import { hasEnded, linkOf, readThreadRow } from '../threads/store.ts'
 import { commandHostOf, type CommandHost, type CommentAt } from './host.ts'
-import { commandIn, type Command } from './read.ts'
+import { commandIn, isAsItWas, type Command } from './read.ts'
 import { holdsBack, mayWrite, type RightsEnv } from './rights.ts'
 import {
   COMMAND_JOB, COMMAND_MAX_ATTEMPTS, commandOf, commandRepository, enqueueShow, isFinding, isId, noteAnswer, noteThread, payloadOf, readCommand, SHOW_JOB, SHOW_MAX_ATTEMPTS, threadsAtWork,
   type CommandPayload, type CommandRepository, type CommandRow,
 } from './store.ts'
 import { contextOf, taskOf, titleOf } from './task.ts'
-import { commandMark, HELD_BACK_WORDS, helpAnswer, noTask, oneLine, OUR_MARKS, threadAnswer, type Link, type Possible } from './texts.ts'
+import { CHANGED, commandMark, HELD_BACK_WORDS, helpAnswer, noTask, oneLine, OUR_MARKS, threadAnswer, type Link, type Possible } from './texts.ts'
 
 export interface CommandsEnv {
   db: Db
@@ -138,6 +138,7 @@ async function decide(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, orgId: s
   if (row.threadId !== null || row.shown !== null) return 'done_before'
   const asked: Asked = { orgId, repository, host, at, comment, row, person }
   try {
+    if (!isAsItWas(input.said, comment.body)) throw new Refused(CHANGED)
     return await run(env, ctx, asked, command)
   } catch (err) {
     if (!(err instanceof Refused)) throw err

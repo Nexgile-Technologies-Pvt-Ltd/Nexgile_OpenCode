@@ -7,7 +7,7 @@ import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObjec
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { asPutOff, filesShown, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
-  getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
+  getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
 import { SEVERITIES } from '@nexgile/agent-spec/content-rules'
@@ -21,6 +21,7 @@ import { ComputerPictureView } from '../runs/computer-picture.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
 import { packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
+import { isSaidForTests } from '../said-for-tests.ts'
 import { FileBehind, filesBehind } from './begun-with.ts'
 import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
@@ -67,6 +68,8 @@ export const ApprovalView = z.object({
   action: z.string(),
   /** Of several accounts of the area, the one that this happens with. It never changes. Left out: there was nothing to choose. */
   account: RunChoiceToSee.optional(),
+  /** In an area for tests: the connection that it goes to, while nothing says that the system behind it is one for tests too. So it can happen for real. */
+  realSystem: z.string().optional(),
   /** An operator wants to take an action back, and this is what does it. */
   takesBack: z.boolean(),
   effect: Effect,
@@ -253,6 +256,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const pack = await packageOf(runtime, area, found.release)
   const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
   const account = action && choicesOfRun(choicesNow(runtime.settings, runtime.areaSettings)(area), { package: pack!.manifest.name, connections: found.connections }).find(({ name }) => name === action.connection)
+  const realSystem = row.state === 'open' && action ? await realSystemIn(runtime, area, account?.key ?? action.connection) : null
   const isOutsideOn = runtime.outside.parts.isOn(area)
   const { outside, outsideRule } = await outsideView(runtime, area, row, request?.outside, { may: isOutsideOn && (may.may || mayCare(person)), decides: isOutsideOn && may.may && !found.decisions.some((d) => d.person === personId && d.answer === 'yes') })
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
@@ -266,7 +270,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   // whoever decides, or has: they read the true values, and nobody who only sees every case
   const isTheirs = may.may || found.decisions.some((d) => d.person === personId)
   const view: Omit<ApprovalView, 'trueValues'> = {
-    id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', ...(account && { account }), takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
+    id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', ...(account && { account }), ...(realSystem !== null && { realSystem }), takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut, seenOnBench: onBench,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input, isTheirs) : [],
@@ -293,9 +297,16 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   }
   if (!shows || keepsSigns || !isTheirs) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
-  const { names: ofPackage, run: itsRun, account: itsAccount, inputFields, limits: left, ...texts } = view
+  const { names: ofPackage, run: itsRun, account: itsAccount, realSystem: itsSystem, inputFields, limits: left, ...texts } = view
   const { view: shown, trueValues, change } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
-  return { ...shown, sentences: texts.sentences.map((one, number) => atTheirPlaces(one, shown.sentences[number]!, change)), names: ofPackage, run: itsRun, ...(itsAccount && { account: itsAccount }), inputFields, limits: left, trueValues }
+  return { ...shown, sentences: texts.sentences.map((one, number) => atTheirPlaces(one, shown.sentences[number]!, change)), names: ofPackage, run: itsRun, ...(itsAccount && { account: itsAccount }), ...(itsSystem !== undefined && { realSystem: itsSystem }), inputFields, limits: left, trueValues }
+}
+
+/** Whoever reads that an area is for tests presses lightly. Nothing keeps an administrator from giving it the account of the real bank. */
+async function realSystemIn(runtime: Runtime, area: string, connection: string): Promise<string | null> {
+  if (!isSaidForTests(runtime.settings, area)) return null
+  const known = await runtime.store.inArea(area, (tx) => getConnection(tx, connection), 'inbox.system')
+  return known && !known.forTests ? connection : null
 }
 
 /** The words of the package say which action it is, and the Runtime has filled in the rest of the input. */

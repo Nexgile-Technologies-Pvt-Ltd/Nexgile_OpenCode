@@ -248,7 +248,7 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
           {page?.may.change && editing !== 'new' && <PrimaryButton type="button" onClick={() => { setSaid(''); setEditing('new') }} disabled={isFull} title={isFull ? t('studio.ways.full', { max: formatNumber(L.ways) }) : undefined} data-new-way=""><Plus aria-hidden="true" className="me-1.5 size-4" />{t('studio.ways.newWay')}</PrimaryButton>}
         </div>
       </div>
-      <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {!page && error === null && <div className={CARD}><LoadingRows label={t('studio.ways.reading')} /></div>}
       {page && editing === 'new' && <Editor client={client} orgId={orgId} page={page} way={null} onClose={() => setEditing(null)} onRefused={again} onDone={done} />}

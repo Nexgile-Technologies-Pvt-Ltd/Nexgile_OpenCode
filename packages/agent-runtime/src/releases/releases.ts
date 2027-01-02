@@ -20,6 +20,7 @@ import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo, mayWrite } from '../knowledge-bases/rights.ts'
 import { askersIn, broughtTo, cannotSearch, cannotSearchAny, groupAskersIn } from '../knowledge-bases/users.ts'
 import { CannotRun, OnlyAnotherVersion, type Releases } from '../interpreter/index.ts'
+import { KeptReleases, weighs, weightOf } from '../kept-releases/index.ts'
 import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom, without } from '../others/index.ts'
 import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -36,13 +37,11 @@ import { agentsWithTools, asksOf, basesOf, codeOf, connectionsOf, decidingOf, fe
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
-import { readArchive } from './read-archive.ts'
+import { readArchive, unpackedSize } from './read-archive.ts'
 import { isTestedRole, levelsOf, passedWith, type TestsForModels, testsForModels, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import { STOPS_BASE } from './types.ts'
 import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, MissingSystem, Refused, ReleasesOptions, RemoveResult, RetireResult, ToolsMissing } from './types.ts'
 
-/** Packages that a process keeps ready. */
-const MOST_KEPT = 100
 /** One is a yes or a no. The page of the models asks about each model and each active release. */
 const MOST_KEPT_ANSWERS = 5_000
 /** The tests of so many releases say how good a model is: the active one of each package, and the newest ones. */
@@ -76,7 +75,8 @@ interface ToInstall {
 }
 /** The keys that count are others than those with which the signature was looked at. */
 class KeysChanged extends Error {}
-type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
+/** `bytes`: of all its files, before they were packed. */
+type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'> & { bytes: number }
 /** Null: it cannot be read any more. */
 type OpensPackage = (tx: AreaTx, digest: string) => Promise<AgentPackage | null>
 interface Retired {
@@ -105,14 +105,16 @@ function systemOf(pkg: AgentPackage, connection: string): MissingSystem {
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
-  private readonly kept = new Map<string, Promise<AgentPackage>>()
+  private readonly kept: KeptReleases<AgentPackage>
   /** By area, digest, archive and model: whether the tests passed with this model as the reserve. */
   private readonly keptReserves = new Map<string, Promise<boolean>>()
   private readonly keptForModels = new Map<string, Promise<TestsForModels | null>>()
   private readonly keptLevels = new Map<string, Promise<LevelsAnswer>>()
   private readonly keptModels = new Map<string, Promise<ReleaseTests | null>>()
 
-  constructor(private readonly options: ReleasesOptions) {}
+  constructor(private readonly options: ReleasesOptions) {
+    this.kept = new KeptReleases({ weigh: weightOf, clock: options.clock })
+  }
 
   /** Whose signature counts now, those whose signature does not count any more too: of the settings, and of the page. */
   private get trustedKeys(): readonly TrustedKey[] {
@@ -170,7 +172,7 @@ export class StoredReleases implements Releases {
     const { name, version, digest } = read.statement
     if (input.expected !== undefined && input.expected !== digest) return refuse('digest_differs', `This file holds ${name} ${version}, and that is not what was chosen from the list.`, { name, version })
     const problems = await problemsInArchive(archive)
-    if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${sayProblem(problems[0]!)}`, { problems, name, version })
+    if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${sayProblem(problems[0]!)} If it was made for a newer version of the Runtime, install that one first.`, { problems, name, version })
 
     for (;;) {
       const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')
@@ -825,23 +827,16 @@ export class StoredReleases implements Releases {
   private openOnce(areaId: string, digest: string): Promise<AgentPackage> {
     const name = `${areaId}/${digest}`
     const known = this.kept.get(name)
-    if (known) {
-      // the one that was used last stays longest
-      this.kept.delete(name)
-      this.kept.set(name, known)
-      return known
-    }
-    const made = this.read(areaId, digest)
-    this.kept.set(name, made)
+    if (known) return known
+    const made = this.kept.set(name, this.read(areaId, digest))
     // what this version cannot read now it cannot read later, and many runs may ask
     made.catch((error: unknown) => error instanceof OnlyAnotherVersion || this.kept.delete(name))
-    if (this.kept.size > MOST_KEPT) this.kept.delete(this.kept.keys().next().value!)
     return made
   }
 
   private read = async (areaId: string, digest: string, tx?: AreaTx): Promise<AgentPackage> => {
-    const { model } = await this.openArchive(areaId, digest, tx)
-    return withAsked(withChats(this.options.inTest?.(areaId, model) ?? model))
+    const { model, bytes } = await this.openArchive(areaId, digest, tx)
+    return weighs(withAsked(withChats(this.options.inTest?.(areaId, model) ?? model)), bytes)
   }
 
   /** The file of a release, as it was installed. `tx`: of whoever is in a transaction already. */
@@ -866,10 +861,11 @@ export class StoredReleases implements Releases {
   private async openArchive(areaId: string, digest: string, tx?: AreaTx): Promise<OpenedRelease> {
     const { release, archive, way } = await this.fileOf(areaId, digest, tx)
     const called = `${release.package} ${release.version}`
+    const bytes = unpackedSize(archive)
     if (way) {
       const files = await openByDigest(archive)
       if (!files.ok) throw new CannotRun(`${called} cannot be opened: ${files.message}`, 'release')
-      return { model: asCalled(files.model, way) }
+      return { model: asCalled(files.model, way), bytes }
     }
     const check = () => verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
     let opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await check()
@@ -885,8 +881,8 @@ export class StoredReleases implements Releases {
     }
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
     if ((release.isDraft ? draftDigest(found) : found) !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`, 'release')
-    if (release.isDraft) return { model: asTried(opened.model) }
-    return { model: opened.model, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
+    if (release.isDraft) return { model: asTried(opened.model), bytes }
+    return { model: opened.model, bytes, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
   }
 
   /** What the area does not have now for this release. Null: it cannot be read any more. */

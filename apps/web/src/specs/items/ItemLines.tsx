@@ -18,7 +18,9 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptOpen } from '../../shell/kept-place'
 import { CommentMarkdown } from '../comments/markdown'
+import { FOUND_MORE } from '../components/FoundMore'
 import { ShellLink } from '../components/parts'
 import { cloudRunPath, testCasePath, testRunPath } from '../paths'
 import type { TestsProblem } from '../tests/errors'
@@ -32,8 +34,8 @@ export interface LinesTests {
   state: LineTestsState | null
   /** Asks the agent to draft a test for each of these lines; null: there is no agent for this person. */
   onDraft: ((lines: readonly LineTests[], from: Element | null) => void) | null
-  /** The test cases of the project whose title or key has these words. */
-  find(words: string, signal: AbortSignal): Promise<readonly TestCaseSummary[]>
+  /** The first test cases of the project whose title or key has these words; `isMore`: there are others. */
+  find(words: string, signal: AbortSignal): Promise<{ items: readonly TestCaseSummary[]; isMore: boolean }>
 }
 
 export interface ItemLinesProps {
@@ -76,7 +78,7 @@ export function ItemLines({ item, withOwn, tests, ...rest }: ItemLinesProps) {
 function Line({ at, line, also, tick, itemKey, isDone, tests, onTick, now, locale, orgSlug, projectKey }: Pick<ItemLinesProps, 'tests' | 'onTick' | 'now' | 'locale' | 'orgSlug' | 'projectKey'> & { at: number | null; line: ItemLine; itemKey: string; isDone: boolean; also: readonly string[]; tick: ReturnType<typeof tickOf> }) {
   const { t } = useTranslation()
   const id = useId()
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useKeptOpen(`line.${at ?? line.criterion}`)
   /** What was pressed shows at once; the answer says how it is. */
   const [pressed, setPressed] = useState<boolean | null>(null)
   /** Why a change of its tests was refused. It is kept here: the line may get other words in the same moment. */
@@ -226,17 +228,17 @@ function TestRow({ test, isHidden, now, locale, orgSlug, projectKey, children }:
 const SETTLE_MS = 300
 
 /** Links a test that is there already: a word of its title, or its key, and one press. */
-function LinkTest({ find, linked, busy, onPick, onClose }: { find: LinesTests['find']; linked: ReadonlySet<string>; busy: string | null; onPick(test: TestCaseSummary): Promise<boolean>; onClose(): void }) {
+export function LinkTest({ find, linked, busy, onPick, onClose }: { find: LinesTests['find']; linked: ReadonlySet<string>; busy: string | null; onPick(test: TestCaseSummary): Promise<boolean>; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
-  const [list, setList] = useState<{ status: 'loading' | 'ready' | 'error'; items: readonly TestCaseSummary[] }>({ status: 'loading', items: [] })
+  const [list, setList] = useState<{ status: 'loading' | 'ready' | 'error'; items: readonly TestCaseSummary[]; isMore: boolean }>({ status: 'loading', items: [], isMore: false })
   useEffect(() => {
     const stop = new AbortController()
     const timer = setTimeout(() => {
       find(words.trim(), stop.signal).then(
-        (items) => !stop.signal.aborted && setList({ status: 'ready', items }),
-        () => !stop.signal.aborted && setList({ status: 'error', items: [] }),
+        (found) => !stop.signal.aborted && setList({ status: 'ready', ...found }),
+        () => !stop.signal.aborted && setList({ status: 'error', items: [], isMore: false }),
       )
     }, words ? SETTLE_MS : 0)
     return () => {
@@ -259,7 +261,7 @@ function LinkTest({ find, linked, busy, onPick, onClose }: { find: LinesTests['f
     }} data-line-linking="">
       <label htmlFor={id} className="sr-only">{t('specs.workItems.lines.find')}</label>
       <input ref={input} id={id} type="search" autoFocus className={FIELD} value={words} placeholder={t('specs.workItems.lines.find')} onChange={(event) => setWords(event.target.value)} />
-      <p role="status" className="text-secondary empty:hidden">{list.status === 'loading' ? t('specs.workItems.lines.reading') : list.status === 'error' ? t('specs.workItems.lines.unread') : items.length === 0 ? t('specs.workItems.lines.noneFound') : ''}</p>
+      <p role="status" className="text-secondary empty:hidden">{list.status === 'loading' ? t('specs.workItems.lines.reading') : list.status === 'error' ? t('specs.workItems.lines.unread') : items.length === 0 ? t(list.isMore ? 'specs.sources.add.nothingYet' : 'specs.workItems.lines.noneFound') : list.isMore ? t(FOUND_MORE, { count: items.length }) : ''}</p>
       {items.length > 0 && (
         // A press keeps the focus in the field, also the second one of a double press
         <ul className="item-line-found" onMouseDown={(event) => event.preventDefault()}>

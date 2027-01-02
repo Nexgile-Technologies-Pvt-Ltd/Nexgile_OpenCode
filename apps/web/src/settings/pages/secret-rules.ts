@@ -31,6 +31,7 @@ import {
 import { isConnectionEnvKey } from '@nexgile/shared/agent/connection-env-keys'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
+import { holdsWords } from '../../shell/find-words'
 
 /** Whose secrets: the organisation's (Secrets page) or one workspace's (its owner's Secrets tab). */
 export type SecretScope = { kind: 'org' } | { kind: 'workspace'; workspaceId: string }
@@ -131,7 +132,7 @@ export function sortSecrets(items: readonly SecretMeta[]): SecretMeta[] {
 
 /** The name filter: part of the name, without case. */
 export function secretMatches(secret: Pick<SecretMeta, 'name'>, text: string): boolean {
-  return secret.name.toLowerCase().includes(text.trim().toLowerCase())
+  return holdsWords(text, secret.name)
 }
 
 /** The most secrets the scope may hold, for `limitReached` when the server did not say. */

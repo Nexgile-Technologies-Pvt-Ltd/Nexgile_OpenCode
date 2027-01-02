@@ -56,6 +56,7 @@ const WHY_KEYS: Readonly<Record<string, string>> = {
   draft: 'cloud.review.why.draft',
   author_left_out: 'cloud.review.why.author',
   fork_left_out: 'cloud.review.why.fork',
+  stranger_left_out: 'cloud.review.why.stranger',
   fork_unreadable: 'cloud.review.why.forkUnreadable',
   pr_cost_limit: 'cloud.review.why.limitPullRequest',
   repository_day_limit: 'cloud.review.why.limitDay',

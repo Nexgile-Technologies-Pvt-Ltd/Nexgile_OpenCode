@@ -145,7 +145,7 @@ describe('on real machines', () => {
 
   test('nothing of a computer for development', () => {
     expect(names({ ...STAGING, STUDIO_HOSTED_EU_PROVIDER: 'made-up' })).toContain('STUDIO_HOSTED_EU_PROVIDER')
-    for (const address of ['http://eu.hosted.localhost', 'http://eu.hosted.example.net', 'https://app.staging.example.com', 'https://staging.example.com', 'https://example.com']) expect([address, names({ ...STAGING, STUDIO_HOSTED_EU_ADDRESS: address })]).toEqual([address, ['STUDIO_HOSTED_EU_ADDRESS']])
+    for (const address of ['http://eu.hosted.localhost', 'http://eu.hosted.example.net', 'https://app.staging.example.com', 'https://staging.example.com', 'https://example.com', 'https://eu.hosted.example.com', 'https://hosted.app.staging.example.com']) expect([address, names({ ...STAGING, STUDIO_HOSTED_EU_ADDRESS: address })]).toEqual([address, ['STUDIO_HOSTED_EU_ADDRESS']])
     for (const [name, value] of [['EU_REACHES', 'erp:1'], ['EU_DATABASE', DATABASE], ['EU_BUCKETS_ADDRESS', undefined], ['EU_BUCKETS_KEY_FILE', '/nowhere'], ['EU_BUCKETS_ADDRESS', 'http://s3.example.net'], ['OWN_KEYS_ADDRESS', 'http://127.0.0.1:1'], ['CERTIFICATES_AUTHORITY_FILE', file('ca.pem', ca.certPem)], ['CERTIFICATES_PORT', '0']] as const) {
       expect([name, names({ ...STAGING, STUDIO_HOSTED_CERTIFICATES: 'usual', STUDIO_HOSTED_OWN_KEYS: 'aws-kms', STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN: 'arn:aws:iam::111122223333:role/hosted', [`STUDIO_HOSTED_${name}`]: value })]).toEqual([name, name === 'EU_BUCKETS_KEY_FILE' ? ['STUDIO_HOSTED_EU_BUCKETS_KEY_FILE', 'STUDIO_HOSTED_EU_BUCKETS_KEY'] : [`STUDIO_HOSTED_${name}`]])
     }

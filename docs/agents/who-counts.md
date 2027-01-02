@@ -37,6 +37,9 @@ Beside each field stands a proposal with its reason. It is worked out of numbers
 | It is newer | of the records that differ, at least 60 percent were changed there last. A system says when a record was changed when its table has a column for it, such as `updated_at` or `AEDAT` |
 | It is entered there | neither of the two: the system that leads the thing |
 
+A system can lead for a field that the map keeps out of every answer there (`agents_may: never`, or only `join`), while another one has it open. Then nobody gets an answer about the field any more. The dialog says so
+beside that system, and the entry and its checks say it too (`leads_kept` in `apps/platform-api/src/company-map/warnings.ts`): either somebody opens the field, or another system leads.
+
 Where two systems each have a reason, the newer one is proposed and the other reason is said too, unless the fuller one is fuller by 25 percent and more. A program never decides.
 
 ## What an answer says
@@ -77,6 +80,9 @@ Spelling is counted apart, and an answer says nothing of it. Two amounts in diff
   which asks no source;
 - in the name of whoever is responsible for the thing, or else of who approved it, as far as they get every row of its systems;
 - in a closed process, which forgets the rows when it ends. Kept are numbers alone (`company_map_key_counts.fields`).
+
+One system can have several rows of a record, such as two clients with one customer number, and the map need not say which of them counts. Then the field decides: the row that has a value, and of two
+values the one that comes first. So the number on the page and the list behind it are always the same records.
 
 A system with more than 200,000 records, or more than it gives in 55 questions, is looked at in part: the first records of the leading system, and the same ones in the others. The page and the answers
 say that only so many were looked at.

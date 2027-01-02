@@ -137,6 +137,8 @@ export const GroupsReportSchema = z.object({
   looked: Counts,
   /** The largest first. */
   groups: z.array(WrongGroupSchema).max(L.groups),
+  /** So many more there are for which this list has no place, all of them smaller. Left out: none. */
+  moreGroups: z.int().min(1).optional(),
   /** Cases that are like no other one. */
   alone: Count,
   waiting: Count,

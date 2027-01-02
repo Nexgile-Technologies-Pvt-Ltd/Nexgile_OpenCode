@@ -23,6 +23,7 @@ import { holdProject, saveVersion, type StudioActor, type StudioEnv } from '../p
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { requireInProjects } from '../rights.ts'
+import { type TellEnv, tellKeptDecided, tellKeptWaits, writersOf } from '../second-person.ts'
 import { isAlone, isMember } from '../skills/store.ts'
 import { pathOf, type ShelvedTable, type ShelveTableTask } from './reading.ts'
 import * as db from './store.ts'
@@ -97,7 +98,7 @@ async function isOwnWork(tx: OrgTx, by: Caller, { id, state, version }: db.Table
   return (await db.writersOf(tx, id, number, state === 'open' ? version : 0)).includes(by.userId) && !(await isAlone(tx, by.userId))
 }
 
-export async function decide(env: StudioEnv, tx: OrgTx, by: Caller, id: string, number: number, { decision, reason }: z.output<typeof StudioDecisionTableDecide>): Promise<StudioDecisionTable> {
+export async function decide(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, id: string, number: number, { decision, reason }: z.output<typeof StudioDecisionTableDecide>): Promise<StudioDecisionTable> {
   const row = await db.lockTable(tx, id, 'change')
   if (!row) throw noTable()
   const version = (await db.versionsOf(tx, id)).find((one) => one.version === number)
@@ -108,8 +109,10 @@ export async function decide(env: StudioEnv, tx: OrgTx, by: Caller, id: string, 
   if (version.state !== 'waits') throw conflict('decided', 'Somebody else has decided about this version.', { state: version.state })
   if (number !== row.newest) throw conflict('newer_table', 'A newer version of this table is there. Look at that one.', { version: row.newest })
   if (await isOwnWork(tx, by, row, number)) throw conflict('own_work', 'You wrote something in this version. Somebody else has to look at it.')
+  const concerns = await writersOf(tx, 'table', id)
   await db.setDecided(tx, id, number, { state, userId: by.userId, at: new Date(env.now()), reason })
   await record(env, tx, by, 'studio.decision_table.decided', id, { number, decision, own: version.writtenBy === by.userId })
+  await tellKeptDecided(env, tx, by.userId, 'table', decision, [concerns])
   return getTable(tx, by, id)
 }
 
@@ -148,7 +151,7 @@ async function ownerFrom(tx: OrgTx, said: { personId: string } | { role: string 
   return { id: said.personId, role: null }
 }
 
-export async function createTable(env: StudioEnv, tx: OrgTx, by: Caller, { note, owner, ...from }: z.output<typeof StudioDecisionTableNew>): Promise<StudioDecisionTable> {
+export async function createTable(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, { note, owner, ...from }: z.output<typeof StudioDecisionTableNew>): Promise<StudioDecisionTable> {
   const content = await openRule(tx, by, from)
   const taken = await db.namesInUse(tx)
   const there = taken.get(from.rule)
@@ -161,10 +164,11 @@ export async function createTable(env: StudioEnv, tx: OrgTx, by: Caller, { note,
   await db.insertTable(tx, id, from.rule, answers, { version: first, words, rule, note, userId: by.userId, at: new Date(env.now()) })
   await markCopy(env, tx, by, from, copy, note)
   await record(env, tx, by, 'studio.decision_table.written', id, { version: first, projectId: from.projectId, rows: words.rows, fits: words.fits })
+  await tellKeptWaits(env, tx, by.userId, 'table', [id])
   return getTable(tx, by, id)
 }
 
-export async function writeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { from: seen, note, ...from }: z.output<typeof StudioDecisionTableWrite>): Promise<StudioDecisionTable> {
+export async function writeTable(env: StudioEnv & TellEnv, tx: OrgTx, by: Caller, id: string, { from: seen, note, ...from }: z.output<typeof StudioDecisionTableWrite>): Promise<StudioDecisionTable> {
   const content = await openRule(tx, by, from)
   const row = await db.lockTable(tx, id, 'change')
   if (!row) throw noTable()
@@ -180,6 +184,7 @@ export async function writeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: stri
   await db.addVersion(tx, row, { version, words, rule, note, userId: by.userId, at: new Date(env.now()) }, L.versions)
   await markCopy(env, tx, by, from, copy, note)
   await record(env, tx, by, 'studio.decision_table.written', id, { version, projectId: from.projectId, rows: words.rows, fits: words.fits })
+  await tellKeptWaits(env, tx, by.userId, 'table', [id])
   return getTable(tx, by, id)
 }
 

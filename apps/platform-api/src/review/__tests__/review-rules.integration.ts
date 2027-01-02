@@ -367,13 +367,16 @@ describe('what is learned from the answers of people', () => {
     expect((await kinds()).filter((k) => k.startsWith('spelling'))).toEqual(['spelling: proposed'])
   })
 
-  test('what a stranger closes in a pull request from a fork holds for that one alone', async () => {
+  test.each([
+    ['from a fork', { fork: 'stranger' }],
+    ['between two branches of a public repository', { author: 'stranger' }],
+  ])('what a stranger closes in a pull request %s holds for that one alone', async (_, more) => {
     await set({ forks: true }, PUBLIC_REPO)
     const mistake = (i: number): Said => said({ file: file(), title: `The number ${i} is a secret`, severity: 'must', category: 'security', kind: 'key in the code', rule: null })
     const prs: number[] = []
     for (const i of [1, 2, 3, 4]) {
       world.look = () => ({ findings: [mistake(i)] })
-      const pr = await world.open(own(`export const key${i} = ${i}`), { fork: 'stranger' }, PUBLIC_REPO)
+      const pr = await world.open(own(`export const key${i} = ${i}`), more, PUBLIC_REPO)
       expect(await world.settle()).toEqual([])
       expect(await world.found(pr, PUBLIC_REPO)).toHaveLength(1)
       await world.dev(`${PUBLIC_REPO}/${pr}/resolve`, { comment: world.comments(pr, PUBLIC_REPO)[0]!.id, login: 'stranger' })

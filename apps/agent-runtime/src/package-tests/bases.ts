@@ -6,6 +6,7 @@ import { CannotTest, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type FilledDocument, fillBase } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FactLink, type FilledFact, fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { AreaTx } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { graphOf } from '@nexgile/agent-spec/graph'
 import { type AgentPackage, basesAsOne, firstBaseOf, type PackageDocument, type PackageTest, pathText, readPart, type TestBaseDocument, TestBaseDocumentsSchema, testDocumentsIn, type TestFact } from '@nexgile/agent-spec/schema'
@@ -77,7 +78,7 @@ export async function furnishBase(tx: AreaTx, { id, labels, documents, facts }: 
   const { name, owner } = pkg.manifest
   await fillBase(tx, {
     // of more than a few that are searched as one, it is chosen by what it says about itself, and a test says only what stands in it
-    id, title: id, about: documents.map(({ title }) => title).join('. ').slice(0, 2_000), owner: owner.startsWith('role:') ? owner.slice('role:'.length) : 'administrator', editors: [], searchers: [...new Set(roles)], agents: [name], writers: [name], needsApproval: true, forTests: true, keepDays: 365, labels,
+    id, title: id, about: startOf(documents.map(({ title }) => title).join('. '), 2_000), owner: owner.startsWith('role:') ? owner.slice('role:'.length) : 'administrator', editors: [], searchers: [...new Set(roles)], agents: [name], writers: [name], needsApproval: true, forTests: true, keepDays: 365, labels,
     documents, by, until: new Date(at.getTime() + 365 * DAY_MS).toISOString().slice(0, 10),
   }, at)
   if (facts.length > 0) await furnishFacts(tx, id, facts, by, at)

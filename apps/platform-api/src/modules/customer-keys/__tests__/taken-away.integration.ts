@@ -5,6 +5,7 @@ import { type AnyRouteDef, EVERYDAY_TOKEN_SCOPES, ROUTES } from '@nexgile/platfo
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { A, app, B, BEAT, ctx, provider, runner, w, workspace } from '../../rule-sets/__tests__/rules-world.ts'
 import { openCloudWorld } from '../../cloud-sign-ins/__tests__/cloud-world.ts'
+import { HOLDS_MOST_MS } from '../held.ts'
 import { watchAll } from '../watch.ts'
 import { atCloud, eachWithoutKey, errorOf, giveBack, hear, keyAt, keyEvents, keyPath, openText, owner, putFile, readFile, sealText, see, signInAgain, underOwnKey, work } from './key-world.ts'
 
@@ -273,4 +274,26 @@ describe('what it costs', () => {
     expect(keyAt('google').records.length).toBeLessThanOrEqual(asked + 10)
     expect(keyAt('google').records.at(-1)).toMatchObject({ use: 'unwrap', refused: null, context: expect.stringContaining(A()) })
   })
+
+  // all organisations share the connections to the database, and whoever opens a data key holds one
+  test('a key service that says nothing holds up its own organisation alone', async () => {
+    await underOwnKey('google')
+    const secret = await sealText('a secret')
+    app.deps.keys.keyring.clear()
+    atCloud('google', { slowMs: 4_000 })
+    const asked = keyAt('google').records.length
+    const from = performance.now()
+    const tries = Array.from({ length: 60 }, () => openText(secret).then(() => 'opened', (error: { reason?: string }) => error.reason))
+    await Bun.sleep(50)
+    await w.t.db.withOrg(B(), (tx) => tx.sql`select 1`)
+    expect(performance.now() - from).toBeLessThan(HOLDS_MOST_MS + 1_000)
+    // those who came first waited for a moment; the others did not wait again, each for as long
+    expect(new Set(await Promise.all(tries))).toEqual(new Set(['own_key_no_answer']))
+    expect(performance.now() - from).toBeLessThan(HOLDS_MOST_MS + 1_500)
+    // what came too late for them is there for the next one
+    const later = Date.now() + 10_000
+    while ((await openText(secret).catch(() => null)) === null && Date.now() < later) await Bun.sleep(100)
+    expect(await openText(secret)).toBe('a secret')
+    expect(keyAt('google').records.length).toBeLessThanOrEqual(asked + 10)
+  }, 30_000)
 })

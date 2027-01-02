@@ -514,8 +514,8 @@ export class GatewayConnection {
         timeoutMs: this.ctx.upstreamTimeoutMs,
         warmingUp: () => readyAt !== null && Date.now() - readyAt.getTime() < this.ctx.warmupMs,
         handlers: {
-          onMessage: (data) => this.onRunnerMessage(data),
-          onClose: (code) => this.onRunnerClose(code),
+          onMessage: (data) => this.fromRunner(() => this.onRunnerMessage(data)),
+          onClose: (code) => this.fromRunner(() => this.onRunnerClose(code)),
         },
       })
     } catch (err) {
@@ -543,6 +543,19 @@ export class GatewayConnection {
       Math.max(1, deadline - Date.now()),
     )
     this.ackStarted = started
+  }
+
+  /**
+   * Nobody catches what a listener of a socket throws: it would end this service for everybody. What a runner sends may be made for that, such as an answer with a
+   * hundred thousand lists inside each other, which can be read and not be written again. So it ends the connection that it came on.
+   */
+  private fromRunner(work: () => void): void {
+    try {
+      work()
+    } catch (err) {
+      this.log.error('What a runner sent could not be handled', { event: 'gateway_runner_message_failed', runner_instance_id: this.runnerInstanceId, err })
+      this.close(CLOSE.runnerDisconnected, 'runner_message_failed')
+    }
   }
 
   private onRunnerMessage(data: string | Buffer): void {

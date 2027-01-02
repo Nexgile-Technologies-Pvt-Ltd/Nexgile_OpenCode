@@ -10,7 +10,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { FindingActor } from '../findings/types.ts'
 import type { AttackTestEnv } from './env.ts'
 import { PROOF_KEY_LABEL } from './env.ts'
-import { makeProofToken, type ProofResult, proofPlace, proveOwnership } from './proof.ts'
+import { makeProofToken, mayBeTarget, type ProofResult, proofPlace, proveOwnership } from './proof.ts'
 import {
   type AgreementRow,
   insertRun,
@@ -50,6 +50,12 @@ async function assertRepository(tx: OrgTx, repositoryId: string | null): Promise
   if (repositoryId !== null && !(await isRepositoryThere(tx, repositoryId))) throw new ApiError('not_found', 'The repository was not found.')
 }
 
+/** A name that is no target here is refused before anything of it is kept. The domains that are allowed stay out of the answer: they may be another organisation's. */
+function assertNames(env: AttackTestEnv, names: readonly string[], field: 'address' | 'accounts'): void {
+  if (names.every((name) => mayBeTarget(name.slice(name.lastIndexOf('@') + 1), env.domains ?? []))) return
+  throw new ApiError('validation_failed', `Each name in "${field}" must be under .test, or under a domain that this installation allows.`, { details: { reason: 'ending', field } })
+}
+
 const byWhom = (actor: FindingActor) => ({ actor: actor.audit })
 
 /** A fresh target, with the place and token the organisation must put to prove it owns the address. */
@@ -59,6 +65,7 @@ export async function addTarget(
   input: { address: string; proof: 'file' | 'dns'; repositoryId: string | null },
   actor: FindingActor,
 ): Promise<{ id: string; proof: 'file' | 'dns'; proofAt: string; token: string }> {
+  assertNames(env, [input.address], 'address')
   const id = Bun.randomUUIDv7()
   const token = makeProofToken(() => Bun.randomUUIDv7().replace(/-/g, ''))
   const now = new Date(env.now())
@@ -118,7 +125,7 @@ async function lookAtProof(env: AttackTestEnv, orgId: string, id: string, by: { 
     { name: 'attack_test.verify_read' },
   )
   if (!read) return null
-  const found = await proveOwnership(env.reach, { address: read.target.address, proof: read.target.proof }, read.token)
+  const found = await proveOwnership(env.reach, { address: read.target.address, proof: read.target.proof }, read.token, env.domains)
   await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -165,6 +172,7 @@ export interface AgreementInput {
 
 /** Accepts the agreement for a target. The route enforces the fresh sign-in; this writes it, with the target's own address always allowed. */
 export async function acceptAgreement(env: AttackTestEnv, orgId: string, id: string, input: AgreementInput, actor: FindingActor): Promise<AgreementRow> {
+  assertNames(env, input.accounts, 'accounts')
   const now = new Date(env.now())
   return env.db.withOrg(
     orgId,

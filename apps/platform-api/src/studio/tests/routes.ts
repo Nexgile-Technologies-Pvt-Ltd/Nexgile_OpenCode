@@ -34,7 +34,7 @@ const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as co
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS_ROUTES> {
-  const env = studioEnv(deps)
+  const env = { ...studioEnv(deps), notifier: deps.notifier }
   /** Whether the caller may read locked cases. */
   const readsLocked = (ctx: RequestContext): boolean => allowsInProject(standingIn(ctx), 'studio.entry.approve') && personalSpaceAllows('studio.entry.approve')
 

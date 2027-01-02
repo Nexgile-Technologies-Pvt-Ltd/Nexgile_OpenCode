@@ -4,14 +4,16 @@
  * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
 import { Doors } from '../src/doors.ts'
 import type { Log } from '../src/log.ts'
 import { REGION } from '../src/machine.ts'
-import { Disks, DiskSnapshots } from '../src/native/disks.ts'
+import { Disks, DiskSnapshots, hasEachFolder } from '../src/native/disks.ts'
 import { familyOf, straysOf } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
 import { LOG, startFileIn } from '../src/native/keeper.ts'
@@ -26,7 +28,7 @@ import { stubPackage } from './stub-package.ts'
 
 const folder = shortFolder('nm-')
 const quiet: Log = { info() {}, warn() {} }
-const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
+const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [], windows: [], macos: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
 const REPO = resolve(import.meta.dir, '../../..')
 const IMAGE = `sha256:${'1'.repeat(64)}`
@@ -55,7 +57,7 @@ afterAll(async () => {
   for (const [name, words] of said) console.log(`[native] ${name}\n${words}`)
   for (const { providerRef } of await runners.listManaged()) await runners.delete(providerRef)
   doors.stop()
-  rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+  await removeFolder(folder, 20_000)
   if (isWhole) await removeNative({ folder }, systemHere() as NativeSystem)
 })
 
@@ -121,7 +123,8 @@ describe('a runner without a container', () => {
     expect(env).toMatchObject({ NEXGILE_RUNNER_DATA_DIR: disk, HOME: join(disk, 'home'), TMPDIR: join(disk, 'tmp'), NEXGILE_WORKSPACE_ROOT: join(disk, 'workspace'), NEXGILE_RUNNER_MODE: 'platform', NEXGILE_SANDBOX_REQUIRED: '1', NO_PROXY: 'localhost,127.0.0.1,::1' })
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     expect(env.NEXGILE_PLATFORM_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name))).toEqual([])
+    // but for what the computer gives every program on it
+    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name) && !(isWindows && process.env[name] !== undefined))).toEqual([])
     expect(tokenLength).toBe(spec.bootstrapToken.length)
     expect(JSON.stringify(env)).not.toContain(spec.bootstrapToken)
   })
@@ -139,6 +142,28 @@ describe('a runner without a container', () => {
       await runners.delete(providerRef)
       expect<unknown>([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
     }
+  })
+
+  test('the runner calls no program of a folder that it works in, which Windows would take before the one of PATH', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect<unknown>([system, env[NO_PROGRAM_OF_THE_FOLDER_ENV]]).toEqual([system, system === 'windows' ? '1' : undefined])
+    }
+    if (!isWindows) return
+    // A repository with a git.exe of its own, which is another program: without the variable Windows takes that one
+    const repository = join(folder, 'with-a-git')
+    mkdirSync(repository)
+    copyFileSync(`${process.env.SystemRoot}\\System32\\hostname.exe`, join(repository, 'git.exe'))
+    const said = (more: Record<string, string>) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== NO_PROGRAM_OF_THE_FOLDER_ENV.toLowerCase()))
+      const asked = `const { spawnSync } = require('node:child_process'); console.log(Bun.spawnSync(['git', '--version'], { cwd: ${JSON.stringify(repository)} }).stdout + spawnSync('git', ['--version'], { cwd: ${JSON.stringify(repository)} }).stdout)`
+      return Bun.spawnSync([process.execPath, '-e', asked], { env: { ...env, ...more } }).stdout.toString()
+    }
+    expect(said({})).not.toMatch(/git version/)
+    expect(said({ [NO_PROGRAM_OF_THE_FOLDER_ENV]: '1' }).match(/git version/g)).toHaveLength(2)
   })
 
   test('the network goes through its gateway, which refuses what nobody allowed', async () => {
@@ -223,6 +248,17 @@ describe('a runner without a container', () => {
 })
 
 describe('disks', () => {
+  test('what came back from a snapshot has each of its folders, and none of them is a link (`robocopy` does not say so)', async () => {
+    const [from, to] = [join(folder, 'whole'), join(folder, 'came')]
+    for (const at of [from, to]) mkdirSync(join(at, 'a', 'b', 'c'), { recursive: true })
+    writeFileSync(join(from, 'a', 'file'), '')
+    expect(await hasEachFolder(from, to)).toBe(true)
+    mkdirSync(join(from, 'a', 'b', 'd'))
+    expect(await hasEachFolder(from, to)).toBe(false)
+    // a whole folder behind a link counts as little as one that is not there
+    symlinkSync(from, join(to, 'a', 'b', 'd'), process.platform === 'win32' ? 'junction' : 'dir')
+    expect(await hasEachFolder(from, to)).toBe(false)
+  })
   const [a, orgId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   test('an id that is none is no path', async () => {
     for (const odd of ['../../etc', 'x', '', `${a}/..`]) expect(disks.workspaceOf(`nexgile-ws-${odd}`)).toBeNull()

@@ -304,10 +304,12 @@ export class MemoryServicePages {
     if (looked.kind !== 'usable') return looked
     const { wanted, usable, isLater } = looked
     if (isLater) return { kind: 'not_good', field: 'key', problem: 'unusable', message: 'A second administrator has to agree before a server gets a secret of the area, and nobody asks it before. Give the key itself to look at its tools.' }
+    const time = AbortSignal.timeout(LOOK_MS)
     try {
       const key = usable ? usable.key : await readServiceKey(secrets, areaId, service, wanted)
-      return { kind: 'offered', ...(await offeredTools(identities.servers, { address: wanted.address!, ...(wanted.place?.header !== undefined && { header: wanted.place.header }), key }, AbortSignal.timeout(LOOK_MS))) }
+      return { kind: 'offered', ...(await offeredTools(identities.servers, { address: wanted.address!, ...(wanted.place?.header !== undefined && { header: wanted.place.header }), key }, time)) }
     } catch (error) {
+      if (time.aborted) return { kind: 'not_good', field: 'address', problem: 'away', message: `The server did not answer within ${LOOK_MS / 1000} seconds.` }
       if (!(error instanceof ServiceProblem)) throw error
       return { kind: 'not_good', field: error.code === 'key' ? 'key' : 'address', problem: error.code, message: error.message }
     }

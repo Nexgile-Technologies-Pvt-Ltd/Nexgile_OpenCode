@@ -17,10 +17,10 @@ const ANSWER = { id: ID, question: 'What was the turnover in December?', follows
 const world = { address: ADDRESS as string | null, signedIn: true, hasMap: true, now: 0, places: [] as unknown[], placesSay: null as (() => Response | Promise<Response>) | null, sent: [] as { path: string; body: Record<string, unknown> | null }[], answers: [] as ((init: RequestInit) => Response | Promise<Response>)[], warned: [] as string[] }
 beforeEach(() => { Object.assign(world, { address: ADDRESS, signedIn: true, hasMap: true, now: 1_000_000, places: [{ organisation: ACME, refused: null }], placesSay: null, sent: [], answers: [], warned: [] }) })
 
-const own = () => new OwnMap({
+const own = (status?: () => never) => new OwnMap({
   address: () => world.address, now: () => world.now, waits: [1, 1], log: { warn: (line) => { world.warned.push(line) } },
   account: {
-    status: () => ({ address: world.address, signedIn: world.signedIn, needsSignIn: !world.signedIn, signInPending: false, profile: null }) as never,
+    status: status ?? (() => ({ address: world.address, signedIn: world.signedIn, needsSignIn: !world.signedIn, signInPending: false, profile: null }) as never),
     hasMap: () => world.hasMap, offersMap: async () => true, wantsMap: () => undefined, forgetApiToken: () => undefined,
     getMapToken: async () => { if (!world.signedIn) throw new CloudNotSignedInError(); return 'ngat_secret' },
     getApiToken: async () => { if (!world.signedIn) throw new CloudNotSignedInError(); return 'ngat_secret' },
@@ -302,6 +302,8 @@ describe('what stays', () => {
   it('what is written to the log of the app says nothing of a question', async () => {
     world.answers = [() => { throw new TypeError('turnover of December') }]
     await own().call(question)
-    expect(world.warned.join()).not.toContain('December')
+    // what nobody expected, with words of the question in it
+    expect(await ended(own(() => { throw new TypeError('turnover of December') }))).toEqual({ problem: { why: 'away' } })
+    expect(world.warned).toEqual(['[company-map] a question could not be sent: TypeError'])
   })
 })

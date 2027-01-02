@@ -161,14 +161,14 @@ describe('commands', () => {
     await own('/_dev/user', { ...mine, identity: 'e2e-app', remove: true })
     expect((await azure('/_apis/git/repositories', token, 'e2e-one')).status).toBe(401)
     await own('/_dev/app', { clientId: 'e2e-app', remove: true })
-    expect(signIn('e2e-app', { client_secret: 'made-up' })).rejects.toThrow('AADSTS700016')
+    await expect(signIn('e2e-app', { client_secret: 'made-up' })).rejects.toThrow('AADSTS700016')
   })
 
   it('an app of another tenant; a personal token, taken back', async () => {
     const { body: tenant } = await own('/_dev/tenant', { name: 'contoso.onmicrosoft.com' })
     await own('/_dev/app', { clientId: 'e2e-other', tenant: 'contoso.onmicrosoft.com', secret: 'made-up' })
     expect(tenant.id).toMatch(/^[0-9a-f-]{36}$/)
-    expect(signIn('e2e-other', { client_secret: 'made-up' })).rejects.toThrow('AADSTS700016')
+    await expect(signIn('e2e-other', { client_secret: 'made-up' })).rejects.toThrow('AADSTS700016')
     const mine = { organisation: 'e2e-two', token: 'mine' }
     await own('/_dev/user', { organisation: 'e2e-two', identity: 'e2e@fabrikam.test', projects: { A: 'contributor' } })
     await own('/_dev/token', { ...mine, person: 'e2e@fabrikam.test' })

@@ -234,8 +234,9 @@ With `callbackUrl` each change of the thread is sent to an address of yours, so 
 - `webhook-id` is the same each time a change is sent. Keep the ids that you have seen, and leave out one that comes again: when your
   answer got lost, you get the change twice.
 - A change that you did not take does not hold up the later ones. So look at `version`, and leave out one that is older than what you know.
-- The calls end when the person may not see the workspace any more, or when the token that started the thread was revoked or ended. Before you
-  revoke a token to replace it, let its threads come to their end.
+- The calls end when the person may not see the workspace any more, when the token that started the thread was revoked or ended, or when an
+  administrator took the workspace from a token of the organisation. Before you revoke a token to replace it, let its threads come to their
+  end: what it asked for and has not begun then never begins.
 
 ### Check the signature
 

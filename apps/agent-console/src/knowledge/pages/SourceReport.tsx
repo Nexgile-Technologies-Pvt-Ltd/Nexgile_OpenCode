@@ -26,7 +26,7 @@ import { SystemForm } from './SystemForm.tsx'
 import { useAskAgain } from './use-ask-again.ts'
 
 const [ON_A_PAGE, READINGS] = [50, 10]
-const NEWS = { path: 'knowledge-bases/news-of-source', load: async () => (await withLateTexts(import('./SourceNews.tsx'), 'bases', 'bases.sources', 'bases.sources.news', 'inside', 'sending')).NewsOfSource }
+const NEWS = { path: 'knowledge-bases/news-of-source', load: async () => (await withLateTexts(import('./SourceNews.tsx'), 'bases', 'bases.sources', 'bases.sources.news', 'files', 'inside', 'sending')).NewsOfSource }
 const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
 
 /** `connections`: to document systems, for whoever may choose a place in them. */

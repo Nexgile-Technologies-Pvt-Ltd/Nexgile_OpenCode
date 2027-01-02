@@ -17,6 +17,7 @@
 import { TRACKER_LIMITS } from '@nexgile/platform-client'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import type { ReadTicket, TicketQuery, TrackerClient, TrackerProjectRef } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { askGraphql, type GraphqlAnswer } from '../graphql.ts'
@@ -213,8 +214,7 @@ export function linearClient(session: ConnectionSession): TrackerClient {
     // days and times are in UTC here
     open: () => Promise.resolve(),
     async projects(search, start) {
-      const wanted = search.toLowerCase()
-      const found = (await teamsOf(session)).filter((t) => !wanted || t.name.toLowerCase().includes(wanted) || t.key.toLowerCase().includes(wanted))
+      const found = (await teamsOf(session)).filter((t) => wordsStandIn(search, t.key, t.name))
       const end = start + TRACKER_LIMITS.choices
       return { projects: found.slice(start, end), next: end < found.length ? end : null }
     },

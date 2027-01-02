@@ -7,7 +7,7 @@ import { mapWorld, type MapWorld, type SignIn, type Used } from './map-world.ts'
 let a: MapWorld
 let eddie: SignIn
 beforeAll(async () => { a = await mapWorld(); eddie = await a.signIn(a.editor) }, 120_000)
-afterAll(() => a?.close())
+afterAll(() => a?.close(), 60_000)
 
 describe('looking', () => {
   test('the five tools are in the list, and the server says what they are for', async () => {

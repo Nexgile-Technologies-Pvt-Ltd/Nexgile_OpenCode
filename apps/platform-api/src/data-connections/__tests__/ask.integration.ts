@@ -47,8 +47,8 @@ const map = async (isOn: boolean) => {
 const stateOf = async (id: string) => ((await x.w.t.admin`select state, reason, row_count as rows from data_questions where id = ${id}`) as Array<{ state: string; reason: string | null; rows: number | null }>).map((row) => ({ ...row }))[0]
 
 /** A question of the editor, with a part of the world as a test wants it. */
-const askWith = (env: Partial<typeof x.env>, connectionId: string, statement: string) => ask({ ...x.env, ...env }, {
-  orgId: x.A, connectionId, questionId: Bun.randomUUIDv7(), userId: x.P.editor.userId, manages: false, workspaceId: null, sessionId: null, title: 'With', statement,
+const askWith = (env: Partial<typeof x.env>, connectionId: string, statement: string, more: { waitsForPlaceMs?: number } = {}) => ask({ ...x.env, ...env }, {
+  orgId: x.A, connectionId, questionId: Bun.randomUUIDv7(), userId: x.P.editor.userId, manages: false, workspaceId: null, sessionId: null, title: 'With', statement, ...more,
 }, new AbortController().signal)
 
 describe('an answer', () => {
@@ -316,6 +316,23 @@ describe('the limits', () => {
     expect((await x.ask(made.id, 'select 1 as one', x.P.owner)).state).toBe('ok')
     expect((await Promise.all(three)).map(({ reason }) => reason)).toEqual(['time', 'time', 'time'])
     expect((await x.ask(made.id, 'select 1 as one')).state).toBe('ok')
+  }, 30_000)
+
+  test('of three at once: whoever waits gets the place of one whose program was killed half a minute after it was last heard of', async () => {
+    const made = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] }, limits: sales.limits })
+    for (const one of [1, 2, 3]) await x.ask(made.id, `select ${one} as one`)
+    const before = x.w.clock.now
+    await x.w.t.admin`update data_questions set state = 'running', seen_at = ${new Date(before - 20_000)} where connection_id = ${made.id}`
+    try {
+      const waits = askWith({}, made.id, 'select 2 as two', { waitsForPlaceMs: 20_000 })
+      expect(await Promise.race([waits, Bun.sleep(1_000)])).toBeUndefined()
+      x.w.clock.now += 11_000
+      const from = performance.now()
+      expect((await waits).question).toMatchObject({ state: 'ok', reason: null })
+      expect(performance.now() - from).toBeLessThan(10_000)
+    } finally {
+      x.w.clock.now = before
+    }
   }, 30_000)
 })
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { restUnseen, UNSEEN_MS } from '../out-of-sight'
 
 /** A tab that somebody looks at, or not, and a clock that goes on with `pass`. */
@@ -54,5 +54,20 @@ describe('what holds a stream for a page that nobody sees', () => {
     t.look(false)
     t.rest.stop()
     expect([t.looks.size, t.timers.size]).toEqual([0, 0])
+  })
+})
+
+describe('after the computer has slept', () => {
+  afterEach(() => { setSystemTime() })
+
+  test('a stream that somebody sees is closed and opened again; one that rests goes on resting, and one that was stopped is left alone', async () => {
+    const [seen, hidden, stopped] = [tab(), tab(false), tab()]
+    stopped.rest.stop()
+    setSystemTime(new Date(Date.now() + 14 * 3_600_000))
+    await Bun.sleep(2_100)
+    expect([seen.said, hidden.said, stopped.said]).toEqual([['sleep', 'wake'], [], []])
+    expect([seen.rest.isAsleep(), hidden.rest.isAsleep()]).toEqual([false, true])
+    seen.rest.stop()
+    hidden.rest.stop()
   })
 })

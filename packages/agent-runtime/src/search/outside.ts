@@ -7,6 +7,7 @@
  * - The question leaves the Runtime. So the rules of the area for systems outside come first, and a person can hold the connection back.
  * - A store that is slow or away ends the search with a sentence, within the time that the question has. Nobody gets half of an answer as a whole one.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { Finder, searchWords, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
@@ -351,8 +352,8 @@ function made(index: OutsideIndex, finder: Finder, asked: number, look: IndexLoo
     if (age) row.weighed = weightOf(row, age)
     const first = documents.get(row.id)
     if (!first) documents.set(row.id, row)
-    const text = whole.length > MOST_LETTERS ? pieceFor(finder, whole.slice(0, MOST_READ), MOST_LETTERS) : whole
-    known.set(hit.id, { id: hit.id, of: first ? { ...first, digest: row.digest } : row, place: hit.place ?? '', text, has: [...finder.countIn(wordsOf(`${row.title} ${whole.slice(0, MOST_READ)}`)).keys()] })
+    const text = whole.length > MOST_LETTERS ? pieceFor(finder, startOf(whole, MOST_READ), MOST_LETTERS) : whole
+    known.set(hit.id, { id: hit.id, of: first ? { ...first, digest: row.digest } : row, place: hit.place ?? '', text, has: [...finder.countIn(wordsOf(`${row.title} ${startOf(whole, MOST_READ)}`)).keys()] })
   }
   const counts = Array.from({ length: asked }, () => 0)
   for (const { has } of known.values()) for (const word of has) counts[word]!++

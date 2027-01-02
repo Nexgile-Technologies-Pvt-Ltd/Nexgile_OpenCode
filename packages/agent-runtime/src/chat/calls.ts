@@ -13,11 +13,17 @@ export function hostOf(address: string, at?: string): string | null {
   return url?.protocol === 'https:' ? url.hostname.toLowerCase() : null
 }
 
+/** Why no line came about: what somebody has to change in the network of this program has a word of its own. */
+export function lineWord(error: unknown): string {
+  const code = String((error as { code?: unknown } | null)?.code ?? '')
+  return code === 'host_refused' ? code : code === 'ERR_PROXY_TUNNEL' ? 'proxy_refused' : /CERT|SELF_SIGNED|UNABLE_TO_(?:GET|VERIFY)/.test(code) ? 'not_trusted' : 'no_connection'
+}
+
 export async function askFor(fetch: Fetch, address: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(address, init)
   } catch (error) {
-    throw new ChannelProblem('away', error instanceof Error && error.name === 'TimeoutError' ? 'no_answer_in_time' : 'no_connection')
+    throw new ChannelProblem('away', error instanceof Error && error.name === 'TimeoutError' ? 'no_answer_in_time' : lineWord(error))
   }
 }
 

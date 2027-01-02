@@ -5,16 +5,21 @@
  * comes back as `5000`. An expression is only a text with a length here; packages/agent-spec/src/expr gives it its meaning (PKG-3).
  */
 import { z } from 'zod'
+import { startOf } from '../cut/index.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 import { textProblem } from './text.ts'
 
 export { DECIMAL_PATTERN, TIME_PATTERN } from './patterns.ts'
 
+/** As many as a number of JavaScript holds, whichever they are. */
+const EXACT_DIGITS = 15
 /** A number as the text that should have been written: 0.1 becomes "0.10". Null when it cannot be said. */
 export function decimalSuggestion(value: number): string | null {
   if (!Number.isFinite(value)) return null
   const [whole, fraction = ''] = String(value).split('.')
+  // somebody has written `1234567890123456.78`, and this is what is left of it: to suggest it would be to suggest another amount
+  if (`${whole}${fraction}`.replace(/^-?0*/, '').length > EXACT_DIGITS) return null
   const suggestion = `${whole}.${fraction.padEnd(2, '0')}`
   return DECIMAL_PATTERN.test(suggestion) ? suggestion : null
 }
@@ -134,6 +139,9 @@ export const DateSchema = z
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
   })
   .meta({ format: 'date' })
+/** `90 days`, `12 months`: a length of time that ends with some day. */
+export const LENGTH_OF_TIME = /^([1-9]\d{0,3}) (day|week|month|quarter|year)s?$/
+export const LengthOfTimeSchema = z.string().regex(LENGTH_OF_TIME, 'Write a whole number and one of day, week, month, quarter and year: "90 days" or "12 months".')
 
 const ZONE_PATTERN = /(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/
 
@@ -173,7 +181,7 @@ export function isTimeZone(value: string): boolean {
 export const TimeZoneSchema = z
   .string()
   .superRefine((value, ctx) => {
-    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${value.slice(0, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
+    if (!isTimeZone(value)) ctx.addIssue({ code: 'custom', message: `"${startOf(value, 60)}" is not a known time zone. Write its place, for example "Europe/Berlin", or "UTC".` })
   })
   .describe('The time zone, by its place: Europe/Berlin.')
 

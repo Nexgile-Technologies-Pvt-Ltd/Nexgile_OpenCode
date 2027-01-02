@@ -57,7 +57,7 @@ const same = (text: string): string => noteText(text).toLowerCase()
 export const saysAlready = (notes: ReadonlyArray<Pick<StoredNote, 'part' | 'text'>>, part: AutomationNotePart, text: string): boolean => notes.some((n) => n.part === part && same(n.text) === same(text))
 
 /** An address of a person: a note names people as the project shows them, by their name. */
-const EMAIL = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:.]+/
+const EMAIL = /(?<![^\s@<>()"',;:])[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:.]+/
 export const holdsAddress = (text: string): boolean => EMAIL.test(text)
 
 export interface RunOutcome extends NotesPage {

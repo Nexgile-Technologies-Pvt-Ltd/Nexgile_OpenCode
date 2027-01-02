@@ -21,6 +21,7 @@
  * thread's folder are never covered (`threadCommandNeverCovered`).
  */
 
+import { apiSourceOf } from '../sources/api-call.ts'
 import { needsYouKeys } from './overview.ts'
 import { openThreadQuestion, threadState } from './state.ts'
 import type { ThreadAsk, ThreadRecord, ThreadReport } from './types.ts'
@@ -71,6 +72,18 @@ function cut(text: string): string {
   return line.length > ASK_DETAIL_MAX ? `${line.slice(0, ASK_DETAIL_MAX - 1)}…` : line
 }
 
+/** A call of an API source as a person reads it, `shop POST /refunds`: its tool has one name for every call. */
+function apiCallWords(tool: string, command = ''): string | null {
+  const source = apiSourceOf(tool)
+  return source && command.trim() ? `${source} ${command.trim()}` : null
+}
+
+/** The values of an ask that stand beside its command: the command of an API's call names its method and its path already. */
+export function valuesBeside<A extends { name: string; value: string }>(kind: string | undefined, command: string | undefined, values: readonly A[] = []): A[] {
+  const isSaid = ({ name, value }: A): boolean => (name === 'method' || name === 'path') && value !== '' && !!command?.includes(value)
+  return kind === 'api_mutation' ? values.filter((value) => !isSaid(value)) : [...values]
+}
+
 /** An ask's key and what it is about, uncut. */
 function askWords(ask: ThreadAsk): { key: string; whole: string } {
   switch (ask.kind) {
@@ -82,8 +95,9 @@ function askWords(ask: ThreadAsk): { key: string; whole: string } {
     case 'admin_approval':
       return { key: 'threads.ask.line.admin', whole: ask.command ?? ask.tool }
     case 'mcp_mutation':
-    case 'api_mutation':
       return { key: 'threads.ask.line.use', whole: ask.tool }
+    case 'api_mutation':
+      return { key: 'threads.ask.line.use', whole: apiCallWords(ask.tool, ask.command) ?? ask.tool }
     case 'supervised_review':
       return { key: 'threads.ask.line.review', whole: ask.description ?? ask.tool }
     default:
@@ -119,7 +133,9 @@ export function threadAskReason(ask: ThreadAsk): string | undefined {
  */
 export function approvalReason(description: string, tool: string, command?: string): string {
   const said = description.trim()
+  const api = apiCallWords(tool, command)
   const again = [
+    ...(api ? [`API: ${api}`] : []),
     ...(command?.trim() ? [`Execute: ${command.trim()}`, `${tool}: ${command.trim()}`, command.trim()] : []),
     `MCP: ${tool.replace('mcp__', '').replace(/__/g, '/')}`,
     tool,

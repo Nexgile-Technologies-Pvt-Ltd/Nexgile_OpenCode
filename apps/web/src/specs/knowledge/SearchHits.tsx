@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_NAME_MAX_CHARS, type KnowledgeHit } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { isNotTheirs, notRead } from '../components/choices'
+import { FoundMore } from '../components/FoundMore'
 import { ShellLink } from '../components/parts'
 import type { KnowledgePlace } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { HitSource } from './FileSource'
-import { type FindFiles, StateBadge } from './FileState'
+import { type FilesFound, type FindFiles, StateBadge } from './FileState'
 import { TrustBadge } from './FileTrust'
 import { ValidityBadge } from './FileValidity'
 import { OnlyYouSign } from './private/OnlyYouSign'
@@ -77,22 +78,22 @@ export function askedName(query: string): string {
 }
 
 /** The files that are called so. `problem`: nobody could say which, so that there can be some. */
-export interface NamedAnswer { files: Awaited<ReturnType<FindFiles>>; problem: SpecsProblem | null }
+export interface NamedAnswer extends FilesFound { problem: SpecsProblem | null }
 
 /** Asked beside the passages: those are the answer, also while the names cannot be read. */
 export async function askNames(findFiles: FindFiles, query: string): Promise<NamedAnswer> {
   const name = askedName(query)
-  if (name === '') return { files: [], problem: null }
+  if (name === '') return { files: [], isMore: false, problem: null }
   try {
-    return { files: await findFiles(name), problem: null }
+    return { ...await findFiles(name), problem: null }
   } catch (error) {
     const problem = notRead('fileNames', error)
-    return { files: [], problem: isNotTheirs(problem) ? null : problem }
+    return { files: [], isMore: false, problem: isNotTheirs(problem) ? null : problem }
   }
 }
 
 /** The files whose name has the words of the question. The search itself reads what is in the files, not what they are called. */
-export function NamedFiles({ files, hrefOf }: { files: ReadonlyArray<{ id: string; name: string }>; hrefOf?: TextHref | null }) {
+export function NamedFiles({ files, isMore, hrefOf }: FilesFound & { hrefOf?: TextHref | null }) {
   const { t } = useTranslation()
   if (files.length === 0) return null
   return (
@@ -100,11 +101,12 @@ export function NamedFiles({ files, hrefOf }: { files: ReadonlyArray<{ id: strin
       <p className="text-foreground/70">{t('specs.knowledge.search.named')}</p>
       <ul className="flex flex-col gap-1">
         {files.map((f) => (
-          <li key={f.id} data-knowledge-named-file={f.id}>
+          <li key={f.id} className="flex min-h-6 min-w-0 items-center" data-knowledge-named-file={f.id}>
             <HitName hit={f} href={hrefOf?.(f.id) ?? null} />
           </li>
         ))}
       </ul>
+      <FoundMore count={isMore ? files.length : null} />
     </section>
   )
 }

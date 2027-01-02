@@ -8,7 +8,7 @@ import type { KnowledgeDocumentState, KnowledgeFile, KnowledgeHit, KnowledgeStat
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { restsOnLines } from '../../approvals/model'
 import { doubtOf } from '../../sources/model'
-import { FileState, StateBadge, StateForm, type FileStateProps } from '../FileState'
+import { FileState, StateBadge, StateForm, type FileStateProps, type FindFiles } from '../FileState'
 import { SearchHits } from '../SearchHits'
 import { badgeOf, DONE_KEYS, markOf, namedFile, PLACE_KEYS, reasonOf, STATE_CHOICES } from '../state-model'
 
@@ -83,7 +83,7 @@ describe("a file's state on its row", () => {
 })
 
 describe('the form', () => {
-  const form = (f: File, over: { error?: string | null; findFiles?: () => Promise<[]> } = {}) => render(<StateForm file={f} busy={false} error={over.error ?? null} {...(over.findFiles ? { findFiles: over.findFiles } : {})} onSave={none} onCancel={none} />)
+  const form = (f: File, over: { error?: string | null; findFiles?: FindFiles } = {}) => render(<StateForm file={f} busy={false} error={over.error ?? null} {...(over.findFiles ? { findFiles: over.findFiles } : {})} onSave={none} onCancel={none} />)
 
   test('the four choices with the one of now, or of what was found, chosen', () => {
     const html = form(file(NOTHING))
@@ -94,11 +94,11 @@ describe('the form', () => {
 
   test('a replaced file can name the one that counts, where files can be looked up', () => {
     const replaced = file({ ...BY_MIA, state: 'replaced' }, { replacedBy: { id: 'f2', name: 'pricing 2027.docx' } })
-    const html = form(replaced, { findFiles: async () => [] })
+    const html = form(replaced, { findFiles: async () => ({ files: [], isMore: false }) })
     expect(textOf(html)).toContain('Replaced by pricing 2027.docx')
     expect(html).toContain('data-knowledge-state-by-query=""')
     expect(form(replaced)).not.toContain('data-knowledge-state-by-query')
-    expect(form(file(FOUND), { findFiles: async () => [] })).not.toContain('data-knowledge-state-by-query')
+    expect(form(file(FOUND), { findFiles: async () => ({ files: [], isMore: false }) })).not.toContain('data-knowledge-state-by-query')
   })
 
   test('the reason of a failed save is announced and tied to the choices', () => {

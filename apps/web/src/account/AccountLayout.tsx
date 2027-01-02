@@ -8,9 +8,7 @@
  *   "Deputies" (`/account/deputies`, who stands in for the person while they are away) is SGN-8's;
  *   "Usage" (`/account/usage`, what the person used of the budgets in money) is CTL-1's, while `cloud.person_budgets` is on in one of
  *   the person's spaces; "Terminal" (`/account/terminal`, how to get the program and sign it in) is CLI-1's, behind `cloud.terminal_program` in
- *   the same way; "Secrets" (`/account/secrets`, the person's own, which only their commands get) is CTL-8's, behind `cloud.personal_secrets`; "Data and privacy" (`/account/privacy`) is OPS-07's. The API tokens tab shows only while platform-client's
- *   `ROUTES` has PLT-14's `me.apiTokens.list`, and Connected apps while it has `me.oauthGrants.list`; without the
- *   route the tab's path is the not-found page, as any unknown tab.
+ *   the same way; "Secrets" (`/account/secrets`, the person's own, which only their commands get) is CTL-8's, behind `cloud.personal_secrets`; "Data and privacy" (`/account/privacy`) is OPS-07's.
  * - From 768 px the tabs are an ARIA `tablist` (arrow keys, Home and End move between them); below, a select.
  * - Each tab is its own path, so a tab is a link someone can keep. The tab the keyboard moved to keeps the focus,
  *   whether the page stays mounted (`/account/<tab>` to another tab) or mounts again (from `/account`: the shell keys
@@ -18,7 +16,7 @@
  */
 import { Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PERSONAL_SECRETS_FLAG, ROUTES, TERMINAL_PROGRAM_FLAG } from '@nexgile/platform-client'
+import { PERSONAL_SECRETS_FLAG, TERMINAL_PROGRAM_FLAG } from '@nexgile/platform-client'
 import { Bell, ChevronDown, Gauge, GitBranch, KeyRound, LockKeyhole, Plug, ShieldCheck, SquareTerminal, UserRound, UserRoundCheck, type LucideIcon } from 'lucide-react'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import { useFlagInAny } from '../shell/flags'
@@ -29,6 +27,7 @@ import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { useShellTitle } from '../shell/titles'
+import { useFillsFromAbove } from '../shell/use-fills-from-above'
 
 /** The switches that tabs stand behind. */
 type TabFlag = 'cloud.person_budgets' | typeof PERSONAL_SECRETS_FLAG | typeof TERMINAL_PROGRAM_FLAG
@@ -39,15 +38,8 @@ export interface AccountTab {
   labelKey: string
   icon?: LucideIcon
   load: () => Promise<{ default: ComponentType }>
-  /** Shown only while this answers true (a tab whose routes the platform does not have yet). */
-  available?: () => boolean
   /** Shown only while this flag, which is off by default, is on in one of the person's spaces. */
   flag?: TabFlag
-}
-
-/** Whether platform-client's route table has a route id (a feature whose server part is merged). */
-export function hasRoute(id: string, routes: object = ROUTES): boolean {
-  return Object.hasOwn(routes, id)
 }
 
 export const ACCOUNT_TABS: AccountTab[] = [
@@ -56,16 +48,16 @@ export const ACCOUNT_TABS: AccountTab[] = [
   // CTL-1: what the person used of the budgets in money, and what is left
   { id: 'usage', labelKey: 'web.account.tabs.usage', icon: Gauge, load: () => import('./UsageTab'), flag: 'cloud.person_budgets' },
   // SGN-8: who stands in for the person, and for whom they do
-  { id: 'deputies', labelKey: 'web.account.tabs.deputies', icon: UserRoundCheck, load: () => import('./DeputiesTab'), available: () => hasRoute('specs.deputies.list') },
+  { id: 'deputies', labelKey: 'web.account.tabs.deputies', icon: UserRoundCheck, load: () => import('./DeputiesTab') },
   // CTL-8: passwords and keys that only the person's own commands get
   { id: 'secrets', labelKey: 'web.account.tabs.secrets', icon: LockKeyhole, load: () => import('./SecretsTab'), flag: PERSONAL_SECRETS_FLAG },
-  { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', icon: KeyRound, load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
+  { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', icon: KeyRound, load: () => import('./tokens/ApiTokensTab') },
   // HND-06: the OAuth apps the person allowed (MCP clients, the desktop app)
-  { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', icon: Plug, load: () => import('./ConnectedApps'), available: () => hasRoute('me.oauthGrants.list') },
+  { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', icon: Plug, load: () => import('./ConnectedApps') },
   // CLI-1: the agent in a terminal of one's own computer
   { id: 'terminal', labelKey: 'web.account.tabs.terminal', icon: SquareTerminal, load: () => import('./TerminalTab'), flag: TERMINAL_PROGRAM_FLAG },
   // BRN-4: the person's own GitHub account, which agents read with where the organisation asks for it
-  { id: 'git-accounts', labelKey: 'web.account.tabs.gitAccounts', icon: GitBranch, load: () => import('./GitAccountsTab'), available: () => hasRoute('me.gitIdentities.list') },
+  { id: 'git-accounts', labelKey: 'web.account.tabs.gitAccounts', icon: GitBranch, load: () => import('./GitAccountsTab') },
   // OPS-07: Download my data, the error-report switch and Delete account
   { id: 'privacy', labelKey: 'web.account.tabs.privacy', icon: ShieldCheck, load: () => import('./PrivacyTab') },
 ]
@@ -76,7 +68,7 @@ const noFlag = (): boolean => false
 
 /** The tabs shown now. */
 export function visibleAccountTabs(tabs: readonly AccountTab[] = ACCOUNT_TABS, isOn: (flag: TabFlag) => boolean = noFlag): AccountTab[] {
-  return tabs.filter(tab => (!tab.available || tab.available()) && (!tab.flag || isOn(tab.flag)))
+  return tabs.filter(tab => !tab.flag || isOn(tab.flag))
 }
 
 /** The tab of a `:tab` value (none: the default), or null for a tab that does not exist or is not shown. */
@@ -110,6 +102,8 @@ export default function AccountLayout({ params }: ShellPageProps) {
     [TERMINAL_PROGRAM_FLAG]: useFlagInAny(TERMINAL_PROGRAM_FLAG, spaces),
   }
   const isOn = (flag: TabFlag) => flags[flag] === 'on'
+  // One more tab can give the row a second line: what stands below it waits for that
+  const isWaiting = Object.values(flags).includes('wait')
   const tabs = visibleAccountTabs(ACCOUNT_TABS, isOn)
   const active = accountTabOf(params.tab, ACCOUNT_TABS, isOn)
   // Its address, opened before the platform said whether the switch is on
@@ -119,6 +113,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())
   const mounted = useRef(false)
+  const area = useFillsFromAbove()
 
   // After each move to a tab: the tab the keyboard chose, else (first showing only) the heading
   useEffect(() => {
@@ -151,7 +146,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
     <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-5 sm:px-8 sm:pt-6 sm:pb-10">
       <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl">{t('web.account.title')}</h1>
 
-      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden flex-wrap gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="">
+      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden flex-wrap gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="" data-answer-waits={isWaiting ? '' : undefined}>
         {tabs.map((tab, index) => {
           const selected = tab.id === active.id
           const Icon = tab.icon
@@ -197,7 +192,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
         </span>
       </label>
 
-      <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-5 [&_h2]:text-balance" data-account-panel={active.id}>
+      <div ref={area} role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-5 [&_h2]:text-balance" data-account-panel={active.id}>
         <Suspense fallback={
           <div className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-6" data-account-loading={active.id}>
             <div className="flex items-center gap-3">

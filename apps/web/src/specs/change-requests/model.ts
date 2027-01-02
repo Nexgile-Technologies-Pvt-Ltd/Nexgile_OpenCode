@@ -26,6 +26,7 @@ import {
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { currencyDigits, formatMoney, typedNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, invalidFields, reasonOf } from '../../shell/errors'
+import { nameInWhole } from '../by-name'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { documentFileName, type DocumentName } from '../phase'
 import { placeName } from '../sources/model'
@@ -83,7 +84,7 @@ export const DECISION_KEYS: Readonly<Record<ChangeRequestOutcome, { choose: stri
 export function documentTitle(d: Pick<OpenPointDocument, 'kind' | 'title' | 'specTitle' | 'name'>, t: Translate): string {
   if (d.specTitle === null) return d.title
   const kind = DOCUMENT_KIND_KEYS[d.kind as keyof typeof DOCUMENT_KIND_KEYS]
-  return `${d.specTitle}: ${d.kind === 'contract' ? (d.name ?? d.title) : kind ? t(kind) : d.kind}`
+  return nameInWhole(d.specTitle, d.kind === 'contract' ? (d.name ?? d.title) : kind ? t(kind) : d.kind)
 }
 
 /** "criterion 1.2", "REQ-CHK-003", "Refunds": a place of a document without its words. */

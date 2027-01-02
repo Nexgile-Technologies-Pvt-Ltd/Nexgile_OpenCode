@@ -435,7 +435,7 @@ export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEd
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
   return (
     <div className="flex min-w-0 flex-col gap-2" data-contents="">
-      <p role="status" className={said.text === '' ? 'sr-only' : `text-label-sm ${said.refused ? 'text-destructive' : 'text-foreground/70'}`} data-contents-said={said.refused ? 'refused' : 'moved'}>{said.text}</p>
+      <p role="status" data-press-result="" className={said.text === '' ? 'sr-only' : `text-label-sm ${said.refused ? 'text-destructive' : 'text-foreground/70'}`} data-contents-said={said.refused ? 'refused' : 'moved'}>{said.text}</p>
       <div className="overflow-hidden rounded-xl border border-border bg-raised shadow-lift-1">
         <table role="treegrid" aria-label={t('specs.contents.label')} aria-describedby={helpId} aria-multiselectable={mayEdit || undefined} className="w-full border-collapse text-label-sm [--contents-step:0.5rem] sm:[--contents-step:1.25rem]" onKeyDown={onKeyDown} data-contents-rows={rows.length}>
           <thead className="border-b border-border bg-sunken max-md:sr-only">

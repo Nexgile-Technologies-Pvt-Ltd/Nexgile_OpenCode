@@ -42,6 +42,9 @@ const asMeant = (key: string, option: string): string => (option === '--remove-a
 
 export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options.map((option) => asMeant(key, option)), '--reason', 'e2e', '--operator', 'e2e@example.test')
 
+/** One notification to somebody, by platform-api's `scripts/dev-notify.ts`; answers its line. */
+export const sendNotification = (...args: string[]): Promise<string> => ask('notify', ...args)
+
 /** Every switch of Cowork and Settings that is delivered off is on for everybody, or for nobody but the organisations that are named in it. Answers their names. */
 export const everyPart = async (to: 'on' | 'off'): Promise<string[]> => (await ask('parts', to)).split('\n').filter(Boolean)
 

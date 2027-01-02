@@ -431,3 +431,24 @@ test('a Runtime goes while somebody works with what belongs to it: none waits fo
     expect([first, said]).toEqual([first, isBack])
   }
 })
+
+test('an organisation that has Studio off keeps nobody else from their turn, however much is due in it', async () => {
+  await w.set()
+  const { deps, t } = w.j.m.w
+  await w.runtime.news({ free: 0 })
+  const [other, project] = [w.j.m.c.orgB.id, crypto.randomUUID()]
+  await t.admin.begin(async (tx) => {
+    // only what the question reads is there
+    await tx`set local session_replication_role = replica`
+    await tx`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes) values (${project}, ${other}, 'Left alone', 1, 0, 0, 0)`
+    await tx`
+      insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_at, next_at)
+      select ${other}, gen_random_uuid(), ${project}, gen_random_uuid(), 'finance', 'left', 'agent-' || n, true, 'day', 5, now(), '2020-01-01' from generate_series(1, 450) n`
+  })
+  try {
+    expect(await lookAround(t.db, { env: improveEnv(deps), enabled: (orgId) => orgId !== other, logger: { warn: () => {} } })).toEqual(LOOK)
+  } finally {
+    await t.admin`delete from studio_agent_watches where org_id = ${other}`
+    await t.admin`delete from studio_projects where id = ${project}`
+  }
+})

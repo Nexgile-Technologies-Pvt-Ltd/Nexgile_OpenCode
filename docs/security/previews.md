@@ -10,7 +10,7 @@ came with SHW-2 (#2340).
 |---|---|---|---|
 | 1 | read a byte of an app without a session and the right to it | the door asks the database for each pass, at most five seconds old; without it only a redirect or 401 | `previews.integration.ts`, `apps/web/e2e/previews.e2e.ts` |
 | 2 | find out which previews exist | without a pass, every name gets the same answer; the page and `previews.open` say the same 404 for a name that never was, one that ended and one of another organisation | the same |
-| 3 | keep access after the session, the place in the organisation, the workspace or the switch is gone | each request asks again; what is open is asked about every ten seconds and cut | the same |
+| 3 | keep access after the session, the place in the organisation, the workspace or the switch is gone, or while the organisation is suspended, deleted or without its own key, also with a password | each request asks again; what is open is asked about every ten seconds and cut | the same |
 | 4 | use a visitor's session at Nexgile from an app | the preview domain is registered on its own, so no cookie of ours is sent there; platform-api does not start with an address below its own domain; our API answers no other origin | the same |
 | 5 | act on an app with the visitor's pass from another page, another preview or an email | `Sec-Fetch-Site` and `Origin` are checked for every request and every WebSocket; only a followed link is let through; `SameSite=Lax` | the same |
 | 6 | learn who a visitor is, from the app | the pass, the network address and everything of the servers between are taken out; the name goes only with the switch of the address, signed, with another `sub` at every address | `headers.test.ts` |

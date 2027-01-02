@@ -37,6 +37,7 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "slash.prompt.computer-use.description": "computer use, which a cloud workspace does not offer",
   "settings.computerUse.": "computer use, which a cloud workspace does not offer",
   "feedback.descriptionLocal": "an installation without a feedback server",
+  "openOutside.": "the desktop app asks in the system's own window before a link or a file starts another program (main/open-outside.ts)",
   "onboarding.providerForm.groupLocal": "models that run on the person's computer",
   "projectSettings.keepAwake.unavailable": "a setting of the desktop app",
   "settings.ai.decisions.": "a local model",

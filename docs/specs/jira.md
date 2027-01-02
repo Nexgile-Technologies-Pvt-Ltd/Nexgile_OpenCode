@@ -375,6 +375,8 @@ Nexgile also tries by itself when the work item, its ticket or the settings chan
 
 - **Stop** counts before the next change is sent. Work items and tickets stay as they are, and the page is a test again.
   **Start** goes on with the stored token.
+- **Who sets a field, and what a status means**, count before the next change is sent too. What Jira sets from then on is not
+  written over, also while Nexgile is sending.
 - **Stop and delete the sign-in** also deletes the token. The other projects of the connection send nothing any more either.
 - **When Jira asks Nexgile to wait, or does not answer**, the page says until when. Nothing is lost: each ticket gets what its
   work item says once Jira answers again, also after a week.
@@ -388,7 +390,8 @@ An operator can turn the sending off for everybody (`specs.tracker_sending`,
 A work item without a ticket stays in Nexgile until somebody makes one. **Make a ticket** stands under the links of such a work
 item, while changes are sent to a Jira project. Choose the type and press it. The ticket gets the title, the purpose and the
 other fields that Nexgile knows, and from then on the two are in step. When Jira does not say whether it made the ticket, the
-work item finds it by itself, and you cannot make a second one for ten minutes.
+work item finds it by itself. You cannot make a second one for ten minutes, and not before Jira was read again: after an hour
+in which Jira was away, that is a few minutes after it is back.
 
 Where Jira sets the assignee and nobody has said yet which account there the assignee is, nobody is assigned to the ticket,
 and then to the work item. The page says so before you press **Make a ticket**.

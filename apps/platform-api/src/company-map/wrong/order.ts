@@ -1,6 +1,6 @@
 /** DRF-5 (#2450): who may say that an answer is wrong, in whose name the agent looks, and how that is ordered (work.ts does it). */
 import type { OrgTx } from '@nexgile/db'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isOpen, openSources } from '../access.ts'
 import type { Asker } from '../quality/known.ts'
@@ -22,7 +22,7 @@ export const maySay = (standing: Standing | null): standing is Standing => stand
 export async function lookerOf(tx: OrgTx, { id, needs }: Pick<store.WrongRow, 'id' | 'needs'>): Promise<{ voice: store.SaidRow; asker: Asker } | null> {
   const voices = await store.saidOf(tx, [id], 100)
   for (const voice of [...voices.filter(({ right }) => right !== null), ...voices.filter(({ right }) => right === null)]) {
-    const standing = await standingIn(tx, voice.person.id)
+    const standing = await memberNow(tx, voice.person.id)
     if (!maySay(standing) || !isOpen(await openSources(tx, { userId: voice.person.id, standing }), needs)) continue
     return { voice, asker: { orgId: tx.orgId, userId: voice.person.id, manages: memberAllows(standing, 'data.manage'), isProgram: true } }
   }

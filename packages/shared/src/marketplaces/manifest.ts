@@ -19,9 +19,10 @@
  * skipped and reported, so one bad entry does not hide the rest.
  */
 
-import { existsSync, readFileSync, statSync } from 'fs';
+import { readFileSync } from 'fs';
 import { join } from 'path';
 import { normalizeRepoSubpath, parseGitPluginUrl } from '../plugins/git.ts';
+import { isFileInPackage } from '../security-scan/package-links.ts';
 
 /** Where a marketplace repository keeps its manifest */
 export const MARKETPLACE_MANIFEST_FILE = '.claude-plugin/marketplace.json';
@@ -198,7 +199,7 @@ export function parseMarketplaceManifest(raw: unknown): MarketplaceManifest {
 /** The manifest file of a marketplace folder, or null */
 export function findMarketplaceManifest(root: string): string | null {
   const path = join(root, MARKETPLACE_MANIFEST_FILE);
-  return existsSync(path) && statSync(path).isFile() ? path : null;
+  return isFileInPackage(root, MARKETPLACE_MANIFEST_FILE) ? path : null;
 }
 
 /** Read and validate a marketplace folder's manifest; throws a readable error */

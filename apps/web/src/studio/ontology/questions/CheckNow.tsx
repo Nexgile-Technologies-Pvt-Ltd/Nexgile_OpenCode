@@ -70,7 +70,7 @@ export function CheckNow({ client, params, entry, asked, databaseHref, onChecked
     <div className="flex min-w-0 flex-col items-start gap-2" data-check-now={work?.state ?? ''}>
       <SecondaryButton disabled={isBusy} onClick={() => void check()} data-check-button="">{t('studio.map.questions.checkNow.button')}</SecondaryButton>
       <Working snapshot={snapshot} store={store}>{isDone && <p>{t('studio.map.questions.checkNow.done')} {numbers.length > 0 && t('studio.map.questions.checkNow.numbers', { count: numbers.length })}</p>}</Working>
-      <SaidHere>{isMissing && <p data-check-missing="">{t('studio.map.questions.checkNow.missing', { connection })} <ShellLink href={databaseHref} className={LINK}>{t('studio.map.questions.checkNow.which')}</ShellLink></p>}</SaidHere>
+      <SaidHere isResult>{isMissing && <p data-check-missing="">{t('studio.map.questions.checkNow.missing', { connection })} <ShellLink href={databaseHref} className={LINK}>{t('studio.map.questions.checkNow.which')}</ShellLink></p>}</SaidHere>
       <Problem error={error} problemOf={databaseProblem} />
     </div>
   )

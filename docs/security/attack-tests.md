@@ -23,7 +23,8 @@ contact.
 The danger of an attack test is that it reaches something it must not. Three things hold the line, and each is enforced
 in code, not only in the page:
 
-1. **Proof of ownership** (`apps/platform-api/src/security/attack-tests/proof.ts`). A target must be a `.test` address.
+1. **Proof of ownership** (`apps/platform-api/src/security/attack-tests/proof.ts`). A target must be a name under `.test`, or under
+   a domain that whoever runs the installation allowed (`PLATFORM_ATTACK_TEST_DOMAINS`, empty by default, `settings.ts`).
    The address is resolved and classified: a cloud's metadata service (`169.254.169.254` and the like) and any inner
    address (loopback, private, link-local) are refused. Ownership is a token in a file or a DNS record, looked at again
    when a run is asked for and again when it begins, for every address of the agreement: an address that is no proven

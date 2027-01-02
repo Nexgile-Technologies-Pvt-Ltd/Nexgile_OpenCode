@@ -100,4 +100,10 @@ test('a table for people starts no formula in the program that opens it, and one
   // a number stays one, also below zero
   expect(table(', ";", "de"')).toMatchObject(lines(["'=1+1", "'+49 170 1", "'-2", "'@SUM(A1)", "'\t=1", "' =1", "'＝1", "'=1", 'a=b', '5-3', ''], '-1,50'))
   expect(table(', ";"')).toMatchObject(lines(['=1+1', '+49 170 1', '-2', '@SUM(A1)', '"\t=1"', '" =1"', '＝1', "'=1", 'a=b', '5-3', ''], '-1.50'))
+  // and it comes back as it was, from a table for people without the sign before such a text
+  const kept = rows.filter(({ note }) => note !== "'=1" && note !== '')
+  for (const more of [', ";", "de"', ', ";"', ', ",", "en"']) {
+    const read = checkExpression(`parse_csv(to_csv(\${input.rows}, "note, sum"${more}), "note, sum: decimal"${more})`, list).expression!
+    expect(evaluate(read, { input: { rows: kept } })).toMatchObject({ ok: true, value: kept })
+  }
 })

@@ -8,6 +8,12 @@ describe('holdsWords', () => {
     expect(holdsWords("o'connor", 'Letters of O’Connor')).toBe(true)
     expect(holdsWords('invoice refund', 'Check an invoice')).toBe(false)
   })
+  test('letters that another keyboard has differently, each way round, and signs that nobody sees', () => {
+    for (const [query, text] of [['gross', 'Groß'], ['GROSS', 'Maß und Größe'], ['größe', 'Groesse GROSSE'], ['soren', 'Søren Łukasz'], ['lukasz', 'Søren Łukasz'], ['10-20', '10–20 Tage'], ['"a"', '„A“'], ['zusage', 'Zu\u00ADsage']] as const) {
+      expect([query, holdsWords(query, text)]).toEqual([query, true])
+    }
+    expect(holdsWords('gros', 'Grüße')).toBe(false)
+  })
   test('no words find everything; two texts do not run together into a word', () => {
     expect([holdsWords('', 'x'), holdsWords(' \t ', '')]).toEqual([true, true])
     expect(holdsWords('ab', 'a', 'b')).toBe(false)

@@ -9,7 +9,7 @@
  *   principal `kind: 'platform'`, only for a service in `PLATFORM_SERVICES`.
  * Checks: `alg` EdDSA only, `typ`, signature, `iss`, `aud` = `nexgile-runner:<workspace>` and `ws` =
  * this workspace, `rid` = this runner, `exp` (30 s leeway), `exp - iat <= 60`, the claim schema, and
- * `jti` not seen before (kept 90 s, at most 10,000 entries).
+ * `jti` not seen before (kept 120 s, at most 10,000 entries).
  *
  * Dev mode compares the token with the dev token file's content (`timingSafeEqual`).
  *
@@ -48,8 +48,8 @@ export type TokenVerifier = (token: string) => Promise<Principal | null>
 
 /** Clock leeway on `exp` (and on an `iat` in the future), in seconds. */
 export const CLOCK_TOLERANCE_SECONDS = 30
-/** How long a seen `jti` is remembered: the 60 s lifetime plus the leeway. */
-export const REPLAY_TTL_MS = 90_000
+/** How long a seen `jti` is remembered: the 60 s lifetime plus the leeway on both ends, for a token of a clock that is ahead. */
+export const REPLAY_TTL_MS = (MAX_TOKEN_LIFETIME_SECONDS + 2 * CLOCK_TOLERANCE_SECONDS) * 1000
 export const REPLAY_CACHE_MAX = 10_000
 /** A token longer than this is refused without parsing. */
 const MAX_TOKEN_CHARS = 8_192

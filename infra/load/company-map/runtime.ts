@@ -15,11 +15,11 @@ import { Talker } from '../../../apps/agent-runtime/src/__tests__/helpdesk.ts'
 import { createInstallation } from '../../../apps/agent-runtime/src/__tests__/test-program.ts'
 import type { Program } from '../../../apps/agent-runtime/src/program.ts'
 import { LAMPS } from '../../dev/company/agent.ts'
-import { askedQuestions } from '../../dev/company/asked.ts'
 import { readQuestions } from '../../dev/company/questions.ts'
 import { ProcessorSeconds, type Usage, usageOf } from '../agents/measure.ts'
 import { type Times, timesOf } from '../specs/measure.ts'
 import { together } from '../cowork/world.ts'
+import { readOverTheMap } from '../../../scripts/company-map/world.ts'
 import { closedProcesses } from './troubles.ts'
 
 const MB = 1024 * 1024
@@ -83,7 +83,7 @@ export async function measureRuntime({ people, seconds, size, ofEach = 6, proces
     url = await listening(child)
     log('the Runtime listens')
 
-    const ready = await learn(world, askers[0]!, ofEach, log)
+    const ready = await learn(askers[0]!, ofEach, log)
     const atRestMb = Math.round(usageOf(child.pid)!.memoryBytes / MB)
     const runs: WithPeople[] = []
     for (const many of people) {
@@ -137,17 +137,17 @@ async function asks(who: Talker, query: string): Promise<{ rows: string; ms: num
 }
 
 /** Questions that one query answers, and what the systems say to them when nobody else asks. That this is right, `infra/dev/company/__tests__/both-worlds.integration.ts` tests. */
-async function learn(world: LampsWorld, who: Talker, ofEach: number, log: (line: string) => void): Promise<Ready[]> {
-  const asked = askedQuestions(world.company)
+async function learn(who: Talker, ofEach: number, log: (line: string) => void): Promise<Ready[]> {
+  const queries = new Map(readOverTheMap().map(({ id, query }) => [id, query]))
   const ready: Ready[] = []
   for (const many of [1, 2, 3]) {
-    const some = readQuestions().filter(({ id, sources }) => Math.min(sources.length, 3) === many && asked.get(id)?.queries.length === 1)
+    const some = readQuestions().filter(({ id, sources }) => Math.min(sources.length, 3) === many && queries.has(id))
     let found = 0
     for (const { id, sources } of some) {
       if (found === ofEach) break
-      const [query] = asked.get(id)!.queries
+      const query = queries.get(id)!
       try {
-        ready.push({ query: query!, sources: Math.min(sources.length, 3), rows: (await asks(who, query!)).rows })
+        ready.push({ query, sources: Math.min(sources.length, 3), rows: (await asks(who, query)).rows })
         found += 1
       } catch (error) {
         log(`${id} is left out: ${(error as Error).message.slice(0, 700)}`)

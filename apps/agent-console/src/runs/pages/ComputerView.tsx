@@ -3,6 +3,7 @@
  * worked and what it has cost. Whoever the step asks takes it over here, does a step with their own hands and gives it back. Below stands every act.
  */
 import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { usePageSearch } from '@nexgile/ui/page-search'
 import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { plainWord, type TextKey, type TextValues } from '../../i18n/index.ts'
@@ -387,6 +388,8 @@ function Acts({ acts, area, run, words, times }: { acts: readonly ShownAct[]; ar
 function Act({ one: { at, person, act, values }, area, run, words, times }: { one: ShownAct; area: string; run: string; words: Words; times: Times }) {
   const { t } = useTexts()
   const [isShown, setShown] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
   const { act: does, on, with: value, end, why, says, page, before, picture, refused } = act
   return (
     <li>
@@ -401,7 +404,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
           </span>
           <time dateTime={at} className="text-secondary tabular-nums">{times.time(at)}</time>
         </summary>
-        {isShown && (
+        {(isShown || isSearched) && (
           <div className="space-y-2 border-t border-subtle bg-sunken px-4 py-3 text-label">
             {values !== 'shown' && <p className="text-secondary">{t('computers.notForYou')}</p>}
             {why && <p className="break-words">{visible(why)}</p>}
@@ -409,7 +412,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
             {says && <p className="break-words">{visible(says)}</p>}
             {refused.length > 0 && <p className="break-words">{t('computers.refused', { sites: refused.join(', ') })}</p>}
             {page && <p className="wrap-anywhere text-secondary">{[visible(page.title), visible(page.address)].filter((text) => text !== '').join(' · ')}</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
+            {isShown && <div className="grid gap-3 sm:grid-cols-2">
               {([['computers.before', before], ['computers.after', picture]] as const).map(([name, shot]) => shot && (
                 <figure key={name} className="min-w-0">
                   <figcaption className="mb-1 text-secondary">{t(before === null ? 'computers.shown' : name)}</figcaption>
@@ -418,7 +421,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
                   </div>
                 </figure>
               ))}
-            </div>
+            </div>}
           </div>
         )}
       </details>

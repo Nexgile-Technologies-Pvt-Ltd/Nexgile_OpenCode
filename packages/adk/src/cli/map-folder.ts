@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { FILE_KINDS } from '@nexgile/agent-ontology'
 import { valueOfFile } from '@nexgile/agent-spec/files'
-import { joinFiles, MAP_FILE, mapFileText, readMapFile, sameFile, type MapOnDisk } from '../map/state.ts'
+import { joinFiles, keyOfPath, MAP_FILE, mapFileText, readMapFile, sameFile, type MapOnDisk } from '../map/state.ts'
 import type { Surroundings } from './command.ts'
 import { CommandError, EXIT, fileError, wrongUse } from './exit.ts'
 import { findingsOf, type Finding } from './findings.ts'
@@ -55,14 +55,14 @@ export function nameOf({ files, folder }: MapFolder): string {
   return typeof manifest?.name === 'string' ? manifest.name : basename(folder)
 }
 
-const ENTRY = new RegExp(`^(?:(${FILE_KINDS.join('|')})/([a-z0-9-]+)|(variant)/([a-z0-9-]+\\.[a-z0-9-]+))$`)
-const FILE = new RegExp(`(?:^|/)ontology/(${FILE_KINDS.join('|')})s/([a-z0-9-]+)\\.yaml$`)
+const ENTRY = new RegExp(`^(?:(?:${FILE_KINDS.join('|')})/[a-z0-9-]+|variant/[a-z0-9-]+\\.[a-z0-9-]+)$`)
+const FILE = /(?:^|\/)(ontology\/[^/]+\/[^/]+)$/
 
 /** `object/invoice`, `variant/refund.austria`, or the path of its file, as the shell completes it. */
 export function entryIn(word: string): string {
-  const found = ENTRY.exec(word) ?? FILE.exec(word.replaceAll('\\', '/'))
-  if (!found) throw wrongUse('--entry is one entry, such as object/invoice, or the path of its file.')
-  return `${found[1] ?? found[3]}/${found[2] ?? found[4]}`
+  const found = ENTRY.test(word) ? word : keyOfPath(FILE.exec(word.replaceAll('\\', '/'))?.[1] ?? '')
+  if (found === null) throw wrongUse('--entry is one entry, such as object/invoice, or the path of its file.')
+  return found
 }
 
 /** The day of the person at this machine: year, month and day. */

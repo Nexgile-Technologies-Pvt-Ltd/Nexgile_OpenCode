@@ -21,6 +21,7 @@ import type { FactQuestions } from '../../knowledge-facts/ask.ts'
 import { choose, documentsIn, idsIn } from '../../knowledge-bases/for-decision.ts'
 import { BaseChooser } from '../../knowledge-bases/group/chooser.ts'
 import { isInGroup } from '../../knowledge-bases/group/place.ts'
+import type { RecordsInSearch } from '../../document-records/index.ts'
 import { ONLY_HERE, readAsThere, type RightsThere } from '../../knowledge-bases/there.ts'
 import type { DocumentSearch, OutsideOfBases } from '../../search/index.ts'
 import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
@@ -35,6 +36,7 @@ import { baseOfAccount, baseOfNumber, groupOfAccount, KNOWLEDGE, numberOfDocumen
 import { factsAsked, notesOnFacts, rowsOfFacts } from './facts.ts'
 import { createGroupReader, type GroupReaderParts } from './group.ts'
 import { aboutOf, type AddressOf, approvedOf, type Asking, notAsked, type Open, openBases, whyNotApproved } from './open.ts'
+import { ONLY_BEGINS, recordsBeside } from './records.ts'
 import { conditionsOf, newerFirst, whichDocuments } from './where.ts'
 
 export interface KnowledgeConnectorParts {
@@ -54,6 +56,8 @@ export interface KnowledgeConnectorParts {
   factsOf?(areaId: string): Pick<FactQuestions, 'ask' | 'asksThere'> | null
   /** Where a person reads a document of a base in a version. */
   addressOf: AddressOf
+  /** Which records of the business map the documents name (USE-11). Left out: nobody looks for any here. */
+  records?: RecordsInSearch
   /** What the work may not find because of the class of a document, and what follows from what it has found (GRD-3). Left out: no document has a class. */
   classes?: Pick<ClassDesk, 'forWork' | 'tookDocuments' | 'tookFromBase'>
 }
@@ -64,8 +68,8 @@ const TO_SAY_IT_MS = 100
 const noModel = (): never => { throw new Error('No model chooses here.') }
 const NOBODY_CHOOSES: GroupReaderParts['group'] = { chooser: new BaseChooser({ modelOf: () => null, questions: { of: noModel }, cards: { of: noModel } }), again: null }
 
-export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, group = NOBODY_CHOOSES, factsOf = () => null, addressOf, classes }: KnowledgeConnectorParts): ToolConnector {
-  const readGroup = createGroupReader({ store, clock, search, group, addressOf, ...(classes && { classes }), ...(outside && { outside }), ...(drafts && { drafts }) })
+export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, group = NOBODY_CHOOSES, factsOf = () => null, addressOf, records, classes }: KnowledgeConnectorParts): ToolConnector {
+  const readGroup = createGroupReader({ store, clock, search, group, addressOf, ...(records && { records }), ...(classes && { classes }), ...(outside && { outside }), ...(drafts && { drafts }) })
   /** The base as this work may see it. Throws when it is not there, or not for this work. */
   const open = async (asking: Asking & { connection: string }, page: string | null = null): Promise<Open> => {
     // of several bases a document says in which one it stands
@@ -144,18 +148,21 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const at = clock.now().toISOString()
         const here = await open(call)
         const { base, index, version, settings, reader, day, timeZone } = here
-        const only = conditionsOf(where, day)
         const system = `the knowledge base "${base.id}"`
         const nothing = `Nothing was found in ${system}.`
         if (version === null && index === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There is no document in ${system} yet, so nothing was found. Say that you do not know.`] }
         const approved = approvedOf(here)
-        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, timeZone, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
+        const beside = await recordsBeside({ records, call, bases: [{ id: base.id, version: version?.number ?? null }], ends, signal })
+        const only = conditionsOf(where, day)
+        const { answer: asked, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, timeZone, ...own, where: only, ...(beside.only && { marks: beside.only.marks }), isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
+        const answer = asked?.begins && !isForDecision ? { ...asked, parts: asked.begins, said: [...(asked.said ?? []), ONLY_BEGINS] } : asked
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
         await classes?.tookDocuments(call.areaId, index === null ? idsIn(chosen, left) : [])
         const about = aboutOf(addressOf, call.areaId, here)
+        const names = await beside.of(index === null ? chosen : [])
         // there is nothing to look for again: none of it may be used
-        const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about)
+        const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about, names.of)
         const partsOf = new Map(Map.groupBy(answer?.parts ?? [], ({ of }) => about(of).page).entries().map(([page, parts]) => [page, parts.map(({ place, text }): DocumentPart => ({ place, text }))]))
         const why = isHeld ? whyNotApproved(here) : 'no_room'
         const said = (one: ReadDocument, why: FoundDocument['why']): FoundDocument => ({ ...foundOf(one, why, isForDecision && !isHeld ? (partsOf.get(one.page) ?? []) : [], found), ...(approved && { approved }) })
@@ -165,6 +172,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
             version ? `Read in version ${version.number} of ${system}.` : `Read in the index "${index!.index}" of ${index!.title}, where the company keeps ${system}.`,
             ...(answer?.said ?? []),
             ...(answer?.notAsked ?? []).map(notAsked),
+            ...names.notes,
             ...(left.length > 0 && chosen.length === 0 ? [] : isAllUnder(answer) ? [nothingFits(system, settings!.least)] : notesOf(nothing, by, answer, found)),
             ...whichDocuments([...(settings?.where ?? []), ...where].map(({ field }) => field), system),
             ...(chosen.length > 0 ? newerFirst([ageAsked(own.age, settings?.age ?? null)]) : []),

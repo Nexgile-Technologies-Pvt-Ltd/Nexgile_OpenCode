@@ -39,6 +39,13 @@ describe('buildGroupFeedbackPrompt', () => {
     expect(buildGroupFeedbackPrompt({ items, themes: [] })).toContain('The project has no open themes yet.');
   });
 
+  test('says how many open themes are not among those that it lists, and only then', () => {
+    const given = { items: [{ key: 'FB-1', title: 'Invoice', excerpt: 'May I pay by invoice?' }], themes: [{ key: 'THM-1', title: 'Paying', description: null }] };
+    expect(buildGroupFeedbackPrompt({ ...given, otherThemes: 21 })).toContain('The project has 21 more open themes that share fewer words with these items.');
+    expect(buildGroupFeedbackPrompt({ ...given, otherThemes: 0 })).not.toContain('more open themes');
+    expect(buildGroupFeedbackPrompt(given)).not.toContain('more open themes');
+  });
+
   test('takes only what it is given: no name, email or other field of the submitter can reach it', () => {
     // the builder's input type has no submitter: an object with more fields still prints only key, title and excerpt
     const withExtra = items.map((i) => ({ ...i, name: 'Ada Lovelace', email: 'ada@example.com', metadata: { plan: 'enterprise-tier-x' } }));

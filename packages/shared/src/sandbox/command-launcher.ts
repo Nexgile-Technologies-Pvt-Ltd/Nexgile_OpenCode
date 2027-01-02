@@ -9,12 +9,13 @@
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
  * (`skills/skill-shell-process.ts`), stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
- * server's test, the Settings and pages pools), `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18) and the
- * scripts of `transform_data` and `script_sandbox` (`script-launch.ts`). Agent Bash commands and a session's stdio MCP servers are
+ * server's test, the Settings and pages pools), `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18), the
+ * scripts of `transform_data` and `script_sandbox`, and those of automations and pages (`script-launch.ts`). Agent Bash commands and a session's stdio MCP servers are
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
 import type { SandboxMount } from './backends.ts'
+import { ownSystem } from './own-system.ts'
 
 export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'engine' | 'other'
 
@@ -89,6 +90,12 @@ let current: CommandLauncher | null = null
 export function setCommandLauncher(launcher: CommandLauncher | null): void {
   current = launcher
 }
+
+/**
+ * Whether what the host starts runs in a sandbox: not on a company's own Windows (MCH-11), where a launcher is there and the account alone is the wall.
+ * What a command, an agent's script or a check is promised of a sandbox, it does not have there.
+ */
+export const hostHasSandbox = (): boolean => getCommandLauncher() !== null && ownSystem() !== 'windows';
 
 export function getCommandLauncher(): CommandLauncher | null {
   return current

@@ -3,7 +3,7 @@
  * character set writes the whole file back with every character that is not ASCII lost, so it is refused, and the agent
  * is told how to change the file. Pi's file tools keep the character set themselves (pi-agent-server, tools/text-files).
  */
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from '../../utils/guarded-fs.ts';
 import { resolve } from 'node:path';
 import type { Charset } from '../../codebase-index/charset.ts';
 import { formLabel, readTextBytes, type TextForm } from '../../utils/text-file.ts';

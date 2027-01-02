@@ -31,7 +31,7 @@ const NOTHING_LEFT: ReadonlySet<string> = new Set([
   'case_tests.replace', 'case_tests.ask', 'case_tests.return', 'case_tests.agree', 'case_sets.replace', 'releases.report', 'conversations.change_sheet',
 ])
 /** They can be done once, and the second request of this test comes after the first one. */
-const ONCE: Readonly<Record<string, number>> = { 'recovery.open': 409, 'releases.delete': 404, 'releases.install': 200, 'runs.retry_step': 409, 'knowledge_bases.drop_file': 404, 'files.drop': 404, 'conversations.delete': 404 }
+const ONCE: Readonly<Record<string, number>> = { 'knowledge_bases.make': 409, 'recovery.open': 409, 'releases.delete': 404, 'releases.install': 200, 'runs.retry_step': 409, 'knowledge_bases.drop_file': 404, 'files.drop': 404, 'conversations.delete': 404 }
 
 type State = 'well' | 'away' | 'full' | 'lost' | 'changed'
 type Did = 'get' | 'put' | 'delete'

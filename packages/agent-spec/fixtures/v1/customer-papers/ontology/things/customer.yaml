@@ -1,0 +1,15 @@
+id: customer
+title: Customer
+description: A company that buys from us.
+in:
+  crm:
+    object: account
+    key: account_no
+    strip: C-
+    zeros: none
+    fields: { name: account_name }
+leading: crm
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

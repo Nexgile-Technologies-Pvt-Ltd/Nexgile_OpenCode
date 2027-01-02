@@ -7,9 +7,11 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { DataAnswerCard, DataAnswerLook, DataGoesTo, DataPageOpens, DataSchedule, DataWhen } from '@nexgile/platform-client'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { isOpenOrg } from '../authz/halted.ts'
 import { textArray } from '../modules/directory/store.ts'
 import { isUseOpen, type OpenSources } from '../company-map/access.ts'
-import { type Asker, isOpenFor, like } from './store.ts'
+import { type Asker, isOpenFor } from './store.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
 
@@ -82,12 +84,11 @@ export async function pageById(tx: OrgTx, id: string, asker: PageAsker, { lock =
   return row ? { ...row } : null
 }
 
-export async function pageOfPages(tx: OrgTx, { asker, query, connectionId, before, limit }: { asker: PageAsker; query?: string; connectionId?: string; before?: string; limit: number }): Promise<PageEntryRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
+export async function pageOfPages(tx: OrgTx, { asker, query, connectionId, isOfDatabase = false, before, limit }: { asker: PageAsker; query?: string; connectionId?: string; isOfDatabase?: boolean; before?: string; limit: number }): Promise<PageEntryRow[]> {
   const rows = await tx.named('data.pages')<PageEntryRow>`
     select ${entryColumns(tx, asker.userId)} from ${FROM(tx)}
-    where p.org_id = ${tx.orgId} and ${isPageOpen(tx, asker)} and (${connectionId ?? null}::uuid is null or p.connection_id = ${connectionId ?? null}::uuid or ${connectionId ?? null}::uuid = any(p.source_ids))
-      and (p.title || ' ' || coalesce(c.name, (select string_agg(o.name, ' ') from data_connections o where o.org_id = p.org_id and o.id = any(p.source_ids)), '')) ilike all (${textArray(words)}::text[])
+    where p.org_id = ${tx.orgId} and ${isPageOpen(tx, asker)} and (${connectionId ?? null}::uuid is null or p.connection_id = ${connectionId ?? null}::uuid or ${connectionId ?? null}::uuid = any(p.source_ids)) and (${!isOfDatabase} or p.connection_id is not null)
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.title, coalesce(c.name, (select string_agg(o.name, ' ') from data_connections o where o.org_id = p.org_id and o.id = any(p.source_ids))))`, query)}
       and (${before ?? null}::uuid is null or p.id < ${before ?? null}::uuid) order by p.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
@@ -124,6 +125,12 @@ export async function updatePage(tx: OrgTx, id: string, to: { title: string; ope
 }
 export async function keepNumbers(tx: OrgTx, id: string, to: { kept: KeptCard; keptRules: string; asked: KeptAsked | null; at: Date }): Promise<void> {
   await tx.named('data.page_numbers')`update data_pages set kept = ${json(to.kept)}::text::jsonb, kept_rules = ${to.keptRules}, kept_asked = ${to.asked && json(to.asked)}::text::jsonb, kept_at = ${to.at}, version = version + 1, updated_at = ${to.at} where org_id = ${tx.orgId} and id = ${id}`
+}
+/** From now on it asks over the map, with the question and the numbers that come with it. Its id, its title and its orders by the clock stay; what was written beside tables of its one database does not. */
+export async function asksTheMap(tx: OrgTx, id: string, to: { statement: string; look: DataAnswerLook; kept: KeptCard; keptRules: string; ofMap: OfMap; at: Date }): Promise<void> {
+  await tx.named('data.page_asks_map')`
+    update data_pages set connection_id = null, statement = ${to.statement}, check_statement = null, look = ${json(to.look)}::text::jsonb, note_ids = '{}', kept = ${json(to.kept)}::text::jsonb, kept_rules = ${to.keptRules}, kept_at = ${to.at},
+      source_ids = ${textArray(to.ofMap.sources)}::uuid[], kept_asked = ${json(to.ofMap.asked)}::text::jsonb, map_version_at = ${to.ofMap.versionAt}::timestamptz, version = version + 1, updated_at = ${to.at} where org_id = ${tx.orgId} and id = ${id}`
 }
 /** A page over the map was asked, and reached these now: another number of sources than before, because the map says something else. */
 export const setSources = async (tx: OrgTx, id: string, sources: readonly string[]): Promise<void> => void await tx.named('data.page_sources')`
@@ -246,7 +253,8 @@ export interface DueSchedule {
 }
 /** Those where something can be due, also of an order that was paused while it waited. */
 export const organisationsWithOrders = async (tx: Tx): Promise<string[]> =>
-  (await tx.named('data.schedule_orgs')<{ id: string }>`select org_id as id from data_schedules where next_at is not null union select org_id from data_schedule_runs where state = 'waiting'`).map(({ id }) => id)
+  (await tx.named('data.schedule_orgs')<{ id: string }>`
+    select id from (select org_id as id from data_schedules where next_at is not null union select org_id from data_schedule_runs where state = 'waiting') o where ${isOpenOrg(tx, tx.fragment`o.id`)}`).map(({ id }) => id)
 /** `map`: those of `all` that have the company map. The orders of a page over it wait while it is switched off, and go on when it is there again. */
 export interface OrgsOn { all: readonly string[]; map: readonly string[] }
 const isAskedNow = (tx: Tx, { all, map }: OrgsOn): SqlFragment => tx.fragment`s.org_id = any(${textArray(all)}::uuid[])

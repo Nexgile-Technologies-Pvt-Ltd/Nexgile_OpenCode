@@ -4,6 +4,7 @@
  * `simulate`, `classify`, `groups` and `improve`, and all of them only in an area for tests. The last two also name an area with real work, whose
  * settings have to let this area for tests improve an agent out of it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type OrderProgress, readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes, takesOrder, type TextKeys } from '@nexgile/agent-spec/studio-link'
 
 export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind> {
@@ -118,4 +119,4 @@ export function answerWith(result: { [name: string]: unknown }): StudioLinkAnswe
   return answer
 }
 
-export const failure = ({ code, message }: OrderFailed): StudioLinkAnswer => ({ failed: code, message: message.slice(0, STUDIO_LINK_LIMITS.messageChars) })
+export const failure = ({ code, message }: OrderFailed): StudioLinkAnswer => ({ failed: code, message: startOf(message, STUDIO_LINK_LIMITS.messageChars) })

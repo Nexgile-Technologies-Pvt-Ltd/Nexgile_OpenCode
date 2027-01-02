@@ -37,7 +37,7 @@ interface Said {
   link: string
 }
 function sayOf(message: ChatMessage, { publicUrl, orgSlug, orgName, detail }: ChatPlace): Said {
-  const ctx: RenderContext = { t: emailTranslator(), publicUrl, orgName, orgSlug, personal: false, detail, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null }
+  const ctx: RenderContext = { t: emailTranslator(), publicUrl, orgName, orgSlug, personal: false, detail, replyTo: null, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null }
   const { subject, paragraphs, items = [], action } = bodyOf(message, ctx)
   const say = ({ key, params }: { key: string; params?: Record<string, unknown> | undefined }): string => String(ctx.t(key, params ?? {}))
   return { title: say(subject), lines: paragraphs.map(say), facts: items.map(say), button: say(action!.label), link: `${publicUrl.replace(/\/+$/, '')}${action!.href}` }

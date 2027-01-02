@@ -15,7 +15,6 @@
  * A folder export never overwrites: a name already there gets " (2)", " (3)"….
  */
 
-import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, realpath, rm, stat, writeFile, open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
@@ -39,6 +38,7 @@ import {
   artifactCopyKind,
 } from '@nexgile/shared/artifacts/export-formats'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
+import { runOfficeTool } from './office-tool.ts'
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { textDirection } from '@nexgile/shared/artifacts/text-direction'
 import type { KitReader } from '@nexgile/shared/artifacts/kit'
@@ -144,27 +144,6 @@ function docxToolPath(env: NodeJS.ProcessEnv = process.env): string | null {
   return env.NEXGILE_SCRIPTS ? join(env.NEXGILE_SCRIPTS, 'docx_tool.py') : null
 }
 
-function run(command: string, args: string[], timeoutMs: number): Promise<{ code: number | null; output: string }> {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-    let output = ''
-    const keep = (chunk: Buffer) => {
-      output = (output + chunk.toString('utf8')).slice(-4000)
-    }
-    child.stdout.on('data', keep)
-    child.stderr.on('data', keep)
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      resolve({ code: null, output: String(error) })
-    })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      resolve({ code, output })
-    })
-  })
-}
-
 /**
  * A doc as a Word file, by the bundled docx tool (`create --from-file`): headings become Word's
  * Heading styles, lists, quotes, tables and code blocks come across.
@@ -184,7 +163,7 @@ export async function exportDocDocx(markdown: string, options: { script?: string
     const out = join(dir, 'doc.docx')
     await writeFile(source, markdown, 'utf8')
     const rtl = textDirection(markdown) === 'rtl' ? ['--rtl'] : []
-    const result = await run(runtime.command, [...runtime.argsPrefix, script, 'create', '--from-file', source, ...rtl, '-o', out], options.timeoutMs ?? DOCX_TIMEOUT_MS)
+    const result = await runOfficeTool(runtime, [script, 'create', '--from-file', source, '--wrapped', ...rtl, '-o', out], dir, options.timeoutMs ?? DOCX_TIMEOUT_MS)
     if (result.code !== 0) throw new ArtifactExportError('failed', result.output.trim() || `docx_tool exited with ${result.code}`)
     return new Uint8Array(await readFile(out))
   } finally {

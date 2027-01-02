@@ -12,17 +12,21 @@
 import type { Browser, Page } from '@playwright/test'
 import { asOther, box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
 import { approveAll, sendDrafts } from './support/company-map.ts'
-import { askable, setCompanyMap } from './support/company-map-ask.ts'
+import { askable, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { englishLeft, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-graph') })
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
@@ -161,7 +165,7 @@ test('a link between two sources, one of a thing to itself, a second one, and on
   await tried(page, /^0\.[5-9]/)
   await link(page).locator('[data-link-word]').fill('asked for help as')
   await link(page).locator('[data-draw-link]').click()
-  await expect(box(page, 'thing/client')).toBeVisible()
+  await expect(box(page, 'thing/client-2')).toBeVisible()
   await steps(page, 1)
 
   // to itself: nothing looks like it, and it can be drawn all the same
@@ -178,7 +182,7 @@ test('a link between two sources, one of a thing to itself, a second one, and on
   await save(page).click()
   await saved(page)
   expect((await readEntry(page, org, 'link/was-brought-by')).content).toMatchObject({ from: { object: 'buyer', fields: ['country'] }, to: { object: 'buyer', fields: ['id'] } })
-  const thing = (await readEntry(page, org, 'thing/client')).content as { in: Record<string, { object: string; strip?: string }> }
+  const thing = (await readEntry(page, org, 'thing/client-2')).content as { in: Record<string, { object: string; strip?: string }> }
   expect(Object.values(thing.in)).toMatchObject([{ object: 'client', strip: expect.stringContaining('C') }])
 
   // whoever knows more than the picture takes the whole form, with both ends in it
@@ -634,6 +638,8 @@ test('two tabs of one person, a Save that takes five seconds, Back and Forward, 
   await expect(page.locator('[data-map-entry="object/buyer"]')).toBeVisible()
   await steps(page, 1)
 
+  // an open page goes on telling what its person looks at, and the browser would log that it is refused now
+  await page.goto('about:blank')
   await setCompanyMap(page, org, false)
   const answer = await platformClient(page.request).call('companyMapGraph.save', { params: { orgId: org.id }, body: { entries: [{ do: 'change', kind: 'object', id: 'ticket', revision: 1, content: { title: 'x' } }], approve: false, note: '' } }).then(() => null, (error: { code: string }) => error.code)
   expect(answer).toBe('feature_disabled')
@@ -642,10 +648,8 @@ test('two tabs of one person, a Save that takes five seconds, Back and Forward, 
 test('a personal space: the first entry is made in the picture, and no word is about an organisation', async ({ org, browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  await signInAs(page, 'member@acme.test')
+  const space = await ownSpace(page, org)
   const client = platformClient(page.request)
-  const { org: personal } = await client.call('me.personalSpace.create', {})
-  const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
   await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
   const { id: connectionId } = await connect(page.request, space, bodyOf(shop!, { name: 'company' }))
   const speaksOfNoOrganisation = async (): Promise<void> =>
@@ -684,6 +688,42 @@ test('a personal space: the first entry is made in the picture, and no word is a
     await Promise.all([setDatabases(page.request, space, false), setCompanyMap(page, space, false)])
     await context.close()
   }
+})
+
+test('a thing with a thousand numbers: one change more than a save can hold is said with what to do, and a thousand are saved at once', async ({ page, org }) => {
+  const numbers = Array.from({ length: 1_000 }, (_, n) => ({ kind: 'number' as const, content: { id: `n-${n}`, title: `Tickets of kind ${n}`, description: `How many there are of kind ${n}.`, object: 'ticket', formula: `count(topic == 'kind ${n}')`, unit: 'tickets', source: { kind: 'database', ref: 'support', place: 'help.tickets' } } }))
+  for (let at = 0; at < numbers.length; at += 250) expect((await sendDrafts(page, org, numbers.slice(at, at + 250))).added).toBe(250)
+  const count = async (): Promise<number> => (await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { limit: 1, kind: 'number' } })).total
+  const before = await count()
+  const takeOut = async (key: string, entries: number): Promise<void> => {
+    await openGraph(page, org, `entry=${key}`)
+    await menuOf(page, key, 'out')
+    const out = dialog(page, 'out')
+    if (entries > 1) {
+      await expect(out.locator('[data-take-out]')).toContainText(entries.toLocaleString('en'))
+      await out.locator('[data-take-out]').click()
+    }
+    await expect(out).toHaveCount(0)
+    await steps(page, 1)
+  }
+  const tooMany = changes(page).locator('[data-changes-too-many]')
+
+  // the thing and its thousand numbers
+  await takeOut('object/ticket', 1_001)
+  await expect(tooMany).toHaveText(en('companyMap.graph.edit.changes.tooMany', { number: '1,001', max: '1,000' }))
+  await expect(save(page)).toBeDisabled()
+  await shot(page, 'too-many')
+  // one step back, and it can be done in two
+  await page.locator('[data-desk-undo]').click()
+  await expect(tooMany).toHaveCount(0)
+  await takeOut('number/n-7', 1)
+  await save(page).click()
+  await saved(page)
+  await takeOut('object/ticket', 1_000)
+  await expect(tooMany).toHaveCount(0)
+  await save(page).click()
+  await saved(page)
+  expect(await count()).toBe(before - 1_000)
 })
 
 test('@speed a map of 1,000 entries is there within a second, and a change stands in it at once', async ({ page, org, browserName }) => {

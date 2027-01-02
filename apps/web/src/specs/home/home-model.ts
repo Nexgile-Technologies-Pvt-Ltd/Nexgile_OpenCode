@@ -1,17 +1,13 @@
 /**
  * ACC-3: the project home's words and links without React: the prompt chips (their words and the prompt each puts in
- * the agent drawer's question box), where each **Needs attention** entry leads, and what the home's question box and
- * chips do with the project's agent chat (the drawer's store, shared with the Agent page).
+ * the agent drawer's question box) and where each **Needs attention** entry leads. What the question box does is in
+ * `ask-from-home.ts`.
  *
- * - The box: Enter starts a new chat with the question and opens the drawer on it. When the drawer holds something the
- *   person did not see go with it (chips added from a page, a skill chosen) or the question is longer
- *   than a message may be, it is not sent: the drawer opens with it in its box, where the person sees what goes, or why not.
- * - A chip starts a new chat with its prompt in the box and opens the drawer; nothing runs until the person sends it.
- *   **Connect a repository** opens the project's Repositories settings instead: the agent cannot connect one.
+ * A chip starts a new chat with its prompt in the box and opens the drawer (`openChatWithSkill`); nothing runs until the person
+ * sends it. **Connect a repository** opens the project's Repositories settings instead: the agent cannot connect one.
  */
-import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHomePrompt, type SpecPhase } from '@nexgile/platform-client'
+import type { ProjectHomePrompt, SpecPhase } from '@nexgile/platform-client'
 import { apart } from '../../shell/display'
-import type { ChatState } from '../agent/chat/store'
 import { projectSettingsPath } from '../paths'
 
 /** Where the home's links lead: the organisation's slug and the project's key. */
@@ -66,48 +62,4 @@ export function knownPrompts(prompts: readonly string[]): ProjectHomePrompt[] {
 /** A spec document's words ("Spec › Requirements"), or a project document's title. */
 export function homeDocumentLabel(d: { specName: string | null; title: string }): string {
   return d.specName ? `${apart(d.specName)} › ${apart(d.title)}` : d.title
-}
-
-/** What the home's box and chips use of the project's chat store (the drawer's). */
-export interface HomeChat {
-  snapshot(): Pick<ChatState, 'busy' | 'references' | 'skill'>
-  open(chatId: string | null): Promise<void>
-  setDraft(text: string): void
-  send(opts?: { context?: AgentChatMessageContext | null }): Promise<boolean>
-}
-
-export interface HomeAgent {
-  chat: HomeChat
-  /** Opens the drawer (its question box takes the focus; Escape gives it back to `from`). */
-  openDrawer(from?: Element | null): void
-  /** What a question sent from the drawer now carries (the drawer's chip: the Specs page). */
-  context(): AgentChatMessageContext | null
-}
-
-/** Whether a question from the home can go at once, or opens in the drawer's box for the person to look at first. */
-export function sendsAtOnce(text: string, chat: Pick<ChatState, 'busy' | 'references' | 'skill'>): boolean {
-  if (!text.trim() || [...text].length > AGENT_CHAT_LIMITS.messageChars) return false
-  // the chips and the skill stay in the box for the next question (a new chat keeps them); files belong to their chat
-  return !chat.busy && chat.references.length === 0 && chat.skill === null
-}
-
-/**
- * The box's Enter: a new chat with the question, the drawer open on it. Answers `sent`, `filled` (in the drawer's box,
- * not sent: see `sendsAtOnce`, or the send was refused and the drawer says why) or `empty` (nothing typed).
- */
-export async function askFromHome(agent: HomeAgent, text: string, from?: Element | null): Promise<'sent' | 'filled' | 'empty'> {
-  if (!text.trim()) return 'empty'
-  const atOnce = sendsAtOnce(text, agent.chat.snapshot())
-  await agent.chat.open(null)
-  agent.chat.setDraft(text)
-  agent.openDrawer(from)
-  if (!atOnce) return 'filled'
-  return (await agent.chat.send({ context: agent.context() })) ? 'sent' : 'filled'
-}
-
-/** A chip: a new chat with `prompt` in the drawer's box, the drawer open; nothing is sent. */
-export async function fillFromHome(agent: HomeAgent, prompt: string, from?: Element | null): Promise<void> {
-  await agent.chat.open(null)
-  agent.chat.setDraft(prompt)
-  agent.openDrawer(from)
 }

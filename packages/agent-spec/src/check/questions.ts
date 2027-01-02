@@ -1,7 +1,8 @@
 /** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined, examples that nobody can ask any more. */
 import { askableOf, checkQuestion, type Askable } from '../asked/index.ts'
+import { startOf } from '../cut/index.ts'
 import { rightsOf } from '../meanings/index.ts'
-import { connectionsOfRead, PACKAGE_PARTS, filePath, isObjectLink, leadingPart, sameWord, sourceOfPart, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath, type Read } from '../schema/index.ts'
+import { connectionsOfRead, PACKAGE_PARTS, filePath, isObjectLink, leadingPart, objectsAsked, overMapOf, sameWord, sourceOfPart, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath, type Read } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -66,7 +67,9 @@ export function checkQuestions(known: Known, add: Add): void {
     }
   }
 
+  checkNumbersOfThings(known, add)
   for (const read of Object.values(pkg.reads)) {
+    if ('search' in read.call) checkThingsOfSearch(known, read, add)
     if (!('question' in read.call)) continue
     const file = filePath('reads', read.id)
     const sources = connectionsOfRead(read)
@@ -88,7 +91,7 @@ export function checkQuestions(known: Known, add: Add): void {
           message: `Questions of the read "${read.id}" can be about "${id}", and agents are not asked about this object.`,
           fix: `Add "questions" to ${filePath('objects', id)}: the connection in which its table lies, and which rows each role sees. Or take "${id}" out ${HERE}.`,
         })
-      } else if (read.call.across !== undefined) {
+      } else if (overMapOf(read)) {
         if (!sources.includes(questions.connection)) {
           add({
             code: 'WRONG_CONNECTION', file, path: ['call', 'question', index],
@@ -104,7 +107,7 @@ export function checkQuestions(known: Known, add: Add): void {
         })
       }
     }
-    if (read.call.across !== undefined) checkSources(known, read, sources, add)
+    if (overMapOf(read)) checkSources(known, read, sources, add)
   }
 
   for (const link of Object.values(pkg.links).filter(isObjectLink)) {
@@ -122,6 +125,75 @@ export function checkQuestions(known: Known, add: Add): void {
       })
       break
     }
+  }
+}
+
+/** A number over a thing is there for the questions of a read that names this thing, and for no others. */
+function checkNumbersOfThings({ pkg }: Known, add: Add): void {
+  const asking = Object.values(pkg.reads).flatMap((read) => ('question' in read.call && !read.call.given_tables ? [{ id: read.id, things: read.call.things ?? [], sources: connectionsOfRead(read), objects: new Set(objectsAsked(read, pkg).map((one) => one.id)) }] : []))
+  const named = new Set(asking.flatMap(({ things }) => things))
+  // a name that is written in a wrong way is said where it stands, and may be the one that is missing here
+  if ([...named].some((thing) => !Object.hasOwn(pkg.things, thing))) return
+  for (const { id, thing } of Object.values(pkg.numbers)) {
+    if (thing === undefined || named.has(thing) || !Object.hasOwn(pkg.things, thing)) continue
+    const parts = Object.entries(pkg.things[thing]!.in)
+    // a read that has nothing of its rows, or not all of its sources, is meant for something else
+    const read = asking.find(({ sources, objects }) => parts.every(([part, one]) => sources.includes(sourceOfPart(part, one))) && parts.some(([, { object }]) => objects.has(object)))
+    if (!read) continue
+    add({
+      code: 'NUMBER_NOT_ASKED', file: filePath('numbers', id), path: ['thing'],
+      message: `The number "${id}" is worked out over the thing "${thing}", and no read names this thing. So no agent has the number, also not with the read "${read.id}", which can ask its table.`,
+      fix: `Add "${thing}" to "things" in ${filePath('reads', read.id)}, or delete the number when nobody asks for it.`,
+    })
+  }
+}
+
+/** Whether the map says of each thing of a search who knows it: the table of its leading part, which has to lie in a connection of this read. */
+function checkThingsOfSearch(known: Known, read: Read, add: Add): void {
+  if (!('search' in read.call) || read.call.things === undefined) return
+  const { pkg } = known
+  const file = filePath('reads', read.id)
+  const isNeeded = new Set<string>()
+  let isMissing = false
+  for (const [index, id] of read.call.things.entries()) {
+    // what is not there, or cannot be read, is said elsewhere
+    const thing = known.is('things', id) === 'there' ? pkg.things[id]! : null
+    const leading = thing && leadingPart(thing)
+    const part = thing && Object.hasOwn(thing.in, leading!) ? thing.in[leading!]! : null
+    if (!part) return
+    const source = sourceOfPart(leading!, part)
+    isNeeded.add(source)
+    if (!(read.call.across ?? []).includes(source)) {
+      isMissing = true
+      add({
+        code: 'LEADING_PART_NOT_ASKED', file, path: ['call', 'things', index],
+        message: `The read "${read.id}" says of a document about which "${id}" it is, and the leading part of this thing lies in "${source}", which this read does not ask.`,
+        fix: `Add "${source}" to "across" ${HERE}, or take "${id}" out.`,
+      })
+    }
+    if (typeof part.key !== 'string') {
+      add({
+        code: 'THING_NOT_IN_DOCUMENTS', file, path: ['call', 'things', index],
+        message: `A document names a thing by one number, and "${id}" has a key of ${part.key.length} fields in "${leading}".`,
+        fix: `Take "${id}" out ${HERE}, or name another thing, such as the order in place of its lines.`,
+      })
+    }
+    if (known.is('objects', part.object) === 'there' && pkg.objects[part.object]!.questions === undefined) {
+      add({
+        code: 'TABLE_NOT_ASKED', file, path: ['call', 'things', index],
+        message: `The read "${read.id}" says of a document about which "${id}" it is, and agents are not asked about "${part.object}", which is its leading part.`,
+        fix: `Add "questions" to ${filePath('objects', part.object)}: the connection in which its table lies, and which rows each role sees. Or take "${id}" out ${HERE}.`,
+      })
+    }
+  }
+  for (const [index, name] of (read.call.across ?? []).entries()) {
+    // one mistake is said once: another source stands there in the place of the right one
+    if (isNeeded.has(name) || isMissing) continue
+    add({
+      code: 'SOURCE_NOT_NEEDED', file, path: ['call', 'across', index],
+      message: `The read "${read.id}" names "${name}" in "across", and no leading part of its things lies there. Nobody would ever ask it, and the agent would need the right to it.`,
+      fix: `Take "${name}" out ${HERE}.`,
+    })
   }
 }
 
@@ -198,7 +270,7 @@ export function checkExamples({ pkg }: Known, add: Add): void {
   if (examples.length === 0) return
   // the state of an entry is no mistake of the package
   const askable = (ids: readonly string[], across?: { things: readonly string[]; connections: readonly string[] }): Askable => askableOf(pkg, ids, () => true, undefined, across)
-  const reads = Object.values(pkg.reads).flatMap((read) => ('question' in read.call ? [askable(read.call.question, read.call.across && { things: read.call.things ?? [], connections: connectionsOfRead(read) })] : []))
+  const reads = Object.values(pkg.reads).flatMap((read) => ('question' in read.call ? [askable(read.call.question, overMapOf(read))] : []))
   const maps = reads.length > 0 ? reads : [askable(Object.keys(pkg.objects), { things: Object.keys(pkg.things), connections: [...new Set(Object.values(pkg.objects).flatMap(({ questions }) => (questions ? [questions.connection] : [])))] })]
   const seen = new Map<string, string>()
   for (const { id, question, query } of examples) {
@@ -247,7 +319,7 @@ function sameWords(all: readonly Said[], add: Add, isKnown: (first: Said, second
     const first = seen.get(key)
     if (!first) seen.set(key, one)
     if (!first || first.thing === one.thing || isKnown(first, one)) continue
-    const word = one.word.slice(0, 80)
+    const word = startOf(one.word, 80)
     add({
       code: 'SAME_WORD', file: one.file, path: one.path,
       message: `"${word}" means ${first.thing} and ${one.thing}. Whoever asks for "${word}" can get the wrong one.`,

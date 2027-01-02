@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Table2, TriangleAlert } from 'lucide-react'
 import { createIdempotencyKey, type CompanyMapSourceChange, type CompanyMapSourceChanges, type CompanyMapSourceChangesList } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { NotRead, Refused } from '../../cloud/data/parts'
 import { CARD, FIELD, LINK } from '../../cloud/looks'
 import { mark, marked } from '../../cloud/public-code/parts'
@@ -69,6 +70,7 @@ interface CardProps {
   onOld(): void
 }
 function ChangesCard({ changes: of, may, onDone, onOld }: CardProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()

@@ -6,7 +6,7 @@ import { write } from '../../from-models/tree.ts'
 import { numbersIn, queryIn, type FoundNumber, type Query, type QueryReading, type QueryTable, type Tables } from '../index.ts'
 
 await init()
-export type Dialect = 'postgresql' | 'mssql' | 'bigquery' | 'snowflake' | 'databricks' | 'redshift' | 'sqlite'
+export type Dialect = 'postgresql' | 'mssql' | 'mysql' | 'oracle' | 'bigquery' | 'snowflake' | 'databricks' | 'redshift' | 'sqlite'
 export const parsed = (sql: string, dialect: Dialect = 'postgresql'): Query => queryIn((JSON.parse(Parser.parseToJson(sql, dialect)) as unknown[])[0])
 
 const KIND: Record<string, ColumnKind> = { d: 'date', t: 'moment', n: 'decimal', i: 'integer', b: 'boolean' }

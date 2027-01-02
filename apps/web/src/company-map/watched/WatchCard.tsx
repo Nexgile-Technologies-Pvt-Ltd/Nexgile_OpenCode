@@ -9,8 +9,10 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, SECTION_TITLE } from '../../studio/layout'
 import { useMapText } from '../../studio/ontology/map-text'
+import { type NumbersClient, offerOf, watchesOf } from '../number-ahead'
 import { mapPath } from '../paths'
 import { keepWatch, keptWatch } from './kept'
+import { useFocusAfter } from './use-focus-after'
 import { WatchForm } from './WatchForm'
 import { WatchRow, type WatchPlace } from './WatchRow'
 import { watchProblem } from './words'
@@ -23,14 +25,13 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
   const t = useMapText()
   const headId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
+  const toHeading = useFocusAfter(heading)
   const { orgId, slug, client } = place
-  const read = useAnswer(`${orgId} ${id} ${revision}`, async (signal) => {
-    const [{ watches, total }, { numbers }] = await Promise.all([
-      client.call('companyMapWatched.list', { params: { orgId }, query: { numberId: id } }, { signal }), client.call('companyMapNumbers.list', { params: { orgId }, query: { search: id, limit: 100 } }, { signal }),
-    ])
+  const read = useAnswer(`${orgId} ${id} ${revision}`, async () => {
+    const [watches, offer] = await Promise.all([watchesOf(client, orgId, id, revision), offerOf(client as typeof client & NumbersClient, orgId, id, revision)])
     // it was saved, and only the answer got lost
     if (watches.some((one) => one.id === keptWatch(orgId, id, 0)?.id)) { keepWatch(orgId, id, null); setAdding(false) }
-    return { watches, total, offer: numbers.find((one) => one.id === id) ?? null }
+    return { watches, offer }
   })
   const { value, again, reading, put } = read
   const [isAdding, setAdding] = useState(() => keptWatch(orgId, id, 0) !== null)
@@ -57,7 +58,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
           {watches.map((watch) => (
             <WatchRow
               key={watch.id} place={place} watch={watch} isNamed={false} turn={fresh?.id === watch.id ? fresh.turn : 0} onChanged={change} onOld={old}
-              onGone={() => { put({ ...value, watches: watches.filter((one) => one.id !== watch.id) }); requestAnimationFrame(() => heading.current?.focus()) }}
+              onGone={() => { put({ ...value, watches: watches.filter((one) => one.id !== watch.id) }); toHeading() }}
             />
           ))}
         </ul>
@@ -65,7 +66,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
       {isForm && (
         <WatchForm
           key={watches.length} place={place} number={{ id, title: offer.title, unit: offer.unit, noDays: offer.noDays, hasRows }} before={null} onOld={old}
-          onSaved={(watch) => { setAdding(false); change(watch) }} onCancel={watches.length > 0 ? () => { setAdding(false); requestAnimationFrame(() => heading.current?.focus()) } : null}
+          onSaved={(watch) => { setAdding(false); change(watch) }} onCancel={watches.length > 0 ? () => { setAdding(false); toHeading() } : null}
         />
       )}
       <p><ShellLink href={mapPath(slug, 'watched')} className={`${LINK} max-sm:inline-flex max-sm:min-h-11 max-sm:items-center`} data-watch-all="">{t('companyMap.watched.all')}</ShellLink></p>

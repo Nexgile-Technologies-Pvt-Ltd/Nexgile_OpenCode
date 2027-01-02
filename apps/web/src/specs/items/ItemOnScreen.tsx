@@ -48,7 +48,10 @@ export function ItemOnScreen({ org, project, client, part, contextTick, tried, o
   const testsOn = useFlag('specs.tests', org.orgId)
   const lines = useLineTests({ orgId: org.orgId, projectId: project.id, item, isOn: testsOn, reload: `${contextTick} ${tried}`, client, onStale: onRead })
   const find = useCallback<LinesTests['find']>(
-    async (words, signal) => (await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: FOUND, groupBy: 'none', ...(words ? { q: words } : {}) } }, { signal })).items,
+    async (words, signal) => {
+      const { items, nextCursor } = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: FOUND, groupBy: 'none', ...(words ? { q: words } : {}) } }, { signal })
+      return { items, isMore: nextCursor !== null }
+    },
     [client, org.orgId, project.id],
   )
   const lineTests: LinesTests = {

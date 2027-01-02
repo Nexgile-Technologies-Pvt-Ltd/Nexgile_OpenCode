@@ -1,4 +1,5 @@
 /** One skill beside the list (LIB-2): its files, what the look at it has found with the approval, the projects that have it, and its versions. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText } from 'lucide-react'
@@ -105,7 +106,7 @@ function TakeNewer({ client, skill, use, onTaken }: { client: StudioClient; skil
   const params = { orgId, projectId: use.project.id }
   const take = () => void run('take', async () => {
     const { version: base } = await client.call('studio.texts.ofProject', { params })
-    const body: StudioTextTake = { textId: skill.id, version, base, agents: [], conflicts: 'ask', message: t('studio.skills.used.message', { name: skill.title, version }).slice(0, STUDIO_PROJECT_LIMITS.message) }
+    const body: StudioTextTake = { textId: skill.id, version, base, agents: [], conflicts: 'ask', message: startOf(t('studio.skills.used.message', { name: skill.title, version }), STUDIO_PROJECT_LIMITS.message) }
     await once(body, (idempotencyKey) => client.call('studio.texts.take', { params, body }, { idempotencyKey }))
     onTaken()
   })
@@ -247,7 +248,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
         </p>
         <Belongs client={client} what="skill" id={textId} name={skill.title} unit={skill.unit} mayPlace={mayChange} onPlaced={() => renew()} />
         {skill.version !== null && shown.version !== skill.version && <p className="text-label-sm" data-skill-other-version="">{t(shown.state === 'waits' ? 'studio.skills.version.projectsHave' : 'studio.skills.version.notNewest', { version: formatNumber(skill.version) })}</p>}
-        <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-skill-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-skill-said="">{said}</p>}</SaidHere>
         <Files client={client} now={now} file={file} line={line} pathOf={(place) => pathOf({ version, ...place })} />
       </section>
       <LookedAt

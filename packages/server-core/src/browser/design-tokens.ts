@@ -4,10 +4,11 @@
  * the page itself come from the page (`page-edits.ts`), first. Only read, never run: a `tailwind.config.js` or a file of a package is parsed as text.
  */
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { lookUpDesignSystem, readJsObjects, readThemeVariables, type JsValue } from '@nexgile/shared/design-system'
 import type { PageEditToken } from '@nexgile/shared/protocol'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** A name with its value as the project writes it: a colour is still any colour of CSS. */
 export type DesignToken = Pick<PageEditToken, 'name' | 'kind' | 'isScale'> & { value: string }
@@ -69,7 +70,7 @@ function fromStubs(config: string, colours: string): DesignToken[] {
 
 const readText = (file: string): string | null => {
   try {
-    return readFileSync(file, 'utf8')
+    return readProjectText(file)
   } catch {
     return null
   }

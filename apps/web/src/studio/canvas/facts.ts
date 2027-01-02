@@ -11,7 +11,8 @@ import { approvalWords, conditionWords, durationWords, expressionWords, fixedCon
 import { reshapeFact } from '../reshape/words'
 import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word } from '../changes/values'
 import { block, pageRules, writes } from '../changes/written'
-import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { formLine, limitLines, resultWords, shapeLines } from '../data-words'
 
 /** What the words need beside the step. */
 export interface Context {

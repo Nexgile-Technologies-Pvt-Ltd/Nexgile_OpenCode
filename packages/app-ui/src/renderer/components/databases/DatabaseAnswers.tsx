@@ -3,12 +3,11 @@
  * card in a chat, and the pages that somebody kept. On desktop there is little of it: the card has its statement and its file, a kept page says where it is, and an answer of the company map is asked again (USE-2).
  */
 import * as React from 'react'
-import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataAnswerWorkedOutContext, DataAskedContext, DataPageContext } from '@nexgile/ui'
+import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataAskedContext, DataPageContext } from '@nexgile/ui'
 import { pageBlock } from '@nexgile/shared/databases/answer'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { databasesOfHost, peekAppHost, useDatabasesOffered } from '@/host'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
-import { useShowWorkedOut } from './WorkedOutPlace'
 
 /** The page as a creation. One that is there already for this answer stays as it is: nobody gets a second version of the same. */
 async function keepAsCreation(workspaceId: string, at: AnswerPlace, { id, title }: { id: string; title: string }): Promise<void> {
@@ -34,16 +33,12 @@ function AnswerActions({ card, first, onCard, at }: DataAnswerActionsProps) {
 export function DatabaseAnswers({ children }: { children: React.ReactNode }) {
   const isOffered = useDatabasesOffered()
   const databases = databasesOfHost()
-  const show = useShowWorkedOut()
-  const workedOut = React.useMemo(() => (isOffered && databases && show ? { show } : null), [isOffered, databases, show])
   return (
     <DataAnswerActionsContext.Provider value={isOffered && databases ? AnswerActions : null}>
       <DataAnswerEntryContext.Provider value={databases?.useMapEntry() ?? null}>
-        <DataAnswerWorkedOutContext.Provider value={workedOut}>
-          <DataAskedContext.Provider value={peekAppHost()?.companyMap?.Asked ?? null}>
-            <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
-          </DataAskedContext.Provider>
-        </DataAnswerWorkedOutContext.Provider>
+        <DataAskedContext.Provider value={peekAppHost()?.companyMap?.Asked ?? null}>
+          <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+        </DataAskedContext.Provider>
       </DataAnswerEntryContext.Provider>
     </DataAnswerActionsContext.Provider>
   )

@@ -12,7 +12,7 @@ beforeAll(async () => {
   erp = await w.connect('erp')
   await w.bring(DBT)
 }, 120_000)
-afterAll(() => w?.close())
+afterAll(() => w?.close(), 60_000)
 const inShop = async (sql: string) => Object.values((await w.shop.admin.query(sql)).rows[0]!)[0] as string
 
 describe('a number is worked out in its source', () => {

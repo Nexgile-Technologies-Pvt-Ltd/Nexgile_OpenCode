@@ -30,7 +30,7 @@ Nothing of a note or a term is changed or taken away. Whoever switches the map o
 
 ## Where they are seen
 
-**Map**, **Sources** has the card **Notes and terms**, with the number of contradictions. **Look at all** opens the list: every note and every term that the person may read, those to decide first. It is filtered by what became of them, and searched by word and text. What was filtered and searched stands in the address, so a link leads to the same list.
+As soon as there is a note or a term, **Map**, **Sources** has the card **Notes and terms**, with the number of contradictions. **Look at all** opens the list: every note and every term that the person may read, those to decide first. It is filtered by what became of them, and searched by word and text. What was filtered and searched stands in the address, so a link leads to the same list.
 
 The page of an entry has those about it under **Where it comes from**.
 
@@ -42,7 +42,7 @@ Whoever writes a new note or a new term about a word that stands in the map read
 
 ## With a model, and without one
 
-Programs find the same word in its plural and in its other spellings, and see that "90 days" is not "12 months". The model that the organisation has chosen adds three things: that "Umsatz" and "turnover" are the same word, how a number is worked out, and whether two sentences mean the same that no program can compare. Its work counts toward the budgets of the organisation. Without a model, or when a budget is used up, the programs do their part alone. Two texts that nobody could compare stand side by side, and the next day they are compared again.
+Programs find the same word in its plural and in its other spellings, and see that "90 days" is not "12 months". A thing of the map counts as a word too: what somebody wrote about "Customer" is held against the thing Customer, so that no word of the same name with another meaning comes to stand beside it. The model that the organisation has chosen adds three things: that "Umsatz" and "turnover" are the same word, how a number is worked out, and whether two sentences mean the same that no program can compare. Its work counts toward the budgets of the organisation. Without a model, or when a budget is used up, the programs do their part alone. Two texts that nobody could compare stand side by side, and the next day they are compared again.
 
 What a model says decides nothing. What the programs found to differ stays different whatever it says, because a text can try to talk it out of that.
 

@@ -175,8 +175,10 @@ describe('the words of the email', () => {
     expect(button).toEqual({ words: 'Öffnen und antworten', link: LINK })
     expect(no).toEqual({ words: 'Wenn etwas nicht stimmt, können Sie das auf derselben Seite sagen.', link: null })
   })
-  test('say who asks, until when in the time of the area, and that a program has sent it', () => {
-    expect(wordsToDesign(sampleToDesign('en', at), null).who).toEqual(['Asked by Price check · Purchasing', expect.stringContaining('until 4 January 2027 at 10:00 CET'), 'This email was sent by a program. Answers to it are not read.'])
-    expect(wordsToDesign({ ...sampleToDesign('en', at), asks: null }, null)).toMatchObject({ button: null, no: null, address: null, facts: [], who: ['Asked by Price check · Purchasing', expect.any(String)] })
+  test('say what becomes of an answer by email, who asks, until when in the time of the area, and that a program has sent it', () => {
+    const rest = ['Asked by Price check · Purchasing', expect.stringContaining('until 4 January 2027 at 10:00 CET'), 'This email was sent by a program.']
+    expect(wordsToDesign(sampleToDesign('en', at), null).who).toEqual(['Please answer on the page. Nobody reads a reply to this email.', ...rest])
+    expect(wordsToDesign({ ...sampleToDesign('en', at), replyTo: 'service@example.com' }, null).who).toEqual(['Please answer on the page. A reply to this email goes to service@example.com, and does not count as your answer.', ...rest])
+    expect(wordsToDesign({ ...sampleToDesign('en', at), asks: null }, null)).toMatchObject({ button: null, no: null, address: null, facts: [], who: ['Asked by Price check · Purchasing', 'This email was sent by a program. Nobody reads a reply to it.'] })
   })
 })

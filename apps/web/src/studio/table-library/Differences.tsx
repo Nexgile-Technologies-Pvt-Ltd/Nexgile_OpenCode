@@ -1,11 +1,12 @@
 /** What is different between two versions of a table (FLW-4), in the sentences of the comparison of two versions of a project: row by row. */
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { describeChanges } from '@nexgile/agent-spec/changes'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { Rule } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { LINK } from '../changes/parts'
 import { placesOf } from '../changes/places'
@@ -62,7 +63,7 @@ export function differentPlaces(t: Parameters<typeof sentenceOf>[1], before: Rul
 export function Differences({ before, after }: { before: Rule; after: Rule }) {
   const { t } = useTranslation()
   const places = useMemo(() => differentPlaces(t, before, after), [t, before, after])
-  const [most, setMost] = useState(FIRST)
+  const [most, setMost] = useMoreLines(FIRST)
   const [list, goOn] = useFirstNew<HTMLUListElement>()
   const hidden = places.length - most
   const words = differenceWords(t, before, after)

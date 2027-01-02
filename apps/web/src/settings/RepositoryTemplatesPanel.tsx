@@ -318,7 +318,7 @@ function NameRule({ rule, canChange, onSaved }: { rule: string | null; canChange
         }}
         className="font-mono"
       />
-      <p role="status" className="min-h-5 text-label-sm text-secondary wrap-anywhere">
+      <p role="status" data-press-result="" className="min-h-5 text-label-sm text-secondary wrap-anywhere">
         {saved && !changed ? t('web.settings.git.templates.ruleSaved') : example ? t('web.settings.git.templates.ruleExample', { example }) : ''}
       </p>
       {problem && <ProblemNotice problem={problem} inline />}

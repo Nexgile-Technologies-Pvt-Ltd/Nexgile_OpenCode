@@ -95,11 +95,14 @@ spec:
       app.kubernetes.io/component: test
   policyTypes: [Ingress, Egress]
   egress:
-    - to: {{- toYaml .Values.network.dns | nindent 8 }}
-      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    {{- include "agents.names" . | nindent 4 }}
     - to:
         - podSelector:
             matchLabels:
               {{- include "agents.selector" . | nindent 14 }}
               app.kubernetes.io/component: runtime
+{{- if .Values.network.cilium }}
+---
+{{ include "agents.cilium" (dict "root" . "name" (include "agents.name" .) "parts" (list "runtime" "indexes" "boxes" "test")) }}
+{{- end }}
 {{- end }}

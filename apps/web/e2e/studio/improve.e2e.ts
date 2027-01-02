@@ -59,7 +59,7 @@ test('look at what goes wrong, let a change be tried, read the tests before and 
   await isShown(page)
   await expect(page.getByRole('heading', { level: 2, name: 'What goes wrong most' })).toBeFocused()
   // nobody allows it yet: it says who can, and there is nothing to press
-  await expect(press(page, 'no-places')).toContainText('An administrator of the area allows it with the setting “improvesIn”.')
+  await expect(press(page, 'no-places')).toContainText('An administrator of the area allows it in the Console under Changes, with “Where a change of an agent is tried with what went wrong here”')
   await expect(press(page, 'first-look')).toHaveCount(0)
   const runtime = await ImproveRuntime.connect(page.request, org)
   await page.reload()

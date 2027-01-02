@@ -30,7 +30,7 @@ What a chat did stands under **What was done** in the same place, also what was 
 
 **Stop** is in the menu of the bar, in the settings, and in the web app under **Own computers**, also from a phone. What is under way ends
 at once: a command with everything that it started, and a file is the old one or the new one, never half. The folders are closed as well
-when the time is over, when you sign out or leave the organisation, and when an administrator says so.
+when the time is over, when you sign out or leave the organisation, when the organisation is suspended or asks for its own sign-in by now, and when an administrator says so.
 
 When the computer sleeps, is off or has no network, a chat is told so at once and goes on without it. As soon as the computer is back,
 also in another network, it goes on.

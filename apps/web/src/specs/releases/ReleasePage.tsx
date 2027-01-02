@@ -86,7 +86,7 @@ function Loader({ org, project, releaseId, documentId, client }: PageProps & { d
       project={project}
       current="releases"
       title={<span {...nameProps(release?.name ?? t('specs.releases.title'), 100)} />}
-      own={own}
+      own={own ?? { waits: contents.status === 'loading' }}
     >
       {contents.status === 'error' && <BackToReleases orgSlug={org.slug} projectKey={project.key} />}
       {contents.status === 'loading' && <SkeletonRows rows={6} label={t('specs.releases.view.loading')} />}

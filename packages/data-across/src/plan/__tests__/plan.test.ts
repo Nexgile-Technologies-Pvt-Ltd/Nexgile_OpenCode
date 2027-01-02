@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { askThree, pairedMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
-import { type Plan, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
+import { inList, listOf, type Plan, planList, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
 
 const askableFor = (roles: string[] | undefined): Askable => askableOf(THREE_MAP, THREE_OBJECTS, () => true, roles, THREE_ACROSS)
 const BOSS = askableFor(['boss'])
@@ -63,6 +63,15 @@ describe('who is asked for what', () => {
     expect(made.parts.map(({ expected }) => expected)).toEqual([800, 900])
     // and with the numbers of three there are three
     for (const which of ["t.id in ('1', '2', '3')", "(t.id = '1' or t.id = '2' or t.id = '3')"]) expect(plan(`select t.id, i.amount from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no where ${which}`).parts.map(({ expected }) => expected)).toEqual([3, 800_000])
+  })
+  test('a condition about a large table can be about one of its rows, so its keys are tried before all rows of the next one are asked for', () => {
+    const waits = (where: string, debtors: number) => plan(`select c.region, count(*) from customer c where ${where} group by 1`, { rowsOf: () => debtors, isOnce: () => true }).parts.map(({ keys }) => keys && [keys.part, keys.atMost, keys.tooMany])
+    const tried = [null, ['p0', 50_000, 'all']]
+    for (const where of ["c.country = 'DE'", "c.country in ('DE', 'AT')", "c.country like 'D%'"]) expect({ where, of: waits(where, 5_000_000) }).toEqual({ where, of: tried })
+    // what most of them fit, and where nothing chooses
+    for (const where of ["c.country <> 'DE'", "c.credit > 5"]) expect({ where, of: waits(where, 2_000_000) }).toEqual({ where, of: [null, null] })
+    // both come whole at the same time as long as they are not large
+    expect([waits("c.country in ('DE', 'AT')", 500_000), waits("c.country = 'DE'", 500_001)]).toEqual([[null, null], tried])
   })
   test('tables of one source are put together there, as today', () => {
     expect(short(plan("select i.state, t.severity, l.value from invoice_line l join invoice i on i.company = l.company and i.no = l.no join ticket t on t.company = i.company and t.invoice_no = i.no")).parts[0]).toBe('p0 erp.invoice_line+invoice, rows, company no state value, for p1.company+invoice_no')
@@ -399,4 +408,26 @@ describe('the plan itself', () => {
     const times = questions.map((question) => { const from = performance.now(); planQuestion({ question, tables: BOSS.tables, rowsOf: (id) => ROWS[id]! }); return performance.now() - from }).sort((a, b) => a - b)
     expect(times[Math.floor(times.length * 0.95)]!).toBeLessThan(20)
   })
+})
+
+describe('a list for a program that compares it with texts', () => {
+  const account = BOSS.tables.find(({ id }) => id === 'account')!
+  test('has the columns in the order in which they are named, each once, as rows and with no order of its own', () => {
+    const asks = listOf(account, ['number', 'region', 'number'], { limit: 50, today: THREE_TODAY })
+    expect(short({ steps: [], parts: [{ id: 'list', connection: 'crm', asks, keys: null, isFirstLines: false }] } as unknown as Plan).parts).toEqual(['list crm.account, rows, number region'])
+    expect([asks.order, asks.isGrouped, asks.where, asks.limit, asks.today]).toEqual([[], false, null, 50, THREE_TODAY])
+  })
+  test('takes a condition over its own names', () => {
+    const { where } = checked("select t0.number from account t0 where contains(t0.region, 'north')")
+    const asks = listOf(account, ['number'], { where, limit: 5, today: THREE_TODAY })
+    expect(columnsIn(asks.where!)).toEqual([inList('region')])
+  })
+})
+
+test('a list of a match is every row of its table, each column once in the order of the names, as rows and never with keys', () => {
+  const client = BOSS.tables.find(({ id }) => id === 'client')!
+  const part = planList('m4', client, ['id', 'language', 'id'], { today: THREE_TODAY, limit: 50_000 })
+  expect(short({ steps: [], parts: [part] } as unknown as Plan).parts).toEqual(['m4 support.client, rows, id language'])
+  expect([part.keys, part.isFirstLines, part.asks.where, part.asks.order, part.asks.isGrouped, part.asks.limit]).toEqual([null, false, null, [], false, 50_000])
+  expect(part.tables.map(({ id }) => id)).toEqual(['client'])
 })

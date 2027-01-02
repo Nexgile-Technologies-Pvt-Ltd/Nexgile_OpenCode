@@ -7,6 +7,7 @@ import type { SystemSession } from '@nexgile/document-systems/session'
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import type { ConnectionTest, GitRepositories, LinkedSystems, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
+import type { MayCall } from '../http/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
@@ -80,6 +81,8 @@ export interface ConnectorsParts {
   now?: () => Date
   /** `Network.fetch` of the program. */
   fetch?: McpConnectorOptions['fetch']
+  /** `OpenNetwork.mayCall` of the program, for databases and servers for files. */
+  mayCall?: MayCall
   /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
   documentsFetch?: McpConnectorOptions['fetch']
   /** In the tests of a package, what stands in place of a connector: the files of a test lie in the test. */
@@ -177,7 +180,7 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, mayAskApps, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, mayAskApps, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, mayCall, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -199,6 +202,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
     fetch,
     now,
+    mayCall,
   })
   const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'git' | 'web', isRight: (row: ConnectionRow) => void = () => {}) => together(async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
@@ -251,6 +255,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       return { settings: row.settings, secret: value, old }
     }),
     now,
+    mayCall,
   })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),

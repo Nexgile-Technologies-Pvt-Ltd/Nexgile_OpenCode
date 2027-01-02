@@ -3,6 +3,7 @@
  * in it leads nowhere, and no more is unpacked than a model may have.
  */
 import { entriesIn, MOST_FILE_BYTES, NoArchive, type ArchiveEntry, type NoArchiveWhy } from '@nexgile/agent-spec/as-file'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { isModelFile } from './format.ts'
 import type { ModelFile } from './model.ts'
 
@@ -58,7 +59,7 @@ function ofArchive(name: string, entries: readonly ArchiveEntry[]): { wanted: Wa
   if (schema) return { wanted: [{ path: `${name.replace(/\.[^./]*$/, '')}.bim`, size: schema.size, read: schema.read }], others: 0 }
   if (entries.some((one) => one.name === REPORT)) return { ok: false, code: 'power_bi_report', file: name }
   const out = entries.find((one) => leaves(one.name))
-  if (out) return { ok: false, code: 'leaves', file: out.name.slice(0, 200) }
+  if (out) return { ok: false, code: 'leaves', file: startOf(out.name, 200) }
   // a link is a name of another place, and nobody goes there
   const files = entries.filter(({ kind }) => kind !== 'folder')
   const wanted = files.filter((one) => one.kind === 'file' && isModelFile(one.name))

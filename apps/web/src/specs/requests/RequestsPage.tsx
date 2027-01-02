@@ -37,7 +37,9 @@ export function SideSwitch({ side, counts, onSide }: { side: ProjectRequestSide;
       {PROJECT_REQUEST_SIDES.map(s => (
         <button key={s} type="button" aria-pressed={side === s} className={`rounded-md border px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${side === s ? 'border-accent bg-accent-tint' : 'border-border hover:bg-foreground/[0.04]'}`} onClick={() => onSide(s)} data-request-side={s}>
           {t(SIDE_KEYS[s])}
-          {counts && <span className="ms-2 font-normal" data-request-open={counts[s]}>{t('specs.projectRequests.side.open', { count: counts[s] })}</span>}
+          {counts
+            ? <span className="ms-2 font-normal" data-request-open={counts[s]}>{t('specs.projectRequests.side.open', { count: counts[s] })}</span>
+            : <span aria-hidden="true" className="invisible ms-2 font-normal">{t('specs.projectRequests.side.open', { count: 0 })}</span>}
         </button>
       ))}
     </div>

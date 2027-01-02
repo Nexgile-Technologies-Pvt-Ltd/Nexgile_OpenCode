@@ -1,12 +1,14 @@
 /**
  * What the browser tests of the web app do again and again beside the page, from one start (apps/web/e2e/support/admin.ts): the switches
- * of a team (`admin flags set`), the text and the lock of a document before anyone opened it (scripts/spec-texts.ts), and that the open database of
+ * of a team (`admin flags set`), the text and the lock of a document before anyone opened it (scripts/spec-texts.ts), a notification to somebody
+ * (scripts/dev-notify.ts), and that the open database of
  * weaknesses is read now and not tomorrow (SCN-4; on the local stack a made-up one). A start costs
  * two to five seconds of a processor and a test does several of these, so a third of the machine went into starts. Run it from
  * apps/platform-api with `--env-file=../../infra/.env.local`.
  *
  * Each line of its input is `{ "id": 1, "args": ["flag", "studio.enabled", "--allow-org", "acme-dev", …] }` or
- * `{ "id": 2, "args": ["seed", "--org", …] }` or `{ "id": 3, "args": ["parts", "on"] }`, and each line of its output is the answer: `{ "id": 1, "code": 0, "out": "…", "err": "…" }`.
+ * `{ "id": 2, "args": ["seed", "--org", …] }` or `{ "id": 3, "args": ["parts", "on"] }`
+ * or `{ "id": 4, "args": ["notify", "--org", …] }`, and each line of its output is the answer: `{ "id": 1, "code": 0, "out": "…", "err": "…" }`.
  * One after the other. A switch is changed by the CLI's own `runAdmin`, so with its checks, its audit entry and its codes. It can do
  * nothing else, and ends with its input.
  */
@@ -28,6 +30,14 @@ async function flag(args: readonly string[]): Promise<Said> {
   const out: string[] = []
   const err: string[] = []
   const code = await runAdmin(['flags', 'set', ...args], process.env, { io: { out: (said) => out.push(said), err: (said) => err.push(said) } })
+  return { code, out: out.join('\n'), err: err.join('\n') }
+}
+
+async function notify(args: readonly string[]): Promise<Said> {
+  const { runDevNotifyScript } = await import('./dev-notify.ts')
+  const out: string[] = []
+  const err: string[] = []
+  const code = await runDevNotifyScript(args, { io: { out: (said) => out.push(said), err: (said) => err.push(said) } })
   return { code, out: out.join('\n'), err: err.join('\n') }
 }
 
@@ -81,6 +91,7 @@ async function parts(to: string | undefined, org = ''): Promise<Said> {
 async function answer([command, ...args]: readonly string[]): Promise<Said> {
   try {
     if (command === 'flag') return await flag(args)
+    if (command === 'notify') return await notify(args)
     if (command === 'parts') return await parts(args[0], args[1])
     if (command === 'weaknesses') return await weaknesses(args[0], args[1])
     if (isTextCommand(command)) return { code: 0, out: await withDatabase(textsJob(command, args)), err: '' }

@@ -23,19 +23,32 @@ export async function lookSoon(tx: OrgTx, connectionId: string, userId: string |
 export interface LookRow {
   lookedTo: Date | null
   signedIn: boolean
+  /** When the next one is, until this one ends. */
+  nextAt: Date | null
 }
 export async function lookOf(tx: OrgTx, connectionId: string, userId: string): Promise<LookRow | null> {
   const [row] = await tx.named('knowledge.meetings.look')<LookRow>`
-    select looked_to as "lookedTo", tokens_encrypted is not null as "signedIn" from connected_system_people
+    select looked_to as "lookedTo", tokens_encrypted is not null as "signedIn", next_look_at as "nextAt" from connected_system_people
     where org_id = ${tx.orgId} and connection_id = ${connectionId} and user_id = ${userId}`
   return row ?? null
 }
 
-/** How a look went. `lookedTo` absent: as before, so the next one begins where this one did. `next`: null: not before something changes. */
-export async function storeLook(tx: OrgTx, connectionId: string, userId: string, look: { at: Date; lookedTo?: Date; problem: string | null; next: Date | null }): Promise<void> {
-  await tx.named('knowledge.meetings.looked')`
-    update connected_system_people set looked_at = ${look.at}, looked_to = coalesce(${look.lookedTo ?? null}::timestamptz, looked_to), look_problem = ${look.problem}, next_look_at = ${look.next}
-    where org_id = ${tx.orgId} and connection_id = ${connectionId} and user_id = ${userId}`
+/**
+ * How a look went. `lookedTo` absent: as before, so the next one begins where this one did. `next`: null: not before something changes.
+ *
+ * `nextAt`: when the next one was, as the look began. Another time by now is somebody's: the person signed in again or chose one more, or the place
+ * asked for time. That time stays (#2506), and a sign-in that had ended is no problem any more. Only a place that asks for time itself
+ * (`waits`) gets it all the same. Answers whether the row is as this look says.
+ */
+export async function storeLook(tx: OrgTx, connectionId: string, userId: string, look: { at: Date; nextAt: Date | null; lookedTo?: Date; problem: string | null; next: Date | null; waits?: boolean }): Promise<boolean> {
+  const isAsBefore = look.waits ? tx.fragment`true` : tx.fragment`next_look_at is not distinct from ${look.nextAt}::timestamptz`
+  const rows = await tx.named('knowledge.meetings.looked')<{ isAsBefore: boolean }>`
+    with before as (select id, ${isAsBefore} as "isAsBefore" from connected_system_people where org_id = ${tx.orgId} and connection_id = ${connectionId} and user_id = ${userId} for no key update)
+    update connected_system_people p set looked_at = ${look.at}, looked_to = coalesce(${look.lookedTo ?? null}::timestamptz, looked_to),
+      look_problem = case when b."isAsBefore" then ${look.problem} when look_problem = 'too_many_requests' or ${look.problem === 'sign_in'} then look_problem else ${look.problem} end,
+      next_look_at = case when b."isAsBefore" then ${look.next}::timestamptz else next_look_at end
+    from before b where p.org_id = ${tx.orgId} and p.id = b.id returning b."isAsBefore"`
+  return rows[0]?.isAsBefore ?? false
 }
 
 export async function nextLookAt(tx: OrgTx, connectionId: string, userId: string, at: Date): Promise<void> {

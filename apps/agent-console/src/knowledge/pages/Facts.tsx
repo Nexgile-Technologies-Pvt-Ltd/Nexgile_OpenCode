@@ -17,8 +17,8 @@ import { Readings } from './Readings.tsx'
 /** It has much to say to an administrator, and nobody waits for it who asks a question. */
 const WHERE = { path: 'knowledge-bases/where-facts-lie', load: async () => (await withLateTexts(import('./WhereFactsLie.tsx'), 'bases', 'bases.facts', 'bases.graph', 'changes')).WhereFactsLie }
 /** Two views of the same facts, of which a page shows one: a question with the picture of one thing, and all of them at once, which draws, counts and filters. */
-const ONE = { path: 'knowledge-bases/facts-of-one', load: async () => (await withLateTexts(import('./FactsOfOne.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).FactsOfOne }
-const WHOLE = { path: 'knowledge-bases/whole-graph', load: async () => (await withLateTexts(import('./WholeFacts.tsx'), 'bases', 'bases.facts', 'bases.whole', 'inside', 'sending')).WholeFacts }
+const ONE = { path: 'knowledge-bases/facts-of-one', load: async () => (await withLateTexts(import('./FactsOfOne.tsx'), 'bases', 'bases.facts', 'files', 'inside', 'sending')).FactsOfOne }
+const WHOLE = { path: 'knowledge-bases/whole-graph', load: async () => (await withLateTexts(import('./WholeFacts.tsx'), 'bases', 'bases.facts', 'bases.whole', 'files', 'inside', 'sending')).WholeFacts }
 
 export function Facts(of: OfBase) {
   const { t } = useTexts()

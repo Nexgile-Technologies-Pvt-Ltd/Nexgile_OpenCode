@@ -92,6 +92,11 @@ describe('what the systems answered', () => {
     expect(shape.recorded).toEqual([{ kind: 'read', id: 'customer', code: 'rejected' }])
     expect(data.recorded).toEqual([{ with: { no: 'K-1' }, message: 'Petra Haferkamp is locked' }])
   })
+  test('a long message is cut before an emoji: half of one makes a file that no Runtime reads', () => {
+    const problem = (message: string) => [{ at: at(2), event: { type: 'action.failed', requestKey: 'a', problem: { code: 'rejected', message, by: 'system' } } as unknown as RunEvent }]
+    const { data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), ...problem(`${'m'.repeat(999)}👎 no`)] })))
+    expect(data.recorded).toEqual([{ with: { no: 'K-1' }, message: 'm'.repeat(999) }])
+  })
   test('who the person of the case was is in no test: the Runtime writes the person of the test in (FIN-7)', () => {
     const input = { to: 'K-1', askedBy: 'petra@example.test' }
     const { data } = built(seen(run({ events: [asked('s1', input, 1, 'action'), done('s1', { id: 'L-1' }, 1)], done: [{ action: 'send-letter', requestKey: 's1', input }] as unknown as SeenRun['done'] })))

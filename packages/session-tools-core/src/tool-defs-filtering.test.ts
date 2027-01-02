@@ -67,6 +67,13 @@ describe('session tool filtering helpers', () => {
     }
   });
 
+  it('names the company map to no agent that cannot ask it, also where there are databases (PRV-6)', () => {
+    const told = (options: Parameters<typeof getToolDefsAsJsonSchema>[0]) => JSON.stringify(getToolDefsAsJsonSchema(options).filter(({ name }) => name.startsWith('database_')));
+    expect(told({ includeDatabases: true })).not.toMatch(/company.map|data_ask|from_map/i);
+    expect(told({ includeDatabases: true })).toContain('does_not_say');
+    expect(told({ includeDatabases: true, includeCompanyMap: true })).toMatch(/data_ask.*not_from_map/);
+  });
+
   it('offers the question to the company map from a computer only with its own word, and it only reads (USE-2)', () => {
     expect(getSessionToolNames({ includeDatabases: true, includeCompanyMap: true }).has('company_map_ask')).toBe(false);
     for (const profile of [undefined, 'coding'] as const) expect(getSessionToolNames({ includeMapQuestions: true, ...(profile && { profile }) }).has('company_map_ask')).toBe(true);

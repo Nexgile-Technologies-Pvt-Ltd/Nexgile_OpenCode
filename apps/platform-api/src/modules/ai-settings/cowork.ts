@@ -1,5 +1,6 @@
 import { type OrgTx, throughOutage } from '@nexgile/db'
 import type { AiModelDetails, BudgetEnd, CoworkCodeAsk, CoworkModels, CoworkRulesKnown, SpendWork } from '@nexgile/platform-client'
+import { wordsAsked } from '@nexgile/platform-client/ask-lines'
 import { filterAllowedModels } from '@nexgile/shared/managed-settings/match'
 import type { AppDeps } from '../../http/deps.ts'
 import type { StreamOutput } from '../../http/bind-routes.ts'
@@ -236,6 +237,8 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
         const scripted = scriptedModel(deps.config.directModelFakeUrl, asked)
         // USE-10: a browser that can show the answer, and a person who may ask a database here
         const offersData = input.data === true && (await mayAskData())
+        // The same words again: the map counts them again. About one model in forty only points at the card of before, which can be old, or folded away
+        if (offersData && question.turns.some(turn => turn.byMap && wordsAsked(turn.question) === wordsAsked(question.message))) return emit({ done: true, scope: null, data: true })
         const more = [...(offersData ? [ABOUT_COMPANY_DATA] : []), ...(looked.hasSigns ? [ABOUT_SIGNS] : [])]
         if (input.code && deps.hostedCode.isOn(orgId)) {
           let round = 0

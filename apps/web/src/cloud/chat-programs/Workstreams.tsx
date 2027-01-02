@@ -24,6 +24,7 @@ import { dayName } from '../data/kept'
 import { useStep } from '../use-step'
 import { type ChatProblemSaid, programShort } from './model'
 import { canHost, FIRST_WHEN, foundHomes, heldKey, homeProblem, homeRoom, isTime, sameWhen, waitsForSomebody, type When, whenText } from './workstreams-model'
+import { holdsWords } from '../../shell/find-words'
 
 const REREAD_MS = 30_000
 const SEARCH_MS = 300
@@ -221,7 +222,7 @@ function Pick({ name, label, hint, choose, items, value, busy, isMore = false, t
   const id = useId()
   const [own, setOwn] = useState('')
   const words = typed ?? own
-  const shown = onSearch || !own.trim() ? items : items.filter((one) => own.toLowerCase().split(/\s+/).every((word) => one.name.toLowerCase().includes(word)))
+  const shown = onSearch ? items : items.filter((one) => holdsWords(own, one.name))
   const listed = shown.slice(0, LISTED)
   const kept = items.find((one) => one.id === value)
   const isLong = isMore || words !== '' || items.length > 20

@@ -18,6 +18,7 @@ import { SPEC_CONTENTS_LIMITS, SPEC_TREE_LIMITS, type MoveContentsBody, type Spe
 import { formatNumber } from '../../format'
 import { navigateShell, useShellHash, useShellPath, useWayFromHere } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
+import { FOUND_MORE } from '../components/FoundMore'
 import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
 import type { RowAction } from '../components/ListRow'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -194,7 +195,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   const only = tree.counted || filter.only === 'notAgreed' ? filter.only : 'all'
   const asked = useMemo((): TreeFilter => ({ text: filter.text, only }), [filter.text, only])
   const isFiltered = isTreeFiltered(asked)
-  const { hits, isSearching, failed } = useTreeSearch(client, orgId, project.id, filter.text, tree)
+  const { hits, isSearching, failed, cut } = useTreeSearch(client, orgId, project.id, filter.text, tree)
   const shown = useMemo(() => filterNodes(nodes, asked, hits), [nodes, asked, hits])
   /** What the person opened and closed among what a filter found. */
   const [toggledInFilter, setToggledInFilter] = useState<{ of: string; rows: ReadonlyMap<string, boolean> }>({ of: '', rows: new Map() })
@@ -335,7 +336,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   }
 
   const places = isFiltered ? placesIn(shown) : 0
-  const found = isSearching ? t('specs.tree.searching') : [places > 0 ? t('specs.tree.foundAlso', { count: places, documents: t('specs.tree.found', { count: foundIn(shown) }) }) : t('specs.tree.found', { count: foundIn(shown) }), ...(failed ? [t('specs.tree.searchFailed')] : [])].join(' ')
+  const found = isSearching ? t('specs.tree.searching') : [places > 0 ? t('specs.tree.foundAlso', { count: places, documents: t('specs.tree.found', { count: foundIn(shown) }) }) : t('specs.tree.found', { count: foundIn(shown) }), ...(failed ? [t('specs.tree.searchFailed')] : []), ...(cut === null ? [] : [t(FOUND_MORE, { count: cut })])].join(' ')
   return (
     <div className="flex min-w-0 flex-col gap-1" data-document-tree={rows.length} data-half={half}>
       {isFilterOpen && (
@@ -357,7 +358,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       )}
       {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
       {!tree.counted && <p className="px-1.5 text-label-sm text-foreground/70" data-tree-uncounted="">{t('specs.tree.uncounted')}</p>}
-      <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
+      <p role="status" data-press-result="" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
       {rows.length > 0 && (
         <TreeRows
           rows={rows}

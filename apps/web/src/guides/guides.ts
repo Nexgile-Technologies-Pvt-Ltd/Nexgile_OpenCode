@@ -6,7 +6,7 @@
  *
  * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks and pictures.
  *
- * The guides of the company map (PRV-5) are for everybody who uses it: the first page of an empty map opens `company-map`.
+ * The guides of the company map (PRV-5) are for everybody who uses it: the first page of an empty map opens `company-map`, and Help the one of the tab that is open (`MAP_TABS`).
  *
  * `whats-new` (WLK-5, `docs/specs/whats-new.md`) is for everybody who works with Specs, `whats-new-cowork` (LST-6, `docs/cloud/what-is-new-in-cowork.md`) for everybody who works in Cowork: Help opens them.
  */
@@ -77,6 +77,12 @@ export const GUIDE_FILES = {
   'company-map-entries': 'docs/cloud/company-map-entries.md',
   'company-map-sources': 'docs/cloud/company-map-sources.md',
   'company-map-ask': 'docs/cloud/company-map-ask.md',
+  'company-map-graph': 'docs/cloud/company-map-graph.md',
+  'company-map-watched': 'docs/cloud/company-map-watched-numbers.md',
+  'company-map-notes': 'docs/cloud/company-map-notes.md',
+  'company-map-drafts': 'docs/cloud/company-map-drafts.md',
+  'company-map-versions': 'docs/cloud/company-map-versions.md',
+  'company-map-quality': 'docs/cloud/company-map-quality.md',
   'company-map-run': 'docs/cloud/company-map-run.md',
   'company-map-tools': 'docs/cloud/company-map-from-other-tools.md',
   'company-map-as-code': 'docs/cloud/company-map-as-code.md',

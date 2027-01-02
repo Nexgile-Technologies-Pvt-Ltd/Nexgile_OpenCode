@@ -658,6 +658,30 @@ describe('handshake', () => {
     expect(events(gwA, 'gateway_upstream_failed').some((e) => e.close_code === 4005 || e.reason === 'handshake_refused')).toBe(true)
   })
 
+  // nobody catches what the listener of a socket throws: one such answer ended the service for everybody
+  test('a runner whose answer can be read and not be written again ends its own connection, and nothing else', async () => {
+    const owner = ctx.members.A.owner
+    const deep = 200_000
+    const strange = Bun.serve({
+      port: 0,
+      fetch: (request, self) => (self.upgrade(request) ? undefined : new Response('ok')),
+      websocket: { message: (socket) => void socket.send(`{"id":"ack","type":"handshake_ack","clientId":"x","more":${'['.repeat(deep)}${']'.repeat(deep)}}`) },
+    })
+    try {
+      const id = await runningWorkspace(A(), [], { rpcUrl: `ws://127.0.0.1:${strange.port}`, healthUrl: `http://127.0.0.1:${strange.port}/health` })
+      const other = await connect(gwA, owner, A(), await runningWorkspace())
+      const ws = await opened(gwA, owner, A(), id)
+      ws.sendJson(handshake())
+      await closedWith(ws, 4103)
+      expect(events(gwA, 'gateway_runner_message_failed')).toHaveLength(1)
+      other.ws.sendJson({ id: 'after', type: 'request', channel: 'sessions:get', args: [] })
+      expect(await other.ws.next(8_000)).toMatchObject({ id: 'after', result: { session: 'from-the-runner' } })
+      other.ws.close(1000)
+    } finally {
+      await strange.stop(true)
+    }
+  })
+
   test('while the clock of the program is ten minutes ahead, the first page is refused, and it is in when it connects again (LST-4)', async () => {
     const owner = ctx.members.A.owner
     // as a runner does: a token of the future is refused

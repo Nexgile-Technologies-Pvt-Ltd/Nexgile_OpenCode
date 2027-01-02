@@ -7,6 +7,7 @@
  *
  * https://git-scm.com/docs/http-protocol, https://git-scm.com/docs/protocol-v2 and https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { gunzipSync } from 'node:zlib'
 import type { BenchNet, GivenRepository, RepositorySource } from '../contracts/index.ts'
 import { RepositoryInMemory } from '../git-in-tests/repository.ts'
@@ -63,7 +64,7 @@ export class RepositoryDoor {
       if (!source) {
         const name = /^\/(.+?)(?:\.git)?(?:\/(?:info|git-|objects|HEAD).*)?$/.exec(path)?.[1] ?? ''
         const why = `The repository "${name}" does not belong to this workbench.`
-        this.options.tell({ kind: 'repository_refused', repository: name.slice(0, 500), why })
+        this.options.tell({ kind: 'repository_refused', repository: startOf(name, 500), why })
         throw new NotGiven(403, why)
       }
       await this.give(source, { ...asked, path: path.slice(source.path.length + '/.git'.length) }, url.searchParams, body, say, signal)

@@ -10,7 +10,7 @@ import { cn } from '../../lib/utils'
 import { useArtifactTheme } from '../artifacts/artifact-theme'
 import { ArtifactChart, useDocumentScheme } from '../charts'
 import type { ChartSpec } from '../charts/chart-spec'
-import { formOf, isInTime, numberInWords } from './answer-format'
+import { formOf, isInTime, lineName, numberInWords } from './answer-format'
 
 export interface AnswerChartProps {
   points: AnswerPoints
@@ -61,7 +61,7 @@ export function AnswerChart({ points, unit, row, language, title, marks = NO_MAR
         : form === 'columns' ? <Columns labels={points.labels} values={own.values} written={written} strong={strong} title={title} marks={marks} />
         : form === 'bars' ? <Bars labels={points.labels} values={own.values} written={written} strong={strong} title={title} marks={marks} />
         : <Shared points={points} unit={unit} row={row} language={language} title={title} marks={marks} isLine={form === 'line'} />}
-      {marks.length > 0 && <ul className="m-0 mt-1.5 flex list-none flex-col gap-0.5 p-0 text-label-sm text-secondary" data-answer-marks="">{marks.map(({ text }, at) => <li key={at} className="flex min-w-0 items-start gap-2 !ps-0"><span aria-hidden className="mt-0.5 h-3.5 shrink-0 border-s-2 border-dashed border-foreground/60" /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}</ul>}
+      {marks.length > 0 && <ul className="!m-0 !mt-1.5 flex list-none flex-col gap-0.5 p-0 text-label-sm text-secondary" data-answer-marks="">{marks.map(({ text }, at) => <li key={at} className="flex min-w-0 items-start gap-2 !ps-0"><span aria-hidden className="mt-0.5 h-3.5 shrink-0 border-s-2 border-dashed border-foreground/60" /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}</ul>}
       {points.isCut && <div className="mt-1 text-label-sm text-secondary" data-more-rows="">{t('dataAnswer.moreRows')}</div>}
     </div>
   )
@@ -86,18 +86,24 @@ const colour = (at: number, strong: number | null): string => (strong === null |
 /** The line of a mark, over the whole height of a column or the whole width of a bar. It says nothing by itself: the sentence stands below the chart, and for a screen reader at the number. */
 const markAt = (marks: readonly AnswerMark[], at: number): AnswerMark | undefined => marks.find((mark) => mark.at === at)
 
+function useLineNames(labels: readonly string[]): string[] {
+  const { t } = useTranslation()
+  return labels.map((label) => lineName(label, t))
+}
+
 function Columns({ labels, values, written, strong, title, marks }: Marks) {
+  const names = useLineNames(labels)
   const most = Math.max(...values.map((value) => Number(value ?? 0)), 0)
   return (
     <div role="list" aria-label={title} className="flex items-end gap-2 sm:gap-3">
-      {labels.map((label, at) => (
-        <div role="listitem" key={at} className={cn('flex min-w-0 flex-1 flex-col items-center gap-1', lineOf(markAt(marks, at), 'up'))} data-mark={markAt(marks, at) && ''} title={`${label}: ${values[at] ?? NONE}`} data-point={label} data-strong={strong === at || undefined}>
+      {names.map((name, at) => (
+        <div role="listitem" key={at} className={cn('flex min-w-0 flex-1 flex-col items-center gap-1', lineOf(markAt(marks, at), 'up'))} data-mark={markAt(marks, at) && ''} title={`${name}: ${values[at] ?? NONE}`} data-point={labels[at]} data-strong={strong === at || undefined}>
           {/* the value stands right above its column, so the column has what the value leaves of the height */}
           <span className="flex h-30 w-full max-w-28 flex-col items-center justify-end gap-1">
             <span className={cn('text-label-sm leading-5 text-foreground tabular-nums', strong === at && 'font-semibold')}>{written[at]}</span>
             <span aria-hidden className={cn('w-full shrink-0 rounded-t-[4px] forced-colors:bg-[CanvasText]', colour(at, strong))} style={{ height: values[at] === null || most === 0 ? 1 : `calc((100% - 1.5rem) * ${Math.max(0.01, Number(values[at]) / most)})` }} />
           </span>
-          <span className="max-w-full text-center text-label-sm text-secondary wrap-anywhere">{label}</span>
+          <span className="max-w-full text-center text-label-sm text-secondary wrap-anywhere">{name}</span>
           <Said mark={markAt(marks, at)} />
         </div>
       ))}
@@ -106,15 +112,16 @@ function Columns({ labels, values, written, strong, title, marks }: Marks) {
 }
 
 function Bars({ labels, values, written, strong, title, marks }: Marks) {
+  const names = useLineNames(labels)
   const numbers = values.map((value) => Number(value ?? 0))
   const [least, most] = [Math.min(...numbers, 0), Math.max(...numbers, 0)]
   const whole = most - least || 1
   const isLong = labels.length > BARS_SEEN
   const list = (
     <div role="list" aria-label={title} className="grid grid-cols-[minmax(3rem,max-content)_minmax(2.5rem,1fr)_max-content] gap-x-3 gap-y-1">
-      {labels.map((label, at) => (
-        <div role="listitem" key={at} className={cn('col-span-3 grid grid-cols-subgrid items-center', lineOf(markAt(marks, at), 'across'))} data-mark={markAt(marks, at) && ''} title={`${label}: ${values[at] ?? NONE}`} data-point={label} data-strong={strong === at || undefined}>
-          <span className="max-w-[45cqw] text-label-sm text-secondary wrap-anywhere">{label}</span>
+      {names.map((name, at) => (
+        <div role="listitem" key={at} className={cn('col-span-3 grid grid-cols-subgrid items-center', lineOf(markAt(marks, at), 'across'))} data-mark={markAt(marks, at) && ''} title={`${name}: ${values[at] ?? NONE}`} data-point={labels[at]} data-strong={strong === at || undefined}>
+          <span className="max-w-[45cqw] text-label-sm text-secondary wrap-anywhere">{name}</span>
           <span aria-hidden className="relative h-3.5 min-w-0">
             <span className={cn('absolute inset-y-0 min-w-px forced-colors:bg-[CanvasText]', numbers[at]! < 0 ? 'rounded-l-[4px]' : 'rounded-r-[4px]', colour(at, strong))}
               style={{ left: `${((Math.min(numbers[at]!, 0) - least) / whole) * 100}%`, width: `${(Math.abs(numbers[at]!) / whole) * 100}%` }} />
@@ -134,11 +141,12 @@ const GROUP = 12
 function Shared({ points, unit, row, language, title, marks, isLine }: AnswerChartProps & { isLine: boolean }) {
   useArtifactTheme()
   const scheme = useDocumentScheme()
+  const { t } = useTranslation()
   const isDrawnAsLine = isLine || (isInTime(points, row) && points.labels.length > 6)
   const spec = React.useMemo<ChartSpec>(() => ({
-    kind: isDrawnAsLine ? 'line' : 'bar', title, labels: points.labels,
-    series: points.series.map(({ name, values }) => ({ name, values: values.map((value) => Number(value ?? 0)), gaps: values.flatMap((value, at) => (value === null ? [at] : [])) })),
-  }), [points, title, isDrawnAsLine])
+    kind: isDrawnAsLine ? 'line' : 'bar', title, labels: points.labels.map((label) => lineName(label, t)),
+    series: points.series.map(({ name, values }, _, all) => ({ name: all.length > 1 ? lineName(name, t) : name, values: values.map((value) => Number(value ?? 0)), gaps: values.flatMap((value, at) => (value === null ? [at] : [])) })),
+  }), [points, title, isDrawnAsLine, t])
   const least = isDrawnAsLine ? 0 : points.labels.length * points.series.length * GROUP
   return (
     <div className="overflow-x-auto" data-art-theme={scheme}>

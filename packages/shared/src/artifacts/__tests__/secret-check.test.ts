@@ -16,7 +16,9 @@ import {
   checkArtifactVersionSecrets,
   findSecretsInContent,
   findSecretsInData,
+  maskSecretLines,
 } from '../secret-check.ts';
+import { credentialLines } from '../secret-patterns.ts';
 import { createArtifact, updateArtifact } from '../store.ts';
 import { disableDebug, enableDebug, isDebugEnabled } from '../../utils/debug.ts';
 
@@ -157,5 +159,43 @@ describe('a key that edits put together', () => {
     expect(() => assertNoNewSecretAfterEdits('db://app:@h', 'db://app:h4rdT0guess@h', 'art-1')).toThrow(ArtifactSecretError);
     // a key the base already held is not the edits' doing
     expect(() => assertNoNewSecretAfterEdits(`a: ${key}`, `b: ${key}`, 'art-1')).not.toThrow();
+  });
+});
+
+describe('a text that a stranger wrote to hold the server up', () => {
+  // Most of them took between ten seconds and some minutes: from every beginning of a key in it the text was read on to its end
+  const long = (part: string, before = '', after = '!') => before + part.repeat(Math.ceil(250_000 / part.length)) + after;
+  const texts = {
+    'sk-': long('sk-'),
+    'eyJ-': long('eyJ-'),
+    'ngp_-': long('ngp_-'),
+    'glpat-': long('glpat-'),
+    'ATBB=': long('ATBB='),
+    'password:': long('password:'),
+    'a name in Chinese': long('密码是_'),
+    'one line with many keys': long('-----BEGIN PRIVATE KEY-----\\'),
+    'a key of plus signs': long('+', '-----BEGIN PRIVATE KEY-----\n'),
+    'a key of backslashes': long('\\', '-----BEGIN PRIVATE KEY-----\n+++'),
+    'many begins and ends': long('-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----\n'),
+    'data:': long('a', 'data:'),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    it(`is read in a moment: ${name}`, () => {
+      const began = performance.now();
+      maskSecretLines(text, undefined, { named: true });
+      expect(performance.now() - began).toBeLessThan(3_000);
+    });
+  }
+
+  it('and a key behind such a text is still found', () => {
+    for (const key of [KEYS.anthropic, KEYS.jwt, KEYS.skWord]) expect(credentialLines(`${'sk-eyJ-'.repeat(1_000)}\n${key}`).map(({ from }) => from)).toContain(2);
+  });
+
+  it('a private key keeps all its lines, quoted, in a list, in a table and with a plus at its beginning', () => {
+    const body = ['MIIEow' + 'x7Qz'.repeat(12), '+a' + 'x7Qz'.repeat(12), 'x7Qz+/==', '=='.padStart(6, 'x')];
+    for (const wrap of [(line: string) => line, (line: string) => `> ${line}`, (line: string) => `- ${line}`, (line: string) => `| ${line} |`, (line: string) => `${line}\\`, (line: string) => `+ ${line}`]) {
+      const lines = ['before', '-----BEGIN RSA PRIVATE KEY-----', 'Proc-Type: 4,ENCRYPTED', '', ...body].map((line, i) => (i === 0 || line === '' ? line : wrap(line)));
+      expect(credentialLines([...lines, 'what comes after it'].join('\n'))).toEqual([{ rule: 'secret.private-key', from: 2, to: 8 }]);
+    }
   });
 });

@@ -2,6 +2,7 @@
  * The words for a failed call of Studio (STU-1): by the code and the status, never the English `message` (PLT-01), with the
  * request's id for what nobody expected.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { ANSWERED_ON_THE_WAY, type StudioLocked } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
@@ -36,6 +37,9 @@ const LIMITS: Readonly<Record<string, string>> = {
   comparison: 'studio.changes.note.tooLarge',
   studio_locks: 'studio.locks.refused.limit',
   studio_branches: 'studio.branches.errors.limit',
+  studio_ways: 'studio.ways.refused.limit',
+  studio_step_values: 'studio.ways.refused.valueLimit',
+  studio_tool_texts_calls: 'studio.map.texts.refused.limit',
 }
 
 /** What a unit of the organisation keeps from happening (ORG-3), by the reason. */
@@ -114,13 +118,15 @@ export function studioProblem(error: unknown): StudioProblem {
   const theirs = writtenMeanwhile(error)
   if (theirs) {
     const words = Object.values(theirs).find((one) => typeof one === 'string' && one !== '') as string | undefined
-    return words === undefined ? { key: 'studio.errors.changedMeanwhile' } : { key: 'studio.errors.changedMeanwhileTo', values: { words: written(words.length > WORDS_SHOWN ? `${words.slice(0, WORDS_SHOWN)}…` : words) } }
+    return words === undefined ? { key: 'studio.errors.changedMeanwhile' } : { key: 'studio.errors.changedMeanwhileTo', values: { words: written(words.length > WORDS_SHOWN ? `${startOf(words, WORDS_SHOWN)}…` : words) } }
   }
   if (reasonOf(error) === 'no_font') return { key: 'studio.errors.noFont' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
-  if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
+  const max = detailNumber(error, 'max')
+  if (limit) return { key: limit, values: { max: max ?? '' } }
+  if (code === 'limit_reached' && max !== undefined) return { key: 'studio.errors.full', values: { max } }
   if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again

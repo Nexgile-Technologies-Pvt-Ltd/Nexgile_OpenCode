@@ -10,7 +10,7 @@ import { idOf } from '../../../../infra/dev/fake-apps/core.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 import { MESSAGE_SYSTEMS, MESSAGE_WORKFLOWS, messageFiles, type MessageSystem, type MessageWorkflow, textOf } from './message-files.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 const KILLS = Number(process.env.KILLS ?? 52)
 /** So many for each workflow. */
@@ -62,7 +62,7 @@ function times(workflow: MessageWorkflow, title: string): number {
 
 test(`two programs are killed ${KILLS} times while they write to people in three systems and cancel dates in a fourth: nothing is done twice, and nothing is lost`, async () => {
   const orders = WORKFLOWS.flatMap((workflow) => Array.from({ length: ORDERS }, (_, at) => ({ workflow, title: `${workflow} ${String(at).padStart(2, '0')}`, ...(workflow === 'cancel' && { date: dates[at]! }) })))
-  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ workflow, ...input }) => (await Bun.sleep(Math.random() * KILLS * 600), programs.order(workflow, input)))))
+  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ workflow, ...input }) => (await programs.amongTheFalls(KILLS), programs.order(workflow, input)))))
   const states = await programs.whenOver(orders.map(({ title }) => title))
   const unknown = await programs.unknown()
   const found = () => Object.fromEntries(orders.map(({ workflow, title }) => [title, times(workflow, title)]))

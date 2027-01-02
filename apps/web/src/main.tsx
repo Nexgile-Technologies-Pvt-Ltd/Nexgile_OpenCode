@@ -15,6 +15,7 @@ import { setHostClock } from '@nexgile/ui/host-clock'
 import { isInEnglish } from './languages/AppLanguage'
 import { startLanguage } from './languages/app-language'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
@@ -36,14 +37,17 @@ import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
+import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
 import { NAMES_IN_PLACE, namesInPlace } from './names-in-place'
 import { installPressAfterDrag } from './press-after-drag'
+import { installSecondHalf } from './second-half'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
+import { installTypingPlace } from './typing-place'
 import { installWholeNames } from './printing'
 import { installSeldomStyles } from './seldom-styles'
 import { serverNow } from './server-clock'
@@ -52,6 +56,8 @@ import { installDialogDismissal } from './dialog-dismissal'
 import '@nexgile/ui/styles/fonts.css'
 import './index.css'
 
+// END-5: the letters of Windows have no weight 500
+setMediumWeight()
 // Before any rendering, as the desktop entry does. The build loads the shared app's strings later (app-strings.ts)
 // EVR-5: it starts in English, and `languages/` changes it for whoever reads another language
 // END-5: a name in Arabic or Hebrew keeps its place in the sentences of Studio
@@ -82,14 +88,18 @@ const cleanupTyping = installFocusWhileTyping()
 const cleanupSilence = silenceBehind()
 // Behind the first page: nobody pastes before it
 const pasting = import('./pasting').then(({ installPasting }) => installPasting(i18n), () => () => {})
+if (!import.meta.env.DEV) void import('./host/broken-page').then(({ hearBrokenPages }) => hearBrokenPages(), () => {})
 const cleanupPlainCopy = installPlainCopy()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
+const cleanupSecondHalf = installSecondHalf()
 const cleanupPressFocus = installPressFocus()
+const cleanupPressThatMoved = installPressThatMoved()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
+const cleanupTypingPlace = installTypingPlace()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFocusClear = installFocusClear()
@@ -109,9 +119,12 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
 if (import.meta.hot) import.meta.hot.dispose(cleanupNumberWheel)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSecondHalf)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupPressThatMoved)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
+if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)

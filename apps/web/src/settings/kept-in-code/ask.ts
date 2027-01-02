@@ -8,7 +8,7 @@
 import { i18n } from '@nexgile/shared/i18n'
 import type { ManagedSetting, PlatformClient } from '@nexgile/platform-client'
 import { isAboutSetting, settingChangedBy, type SentRequest } from '@nexgile/platform-client/schemas/settings-requests'
-import { loadSettingsStrings } from '../../app-strings'
+import { withSettingsStrings } from '../../app-strings'
 import { askOver } from '../../shell/AskHost'
 import type { Before } from '../../shell/before-call'
 import { askedAndCanceled } from '../../shell/errors'
@@ -32,10 +32,7 @@ export interface AskDeps {
 const inApp: AskDeps = {
   client: platform,
   isOn: (orgId) => flagsStore.isSetOn(orgId, SETTINGS_API_FLAG),
-  async ask(question) {
-    await loadSettingsStrings(i18n)
-    return askOver<KeptQuestion, boolean>(() => import('./KeptQuestionDialog'), question)
-  },
+  ask: (question) => askOver<KeptQuestion, boolean>(withSettingsStrings(i18n, () => import('./KeptQuestionDialog')), question),
   isPersonal: (orgId) => sessionStore.snapshot().session?.memberships.find((m) => m.orgId === orgId)?.personal === true,
 }
 

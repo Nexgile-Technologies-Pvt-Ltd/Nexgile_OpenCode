@@ -9,6 +9,7 @@ import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { formatShortDateTime } from '../format'
 import { formatBytes, formatDuration } from '../usage-format'
+import { holdsWords } from '../../shell/find-words'
 
 /** The machine that the address names. */
 export const SHOW_MACHINE = 'machine'
@@ -213,9 +214,7 @@ export function seenText(m: Pick<Machine, 'awaySince' | 'lastSeenAt'>, now: numb
 
 /** What the search looks at: the name, the pool, the labels, the system and the graphics cards. */
 export function matchesMachine(m: Machine, text: string, pool = ''): boolean {
-  const words = lowerCase(text).split(/\s+/).filter(Boolean)
-  const all = lowerCase([m.name, pool, ...m.labels, m.system, m.systemVersion, ...(m.facts?.graphicsCards.map((c) => c.name) ?? [])].join('\n'))
-  return words.every((word) => all.includes(word))
+  return holdsWords(text, m.name, pool, ...m.labels, m.system, m.systemVersion, ...(m.facts?.graphicsCards.map((c) => c.name) ?? []))
 }
 
 /** The machine whose details stand below the table. */

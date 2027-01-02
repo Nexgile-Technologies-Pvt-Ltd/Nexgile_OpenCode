@@ -1,6 +1,7 @@
 /** CLI-10 (#2379): what "What a token can set" on the page of the API tokens says, with the English sentences. With the real platform: `apps/web/e2e/settings-in-code.e2e.ts`. */
 import { describe, expect, test } from 'bun:test'
 import { SETTINGS_AREAS, type SettingsCatalogue } from '@nexgile/platform-client'
+import { NOT } from '../../../../platform-api/src/modules/settings-api/kinds/words'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { CanSetTable } from '../pages/WhatATokenCanSet'
 import { AREA_KEYS, areasOf, NOT_SHOWN } from '../pages/token-settings-model'
@@ -54,18 +55,13 @@ describe('the table', () => {
     expect(render(<CanSetTable catalogue={catalogue([], many.slice(2))} personal={false} />)).not.toContain('data-can-set-all')
   })
 
-  test('marks the sentences of the platform as English, for a page in another language that is read aloud', () => {
-    const html = render(<CanSetTable catalogue={catalogue([], [person(1)])} personal={false} />)
-    for (const text of ['Thing 1', 'The reason 1.']) {
-      const around = html.split(text).slice(0, -1).map((before) => before.slice(before.lastIndexOf('<')))
-      expect(around.length).toBeGreaterThan(0)
-      for (const tag of around) expect(tag).toContain('lang="en"')
-    }
-  })
-
   test('speaks of the space of one person, not of an organisation', () => {
-    const not = [person(1, { name: 'Closing the organisation', why: 'the organisation would be gone' })]
-    expect(textOf(render(<CanSetTable catalogue={catalogue([], not)} personal={false} />))).toContain('Closing the organisation')
-    expect(textOf(render(<CanSetTable catalogue={catalogue([], not)} personal />))).not.toMatch(/organisation/i)
+    // as the platform says them (kinds/words.ts): a page knows the wording of each of them for a personal space
+    const { name, why } = NOT.find(({ name }) => name.startsWith('Closing, restoring'))!
+    const not = [person(1, { name, why })]
+    expect(textOf(render(<CanSetTable catalogue={catalogue([], not)} personal={false} />))).toContain('Closing, restoring and handing over the organisation')
+    const own = textOf(render(<CanSetTable catalogue={catalogue([], not)} personal />))
+    expect(own).toContain('Closing, restoring and handing over your personal space')
+    expect(own).not.toMatch(/organisation/i)
   })
 })

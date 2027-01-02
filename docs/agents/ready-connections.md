@@ -103,6 +103,7 @@ areas:
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
 | `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
+| `number_header` | A header in which the system hears [our number of the call](http.md#our-number-in-their-log), such as `X-Correlation-ID`. Without it, nothing of it goes along |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
 The addresses, the way to sign in and the requests stand in the description. The settings refuse an address of your own, so a key can go nowhere else.
@@ -851,6 +852,14 @@ starts:
 **`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
 
 **What the format cannot say yet**: an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
+
+**`circle`** says which thing an entry is about, in the words of the actions of the same system. With it the Runtime sees when a workflow begins because of its own work, or because of a program that answers it, and [holds it after some rounds](starts.md#runs-in-a-row):
+
+```yaml
+    circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
+```
+
+In `of`, the first name is that of a field in the input or the output of an action, and the second one that of the field in the output of the start. So for a comment of an issue it is `{ issue: issue }`, and for a row `{ file: file, table: table }`. Up to four things can stand there, such as the message itself and the one that it answers. `by` names the actions whose work brings an entry, when others name the same field too: to put a label on a mail brings no mail. Every start has a `circle`. Where no action of the system names what the start is about, the test `packages/agent-connectors/src/__tests__/circle.test.ts` says why there is none. A start whose system knows that a program has written an entry says so in `isAutomatic`.
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 

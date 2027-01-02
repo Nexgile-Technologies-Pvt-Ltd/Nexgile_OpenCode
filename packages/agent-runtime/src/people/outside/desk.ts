@@ -11,6 +11,7 @@ import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { digitsIn } from '@nexgile/agent-spec/signs'
 import { pause } from '../../clock/index.ts'
 import type { AskedOutside, Clock, Json, JsonObject, NotAsked, Question } from '../../contracts/index.ts'
+import { isForTests } from '../../for-tests/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
 import {
@@ -20,7 +21,8 @@ import {
 import type { PostgresApprovals } from '../approvals.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
 import type { Mailer } from '../mail/mailer.ts'
-import { codeOf } from '../mail/outbox.ts'
+import { failureOf } from '../mail/outbox.ts'
+import { replyToOf } from '../mail/reply.ts'
 import type { PostgresQuestions } from '../questions.ts'
 import { contentRefused, MAY_NOT, refused, type Refused, sentenceProblem } from '../refusals.ts'
 import { askedIn } from '../signals.ts'
@@ -66,7 +68,8 @@ export interface PageDesign {
 export interface Door {
   standing: Standing
   language: MailLanguage
-  area: { name: string; timeZone: string }
+  /** `isForTests`: the settings say that the area is there for tests, so nothing is asked in earnest. `replyTo`: who reads an answer by email. Nobody without it. */
+  area: { name: string; timeZone: string; isForTests?: true; replyTo?: string }
   address: string | null
   until: Date | null
   /** Null: the page looks as it always did. */
@@ -195,7 +198,7 @@ export class OutsideDesk {
     if (ready.kind !== 'sent') return ready
     const over = new AbortController()
     const [mailId, used] = [Bun.randomUUIDv7(), await this.designFor(link.areaId, asked)]
-    const sending = this.send(mailer, { id: mailId, to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area: area.name }, used && { used, id: mailId }) }, link, hash).finally(() => over.abort())
+    const sending = this.send(mailer, { id: mailId, to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area }, used && { used, id: mailId }) }, link, hash).finally(() => over.abort())
     const went = await Promise.race([sending, pause(deps.clock, MOST_SENDING_MS, over.signal).then(() => true, () => sending)])
     return went ? ready : { kind: 'not_sent' }
   }
@@ -392,10 +395,11 @@ export class OutsideDesk {
       return one && row ? { one, row, area: (await getArea(tx))! } : null
     }, 'outside.get')
     if (found === null) return null
-    const { one, row, area: { name, timeZone } } = found
+    const { one, row, area } = found
+    const [{ name, timeZone }, replyTo] = [area, replyToOf(area)]
     const asked = await outsideOf(this.deps, areaId, row)
     const person = personAt(asked, one)
-    return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone } }
+    return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone, ...(isForTests(area) && { isForTests: true as const }), ...(replyTo !== null && { replyTo }) } }
   }
 
   /** The design of the organisation in which this person got the email. */
@@ -457,7 +461,7 @@ export class OutsideDesk {
       await mailer.send(mail)
       return true
     } catch (error) {
-      this.deps.log.warn('people.outside_code_failed', { outside: id, error: codeOf(error) })
+      this.deps.log.warn('people.outside_code_failed', { outside: id, ...failureOf(error) })
       await this.deps.store.inArea(areaId, (tx) => dropOutsideCode(tx, id, hash), 'outside.code_failed')
       return false
     }

@@ -15,6 +15,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptLines } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
@@ -138,7 +139,7 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
   useProjectEventsOf(orgId, project.id, (event) => GOALS_EVENTS.has(event.type), () => void reload())
 
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useKeptLines('goals')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [said, setSaid] = useState<Said | null>(null)
   const status = useRef<HTMLDivElement>(null)

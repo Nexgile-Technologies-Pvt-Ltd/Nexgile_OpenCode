@@ -5,6 +5,7 @@
 import type { AppEngine } from '../from-sql/describe.ts'
 import type { ColumnSort } from '../from-sql/plain.ts'
 import type { QuestionSql } from './sql.ts'
+import { duckdbDay } from './written-day.ts'
 
 export const duckdb: QuestionSql = {
   quoted: (name) => `"${name.replaceAll('"', '""')}"`,
@@ -23,6 +24,7 @@ export const duckdb: QuestionSql = {
   divided: (left, right) => `quotient(${left}, ${right})`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind }) => (kind === 'date' ? 'day' : 'local'),
+  writtenDay: duckdbDay,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time) => `timestamp '${time}'`,
   inUtc: (name) => name,

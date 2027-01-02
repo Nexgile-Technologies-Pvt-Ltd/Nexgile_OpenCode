@@ -61,7 +61,8 @@ const Count = z.number().int().min(0)
 export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   /** `partly`: tables of which the person who started it may see only some rows. Everything was tried with those. */
   z.strictObject({ do: z.literal('read'), isDone: z.boolean(), sources: Count, tables: Count, columns: Count, partly: Count.optional() }),
-  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count }),
+  /** `unheard`: tables about which a source gave no answer in time. What they have in common with the other sources can be missing. */
+  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count, unheard: Count.optional() }),
   z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
   z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),
   z.strictObject({ do: z.literal('papers'), isDone: z.boolean(), papers: Count, of: Count, sentences: Count, dropped: Count }),
@@ -96,11 +97,11 @@ export const CompanyMapDraftLeftOut = z.strictObject({
 export type CompanyMapDraftLeftOut = z.infer<typeof CompanyMapDraftLeftOut>
 
 /**
- * What it could not find out. `no_key`: nothing makes the rows of a table different. `two_targets`: a column could lead to two tables. `not_unique`: a column leads to a table in which its
+ * What it could not find out. `clock_unsaid`: tables with times that say no time zone, in a source of which nobody has said by which clock it writes (PRV-8). `no_key`: nothing makes the rows of a table different. `two_targets`: a column could lead to two tables. `not_unique`: a column leads to a table in which its
  * value stands in several rows. `later`: tables that nobody looked at, because there were too many. `no_answer`: questions that the source did not answer in time. `said`: in words of the agent.
  * `no_entry`: sentences of documents about tables that the map does not have.
  */
-export const MAP_DRAFT_POINTS = ['no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said', 'no_entry'] as const
+export const MAP_DRAFT_POINTS = ['clock_unsaid', 'no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said', 'no_entry'] as const
 export const CompanyMapDraftPoint = z.strictObject({
   why: z.enum(MAP_DRAFT_POINTS), source: z.string().nullable(),
   /** A table or a column: `dbo.VBAK.VKGRP`. */
@@ -115,12 +116,12 @@ export type CompanyMapDraftQuote = z.infer<typeof CompanyMapDraftQuote>
 export const CompanyMapDraftQuestion = z.strictObject({
   id: Id,
   /**
-   * `which_table`: two tables of one source hold the same things. `which_number`: several places count something of the same name in different ways. The page has the sentence for both.
-   * `limit`: a number has a limit that nobody has written down, or nobody has said whether some rows count in it. `agent`: in words of the agent.
+   * `which_table`: two tables of one source hold the same things. `which_number`: several places count something of the same name in different ways.
+   * `limit`: a number has a limit that nobody has written down, or nobody has said whether some rows count in it. The page has the sentence for these three. `agent`: in words of the agent.
    */
   asks: z.enum(['which_table', 'which_number', 'limit', 'agent']),
   text: z.string(),
-  /** Why the agent asks. Empty for `which_table`. */
+  /** Why the agent asks, or for a `limit` what it asks in its own words. Empty for `which_table`, and for a limit that comes out of a document. */
   because: z.string(),
   /**
    * For `which_table`, why the first option looks better: `named_by` so many `tables`, `most_keys` it has more of them, `most_fields` it says more about each, `looked_after` rows of it still
@@ -193,10 +194,10 @@ export type CompanyMapDraftPaper = z.infer<typeof CompanyMapDraftPaper>
 
 /**
  * DRF-2: why a number has no try beside a place. `by_group`: the place only says it for each of several groups. `no_time`: the place counts by no time that could be read. `still_open`: all its
- * times are still going on. `no_rows`: there was nothing to count. `no_answer`: the source, or the place, gave no answer. `changes`: the place gives something else each time. `no_place`: it was
+ * times are still going on. `no_rows`: there was nothing to count. `no_answer`: the source, or the place, gave no answer. `limit`: the limits of the source did not allow the question. `changes`: the place gives something else each time. `no_place`: it was
  * only read about, and nobody counts it there. `never_run`: a procedure could change something, so it is read and not run. `own_rows`: whoever started the run sees only some rows of its tables.
  */
-export const MAP_DRAFT_NOT_TRIED = ['by_group', 'no_time', 'still_open', 'no_rows', 'no_answer', 'changes', 'no_place', 'never_run', 'own_rows'] as const
+export const MAP_DRAFT_NOT_TRIED = ['by_group', 'no_time', 'still_open', 'no_rows', 'no_answer', 'limit', 'changes', 'no_place', 'never_run', 'own_rows'] as const
 /**
  * Why a number is not proposed, beside the codes of a translation (docs/cloud/company-map-models.md). `two_currencies`: amounts in several currencies are added up. `not_used`: its place has had no
  * line for more than a year. `no_own_value`: the source gave no answer to its formula. `differs`: it gives something else than its place. `other_there`: the map has one of this name that counts in another way. `removed`: somebody took it out of the

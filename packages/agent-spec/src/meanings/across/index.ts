@@ -6,5 +6,6 @@ export { fieldOfThing, isObjectPlace, isWay, mapOfOne, objectPlace, placeId, Rea
 export type { MapForReach, Place, Several, Step, Unclear } from './reach.ts'
 export { DAY_SPLITS, splitsOf, whyNotSplit } from './splits.ts'
 export type { Split, Splits } from './splits.ts'
+export { backFrom, daysOfPart, linesBack, MOST_LINES_BACK } from './days.ts'
 export { WHOLE } from './wanted.ts'
 export type { AskedNumber, ChosenRows, DaySpan, DaySplit, WantedOf } from './wanted.ts'

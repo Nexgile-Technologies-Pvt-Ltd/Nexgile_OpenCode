@@ -132,6 +132,23 @@ export async function takeToPlace(tx: OrgTx, runId: string, at: Date, limit: num
 }
 
 /**
+ * Of these rules, those that whoever took them on at `at` still has, and that still belong to the document they have here: a page of a run
+ * that is taken back gives its rules to the proposal again. `hold` keeps both until the transaction ends. Else without a lock: whoever
+ * creates the document has the answer first, and then the rules.
+ */
+export async function stillToPlace(tx: OrgTx, rows: readonly VerdictRow[], at: Date, { hold = false } = {}): Promise<VerdictRow[]> {
+  if (rows.length === 0) return []
+  const mine = await tx.named('specs.rule_verdicts.still_to_place')<{ id: string }>`
+    select v.id from jsonb_to_recordset((${{ v: rows.map((r) => ({ id: r.id, document: r.documentId })) }}::jsonb) -> 'v') as r(id uuid, document uuid)
+      join rule_verdicts v on v.org_id = ${tx.orgId} and v.id = r.id and v.placing_at = ${at}
+    where r.document is null or v.document_id = r.document
+      or exists (select 1 from recovery_documents d where d.org_id = v.org_id and d.id = v.recovery_document_id and d.document_id = r.document)
+    order by v.id ${hold ? tx.fragment`for no key update of v` : tx.fragment``}`
+  const ids = new Set(mine.map((r) => r.id))
+  return rows.filter((r) => ids.has(r.id))
+}
+
+/**
  * Where a rule of a run is as people see it, for the list and for the numbers: agents may still work on it; one whose open point is decided
  * is `decided`; new words that wait in its document are `to_accept`, and when nobody took them over, that was a decision too. Somebody who
  * typed them there by hand took them over as well: the suggestion is out of date then.

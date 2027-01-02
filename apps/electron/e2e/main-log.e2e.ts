@@ -6,9 +6,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 
-test("the shared packages' debug lines stand in main.log", async ({ launch }) => {
+test("the shared packages' debug lines stand in main.log", async ({ launch, profile }) => {
   const { app } = await launch()
-  const file = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
+  const { logs, name } = await app.evaluate(({ app }) => ({ logs: app.getPath('logs'), name: app.name }))
+  // On a Mac the log goes to HOME, which is this test's own, while `logs` names the folder of whoever is signed in
+  const file = join(process.platform === 'darwin' ? join(profile.home, 'Library/Logs', name) : logs, 'main.log')
   const messages = () => (existsSync(file) ? readFileSync(file, 'utf-8') : '')
     .split('\n')
     .filter(line => line.startsWith('{'))

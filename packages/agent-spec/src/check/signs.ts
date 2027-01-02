@@ -3,6 +3,7 @@
  * would say nothing about them, and an agent gets them all the same.
  */
 import { visit } from 'yaml'
+import { startOf } from '../cut/index.ts'
 import type { PackageFiles, PackageMemory } from '../files/index.ts'
 import { escaped } from '../files/scalar.ts'
 import { decode, placesOf } from '../files/text.ts'
@@ -58,7 +59,7 @@ export function checkSigns(files: PackageFiles, add: Add, memory?: PackageMemory
       const { word, letters } = first
       add({
         code: 'LOOK_ALIKE_LETTER', file, path: [], spot: { line, column },
-        message: `The word "${word.slice(0, 80)}" is not written in Latin letters alone: ${letters.map((letter) => `"${letter}" is ${nameOfSign(letter)}`).join(', ')}.`,
+        message: `The word "${startOf(word, 80)}" is not written in Latin letters alone: ${letters.map((letter) => `"${letter}" is ${nameOfSign(letter)}`).join(', ')}.`,
         fix: `Type the word again in line ${line} of ${file}, unless you mean this letter.`,
       })
     }
@@ -91,7 +92,7 @@ function withBlanksIn(text: string): Array<{ place: number; value: string }> {
   return found
 }
 
-const short = (text: string): string => (text.length > 60 ? `${text.slice(0, 57)}...` : text)
+const short = (text: string): string => (text.length > 60 ? `${startOf(text, 57)}...` : text)
 const written = (text: string): string => JSON.stringify(short(text))
 
 /** The texts without quotes that end at a "#" which was meant as a part of them. */
@@ -138,4 +139,4 @@ function escapedIn(text: string): Array<{ sign: string; at: number }> {
 }
 
 /** `U+E0044` is a "D" that no page shows. */
-const tagsOf = (signs: readonly string[]): string => signs.flatMap((sign) => (/[\u{e0020}-\u{e007e}]/u.test(sign) ? [String.fromCodePoint(sign.codePointAt(0)! - 0xe0000)] : [])).join('').slice(0, 200)
+const tagsOf = (signs: readonly string[]): string => startOf(signs.flatMap((sign) => (/[\u{e0020}-\u{e007e}]/u.test(sign) ? [String.fromCodePoint(sign.codePointAt(0)! - 0xe0000)] : [])).join(''), 200)

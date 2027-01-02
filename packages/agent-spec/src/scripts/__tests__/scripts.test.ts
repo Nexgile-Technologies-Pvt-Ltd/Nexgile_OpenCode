@@ -93,8 +93,9 @@ describe('Python', () => {
 })
 
 describe('JavaScript', () => {
-  test('a module of Node.js 22 is no mistake, and a mistake is said with its line', () => {
+  test('a module of Node.js 24 is no mistake, and a mistake is said with its line', () => {
     expect(wrong('javascript', 'export async function run({ rows = [] }) {\n  const all = await Promise.all(rows.map(async (row) => row?.n ?? 0n))\n  return { all, last: rows.at(-1)?.a, re: /\\p{L}/v.test("a") }\n}\n')).toEqual([])
+    expect(wrong('javascript', 'import { openSync, closeSync } from "node:fs"\nexport function run(input) {\n  using file = { at: openSync(input.path), [Symbol.dispose]() { closeSync(this.at) } }\n  return { at: file.at }\n}\n')).toEqual([])
     expect(wrong('javascript', 'export function run(input) {\n  return { a: 1\n}\n')).toEqual(['4: Unexpected token'])
     expect(wrong('javascript', 'def run(input):\n  return 1\n')).toEqual(['1: Unexpected token'])
     expect(wrong('javascript', '('.repeat(100_000))).toHaveLength(1)

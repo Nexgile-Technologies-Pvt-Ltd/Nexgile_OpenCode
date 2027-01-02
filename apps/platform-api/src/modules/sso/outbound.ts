@@ -19,7 +19,7 @@ export const PROVIDER_MAX_BYTES = 1024 * 1024
 
 export interface OutboundOptions {
   env: NexgileEnv
-  /** The addresses of a host name (tests); `dns.promises.lookup` by default. */
+  /** The addresses of a host name (tests); `addressesOfName` by default. */
   resolve?: SafeFetchOptions['resolve']
   /** The fetch under the checks (tests). */
   fetch?: (input: string, init: RequestInit) => Promise<Response>

@@ -7,6 +7,7 @@
  *
  * Its sentence is for the person who decides. So each name and each number in it is looked up in what the model was given, and a sentence with another one is thrown away and counted.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { placeOf, type TableDescription } from '../from-sql/describe.ts'
 import { commentForModel, jsonIn, languageRule, listOf, NOTHING_THROWN, usableText, type DraftModel, type DraftModelRequest, type ThrownAway } from '../from-sql/model.ts'
 import { isOrder } from '../from-sql/fields.ts'
@@ -158,24 +159,41 @@ function questionsFor({ things, links }: Proposals, languages: string): Question
 const WORD = /[\p{L}\p{M}\p{N}_$#]+/gu
 const wordsIn = (value: string): string[] => value.match(WORD) ?? []
 /** Short names that everybody in a company knows, and that are no name of a table. */
-const KNOWN_SHORTS: ReadonlySet<string> = new Set(['CRM', 'ERP', 'SAP', 'SQL', 'VAT', 'ISO', 'EAN', 'GUID', 'UUID', 'API', 'ID', 'IDS', 'KPI', 'B2B', 'B2C'])
+const KNOWN_SHORTS: ReadonlySet<string> = new Set(['CRM', 'ERP', 'SAP', 'SKU', 'SQL', 'VAT', 'ISO', 'EAN', 'GUID', 'UUID', 'API', 'ID', 'IDS', 'KPI', 'B2B', 'B2C'])
 /** `cust_no`, `KNA1`, `accountNo`, `MARA`: no word of a sentence looks like this. */
 const looksLikeName = (word: string): boolean => /[_$#]/.test(word) || (/\p{N}/u.test(word) && /\p{L}/u.test(word)) || /\p{Ll}\p{Lu}/u.test(word) || /^\p{Lu}{3,}$/u.test(word)
 const QUOTED = /"([^"]{1,200})"|“([^”]{1,200})”|„([^“”]{1,200})[“”]|«([^»]{1,200})»|`([^`]{1,200})`|(?<![\p{L}\p{N}])'([^']{1,200})'(?![\p{L}\p{N}])/gu
 const WITH_A_POINT = /[\p{L}\p{N}_$#]{2,}(?:\.[\p{L}\p{N}_$#]{2,})+/gu
+/** Letters of languages that write words without a space between them, or that put small words at the end of a name. */
+const NO_SPACE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u
 /** An address, or something that a page would show as more than a text. */
 const MORE_THAN_TEXT = /https?:|www\.|\]\(|[<>]|\{\{/i
 
+/**
+ * Where a name or a number ends without a space: Japanese and Chinese write none, and Korean, Hindi and Arabic put their small words at its end ("client_noは", "2026年", "orders의"). A name that
+ * is written in two kinds of letters is cut in the data too, so both are still the same.
+ */
+const PLAIN = String.raw`[\p{Script=Latin}\p{N}]`
+const OTHER = String.raw`(?![\p{Script=Latin}])\p{L}`
+const BORDER = new RegExp(String.raw`(?<=${PLAIN}\p{M}*)(?=${OTHER})|(?<=(?!\p{Script=Latin})\p{L}\p{M}*)(?=${PLAIN})`, 'gu')
+/** With a space at each of these places, so that `wordsIn` finds the name. */
+export const withSpaces = (value: string): string => value.normalize('NFKC').replace(BORDER, ' ')
+/** "1件の注文", "1行", "주문 1건", "1个订单" are what "one order" and "each row" are in English: no number that somebody has to know. */
+const ONE_OF_THEM = /(?<![\p{N}.,])1\s?(?=[件行人つ個个社回枚通台本冊名点条張张份家位項项笔건명개행장대곳회줄권])/gu
+
 /** A name or a number of this sentence that stands nowhere in the data, or null. */
-export function inventedIn(sentence: string, data: string): string | null {
+export function inventedIn(text: string, all: string): string | null {
+  const [sentence, data] = [withSpaces(text.normalize('NFKC').replace(ONE_OF_THEM, ' ')), withSpaces(all)]
   const known = new Set(wordsIn(data.toLowerCase()))
-  const isKnown = (name: string) => wordsIn(name.toLowerCase()).every((word) => known.has(word))
+  // "顧客_番号は": a name in letters that need no space, with the small word after it
+  const startsKnown = (word: string) => NO_SPACE.test(word) && [...known].some((one) => one.includes('_') && word.startsWith(one))
+  const isKnown = (name: string) => wordsIn(name.toLowerCase()).every((word) => known.has(word) || startsKnown(word))
   const numbers = new Set((data.match(/\d+(?:[.,]\d+)*/g) ?? []).map((number) => number.replace(/[.,]/g, '')))
   for (const groups of sentence.matchAll(QUOTED)) { const name = groups.slice(1).find((one) => one !== undefined)!; if (!isKnown(name)) return name }
   for (const [name] of sentence.matchAll(WITH_A_POINT)) if (/\p{L}/u.test(name) && !isKnown(name)) return name
   for (const word of wordsIn(sentence)) {
     if (/^\d+$/.test(word) || !looksLikeName(word) || KNOWN_SHORTS.has(word.toUpperCase())) continue
-    if (!known.has(word.toLowerCase())) return word
+    if (!isKnown(word)) return word
   }
   // a number inside of a name was looked up with its name
   for (const [number] of sentence.replace(/[\p{L}_$#]+\p{N}[\p{L}\p{N}_$#]*|\p{N}+[\p{L}_$#][\p{L}\p{N}_$#]*/gu, ' ').matchAll(/\d+(?:[.,]\d+)*/g)) if (!numbers.has(number.replace(/[.,]/g, ''))) return number
@@ -185,9 +203,9 @@ export function inventedIn(sentence: string, data: string): string | null {
 /** A sentence of a model for a page, or why nobody may read it: a name or a number in it stands nowhere in `data`, or it is an address, an order or no text at all. */
 export function sentenceOf(value: unknown, { max, lines = 'one', data }: { max: number; lines?: 'one' | 'many'; data: string }): { text: string } | { thrown: 'invented' | 'unusable'; of: string } {
   const text = usableText(value, max, lines)
-  if (text === null || MORE_THAN_TEXT.test(text) || isOrder(text)) return { thrown: 'unusable', of: (typeof value === 'string' ? value : JSON.stringify(value) ?? 'nothing').slice(0, 200) }
+  if (text === null || MORE_THAN_TEXT.test(text) || isOrder(text)) return { thrown: 'unusable', of: startOf(typeof value === 'string' ? value : JSON.stringify(value) ?? 'nothing', 200) }
   const invented = inventedIn(text, data)
-  return invented === null ? { text } : { thrown: 'invented', of: invented.slice(0, 200) }
+  return invented === null ? { text } : { thrown: 'invented', of: startOf(invented, 200) }
 }
 
 interface Said { title?: string; parts: Map<string, ModelSays>; link?: ModelSays }
@@ -196,7 +214,7 @@ interface Said { title?: string; parts: Map<string, ModelSays>; link?: ModelSays
 function checked(answer: Record<string, unknown>, asked: readonly Asked[], thrown: ThrownAway): { said: Map<string, Said>; order: string[] } {
   const throwAway = (why: 'invented' | 'impossible' | 'unusable', what: unknown) => {
     thrown[why]++
-    if (thrown.examples.length < 10) thrown.examples.push((typeof what === 'string' ? what : JSON.stringify(what) ?? 'nothing').slice(0, 200))
+    if (thrown.examples.length < 10) thrown.examples.push(startOf(typeof what === 'string' ? what : JSON.stringify(what) ?? 'nothing', 200))
   }
   const byId = new Map(asked.map((one) => [one.id, one]))
   const wordsFor = (value: unknown, max: number, lines: 'one' | 'many', data: string): string | undefined => {

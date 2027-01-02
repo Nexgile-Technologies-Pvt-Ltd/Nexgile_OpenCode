@@ -10,11 +10,12 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
 import { oftenFor } from '../often.ts'
-import { roleName, type Question } from '../words.ts'
+import type { Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { Answered, Connect } from './Answered.tsx'
 import { AskedText } from './AskedText.tsx'
@@ -24,7 +25,7 @@ import type { HereOnComputerProps } from './HereOnComputer.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 
 /** With the texts that only the computer of an agent needs. */
-const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story', 'runs.value')).HereOnComputer }
+const HERE_ON_COMPUTER = { path: 'inbox/hands', load: async () => (await withLateTexts(import('./HereOnComputer.tsx'), 'computers', 'plans', 'runs.asker', 'runs.fact', 'runs.problem', 'runs.story', 'runs.value')).HereOnComputer }
 
 export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
   const texts = useTexts()

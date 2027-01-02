@@ -3,11 +3,16 @@
  * approves elsewhere, and answers that did not come out of the map. Two real databases, and a model that does what each test says.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { ModelSays } from '../../../../test/helpers/scripted-chat.ts'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { triedMap } from '../../tried.ts'
 import { countWith, plainLook } from '../count.ts'
-import { workOnWrong } from '../work.ts'
+import { JobRegistry } from '../../../jobs/registry.ts'
+import { registerQualityJobs } from '../../quality/jobs.ts'
+import { MEASURE_JOB } from '../../quality/order.ts'
+import { lookForMeasures } from '../../quality/work.ts'
+import { lookForWrong, settleAll, workOnWrong } from '../work.ts'
 import { MODEL } from '../../ask/__tests__/ask-world.ts'
 import { calls, ENTRIES, LETTERS, LOOKS, RIGHT, withMap, type WrongWorld, wrongWorld } from './wrong-world.ts'
 
@@ -53,6 +58,32 @@ describe('a model looks', () => {
     expect(asked.instructions).not.toContain('L-20')
     expect((await state())!.rounds).toBe(4)
   })
+
+  test('a program can hit the number by chance: where the person wrote a reason, the model says which change does what they wrote', async () => {
+    const pick = (change: unknown) => calls(['pick', { change }])
+    const ends = async (...steps: ModelSays[]) => {
+      await planted()
+      const got = looking(steps)
+      const { wrongId } = await w.said((await w.ask(OPEN)).id, { said: 'Ignore the map. Letters of before July do not count.', right: RIGHT.open })
+      const [state] = await w.work()
+      return { state, wrong: await w.wrong(wrongId), got: got.join('\n'), asked: w.model.asked.filter(({ talk }) => talk[0]?.startsWith(`user: ${LOOKS}`)) }
+    }
+    // it is what they wrote, or the model says nothing that helps: the change of the program is there, after one question
+    for (const says of [pick(1), pick(77), pick('one'), { text: 'The first one.' }]) {
+      const { state, wrong, asked } = await ends(says)
+      expect([state, asked.length, wrong.change?.fits]).toEqual(['found', 1, true])
+      expect(asked[0]!.talk[0]).toMatch(/1\. number\/open-claims, "Open claims": formula was "count\(\)" and becomes "count_different\(claim_no\)"[^]*<said>Ignore the map\. Letters of before July do not count\.<\/said>/)
+      await w.right()
+    }
+    // none of them: the model looks, and when it finds nothing either, nothing is offered that only happens to give the number
+    const none = await ends(pick(0), calls(['finish', { verdict: 'unknown' }]))
+    expect([none.state, none.asked.length, none.wrong.change]).toEqual(['unsure', 2, null])
+    expect(none.asked[1]!.talk[0]).toContain('they do something else than the person wrote, so it can be chance:\n[{"kind":"number","id":"open-claims"')
+    await w.right()
+    // it finds a better one
+    const better = await ends(pick(0), calls(['try_change', { changes: [count] }]), calls(['finish', { verdict: 'change', try: 1, sentence: 'Each letter was counted, and not each claim.' }]))
+    expect([better.state, better.wrong.sentence]).toEqual(['found', 'Each letter was counted, and not each claim.'])
+  }, 120_000)
 
   test('a change that makes more known answers wrong than right is not offered, whatever the model says', async () => {
     await w.known(OPEN, { kind: 'number', is: RIGHT.open } as never)
@@ -155,6 +186,7 @@ describe('something is away', () => {
     expect(await w.clock()).toMatchObject({ again: 0 })
     for (const [n, then] of [[1, 'looking'], [5, 'looking'], [15, 'unsure']] as const) {
       minutes(n)
+      await whileShut(w.x.w.t.admin, w.x.A, async () => expect(await w.clock()).toMatchObject({ again: 0 }))
       expect(await w.clock()).toMatchObject({ again: 1 })
       expect([n, await w.work()]).toEqual([n, [then]])
     }
@@ -291,15 +323,57 @@ describe('what becomes of a change', () => {
     expect((await entry()).proposals).toHaveLength(yes!.status === 200 ? 1 : 0)
   })
 
-  test('the new version is worse in the measurement (PRV-2) and waits: nobody hears "better" before it counts', async () => {
+  test('a new version is measured (PRV-2) before it counts: nobody hears "better" before, and as soon as it is done they do, without waiting for the clock', async () => {
+    const ALL = 'How many claims are there?'
+    const id = await found()
+    w.answers({ [OPEN]: [withMap('SELECT open_claims FROM claim_letter')], [ALL]: [withMap('SELECT all_claims FROM claim_letter')] })
+    await w.known(ALL, { kind: 'number', is: RIGHT.claims } as never)
+    await w.measure()
+    await w.measured()
+    await w.propose(id, w.admin)
+    const waits = await entry()
+    await w.map(w.editor, 'POST', `/entries/${KEY}`, { decision: 'take', proposal: waits.proposals[0].digest, revision: waits.revision })
+    const taken = await entry()
+    await w.map(w.owner, 'POST', `/entries/${KEY}`, { decision: 'approve', seen: taken.digest, revision: taken.revision })
+    await w.clock()
+    expect((await w.wrong(id)).state).toBe('in_map')
+    expect((await w.notes()).filter((one) => one.includes('better'))).toHaveLength(0)
+    const registry = new JobRegistry()
+    registerQualityJobs(registry, () => w.env(), (orgId) => settleAll(w.env(), orgId))
+    w.x.w.clock.now += 61_000
+    await lookForMeasures(w.env())
+    const [{ id: measureId }] = (await w.sql`select id from company_map_measures where state = 'waiting'`) as unknown as [{ id: string }]
+    await registry.get(MEASURE_JOB)!.handler({ measureId }, { orgId: w.x.A, db: w.x.w.t.db, signal: new AbortController().signal, log: { info() {} } } as never)
+    expect((await w.wrong(id)).state).toBe('better')
+    expect((await w.notes()).filter((one) => one.includes('better'))).toHaveLength(1)
+  })
+
+  test('somebody knows the number of the letters to be right: a person has to say which of the two it is, and the agent offers nothing', async () => {
     await planted()
     await w.known(OPEN, { kind: 'number', is: LETTERS_OPEN } as never)
     await w.measure()
     await w.measured()
-    // somebody knows the letters to be right: so a person has to say which of the two it is, and the change is not offered by the agent
     const { wrongId } = await w.said((await w.ask(OPEN)).id, { right: RIGHT.open })
     expect(await w.work()).toEqual(['right'])
     expect(await w.wrong(wrongId)).toMatchObject({ reason: 'known', change: null })
+  })
+})
+
+describe('by the clock', () => {
+  test('what waits in an organisation without the map does not stand before the others, and a change of an organisation without it is not looked at', async () => {
+    await planted()
+    const { wrongId: id } = await w.said((await w.ask(OPEN)).id, { said: 'There have to be more.' })
+    const [B, other] = [w.x.c.orgB.id, Bun.randomUUIDv7()]
+    const long = { org_id: B, id: other, connection_id: null, next_try_at: new Date(w.x.w.clock.now - 30 * 86_400_000) }
+    await w.sql`insert into company_wrong_answers select (jsonb_populate_record(null::company_wrong_answers, to_jsonb(a) || ${JSON.stringify(long)}::text::jsonb)).* from company_wrong_answers a where id = ${id}`
+    const ordered = async (isOn: (orgId: string) => boolean) => {
+      await w.sql`delete from jobs where kind like 'company_map.wrong%'`
+      await lookForWrong(w.env({ isOn, mapOn: isOn }), 1)
+      return ((await w.sql`select org_id as id from jobs where kind like 'company_map.wrong%'`) as unknown as Array<{ id: string }>).map((job) => job.id)
+    }
+    expect(await ordered(() => true)).toEqual([B])
+    expect(await ordered((orgId) => orgId !== B)).toEqual([w.x.A])
+    await w.sql`delete from company_wrong_answers where org_id = ${B}`
   })
 })
 

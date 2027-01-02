@@ -26,7 +26,7 @@ export interface DecideLeadsProps {
   onDecide(content: Record<string, unknown>, approve: boolean): Promise<boolean>
 }
 
-export function DecideLeads({ place, field: { field, title, parts, state, proposal }, systems, content, busy, mayApprove, onClose, onDecide }: DecideLeadsProps) {
+export function DecideLeads({ place, field: { field, title, parts, state, proposal, kept: hidden = [] }, systems, content, busy, mayApprove, onClose, onDecide }: DecideLeadsProps) {
   const t = useMapText()
   const id = useId()
   const now = leadIn(content, field)
@@ -44,7 +44,7 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
   }
   const reasonOf = (part: string) => (proposal?.part === part ? proposal.reason : proposal?.but?.part === part ? proposal.but.reason : null)
   const isSame = chosen === now
-  const choice = (part: string | null, name: string, means: string | null, chips: readonly string[]) => (
+  const choice = (part: string | null, name: string, means: string | null, chips: readonly string[], against: string | null = null) => (
     <label key={part ?? ''} className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2.5 text-label-sm has-checked:border-accent has-checked:bg-fill-selected has-focus-visible:ring-2 has-focus-visible:ring-accent" data-lead-choice={part ?? ''}>
       <input type="radio" name={`${id}-part`} checked={chosen === part} disabled={busy} onChange={() => choose(part)} className="mt-0.5 size-4 shrink-0 accent-accent-solid" />
       <span className="flex min-w-0 flex-col gap-0.5">
@@ -53,6 +53,7 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
           {chips.map((chip) => <span key={chip} className={`${CHIP} bg-sunken text-secondary`}>{chip}</span>)}
         </span>
         {means !== null && <span className="text-secondary">{means}</span>}
+        {against !== null && <span data-lead-kept="">{against}</span>}
       </span>
     </label>
   )
@@ -81,7 +82,7 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
           return choice(part, nameIn(systems, part), reason && reasonWords(t, reason), [
             ...(state === 'decided' && part === parts[0] ? [t('companyMap.leading.dialog.now')] : []),
             ...(proposal?.part === part ? [t('companyMap.leading.dialog.proposed')] : []),
-          ])
+          ], hidden.includes(part) ? t('companyMap.leading.dialog.kept') : null)
         })}
         {choice(null, t('companyMap.leading.dialog.nobody'), t('companyMap.leading.dialog.nobodyMeans'), [])}
       </fieldset>

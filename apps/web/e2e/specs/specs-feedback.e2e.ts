@@ -214,7 +214,12 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
 
   // A13: Rotate link; the old link is not found from then on
   await owner.goto(formSettings(team, project.key))
-  await owner.locator('[data-form-rotate-start]').click()
+  let rotated = 0
+  owner.on('request', (one) => { if (one.method() === 'POST' && new URL(one.url()).pathname.endsWith('/feedback-form/rotate')) rotated++ })
+  // the question comes up under the pointer: the second half of a double click does not answer it
+  await owner.locator('[data-form-rotate-start]').dblclick()
+  await expect(owner.locator('[data-form-rotate-confirm]')).toBeEnabled()
+  expect(rotated, 'a double click on "Rotate link" rotates nothing').toBe(0)
   await owner.locator('[data-form-rotate-confirm]').click()
   await expect(owner.locator('[data-form-link]')).not.toHaveValue(link.toString())
   const later = await browser.newContext()

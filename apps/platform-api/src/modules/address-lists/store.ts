@@ -15,6 +15,7 @@ import { knownLanguage, type StoredLanguages } from '../../languages/index.ts'
 import { sha256 } from '../identity/tokens.ts'
 import { isClosed } from '../installation/gate.ts'
 import { ADDRESS_LISTS_CHANNEL } from './address-lists.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Who changes the list, or comes back, for the audit log. */
 export interface Actor {
@@ -144,13 +145,12 @@ const CURSOR = /^(\d{1,15})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 export async function readRefusals(tx: OrgTx, now: Date, { days, q, cursor, limit }: { days: number; q?: string | undefined; cursor?: string | undefined; limit: number }): Promise<{ items: AddressRefusal[]; nextCursor: string | null; total: number }> {
   const after = cursor === undefined ? null : CURSOR.exec(cursor)
   if (cursor !== undefined && !after) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
-  const like = q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null
   const rows = await tx.named('address_lists.refusals')<RefusalRow>`
     with found as (
       select r.id, r.refused, r.caller, r.user_id, u.display_name as name, coalesce(r.app, t.name) as token, host(r.address) as address, r.user_agent, r.times, r.first_at, r.last_at
       from org_address_refusals r left join users u on u.id = r.user_id left join api_tokens t on t.org_id = r.org_id and t.id = r.who
       where r.org_id = ${tx.orgId} and r.last_at > ${new Date(now.getTime() - days * 86_400_000)})
-    , asked as (select * from found where ${like}::text is null or name ilike ${like} or token ilike ${like} or address ilike ${like} or user_agent ilike ${like})
+    , asked as (select * from found where ${holdsWords(tx, tx.fragment`concat_ws(' ', name, token, address, user_agent)`, q)})
     select asked.*, (select count(*)::int from asked) as total from asked
     where ${after ? new Date(Number(after[1])) : null}::timestamptz is null or (last_at, id) < (${after ? new Date(Number(after[1])) : null}::timestamptz, ${after?.[2] ?? null}::uuid)
     order by last_at desc, id desc limit ${limit + 1}`

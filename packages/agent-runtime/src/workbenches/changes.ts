@@ -3,6 +3,7 @@
  * the difference as people know it from a review. It is kept from the moment at which it was read: what a person has seen is what goes out, whatever
  * happens on the workbench meanwhile, because the commit in the question is counted from everything in it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHmac } from 'node:crypto'
 import { checkOut } from '../code/content.ts'
 import { type Changes, CONTENT_SHAPES, type ContentChecks, type ContentShape, MOST_OF_GIT, type PreparedChange, type RunScope } from '../contracts/index.ts'
@@ -296,7 +297,7 @@ function differenceOf(files: ReadonlyArray<ChangedFile & { from?: string }>, { c
     return { ...about, added, removed, hunks: isLong ? [] : hunks, ...(isEndOther && { isEndOther }), ...(isLong && { isLong }) }
   })
   const sum = (field: 'added' | 'removed') => all.reduce((total, one) => total + one[field], 0)
-  return { difference: { files: all, added: sum('added'), removed: sum('removed'), commits: commits.map(({ id, message, author }) => ({ id, title: message.split('\n', 1)[0]!.slice(0, 500), at: author.at.toISOString() })) }, pictures }
+  return { difference: { files: all, added: sum('added'), removed: sum('removed'), commits: commits.map(({ id, message, author }) => ({ id, title: startOf(message.split('\n', 1)[0]!, 500), at: author.at.toISOString() })) }, pictures }
 }
 
 /** As Git tells it: a zero in the first part of it. */

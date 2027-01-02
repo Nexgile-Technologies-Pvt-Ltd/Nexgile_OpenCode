@@ -4,11 +4,11 @@
  *
  * Names only, never a line of code, and none of a file that the agent ignore files keep from models.
  */
-import { readFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import { DICTATION_NAME_MAX_LENGTH, DICTATION_NAMES_MAX } from '@nexgile/shared/dictation'
 import { git, listFiles } from './files'
 import type { ContextIgnore } from './ignore'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 const FILES_MAX = 20_000
 /** Commits whose files count as worked on last. */
@@ -95,7 +95,7 @@ async function declared(root: string, paths: readonly string[], isIgnored: (path
 
 /** The packages that the project's own list names. */
 async function packageNames(root: string): Promise<string[]> {
-  const text = (name: string) => readFile(join(root, name), 'utf8').catch(() => '')
+  const text = (name: string) => readProjectFile(join(root, name)).then((bytes) => bytes.toString('utf8'), () => '')
   const [npm, python, go] = await Promise.all([text('package.json'), text('requirements.txt'), text('go.mod')])
   const names: string[] = []
   try {

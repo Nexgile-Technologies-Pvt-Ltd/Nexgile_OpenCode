@@ -111,11 +111,14 @@ let typedIn: HTMLElement | null = null
 let isKey = false
 const isTypingOn = (): boolean => typedIn !== null && typedIn === document.activeElement && !isKey
 
+/** Safari before 17.4 does not know `checkVisibility`. */
+const isSeen = (field: HTMLElement): boolean => field.checkVisibility?.({ visibilityProperty: true }) ?? field.getClientRects().length > 0
+
 /** Their next letters would go to `target`, where nobody reads them. Not from a field that is locked or hidden by now, nor when a dialog, a menu or a list opens. */
 function wouldTakeLetters(target: HTMLElement): boolean {
   if (!typedIn || !isTypingOn() || typedIn.contains(target)) return false
   const opened = target.closest(OPENED)
-  return (!opened || opened.contains(typedIn)) && !typedIn.matches(':disabled') && !typedIn.closest('[inert]') && typedIn.checkVisibility({ visibilityProperty: true })
+  return (!opened || opened.contains(typedIn)) && !typedIn.matches(':disabled') && !typedIn.closest('[inert]') && isSeen(typedIn)
 }
 
 /**

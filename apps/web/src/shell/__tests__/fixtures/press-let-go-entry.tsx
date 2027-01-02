@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { EntityRow } from '@/components/ui/entity-row'
 import { InlineMenuSurface } from '../../../../../../packages/ui/src/components/ui/InlineMenuSurface'
-import { Combo } from '../../../company-map/write/Combo'
+import { Combo } from '../../Combo'
 
 const PEOPLE = ['Ada', 'Ben', 'Cleo']
 const find = async (words: string) => PEOPLE.filter((one) => one.toLowerCase().includes(words.toLowerCase()))
@@ -28,7 +28,7 @@ function Page() {
   return (
     <main style={{ width: 400 }}>
       {PEOPLE.map((name) => <EntityRow key={name} title={`Chat with ${name}`} onPress={(event) => hear(`row ${name}${event.shiftKey ? ' shift' : ''}${event.button === 2 ? ' menu' : ''}`)} />)}
-      <Combo id="who" label="Who" placeholder="Who" none="Nobody" value="" picked="" disabled={false} find={find} keyOf={(one) => one} optionOf={(one) => one} onChoose={(one) => hear(`field ${one}`)} />
+      <Combo id="who" label="Who" placeholder="Who" none="Nobody" failed="Failed" value="" picked="" disabled={false} find={find} keyOf={(one) => one} optionOf={(one) => one} onChoose={(one) => hear(`field ${one}`)} />
       <button type="button" onClick={openMenu}>Menu</button>
       <p data-heard>{heard.join(', ')}</p>
     </main>

@@ -8,6 +8,7 @@ import { AreaRounds } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { indexWords, passageVectors, type PassageVectorsParts, type VectorModel, VectorProblem } from '../search/index.ts'
 import { addMemoryVectors, addMemoryWords, letGoMemory, type MemoryToRead, type Store, takeMemoryWithoutVector, takeMemoryWithoutWords } from '../store/index.ts'
+import { whereWaits } from '../waiting/index.ts'
 
 /** Without a bell, so often somebody looks for what another program has written, or has left behind. */
 const LOOK_EVERY_MS = 15_000
@@ -45,7 +46,7 @@ export class MemoryReader {
 
   run(signal: AbortSignal): Promise<void> {
     const { areas, clock, onError } = this.parts
-    return this.rounds.run({ clock, everyMs: LOOK_EVERY_MS, areas }, (areaId) => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))), signal)
+    return this.rounds.run({ clock, everyMs: LOOK_EVERY_MS, areas, where: whereWaits(this.parts, 'memory.where', ['memoryToRead']) }, (areaId) => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))), signal)
   }
 
   /** All that is there to do in this area, until there is nothing left or the model does not answer. */

@@ -1,8 +1,15 @@
 /** The tasks that somebody can start with a watched number: those of their own workspaces, as `tasks.triggers.add` lets them (USE-6). */
 import type { Workspace } from '@nexgile/platform-client'
-import type { platform } from '../../shell/platform'
+import { addRouteParts, type platform } from '../../shell/platform'
 import { mayInWorkspace } from '../../cloud/agents/agents-model'
 import type { Task } from './draft'
+
+/** What only the form of a watched number asks for, outside the map's own routes: three small files, and not the schemas of all routes. */
+addRouteParts({
+  'workspaces.list': async () => (await import('@nexgile/platform-client/schemas/workspaces')).WORKSPACE_ROUTES,
+  'tasks.list': async () => (await import('@nexgile/platform-client/schemas/task-starts')).TASK_START_ROUTES,
+  'tasks.triggers.': async () => (await import('@nexgile/platform-client/schemas/task-triggers')).TASK_TRIGGER_ROUTES,
+})
 
 export type WatchClient = Pick<typeof platform, 'call'>
 /** So many workspaces are looked through. A task of another one gets its start on its own page. */

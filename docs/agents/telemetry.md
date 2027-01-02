@@ -180,7 +180,8 @@ The Runtime tries again after a second, then after two, and so on up to once a m
 | `timeout` | No answer within ten seconds |
 | `certificate` | The certificate of the receiver is not signed by somebody that the Runtime trusts, is for another name, or has ended. Set `ca` |
 | `handshake` | No encrypted connection. Often the receiver wants a certificate from the Runtime: set `certificate` and `key` |
-| `proxy` | The proxy of the environment (`HTTPS_PROXY`) does not let it through |
+| `proxy` | The proxy (`network.proxy`, or `HTTPS_PROXY` of the environment) does not let it through |
+| `host_refused` | The settings have a list `network.only`, and the host of the receiver is not in it |
 | `http_401`, `http_503` and others | The receiver answered with this number. An address that sends the caller elsewhere (`http_301`) is not followed |
 | `file_enoent`, `file_eacces`, `file_enospc` | The folder is not there, the program may not write there, or the disk is full |
 

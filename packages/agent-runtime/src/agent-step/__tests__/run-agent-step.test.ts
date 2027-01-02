@@ -1058,13 +1058,13 @@ describe('the gateway can check nothing', () => {
 
   test('at the first try nothing had left: the model hears it and may ask later', async () => {
     // nobody knows whether this passes, such as a check that throws for this one input: no case waits for it
-    for (const tool of ['book-refund', 'get-invoice'] as const) expect(await heard(tool, [away, booked])).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1, 1])
+    for (const tool of ['book-refund', 'get-invoice'] as const) expect(await heard(tool, [away, booked])).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\. You may call it once more later in this step\. /s), 1, 1])
   })
 
   test('a system that did not answer a check is asked again, for five minutes. Then the model hears it', async () => {
     expect(await heard('book-refund', [silent, silent, booked])).toEqual(['done', expect.stringContaining('booked'), 1, 0])
     const [result, told, requests, left] = await heard('book-refund', Array.from({ length: 30 }, () => silent))
-    expect([result, told, requests]).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1])
+    expect([result, told, requests]).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\. You may call it once more later in this step\. /s), 1])
     // 10, 20 and 40 seconds and then every minute, each up to half shorter
     expect(30 - Number(left)).toBeWithin(8, 14)
   })

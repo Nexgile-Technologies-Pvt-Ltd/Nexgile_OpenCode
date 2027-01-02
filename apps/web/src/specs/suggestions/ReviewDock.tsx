@@ -850,7 +850,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (list.length === 0) return
     const to = stepIndex(list.length, index, delta)
     if (to === null) {
-      if (from === 'card') show(list[index]!.id, { focus: 'accept' })
+      // whoever has scrolled away from the last one is led back to it
+      show(list[index]!.id, from === 'card' ? { focus: 'accept' } : {})
       return announce(t(delta > 0 ? 'specs.suggestions.dock.atLast' : 'specs.suggestions.dock.atFirst'))
     }
     const { id } = list[to]!

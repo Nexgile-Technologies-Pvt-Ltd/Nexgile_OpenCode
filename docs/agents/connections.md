@@ -5,7 +5,7 @@ A connection says where a business system is, how the Runtime signs in there, an
 A connection comes from one of two places:
 
 - **The settings file.** Whoever runs the installation writes it. It holds first, and no page changes it until an administrator [takes it over](#take-one-over-from-the-settings-file).
-- **The Runtime itself.** With `features: [connections, settings]` in the area (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
+- **The Runtime itself.** With the parts `connections` and `settings` on in the area, [on the page **New parts**](new-parts.md#turn-a-part-on-and-off) or under `features` in the file (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
 

@@ -23,10 +23,11 @@
  */
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { basename, dirname, join } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
+import { createProjectFile, makeProjectFolder, readProjectText, removeProjectFile, replaceProjectFile, writeProjectFile } from '../agent/core/project-files.ts';
 import { hooksJsonPathFor } from './starter.ts';
 import {
   HOOKS_JSON_MAX_HOOKS,
@@ -94,6 +95,13 @@ export function setHooksJsonWriterForTests(writer: HooksJsonWriter | null): void
   writerOverride = writer;
 }
 
+/** The hooks.json of a scope: whoever reads it has the old or the new one. */
+export function writeHooksJson(scope: HookFileScope, filePath: string, content: string): void {
+  if (scope === 'global' || writerOverride) return writeFileAtomic(filePath, content);
+  makeProjectFolder(dirname(filePath));
+  replaceProjectFile(filePath, content);
+}
+
 /** Write a file atomically: a temp file next to it, then a rename. */
 export function writeFileAtomic(filePath: string, content: string): void {
   if (writerOverride) {
@@ -121,7 +129,7 @@ export function readHookMigrationReport(scope: HookFileScope, projectRoot: strin
   const failed = failures.get(failureKey(scope, projectRoot));
   if (failed) return failed;
   try {
-    const raw = JSON.parse(readFileSync(join(getHooksMigratedDir(scope, projectRoot), HOOK_MIGRATION_REPORT_FILE), 'utf-8')) as HookMigrationReport;
+    const raw = JSON.parse(readProjectText(join(getHooksMigratedDir(scope, projectRoot), HOOK_MIGRATION_REPORT_FILE))) as HookMigrationReport;
     return raw && raw.version === 1 && Array.isArray(raw.items) ? raw : null;
   } catch {
     return null;
@@ -159,18 +167,19 @@ function freeId(base: string, taken: Set<string>): string {
 
 /** Copy a file into the migrated folder, under a name not taken there. `created`: false when an identical copy was there. */
 function copyIntoMigrated(source: string, dir: string, text: string): { path: string; created: boolean } {
-  mkdirSync(dir, { recursive: true });
+  makeProjectFolder(dir);
   const name = basename(source);
   let target = join(dir, name);
   for (let n = 2; existsSync(target); n++) {
     try {
-      if (readFileSync(target, 'utf-8') === text) return { path: target, created: false };
+      if (readProjectText(target) === text) return { path: target, created: false };
     } catch {
       // unreadable: take another name
     }
     target = join(dir, `${name.replace(/\.json$/, '')}.${n}.json`);
   }
-  copyFileSync(source, target);
+  // What was read, and not what may be there by now
+  createProjectFile(target, text);
   return { path: target, created: true };
 }
 
@@ -228,7 +237,7 @@ export function migrateHookFiles(scope: HookFileScope, projectRoot: string, opti
   // The file it merges into: read as text, so its comments stay
   let text = '';
   try {
-    if (existsSync(hooksJsonPath)) text = readFileSync(hooksJsonPath, 'utf-8');
+    if (existsSync(hooksJsonPath)) text = scope === 'global' ? readFileSync(hooksJsonPath, 'utf-8') : readProjectText(hooksJsonPath);
     if (text.trim()) parseHooksJsonText(text);
   } catch (error) {
     return fail(`${hooksJsonPath} is not valid JSON (${error instanceof Error ? error.message : String(error)}); fix it, then Retry`);
@@ -252,7 +261,7 @@ export function migrateHookFiles(scope: HookFileScope, projectRoot: string, opti
     const oldId = basename(name, '.json');
     let original = '';
     try {
-      original = readFileSync(path, 'utf-8');
+      original = readProjectText(path);
     } catch (error) {
       return fail(`${path} could not be read: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -316,7 +325,7 @@ export function migrateHookFiles(scope: HookFileScope, projectRoot: string, opti
       if (copy.created) copies.push(copy.path);
     }
   } catch (error) {
-    for (const copy of copies) rmSync(copy, { force: true });
+    for (const copy of copies) removeProjectFile(copy);
     return fail(`The hook files could not be copied to ${migratedDir}: ${error instanceof Error ? error.message : String(error)}`);
   }
 
@@ -329,10 +338,10 @@ export function migrateHookFiles(scope: HookFileScope, projectRoot: string, opti
       const loadedIds = new Set(check.hooks.map(h => h.hook.id));
       const missing = entries.filter((entry, index) => existing.length + index < HOOKS_JSON_MAX_HOOKS && !loadedIds.has(String(entry.id)));
       if (missing.length) throw new Error(`the merged file would not load ${missing.map(e => `"${String(e.id)}"`).join(', ')}`);
-      writeFileAtomic(hooksJsonPath, next);
+      writeHooksJson(scope, hooksJsonPath, next);
     } catch (error) {
       // The originals stay where they were; the copies are dropped
-      for (const copy of copies) rmSync(copy, { force: true });
+      for (const copy of copies) removeProjectFile(copy);
       return fail(`${hooksJsonPath} could not be written: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -341,7 +350,7 @@ export function migrateHookFiles(scope: HookFileScope, projectRoot: string, opti
   // 3. The originals leave hooks/ (their copies are in hooks.migrated/)
   for (const source of sources) {
     try {
-      rmSync(source.path, { force: true });
+      removeProjectFile(source.path);
     } catch {
       // Left behind: the next start sees it is already migrated (its hash) and only removes it
     }
@@ -370,8 +379,8 @@ export function migrateHookFiles(scope: HookFileScope, projectRoot: string, opti
     }
   }
   try {
-    mkdirSync(migratedDir, { recursive: true });
-    writeFileSync(join(migratedDir, HOOK_MIGRATION_REPORT_FILE), JSON.stringify(report, null, 2) + '\n', 'utf-8');
+    makeProjectFolder(migratedDir);
+    writeProjectFile(join(migratedDir, HOOK_MIGRATION_REPORT_FILE), JSON.stringify(report, null, 2) + '\n');
   } catch {
     // The report is also in the Output panel
   }

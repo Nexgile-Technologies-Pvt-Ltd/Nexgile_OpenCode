@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { Look, OperationToChoose } from '@nexgile/agent-ontology/from-openapi'
 import { lookedFor, written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { useStable } from '../../../shell/use-stable'
@@ -75,7 +76,7 @@ export function Operations({ operations, chosen, busy, onChoose, heading, childr
   const id = useId()
   const [search, setSearch] = useState('')
   const [onlyChosen, setOnlyChosen] = useState(false)
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const words = useDeferredValue(search)
   const found = useMemo(() => foundIn(operations, words), [operations, words])
   const shown = onlyChosen ? found.filter(({ place }) => chosen.has(place)) : found

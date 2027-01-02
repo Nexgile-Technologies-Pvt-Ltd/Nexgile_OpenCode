@@ -26,6 +26,7 @@ import {
   DEV_REAL_AREA,
   AGENTS_DEV_USAGE,
   AGENTS_PORTS,
+  addressIn,
   agentsPorts,
   type AgentsPorts,
   BOX_IMAGE,
@@ -245,6 +246,12 @@ describe('the ports', () => {
     expect(() => agentsPorts({ NEXGILE_DEV_AGENT_CONSOLE_PORT: '7000' }, 'NEXGILE_DEV_AGENTS_PG_PORT=7000\n')).toThrow('are both 7000')
     // the made-up warehouses take more than one, and the website and the indexes stand between them
     expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4171' })).toThrow('NEXGILE_DEV_BUSINESS_PORT is 4171, and NEXGILE_DEV_WAREHOUSES_PORT takes the ports 4160, 4161, 4162, 4163, 4164, 4165, 4171: each part needs ports of its own')
+  })
+
+  test('the address of the Runtime is read from the settings of the start before, so that other ports are no copy of it', () => {
+    const at = (console: number) => addressIn(runtimeSettings({ ...agentsPorts({}), console }, 'client'))
+    expect([at(5182), at(6182)]).toEqual(['http://127.0.0.1:5182', 'http://127.0.0.1:6182'])
+    expect(addressIn('listen: 127.0.0.1:4150\n')).toBeNull()
   })
 
   test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {

@@ -45,7 +45,7 @@ export function Connection({ area, page, known }: OnPage) {
   )
 }
 
-function Connected({ connection: { name, organization, connectedAt, connectedBy, heardAt, refused, clockBehindMs } }: { connection: NonNullable<StudioPage['connection']> }) {
+function Connected({ connection: { name, organization, connectedAt, connectedBy, heardAt, refused, clockBehindMs, areas } }: { connection: NonNullable<StudioPage['connection']> }) {
   const { t, language } = useTexts()
   const now = useNow()
   return (
@@ -57,6 +57,7 @@ function Connected({ connection: { name, organization, connectedAt, connectedBy,
       <p className="text-label break-words text-secondary">{t('studio.connection.by', { name: visible(name), who: visible(connectedBy), at: momentIn(language, Date.parse(connectedAt)) })}</p>
       {refused === null && <p className="text-label text-secondary">{heardAt === null ? t('studio.connection.notHeard') : t('studio.connection.heard', { ago: agoIn(language, now - Date.parse(heardAt)) })}</p>}
       {Math.abs(clockBehindMs) >= FAR_OFF_MS && <p className="text-label">{t(clockBehindMs > 0 ? 'studio.connection.slow' : 'studio.connection.fast', { minutes: String(Math.round(Math.abs(clockBehindMs) / 60_000)) })}</p>}
+      {areas.all > areas.told && <p className="max-w-prose text-label">{t(areas.isThisOne ? 'studio.connection.areas' : 'studio.connection.areas.notThis', { told: areas.told, all: areas.all })}</p>}
     </div>
   )
 }

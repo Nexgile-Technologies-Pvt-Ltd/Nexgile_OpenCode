@@ -149,7 +149,7 @@ describe('the words of a cloud workspace', () => {
     }
     const strings = en as Record<string, string>
     const speaks = Object.keys(strings).filter(key => /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))
-      .filter(key => !/^(?:web|specs)\.|_(?:personalSpace|cloudWorkspace)$/.test(key))
+      .filter(key => !/^(?:web|specs|builtIn\.(?:settings|cowork))\.|_(?:personalSpace|cloudWorkspace)$/.test(key))
     expect(speaks.filter(key => !(key in keeps) && !(`${key}_cloudWorkspace` in strings))).toEqual([])
     expect(Object.keys(keeps).filter(key => !speaks.includes(key))).toEqual([])
     expect(Object.keys(strings).filter(key => key.endsWith('_cloudWorkspace') && /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))).toEqual([])

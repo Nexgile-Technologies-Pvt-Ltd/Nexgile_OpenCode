@@ -13,7 +13,7 @@ import { moveNote } from '@nexgile/shared/chat-moves/note'
 import { pathTurner, type PathMove } from '@nexgile/shared/chat-moves/record'
 import type { ChatMovePack, MoveSystem, PackedFolder, TakenChat } from '@nexgile/shared/chat-moves/types'
 import { placeChat, type PlacedChat } from './chat'
-import { CannotTakeError, choosePlace, differences, makeFolder, makeSubmodule, removePlace, type ChosenPlace } from './git-apply'
+import { CannotTakeError, choosePlace, differences, isSafePath, makeFolder, makeSubmodule, removePlace, type ChosenPlace } from './git-apply'
 import { inFolder } from './git-look'
 import { changeInPlace, chooseInPlace, leaveInPlace } from './in-place'
 import { readManifest } from './manifest'
@@ -244,7 +244,7 @@ async function takeOnce(host: TakeHost, id: string, path: string, { mayJoin, may
     for (const [i, folder] of pack.folders.entries()) differs.push(...(await differences(folder, made[i]!)).map(name => (folder.at ? `${folder.at}/${name}` : name)))
 
     const placeOf = async ({ folder, path: inside }: { folder: number; path: string }): Promise<string> => {
-      const at = inside && !inside.split('/').includes('..') ? inFolder(made[folder]!, inside) : made[folder]!
+      const at = isSafePath(inside) ? inFolder(made[folder]!, inside) : made[folder]!
       // A folder in which only ignored files lay did not come along
       return (await stat(at).catch(() => null))?.isDirectory() ? at : made[folder]!
     }

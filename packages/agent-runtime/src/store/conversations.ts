@@ -333,11 +333,16 @@ export async function isNothingLeft(tx: AreaTx, conversationId: string): Promise
   return row!.is
 }
 
-/** Those whose time is over and that have no open work, those of which nothing is left, and those whose deletion has begun: the oldest first. */
-export async function listConversationsToDelete(tx: AreaTx, now: Date, limit = 100): Promise<Array<Pick<ConversationRow, 'id' | 'state'>>> {
+/** One that is to be deleted. `at`: its place in the order, to go on after it. */
+export type ConversationToDelete = Pick<ConversationRow, 'id' | 'state'> & { at: string }
+
+/** Those whose time is over and that have no open work, those of which nothing is left, and those whose deletion has begun: the oldest first. `after`: the one before them. */
+export async function listConversationsToDelete(tx: AreaTx, now: Date, { after, limit = 100 }: { after?: ConversationToDelete | undefined; limit?: number } = {}): Promise<ConversationToDelete[]> {
   const keepsAll = await keepsAllAfterRestore(tx)
-  return all(await sqlOf(tx)<Pick<ConversationRow, 'id' | 'state'>>`
-    select id, state from conversations c where area_id = ${tx.area} and not case_is_held(area_id, case_id) and (state = 'deleting' or not ${keepsAll}::boolean) and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<ConversationToDelete>`
+    select id, state, until::text as at from conversations c where area_id = ${tx.area} ${after ? part`and (until, id) > (${after.at}::timestamptz, ${after.id})` : part``}
+      and not case_is_held(area_id, case_id) and (state = 'deleting' or not ${keepsAll}::boolean) and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
       or (not exists (select 1 from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id) and not exists (select 1 from conversation_summaries s where s.area_id = c.area_id and s.conversation_id = c.id)))
     order by until, id limit ${limit}`)
 }
@@ -629,7 +634,7 @@ export async function listTurnQuestions(tx: AreaTx, runIds: readonly string[]): 
   if (runIds.length === 0) return []
   const rows = await sqlOf(tx)<Omit<TurnQuestion, 'answeredBy'> & { answeredById: string | null; answeredByName: string | null }>`
     select q.run_id as "runId", q.id, q.request_key as call, q.title, q.role, q.to_people as "toPeople", q.stand_in_role as "standIn", q.stand_in_asked_at as "standInAskedAt", q.about_approval as about, q.asked_by as "askedBy",
-      q.state, q.created_at as at, case when q.stand_in_asked_at is null then q.due_at else q.ends_at end as until, q.ended_at as "endedAt", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", p.name as "answeredByName"
+      q.state, q.created_at as at, case when q.stand_in_asked_at is null then q.due_at else q.ends_at end as until, q.ended_at as "endedAt", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(p) as "answeredByName"
     from questions q left join decisions d on d.area_id = q.area_id and d.question_id = q.id left join people p on p.id = d.person_id
     where q.area_id = ${tx.area} and q.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by q.created_at, q.id`
   return rows.map(({ answeredById, answeredByName, ...row }) => ({ ...row, answeredBy: answeredById === null ? null : { id: answeredById, name: answeredByName ?? '' } }))

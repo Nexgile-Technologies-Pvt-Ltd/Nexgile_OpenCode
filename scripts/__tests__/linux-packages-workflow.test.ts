@@ -168,7 +168,7 @@ describe('linux-packages.yml matrix and wiring', () => {
     const unit = (yaml.load(readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf-8')) as { jobs: Record<string, { steps: Array<{ uses?: string; run?: string }> }> }).jobs.unit!
     const before = (list: Array<{ uses?: string; run?: string }>, match: (step: { uses?: string; run?: string }) => boolean) => {
       const at = list.findIndex(match)
-      return at >= 0 && at < list.findIndex(step => step.run?.includes('bun run test') ?? false)
+      return at >= 0 && at < list.findIndex(step => step.run?.includes('scripts/ci/unit-part.ts') ?? false)
     }
     for (const list of [unit.steps, steps]) {
       expect(before(list, step => step.run === 'npx playwright install --with-deps chromium')).toBe(true)

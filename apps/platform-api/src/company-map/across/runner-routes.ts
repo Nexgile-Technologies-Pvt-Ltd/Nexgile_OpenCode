@@ -46,7 +46,7 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
           const who = await askerNow(tx, { userId: body.personId, isHere: (now) => isIn(now, workspaceId, body.personId) })
           const told = who && (await tellMap(env, tx, who, body.what === 'search' ? { words: body.words } : { names: body.names }, { chosen: body.what === 'search' ? await chosenWords(tx, who.userId) : undefined }))
           if (!told) return NO_MAP
-          const { notes, text, away, meant, ...more } = told
+          const { notes, text, away, meant, names: _, ...more } = told
           return {
             ...more, text: text.slice(0, RUNNER_MAP_LIMITS.textChars), away: away.slice(0, 50).map(({ tables, why }) => ({ tables: tables.slice(0, 200), why: why.slice(0, 1_000) })),
             notes: { items: notes.items.slice(0, RUNNER_DATA_LIMITS.notes).map((note) => noteFor({ ...note, fits: true })), isMore: notes.isMore },

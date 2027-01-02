@@ -12,11 +12,13 @@ import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useLastLook } from '../components/last-look'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useLastWords } from '../hooks/last-words'
 import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { insidePlace } from '../inside'
 import { describedBy, Field } from '../parity/parts'
 import { spreadsheetQuery } from '../spreadsheet'
 import { stateLook, StateSign } from './Matrix'
@@ -41,6 +43,7 @@ export function useSend(onStale: () => void) {
   const [problem, setProblem] = useState<PlaceProblem | null>(null)
   const running = useRef(false)
   const { open, failed } = useLastWords()
+  const { t } = useTranslation()
   async function send(action: () => Promise<void>, names?: readonly string[]) {
     if (running.current) return
     running.current = true
@@ -50,7 +53,7 @@ export function useSend(onStale: () => void) {
     try {
       await action()
     } catch (error) {
-      const found = placesProblem(error, names)
+      const found = placesProblem(error, names && { names, t })
       if (open.current) setProblem(found)
       failed(found, error)
       if (found.stale) onStale()
@@ -308,10 +311,18 @@ export function RenameDialog({ client, params, place, name: was, onClose, onStal
   )
 }
 
-export function DeleteDialog({ client, params, place, name, states, onClose, onStale, onSaved }: DialogProps & { place: string; name: string; /** Features with a state there. */ states: number }) {
+export function DeleteDialog({ client, params, place, name, places, onClose, onStale, onSaved }: DialogProps & { place: string; name: string; places: Places }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
+  const inside = (of: Places) => insidePlace(of, place)
+  const read = async () => {
+    const now = await client.call('specs.places.get', { params })
+    return now.places.some((p) => p.id === place) ? now : null
+  }
+  const { seen, look, since } = useLastLook(places, read, inside)
+  const states = inside(seen).parts.states ?? 0
   const remove = async () => {
+    await look()
     const now = await unlessGone(client.call('specs.places.delete', { params: { ...params, placeId: place } }))
     if (now) return onSaved(now)
     onStale()
@@ -330,6 +341,7 @@ export function DeleteDialog({ client, params, place, name, states, onClose, onS
         </Buttons>
       }
     >
+      {since}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

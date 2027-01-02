@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { addEntry, approve, changeContent, compareDrafts, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type Find, type MapEntry } from '../index.ts'
+import { addEntry, approve, changeContent, compareDrafts, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type EntryContent, type Find, type MapEntry } from '../index.ts'
 import { approved, AT, content, done, FINDER, LATER, LENA, table, tested, TODAY, TOM } from './helpers.ts'
 
 const find = (name: string, more: Record<string, unknown> = {}, ref = 'stockly'): Find => ({ kind: 'object', content: { title: name, source: table(`public.${name}`, ref), fields: { id: { type: 'integer' } }, ...more } })
@@ -252,6 +252,19 @@ describe('names, places and ids', () => {
     expect((await merge(first, [find('limit')])).map.entries.map(({ content: { id } }) => id)).toEqual(['limit', 'limit'])
   })
 
+  test('an object and a thing never get one name, because a question names both as tables and would mean the object (#2427)', async () => {
+    const thing = (id: string): Find => ({ kind: 'thing', content: { id, title: 'Customer', in: { crm: { object: 'customer', key: 'customer_no' } }, source: { kind: 'database', ref: 'crm', place: 'dbo.customers' } } as unknown as EntryContent })
+    const { map } = await merge(EMPTY_MAP, [find('Customer', {}, 'crm'), thing('customer')])
+    expect(map.entries.map(({ kind, content: { id } }) => `${kind}/${id}`)).toEqual(['object/customer', 'thing/customer-2'])
+    expect((await merge(map, [thing('customer'), find('Customer', {}, 'crm')])).map).toEqual(map)
+    // also the other way round, and when somebody took the thing out
+    const first = await start(thing('customer'))
+    expect((await merge(first, [find('Customer', {}, 'crm')])).map.entries.map(({ content: { id } }) => id)).toEqual(['customer', 'customer-2'])
+    const gone = removeEntry(first, 'thing', 'customer', TOM, LATER)
+    if (!gone.ok) throw new Error(gone.message)
+    expect((await merge(gone.map, [find('Customer', {}, 'crm')])).map.entries.map(({ content: { id } }) => id)).toEqual(['customer-2'])
+  })
+
   test('two rules on one page are two entries, and the same page again finds both', async () => {
     const rule = (id: string, quote?: string): Find => ({ kind: 'rule', content: { id, title: id, source: { kind: 'document', ref: 'policy.pdf', place: 'page 4', ...(quote ? { quote } : {}) } } })
     for (const finds of [[rule('a', 'First words.'), rule('b', 'Second words.')], [rule('a'), rule('b')]]) {
@@ -260,6 +273,69 @@ describe('names, places and ids', () => {
       expect((await merge(map, finds)).map).toEqual(map)
       expect((await merge(map, [finds[1]!])).report.unchanged).toEqual(['rule/b'])
     }
+  })
+
+  // In a database the place is a table, and a table has many numbers and links. What comes alone is not the one that is there already
+  const number = (id: string, formula: string, more: Record<string, unknown> = {}): Find => ({ kind: 'number', content: { id, title: id, object: 'order', formula, source: table('shop.orders'), ...more } })
+  const link = (id: string, field: string, more: Record<string, unknown> = {}): Find => ({ kind: 'link', content: { id, title: id, from: { object: 'order', fields: [field] }, to: { object: 'person', fields: ['id'] }, many: 'from', source: table('shop.orders'), ...more } })
+  const PAIRS: ReadonlyArray<readonly [string, Find, Find, (id: string) => Find]> = [
+    ['number', number('turnover', 'sum(total)'), number('paid-back', 'sum(refund)'), (id) => number(id, 'sum(refund)')],
+    ['link', link('bought-by', 'customer_id'), link('sold-by', 'seller_id'), (id) => link(id, 'seller_id')],
+  ]
+  test.each(PAIRS)('a second %s of a table that comes in a list of its own is an entry of its own', async (kind, first, second, called) => {
+    const [one, two] = [`${kind}/${first.content.id}`, `${kind}/${second.content.id}`]
+    const drafted = await start(first)
+    const signed = put(drafted, await approved({ ...only(drafted), content: { ...only(drafted).content, owner: 'role:finance-head' } }))
+    for (const map of [drafted, signed]) {
+      const { map: next, report } = await merge(map, [second], LATER)
+      expect(report).toMatchObject({ added: [two], updated: [], proposed: [], placed: [two] })
+      expect(next.entries[0]).toEqual(map.entries[0]!)
+      // each of them is found again, alone and with the other one, in both orders
+      for (const finds of [[first], [second], [first, second], [second, first]]) expect((await merge(next, finds, LATER)).map).toEqual(next)
+      // what the source says anew goes to the right one
+      const news = await merge(next, [{ ...second, content: { ...second.content, description: 'Said anew.' } }], LATER)
+      expect([...news.report.updated, ...news.report.proposed]).toEqual([two])
+      // another name for the same is no third one, whatever the first one is called meanwhile
+      expect((await merge(next, [called('another-name')], LATER)).report).toMatchObject({ added: [], placed: [two] })
+      expect(await compareDrafts(map, [second], FINDER, LATER)).toMatchObject([{ becomes: 'added', id: second.content.id, before: null }])
+    }
+    // the first one under another name is still the first one
+    expect((await merge(signed, [{ ...first, content: { ...first.content, id: 'new-name', title: 'New name' } }], LATER)).report).toMatchObject({ added: [], proposed: [one] })
+    // that a person took the first one out says nothing about the second one
+    const gone = removeEntry(drafted, first.kind, first.content.id!, TOM, LATER)
+    if (!gone.ok) throw new Error(gone.message)
+    const after = await merge(gone.map, [second], LATER)
+    expect(after.report).toMatchObject({ added: [two], stayRemoved: [] })
+    expect((await merge(after.map, [first, second], LATER)).report).toMatchObject({ added: [], stayRemoved: [one], unchanged: [two] })
+    expect((await merge(after.map, [{ ...first, content: { ...first.content, id: 'new-name' } }], LATER)).report).toMatchObject({ added: [], stayRemoved: [one] })
+  })
+
+  test('of several numbers of a table that a person wrote, each is found by its name or by its formula', async () => {
+    let map: BusinessMap = EMPTY_MAP
+    for (const { content: { id, ...rest } } of [number('turnover', 'sum(total)'), number('paid-back', 'sum(refund)'), number('orders', 'count()')]) {
+      const added = addEntry(map, 'number', { id: id!, ...rest } as never, TOM, AT)
+      if (!added.ok) throw new Error(added.message)
+      map = added.map
+    }
+    const { map: next, report } = await merge(map, [number('paid-back', 'sum(refund) + 0'), number('how-many', 'count()'), number('largest', 'max(total)')], LATER)
+    expect(report).toMatchObject({ added: ['number/largest'], proposed: ['number/paid-back', 'number/orders'], placed: ['number/paid-back', 'number/orders', 'number/largest'] })
+    expect(next.entries.map(({ content: { id, formula } }) => `${id} ${String(formula)}`)).toEqual(['turnover sum(total)', 'paid-back sum(refund)', 'orders count()', 'largest max(total)'])
+    // two finds that say the same are not both the one that is there
+    expect((await merge(map, [number('a', 'count()'), number('b', 'count()')], LATER)).report).toMatchObject({ added: ['number/b'], proposed: ['number/orders'] })
+    // what a person says about a find goes before what its formula says, and the entry that they named is not given to another find
+    const told = await mergeDrafts(map, [number('sold', 'count()'), number('bought', 'sum(refund)')], FINDER, LATER, {}, undefined, new Map([[0, 'number/paid-back']]))
+    expect(told.report).toMatchObject({ placed: ['number/paid-back', 'number/bought'], added: ['number/bought'] })
+    // a place in code is one number: there another formula under another name is that number, as it was before
+    const inCode = (id: string, formula: string) => number(id, formula, { source: { kind: 'code', ref: 'model', place: 'metrics.turnover' } })
+    expect((await merge(await start(inCode('turnover', 'sum(total)')), [inCode('revenue', 'sum(net)')], LATER)).report).toMatchObject({ added: [], updated: ['number/turnover'] })
+  })
+
+  test('the map may call an object otherwise than the find does: the number is the same', async () => {
+    const taken = await start({ kind: 'object', content: { id: 'order', title: 'Order', source: table('public.orders', 'other') } })
+    const finds = [{ kind: 'object' as const, content: { id: 'order', title: 'Order', source: table('shop.orders') } }, number('turnover', 'sum(total)')]
+    const { map } = await merge(taken, finds)
+    expect(map.entries.map(({ kind, content: { id, object } }) => [kind, id, object])).toEqual([['object', 'order', undefined], ['object', 'order-2', undefined], ['number', 'turnover', 'order-2']])
+    expect((await merge(map, [finds[0]!, number('sales', 'sum(total)')], LATER)).report).toMatchObject({ added: [], updated: ['number/turnover'] })
   })
 
   test('one place twice with other words: the first counts, and the report says it', async () => {

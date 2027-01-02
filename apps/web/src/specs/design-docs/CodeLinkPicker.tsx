@@ -18,8 +18,10 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } 
 import { N } from '@nexgile/spec-editor'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
 import type { DesignDocumentSummary, RepositoryPath, SpecProjectRepository } from '@nexgile/platform-client'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
+import { keepsItsPlace } from '../../settings/components/dialog-place'
 import { platform } from '../../shell/platform'
 import { NotRead, useChoices } from '../components/choices'
 import { allRepositories } from '../every-page'
@@ -30,6 +32,7 @@ import { isSuggesting } from '../suggestions/suggest-remote'
 import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
 import { linksView, loadLinks, subscribeLinks } from './links-store'
+import { holdsWords } from '../../shell/find-words'
 
 /**
  * Gives the editor the focus back once a picker's modal dialog is gone. While the dialog is open the rest of the page
@@ -258,7 +261,11 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   useEffect(() => {
     const dialog = ref.current
     showDialog(dialog)
-    return () => dialog?.close()
+    const ends = dialog?.open ? [keepsItsPlace(dialog), fillsFromAbove(dialog)] : []
+    return () => {
+      for (const end of ends) end()
+      dialog?.close()
+    }
   }, [])
 
   const withoutRepository = mode === 'code' && repositoryId === null
@@ -292,9 +299,8 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
           next = found.items.map((p: RepositoryPath) => ({ key: p.path, label: linkText(p.path), detail: p.path, path: p.path, type: p.type }))
         } else {
           designs.current ??= (await client.call('specs.designDocs.list', { params: { orgId, projectId }, query: {} })).items
-          const words = query.toLowerCase().split(/\s+/).filter(Boolean)
           next = designs.current
-            .filter(d => d.id !== documentId && words.every(w => `${d.title} ${d.name}`.toLowerCase().includes(w)))
+            .filter(d => d.id !== documentId && holdsWords(query, d.title, d.name))
             .map(d => ({ key: d.id, label: d.title, detail: d.exportPath, path: d.exportPath, type: 'design' as const }))
         }
         if (stale) return
@@ -371,7 +377,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
                 }}
               />
               {/* the document's own repository can be searched without the list */}
-              <NotRead choices={listed} />
+              <NotRead choices={listed} waits={listed.isReading} />
               <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{mode === 'code' ? t('specs.designDocs.picker.codeLabel') : t('specs.designDocs.picker.designLabel')}</label>
               <input
                 id={`${id}-q`}

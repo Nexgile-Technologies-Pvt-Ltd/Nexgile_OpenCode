@@ -119,7 +119,7 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
               <p className={mayMark ? 'text-label-sm text-secondary' : undefined} data-answer-mark-shown="">{mark === null ? t('studio.judges.people.notMarked') : t(answer.isReady ? 'studio.judges.mark.byWriter' : 'studio.judges.mark.by', { result: resultWords(t, counts, mark), name: nameOr(t, shown.markedBy), time: shown.markedAt ? formatDateTime(shown.markedAt) : '' })}</p>
             )}
             {shown.markIsOld && <p className="text-label-sm text-secondary">{t('studio.judges.mark.old')}</p>}
-            <SaidHere>
+            <SaidHere isResult>
               {value.said.length > 0 && (
                 <section aria-label={t('studio.judges.mark.judgeSaid')} className="flex min-w-0 flex-col gap-2 rounded-lg bg-sunken px-3 py-2" data-judge-said={value.said.length}>
                   <h3 className="text-label-sm font-medium">{t('studio.judges.mark.judgeSaid')}{shown.judged && !shown.judged.agrees && ` ${t('studio.judges.mark.differs')}`}</h3>

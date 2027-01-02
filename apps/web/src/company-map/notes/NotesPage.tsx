@@ -2,6 +2,7 @@
  * The notes and terms beside the company map, `/o/:orgSlug/map/notes` (CMP-6, docs/cloud/company-map-notes.md): what people wrote on databases and in Specs, and what became of each. Those that
  * somebody has to decide about stand first. What is looked for stands in the address, so a link leads to the same list.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText } from 'lucide-react'
@@ -35,7 +36,7 @@ export function askedIn(search: string): { state: CompanyNoteState | null; query
   const [state, entry] = [params.get('state'), params.get('entry')]
   return {
     state: (COMPANY_NOTE_STATES as readonly (string | null)[]).includes(state) ? (state as CompanyNoteState) : null,
-    query: (params.get('query') ?? '').slice(0, COMPANY_NOTE_LIMITS.queryChars), entry: entry !== null && /^[a-z]{1,20}\/[^\s/]{1,64}$/.test(entry) ? entry : null,
+    query: startOf(params.get('query') ?? '', COMPANY_NOTE_LIMITS.queryChars), entry: entry !== null && /^[a-z]{1,20}\/[^\s/]{1,64}$/.test(entry) ? entry : null,
   }
 }
 
@@ -46,7 +47,7 @@ export default function NotesPage() {
   const search = useShellSearch()
   const { state, query, entry } = askedIn(search)
   const [text, setText] = useState(query)
-  const typed = useSettled(text.trim().slice(0, COMPANY_NOTE_LIMITS.queryChars), 250)
+  const typed = useSettled(startOf(text.trim(), COMPANY_NOTE_LIMITS.queryChars), 250)
   const [counts, setCounts] = useState<CompanyNotes['counts'] | null>(null)
   const [isOff, setOff] = useState(false)
   const [said, setSaid] = useState('')
@@ -97,7 +98,7 @@ export default function NotesPage() {
             ))}
           </fieldset>
         )}
-        <p role="status" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
         {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={noteProblem} />}
         {items === null && rows.error === null && <LoadingRows label={t('companyMap.notes.loading')} />}
         {items?.length === 0 && !rows.isOther && <ListEmpty icon={FileText} title={t(isNothing ? 'companyMap.notes.none.title' : 'companyMap.notes.none.found')}>{isNothing && t('companyMap.notes.none.about')}</ListEmpty>}

@@ -45,8 +45,20 @@ export function evidenceOf(texts: readonly string[]): Evidence {
 export function saysDays(texts: readonly string[]): boolean {
   return texts.some((text) => (text.toLowerCase().match(/\d+(?:[.,]\d+)*|[\p{L}\p{M}]+/gu) ?? []).some((word, at, words) => DAYS.some(([name]) => name.test(word)) || (/^(?:days?|tage?n?)$/.test(word) && at > 0 && (/^\d/.test(words[at - 1]!) || COUNT_WORDS[words[at - 1]!] !== undefined))))
 }
+/** "The day on which we count is the first of these 90 days": that day is one of the 90, whatever "at most 90 days old" says before it. */
+export function countsFirstDay(texts: readonly string[], days: number): boolean {
+  const first = new RegExp(`(?<!\\p{L})(?:first|erste[nmrs]?|premier|primero?|primeiro|primo|eerste)(?!\\p{L})[^.;\\d]{0,30}${days}(?![\\d.,]*\\d)`, 'iu')
+  return texts.some((text) => first.test(text))
+}
 /** A currency is named there, whichever it is. */
 export function saysCurrency(texts: readonly string[]): boolean { const said = evidenceOf(texts); return Object.keys(CURRENCY_WORDS).some((code) => said.hasCurrency(code)) }
+const RATE = /(?<!\p{L})(?:rates?|\p{L}*kurs(?:e|es)?|\p{L}*koers|taux|cambio|tasso)(?!\p{L})/iu
+/** What a sentence about currencies says of the rate: "… with the rate [of the month in which the order was placed]". Null: it says nothing of one. */
+export function saidOfRate(text: string): string | null {
+  const at = RATE.exec(text)
+  // a table of the days or months is no thing whose day is meant
+  return at && saysCurrency([text]) ? (text.slice(at.index + at[0].length).split(/[.;]\s/)[0] ?? '').replace(/\p{L}+/gu, (word) => (/^(?:days?|dates?|tage?s?|datums?)$/i.test(word) || DAYS.some(([name]) => name.test(word.toLowerCase())) ? '' : word)) : null
+}
 /** "1,000" is a thousand in one language and one in another, and both are what somebody wrote. */
 function readNumber(text: string): number[] {
   const plain = [text.replaceAll(',', ''), text.replaceAll('.', '').replace(',', '.')].map(Number).filter(Number.isFinite)

@@ -218,6 +218,29 @@ describe('a person lets a failed step go again', () => {
     expect(told.map(({ actor, details }) => ({ actor, details }))).toEqual([{ actor: { kind: 'person', id: 'person-2' }, details: { event: 'late', count: 1, runs: [{ run: runId, step: 'it' }] } }])
   }, 30_000)
 
+  test('the same event once more is not the next one for which the run waits, also when two programs bring it at the same moment', async () => {
+    const waits = (id: string) => `- { id: ${id}, title: ${id}, kind: wait, event: part-paid, key: "'R-2'", deadline: 1d }`
+    const runId = await w.start(flow(`${waits('first')}\n${waits('second')}`))
+    const tell = (eventId?: string) => w.waits.tell({ areaId: 'finance', event: 'part-paid', key: 'R-2', value: {}, ...(eventId && { eventId }), by: { kind: 'person', id: 'person-2' } })
+    const waitsAt = async (step: string) => w.until(async () => (await w.states(runId))[step] === 'waiting' && (await w.t.store.inArea('finance', tx => listWaitsFor(tx, [runId]))).length === 1)
+    // nobody waits yet, so this name is still free
+    expect(await tell('e-0')).toBe(0)
+    await waitsAt('first')
+    expect(await Promise.all([tell('pay-1'), tell('pay-1')])).toEqual([1, 1])
+    await waitsAt('second')
+    // no answer came, and the other system sends it again: it hears what it would have heard, and the second half is still to be paid
+    expect(await tell('pay-1')).toBe(1)
+    await Bun.sleep(50)
+    expect((await w.states(runId)).second).toBe('waiting')
+    const told = async () => (await w.t.store.inArea('finance', (tx) => listAreaEvents(tx))).filter(({ type, details }) => type === 'event.told' && JSON.stringify(details).includes(runId)).map(({ details }) => (details as { runs: unknown }).runs)
+    expect(await told()).toEqual([[{ run: runId, step: 'first' }]])
+    expect(await tell('e-0')).toBe(1)
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    expect([await tell('e-0'), await tell('pay-1'), await tell()]).toEqual([1, 1, 0])
+    // the newest first
+    expect(await told()).toEqual([[{ run: runId, step: 'second' }], [{ run: runId, step: 'first' }]])
+  }, 30_000)
+
   test('an agent begins anew, because its last answer would only fail again', async () => {
     let calls = 0
     w.outside.models = new ScriptedModel(() => (++calls <= 3 ? 'no JSON' : '{"amount":"40.00","reason":"late"}'))
@@ -228,6 +251,22 @@ describe('a person lets a failed step go again', () => {
     expect(await w.over(runId)).toMatchObject({ result: 'done' })
     expect(calls).toBe(4)
     expect(Number((await w.row(runId)).costUsd)).toBeGreaterThan(before)
+  }, 30_000)
+
+  test('a workbench and a computer keep what the attempt before has left there, so the next one rests on what that one had read', async () => {
+    const more = { workbench: 'workbench: { image: python, commands: 9, keep: 1d }', computer: 'browser: { connection: portal, sites: [portal.example.com] }' }
+    for (const [kind, place] of Object.entries(more)) {
+      let calls = 0
+      w.outside.models = new ScriptedModel(() => (++calls === 1 ? { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] } : calls <= 4 ? 'no JSON' : '{"amount":"40.00","reason":"late"}'))
+      const runId = await w.start(flow(`- { id: it, title: It, kind: ${kind}, agent: letter-reader, goal: Look., with: { invoiceId: R-1, letter: Please. }, ${place}, timeout: 5m, budget: { money: { amount: "5.00", currency: EUR } } }`))
+      expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { code: 'answer_invalid' } })
+      expect(await w.engine.retryStep({ runId, step: 'it@end', by: 'otto', reason: 'Once more.' })).toBe('started')
+      expect(await w.over(runId)).toMatchObject({ result: 'done' })
+      // the second attempt has read nothing itself
+      expect([kind, calls]).toEqual([kind, 5])
+      const rests = (await w.kept(runId)).flatMap(({ event }) => (event.type === 'step.finished' && event.result === 'done' ? [event.observationIds] : []))
+      expect([kind, rests]).toEqual([kind, [[expect.stringMatching(/^observation-\d+$/)]]])
+    }
   }, 30_000)
 
   test('a run that a step had started and that failed: a person repairs that one first, then the step', async () => {
@@ -447,7 +486,7 @@ describe('a cancel', () => {
     expect((await w.row(late)).state).toBe('canceled')
     expect(await w.engine.status(late)).toBe('canceled')
     // And after it
-    expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toBeInstanceOf(RunIsOver)
+    await expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toBeInstanceOf(RunIsOver)
   }, 30_000)
 })
 
@@ -554,7 +593,9 @@ describe('events from outside', () => {
     expect(await w.waits.tell({ ...event, areaId: 'sales' })).toBe(0)
     expect(await w.waits.tell(event)).toBe(2)
     for (const id of ids.slice(0, 2)) expect((await w.over(id)).result).toBe('done')
-    expect(await w.waits.tell(event)).toBe(0)
+    // once more: the answer is the same, and nobody hears it again
+    expect(await w.waits.tell(event)).toBe(2)
+    expect(await w.waits.tell({ ...event, eventId: 'e-2' })).toBe(0)
     expect((await w.states(ids[2]!)).it).toBe('waiting')
     await w.cancel(ids[2]!)
   }, 30_000)

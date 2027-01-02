@@ -101,7 +101,7 @@ describe('the email', () => {
     costUsd: '1234.5', runs: 1240, people: 37, before: { costUsd: '1000', runs: 1550 }, firstWord: null, score: null,
     ofRuns: { all: 1240, talks: 311, failed: 31, waited: 4, savedMinutes: 7500 } as UseSums['ofRuns'], ...change,
   }) as UseSums
-  const about = { language: 'en' as const, area: 'Finance', title: null, what: { by: 'agent' as const }, each: 'monday' as const, at: '07:00', days: { from: '2026-12-21', to: '2026-12-27' }, beside: { from: '2026-12-14', to: '2026-12-20' }, total: total(), file: 'xlsx' as const, link: 'https://agents.example.com/areas/finance/cost?time=days', isTest: false }
+  const about = { language: 'en' as const, area: 'Finance', title: null, what: { by: 'agent' as const }, each: 'monday' as const, at: '07:00', days: { from: '2026-12-21', to: '2026-12-27' }, beside: { from: '2026-12-14', to: '2026-12-20' }, total: total(), file: 'xlsx' as const, link: 'https://agents.example.com/areas/finance/cost?time=days', isTest: false, replyTo: null }
 
   test('says the numbers of the whole, against what, and where the rest is', () => {
     expect(letterOf(about)).toEqual({
@@ -122,6 +122,8 @@ The same report on the page:
 https://agents.example.com/areas/finance/cost?time=days
 
 It comes by itself, each Monday at 07:00. You get it because an administrator of the area has chosen you, and because you may see its use. An administrator changes that on the same page.
+
+This email was sent by a program. Nobody reads a reply to it.
 `,
     })
   })
@@ -139,7 +141,7 @@ It comes by itself, each Monday at 07:00. You get it because an administrator of
     expect(subject).toBe('Use by agent: 27 December 2026')
     expect(text).toContain('27 December 2026.\n\nCost: USD\u00a01,234.50\nIn brackets')
     expect(text).toContain('Its file is too large for an email. Save it on the page.')
-    expect(text).toEndWith('You have asked for this one yourself, to see how it looks. Nobody else has got it.\n')
+    expect(text).toEndWith('You have asked for this one yourself, to see how it looks. Nobody else has got it.\n\nThis email was sent by a program. Nobody reads a reply to it.\n')
   })
 
   test('has no line that a name makes', () => {

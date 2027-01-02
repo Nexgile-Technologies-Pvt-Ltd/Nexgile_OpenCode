@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as yaml from 'js-yaml'
+import { MADE_UP_SEARCH } from '../../infra/dev/made-up-sites.ts'
 import { checkWorkflow } from '../ci/workflow-rules.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -27,6 +28,15 @@ describe('web-e2e-workspaces.yml', () => {
     expect(job.strategy.matrix.shard).toEqual(Array.from({ length: parts }, (_, i) => i + 1))
     expect(job.name).toContain(`/${parts}`)
     expect(job.env.NEXGILE_DEV_RUNNERS).toBe('provider')
+  })
+
+  test('runs also those that need the made-up hosts: GitLab, and Azure DevOps, Bitbucket and a search engine under their names', () => {
+    const at = (what: string) => job.steps.findIndex((step) => step.run?.includes(what))
+    expect(job.steps[at('cloud:dev')]!.run).toContain('--gitlab=fake')
+    expect(job.env).toMatchObject({ NEXGILE_E2E_MADE_UP_NAMES: '1', SPECS_WEB_SEARCH_URL: MADE_UP_SEARCH })
+    // it makes the network of the workspaces anew, which Docker refuses while one is in it
+    expect(at('made-up-names.ts up')).toBeGreaterThan(at('cloud:dev'))
+    expect(at('made-up-names.ts up')).toBeLessThan(at('test:e2e:web'))
   })
 
   test('finds the files by the words that a test without a workspace skips with', () => {

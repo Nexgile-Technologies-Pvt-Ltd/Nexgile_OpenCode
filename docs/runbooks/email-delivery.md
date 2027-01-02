@@ -52,6 +52,8 @@ them; do not paste addresses into tickets' public replies or logs either.
 
 1. Is the provider refusing? `sum by (result) (rate(emails_sent_total[5m]))`: many `retry` is the provider (its status
    page, its credentials, `PLATFORM_SMTP_URL`). Loki `| event = "email_send"` lines carry the provider's error code.
+   `SMTP 535` is the login: repair it, and what waits goes out by itself. `535 5.7.139` is Microsoft 365, which takes no
+   password any more ([A mailbox of Microsoft 365](../cloud/notifications.md#a-mailbox-of-microsoft-365)).
 2. Is it our limit? Many `deferred` with a healthy provider means `PLATFORM_EMAIL_MAX_PER_MINUTE` (default 600) is too
    low for a burst (a large organisation's invitations); raise it with a deploy if the provider's own limit allows.
 3. Is the worker running? `email_outbox_pending` that never moves and no `email_send` lines: the worker role is down

@@ -4,6 +4,7 @@
  */
 import { StringDecoder } from 'node:string_decoder'
 import type { DraftModel } from '@nexgile/agent-ontology/from-sql'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Call, Option, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
 import { addressOf, noAnswer, NoAnswer, sender } from './http.ts'
@@ -72,7 +73,7 @@ export function openModel({ options }: Call, { env }: Surroundings, pause = (ms:
   if (key && /[^\x21-\x7e]/.test(key)) throw wrongUse(`The variable ${variable} holds signs that no key has.`)
   const open = sender(base, env)
   /** A service can repeat the key in an error, or its first and last signs: "****1f2e". */
-  const said = (text: string): string => (key ? text.replaceAll(key, '…').replace(/[\w-]*\*{3,}[\w-]*/g, '…') : text).slice(0, 500)
+  const said = (text: string): string => startOf(key ? text.replaceAll(key, '…').replace(/[\w-]*\*{3,}[\w-]*/g, '…') : text, 500)
 
   const send = (body: string): Promise<Answer> =>
     new Promise((resolve, reject) => {

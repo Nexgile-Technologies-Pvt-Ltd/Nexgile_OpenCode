@@ -134,7 +134,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 
 | Setting | What it says |
 | --- | --- |
-| `server` | Nexgile, as people open it. |
+| `server` | Nexgile, as people open it. When the installation gets another address, write the new one here: it stays the same machine, with its workspaces. |
 | `name` | For the first pairing. Afterwards the page says how the machine is called. |
 | `labels` | Words by which your organisation tells machines apart: letters, digits, `.`, `-`, `_`. |
 | `proxy`, `noProxy` | The company's proxy, and what is reached without it. Without them `HTTPS_PROXY` and `NO_PROXY` of the service's environment count (`/etc/nexgile-machine/environment`). |
@@ -143,6 +143,8 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `limits` | How many processors and how much memory all workspaces together get, for a machine that also does something else. Without it the whole machine. |
 | `network.only` | Of the hosts that your organisation allows, workspaces here reach these only: `host`, `*.domain`, `host:port`. |
 | `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
+| `network.windows` | Only for [a computer with Windows](own-machines-windows-macos.md#the-settings-of-both). |
+| `network.macos` | Only for [a Mac](own-machines-windows-macos.md#the-settings-of-both). |
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
 | `graphics` | Which [graphics cards](#graphics-cards) workspaces get, and an image with more libraries for them. |
 | `phones` | `true`: workspaces from the size `large` on may use the processor's virtualisation, without which no [phone](phone-apps.md#a-machine-for-it) starts in them. Off by default. |

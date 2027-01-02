@@ -60,6 +60,8 @@ const FINE_BELOW = 0.8
 const SLOW_WITHIN_MS = 60 * MINUTE
 /** Tries that are over stay on the page of the alerts for a day: whoever comes in the morning sees the night. */
 const TRIES_WITHIN_MS = DAY
+/** Calls that go wrong are counted so far back: longer than an alert can wait before it tells somebody. */
+const CALLS_WITHIN_MS = 31 * DAY
 /** A test of a connection says nothing about now when it is older. */
 export const TEST_COUNTS_MS = 5 * MINUTE
 /** Over so many days the judges' scores are looked at, as on the page Quality. */
@@ -179,8 +181,8 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     }
     case 'ends_soon':
       return known((await listEndingThings(tx, new Date(now.getTime() + when.days * DAY))).flatMap(({ code, about, until }) => (
-        // of a named secret somebody hears 30, 7 and 1 days before, whatever the alert says of the others (TOL-1)
-        code !== RENEW_TROUBLE && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
+        // of what has a day that somebody wrote down people hear 30, 7 and 1 days before, whatever the alert says of the others (TOL-1)
+        code !== RENEW_TROUBLE && about.days === undefined && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])
@@ -188,9 +190,9 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     case 'tries_over':
       return known((await listTriesToTell(tx, ago(TRIES_WITHIN_MS))).map((one) => ({ about: { run: one.run, ...(one.of !== null && { try: String(one.of) }) }, found: foundOfTries(one), since: one.at })))
     case 'calls_wrong':
-      return known((await listCallsWrong(tx, { usual: USUAL_FAILED, package: CALL_PACKAGE })).map(({ triggerId, what, title, times, problem, status, tookMs, since }) => ({
+      return known((await listCallsWrong(tx, { usual: USUAL_FAILED, package: CALL_PACKAGE, from: ago(CALLS_WITHIN_MS) })).map(({ triggerId, what, title, times, isMore, problem, status, tookMs, since }) => ({
         about: { schedule: triggerId, what },
-        found: { title, ...(what === 'failed' && { times }), ...(what === 'failed' && problem !== null && { problem }), ...(status !== null && { status }), ...(tookMs !== null && { tookMs }) },
+        found: { title, ...(what === 'failed' && { times, ...(isMore && { isMore: true }) }), ...(what === 'failed' && problem !== null && { problem }), ...(status !== null && { status }), ...(tookMs !== null && { tookMs }) },
         since,
       })))
   }
@@ -202,7 +204,7 @@ const foundOfTries = ({ title, plannedAt, why, state, isSchedule, tries, nextAt 
   tries: tries.map(({ number, at, failedAs, step, system }) => ({ number, at: at.toISOString(), as: failedAs ?? 'other', ...(step !== null && { step }), ...(system !== null && { system }) })),
 })
 
-const WHAT_ENDS: Record<string, string> = { [RENEW_TROUBLE]: 'named_secret', 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }
+const WHAT_ENDS: Record<string, string> = { [RENEW_TROUBLE]: 'named_secret', 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent', 'channel.certificate_ends': 'bot_certificate', 'model.certificate_ends': 'model_certificate', 'event_address.certificate_ends': 'sender_certificate', 'settings.ends_soon': 'setting' }
 
 /** What judges found since the last message of a day, without what is critical: that was told at once. Null: nothing, or it is too early. The cause is there until the end of the day, so that a program that starts late tells it too. */
 async function ofTheDay(tx: AreaTx, when: Extract<AlertWhen, { kind: 'finding' }>, now: Date, { alert, timeZone }: Pick<AroundCauses, 'alert' | 'timeZone'>): Promise<Cause | null> {

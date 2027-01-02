@@ -9,6 +9,7 @@
 import { mapCheckWith, runAlone, wrongUse, type Call, type SystemCalls } from '@nexgile/adk/cli'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { askSeveral, checkCalls, INPUTS } from '@nexgile/agent-runtime/ontology-checks'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { valueOfFile, type PackageFiles } from '@nexgile/agent-spec/files'
 import { ConnectionsSchema, type ConnectionKind } from '@nexgile/agent-spec/schema'
 import { openConnectionFile, yamlIn, type OpenedConnection } from './connection-file.ts'
@@ -80,7 +81,7 @@ function inputsIn(path: string): Map<string, JsonObject[]> {
   if (!isGroup(file)) throw new WrongCall(`${path}: it needs a name and an input for each entry, such as "read/get-invoice: { invoiceId: INV-7 }".`)
   return new Map(Object.entries(file).map(([key, value]) => {
     const all = Array.isArray(value) ? value : [value]
-    if (!/^(read|action)\/[a-z0-9-]+$/.test(key)) throw new WrongCall(`${path}: "${key.slice(0, 80)}" is no read and no action. Write read/get-invoice, or action/book-refund.`)
+    if (!/^(read|action)\/[a-z0-9-]+$/.test(key)) throw new WrongCall(`${path}: "${startOf(key, 80)}" is no read and no action. Write read/get-invoice, or action/book-refund.`)
     if (all.length === 0 || !all.every(isGroup)) throw new WrongCall(`${path}: the input for ${key} is a group of fields, such as { invoiceId: INV-7 }, or a list of them.`)
     if (all.length > INPUTS) throw new WrongCall(`${path}: ${key} has ${all.length} inputs, and ${INPUTS} are possible.`)
     if (key.startsWith('action/') && all.length > 1) throw new WrongCall(`${path}: ${key} has ${all.length} inputs. Its check is asked once, so give it one.`)

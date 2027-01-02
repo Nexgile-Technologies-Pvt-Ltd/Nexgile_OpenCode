@@ -13,6 +13,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useMoreAgain } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -65,6 +66,8 @@ export function LearningReadsPanel(p: LearningReadsPanelProps) {
       setBusy(false)
     }
   }
+  const cursor = state.status === 'ready' ? state.nextCursor : null
+  useMoreAgain('learning-reads', state.status === 'ready' ? state.items.length : null, cursor && !busy && problem === null ? () => void more(cursor) : null)
   return <LearningReadsView orgSlug={p.orgSlug} projectKey={p.projectKey} now={p.now} state={state} busy={busy} problem={problem} onRetry={() => void read()} onMore={(cursor) => void more(cursor)} />
 }
 

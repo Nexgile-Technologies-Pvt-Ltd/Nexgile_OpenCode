@@ -26,7 +26,7 @@ const folder = mkdtempSync(join(tmpdir(), 'writes-on-'))
 let files = 0
 
 /** A form with one field. `becomes` is what the page does with the field as soon as the answer to its question after the change is there. */
-const lostWith = async (becomes: string, { window: isWindow = false, atOnce = '', first = '' } = {}): Promise<LostWords[]> => {
+const lostWith = async (becomes: string, { window: isWindow = false, atOnce = '', first = '', stands = undefined as string | undefined } = {}): Promise<LostWords[]> => {
   const file = join(folder, `${++files}.jsonl`)
   const context = await withWritingOn(browser as Browser, file).newContext()
   // a browser opens its contexts as before for the next test
@@ -53,7 +53,9 @@ const lostWith = async (becomes: string, { window: isWindow = false, atOnce = ''
     await page.waitForSelector('[data-done]')
     await page.waitForTimeout(900)
     // the letter is taken away again
-    expect(await page.evaluate(`document.querySelector('input')?.value ?? ''`)).not.toContain('ʘ')
+    const now = await page.evaluate(`document.querySelector('input')?.value ?? ''`)
+    expect(now).not.toContain('ʘ')
+    if (stands !== undefined) expect(now).toBe(stands)
     return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as LostWords) : []
   } finally {
     await context.close()
@@ -80,10 +82,22 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_WRITES_ON', () => {
     // the letter goes into the first one
     const first = "document.body.prepend(Object.assign(document.createElement('textarea'), { ariaLabel: 'Note' }))"
     expect(await lostWith("title.value = 'Mine'", { atOnce: "title.value = 'Old'", first, window: true })).toEqual([{ ...LINE, when: 'after', how: 'before', shows: 'Old' }])
+    // and a list, in which nobody writes
+    const list = "document.body.append(Object.assign(document.createElement('select'), { ariaLabel: 'How often', innerHTML: '<option>day<option selected>week' }))"
+    const choose = (what: string) => `document.querySelector('select').value = '${what}'`
+    expect(await lostWith(choose('week'), { atOnce: choose('day'), first: list })).toEqual([{ ...LINE, field: 'How often', when: 'after', how: 'before', shows: 'day' }])
+  }, 30_000)
+
+  test('the letter goes alone: a question that was sent does not come back, and it goes from a field that was built anew too', async () => {
+    // a chat takes out what it sent, and leaves what was written meanwhile
+    expect(await lostWith('', { atOnce: "title.value = title.value.replace('Mine', '')", stands: '' })).toEqual([])
+    expect(await lostWith('title.outerHTML = `<input value="${title.value}">`', { stands: 'Mine' })).toEqual([])
   }, 30_000)
 
   test('a form that keeps the words says nothing, and behind a window nobody writes', async () => {
     expect(await lostWith('')).toEqual([])
+    // the whole group of fields is locked, and goes: nobody could write in it
+    expect(await lostWith('title.remove()', { first: "const group = Object.assign(document.createElement('fieldset'), { disabled: true }); title.replaceWith(group); group.append(title)" })).toEqual([])
     expect(await lostWith('', { window: true })).toEqual([])
   }, 30_000)
 

@@ -81,8 +81,10 @@ export interface CheckNow {
   by: NewsPerson | null
   at: Date
   link: string | null
-  /** It ran the code of a fork. */
+  /** It ran the code of a fork, or of a commit of which nobody can say that it is none. */
   isOfFork: boolean
+  /** What began it can be done by people who may only read, such as a comment: whoever it was is asked about. */
+  isOfAnybody?: true
 }
 
 export interface ReleaseNow {

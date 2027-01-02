@@ -38,6 +38,7 @@ export interface InboxTimes {
 export interface PersonInArea {
   id: string
   name: string
+  /** At which they are reached today. Null too when somebody else has their address by now (`address_of`). */
   email: string | null
   /** False once the account is turned off. */
   active: boolean
@@ -49,7 +50,7 @@ const toPerson = (row: RawPerson): PersonInArea => ({ ...row, roles: row.roles ?
 
 export async function getPersonInArea(tx: AreaTx, personId: string): Promise<PersonInArea | null> {
   const [row] = await sqlOf(tx)<RawPerson>`
-    select p.id, p.name, p.email, p.deactivated_at is null as active,
+    select p.id, p.name, address_of(p) as email, p.deactivated_at is null as active,
       (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
     from people p where p.id = ${personId}`
   return row ? toPerson(row) : null
@@ -66,7 +67,7 @@ export async function groupsOfPerson(tx: AreaTx, personId: string): Promise<stri
 /** How many of these groups, email addresses or roles somebody has who has a role in the area. */
 export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 'roles', values: readonly string[]): Promise<number> {
   const [row] = await sqlOf(tx)<{ count: number }>`
-    with here as (select r.role, p.id, p.email from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null),
+    with here as (select r.role, p.id, address_of(p) as email from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null),
       asked as (select distinct value from jsonb_array_elements_text(${JSON.stringify(values)}::text::jsonb) value)
     select count(*)::int as count from asked where case ${kind}::text
       when 'roles' then exists (select from here where here.role = asked.value)
@@ -77,21 +78,27 @@ export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 
 
 /**
  * Which of these addresses, all in small letters, are of somebody who has left: their account is closed, or somebody took the last role they had in
- * the area. Whoever was only not here for long, and lost the roles of their groups by that, still reads their emails.
+ * the area. Whoever was only not here for long, and lost the roles of their groups by that, still reads their emails. So does a new colleague who has the
+ * address now.
  */
 export async function addressesOfLeft(tx: AreaTx, addresses: readonly string[]): Promise<Set<string>> {
+  // the record is read once for all of them: no index finds in it what was said of one person
   const rows = await sqlOf(tx)<{ address: string }>`
-    select lower(p.email) as address from people p where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb)))
-      and (p.deactivated_at is not null or (not exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id)
-        and (select not e.details ? 'away' from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id
-          order by e.number desc limit 1)))`
+    with asked as materialized (
+      select p.id, lower(p.email) as address, p.deactivated_at is not null as is_closed, exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as has_role from people p
+      where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb))) and address_taken_at(p) is null),
+    last as (
+      select distinct on (e.details ->> 'person') e.details ->> 'person' as person, not e.details ? 'away' as is_said from area_events e
+      where e.area_id = ${tx.area} and e.type = 'role.taken' and e.details ->> 'person' in (select id from asked where not is_closed and not has_role) order by e.details ->> 'person', e.number desc)
+    select a.address from asked a left join last l on l.person = a.id
+    group by a.address having bool_and(a.is_closed or (not a.has_role and coalesce(l.is_said, false)))`
   return new Set(rows.map(({ address }) => address))
 }
 
 /** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
 export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
   const rows = await sqlOf(tx)<RawPerson>`
-    select p.id, p.name, p.email, p.deactivated_at is null as active,
+    select p.id, p.name, address_of(p) as email, p.deactivated_at is null as active,
       (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
     from people p where p.directory_id = ${directoryId} limit 2`
   return rows.length === 1 ? toPerson(rows[0]!) : null
@@ -109,8 +116,8 @@ export async function listPeopleFor(tx: AreaTx, who: { roles: readonly string[];
         select h.id from (select distinct value from jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb) value) n
           cross join lateral (select r.person_id as id from area_roles r where r.area_id = ${tx.area} and r.role = n.value offset 0) h
         union select h.id from named n cross join lateral (select p.id from people p where p.id = n.value offset 0) h
-        union select h.id from named n cross join lateral (select p.id from people p where lower(p.email) = lower(n.value) offset 0) h)
-    select p.id, p.name, p.email, true as active, r.roles
+        union select h.id from named n cross join lateral (select p.id from people p where lower(p.email) = lower(n.value) and address_taken_at(p) is null offset 0) h)
+    select p.id, p.name, address_of(p) as email, true as active, r.roles
     from found f
       cross join lateral (select * from people one where one.id = f.id and one.deactivated_at is null offset 0) p
       cross join lateral (select array_agg(distinct a.role) as roles from area_roles a where a.area_id = ${tx.area} and a.person_id = p.id) r
@@ -253,7 +260,7 @@ export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit =
     select a.id from this join approvals a on a.area_id = ${tx.area} and a.state = 'open' and a.goes_at is null and a.role = this.role and a.rule = this.rule and a.effect = this.effect
     -- the run of each open one, and not all runs of the workflow to find the open ones among them
     where (select r.package = this.package and r.workflow = this.workflow from runs r where r.area_id = a.area_id and r.id = a.run_id)
-    order by a.due_at, a.id limit ${limit}`
+    order by a.id <> ${approvalId}, a.due_at, a.id limit ${limit}`
   const place = new Map(rows.map((row, index) => [row.id, index]))
   return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
@@ -453,8 +460,8 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
   const rows = await sqlOf(tx)<RawQuestion>`
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
-      q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
-      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", answerer.name as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
+      q.about_approval as "aboutApproval", q.asked_by as "askedBy", shown_name(asker) as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
+      q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(answerer) as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
       q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
     from questions q
@@ -575,26 +582,30 @@ export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<Ans
 async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<AnswerFile[]> {
   return all(await sqlOf(tx)<AnswerFile>`
     select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.reading, f.added_at as "addedAt",
-      q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
+      q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select shown_name(p) from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.state <> 'gone' and ${which} order by f.added_at, f.id`)
 }
 
 /**
- * The approvals and the questions of a case whose words or values name this file, the 100 newest. One whose words are so many that they lie in
- * the object store comes too, because nobody has read them here.
+ * The approvals and the questions of a case whose words or values name this file, 100 of them: first those that ask one of `names` (`namesOf` a person), and of these
+ * the open ones and then the newest. A case of a thousand approvals of one list names it in each of them, and whoever decides about the first ones has to read it too.
+ * One whose words are so many that they lie in the object store comes too, because nobody has read them here.
  */
-export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: string; questionId: string }): Promise<{ approvals: string[]; questions: string[] }> {
+export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: string; questionId: string }, names: readonly string[]): Promise<{ approvals: string[]; questions: string[] }> {
   const rows = await sqlOf(tx)<{ kind: 'approval' | 'question'; id: string }>`
     with runs_of as materialized (select id from runs where area_id = ${tx.area} and case_id = ${file.caseId}), named as (
-      select 'approval' as kind, a.id, a.created_at from runs_of r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id where a.request is null or strpos(a.request::text, ${file.id}) > 0
+      select 'approval' as kind, a.id, a.created_at, a.role, a.stand_in_role, a.state from runs_of r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id where a.request is null or strpos(a.request::text, ${file.id}) > 0
       union all
-      select 'question', q.id, q.created_at from runs_of r join questions q on q.area_id = ${tx.area} and q.run_id = r.id
+      select 'question', q.id, q.created_at, q.role, q.stand_in_role, q.state from runs_of r join questions q on q.area_id = ${tx.area} and q.run_id = r.id
       where q.id <> ${file.questionId} and (q.request is null or strpos(q.request::text, ${file.id}) > 0))
-    select kind, id from named order by created_at desc, id desc limit 100`
+    select kind, id from named order by ${asksOneOf(tx, names)} desc, state = 'open' desc, created_at desc, id desc limit 100`
   const of = (kind: string) => rows.filter(row => row.kind === kind).map(({ id }) => id)
   return { approvals: of('approval'), questions: of('question') }
 }
+
+/** Whether an approval or a question asks one of these names, or has one of them as its stand-in. */
+const asksOneOf = (tx: AreaTx, names: readonly string[]) => partOf(tx)`coalesce(role = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))) or stand_in_role = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))), false)`
 
 /** The approvals of a case that somebody still has to give and that name one of these files, the oldest first. One whose values lie in the object store names none. */
 export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: string; files: readonly string[] }): Promise<Array<{ id: string; role: string; file: string }>> {
@@ -604,12 +615,12 @@ export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: 
     where r.area_id = ${tx.area} and r.case_id = ${caseId} and strpos(a.request::text, f.id) > 0 order by a.created_at, a.id, f.id limit 100`)
 }
 
-/** The approvals that show this file (`listFilesBehind`), the 100 newest. `runId`: the run that began with it, or has made it. */
-export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }): Promise<string[]> {
+/** The approvals that show this file (`listFilesBehind`), 100 of them in the same order. `runId`: the run that began with it, or has made it. */
+export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }, names: readonly string[]): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`
     with recursive ${runFamily(tx, runId)}
     select a.id from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
-    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0 order by a.created_at desc, a.id desc limit 100`
+    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0 order by ${asksOneOf(tx, names)} desc, a.state = 'open' desc, a.created_at desc, a.id desc limit 100`
   return rows.map(({ id }) => id)
 }
 
@@ -671,7 +682,7 @@ export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
 /** Everything that was said about an approval, in the order of time. */
 export async function listDecisions(tx: AreaTx, approvalId: string): Promise<DecisionRow[]> {
   return all(await sqlOf(tx)<DecisionRow>`
-    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
+    select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.channel, d.goes_at as "goesAt", d.turn, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.turn, d.id`)
 }
 
@@ -714,7 +725,7 @@ export async function listWantedInstead(tx: AreaTx, runId: string): Promise<Arra
 export async function listVotes(tx: AreaTx, approvalIds: readonly string[]): Promise<Array<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>> {
   if (approvalIds.length === 0) return []
   return all(await sqlOf(tx)<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>`
-    select d.approval_id as "approvalId", coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.at from decisions d join people p on p.id = d.person_id
+    select d.approval_id as "approvalId", coalesce('outside:' || d.outside_id, d.person_id) as person, shown_name(p) as "personName", d.answer, d.at from decisions d join people p on p.id = d.person_id
     where d.area_id = ${tx.area} and d.approval_id = any(array(select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))) and d.answer in ('yes', 'no')
       and not exists (select 1 from decisions later where later.area_id = d.area_id and later.approval_id = d.approval_id and later.person_id = d.person_id and later.answer in ('yes', 'no') and later.turn > d.turn)
     order by d.at, d.id`)

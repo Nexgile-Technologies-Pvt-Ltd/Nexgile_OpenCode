@@ -24,7 +24,7 @@ describe('an email to somebody outside, in every mail program', () => {
   })
 
   test('the email with a code has no button and no link', () => {
-    const { html, text } = codeMail({ language: 'en', code: '123456', minutes: 10, area: 'Finance' })
+    const { html, text } = codeMail({ language: 'en', code: '123456', minutes: 10, area: { name: 'Finance' } })
     expect(html).not.toContain('href')
     expect(text).toContain('123 456')
   })

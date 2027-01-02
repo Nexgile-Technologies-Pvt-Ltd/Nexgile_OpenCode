@@ -56,8 +56,35 @@ fields:
   entry too, before anybody approves it.
 - `examples` are for the model that puts a question together. Made-up ones are as good as real ones. A column with `personal: true` or `never` can
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
+- A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
 - Two tables of the same name in two schemas are two objects with two ids, and need two titles.
+
+### Days that are kept as digits
+
+Many older systems, among them most ERP systems, keep a day as `20261104`: a whole number or a text of eight signs. For a database this is a number
+like every other one. `written` says what it is, and the column counts as a day everywhere: a month, a quarter, "before March", the newest day, the
+days between two columns.
+
+```yaml
+fields:
+  invoice_day: { type: string, format: date, nullable: true, written: yyyymmdd, title: Invoice day, column: REDAT, agents_may: [show, group] }
+```
+
+| `written` | In the source stands | Columns |
+| --- | --- | --- |
+| `yyyymmdd` | `20261104` | whole numbers, amounts without a part behind the point, texts |
+| `yyyy-mm-dd` | `2026-11-04` | texts |
+
+- **What is no day there is an empty field.** Such systems write `0`, `00000000` or spaces for "not yet". These rows are in no month and count like
+  a real day that is missing, and so does a 30 February.
+- `99991231` is a day. Many systems write it for "without an end", and "until after today" finds it.
+- An index of the company is used: a month asks for everything from `20261101` to `20261130`, and no row is changed first.
+- A column that holds real days by now still works with `written`. A whole number with `yyyy-mm-dd` is an error that names the column.
+- Another order, such as `04112026` or `041126`, cannot be said here. Let the database give a day, for example in a view.
+
+[The draft](#draft-from-the-database) finds such columns by itself. In Studio and in the company map you say it in the form of the column, under
+"Other words and examples".
 
 ### Which rows a person sees
 
@@ -146,13 +173,36 @@ rates: { object: rate }                                     # an amount in dolla
 - **Each sum is worked out at its own table, and only the results are put together.** `sum(net_amount) - sum(order_line.pieces * order_line.cost)` goes through the
   orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
   lines never counts three times.
-- **`count()` counts things.** A claim with three letters is one claim.
+- **`count()` counts things.** A claim with three letters is one claim, and a letter without the number of a claim is none. A sum and an average have what stands in such a row all the same, so that nothing is missing in them.
+- **Who did something counts once.** `count_different(customer_no)` over the customer, with `where: order.state != "cancelled"` or with `day: order.ordered_on`, counts the customers
+  with such an order: each of them once, however many orders there are, and also when a customer has an old and a new number. The same holds for `min` and `max`. A sum of a field
+  of the customer is refused there, because it would count once for each order. A condition that somebody without any order fulfils too, such as `is_missing(order.order_no)` or
+  `region == "North" or order.state == "open"`, is refused as well: over the orders nobody finds them. Who has none is the difference of two counts:
+  `count_different(customer_no) - count_different(customer_no, not is_missing(order.order_no))`.
 - **`where` holds for every number in the formula.** What it names has to be something that each of them leads to.
 - **Each number has its own day.** "Claims for each 1,000 orders by month" takes the claims that were written and the orders that were placed in the same month.
   A month begins by a clock, so sources that hold times need the same `time_zone`. When one of them says another one, or none, there are no months, and the answer says which
   file to change.
 - **Before a source begins there is no number, and not 0.** When the warehouse has parcels since January 2026, the share of the shipping cost in 2025 has none. Without a time the
   answer says since when each source counts.
+
+**A number that looks back.** "Active customers" are those with an order in the last 90 days. That is a rule of the company, and not a time that somebody asks for, so it
+stands in the number and not in the head of whoever asks:
+
+```yaml
+id: active-customers
+title: Active customers
+thing: order
+formula: count_different(customer)
+day: ordered_on
+looks_back: 90 days                                         # or 4 weeks, 12 months, 2 quarters, 1 year
+```
+
+- **The days are set by the program, and no model works them out.** They end with the last day that somebody asks for, and with today when nobody names one or the time is not over yet.
+  "Active customers in December" counts the 90 days up to December 31, and not the customers with an order in December.
+- **By months, each line looks back from its own last day.** Each of them is a question of its own, so there are at most 12 lines.
+- **The answer says it:** the time, and the days that were counted.
+- It needs a `thing`, and a `day` by which it looks back. A number that is made of other numbers alone takes `looks_back` from them and has none itself. A known answer (`known`) names the last day (`to`).
 
 ### What it can be split by
 
@@ -183,6 +233,19 @@ FROM customer GROUP BY region
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
 - **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
+- **Whoever a number counts, as a condition.** "Active customers with an open complaint" are counted with the condition of the number, because a number cannot stand in `WHERE`. The model reads this condition in the line of the number, and the
+  refusal of `WHERE active_customers > 0` writes it out: `EXISTS (SELECT 1 FROM order counted WHERE … AND during(counted.ordered_on, 'last 90 days to date'))`. There is none for a share or a number over a choice between conditions.
+- **A count of rows that the company counts too is the number of the company.** `count(*) FROM claim` is `claims`, when the number counts all of them, and `sum(turnover)` is `turnover`. The program changes both by itself, and only when the query then still fits.
+- **The first and the last day of many rows** stand in `HAVING` with a day: `HAVING min(order_day) >= '2026-01-01'`, or `during(min(order_day), '2026')`, for who ordered for the first time in 2026. With `during(order_day, '2026')` in `WHERE` too, each group has this,
+  so it is refused.
+- **`EXISTS` stands in `WHERE`**, beside others with `AND`, and never in another one or in `HAVING`. Inside of it a column of a table outside has that table's name in front, also where both are rows of the same table.
+- **`HAVING` needs `GROUP BY`.** Without groups it gives the number of everybody or nothing, and never that of "those with more than three". It is refused with a sentence that says how rows are chosen.
+- **A time inside of `EXISTS` is not the time of the number beside it.** The answer says "Counted over all days" then. It also says when rows that are only looked for are more than most numbers of the company take, such as the cancelled orders of "customers with an order".
+- **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
+- **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
+- **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
+- **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and no answer mentions it any more.
+- **Who has gone since is missing, also for the time before.** A number with `where: is_missing(customer.left_at)` counts only customers who are still there. With `WHERE during('2025')` it leaves out whoever ordered in 2025 and left in 2026, and the answer says so. To count everybody of that time, count them without this number.
 - **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
@@ -234,6 +297,15 @@ days_between(order_day, shipped_day) > 14
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
 - **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
+- **A time without a zone is read by the clock of its connection** (`time_zone` in the connection, [databases.md](databases.md)). Without one it is taken as UTC, and an answer that has days, months
+  or minutes of such a column says so: an order that Berlin wrote down at 23:30 on 31 March is one of April then.
+- **A day that stands for "always" or for "none" is the same by every clock.** 31.12.9999 and 01.01.0001 are not moved by `time_zone`. `infinity` of PostgreSQL and each day after the
+  year 9999 count as 31.12.9999, `-infinity` and each day before the year 1 as 01.01.0001. `0000-00-00` of MySQL and MariaDB is an empty column. An average of `days_between` takes 31.12.9999
+  as a day in 7,972 years, so leave these rows out of it: `valid_until < 9999-12-31`.
+- **Whether capitals count is said by the column.** `mail == "ada@acme.test"` also finds `Ada@Acme.test` where the company made the column so: with the usual orders of letters of MySQL, MariaDB and SQL
+  Server, and with the type `citext` of PostgreSQL. Everywhere else it does not.
+- **What is no number is an empty column.** `NaN` and `Infinity` of a column with floating point, which programs for analysis write where a value is missing, count in no sum and in no average, and are not
+  the largest number.
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
   and what to write.
@@ -280,7 +352,9 @@ valid: { from: 2027-01-01, until: null }
   `ask_tables` ([Python](../../sdks/python/README.md)) do. `more` and `facts` can be left out.
 - All tables are in the database of `connection`, at most 60 for one read. Links and numbers between them come along by themselves.
 - Which rows a person sees is said by the tables, for every database in the same way, also when the connection has `access: itself`. Where the database
-  has rules about rows of its own and the connection has `access: person`, `person: row_rules` adds them. Then both hold.
+  has rules about rows of its own and the connection has `access: person`, `person: row_rules` adds them. Then both hold, and
+  a question is refused when the database has none for this account. Without this line nothing is missing: the database still
+  hears of the person, and the rows that count are those of the tables.
 - An agent uses it as every other read: `tools: [read:ask-figures]`, with a [policy](policies.md) that allows it.
 
 ### What the model writes, and what is asked
@@ -302,12 +376,14 @@ group by 1 order by 1
 | `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` and `avg` need `add_up` |
 | `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
+| `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
 | `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
 | `days_between(opened, closed)` | whole days |
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
+| `not customer.is_test` in a query for orders, without `join` | brings the customer along as with `left join`, when exactly one link leads there and an order has at most one customer |
 | `contains(name, 'pump')`, `starts_with`, `like 'A%'`, `in (…)`, `between … and …`, `is null` | conditions |
 | `group by`, `having`, `order by`, `limit`, `distinct` | as in SQL |
 
@@ -322,7 +398,8 @@ What is refused, each time with a sentence that says what to write instead:
   `avg(days_between(order.day, parcel.arrived))`. A table with a row for each language, whose key is the number and the language, brings one row
   once the query takes one of them: `name.language = 'E'`;
 - a sum of a column without `add_up`, and a sum over several currencies;
-- a table of which the person sees no row.
+- a table of which the person sees no row;
+- a number, a group or a condition of a value that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login). Its sum would be a plain 0, and nobody would notice.
 
 ### How a question runs
 
@@ -336,8 +413,24 @@ What is refused, each time with a sentence that says what to write instead:
    when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
 4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
    what would make the question smaller: a shorter time, fewer tables, one group of rows.
+
+   **The first lines of an order come from your index.** "The newest 20 orders", "the 10 largest invoices" or "when was the last order" are there in a few thousandths of a second, also in
+   a table with millions of rows, when PostgreSQL, MySQL, MariaDB, SQL Server or Oracle has an index on this column. Without one the database reads the whole table, and a large one is then too much
+   (`too_expensive` or `timeout`). So make an index for each column by which people ask for the newest or the largest: the day of the order, its amount. Where nearly no row fits the
+   condition of the question, the index is the long way; the Runtime ends it after half of the time and asks without it.
+
+   **So does one row by its number.** "What is with order 4711?" goes to the index of this column, whatever the column is in the table: a text, a whole number that the map calls a text, an id of the type
+   `uuid` or `uniqueidentifier`, a `char(10)` as old systems have it, a `varchar` of SQL Server or of MySQL with one of the older orders of letters. The number has to be written as the database shows it.
+   Numbers that begin with something (`like 'RE-2027-%'`) come from the same index in MySQL, MariaDB and SQL Server, when capitals do not count for the column and the beginning ends with a digit or a
+   sign. PostgreSQL and Oracle find any beginning in an index on the small letters, which PostgreSQL has to be told: `create index on invoices (lower(no) text_pattern_ops)`. Otherwise, and for
+   a part in the middle (`like '%47%'`), each row is read.
+
+   **And so do the rows of one person.** With "each person sees their own rows" the address of the person stands in every question that this person asks, in whatever capitals the database has it. In MySQL,
+   MariaDB and SQL Server an index on the column of the address is enough, when its order of letters takes capitals and small letters as the same, as most of them do. In PostgreSQL and Oracle
+   make the index on the small letters: `create index on orders (lower(sales_person))`.
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
-   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
+   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. When a query with a number of the company
+   chooses no time at all, a sentence says that it counts all days, so that a model that was asked for a quarter and forgot it notices. Of an answer with many lines the model reads the first
    100, and the person sees them all.
 6. **An answer without a query names no figure that nobody has said.** Asked "And yesterday?" after an answer about last week, two models of a vendor made up a sum in 7 of 48
    tries, and said it as if they had looked. So a program goes through each answer for which the tables were not asked. A figure in it has to stand in what the agent was told: the
@@ -354,11 +447,33 @@ What is refused, each time with a sentence that says what to write instead:
 | `no_person` | Nobody is named for whom it is asked. An agent that starts by a clock has no rows to see, so a question needs a person |
 | `too_expensive` | It would read more than the connection allows |
 | `no_partner` | Of several sources: so many rows of one have [no partner](questions-across.md#in-a-runtime) in another that a number would be wrong. The sentence says how many, and what has an answer |
+| `values_hidden` | The database has said after the question that it [put something else in the place of a value](databases.md#what-the-database-hides-from-the-login), and the answer would be made of it |
 | `timeout` | The database needed longer than it may |
 | `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
 
 Questions belong to the part `questions` of the Runtime. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or whoever runs the Runtime writes `features: [questions]` in the [settings of the area](runtime.md#new-parts-of-an-area). Until then, a
 release with such a read is not active there.
+
+### Up to when a table goes
+
+A warehouse or a copy is often filled at 02:00, once a week, or when the month is closed, and some nights the filling fails. "How much did we sell today?" then gets a 0 that is right for the database and
+wrong for the person. So when a question asks for days up to today, or for days of the last twelve months, the Runtime also asks for the newest rows of this table. When the table ends too early, the agent is told so beside the answer:
+
+> The newest "ordered_at" of the rows of "order" is 2026-12-29 18:02, so there is none of 2027-01-01, which was asked for. It looks like this when a table is filled at night or once a week, or when its
+> last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.
+
+- **When it is said.** Nothing at all of a time that was asked for is there, such as today or this week. Or a part is missing: more than three hours that are at least a twentieth of that time, or more than
+  three days, and more than is usual between the newest hundred rows of this table. So a list of contracts with one in ten days is not called old after a week. In an answer with a line for each month or
+  week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
+- **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
+  said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.
+- **Whose rows.** They are those that the person may see, and the sentence says so when that is not all of them.
+- **What it costs.** One more small question, for the newest 100 values of one column within a year. An index on the day answers it at once. Its answer is kept, so a table that is up to date is asked again
+  after an hour at the earliest, or when the newest row is too old for a question. It has two seconds (ten in a warehouse) and the limits of the connection. When it does not get through, the
+  answer stands without this sentence. It is not in the record as a question of its own; the sentence is, with the answer.
+- **A table from a file** has the same sentence, and says that nobody has brought a newer file.
+
+Nothing tells the Runtime what a job has written at night: it sees only the rows. If one branch of ten was not filled, the table still has rows of today, and nothing is said.
 
 ### What the person sees
 
@@ -524,10 +639,17 @@ is a text in 12, "shippedAt" is missing in 204." Without a model the names of th
 - **No text of the model is a field, a step or an operator.** A text of the question is a value: `"$gt"` and `"$name"` are looked for as these letters.
 - **A first step that an index can help** takes the documents that can matter, by the days, the values and the rows that the person may see. Then each value is read as the map says, and all
   conditions are held against it exactly.
+- **An address is found in an index in whatever capitals it is written.** With "each person sees their own rows" it stands in every question of this person. An index of MongoDB tells `Mia@acme.test` from
+  `mia@acme.test`, so the program looks at each way to write the first letters, 64 of them at most, and then at the whole address. Make an index on the field with the address. Without it
+  each question reads the whole collection, and a large one is refused. The same way finds a name that somebody looks for in small letters, and a beginning (`like 'Mül%'`). A part in the middle
+  (`like '%ler%'`) stands nowhere in an index.
 - **Several tables of one document** are read together: orders with their lines cost one look at the orders. That needs a key that no two documents have alike, `_id` or a field with a
   unique index.
 - **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
   one, because the database would read all of that collection again for each row.
+- **What can be done before the look into another collection is done there.** MongoDB looks there once for each row, which takes about five times as long as reading the row. So rows with the
+  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take one to two seconds on a small machine. When that
+  needs more memory than MongoDB gives, or the answer could need rows that were left away, the question is asked once more without it, and **How this was asked** shows that one.
 
 | Limit | What holds |
 | --- | --- |
@@ -700,10 +822,14 @@ Nobody has to type 40 columns. A [connected Runtime](connect-studio.md#the-table
 chooses some, and a draft comes back:
 
 - names, kinds, keys, and links by the keys of the database or by names that fit;
-- the comments that the database has for its columns, as what they mean;
+- the comments that the database has for its columns, as what they mean. One that says what the codes of its column stand for, such as `10 web, 20 shop,
+  30 phone` or `0 = no, 1 = yes`, becomes `value_words` too, so that an answer says "phone" and not 30, and people can ask for it. That happens only when the
+  whole comment is such a list, after a name in front of it or in brackets behind it;
+- days that are kept as digits: the database counts for whole numbers and short texts how many of their values are days, and no value leaves it for
+  that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is
   `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
-  is linked to such a column;
+  is linked to such a column. A column that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login) is `never` too, and the draft asks whether an agent needs it;
 - with a model, what the columns are called and mean, other words that people use, and a few numbers. The model sees names, comments and at most
   20 example values, and those only when all of them are short codes, such as `DE` or `in_transit`. The draft shows no other values either. A comment that is written like an order to the model is quoted to it as data and marked in the
   draft.

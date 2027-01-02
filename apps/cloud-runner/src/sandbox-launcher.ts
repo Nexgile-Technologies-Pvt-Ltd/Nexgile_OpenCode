@@ -27,12 +27,15 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { delimiter, posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
+import { shellOfThisSystem } from '@nexgile/shared/terminal/windows-bash'
 import { CREDENTIAL_SOCKET_ENV, engineTempRoot, OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, sessionIdentityEnv, sessionIdentityPlace, OWN_SECRETS_ROOT_ENV, SESSION_GIT_ENV, SESSION_IDENTITY_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings, SANDBOX_PHONES_ENV } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
+import { SERVICE_OOM_SCORE_ADJ } from './process-limits.ts'
 import type { FolderError } from './tool-folders.ts'
 import { shellsFolder } from './tunnels/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
@@ -178,9 +181,9 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
 
 /**
  * What commands, MCP servers and the editor's extensions never get from the runner's environment, beside its `NEXGILE_RUNNER_*`: the
- * `credentials` of the AI connections and of Git, and where it keeps everybody's own secrets (CTL-8).
+ * `credentials` of the AI connections and of Git, where it keeps everybody's own secrets (CTL-8), and how Windows looks for its own programs (MCH-11).
  */
-export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV])
+export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV, NO_PROGRAM_OF_THE_FOLDER_ENV])
 
 /** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
 export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[] = trustedFiles(process.env)): Record<string, string> {
@@ -340,6 +343,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         ...(WITHOUT_SECRETS.has(req.purpose) ? { screen: () => null } : {}),
         // Nor are Docker, the phones, the databases and the graphics card, and the runner's own Git needs none. Neither of them runs what a command may have installed
         ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, phones: () => null, services: () => null, system: () => null, card: () => [] } : {}),
+        // What the workspace keeps running goes after the command that took the last memory
+        ...(req.purpose === 'engine' ? { oomScore: SERVICE_OOM_SCORE_ADJ } : {}),
         gitOf: () => gitOf(req),
         identityOf: () => identityOf(req),
         ownSecretsOf: () => ownSecretsOf(req),
@@ -382,7 +387,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     if (req.sessionId && identityOf(req) !== null) await opts.signsIn?.((isShell(req) ? req.terminalId : undefined) ?? req.sessionId, isShell(req))
     let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
     try {
-      wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
+      wrapped = await sandboxFor(req).wrapSpawn(shellOfThisSystem(inner.file), inner.args, req.cwd, {
         writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
         ...(inbound ? { inbound } : {}),
         ...(req.cwdReadOnly ? { cwdReadOnly: true } : {}),

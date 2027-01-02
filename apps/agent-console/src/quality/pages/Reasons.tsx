@@ -3,7 +3,8 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
-import { type ReasonOfDays, resultText } from '../words.ts'
+import { resultText } from '../results.ts'
+import type { ReasonOfDays } from '../words.ts'
 
 /** What the list below it is narrowed to: `judge` and `result` of the address. */
 export interface ReasonAsked { judge: string; result: string | null }

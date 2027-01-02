@@ -28,7 +28,7 @@ export interface MarksBesideProps {
 export function MarksBeside({ client, orgId, orgSlug, project, of, heading = 'h2' }: MarksBesideProps) {
   const { t } = useTranslation()
   const { state, reload } = useMarksBeside(client, orgId, project.id, of)
-  if (state.status === 'loading') return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
     // a document that the map does not have, and rights that changed, are said by the page

@@ -2,7 +2,10 @@
  * A browser opens six connections to a server that speaks HTTP/1.1, for all its tabs together, and a stream holds one for as long as it is open.
  * Six tabs with one each would leave none for a seventh, nor for a press in the other six. So what holds a stream for its page gives it back while
  * nobody sees the page, and opens it again as soon as somebody looks.
+ *
+ * A computer that has slept wakes up with the same page, and with streams that are dead without a word: those are closed and opened again too.
  */
+import { onWake } from '@nexgile/ui/steady-clock'
 
 /** Whether the page is the one in front, and when that changes. */
 export interface Sight {
@@ -58,10 +61,16 @@ export function restUnseen(
       wake()
     }
   })
+  const offWake = onWake(() => {
+    if (isAsleep || !sight.isSeen()) return
+    sleep()
+    wake()
+  })
   return {
     isAsleep: () => isAsleep,
     stop: () => {
       off()
+      offWake()
       stay()
     },
   }

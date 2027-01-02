@@ -13,14 +13,14 @@ import '../runtime'
 import { item } from './fixtures'
 
 const EMAILS = join(import.meta.dir, '../../../../platform-api/src/notifications')
-interface Context { t: (key: string) => string; publicUrl: string; orgName: string; orgSlug: string; personal: boolean; detail: 'full'; guest: boolean; preferencesPath: null; unsubscribeUrl: null; unsubscribeAllUrl: null }
+interface Context { t: (key: string) => string; publicUrl: string; orgName: string; orgSlug: string; personal: boolean; detail: 'full'; guest: boolean; preferencesPath: null; replyTo: null; unsubscribeUrl: null; unsubscribeAllUrl: null }
 const { SAMPLE_PAYLOADS } = (await import(join(EMAILS, 'email/templates/samples.ts'))) as { SAMPLE_PAYLOADS: Record<string, Record<string, unknown>> }
 const { templateFor } = (await import(join(EMAILS, 'email/templates/index.ts'))) as { templateFor(type: string): (data: unknown, ctx: Context) => { action: { href: string } | null } }
 const { notificationTypeSpec } = (await import(join(EMAILS, 'catalogue.ts'))) as { notificationTypeSpec(type: string): { guests?: unknown } }
 
 const ORG = { slug: 'acme' }
 const inEmail = (type: string, guest = false, payload = SAMPLE_PAYLOADS[type]) =>
-  templateFor(type)(payload, { t: (key) => key, publicUrl: 'https://app.nexgile.example', orgName: 'Acme', orgSlug: ORG.slug, personal: false, detail: 'full', guest, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null }).action?.href ?? null
+  templateFor(type)(payload, { t: (key) => key, publicUrl: 'https://app.nexgile.example', orgName: 'Acme', orgSlug: ORG.slug, personal: false, detail: 'full', guest, preferencesPath: null, replyTo: null, unsubscribeUrl: null, unsubscribeAllUrl: null }).action?.href ?? null
 const row = (type: string) => item(1, { type, payload: SAMPLE_PAYLOADS[type]! })
 
 /** Sent to guests alone, whose pages are others than those of members. */

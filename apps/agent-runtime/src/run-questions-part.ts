@@ -6,6 +6,7 @@ import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import { createContentChecks, type ContentChecksOptions } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords } from './log.ts'
@@ -43,11 +44,12 @@ export function createRunQuestions({ settings, areaSettings, store, releases, mo
     onError: (error, { areaId, question }) => log.warn('run_question_failed', { area: areaId, question, ...errorWords(error) }),
   })
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
+  const where = whereWaits({ store, clock }, 'run_questions.where', ['runQuestions'])
   let cleanedAt = 0
   const look = async (): Promise<void> => {
     const isTimeToClean = performance.now() - cleanedAt > CLEAN_MS || cleanedAt === 0
     if (isTimeToClean) cleanedAt = performance.now()
-    for (const area of areas) {
+    for (const area of isTimeToClean ? areas : await where.among(areas)) {
       try {
         await runQuestions.round(area)
         if (isTimeToClean) await runQuestions.clean(area)

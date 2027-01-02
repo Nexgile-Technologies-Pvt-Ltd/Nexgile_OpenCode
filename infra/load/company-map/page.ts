@@ -47,7 +47,7 @@ export function pageOf(run: MapRun, at: Date): string {
   return pageWith('the company map under load', at, [
     wide('Under load', good),
     part('How long a person waits', table(['What', 'Asked', 'Half within', '95 of 100 within', 'The longest'], ([
-      ['From one source', quiet.one], ['Over two sources', quiet.two], ['Over two, without the time of the sources', quiet.twoOver], ['Over three sources', quiet.three], ['A number for a program', quiet.numbers], ['A kept answer, from its hour on', quiet.clock],
+      ['From one source', quiet.one], ['Over two sources', quiet.two], ['Over two, without the time of the sources', quiet.twoOver], ['The same, outside the half minute after a full hour', quiet.twoBetween], ['Over three sources', quiet.three], ['A number for a program', quiet.numbers], ['A kept answer, from its hour on', quiet.clock],
     ] as const).map(([what, { count, p50, p95, max }]) => [what, n(count), ...(count === 0 ? ['', '', ''] : [seconds(p50), seconds(p95), seconds(max)])]))),
     part('What each program used', table(['Program', 'Processors', 'The most memory', 'More at the end'], Object.entries(quiet.memoryMb).map(([name, mb]) => {
       const [grew, processors] = [quiet.grew[name] ?? null, quiet.processors[name] ?? null]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ArrowUp, Camera, Check, CircleAlert, Copy, CornerDownLeft, ExternalLink, Image as ImageIcon, X } from 'lucide-react'
 import { Markdown, Spinner } from '@nexgile/ui'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { Button, IconButton } from '@/components/ui/button'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import type { FileAttachment, StoredAttachment } from '../../shared/types'
@@ -939,9 +940,9 @@ export function CraftyApp() {
                 {shownPermission && (
                   <div className="mt-2 rounded-lg bg-info-tint px-2.5 py-2 text-label-sm">
                     <div className="font-medium">Allow {shownPermission.toolName}?</div>
-                    <div className="mt-0.5 text-secondary">{shownPermission.description}</div>
+                    <div className="mt-0.5 text-secondary">{writtenOut(shownPermission.description)}</div>
                     {shownPermission.command && (
-                      <div className="mt-1 truncate font-mono text-caption text-secondary">{shownPermission.command}</div>
+                      <div className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-caption text-secondary">{writtenOut(shownPermission.command)}</div>
                     )}
                     <div className="mt-2 flex gap-1.5">
                       <Button size="sm" disabled={answerSending} onClick={() => void respondToPermission(true)}>Allow once</Button>
@@ -973,6 +974,7 @@ export function CraftyApp() {
                 ref={textareaRef}
                 value={input}
                 rows={1}
+                enterKeyHint="send"
                 placeholder={session ? 'Ask a follow-up…' : 'Ask about this…'}
                 className="max-h-28 min-h-control flex-1 resize-none rounded-md border border-[color:var(--border-control)] bg-sunken px-2.5 py-1.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent placeholder:text-tertiary"
                 onChange={e => setInput(e.target.value)}

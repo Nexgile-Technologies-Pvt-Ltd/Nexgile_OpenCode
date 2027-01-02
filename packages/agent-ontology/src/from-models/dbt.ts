@@ -10,6 +10,7 @@
  * one that is listed.
  */
 import type { ColumnKind } from '../from-sql/describe.ts'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { unitOf, type Unit } from './days.ts'
 import { emptyModel, type Left, type Lies, type ModelFile, type Place, type ReadModel, type TheirModel, type TheirTable, type Translated } from './model.ts'
@@ -200,7 +201,7 @@ class DbtReader {
     if (get(get(one, 'config'), 'enabled') === false) { this.leave('table', name, place, 'switched_off'); return }
     this.add(semantic)
     const relation = get(one, 'node_relation')
-    const reference = REF.exec((filled(get(one, 'model')) ?? '').slice(0, LONGEST_REFERENCE))
+    const reference = REF.exec(startOf(filled(get(one, 'model')) ?? '', LONGEST_REFERENCE))
     if (relation !== undefined) {
       const own = filled(get(relation, 'alias'))
       if (own) table.lies = { ...pair('database', filled(get(relation, 'database'))), ...pair('schema', filled(get(relation, 'schema_name'))), name: own }

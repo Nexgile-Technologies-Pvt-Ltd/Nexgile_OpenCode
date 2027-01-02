@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { CODE_UPLOAD_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
 import { serverNow } from '../../server-clock'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideImport } from '../inside'
 import { formatBytes, formatDate, formatNumber, formatPercent } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { pendingVersion } from '../database/model'
@@ -244,22 +244,23 @@ export function UploadCode({ to, item, client, label, name, waiting = false, onS
 }
 
 /** Asks before uploaded code goes, with all that goes with it. */
-export function DeleteUploadDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name'>; client: UploadsClient; onClose(): void; onDeleted(): void }) {
+export function DeleteUploadDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name' | 'latest'>; client: UploadsClient; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
+  const params = { orgId, importId: item.id }
   return (
-    <ConfirmDialog
+    <DeleteForGood
       name="delete-uploaded-code"
-      danger
+      row={item}
+      read={() => client.call('specs.codeImports.get', { params })}
+      inside={insideImport}
       title={t('specs.uploads.delete.title', { name: nameProps(item.name).children })}
-      description={<p>{t('specs.uploads.delete.description')}</p>}
+      description={() => <p>{t('specs.uploads.delete.description')}</p>}
       confirmLabel={t('specs.uploads.delete.confirm')}
       busyLabel={t('specs.uploads.delete.busy')}
       describe={uploadProblem}
       onClose={onClose}
-      onConfirm={async () => {
-        await unlessGone(client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }))
-        onDeleted()
-      }}
+      remove={() => client.call('specs.codeImports.delete', { params })}
+      onDeleted={onDeleted}
     />
   )
 }

@@ -18,7 +18,8 @@ interface StandardsSettingsFormProps {
   client: Pick<PlatformClient, 'call'>
   orgId: string
   standards: Standards
-  spentTodayUsd: number | null
+  /** `null`: nobody knows. `undefined`: the answer is on the way. */
+  spentTodayUsd: number | null | undefined
   /** Nobody entered a price for the organisation's model. */
   isUnpriced: boolean
   onSaved(value: Standards): void
@@ -113,14 +114,14 @@ export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd,
               </label>
               <p id={`${id}-enabled-hint`} className="ps-6 text-label-sm text-foreground/70">{t('specs.standards.settings.enabledHint')}</p>
             </div>
-            <div className="[&_input]:min-w-0 [&_input]:w-full">
+            <div className="[&_input]:min-w-0 [&_input]:w-full" data-answer-waits={spentTodayUsd === undefined ? '' : undefined}>
               <TextField
                 ref={costRef}
                 id={`${id}-cost`}
                 inputMode="decimal"
                 autoComplete="off"
                 label={t('specs.standards.settings.dailyCost')}
-                hint={isUnpriced || spentTodayUsd === null ? undefined : t('specs.standards.settings.spent', { spent: costWords(spentTodayUsd, i18n.language) })}
+                hint={isUnpriced || typeof spentTodayUsd !== 'number' ? undefined : t('specs.standards.settings.spent', { spent: costWords(spentTodayUsd, i18n.language) })}
                 error={costError}
                 value={cost}
                 disabled={busy}

@@ -21,7 +21,7 @@ beforeAll(async () => {
   w = await watchWorld('repair')
   await withModel()
 }, 120_000)
-afterAll(async () => { model.close(); await w?.w.close() })
+afterAll(async () => { model.close(); await w?.w.close() }, 60_000)
 beforeEach(async () => {
   count += 1
   model.reset()

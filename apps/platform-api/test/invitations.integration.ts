@@ -252,6 +252,8 @@ describe('rules and limits', () => {
       { email: uniqueEmail('x'), role: 'owner' },
       { email: uniqueEmail('x'), role: 'root' },
       { email: 'not-an-email', role: 'viewer' },
+      // no mail goes to an address with more than 64 letters before the @: refused with a sentence, and not as an error of ours
+      { email: `${'m'.repeat(65)}@acme.test`, role: 'viewer' },
       { email: uniqueEmail('x') },
     ]) {
       const res = await w.call(owner, 'POST', `/api/v1/orgs/${o.id}/invitations`, body)

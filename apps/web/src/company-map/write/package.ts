@@ -4,14 +4,14 @@
  */
 import { edit } from '@nexgile/agent-spec/edit'
 import { bytesOfDraft, valueOfFile, type PackageFiles } from '@nexgile/agent-spec/files'
-import { filePath, PACKAGE_PARTS, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { filePath, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 
 type Content = Readonly<Record<string, unknown>>
-const PARTS: Readonly<Record<CompanyMapKind, string>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
+const PARTS: Readonly<Record<CompanyMapKind, PartName>> = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions', example: 'examples', thing: 'things', word: 'words', match: 'matches' }
 
-/** Null while this version of the format has no such files: then the entry is written as text. */
-export const partOfKind = (kind: CompanyMapKind): PartName | null => (Object.hasOwn(PACKAGE_PARTS, PARTS[kind]) ? (PARTS[kind] as PartName) : null)
+/** Null: entries of this kind have no files of their own, such as the variant of a rule. */
+export const partOfKind = (kind: string): PartName | null => (Object.hasOwn(PARTS, kind) ? PARTS[kind as CompanyMapKind] : null)
 
 /** The kind of the entries in such files. Null: they are no entries of a map, such as the connections of a package. */
 export const kindOfPart = (part: PartName): CompanyMapKind | null => (Object.keys(PARTS) as CompanyMapKind[]).find((kind) => PARTS[kind] === part) ?? null
@@ -21,8 +21,8 @@ const NEW = 'new-entry'
 /** What an entry of the map does not say, and its file does. */
 const AROUND = ['state', 'source', 'approved'] as const
 
-/** The file in which an entry is read and written as text. A kind without files of its own borrows those of the links, which gives its fields an order and nothing else. */
-export const fileOfText = (kind: CompanyMapKind): string => filePath(partOfKind(kind) ?? 'links', NEW)
+/** The file in which an entry is read and written as text. */
+export const fileOfText = (kind: CompanyMapKind): string => filePath(PARTS[kind], NEW)
 
 export interface Draft { files: PackageFiles; file: string; part: PartName }
 
@@ -33,7 +33,7 @@ export function draftOf(kind: CompanyMapKind, id: string | null, content: Conten
   const file = filePath(part, id ?? NEW)
   const files = new Map([...others].flatMap(([name, said]) => {
     const [itsKind = '', itsId = ''] = name.split('/')
-    const itsPart = partOfKind(itsKind as CompanyMapKind)
+    const itsPart = partOfKind(itsKind)
     const path = itsPart && filePath(itsPart, itsId)
     return path && path !== file ? [[path, bytesOfDraft(path, { id: itsId, ...said })] as const] : []
   }))

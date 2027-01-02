@@ -5,10 +5,9 @@
  * - `client.host`: the host of a metadata document's URL, else of `client_uri`; null when there is neither.
  * - `redirectHost`: where the answer goes, which the MCP specification says the page must show: the redirect URI's
  *   host name, or the scheme of a private-use URI (`com.example.app`).
- * - `loopbackOnly`: a client that is not first-party and whose redirect URIs are all loopback; the page warns that the
- *   approval goes to an app on this computer.
- * - `covered`: a first-party client whose live grant already covers every requested scope and resource; the page then
- *   allows it without asking. Never for a sign-in with a code (`device`, CLI-1): whoever began it is not in this browser.
+ * - `loopbackOnly`: a client whose redirect URIs are all loopback; the page warns that the approval goes to an app on this computer. Our own
+ *   desktop app is one of them. Its id is no secret, and its answer goes to whoever listens at the port that was asked for. So nobody is ever
+ *   allowed without the person's press, also when they allowed all of it before (RFC 8252 §8.6): a command of an agent could open the page otherwise.
  */
 import { COWORK_IN_MAX, isCoworkOAuthScope, isMapOAuthScope, type MapOAuthScope, type OAuthClientKind, type OAuthConsentRequest, type OAuthScope } from '@nexgile/platform-client'
 import { allLoopback } from './redirects.ts'
@@ -62,8 +61,6 @@ export function consentView(request: ConsentRequest, places: ToolPlaces = NOWHER
   const r = { ...request, scopes: request.scopes.filter((scope) => !left.includes(scope)) }
   const firstParty = r.clientKind === 'first_party'
   const grantScopes: readonly string[] = r.grant?.scopes ?? []
-  const grantResources: readonly string[] = r.grant?.resources ?? []
-  const covered = !device && firstParty && r.grant !== null && r.scopes.every((s) => grantScopes.includes(s)) && r.resources.every((x) => grantResources.includes(x))
   return {
     id: r.id,
     client: {
@@ -74,7 +71,7 @@ export function consentView(request: ConsentRequest, places: ToolPlaces = NOWHER
       verified: firstParty,
     },
     redirectHost: device ? '' : redirectHostOf(r.redirectUri),
-    loopbackOnly: !firstParty && allLoopback(r.clientRedirectUris),
+    loopbackOnly: !device && allLoopback(r.clientRedirectUris),
     scopes: r.scopes.map((scope) => ({ scope, granted: grantScopes.includes(scope) })),
     // our own program is no tool of somebody else: it is asked about as ever, with these rights in its list
     ...(!firstParty && r.scopes.some(isCoworkOAuthScope) ? { coworkIn: places.cowork.slice(0, COWORK_IN_MAX) } : {}),
@@ -82,7 +79,6 @@ export function consentView(request: ConsentRequest, places: ToolPlaces = NOWHER
     ...(!firstParty && r.scopes.some(isMapOAuthScope) ? { mapIn: r.scopes.some((scope) => isMapOAuthScope(scope) && places.mapScopes.includes(scope)) ? places.map.slice(0, COWORK_IN_MAX) : [] } : {}),
     resources: [...r.resources],
     ...(device ? { device } : {}),
-    covered,
     expiresAt: r.expiresAt.toISOString(),
   }
 }

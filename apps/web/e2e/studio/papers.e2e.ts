@@ -11,7 +11,7 @@ import type { Browser, Locator, Page } from '@playwright/test'
 import { findLawSet, type LawSetId, pointsOfSet, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { RULE_CONTROL_STATES, STUDIO_RULE_PAPERS_LIMITS, type StudioRulePapers } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
-import { savedAt } from '../support/downloads.ts'
+import { nameGiven, savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -60,7 +60,7 @@ const says = async (page: Page, state: string, reason: string, evidence?: string
 }
 async function download(page: Page, button: Locator): Promise<{ name: string; bytes: Buffer }> {
   const [it] = await Promise.all([page.waitForEvent('download'), button.click()])
-  return { name: it.suggestedFilename(), bytes: await readFile(await savedAt(it)) }
+  return { name: nameGiven(it.suggestedFilename(), page.context().browser()!.browserType().name()), bytes: await readFile(await savedAt(it)) }
 }
 async function as<T>(browser: Browser, email: string, path: string, use: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })

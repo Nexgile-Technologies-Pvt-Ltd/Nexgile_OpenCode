@@ -17,6 +17,7 @@
   "delete.yes": "Jetzt löschen",
   "earlier": "Frühere Nachrichten",
   "goOn": "Weiter",
+  "helps": "Wenn Sie der Firma davon schreiben, hilft diese Nummer: {{number}}",
   "more": "Mehr",
   "newTalk": "Ein neues Gespräch beginnen",
   "not.away": "Dieser Agent kann im Moment nicht antworten.",
@@ -57,6 +58,7 @@
   "state.works": "Das Programm schreibt.",
   "stop": "Antwort anhalten",
   "talk": "Gespräch",
+  "test": "Das ist ein Test. Es geht um nichts Echtes.",
   "write": "Hier schreiben …",
   "write.label": "Ihre Nachricht",
   "you": "Sie"

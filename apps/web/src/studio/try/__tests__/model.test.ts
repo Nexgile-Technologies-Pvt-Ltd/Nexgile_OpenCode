@@ -159,6 +159,10 @@ describe('the input', () => {
     for (const text of ['[]', '1', 'null', '"x"']) expect(wrong(text), text).toEqual([{ why: 'no_group' }])
     expect(wrong('{"name":"a","customer":{"country":"IT"}}')).toEqual([{ text: expect.stringMatching(/^customer\.country: /) }])
     expect(wrong('{"name":"a","customer":{"country":"DE"},"tags":[1]}')).toEqual([{ text: expect.stringMatching(/^tags\.0: /) }])
+    // each digit of a long number comes along, so that the run is about the order that somebody meant
+    const order: ObjectData = { type: 'object', properties: { order: { type: 'string' }, pieces: { type: 'integer' } }, required: [] }
+    expect(readInput(order, fieldPlaces(order), { as: 'json', text: '{"order":1234567890123456789}' })).toMatchObject({ ok: true, input: { order: '1234567890123456789' } })
+    expect(readInput(order, fieldPlaces(order), { as: 'json', text: '{"pieces":1234567890123456789}' })).toMatchObject({ ok: false, other: [{ text: expect.stringContaining('not 1234567890123456789') }] })
     expect(read({ as: 'json', text: '{"name":"a","customer":{"country":"DE"}}' })).toEqual({ ok: true, input: { name: 'a', customer: { country: 'DE' } }, files: [] })
   })
   test('of an earlier try stands in the fields, or as JSON when they cannot hold it, or as a file when it is long', () => {

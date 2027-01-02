@@ -8,6 +8,7 @@
  * - Restart: what was measured stays measured, and whoever goes on asks the rest. Each question has one row for each way, so none is there twice.
  * - Stop for the area: nothing is asked while it holds.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { ALL_IS_OPEN, OF_NO_CASE, type OpenOnly, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
@@ -16,9 +17,10 @@ import { peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { SearchAnswer } from '../search/index.ts'
 import {
-  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, hasDocument, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
+  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, hasDocument, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements, madeSaveable,
   keepBase, listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, modelThatAnswers, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
 import { type Drafts, NoDraft, type NotDrafted } from './drafts.ts'
 import type { GroupMeasurer } from './group/measurer.ts'
@@ -91,10 +93,12 @@ export class Measurer {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
 
   constructor(private readonly parts: MeasurerParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
+    this.where = whereWaits(parts, 'measurer.where', ['measurements', 'groupMeasurements', 'draftings'])
   }
 
   ring(): void {
@@ -107,7 +111,7 @@ export class Measurer {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) {
+      for (const areaId of await this.where.among(areas())) {
         void works.run(`${areaId} measures`, () => this.measureAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         if (this.parts.groups) void works.run(`${areaId} measures groups`, () => this.parts.groups!.measureAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(`${areaId} drafts`, () => this.draftAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
@@ -299,10 +303,9 @@ export class Measurer {
     if (end || isFull) return this.endDrafts(areaId, wish, 'no_text')
     let question: string | null = null
     if (part) {
-      const got = await drafts.write({ areaId, base: id, day, mostUsd: base.settings?.draftUsd ?? 1 }, { instructions: INSTRUCTIONS, text: `# ${part.title}\n${part.place}\n\n${part.text}`.slice(0, LONGEST_TEXT), maxOutputTokens: 200, withinMs: DRAFT_WITHIN_MS })
+      const got = await drafts.write({ areaId, base: id, day, mostUsd: base.settings?.draftUsd ?? 1 }, { instructions: INSTRUCTIONS, text: startOf(`# ${part.title}\n${part.place}\n\n${part.text}`, LONGEST_TEXT), maxOutputTokens: 200, withinMs: DRAFT_WITHIN_MS })
       if (got instanceof NoDraft) {
-        // the rules can keep one text from the model and allow the next one
-        if (got.why !== 'kept') return this.endDrafts(areaId, wish, WHY[got.why])
+        if (got.why !== 'kept' && !got.isOfText) return this.endDrafts(areaId, wish, WHY[got.why])
       } else question = questionIn(got)
     }
     return store.inArea(areaId, async (tx) => {
@@ -324,7 +327,7 @@ const WHY: Record<Exclude<NotDrafted, 'kept'>, NonNullable<DraftingRow['why']>> 
 
 /** The one question of what a model has written. Null: it says that there is none, or it wrote something else. */
 export function questionIn(written: string): string | null {
-  const line = written.split('\n').map((one) => one.trim()).find((one) => one !== '') ?? ''
+  const line = madeSaveable(written).split('\n').map((one) => one.trim()).find((one) => one !== '') ?? ''
   const question = line.replace(/^(?:[-*•]|\d+[.)]|(?:question|frage)\s*:)\s*/iu, '').replace(/^["'„“«»]+|(?<!["'“”«»])["'“”«»]+$/gu, '').trim()
   if (question === '' || question.toUpperCase().replace(/[^A-Z]/g, '') === NOTHING_TO_ASK) return null
   return question.length > LONGEST_QUESTION ? null : question

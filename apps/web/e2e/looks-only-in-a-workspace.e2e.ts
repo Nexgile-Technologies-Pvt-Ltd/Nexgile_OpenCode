@@ -8,6 +8,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { hasLoaded } from './support/layout.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -120,6 +121,21 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
       for (const name of changes) await expect(buttons(victor, name), `${name} on ${route} at ${viewport.width}`).toHaveCount(0)
       if (asks) await expect(victor.getByText(asks), `${asks} at ${viewport.width}`).toHaveCount(0)
     }
+    // by keyboard: there is no New, so Tab stops at the next entry, and the arrows go past the menus to the chats
+    if (viewport.width > 1000) {
+      await open(victor, 'projects')
+      await expect(victor.getByText(projectName).locator('visible=true').first()).toBeVisible()
+      const bar = victor.locator('[data-focus-zone="sidebar"]')
+      await victor.getByRole('navigation', { name: en('web.a11y.organisations') }).getByRole('button').first().focus()
+      for (let i = 0; i < 3; i++) await victor.keyboard.press('Tab')
+      await expect(bar.getByRole('button', { name: en('sidebar.search') }).first()).toBeFocused()
+      await victor.keyboard.press('ArrowUp')
+      await expect(bar.getByRole('button', { name: en('sidebar.settings') })).toBeFocused()
+      await victor.keyboard.press('ArrowUp')
+      await expect(bar.locator('[data-session-id]').getByRole('button').first()).toBeFocused()
+      await victor.keyboard.press('Enter')
+      await expect(victor.getByText('There are two tables.')).toBeVisible()
+    }
     // on a phone the rows are the same ones, in a page of their own
     for (const one of viewport.width > 1000 ? SETTINGS : SETTINGS.slice(0, 4)) {
       await open(victor, `settings/${one}`)
@@ -134,7 +150,7 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
         await victor.getByRole('button', { name: en('chat.export'), exact: true }).click()
         const [file] = await Promise.all([victor.waitForEvent('download'), victor.getByRole('menuitem', { name: en(item) }).click()])
         expect(file.suggestedFilename()).toMatch(name)
-        expect(await readFile(await file.path(), 'utf8')).toContain('There are two tables.')
+        expect(await readFile(await savedAt(file), 'utf8')).toContain('There are two tables.')
       }
     }
     expect(refused).toEqual([])

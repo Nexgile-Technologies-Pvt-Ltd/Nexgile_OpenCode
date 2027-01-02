@@ -29,7 +29,7 @@ export function KeyOfDesigns({ client, orgId, slug }: { client: StudioClient; or
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.mailDesigns.title')}><ShellLink href={mailDesignsPath(slug)} className={LINK} data-to-designs="">{t('studio.mailDesigns.key.back')}</ShellLink></SettingsPageHeading>
-      <SaidHere>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {value ? <Keys client={client} params={{ orgId }} heading={heading} signing={value} about={t('studio.mailDesigns.key.about')} isKeyOnly onSay={setSaid} onChanged={again} /> : error === null && <LoadingRows label={t('studio.releases.key.reading')} />}
     </SettingsColumn>

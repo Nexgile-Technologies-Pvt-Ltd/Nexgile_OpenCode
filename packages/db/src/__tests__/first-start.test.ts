@@ -185,7 +185,7 @@ describe.skipIf(!isLive)('on a real server', () => {
     expect(lines).toContain('migrations: nothing to apply')
     expect(lines.join('\n')).not.toMatch(/(app|system|migrator)-(one|two)/)
     await ask(own('nexgile_app', 'app-two', 'first_start_ours'), 'select 1')
-    expect(ask(own('nexgile_app', 'app-one', 'first_start_ours'), 'select 1')).rejects.toThrow()
+    await expect(ask(own('nexgile_app', 'app-one', 'first_start_ours'), 'select 1')).rejects.toThrow()
 
     // a new version: the migrations alone, with one address
     const { FIRST_START_DIR } = { FIRST_START_DIR: folder({ migrator: own('nexgile_migrator', 'migrator-two', 'first_start_ours') }) }

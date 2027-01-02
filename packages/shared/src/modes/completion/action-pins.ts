@@ -4,7 +4,7 @@
  * (`./messages.ts`).
  */
 import { execFile } from "child_process"
-import * as fs from "fs/promises"
+import * as fs from "../../utils/guarded-fs-promises.ts"
 import * as path from "path"
 import { promisify } from "util"
 

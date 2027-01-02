@@ -76,7 +76,7 @@ beforeAll(async () => {
   await m.add('word/draft', { stands_for: undefined, title: 'Draft word', description: 'Nobody has approved it.' })
   project = await aProject()
 }, 120_000)
-afterAll(() => m?.w.close())
+afterAll(() => m?.w.close(), 60_000)
 
 describe('the words of the map for the documents of a project', () => {
   test('each person gets what they may see, with the sources in words and who answers for it, and no value', async () => {

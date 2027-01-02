@@ -4,7 +4,7 @@
  * goes further but values and titles.
  */
 import { type AcrossSources, askableOf, checkQuestion, everyTableOf, exampleOf, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
-import { connectionsOfRead, isObjectNumber, objectsAsked, whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import { isObjectNumber, objectsAsked, overMapOf, whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { AskedOperation } from '../connectors/sql/operation.ts'
 import type { JsonObject, MapEntryUsed } from '../contracts/index.ts'
 import { type AskableGiven, namesInMap } from '../own-tables/index.ts'
@@ -28,34 +28,34 @@ export interface Asks {
   entries: readonly Entry[]
 }
 
-export function asksOf(read: Pick<Read, 'call' | 'connection'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'> & Partial<Pick<AgentPackage, 'things'>>, entryOf: (kind: 'object' | 'link' | 'number' | 'thing', id: string) => Entry): Asks | null {
+export function asksOf(read: Pick<Read, 'call' | 'connection'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'> & Partial<Pick<AgentPackage, 'things' | 'matches'>>, entryOf: (kind: 'object' | 'link' | 'number' | 'thing' | 'match', id: string) => Entry): Asks | null {
   const { call } = read
   if (!('question' in call)) return null
-  const { question: ids, limit, person, behind, given_tables: isGiven = false, things = [], across: sources, ...others } = call
-  const across = sources === undefined ? null : { things, connections: connectionsOfRead(read) }
+  const { question: ids, limit, person, behind, given_tables: isGiven = false, things = [], across: _, ...others } = call
+  const across = overMapOf(read) ?? null
   // the parts of a thing are objects, also when no question can be about them by themselves
   const all = pkg.things ?? {}
   const reached = across ? objectsAsked(read, { objects: pkg.objects, things: all }).map(({ id }) => id) : ids
   const only = <T>(all: Readonly<Record<string, T>>, fits: (one: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([, one]) => fits(one)))
   const map: MapEntries = {
     objects: Object.fromEntries(reached.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
-    // one that names a thing goes across sources, so it counts only where several are asked
+    // one that names a thing counts only where a question can be about this thing
     links: only(pkg.links, ({ from, to }) => [from, to].every(({ object, thing }) => (object === undefined ? thing !== undefined && things.includes(thing) : reached.includes(object)))),
-    // one that is made of several sources is worked out where several are asked. Which of its tables this read may ask is looked at with each question
+    // one over a thing is worked out where the plan of the question is made. Which of its tables this read may ask is looked at with each question
     numbers: only(pkg.numbers, (number) => (isObjectNumber(number) ? reached.includes(number.object) : across !== null)),
     // no question rests on one: they only say whether it follows one of them
     examples: pkg.examples,
-    ...(across && { things: Object.fromEntries(things.flatMap((id) => (Object.hasOwn(all, id) ? [[id, all[id]!] as const] : []))) }),
+    ...(across && { things: Object.fromEntries(things.flatMap((id) => (Object.hasOwn(all, id) ? [[id, all[id]!] as const] : []))), matches: only(pkg.matches ?? {}, ({ from, to }) => [from, to].every(({ object }) => reached.includes(object))) }),
   }
-  const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id)), ...Object.keys(map.things ?? {}).map((id) => entryOf('thing', id))]
+  const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id)), ...Object.keys(map.things ?? {}).map((id) => entryOf('thing', id)), ...Object.keys(map.matches ?? {}).map((id) => entryOf('match', id))]
   const given = isGiven ? { taken: namesInMap(pkg) } : null
   return { map, ids, ...(across && { across }), limit, ...(person && { person }), ...(behind && { behind }), given, others: others as JsonObject, entries }
 }
 
-/** The entries of the map on which a question over several sources rests, each with its version, for the record. `objects`: those that were asked, or would be. */
-export function entriesOf({ map }: Pick<Asks, 'map'>, { used, ...question }: Pick<CheckedQuestion, 'used' | 'tables' | 'chosen'>, objects: readonly string[]): MapEntryUsed[] {
+/** The entries of the map on which a question over several sources rests, each with its version, for the record. `objects`, `matches`: those that were asked, or would be. */
+export function entriesOf({ map }: Pick<Asks, 'map'>, { used, ...question }: Pick<CheckedQuestion, 'used' | 'tables' | 'chosen'>, objects: readonly string[], matches: readonly string[]): MapEntryUsed[] {
   const tables = everyTableOf(question).map(({ id }) => id)
-  return ([['thing', map.things ?? {}, tables], ['object', map.objects, [...tables, ...objects]], ['link', map.links, used.links], ['number', map.numbers, used.numbers]] as const)
+  return ([['thing', map.things ?? {}, tables], ['object', map.objects, [...tables, ...objects]], ['link', map.links, used.links], ['number', map.numbers, used.numbers], ['match', map.matches ?? {}, matches]] as const)
     .flatMap(([kind, all, ids]) => [...new Set(ids)].flatMap((id) => {
       if (!Object.hasOwn(all, id)) return []
       const { title, company_map: from = null } = (all as Record<string, { title: string; company_map?: string }>)[id]!
@@ -68,7 +68,7 @@ export interface Asker {
   email: string | null
   roles: readonly string[]
 }
-const KIND = { objects: 'object', links: 'link', numbers: 'number', things: 'thing' } as const
+const KIND = { objects: 'object', links: 'link', numbers: 'number', things: 'thing', matches: 'match' } as const
 
 /** What this person may ask about on this day. `isOff`: the entries that nobody may use today, such as `number/turnover`. */
 export function askableFor({ map, ids, across }: Pick<Asks, 'map' | 'ids' | 'across'>, isOff: ReadonlySet<string>, roles: readonly string[], day: string): Askable {

@@ -3,6 +3,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Route, Waypoints } from 'lucide-react'
 import { createIdempotencyKey, type CompanySource, type CompanySourcePatch, type CompanySourceWay, type DataSystem } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { Fact, NotRead, Pill } from '../../cloud/data/parts'
 import { connectDataPath, dataSettingsPath } from '../../cloud/data/paths'
 import { namesOf } from '../../cloud/data/words'
@@ -59,6 +60,7 @@ export function NotThere() {
 }
 
 export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): void }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { orgId, slug, personal } = useCurrentOrg()
   const [dialog, setDialog] = useState<'change' | 'join' | 'takeOut' | CompanySourceWay | null>(null)
@@ -117,7 +119,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
           </div>
         )}
       </div>
-      <p role="status" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
+      <p role="status" data-press-result="" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
         {done && <>{done.words}{done.key !== null && <>{' '}<ShellLink href={sourcesPath(slug, done.key)} className={LINK}>{t('companyMap.sources.done.look')}</ShellLink></>}</>}
       </p>
       <Changes read={changes} onChanged={read.again} />
@@ -191,6 +193,7 @@ function Line({ name, state, title, pill, children, action }: { name: string; st
 const SAID = 'text-label-sm text-secondary wrap-anywhere'
 
 function Way({ way, onSeparate }: { way: CompanySourceWay; onSeparate: (() => void) | null }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const { kind, name, state, readAt, tables, connectionId, runtime, part } = way

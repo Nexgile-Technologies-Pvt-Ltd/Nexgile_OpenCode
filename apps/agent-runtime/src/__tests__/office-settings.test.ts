@@ -12,7 +12,8 @@ import { VERSION } from '../version.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 const KEY = 'made-up-key-of-a-test-0123456789abcdef'
-const env = { ...ENV, OFFICE_KEY: KEY, PATH: process.env.PATH }
+const OLD_KEY = 'older-key-of-a-test-0123456789abcdef'
+const env = { ...ENV, OFFICE_KEY: KEY, OLD_KEY, PATH: process.env.PATH }
 const read = (text: string) => parseOfficeSettings(text, { folder: '/etc/nexgile-agents', env: { ...env, SHORT: 'short-secret' } })
 const problemsOf = (work: () => unknown): string[] => {
   try {
@@ -26,13 +27,14 @@ const problemsOf = (work: () => unknown): string[] => {
 
 describe('the settings of the service for files of old Office programs', () => {
   test('the least, and everything', () => {
-    expect(read('key: { env: OFFICE_KEY }')).toEqual({ listen: { host: '127.0.0.1', port: 4170 }, key: KEY, atOnce: 2, endsWithInput: false })
-    expect(read('key: { env: OFFICE_KEY }\nlisten: 0.0.0.0:4171\natOnce: 4\nendsWithInput: true')).toEqual({ listen: { host: '0.0.0.0', port: 4171 }, key: KEY, atOnce: 4, endsWithInput: true })
+    expect(read('key: { env: OFFICE_KEY }')).toEqual({ listen: { host: '127.0.0.1', port: 4170 }, key: KEY, oldKey: null, atOnce: 2, endsWithInput: false })
+    expect(read('key: { env: OFFICE_KEY }\noldKey: { env: OLD_KEY }\nlisten: 0.0.0.0:4171\natOnce: 4\nendsWithInput: true')).toEqual({ listen: { host: '0.0.0.0', port: 4171 }, key: KEY, oldKey: OLD_KEY, atOnce: 4, endsWithInput: true })
   })
 
   test.each<[string, string]>([
     ['key: short-secret', 'key (line 1): is a secret, so it does not stand in this file: write { env: NAME } for a variable of the environment, or { file: /path } for a file'],
     ['atOnce: 2', 'key: is missing'],
+    ['key: { env: OFFICE_KEY }\noldKey: { env: SHORT }', 'oldKey (line 2): is not at least 32 random characters: make it with "openssl rand -hex 32"'],
     ['key: { env: SHORT }', 'key (line 1): is not at least 32 random characters: make it with "openssl rand -hex 32"'],
     ['key: { env: OFFICE_KEY }\nlisten: 4170', 'listen (line 2): has to be a text'],
     ['key: { env: OFFICE_KEY }\nlisten: "0.0.0.0:99999"', 'listen (line 2): is not an address with a port, such as 0.0.0.0:4170'],
@@ -86,7 +88,7 @@ describe('the command "office"', () => {
   test('asks the service as the Runtime does', async () => {
     const lines: string[] = []
     const log = { info: (event: string, fields?: object) => lines.push(JSON.stringify({ event, ...fields })), warn: () => {}, error: () => {} }
-    const service = startOffice({ listen: { host: '127.0.0.1', port: 0 }, key: KEY, atOnce: 1, endsWithInput: false }, log as never)
+    const service = startOffice({ listen: { host: '127.0.0.1', port: 0 }, key: KEY, oldKey: null, atOnce: 1, endsWithInput: false }, log as never)
     try {
       const settings = at('here.yaml', `${SOUND}office: { address: "${service.url}", key: { env: OFFICE_KEY } }`)
       expect(await run(['state', '--settings', settings])).toMatchObject({ code: 0, out: `The service for files of old Office programs works. Its version is ${VERSION}. At this moment it opens 0 of at most 1 files, and 0 wait.` })
@@ -104,7 +106,7 @@ describe('the command "office"', () => {
       } else expect(await run(['print', letter, pdf, '--settings', settings])).toMatchObject({ code: 1, err: expect.stringContaining('the service has no LibreOffice.') })
       // kinds and sizes alone, and never a name or a word
       expect(lines[0]).toMatch(/^\{"event":"file_opened","do":"whole","type":"application\/msword","bytes":\d+,"ms":\d+,"ended":"read"\}$/)
-      expect(() => startOffice({ listen: { host: '127.0.0.1', port: Number(new URL(service.url).port) }, key: KEY, atOnce: 1, endsWithInput: false }, log as never)).toThrow('is taken by another program')
+      expect(() => startOffice({ listen: { host: '127.0.0.1', port: Number(new URL(service.url).port) }, key: KEY, oldKey: null, atOnce: 1, endsWithInput: false }, log as never)).toThrow('is taken by another program')
     } finally {
       await service.stop()
     }

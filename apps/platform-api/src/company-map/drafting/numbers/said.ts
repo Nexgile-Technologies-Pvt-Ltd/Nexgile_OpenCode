@@ -8,12 +8,13 @@
  * The model gets what the agent gets: names, words and sentences, and no row. Without a model, or when its money is spent, the numbers of views and answers are there all the same.
  */
 import {
-  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows,
+  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { type DraftModelRequest, listOf } from '@nexgile/agent-ontology/from-sql'
+import { refOf } from '@nexgile/agent-ontology/drafting'
 import type { SaidNumber } from '@nexgile/agent-ontology/from-queries'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
-import type { BusinessObject } from '@nexgile/agent-spec/schema'
+import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapDraftWhy } from '@nexgile/platform-client'
 import { askForJson, asReader, ENDS_ASKING, type Ready, type Words, wordsOf } from '../model.ts'
@@ -59,7 +60,11 @@ export interface ToRead {
   measures: ReadonlyMap<string, Measure>
   /** Objects whose amounts are in several currencies, each with the field that names it. */
   currencies: ReadonlyMap<string, string>
+  /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. */
+  ownThing(object: BusinessObject): MapThing | null
 }
+/** `things`: those of `ownThing` that these numbers need. */
+export interface ReadByModel { said: SaidByModel[]; things: MapThing[] }
 
 /** What one question is about. `groups`: the places where somebody counts already, as `n1` and so on, and `lines` the sentences, as `s1`. */
 interface Asked { given: NumbersGiven; lines: readonly PaperLine[]; groups: readonly NumberGroup[]; found: ReadonlyMap<string, { said: SaidNumber; measure: Measure }> }
@@ -88,32 +93,36 @@ export class SaidNumbers {
     if (kept.about !== about && kept.rounds < MOST_ROUNDS && !(await this.isNothingNew(kept))) {
       const said = await this.orNothing(async () => this.answer(question.request, ready, await wordsOf(work)))
       const withKeys = (all: unknown): Raw[] => listOf(all).slice(0, MOST_TABLES).map((one) => ({ ...one, is: '', sentences: (Array.isArray(one.sentences) ? one.sentences : []).flatMap((id) => lines[Number(String(id).slice(1)) - 1]?.key ?? []) }))
-      const now: KeptRows = { about, rounds: kept.rounds + 1, moved: [...kept.moved, ...withKeys(said?.moved)], first: [...kept.first, ...withKeys(said?.first)] }
+      const more = said && await this.orNothing(async () => this.answer(rowsBeside(question, said), ready, await wordsOf(work)))
+      const of = (kind: 'moved' | 'first'): Raw[] => [...kept[kind], ...withKeys(said?.[kind]), ...withKeys(more?.[kind])]
+      const now: KeptRows = { about, rounds: kept.rounds + 1, moved: of('moved'), first: of('first') }
       await work.save('numbers_rows', async (tx) => { await store.putWork(tx, work.run.id, KEPT_ROWS, now); await this.saysWhy(tx) })
       kept = now
     }
     const ids = new Map(lines.map(({ key }, at) => [key, `s${at + 1}`]))
     const withIds = (all: readonly Raw[]) => all.map((one) => ({ ...one, sentences: one.sentences.flatMap((key) => ids.get(key) ?? []) }))
-    return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data))
+    // a thing of several systems waits while nobody has said which one of two tables counts. What is written of it now has its name already, because a name that the map has stays
+    const called = ({ table, questions }: BusinessObject): string | null => { const ref = table !== undefined && questions ? refOf(questions.connection, table) : null; return ref !== null && work.pool.thingWith(ref) ? work.pool.partOf(ref).title : null }
+    return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data), called)
   }
 
-  async read({ map, groups, measures, currencies }: ToRead): Promise<SaidByModel[]> {
+  async read({ map, groups, measures, currencies, ownThing }: ToRead): Promise<ReadByModel> {
     const { work, ready } = this
-    if (!ready || Object.keys(map.objects).length === 0) return []
+    if (!ready || Object.keys(map.objects).length === 0) return { said: [], things: [] }
     const { given: own, lines } = await this.givenOf(map, ready)
-    const about = `${tablesIn(own)} ${Object.keys(map.things).join(' ')}`
+    const about = `${tablesIn(own)} ${Object.values(map.things).filter((thing) => !isOneTable(thing)).map(({ id }) => id).join(' ')}`
     const counted = groups.slice(0, MOST_FOUND)
     // what the map has is no news, and a number of it can be a part of another one
     const inMap = Object.values(map.numbers).flatMap((number) => { const own = measures.get(number.id); return own ? [{ title: number.title, also: number.also ?? [], said: number as SaidNumber, measure: own, place: 'the map' }] : [] })
     const all = [...counted.map(({ title, also, places: [first] }) => ({ title, also, said: first!.said, measure: first!.measure, place: sayPlace(first!) })), ...inMap].slice(0, MOST_FOUND)
     const given: NumbersGiven = {
-      ...own, currencies, language: work.run.about.language,
+      ...own, currencies, ownThing, language: work.run.about.language,
       found: all.map(({ title, also, said, place }, at) => ({ id: `n${at + 1}`, title, also, place, ...shownSaid(map, said) })),
     }
     const of: Asked = { given, lines, groups: counted, found: new Map(all.map(({ said, measure }, at) => [`n${at + 1}`, { said, measure }])) }
     let kept = (await work.read('numbers_said', (tx) => store.workOf<Kept>(tx, work.run.id, KEPT))) ?? { about: '', rounds: 0, numbers: [] }
     if (kept.about !== about && kept.rounds < MOST_ROUNDS && !(await this.isNothingNew(kept))) {
-      const now: Kept = { about, rounds: kept.rounds + 1, numbers: [...kept.numbers, ...await this.ask(of, ready, this.again(kept, of).map(({ number }) => number))] }
+      const now: Kept = { about, rounds: kept.rounds + 1, numbers: [...kept.numbers, ...await this.ask(of, ready, this.again(kept, of).said.map(({ number }) => number))] }
       await work.save('numbers_said', async (tx) => { await store.putWork(tx, work.run.id, KEPT, now); await store.dropWork(tx, work.run.id, ANSWER); await this.saysWhy(tx) })
       kept = now
     }
@@ -128,7 +137,7 @@ export class SaidNumbers {
     return {
       lines,
       given: {
-        map: await this.forModel(map, ready), sentences: lines.map(({ text, word, paper, dated }, at) => ({ id: `s${at + 1}`, text, word, paper, dated })),
+        language: work.run.about.language, map: await this.forModel(map, ready), sentences: lines.map(({ text, word, paper, dated }, at) => ({ id: `s${at + 1}`, text, word, paper, dated })),
         sourceOf: ({ questions }) => work.sources.find(({ connection }) => connection === questions?.connection)?.name ?? '', isOpen: ({ questions }) => questions !== undefined && connections.has(questions.connection),
       },
     }
@@ -211,7 +220,17 @@ export class SaidNumbers {
 
   // ── what holds now ─────────────────────────────────────────────────────────
 
-  private again({ numbers }: Kept, { given, lines, groups, found }: Asked): SaidByModel[] {
+  /** A number that needs a thing of its own table changes how the others over that table are counted, so then all are read once more: as they will be when that thing stands in the map. */
+  private again(kept: Kept, of: Asked): ReadByModel {
+    const things: MapThing[] = []
+    for (;;) {
+      const said = this.readAll(kept, { ...of, given: withThings(of.given, things) })
+      const news = said.flatMap(({ number: { thing } }) => thing ?? [])
+      if (news.length === 0) return { said, things }
+      things.push(...new Map(news.map((one) => [one.id, one])).values())
+    }
+  }
+  private readAll({ numbers }: Kept, { given, lines, groups, found }: Asked): SaidByModel[] {
     const data = [...numbersQuestions(given).map((one) => one.data), ...numbers.flatMap(({ raw }) => Object.values(raw).filter((one) => typeof one === 'string'))].join('\n')
     const ids = new Map(lines.map(({ key }, at) => [key, `s${at + 1}`]))
     const taken: ModelNumber[] = []
@@ -231,5 +250,7 @@ export class SaidNumbers {
   }
 }
 
+/** It has nothing that its table does not have, such as one that a draft made for a number, so nobody has to be asked anew for it. */
+const isOneTable = ({ in: parts }: MapThing): boolean => { const [part, more] = Object.values(parts); return more === undefined && part?.moved_to === undefined && part?.first_by === undefined }
 /** Changes when a table or a column comes into the map. */
 const tablesIn = ({ map, isOpen }: Required<RowsGiven>): string => Bun.hash(JSON.stringify(Object.values(map.objects).filter(isOpen).map(({ id, fields }) => [id, Object.keys(fields)]))).toString(36)

@@ -74,6 +74,7 @@
  */
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type ModelWord, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { restUnseen, SIGHT_OF_TAB } from '../../../notifications/out-of-sight'
@@ -1392,8 +1393,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (!stopped && state.chatId !== null && !state.busy && !state.opening) await openWithProblem(state.chatId)
     },
 
+    // what a button writes here is a sentence of ours with names in it: a name in Arabic is held in its place for the eyes only (names-in-place.ts)
     setDraft(text) {
-      set({ draft: text })
+      set({ draft: outOfItsPlace(text) })
     },
 
     chooseSkill(skill) {
@@ -1401,7 +1403,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     },
 
     setTask(next) {
-      task = next
+      task = next && { ...next, request: outOfItsPlace(next.request) }
     },
 
     setPlanFirst(on) {
@@ -1474,7 +1476,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
     },
 
-    async ask(text, about) {
+    async ask(asked, about) {
+      const text = outOfItsPlace(asked)
       const chatId = state.chatId
       if (!chatId || state.busy || stopped) return false
       const waits = streamingAnswer(state.messages) !== null

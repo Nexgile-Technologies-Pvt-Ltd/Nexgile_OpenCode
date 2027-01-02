@@ -285,7 +285,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
       switch (did.length) {
         case 0: return on('start')
         case 1: return on(`install build/notes.apk; open ${APP}; start-film; snapshot`)
-        case 2: return on(`fill ${ref('Email')} mia@notes.test; fill ${ref('Password')} notes-2026; snapshot`)
+        case 2: return on(`fill ${ref('Email')} mia@notes.test; fill ${ref('#password')} notes-2026; snapshot`)
         case 3: return { ...on(`click ${ref('Sign inn')}; wait text "Your notes"; snapshot`), holdUntil: taken.promise }
         case 4: return on(`turn; click ${ref('New note')}; snapshot`)
         case 5: return on(`network-state offline; fill ${ref('Title')} Milk; snapshot`)

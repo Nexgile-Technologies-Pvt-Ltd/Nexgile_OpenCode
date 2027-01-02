@@ -4,7 +4,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type AreaTx, getAreaFiles, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, rightsToLookAt, searchRuns, takeNotices } from '../index.ts'
+import { type AreaTx, getAreaFiles, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, rightsToLookAt, searchRuns, takeNotices, takeOldRuns } from '../index.ts'
 import { sqlOf } from '../internal.ts'
 import { addHistory, readsInside } from '../testing/history.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -168,11 +168,11 @@ test('the approvals like this one are found without all runs of the workflow', a
   const like = `approval-old-${RUNS}`
   const alike = await readsFew((tx) => listApprovalsAlike(tx, like))
   expect(alike).toHaveLength(200)
-  // the first that is over by its time comes first, and here all end at the same moment
-  expect(alike[0]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 1}`)
+  // the one that somebody looks at, then the first that is over by its time, and here all end at the same moment
+  expect(alike.slice(0, 2).map(({ id }) => id)).toEqual([like, `approval-old-${RUNS - OPEN_APPROVALS + 1}`])
   // another workflow, the same rule
   await owner`update runs set workflow = 'letters' where id = ${`old-${RUNS - OPEN_APPROVALS + 1}`}`
-  expect((await inArea((tx) => listApprovalsAlike(tx, like)))[0]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 2}`)
+  expect((await inArea((tx) => listApprovalsAlike(tx, like)))[1]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 2}`)
 })
 
 test('the logo that came with every case: the list of files counts the first hundred other cases with it', async () => {
@@ -211,4 +211,17 @@ test('whose rights another system knows: each document is looked up in its own s
     // a few of the index and one of the table, twice for each name
     expect(blocks).toBeLessThan(names.length * 12)
   }
+})
+
+test('the cleaning reads which cases have to stay once, and not again for each of their old runs', async () => {
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`update runs set case_id = 'held-' || (substr(id, 5)::int % 10) where id like 'old-%'`
+    await sql`insert into legal_holds (area_id, id, kind, target, reason, person, at) select 'finance', 'hold-' || i, 'case', 'held-' || i, 'A court asks', 'lea', now() from generate_series(0, 9) i`
+  })
+  await owner`vacuum analyze runs`
+  const { answer, reads } = await readsInside(MOST, t.store, 'finance', (tx) => takeOldRuns(tx, new Date(Date.now() + 86_400_000)))
+  expect(answer).toEqual([])
+  // all of them are old, and that is all that is read of them
+  expect(Object.keys(reads).filter((name) => !name.startsWith('runs'))).toEqual([])
 })

@@ -295,7 +295,7 @@ describe('undo', () => {
   })
 
   test('a run cannot ask for an undo with a key of its own making', async () => {
-    expect(w.gateway.act(book(scope, { requestKey: 'undo:attempt-1' }))).rejects.toThrow('`undo`')
+    await expect(w.gateway.act(book(scope, { requestKey: 'undo:attempt-1' }))).rejects.toThrow('`undo`')
   })
 })
 

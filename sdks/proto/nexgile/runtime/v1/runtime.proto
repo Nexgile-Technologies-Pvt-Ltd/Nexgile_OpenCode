@@ -243,6 +243,8 @@ message Run {
   LimitWait budget = 35;
   ThroughKey through_key = 36;
   repeated Connection connections = 37;
+  map<string, string> bases = 38;
+  optional int64 more_children = 39;
 
   message Connection {
     string name = 1;
@@ -1167,6 +1169,7 @@ message Approval {
   Names names = 56;
   Run.Connection account = 57;
   bool is_theirs_alone = 58;
+  optional string real_system = 59;
 
   message Limit {
     string name = 1;

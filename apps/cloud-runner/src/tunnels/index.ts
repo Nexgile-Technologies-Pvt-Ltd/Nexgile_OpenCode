@@ -11,7 +11,7 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { TUNNEL_LIMITS } from '@nexgile/platform-client'
+import { TUNNEL_LIMITS } from '@nexgile/platform-client/schemas/tunnels'
 import {
   readTunnelSignIn, RUNNER_TUNNELS_ROUTE, RunnerTunnelsResponse, TUNNEL_CALL_MAX_LIFETIME_SECONDS, TUNNEL_CALL_NOT_ALLOWED, TUNNEL_CALL_PATH, TUNNEL_CALL_TOKEN_HEADER, TUNNEL_CALL_TOKEN_TYP, TunnelCallClaims,
   type RunnerTunnelsRequest, type TunnelSignIn,

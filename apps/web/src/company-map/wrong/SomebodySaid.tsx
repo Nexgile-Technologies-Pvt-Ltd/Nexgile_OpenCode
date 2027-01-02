@@ -2,10 +2,12 @@
  * "Somebody said: this is wrong" on the page Quality (DRF-5, docs/cloud/company-map-wrong-answers.md). Whoever looks after the map sees what people said of answers, what the agent found, and decides;
  * anybody else sees what they said themselves and what became of it.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import type { COMPANY_MAP_ROUTES, MAP_QUALITY_ROUTES, MAP_WRONG_ROUTES, MapWrong, MapWrongChange, MapWrongSaid, PlatformClient } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { NotRead } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
@@ -18,14 +20,15 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { changeLines, type ChangeLine, withSide } from '../../studio/ontology/entry-changes'
-import { entryName, kindWord } from '../../studio/ontology/entry-words'
+import { entryName, kindWord } from '../../studio/ontology/entry-name'
 import { useMapText } from '../../studio/ontology/map-text'
-import { Changes } from '../../studio/ontology/parts'
 import { entryPath, proposalPath } from '../paths'
 import { QuestionDialog } from '../quality/QuestionDialog'
 import type { WhyClient } from '../quality/QuestionWhy'
 import { rightWords, stateWords, wrongProblem } from './words'
+
+/** What an entry would say then needs the whole check of a map, which is as large as the page. Nobody waits for it who has nothing to decide. */
+const OfEntry = lazy(() => import('./OfEntry'))
 
 export type WrongClient = Pick<PlatformClient<typeof MAP_WRONG_ROUTES & typeof MAP_QUALITY_ROUTES & typeof COMPANY_MAP_ROUTES>, 'call'> & WhyClient
 type Org = Pick<CurrentOrg, 'orgId' | 'slug'>
@@ -80,7 +83,7 @@ function ForKeepers({ client, org, mayWrite, wanted, onAdded }: Props) {
   const { orgId } = org
   const params = { orgId }
   const [only, setOnly] = useState<Only>('open')
-  const [shown, setShown] = useState(SHOWN)
+  const [shown, setShown] = useMoreLines(SHOWN)
   const rows = useRows<MapWrong>(`${orgId} ${only}`, (page, signal) => client.call('companyMap.wrong.list', { params, query: { ...page, only } }, { signal }), ({ id }) => id)
   const one = useAnswer<MapWrong>(wanted === null ? null : `${orgId} ${wanted}`, (signal) => client.call('companyMap.wrong.get', { params: { orgId, wrongId: wanted! } }, { signal }))
   /** What was decided here stays where it is until somebody leaves, with what became of it. */
@@ -134,7 +137,7 @@ function One({ client, org: { orgId, slug }, wrong, isWanted, mayWrite, onDecide
   const act = (what: 'refuse' | 'again') => run(async () => {
     onDecided(await client.call(`companyMap.wrong.${what}`, { params, body: {} }))
     // the button that had it is gone
-    requestAnimationFrame(() => told.current?.focus())
+    focusSoon(() => told.current)
   })
   const look = () => run(async () => {
     const goOn = wayFromHere()
@@ -189,7 +192,9 @@ function Proposed({ client, orgId, change, sentence }: { client: WrongClient; or
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-sunken px-3 py-2.5 text-label-sm" data-wrong-proposed={entries.length}>
       <h3 className="text-label-sm font-semibold">{t('companyMap.wrong.card.proposes')}</h3>
       {sentence !== null && <p dir="auto" className="wrap-anywhere" data-wrong-sentence="">{sentence}</p>}
-      {entries.map((entry) => <OfEntry key={`${entry.kind}/${entry.id}`} client={client} orgId={orgId} entry={entry} />)}
+      <Suspense fallback={<p role="status" className="text-secondary">{t('companyMap.loading')}</p>}>
+        {entries.map((entry) => <OfEntry key={`${entry.kind}/${entry.id}`} client={client} orgId={orgId} entry={entry} />)}
+      </Suspense>
       <p data-wrong-known-tried={known ? `${known.before} ${known.after} ${known.of}` : 'none'}>
         {known ? t('companyMap.wrong.card.known', { after: formatNumber(known.after), all: formatNumber(known.of), before: formatNumber(known.before) }) : t('companyMap.wrong.card.notMeasured')}
         {known && known.worse > 0 && ` ${t('companyMap.wrong.card.worse', { count: known.worse, number: formatNumber(known.worse) })}`}
@@ -198,40 +203,6 @@ function Proposed({ client, orgId, change, sentence }: { client: WrongClient; or
       {isOfWords && <p className="text-secondary">{t('companyMap.wrong.card.words')}</p>}
     </div>
   )
-}
-
-/** What would be different, in words and as it is written. The words need all of the entry, which is read for them; what is written stands there without it. */
-function OfEntry({ client, orgId, entry: { kind, id, title, changes } }: { client: WrongClient; orgId: string; entry: MapWrongChange['entries'][number] }) {
-  const t = useMapText()
-  const { value } = useAnswer(`${orgId} ${kind}/${id} ${JSON.stringify(changes)}`, (signal) => client.call('companyMap.get', { params: { orgId, kind, entryId: id } }, { signal }))
-  const said = useMemo(() => {
-    if (!value) return []
-    const lines = changeLines(t, kind, withSide(value.content, changes, 'before'), withSide(value.content, changes, 'after'))
-    // before and after stand below as they are written
-    return lines.flatMap((line) => (line.form === 'sentence' ? [{ ...line, inside: [], sentence: { pieces: line.sentence.pieces, below: null } }] : []))
-  }, [t, value, kind, changes])
-  const written = useMemo(() => linesOf(t, { kind, changes }), [t, kind, changes])
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-wrong-entry-changes={`${kind}/${id}`}>
-      <p dir="auto" className="font-medium wrap-anywhere">{t('companyMap.versions.entry', { kind: kindWord(t, kind), name: entryName({ id, title }) })}</p>
-      {said.length > 0 && <Changes lines={said} />}
-      <div className="min-w-0 rounded-md border border-border bg-background px-3 py-2"><Changes lines={written} /></div>
-    </div>
-  )
-}
-/** Both sides out of what changes alone. */
-function linesOf(t: ReturnType<typeof useMapText>, { kind, changes }: Pick<MapWrongChange['entries'][number], 'kind' | 'changes'>): ChangeLine[] {
-  const side = (which: 'before' | 'after') => {
-    const content: Record<string, unknown> = {}
-    for (const { path, [which]: value } of changes) {
-      let group = content
-      for (const name of path.slice(0, -1)) group = (group[name] ??= {}) as Record<string, unknown>
-      const last = path.at(-1)
-      if (last !== undefined && value !== undefined) group[last] = value
-    }
-    return content
-  }
-  return changeLines(t, kind, side('before'), side('after'))
 }
 
 function OnlyYours({ client, org, wanted }: Props) {

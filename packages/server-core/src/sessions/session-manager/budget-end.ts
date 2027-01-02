@@ -11,7 +11,7 @@
  */
 import type { BudgetEndNotice, BudgetWait, Message } from '@nexgile/core/types'
 import { BUDGET_END_ENGLISH, budgetEndLine, budgetEndWords } from '@nexgile/shared/budgets'
-import { i18n } from '@nexgile/shared/i18n'
+import { i18n } from '@nexgile/shared/i18n/instance'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'

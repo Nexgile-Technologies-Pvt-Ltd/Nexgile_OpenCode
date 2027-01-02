@@ -1,5 +1,6 @@
 /** Where the time of a run went (SEE-1): the numbers at the top, a line for each step with the first word as a mark, and the calls of the models. */
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
@@ -63,7 +64,7 @@ export function RunTimes({ area, run, events, words }: { area: AreaOfMe; run: Ru
       {models.notMeasured > 0 && <Notice>{models.notMeasured === models.calls ? t('times.notMeasured.all') : t('times.notMeasured.some', { count: models.notMeasured })}</Notice>}
       <WhereItWent times={data} names={names} words={words} />
       {calls.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[87.5rem]:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[90rem]:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
           <Calls area={area.id} run={run.id} times={data} names={names} events={events} />
           <WeekOfModels area={area} asked={calls} />
         </div>
@@ -160,7 +161,8 @@ function Line({ line: { label, place, part, spans, marks, ms, said }, whole }: {
 function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area: string; run: string; times: TimesOfRun; names: NamesAt; events: readonly RunEventView[] }) {
   const texts = useTexts()
   const { t, language } = texts
-  const [shown, setShown] = useOpened('calls', FIRST_CALLS)
+  const [soMany, setShown] = useOpened('calls', FIRST_CALLS)
+  const shown = useLinesShown(soMany)
   const columns = useMemo((): Column[] => (['call', 'firstWord', 'speed', 'in', 'cached', 'thinking', 'out', 'stopped'] as const).map((id) => ({ id, name: t(`times.calls.${id}`) })), [t])
   const tries = useMemo(() => otherTries(texts, calls, names), [texts, calls, names])
   const paused = useMemo(() => calls.reduce((sum, call) => sum + (pauseAfter(calls, call) ?? 0), 0), [calls])

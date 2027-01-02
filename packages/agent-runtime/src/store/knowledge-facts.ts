@@ -3,6 +3,7 @@
  * which names mean the same thing. A fact belongs to one text of one document, so it has the versions and the readers of that text: whoever may not read
  * the document gets neither the fact nor the names that only this document gives.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { AboutBaseDocument, BaseRow } from './knowledge-bases.ts'
 import { aboutFrom, words } from './knowledge-rows.ts'
@@ -309,7 +310,7 @@ const forLike = (text: string): string => text.replace(/[\\%_]/g, '\\$&')
 /** Things by their name. `beginsWith`: with these letters; otherwise they stand anywhere in it. */
 export async function listThings(tx: AreaTx, who: FactReader, { find, kind, beginsWith = false, after, limit }: { find: string | null; kind: string | null; beginsWith?: boolean; after: { key: string; id: string } | null; limit: number }): Promise<Array<ThingRow & { key: string; /** The name that was found: the next page begins behind it. */ nameId: string }>> {
   const part = partOf(tx)
-  const named = find === null ? part`true` : beginsWith ? part`left(t.key, 100) like ${`${forLike(find.slice(0, 100))}%`}` : part`t.key like ${`%${forLike(find)}%`}`
+  const named = find === null ? part`true` : beginsWith ? part`left(t.key, 100) like ${`${forLike(startOf(find, 100))}%`}` : part`t.key like ${`%${forLike(find)}%`}`
   // a name that was joined with another one is found as well, and shows the thing that stands for both
   return all(await sqlOf(tx)<RawThing & { key: string; nameId: string }>`
     select r.id::text as id, r.kind, r.name, f.key, f.id::text as "nameId", to_jsonb(array(select o.name from knowledge_things o where o.area_id = r.area_id and o.root_id = r.id and o.id <> r.id order by o.id))::text as also

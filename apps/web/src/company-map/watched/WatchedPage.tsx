@@ -17,9 +17,10 @@ import { CARD, SECTION_TITLE } from '../../studio/layout'
 import { useMapText } from '../../studio/ontology/map-text'
 import { numbersPath } from '../paths'
 import type { MapTabProps } from '../tabs'
+import { useFocusAfter } from './use-focus-after'
 import { MOVING_MS, QUIET_MS } from './WatchCard'
 import { WatchRow } from './WatchRow'
-import { watchProblem } from './words'
+import { byNumber, watchProblem } from './words'
 
 /** The list ends here: a person has 50 watches at most. */
 const PAGES = 5
@@ -30,6 +31,7 @@ export default function WatchedPage({ rest }: MapTabProps) {
   const { orgId, slug, personal } = org
   const mayAsk = memberAllows(org, 'data.ask')
   const heading = useRef<HTMLHeadingElement>(null)
+  const toHeading = useFocusAfter(heading)
   const [isLost, setLost] = useState(false)
   const [fresh, setFresh] = useState<{ id: string; turn: number } | null>(null)
   const read = useAnswer(orgId, async (signal) => {
@@ -41,7 +43,7 @@ export default function WatchedPage({ rest }: MapTabProps) {
       if (next === null) break
       after = next
     }
-    return all
+    return byNumber(all)
   })
   const { value, again, reading, put } = read
   usePeriodicRefresh(() => { if (!reading) again() }, value?.some(({ last, paused }) => paused === null && last?.state === 'waiting') ? MOVING_MS : QUIET_MS)
@@ -72,7 +74,7 @@ export default function WatchedPage({ rest }: MapTabProps) {
               {value.map((watch) => (
                 <WatchRow
                   key={watch.id} place={{ orgId, slug, client: platform, isPersonal: personal }} watch={watch} isNamed turn={fresh?.id === watch.id ? fresh.turn : 0} onChanged={change} onOld={(isGone) => { setLost(isGone); again() }}
-                  onGone={() => { put(value.filter((one) => one.id !== watch.id)); requestAnimationFrame(() => heading.current?.focus()) }}
+                  onGone={() => { put(value.filter((one) => one.id !== watch.id)); toHeading() }}
                 />
               ))}
             </ul>

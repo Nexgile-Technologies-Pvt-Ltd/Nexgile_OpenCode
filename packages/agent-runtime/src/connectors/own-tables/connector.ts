@@ -5,7 +5,7 @@
  * (docs/agents/questions.md, "Tables from files")
  */
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, QUESTION_SQL, type QuestionTable, writeQuestion } from '@nexgile/agent-ontology/questions'
+import { KnownReaches, NotWritten, QUESTION_SQL, type QuestionTable, writeQuestion } from '@nexgile/agent-ontology/questions'
 import { everyTableOf } from '@nexgile/agent-spec/asked'
 import { columnTypeOf } from '@nexgile/agent-spec/own-tables'
 import { nameOfPart, type AgentPackage } from '@nexgile/agent-spec/schema'
@@ -14,6 +14,7 @@ import { askTables, type FileTable, type ReadsGivenTables, titleOf } from '../..
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { questionAnswer, smallerWords } from '../question-answer.ts'
+import { endingIn } from '../sql/asked.ts'
 import { type AskedOperation, type AskedTable, isAskedOperation, keysInWords } from '../sql/operation.ts'
 
 export const OWN_TABLES = 'tables'
@@ -23,6 +24,7 @@ const PIECE_ROWS = 2_000
 const fromFile = (title: string): string => `These rows stand in the file ${title} that you have added.`
 
 export function createOwnTables({ tables }: Pick<AgentPackage, 'tables'>, { now = () => new Date(), ask = askTables, given = null }: { now?: () => Date; ask?: typeof askTables; given?: ReadsGivenTables | null } = {}): ToolConnector {
+  const reaches = new KnownReaches(now)
   const filesOf = (table: string): string[] => {
     const files: string[] = []
     for (let part = 1; Object.hasOwn(tables, nameOfPart(table, part)); part++) files.push(tables[nameOfPart(table, part)]!)
@@ -61,7 +63,14 @@ export function createOwnTables({ tables }: Pick<AgentPackage, 'tables'>, { now 
     const { asks, asker, part } = operation
     const { tables: asked, notes } = await rowsOf(areaId, operation, signal)
     const answer = await ask({ asks, asker, tables: asked, among: part?.among ?? null }, signal)
-    if (answer.ok) return { ...answer, from: notes }
+    if (answer.ok) {
+      const upTo = await endingIn(operation, reaches, async (small) => {
+        const found = await ask({ asks: small, asker, tables: asked.filter(({ id }) => small.tables.some((one) => one.id === id)), among: null }, signal)
+        if (!found.ok) throw new CallFailure('refused', found.why, 'This file does not say it.')
+        return found.lines
+      }, true)
+      return { ...answer, from: [...notes, ...upTo] }
+    }
     if (answer.why === 'broken_table') throw new CallFailure('refused', 'map_outdated', `The table of "${answer.table}" is not as the business map describes it, so nobody can ask about it now.`)
     if (answer.why === 'no_room') throw new CallFailure('not_known', 'no_room', 'The Runtime has no memory left for this question at the moment.')
     throw new CallFailure('refused', 'too_expensive', `This question takes more time or memory than one may have here.${part ? '' : ` ${smallerWords(asks)}`}`)

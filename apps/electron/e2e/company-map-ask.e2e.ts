@@ -4,13 +4,14 @@
  * - the card has the number that the cloud gave, what of the map counted and the way to the browser, light and dark; the agent is told none of it, and no file of the app holds it;
  * - after the app was closed the card says that nothing is kept, and counts again under the same id;
  * - one of several meanings, a question without an answer, a rule that asks first, a source that is away, a question that is stopped: each is gone on with on the card;
+ * - what an answer over several sources rests on stands on the card in the same words as in the web app (`apps/web/e2e/company-map-rests.e2e.ts`): what has no partner, the second way, and why there is no number;
  * - a sign-in of before the map and one that ended are made good from where they are missed;
  * - without a sign-in, and where no organisation has a map, there is no tool, no row and no way to it.
  *
  * The same ten questions in the web app, the terminal and here, against the real platform: `apps/web/e2e/company-map-desktop.e2e.ts`.
  */
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { formatViolations, scanAccessibility } from './support/axe'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { fakeBrowser } from './support/fake-browser'
@@ -40,6 +41,8 @@ test.afterEach(async () => {
 })
 
 const clean = async (window: Page) => {
+  // a colour on its way from light to dark is neither of them
+  await window.evaluate(() => Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished.catch(() => undefined))))
   const findings = await scanAccessibility(window)
   expect(findings, formatViolations(findings)).toEqual([])
 }
@@ -72,9 +75,18 @@ test('the card has the number and what counted; the agent and the files of the c
   await picture(first.window, 'asked-dark')
   await first.app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
 
-  // the way to the same question in the browser
+  // twice as large, in a window of a small screen: nothing of it lies beside the card
+  const zoom = (factor: number) => first.app.evaluate(({ BrowserWindow }, by) => { const window = BrowserWindow.getAllWindows()[0]!; window.setSize(1280, 800); window.webContents.setZoomFactor(by) }, factor)
+  await zoom(2)
+  await expect.poll(() => first.window.evaluate(() => innerWidth)).toBeLessThan(700)
+  const beside = () => card.evaluate((one) => [one, ...one.querySelectorAll('button, [data-answer-number], [data-point], [data-asked-question]')].filter((part) => part.getBoundingClientRect().right > innerWidth || part.scrollWidth > part.clientWidth + 1).map((part) => part.textContent))
+  await expect.poll(beside).toEqual([])
+  await zoom(1)
+
+  // the way to the same question in the browser, with the keyboard
   const id = (await card.getAttribute('data-asked'))!
-  await card.locator('[data-asked-in-browser]').click()
+  await card.locator('[data-asked-in-browser]').focus()
+  await first.window.keyboard.press('Enter')
   await expect.poll(() => browser.opened().at(-1)).toBe(`${cloud.address}/o/${MAP_ORG.slug}/map/ask?question=${id}`)
 
   // asked once, with the words of the person and the sign-in of this computer, and the agent heard nothing of the answer
@@ -172,6 +184,57 @@ test('what has no number is gone on with on the card: a meaning, something else,
   await slow.locator('[data-try-again]').click()
   await expect(slow.locator(`[data-answer-number="${TURNOVER}"]`)).toBeVisible()
   await clean(window)
+  expect(pageErrors).toEqual([])
+})
+
+test('what an answer over two sources rests on: a few missing rows below the number, many beside it, with too many no number, and the other source that says the same', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const at = '2027-01-01T08:00:00.000Z'
+  const sides = { kind: 'lost', of: 'Invoice', in: 'ERP', partner: 'Customer', partnerIn: 'Support', keys: 1 } as const
+  const over = (more: Parameters<typeof aNumber>[0]) => aNumber({ value: '62454', checkedNumber: null, points: null, check: { state: 'none', statement: null, value: null, how: null, because: null }, from: [{ source: 'Support', about: 'Account', rows: 400, at }, { source: 'ERP', about: 'Invoice', rows: 401, at, isAddedUp: true }], ...more })
+  cloud.cloud.replies.push(
+    { when: /a few/, reply: { answer: over({ missing: [{ ...sides, rows: 1_201, without: 1, level: 'below' }] }) } },
+    { when: /many/, reply: { answer: over({ missing: [{ ...sides, rows: 1_260, without: 60, level: 'beside' }] }) } },
+    { when: /most/, reply: { answer: { ...nothing('', ''), result: 'no', reasons: [], closest: [], no: { why: 'other', message: 'Too many.', instead: { missing: { ...sides, rows: 1_600, without: 400, level: 'no_number' }, alone: [{ of: 'Invoice', in: 'ERP' }] } } } } },
+    { when: /two ways/, reply: { answer: over({ check: { state: 'same', statement: null, value: '62454', how: 'from the customers', because: null, sources: ['Support'] } }) } },
+  )
+  const { window, app, pageErrors } = await launch({ env: { ...fakeBrowser(profile.home).env, NEXGILE_CLOUD_URL: cloud.address } })
+  await setUpFakeModel(window, llm)
+  await signIn(window)
+  await startNewSession(window)
+  const tops = (card: Locator, ...parts: string[]) => Promise.all(parts.map(async (part) => (await card.locator(part).first().boundingBox())!.y))
+
+  const few = await askInChat(window, 'What is the turnover with a few missing?')
+  await expect(few.locator('[data-answer-missing]')).toContainText('1 of 1,201 rows of “Invoice” in ERP (< 0.1%) has no “Customer” in Support')
+  const [number, below] = await tops(few, '[data-answer-number]', '[data-answer-missing]')
+  expect(below!).toBeGreaterThan(number!)
+
+  const many = await askInChat(window, 'What is the turnover with many missing?')
+  await expect(many.locator('[data-answer-missing]')).toContainText('60 of 1,260 rows of “Invoice” in ERP (4.8%) have no “Customer” in Support')
+  const order = await tops(many, '[data-answer-number]', '[data-answer-missing]', '[data-answer-from]')
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  await expect(many.locator('[data-answer-from] li')).toHaveCount(2)
+  // the lists of the card are as close as in the web app: a list in the text of a chat has more room around it
+  expect(await many.locator('[data-answer-missing], [data-answer-from] ul').evaluateAll((lists) => lists.map((list) => getComputedStyle(list).marginBlock))).toEqual(['0px', '0px'])
+  await clean(window)
+  await picture(window, 'rests-light')
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
+  await expect(window.locator('html')).toHaveClass(/dark/)
+  await clean(window)
+  await picture(window, 'rests-dark')
+  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
+
+  const none = await askInChat(window, 'What is the turnover with most missing?')
+  await expect(none).toContainText('400 of 1,600 rows of “Invoice” in ERP (25%) have no “Customer” in Support. That is too many for a number: it would look right and be wrong.')
+  await expect(none).toContainText('What can be answered is the same about “Invoice” (ERP) alone.')
+  await expect(none.locator('[data-answer-number]')).toHaveCount(0)
+  await clean(window)
+  await picture(window, 'rests-none')
+
+  const two = await askInChat(window, 'What is the turnover in two ways?')
+  await expect(two.locator('[data-answer-check="same"]')).toHaveText('Counted in two ways, also in Support')
+  // the agent hears nothing of what is missing either
+  expect(told.join('\n')).not.toMatch(/1,?260|1,?600|62,?454/)
   expect(pageErrors).toEqual([])
 })
 

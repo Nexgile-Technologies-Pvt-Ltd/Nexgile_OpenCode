@@ -23,7 +23,7 @@ const Arrow = ({ keys }: { keys: string | null }) => (
 export function AcrossPicture({ of: { parts, rows, end }, titleOf }: { of: TryOfAnswer; /** The name of a connection. */ titleOf(part: PartOfAnswer): string }) {
   const { t, language } = useTexts()
   const number = new Intl.NumberFormat(tagOf(language))
-  const stages = stagesOf(parts.filter(({ isOnlyCounted }) => !isOnlyCounted))
+  const stages = stagesOf(parts.filter(({ onlyFor }) => onlyFor === null))
   const left = stages.slice(MOST).flat().length
   const gave = (one: PartOfAnswer): string => (one.times === 0 ? t('runs.across.picture.notAsked') : one.rows === null ? t('runs.across.picture.asked') : t('runs.across.picture.rows', { count: one.rows, number: number.format(one.rows) }))
   return (

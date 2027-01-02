@@ -268,7 +268,7 @@ describe('in the checks', () => {
     await away.close()
     // and without anybody who could look, too
     const without = createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => parseContentPolicy(policies.strict) })
-    expect(without.check({ areaId: 'strict', caseId: 'c', place: 'to_model', value: 'Frau Ziegenhals' })).rejects.toThrow('Nothing here finds names')
+    await expect(without.check({ areaId: 'strict', caseId: 'c', place: 'to_model', value: 'Frau Ziegenhals' })).rejects.toThrow('Nothing here finds names')
   })
 
   test('the id of a case and the name of a request that show a person', async () => {

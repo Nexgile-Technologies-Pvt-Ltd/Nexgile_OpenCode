@@ -28,7 +28,7 @@ import { sessionStore } from '../shell/session'
 import { useUnsaved } from '../specs/hooks/useUnsaved'
 import { GiveDialog } from './GiveDialog'
 import { HoldersCard, PersonCard } from './HoldersCard'
-import { BUILT_IN_WORDS, holderName, isGone, matches, ROLE_QUERY, ROLES_FLAG, shownRole, type ShownRole } from './model'
+import { BUILT_IN_WORDS, holderName, isGone, matches, ROLE_QUERY, MAP_FLAG, ROLES_FLAG, shownRole, type ShownRole } from './model'
 import { BuiltInCard, OwnRoleCard, type Draft } from './RoleCard'
 import { DeleteDialog, NewRoleDialog, SELECT, TakeDialog } from './RoleDialogs'
 
@@ -83,6 +83,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
+  const isMapOn = useSetFlag(MAP_FLAG, org.orgId)
   const asked = new URLSearchParams(useShellSearch()).get(ROLE_QUERY)
   const role = shownRole(list, asked)
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({})
@@ -137,6 +138,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
           <div className="min-w-0">
             {own ? (
               <OwnRoleCard
+                isMapOn={isMapOn}
                 key={own.id}
                 orgId={org.orgId}
                 list={list}
@@ -154,7 +156,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
                 onCopy={copy}
                 onDelete={() => onOpen({ kind: 'delete' })}
               />
-            ) : role.kind === 'builtIn' && <BuiltInCard key={role.id} role={role} onCopy={copy} />}
+            ) : role.kind === 'builtIn' && <BuiltInCard key={role.id} role={role} isMapOn={isMapOn} onCopy={copy} />}
           </div>
           <div className="flex min-w-0 flex-col gap-4 @3xl:col-span-2 @4xl:col-span-1">
             <HoldersCard key={role.id} orgId={org.orgId} orgSlug={org.slug} role={role} mine={list.mine} readAgain={readAgain} onGive={() => onOpen({ kind: 'give' })} onTake={holder => onOpen({ kind: 'take', holder })} onPerson={setPerson} onFirst={setFirst} />
@@ -163,7 +165,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
         </div>
       </div>
       {open?.kind === 'new' && (
-        <NewRoleDialog orgId={org.orgId} list={list} from={open.from} onClose={() => onOpen(null)} onMade={made => {
+        <NewRoleDialog orgId={org.orgId} isMapOn={isMapOn} list={list} from={open.from} onClose={() => onOpen(null)} onMade={made => {
           onList({ ...list, own: [...list.own, made].sort((a, b) => a.name.localeCompare(b.name, locale)) })
           show(made.id)
           done(t('web.roles.new.made', { role: apart(made.name) }))

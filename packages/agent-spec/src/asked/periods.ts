@@ -14,7 +14,7 @@ export interface Days {
 }
 
 /** How they are written, for the model. */
-export const PERIOD_HELP = "'today', 'yesterday', 'this month', 'last month', 'next week', 'last 3 months' (whole ones, before this one), 'last 30 days' (before today), 'this year to date', 'last year to date' (up to the same day), and with ', a year before' behind any of them the same days of the year before. Units: day, week (from Monday on), month, quarter, year. Fixed ones: '2026', '2026-Q1', '2026-03', '2026-03-31', '2026-01 to 2026-03'."
+export const PERIOD_HELP = "'today', 'yesterday', 'this month', 'last month', 'next week', 'last 3 months' (whole ones, before this one), 'last 30 days' (before today), 'last 30 days to date' (the last of them is today), 'this year to date', 'last year to date' (up to the same day), and with ', a year before' behind any of them the same days of the year before. Units: day, week (from Monday on), month, quarter, year. Fixed ones: '2026', '2026-Q1', '2026-03', '2026-03-31', '2026-01 to 2026-03'."
 
 /** Before the year 1 or after 9999. */
 class NoYear extends Error {}
@@ -65,6 +65,13 @@ const within = <T>(work: () => T): T | null => {
 export const dayMoved = (day: string, unit: PeriodUnit, by: number): string | null => within(() => moved(day, unit, by))
 /** The first and the last day of the unit in which this day lies. */
 export const unitAround = (day: string, unit: PeriodUnit): Days | null => within(() => ({ from: beginOfUnit(day, unit), to: endOfUnit(day, unit) }))
+
+/** So many units of which this day is the last. A month up to the 28th of February is that February, and a year up to it begins on the first of March also where the 29th is still to come. */
+export const daysUpTo = (to: string, unit: PeriodUnit, count: number): Days | null => within(() => {
+  // months are not all as long: the two ways to count differ at their ends, and the shorter one has no day twice
+  const [whole, same] = [moved(moved(to, 'day', 1), unit, -count), moved(moved(to, unit, -count), 'day', 1)]
+  return { from: whole > same ? whole : same, to }
+})
 
 /** Whole months stay whole ones: the February before one with 29 days has 28. */
 function shifted({ from, to }: Days, unit: PeriodUnit, by: number): Days {
@@ -120,7 +127,8 @@ function relative(text: string, today: string): Days | null {
   const count = many === undefined ? 1 : Number(many)
   if (count === 0) return null
   if (toDate !== undefined) {
-    if (which === 'next' || many !== undefined) return null
+    if (which === 'next') return null
+    if (many !== undefined) return daysUpTo(today, unit, count)
     const from = beginOf(now, unit, isNow ? 0 : -1)
     // as far into it as today is into this one
     const to = isNow ? now : unit === 'day' || unit === 'week' ? now - (unit === 'day' ? 1 : 7) : inMonth(monthOf(now) - MONTHS[unit], dayOfMonth(now))

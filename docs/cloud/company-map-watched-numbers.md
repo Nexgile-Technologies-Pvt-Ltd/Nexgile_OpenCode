@@ -12,7 +12,7 @@ Everybody can watch a number who may [ask the company map](company-map-ask.md) f
 4. Say who hears it. At first that is only you.
 5. Press **Watch**.
 
-All your watches are on the page **Watched numbers** of the map, with the last value of each and what it did at each look.
+All your watches are on the page **Watched numbers** of the map, with the last value of each and what it did at each look. They stand by the name of their number.
 
 ## When it says something
 
@@ -24,6 +24,9 @@ All your watches are on the page **Watched numbers** of the map, with the last v
 | **has no value** | the sources answer, and there is nothing to count or something is divided by zero |
 
 A value that is not there is never a fall: only **has no value** tells of it.
+
+Where more than 2 % of its rows have no partner in another source, the email says so right behind the value: a number can fall because a system does not know its customers yet. Above 20 %
+there is no value, and the message says why ([What stands with each answer](questions-over-several-sources.md#what-stands-with-each-answer)).
 
 **A source that is away is never a fall either.** It is asked again after 5, 10, 20, 40 and then every 60 minutes, for at most 12 hours and never into the next look. Then this look is left out, and you hear once that there was no answer. The next look comes at its usual time.
 
@@ -37,7 +40,7 @@ A value that is not there is never a fall: only **has no value** tells of it.
 | **Only when there are at least … rows** | the percentage of 2 orders on a Sunday says nothing. With fewer rows nothing is told, and the value is not compared with the next one |
 | **Then be silent for** | so many days nothing more is said, also when the value goes up and down over the limit in between. When it is still not good after that, you hear it once more, and the message says "still" |
 
-Another limit, other days or a break begin anew: what was told before is forgotten.
+Another limit, other days or a break begin anew: what was told before is forgotten. The looks of before stay in the list and are marked as looks with the limit of then.
 
 ## Who hears what
 
@@ -47,6 +50,8 @@ Another limit, other days or a break begin anew: what was told before is forgott
 - **A task** begins to work, with the value in its words (see below).
 
 What people may ask for is looked at when the message is written, and not when you chose them. Somebody who left the organisation hears nothing.
+
+**That a number is not watched any more, or that its sources give no answer,** comes by email ten minutes later, and then as one email for all of them: one source that is away often stops many numbers. In the app they stand there at once, one line for each. That a number is not good is never held back.
 
 **Where each person sees their own rows** of a source ([data-rows.md](data-rows.md)), a number has another value for each person. Such a number can be watched for yourself alone.
 
@@ -60,6 +65,13 @@ One fall starts the task once, also when a server is stopped in the middle. The 
 
 When you take the watch out, the starts go with it that waited for it.
 
+## Goals that the number measures
+
+A [workstream](workstream-goals.md) can have a goal that a number of the map measures, such as "Returns paid on time over 95 % until the end of March". The page of the number shows each of them under your
+watches: the value of the last round beside the target, since when, and in whose name it is asked. You see the goals of workspaces that you may open. A goal is set, changed and ended on its own page: press **Open the goal**.
+
+The bar shows how much of the way is done, from the first value to the target.
+
 ## With whose rights it asks
 
 With yours, at each look, and with the limits and the record of every other question of yours. Nobody else sees your watches, also no Owner.
@@ -70,7 +82,7 @@ It stops by itself, and tells you why, when
 | --- | --- |
 | you may not ask for the number any more | Ask for the right, and let it go on |
 | the number does not count in the map any more | Choose another one |
-| **the number means something else now**: somebody approved another formula, condition, unit or object | Look at the limit, and say that it still holds, or set another one |
+| **the number means something else now**: somebody approved another formula, condition, unit or object, or another place, key or column that it uses in its tables, or somebody said [by which clock a source writes its times](data-connections.md#times-without-a-zone). Another name, another right, or a column that it does not use is none | Look at the limit, and say that it still holds, or set another one |
 | a source began to show each person their own rows, and others would hear the value | Watch it for yourself alone |
 
 Another name, a better description or another person who is responsible does not stop it.

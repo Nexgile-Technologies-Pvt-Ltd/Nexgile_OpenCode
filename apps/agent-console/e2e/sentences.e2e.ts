@@ -123,6 +123,44 @@ test('in a conversation each sentence says where it stands, and the one that sta
   await looksRight(page)
 })
 
+test('whoever opens a source while the answer is being written has its words marked there once the answer is through', async ({ bench, context }) => {
+  const talk = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-says' })
+  const { page } = talk
+  await expect(lastAnswer(page)).toContainText('2 of 3 sentences have a source.')
+  // the words come one after the other, and what is known only at the end is on a slow line
+  let letGo = (): void => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/\/messages(\?|$)/, async (route) => {
+    const answer = await route.fetch()
+    if (route.request().method() === 'GET' && (await answer.json()).messages.some((one: { role: string; turn: number; state?: string }) => one.role === 'agent' && one.turn === 2 && one.state === 'answered')) await held
+    await route.fulfill({ response: answer })
+  })
+  await talk.write('And how long can a lamp be exchanged?')
+  await expect(main(page).getByRole('article', { name: /^Refunds/ })).toHaveCount(2)
+  const signs = lastAnswer(page).getByRole('button', { name: 'Source 1 Returns and refunds' })
+  await expect(signs).toHaveCount(2)
+  await expect(lastAnswer(page)).not.toContainText('sentences have a source')
+  await signs.last().click()
+  const source = page.getByRole('complementary', { name: 'Returns and refunds' })
+  await expect(source).toContainText('After that it can be exchanged, and no money is given back.')
+  await expect(source.getByRole('heading', { level: 2 })).toBeFocused()
+  await expect(source.locator('mark')).toHaveCount(0)
+  // somebody is writing already, and nothing takes the keyboard away from them
+  const field = page.getByRole('textbox', { name: /^Write to/ })
+  await field.focus()
+  letGo()
+  await expect(lastAnswer(page)).toContainText('2 of 3 sentences have a source.')
+  await expect(source.locator('mark')).toHaveText('After that it can be exchanged, and no money is given back.')
+  await expect(field).toBeFocused()
+
+  // the sign of another sentence: the same document, and its own words in it
+  await signs.first().click()
+  await expect(source.locator('mark')).toHaveText('A lamp can be returned within 30 days.')
+  await expect(source.getByRole('heading', { level: 2 })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(signs.first()).toBeFocused()
+})
+
 test('an answer that waits for a person: nobody reads it before, and then without the sentence that was taken out', async ({ bench, context, browser }) => {
   const talk = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-asks' })
   const { page } = talk

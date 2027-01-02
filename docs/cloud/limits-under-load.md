@@ -190,3 +190,83 @@ The others that ring in these troubles were there already. Each waits for some m
 | The object storage answers 503 | `ObjectStorageErrors` |
 | The Git host refuses for a while | `GitHubRateLimitLow` |
 | The database is too slow for what is asked | `DatabasePoolWaiting`, when it stays so |
+
+## The company map
+
+Questions over several sources (`cloud.company_map`, [how they work](questions-over-several-sources.md)) have a walk of their own, [M1](../../infra/load/README.md) (PRV-4, #2479). The
+made-up company has five systems and 60,000 orders. For half an hour 50 people ask at the same time and go on asking, 200 kept answers fall due in the same second every five minutes,
+half of the people ask in that second too, five drafts are written and ten programs read numbers. Every answer is compared with the one that is known.
+
+```sh
+bun infra/load/run.ts --scenario M1 --env local --scale 1 --duration 30m
+```
+
+On one machine with four processors, which also carries the five systems, both databases and the program that asks:
+
+| In 30 minutes without trouble | |
+| --- | --- |
+| Questions, without an answer, and wrong | 5,894, 0, 0 |
+| From one source, in the middle and for 95 of 100 | 0.3 s and 1.5 s |
+| Over two sources | 1.1 s and 4.7 s |
+| Over three sources | 1.5 s and 5.8 s |
+| Over two sources, without the time in which a source worked | 95 of 100 within 4.2 s, and within 2.5 s outside the half minute after a full hour |
+| A kept answer, from its full hour on | 95 of 100 within 33 s |
+| Most memory of each program that answers, and how much more of it at the end than after the first quarter | 1.4 GB, and at most 6% more. All closed processes together took at most 1.4 GB, with 15 at once |
+
+The target for a question over two sources is three seconds beyond the time of the sources. It holds
+except in the half minute after a full hour. Then 25 questions and 200 kept answers begin in the same second, and four processors have no more to give: one question over two sources takes
+about 0.6 seconds of a processor. With 25 people in place of 50 it was 1.9 seconds, full hours included.
+
+**Then everything broke**, one thing after the other, and then two at a time, while all of them went on asking. Nobody got a wrong answer. Whoever asked the system that was away read its name and what to do.
+
+| What broke | Questions meanwhile, and without an answer | Answers again after | All right after |
+| --- | ---: | ---: | ---: |
+| The ERP does not answer | 101, 36 | 5.7 s | at once |
+| The ERP sleeps, and wakes up after 20 seconds | 70, 18 | 0.5 s | at once |
+| Each answer of the ERP comes 5 seconds later | 91, 38 | 6 s | at once |
+| The ERP sends one row each second | 68, 0 | 5.8 s | at once |
+| The ERP is gone in the middle of each answer | 72, 17 | 0.7 s | at once |
+| The CRM and the ERP have another password | 70, 0 | 1.5 s | at once |
+| The ERP refuses the table of its orders | 83, 19 | 2.5 s | at once |
+| One of two programs that answer is killed | 73, 0 | 1.9 s | at once |
+| The program that does the jobs is killed, at the full hour | 159, 0 | 1 s | 17 s |
+| The closed processes are killed, again and again | 77, 40 | 1.3 s | at once |
+| Forty questions at once have to be put together, and there is room for eight | 103, 0 | 2.1 s | 1 s |
+| Three questions with very many keys, beside fifty small ones | 82, 0 | 2.6 s | 1 s |
+| The database of the platform is away for 30 seconds | 61, 20 | 7.6 s | at once |
+| The disk of the database of the platform is full | 59, 7 | 9.1 s | at once |
+| The runner of a chat is gone in the middle of its questions | 25, 0 | 0.7 s | 1 s |
+| The clock of one program goes three minutes ahead, and that of the other one three minutes behind | 188, 0 | 1.4 s | 45 s |
+| The programs are replaced by new ones while people ask, one after the other | 690, 0 | 11.6 s | 1 s |
+| The ERP does not answer, and one of two programs that answer is killed | 106, 35 | 8.9 s | at once |
+| Each answer of the ERP comes 5 seconds later, and the database of the platform is away for 30 seconds | 31, 22 | 3.4 s | at once |
+| The ERP is gone in the middle of each answer, and the closed processes are killed, again and again | 84, 46 | 2 s | at once |
+| The ERP sends one row each second, and the program that does the jobs is killed, at the full hour | 146, 58 | 6.5 s | 10 s |
+| The CRM and the ERP have another password, and forty questions at once have to be put together, and there is room for eight | 108, 37 | 2.3 s | at once |
+| The ERP sleeps, and wakes up after 20 seconds, and the runner of a chat is gone in the middle of its questions | 104, 39 | 6 s | at once |
+
+"Answers again" is the time from the moment at which the thing was whole until the first right answer. "All right" is the time until nothing was said to run that nobody worked on, every kept answer was
+said once, every question stood once in the audit log, and no statement ran in a system any more.
+
+300 questions were broken as well, each at a moment of chance: a source went away or fell asleep, its line or the one to our own database was cut, a program or a closed process was killed, or the
+runner of the chat was gone. Three people asked each time. In this run five of the 900 answers were a number that was too small. The reason is the first one below. With its repair, and with
+other names and amounts in all five systems, none of 900 was wrong.
+
+What was found, and repaired:
+
+- **A source that broke while two lists were compared.** Where customers have no number in common, a match of the map finds them, and both lists are read for that. When the connection of one ended
+  just then, the answer came without these customers: with a note, and with a number that was too small. Now there is none, and the sentence names the source. The same question a minute later has all of them.
+- **The hours that a source keeps for people** did not count for these lists. Somebody who asked then got the answer without them too. Now they are read for a person as the question itself is.
+- **A system that was away for a moment** could be taken for one that refuses the account, when the line was cut while somebody signed in. Then nobody asked it before the next check, up to
+  an hour later. Now it is asked again as soon as it is back.
+- **An account that was refused, or a table that was closed**, was looked for again after an hour or a day. Now after minutes, and by itself.
+- **A key that has to be cleaned** before it can be compared, such as a customer number with blanks, took a PostgreSQL seven seconds for a million rows, because it looked up each letter in a list of odd
+  signs. Nearly every key has none. Now those are only looked at, which takes one second.
+- **A draft that looks where the values of a column stand** read the other table once for each of up to 1,001 values, when the account of the draft sees only some of its rows. That kept a processor of the
+  ERP busy for 18 seconds. Now it reads the table once for all of them, in 0.2 seconds.
+- **Two lists without a number in common** were compared for each person anew, one after the other. With 50 people at once 95 of 100 waited up to 48 seconds. Now those who have read the same lists
+  wait for one comparison.
+- **A statement with 2,000 keys** was looked at key by key before it went to the source, which took 49 milliseconds of the program each time. Now the list is looked at as a whole, in half of the time.
+- **Whether others may read the same answer** was looked up twice for each part, also when nobody else can read it.
+
+What it says to whom, and what the operator does in the night, stands in the [page for the night](../runbooks/company-map.md).

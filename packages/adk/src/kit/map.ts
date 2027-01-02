@@ -1,6 +1,6 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
+import type { GitAction, GitRead, WrittenDay } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -22,7 +22,7 @@ export const MAP_FIELDS = {
   link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
-  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known', ...COPY_FIELDS],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
   ratesOfNumber: ['object', 'day'],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
@@ -60,7 +60,7 @@ export const MAP_FIELDS = {
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'things', 'across', 'givenTables', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language'],
+  searchCall: ['search', 'by', 'where', 'age', 'limit', 'finds', 'since', 'until', 'country', 'language', 'things', 'across', 'about'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   searchAge: ['counts', 'halfAfterDays', 'neverBelow', 'day', 'field'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -153,6 +153,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   personal?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
   /** The fields that change all the time and decide nothing, such as the time of the last look: a list, or for each field true or false. */
   ignoreChanges?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
+  /** For a day that the source does not keep as one, how it stands there: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there is empty. */
+  written?: { readonly [Name in keyof F]?: WrittenDay }
   /** This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. */
   rates?: RatesSpec<F>
   /** Agents may answer questions in plain language out of its table: whose rows, which columns, and what people call them. */
@@ -201,6 +203,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
       Array.isArray(given) ? given.map((name: string) => [name, true]) : Object.entries(given ?? {}).filter((mark): mark is [string, boolean] => mark[1] !== undefined)
     for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
+    for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
     const { rates } = spec
     if (rates) { only(rates, '"rates"', MAP_FIELDS.ratesOfObject); needs(rates, 'currency', 'since', 'rate', 'into') }
     const changing = rates && said({ currency: rates.currency, since: rates.since, rate: rates.rate, into: rates.into, where: rates.where === undefined ? undefined : ofRow(rates.where, spec.fields, `the object "${id}"`, 'rates.where') })
@@ -355,6 +358,8 @@ type ThingCondition = Condition | ((values: { row: ThingRow } & OtherRows) => Co
 /** Another number of the map: `({ of }) => of(claims).times(1000).by(of(orders))`. Each is worked out in its own source first. */
 type NumberWord = { of(number: Ref<NumberEntry>): DecimalExpr }
 /** A number over a thing, whose rows lie in several sources. */
+/** So many days, weeks, months, quarters or years: "90 days". */
+export type LengthOfTime = `${number} ${'day' | 'week' | 'month' | 'quarter' | 'year'}${'s' | ''}`
 export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thing' | 'formula' | 'where' | 'day' | 'known'> {
   /** The thing over which it is worked out. */
   thing: Ref<ThingEntry>
@@ -367,6 +372,8 @@ export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thi
   rates?: { object: Ref<ObjectEntry>; day?: string }
   /** The field that says on which day one counts, such as "ordered_on", or "order.ordered_on" when it is one of another table. */
   day?: string
+  /** It counts over the time that ends with the day somebody asks for, that day too: "90 days" or "12 months" for the customers who have ordered in them. Needs `day`. */
+  looksBack?: LengthOfTime
   /** One answer that somebody knows to be right, of a time that is over. */
   known?: { from?: Day; to?: Day; where?: ThingCondition; is: DecimalText }
 }
@@ -413,7 +420,7 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F> | 
       ...headOf(id, spec),
       ...said({ object: object.id, thing: thing?.id }),
       formula: text,
-      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
+      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, looks_back: (spec as ThingNumberSpec).looksBack, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
   })
@@ -589,7 +596,7 @@ interface QueryCall {
 interface QuestionCall {
   /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
-  /** Beside `across`: the things of several sources that a question can be about. Of each one the parts come along that lie in the connections of this read. */
+  /** The things that a question can be about, with the numbers over them. They can lie in `connection` alone. Of each one the parts come along that lie in the connections of this read. */
   things?: readonly Ref<ThingEntry>[]
   /** The other connections that one question may ask, by their names. Without it a question goes to one database. */
   across?: readonly string[]
@@ -663,6 +670,15 @@ interface SearchCall extends SearchedOnTheWeb {
   limit?: number
   /** Only for the web: what is looked for. 'pages', when nothing is written. Not every search finds news, pictures and videos. */
   finds?: 'pages' | 'news' | 'pictures' | 'videos'
+  /**
+   * Only for a knowledge base: the things of several sources that the documents may be about, such as [customer]. Each part of a document that is
+   * found then says which ones it names, with the key in the source that leads. Only what the person may see there is said.
+   */
+  things?: readonly Ref<ThingEntry>[]
+  /** The connections that lead one of `things`: the source in which the record lies. */
+  across?: readonly string[]
+  /** Only the documents about one thing: its key or its name, a text or a field of the input. */
+  about?: string | AnyExpr
 }
 /** A question to the web that a service on the internet answers itself, with its sources. Its answer is a text of a stranger. */
 interface AskWebCall extends SearchedOnTheWeb {
@@ -809,7 +825,8 @@ const textsOf = (values: object, where: string): Record<string, string> =>
 const ofTheWeb = (call: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries((['since', 'until', 'country', 'language'] as const).flatMap((name) => (call[name] === undefined ? [] : [[name, templateText(call[name], `call.${name}`)]])))
 
-function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
+/** `compiler`: only a read has things of the map in its call, and they come into the package with it. */
+function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action', compiler?: Compiler): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
   if (!isGroup(call)) throw new DescriptionError(`"call" says how the system is ${kind === 'read' ? 'read' : 'called'}: { method: 'GET', path: '/invoices/{invoiceId}' }, or a function that gets the input and gives that.`)
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
@@ -878,7 +895,8 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     })
     const { halfAfterDays, neverBelow, ...age } = (call.age ?? {}) as SearchAge
     if (call.age !== undefined) only(call.age as object, 'call.age', MAP_FIELDS.searchAge)
-    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, ...ofTheWeb(call) })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, age: call.age === undefined ? undefined : said({ ...age, half_after_days: halfAfterDays, never_below: neverBelow }), limit: call.limit, finds: call.finds, across: call.across,
+      things: call.things === undefined ? undefined : thingsIn(call.things, compiler!), about: call.about === undefined ? undefined : templateText(call.about, 'call.about'), ...ofTheWeb(call) })
   }
   if ('askWeb' in call) {
     only(call, 'A call with "askWeb"', MAP_FIELDS.askWebCall)
@@ -915,6 +933,12 @@ function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.questi
     things: call.things?.map((thing, index) => compiler.use(thing, `${place === 'about' ? '' : 'call.'}things[${index}]`, 'things').id), across: call.across && [...call.across],
     given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind,
   })
+}
+
+/** The things of a search. */
+function thingsIn(things: unknown, compiler: Compiler): string[] {
+  if (!Array.isArray(things)) throw new DescriptionError('"things" is a list of things that lie in several sources, such as [customer].')
+  return (things as Ref<ThingEntry>[]).map((thing, index) => compiler.use(thing, `call.things[${index}]`, 'things').id)
 }
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
@@ -964,7 +988,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
     const { call } = spec
-    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
+    const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read', compiler)
     return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use, needs_all: spec.needsAll }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }

@@ -202,6 +202,8 @@ export async function updateSet(tx: OrgTx, env: TestDataEnv, actor: TestsActor, 
   await tx.named('test_data.update')`
     update test_data_sets set name = ${next.name}, used_by = ${next.usedBy}, keep_until = ${next.keepUntil}::date, version = version + 1, updated_at = ${new Date(env.tests.now())}
     where org_id = ${tx.orgId} and id = ${setId}`
+  // the job at work on it asks for the version before
+  if (set.state === 'reading' || set.state === 'working') await askForWork(tx, tx.orgId, setId, set.version + 1)
   await record(tx, env, 'specs.test_data.updated', set, actor, { fields, usedBy: next.usedBy, keepUntil: next.keepUntil })
   return requireSet(tx, setId)
 }
@@ -285,6 +287,11 @@ export async function workOnSet(env: TestDataEnv, orgId: string, setId: string, 
   )
   if (!start) return
   const { set, files } = start
+  /** The set when this answer is for it: also one with another name or last day since, whose own job (`updateSet`) then finds the work done. */
+  const answered = async (tx: OrgTx) => {
+    const now = await readSet(tx, setId, { lock: true })
+    return now && now.version >= version && now.state === set.state && Bun.deepEquals(now.decisions, set.decisions) ? now : null
+  }
   const fail = async (code: TestDataFailure, table: string | null = null, row: number | null = null) => {
     await env.db.withOrg(
       orgId,
@@ -320,11 +327,11 @@ export async function workOnSet(env: TestDataEnv, orgId: string, setId: string, 
   const isDone = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const now = await current(tx, true)
+      const now = await answered(tx)
       if (!now) return false
       const at = new Date(env.tests.now())
       const state = set.way === 'real' ? 'ready' : set.state === 'reading' ? 'deciding' : tables.length > 0 ? 'checked' : 'stopped'
-      for (const id of await replaceTables(tx, set, tables)) await env.objects.delete(tx, orgId, id)
+      for (const id of await replaceTables(tx, now, tables)) await env.objects.delete(tx, orgId, id)
       await tx.named('test_data.worked')`
         update test_data_sets set state = ${state}, facts = (${{ v: facts }}::jsonb) -> 'v', checks = ${checks}::jsonb, version = version + 1, updated_at = ${at},
           kept_by = case when ${state === 'ready'} then created_by end, kept_at = case when ${state === 'ready'} then ${at}::timestamptz end
@@ -332,7 +339,7 @@ export async function workOnSet(env: TestDataEnv, orgId: string, setId: string, 
       if (state === 'ready') {
         await dropFiles(tx, env, setId, at)
         const by: TestsActor | null = set.createdBy ? { userId: set.createdBy, source: 'person' } : null
-        await record(tx, env, 'specs.test_data.kept', set, by, { tables: tables.length, rows: tables.reduce((sum, t) => sum + t.rows, 0) })
+        await record(tx, env, 'specs.test_data.kept', now, by, { tables: tables.length, rows: tables.reduce((sum, t) => sum + t.rows, 0) })
       }
       return true
     },

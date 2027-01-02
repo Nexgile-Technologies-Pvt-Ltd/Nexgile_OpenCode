@@ -153,7 +153,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
           )}
           {mayChange && <NextWhy value={why} onChange={setWhy} />}
           {dialog === null && <Refused error={refused} />}
-          <SaidHere>{said && refused === null && <p className="text-label-sm" data-group-said="">{said}</p>}</SaidHere>
+          <SaidHere isResult>{said && refused === null && <p className="text-label-sm" data-group-said="">{said}</p>}</SaidHere>
           {(group.people > L.page || q !== '') && <Find name="person" label={t('studio.access.findHere')} asked={q} onSearch={setQ} />}
           {total === 0 && <p className="py-2 text-label" data-group-nobody="">{t(q === '' ? 'studio.access.group.nobody' : 'studio.access.foundNone')}</p>}
           {total > 0 && (

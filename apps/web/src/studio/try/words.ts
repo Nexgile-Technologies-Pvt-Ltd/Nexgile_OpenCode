@@ -75,7 +75,7 @@ const REASONS: Readonly<Record<string, string>> = {
   try_not_over: 'studio.try.refused.notOver', no_query: 'studio.try.right.refused.noQuery', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
   try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over', files_not_taken: 'studio.files.wrong.notTaken', file_gone: 'studio.files.wrong.goneHere',
   chat_not_taken: 'studio.try.refused.noChat', chat_went_on: 'studio.try.refused.chatWentOn', chat_busy: 'studio.try.refused.chatBusy', other_models: 'studio.try.refused.otherModels',
-  pin_gone: 'studio.try.pins.refused.gone', pin_too_large: 'studio.try.pins.refused.tooLarge', nothing_to_pin: 'studio.try.pins.refused.nothing', not_pinnable: 'studio.try.pins.refused.notPinnable',
+  pin_gone: 'studio.try.pins.refused.gone', pin_twice: 'studio.try.pins.refused.twice', pin_elsewhere: 'studio.try.pins.refused.elsewhere', pin_too_large: 'studio.try.pins.refused.tooLarge', nothing_to_pin: 'studio.try.pins.refused.nothing', not_pinnable: 'studio.try.pins.refused.notPinnable',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge',

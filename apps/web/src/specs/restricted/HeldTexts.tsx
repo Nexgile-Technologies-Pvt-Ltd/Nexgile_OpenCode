@@ -85,7 +85,7 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
     <>
       <HeldTextsView texts={chatId ? waiting.reverse() : waiting} isPage={isPage} busy={busy} problem={problem} onDecide={(ids, choice) => void decide(ids, choice)} />
       {/* beside the list, not in it: it keeps the focus when the last text goes */}
-      <div ref={outcomeRef} tabIndex={-1} role="status" className="rounded-sm text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-held-outcome="">
+      <div ref={outcomeRef} tabIndex={-1} role="status" data-press-result="" className="rounded-sm text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-held-outcome="">
         {outcome && <OutcomeView outcome={outcome} before={outcome.before} />}
       </div>
     </>

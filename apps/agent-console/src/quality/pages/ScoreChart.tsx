@@ -8,7 +8,8 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, shortDayIn } from '../../ui/time.ts'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { countOf, gapsOf, HIGHEST, LOWEST, namesOf, type OneRelease, placeOfLimit, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
+import { HIGHEST, LOWEST, problemText, scoreIn } from '../results.ts'
+import { countOf, gapsOf, namesOf, type OneRelease, placeOfLimit, type ScoreDay, type ScoreDays, spanIn } from '../words.ts'
 
 const LINES = [1, 2, 3, 4, 5]
 /** Up to here each day has its name below it. */
@@ -140,7 +141,7 @@ function Tip({ kind, day, known, releases, at }: { kind: WorkKind; day: string; 
   return (
     <div className="pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-64 rounded-md border bg-paper px-2 py-1 shadow-elev-1" style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>
       <p>{dayIn(language, day)}</p>
-      <p className="font-semibold text-foreground">{known?.average == null ? t('quality.day.none') : t('quality.score', { score: scoreIn(language, known.average) })}</p>
+      <p className="font-semibold text-foreground">{known?.average == null ? t('quality.day.none') : t('quality.result.score', { score: scoreIn(language, known.average) })}</p>
       <p>{dayText(texts, known, kind)}</p>
       {releases.map((version) => (
         <p key={version} className="wrap-anywhere">{t('quality.chart.release', { version: visible(version) })}</p>

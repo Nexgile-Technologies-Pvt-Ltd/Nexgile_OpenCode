@@ -12,6 +12,7 @@ import { reportHead } from '@nexgile/spec-model/run-report-words'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { ApiError } from '../../http/errors.ts'
+import { held, ourLine } from '../../languages/in-place.ts'
 import type { SpecsCheck } from '../authz.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { reportDocument, type ReportWords } from '../recovery/report-document.ts'
@@ -61,7 +62,7 @@ export async function collectReportFile(env: CollectEnv, orgId: string, userId: 
   const job: DocFileJob = {
     format: request.format,
     head: {
-      title: `${project.name}: ${name}`,
+      title: ourLine(`${held(project.name)}: ${name}`),
       subtitles: [[report.endedAt ? words.day(report.endedAt) : null, reportHead(report, words)[0]].filter(Boolean).join(' · ')],
       version: '',
       state: '',

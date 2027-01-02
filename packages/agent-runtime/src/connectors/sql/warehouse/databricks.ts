@@ -7,7 +7,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import { changingInDatabricks, databricksVersion, grantFrom, RIGHTS_IN_DATABRICKS } from '@nexgile/agent-ontology/from-sql'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type RowsInto, WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { numberThere, saidNumberThere } from '../../../http/number-there.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge, tooSlow } from '../guard.ts'
@@ -391,7 +393,7 @@ const MARK = 'nexgile_number'
 const FOUND_LATE_MS = 20_000
 /** A tag is no longer than this. */
 const LONGEST_TAG = 128
-const tagsOf = (label: ReadLabel) => Object.entries(labelParts(label)).map(([key, value]) => ({ key, value: value.slice(0, LONGEST_TAG) }))
+const tagsOf = (label: ReadLabel) => Object.entries(labelParts(label)).map(([key, value]) => ({ key, value: startOf(value, LONGEST_TAG) }))
 
 const isWorking = ({ status, body }: Said): boolean => status === 200 && ['PENDING', 'RUNNING'].includes((body as Statement | undefined)?.status?.state ?? '')
 const lostPart = (): SqlFailure => new SqlFailure('not_known', 'connection_lost', `A part of the answer of ${TITLE} is missing.`)
@@ -399,13 +401,14 @@ const columnOf = ({ name, type_text: said }: { name: string; type_text: string }
 
 const GONE = /^(?:TABLE_OR_VIEW_NOT_FOUND|SCHEMA_NOT_FOUND|CATALOG_NOT_FOUND|NO_SUCH_CATALOG_EXCEPTION)\b/
 
-function failureOf({ status, body }: Said, { warehouse_id: warehouse }: Settings): SqlFailure {
+function failureOf({ status, body, headers }: Said, { warehouse_id: warehouse }: Settings): SqlFailure {
+  const number = saidNumberThere(headers ? numberThere(headers) : null, '')
   const { status: at, error_code: called = `HTTP ${status}`, message = '' } = (typeof body === 'object' && body !== null ? body : {}) as Statement
   if (at === undefined) {
     if (status === 401) return new SaidNo('refused', 'no_login', `${TITLE} did not accept the account of the connection. Look at the client and its secret.`, called)
     if (status === 403) return new SaidNo('refused', 'no_login', `${TITLE} takes no question of this account for the warehouse "${warehouse}". It needs the permission "Can use" there.`, called)
     if (status === 404) return new SaidNo('refused', 'no_login', `The warehouse "${warehouse}" is not there.`, called)
-    return new SaidNo('refused', 'failed', `The database could not finish this read (${/^\w{1,60}$/.test(called) ? called : `HTTP ${status}`}).`, called)
+    return new SaidNo('refused', 'failed', `The database could not finish this read (${/^\w{1,60}$/.test(called) ? called : `HTTP ${status}`}).${number}`, called)
   }
   if (at.state === 'CANCELED') return new SaidNo('not_known', 'timeout', tooSlow().message, 'timeout')
   const whole = (at.error?.message ?? message).replace(/\s+/g, ' ').trim()
@@ -422,5 +425,5 @@ function failureOf({ status, body }: Said, { warehouse_id: warehouse }: Settings
   // whatever begins with 42 is about the text of the query, and with 0A about something that it cannot do
   if (/^(?:42|0A)/.test(code)) return no('bad_query', `The database cannot run this read: ${line}`)
   // other errors can hold values in their words
-  return no('failed', `The database could not finish this read (error ${code}).`)
+  return no('failed', `The database could not finish this read (error ${code}).${number}`)
 }

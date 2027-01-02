@@ -6,9 +6,10 @@ import type { Socket } from 'node:net'
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import pg from 'pg'
-import { MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
+import { isAlwaysThere, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { ownCertificateFailure, SqlFailure } from './failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
+import { lengthsOf } from './lengths.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { nameOf, postgresBytes, tablesIn, type Allowed, type PostgresPlan } from './stated.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
@@ -75,10 +76,14 @@ const WITHOUT_RULE = `
   select n.at from named n where not coalesce(row_security_active(n.oid) or (n.relkind = 'v' and (position($1 in pg_get_viewdef(n.oid)) > 0
     or (n.is_invoker and (select bool_and(row_security_active(b.oid)) from behind b where b.at = n.at)))), false)`
 
+const cursorOf = (text: string): string => `declare nexgile_read no scroll cursor for ${text}\n`
 const SIGNS = { equals: '=', less: '<', at_most: '<=', more: '>', at_least: '>=' } as const
 
-/** The SQL of a question. Every value stands in `values`, as a text whose type the database takes from the column beside it. */
-export function postgresText(question: Question, limit: number): { text: string; values: Array<string | null> } {
+/**
+ * The SQL of a question. Every value stands in `values`, as a text whose type the database takes from the column beside it. `isFirst`: without the rows that have nothing in the
+ * first column of the order, so that an index gives the others at once.
+ */
+export function postgresText(question: Question, limit: number, isFirst = false): { text: string; values: Array<string | null> } {
   const values: Array<string | null> = []
   const place = (value: string | null): string => `$${values.push(value)}`
   if (question.kind === 'query') {
@@ -106,12 +111,16 @@ export function postgresText(question: Question, limit: number): { text: string;
       default: return `${column} ${SIGNS[condition.is]} ${place(String(condition.value))}`
     }
   })
+  const first = isFirst ? order[0] : undefined
+  if (first) conditions.push(`${quoted(first.column)} is not null`)
+  // going down, an index of PostgreSQL begins with the rows that have nothing there
+  const emptyAtEnd = (column: string, down: boolean): string => (down && (column === first?.column || isAlwaysThere(where, column)) ? '' : ' nulls last')
   const text = [
     `select ${columns.map(([field, column]) => `${quoted(column)} as ${quoted(field)}`).join(', ')}`,
     `from ${table.map(quoted).join('.')}`,
     ...(conditions.length > 0 ? [`where ${conditions.join(' and ')}`] : []),
     // Alone, a name means the field of the answer that has it, which can come from another column. An empty value stands at the end in both directions
-    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => `${quoted(table.at(-1)!)}.${quoted(column)} ${down ? 'desc' : 'asc'} nulls last`).join(', ')}`] : []),
+    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => `${quoted(table.at(-1)!)}.${quoted(column)} ${down ? 'desc' : 'asc'}${emptyAtEnd(column, down)}`).join(', ')}`] : []),
     `limit ${limit + 1}`,
   ]
   return { text: text.join(' '), values }
@@ -170,8 +179,10 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
   const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
   // an error of a connection that nobody uses at the moment must not end the program
   client.on('error', () => {})
-  readsWithCare(client)
+  let isIn = false
+  readsWithCare(client, () => isIn)
   await openedInTime(signal, () => client.connect(), destroy, connectFailure)
+  isIn = true
   return { client, destroy }
 }
 
@@ -184,15 +195,20 @@ function opened(line: Socket): Socket {
   return line
 }
 
-/** What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. */
-function readsWithCare(client: pg.Client): void {
+/**
+ * What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. And it waits for the end of each
+ * message, however long its beginning says that it is: whoever sends without an end would fill the memory. `isIn`: whether the account was let in.
+ */
+function readsWithCare(client: pg.Client, isIn: () => boolean): void {
   const { connection } = client as unknown as { connection: { attachListeners(stream: unknown): void } }
   const attach = connection.attachListeners
   connection.attachListeners = (stream) => {
     const real = stream as Socket
+    const look = lengthsOf(isIn)
     const on = (event: string, listener: (data: Buffer) => void) =>
       real.on(event, event !== 'data' ? listener : (data: Buffer) => {
         try {
+          look(data)
           listener(data)
         } catch (error) {
           real.destroy(error as Error)
@@ -241,26 +257,53 @@ class PostgresSession implements Session {
       )
       const [pid, behind = null] = start[0]!.slice(-2)
       this.pid = pid ?? null
-      const { text, values } = postgresText(await this.withTimes(request.question), limit)
-      const read = `declare nexgile_read no scroll cursor for ${text}\n`
-      const stated = request.allowed ? await this.statedBytes(read, values, request.allowed) : null
-      const began = performance.now()
-      await this.run(read, values)
-      if (person?.hasRowRules) await this.checkRowRules(person.everyTable)
-      const before = request.allowed && (await this.readSoFar())
-      const rows = new Rows(limit, request.into)
-      let columns: Column[] = []
-      for (let isMore = true; isMore; ) {
-        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.count)} from nexgile_read`)
-        columns = await this.columnsOf(batch.fields)
-        isMore = batch.rows.length > 0
-        for (const row of batch.rows) isMore = rows.add(row)
-        await rows.room
-      }
-      const ms = Math.round(performance.now() - began)
+      const question = await this.withTimes(request.question)
+      const { text, values } = postgresText(question, limit)
+      const stated = request.allowed ? await this.statedBytes(cursorOf(text), values, request.allowed) : null
+      const { before, ms, ...answer } = (await this.firstByIndex(question, request)) ?? (await this.rowsOf(text, values, request))
       const used = before && { statedBytes: stated, readBytes: readSince(before, await this.readSoFar()), ms }
-      return { columns, ...rows.answer, ...(used && { used }), behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
+      return { ...answer, ...(used && { used }), behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
     })
+  }
+
+  private async rowsOf(text: string, values: Array<string | null>, { person, limit, allowed, into }: ReadRequest) {
+    const began = performance.now()
+    await this.run(cursorOf(text), values)
+    if (person?.hasRowRules) await this.checkRowRules(person.everyTable)
+    const before = allowed && (await this.readSoFar())
+    const rows = new Rows(limit, into)
+    let columns: Column[] = []
+    for (let isMore = true; isMore; ) {
+      const batch = await this.batch(Math.min(BATCH_ROWS, limit + 1 - rows.count), rows)
+      columns = await this.columnsOf(batch.fields)
+      isMore = batch.rows.length > 0
+      for (const row of batch.rows) isMore = rows.add(row)
+      await rows.room
+    }
+    return { columns, ...rows.answer, before, ms: Math.round(performance.now() - began) }
+  }
+
+  /**
+   * The newest rows of a table, from the index that it has for them. Rows with nothing in this column belong at the end, and an index has them in front, so PostgreSQL would go through the whole
+   * table. They are left out here: with rows enough nobody misses them. Null: the table has no such index, or there are not enough rows, and it is asked with all of them.
+   */
+  private async firstByIndex(question: Question, request: ReadRequest): Promise<Awaited<ReturnType<PostgresSession['rowsOf']>> | null> {
+    if (question.kind !== 'table' || question.order[0]?.down !== true || isAlwaysThere(question.where, question.order[0].column)) return null
+    const { text, values } = postgresText(question, request.limit, true)
+    const [plan] = await this.run(`explain (format json) ${cursorOf(text)}`, values)
+    if (plan![0]!.includes('"Node Type": "Sort"')) return null
+    await this.run('savepoint nexgile_first')
+    try {
+      // where nearly no row fits the conditions, an index is the long way, and there has to be time for the other one
+      await this.run("select set_config('statement_timeout', $1, true)", [String(Math.max(1, Math.ceil(request.timeoutMs / 2)))])
+      const answer = await this.rowsOf(text, values, request)
+      if (answer.more) return answer
+    } catch (error) {
+      if (!this.usable || sqlState(error) !== '57014') throw error
+    }
+    // it takes the cursor and the limit of time back too
+    await this.run('rollback to savepoint nexgile_first')
+    return null
   }
 
   estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal, person?: string): Promise<number> {
@@ -270,7 +313,7 @@ class PostgresSession implements Session {
       // the rules are looked at when it is planned
       if (person !== undefined) await this.run('select set_config($1, $2, true)', [personSettingOf(this.settings), person])
       const { text, values } = postgresText(question, 0)
-      return await this.plannedBytes(`declare nexgile_read no scroll cursor for ${text}\n`, values)
+      return await this.plannedBytes(cursorOf(text), values)
     })
   }
 
@@ -422,6 +465,23 @@ class PostgresSession implements Session {
 
   private async run(text: string, values: Array<string | null> = []): Promise<Array<Array<string | null>>> {
     return (await this.query(text, values)).rows
+  }
+
+  /** The next rows of the cursor. Each can hold a whole file, so they are counted as they come: with the first that is too much, the line ends. */
+  private batch(count: number, rows: Rows): Promise<{ fields: pg.FieldDef[]; rows: Array<Array<string | null>> }> {
+    return new Promise((resolve, reject) => {
+      const all: Array<Array<string | null>> = []
+      let bytes = 0
+      const query = new pg.Query({ text: `fetch ${count} from nexgile_read`, rowMode: 'array', types: AS_TEXT, queryMode: 'extended' } as pg.QueryArrayConfig)
+      // what is thrown here ends the line (`readsWithCare`), and comes back as the error of the question
+      query.on('row', (row: unknown) => {
+        bytes = rows.bytesWith(row as Array<string | null>, bytes)
+        all.push(row as Array<string | null>)
+      })
+      query.on('end', (result: unknown) => resolve({ fields: (result as { fields: pg.FieldDef[] }).fields, rows: all }))
+      query.on('error', reject)
+      this.client.query(query)
+    })
   }
 
   /** `extended`: PostgreSQL takes one statement and no second one behind a ";", also when there are no values. */

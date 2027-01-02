@@ -84,6 +84,9 @@
   "audit_month_actors": {
     "optional": true
   },
+  "audit_names": {
+    "optional": true
+  },
   "audit_person_countries": {
     "optional": true
   },
@@ -2876,6 +2879,9 @@
   "company_map_notes": {
     "optional": true
   },
+  "company_map_number_goals": {
+    "optional": true
+  },
   "company_map_number_hears": {
     "optional": true
   },
@@ -2946,7 +2952,8 @@
     "optional": true
   },
   "data_turns": {
-    "optional": true
+    "optional": true,
+    "counts": false
   },
   "environments": {
     "optional": true

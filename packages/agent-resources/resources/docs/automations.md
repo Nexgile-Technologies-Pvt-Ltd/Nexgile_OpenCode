@@ -203,7 +203,8 @@ Run a script that lives in the workspace. No session is created and no model is 
 **How a script runs:**
 - It is spawned directly with its arguments, never through a shell, so `$(...)`, pipes and redirects are not interpreted.
 - The working directory is the workspace root.
-- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the folders of uv for Python (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, where they are set), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
+- In a cloud workspace it runs in the sandbox, as the agent's commands do: it reads the workspace's folder and writes only to `NEXGILE_SCRIPT_DATA_DIR` (and, for a page, to `NEXGILE_PAGE_DATA_DIR`), and it reaches the hosts that the workspace allows. Keep what a script writes in those folders, and it works in both places.
+- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the folders of uv for Python (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, where they are set), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, `NEXGILE_SCRIPT_DATA_DIR` (the folder `script-data` of the workspace, for what scripts write), and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
 - Runs of the same automation never overlap: if the previous run is still going, the new one is skipped and recorded as skipped in the history.
 - The exit code, stdout and stderr are recorded in the automation history (truncated).
 
@@ -215,7 +216,7 @@ import { join } from 'node:path';
 
 const session = process.env.NEXGILE_SESSION_NAME ?? process.env.NEXGILE_SESSION_ID;
 const line = `${new Date().toISOString()} ${process.env.NEXGILE_EVENT} ${process.env.NEXGILE_LABEL} (${session})\n`;
-appendFileSync(join(process.env.NEXGILE_WORKSPACE_PATH!, 'label-log.txt'), line);
+appendFileSync(join(process.env.NEXGILE_SCRIPT_DATA_DIR!, 'label-log.txt'), line);
 ```
 
 > **Page data on a schedule:** to refresh a Page's data, give the page a `refresh` spec (`refresh: { cron, script }`) instead of writing a `SchedulerTick` automation. See "Scheduled refresh" in [pages.md](./pages.md); it uses the same script runner.

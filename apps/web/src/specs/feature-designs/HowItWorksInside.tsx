@@ -88,7 +88,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   ])
   // the card asks also while the facts are closed, and says there why the agent did not begin
   const reason = design && card && notUpdated(design, problem, t)
-  useDocumentAlerts('feature-design', [isInMenu && on === 'design' ? (reason ? notBegun(reason, write, t) : null) : card])
+  useDocumentAlerts('feature-design', [isInMenu && on === 'design' ? (reason ? notBegun(reason, write, t) : null) : card], featureId !== undefined && state.status === 'loading')
   const given = { write, problem, isAsked, refresh }
   if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading', design: null, ...given }
   return {

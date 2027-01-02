@@ -438,7 +438,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const who = assignee === 'me' ? me : assignee
         const labels = await themeLabelsOfProject(tx, params.projectId)
         if (assignee === 'me' && !who) return { items: [], labels }
-        const items = await listThemes(tx, params.projectId, { ...filters, ...(who ? { assignee: who } : {}) }, sort)
+        const { themes: items, more } = await listThemes(tx, params.projectId, { ...filters, ...(who ? { assignee: who } : {}) }, sort)
         const ids = items.map((t) => t.id)
         const states = await caseStates(tx, ids, deps.now())
         const verdicts = await verdictWords(tx, ids)
@@ -459,6 +459,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
             answered: answered.get(t.id) ?? null,
             ...lives.get(t.id),
           })),
+          ...(more > 0 ? { more } : {}),
           labels,
         }
       },

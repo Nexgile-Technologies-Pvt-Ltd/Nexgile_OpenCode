@@ -10,6 +10,7 @@ import { connect as connectTls } from 'node:tls'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
 import type { StackPaths } from './paths.ts'
+import { isRecycled } from './recycled.ts'
 import type { DevContext, DevService, Health, Plan } from './services.ts'
 
 export const START_MARKER = '[cloud:dev] ===== started'
@@ -63,7 +64,7 @@ export async function livePidFiles(paths: StackPaths): Promise<PidInfo[]> {
     if (isAlive(info.supervisorPid) && await isOurSupervisor(info.supervisorPid)) live.push(info)
     else {
       // The supervisor is gone; make sure its service went with it.
-      if (info.childPid && isAlive(info.childPid)) killGroup(info.childPid, 'SIGKILL')
+      if (info.childPid && isAlive(info.childPid) && !isRecycled(info.childPid, Date.parse(info.startedAt))) killGroup(info.childPid, 'SIGKILL')
       rmSync(file, { force: true })
     }
   }

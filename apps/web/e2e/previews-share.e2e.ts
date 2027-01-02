@@ -381,7 +381,7 @@ test.describe('Settings, Previews', () => {
       }
       return taken
     })
-    const p95 = percentile(times, 95)
+    const p95 = percentile(times, 0.95)
     test.info().annotations.push({ type: 'the page with 1,000 previews (p95)', description: `${Math.round(p95)} ms` })
     if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   })

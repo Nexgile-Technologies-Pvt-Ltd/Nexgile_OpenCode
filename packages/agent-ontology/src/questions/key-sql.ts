@@ -339,14 +339,18 @@ export function keyIsOneOf(engine: KeyEngine, name: string, keys: readonly strin
 /** What a keyboard has, but for its last sign. In a text of a statement "'" is written twice. */
 const KEYBOARD = Array.from({ length: 94 }, (_, at) => String.fromCharCode(32 + at)).join('').replace("'", "''")
 /** How a system finds a few letters in a text, and a sign that is not on a keyboard. Only those with a real server to try it on are here. The others work the key out for each row. */
-const LOOKS: Partial<Record<KeyEngine, { has(text: string, part: string): string; isOdd(text: string): string }>> = {
-  postgresql: { has: (text, part) => `strpos(${text}, ${part}) > 0`, isOdd: (text) => `${text} ~ '[^ -~]'` },
+const LOOKS: Partial<Record<KeyEngine, { has(text: string, part: string): string; isOdd(text: string): string; asked?(piece: string): string }>> = {
+  // In UTF-8 a sign that is not in ASCII has more than one byte, and to count them is a quarter of the work. Where each sign has one byte, as this one has in such a database, the signs are looked at.
+  // The bytes say nothing of a sign that nobody sees and that is in ASCII. It can stand between two others of the piece, so each of them is looked for behind the one before: `%4%7%1%1%`
+  postgresql: { asked: (piece) => `%${[...piece].slice(-SIGNS_OF_A_PATTERN).map((sign) => sign.replace(/[!%_]/, '!$&')).join('%')}%`, has: (text, part) => `${text} like ${part} escape '!'`, isOdd: (text) => `(octet_length(${text}) <> char_length(${text}) or octet_length(chr(160)) = 1 and ${text} ~ '[^ -~]')` },
   mysql: { has: (text, part) => `locate(${part}, ${text}) > 0`, isOdd: (text) => `${text} regexp '[^ -~]'` },
   mariadb: { has: (text, part) => `locate(${part}, ${text}) > 0`, isOdd: (text) => `${text} regexp '[^ -~]'` },
   // by another order of letters, "Ä" would lie between two signs of a keyboard
   sqlserver: { has: (text, part) => `charindex(${part}, ${text}) > 0`, isOdd: (text) => `(${text}) collate Latin1_General_BIN2 like N'%[^ -~]%'` },
   oracle: { has: (text, part) => `instr(${text}, ${part}) > 0`, isOdd: (text) => `translate(${text}, '~${KEYBOARD}', '~') is not null` },
 }
+/** So many signs at most, and no text takes long to be held against them. */
+const SIGNS_OF_A_PATTERN = 12
 /** With more of them it is as much work as the keys themselves. */
 const FEW_KEYS = 20
 /** A shorter piece stands in nearly each key. */
@@ -376,7 +380,7 @@ export function keyIsNear(engine: KeyEngine, columns: readonly KeyColumn[], read
     const pieces = keys.map((key) => pieceOf(key, ruleOfField(reading, field)))
     if (!canBeKey(sort) || pieces.includes(null)) return null
     const text = sql.column(name, sort)
-    conditions.push(...[...new Set(pieces as string[])].map((piece) => () => looks.has(text, sql.value(put(piece)))), ...(sort.kind === 'text' ? [() => looks.isOdd(text)] : []))
+    conditions.push(...[...new Set(pieces as string[])].map((piece) => () => looks.has(text, sql.value(put(looks.asked?.(piece) ?? piece)))), ...(sort.kind === 'text' ? [() => looks.isOdd(text)] : []))
   }
   return `(${conditions.map((write) => write()).join(' or ')})`
 }

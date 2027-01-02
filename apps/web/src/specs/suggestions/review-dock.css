@@ -126,7 +126,7 @@
   border-radius: .5rem;
   background: transparent;
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
   cursor: pointer;
 

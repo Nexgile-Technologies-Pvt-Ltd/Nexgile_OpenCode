@@ -13,7 +13,7 @@ beforeAll(async () => {
   m = await companyWorld('busy')
   await m.source('CRM')
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const env = (): MapEnv => ({ audit: m.w.deps.auditSink, now: m.w.deps.now })
 const decider = (who: { userId: string }): Decider => {

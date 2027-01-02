@@ -7,6 +7,7 @@
  * - It only reads, in one version of one base, and only what this reader may read.
  * - All of it in the database takes two seconds at the most.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import type { Clock } from '../contracts/index.ts'
 import { type Drafts, NoDraft, type NotDrafted } from '../knowledge-bases/drafts.ts'
@@ -188,7 +189,7 @@ export class FactQuestions {
       if (left < 100) return { why: 'late' }
       const got = await drafts.ask({ areaId, ...(forRelease !== undefined && { forRelease }) }, {
         instructions: PATH_INSTRUCTIONS, maxOutputTokens: MOST_TOKENS, withinMs: left, ...(signal && { signal }),
-        text: wrong === null ? text : `${text}\n\nYou wrote this before: ${JSON.stringify(wrong.written.slice(0, 1_000))}\nIt cannot be used. ${wrong.message}\nWrite it again, or {"cannot": true}.`,
+        text: wrong === null ? text : `${text}\n\nYou wrote this before: ${JSON.stringify(startOf(wrong.written, 1_000))}\nIt cannot be used. ${wrong.message}\nWrite it again, or {"cannot": true}.`,
       }, {
         hold: (usd) => store.inArea(areaId, (tx) => holdDraftMoney(tx, base.id, day, usd, String(base.settings?.draftUsd ?? 1)), 'facts.hold_question'),
         settle: ({ held, spent }) => store.inArea(areaId, (tx) => settleDraftMoney(tx, base.id, day, held, spent), 'facts.settle_question'),
