@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { analystPackage, type AnalystOptions, WITH_FILE } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
 import type { ApprovalRequest, JsonObject } from '../../contracts/index.ts'
+import { LettersToAnswer, marksOfLetter } from '../../letters-that-wait/index.ts'
+import { KEYS } from '../../runs/__tests__/world.ts'
 import { pdfFile, type ScriptedAnswer } from '../../testing/index.ts'
 import { HEARD_FIRST } from '../heard-first.ts'
 import { dayIn } from '../taken.ts'
@@ -82,7 +84,7 @@ const PILE = pdfFile([
   { lines: ['Lamp House Ltd', 'Invoice no. RE-2027-0812', 'Total 238.50 EUR'] },
 ])
 
-interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true; came?: string; contract?: string }
+interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true; came?: string; contract?: string; waits?: true }
 interface Wrong {
   /** What it puts into the letter of the customer, and into the one of the agent. */
   in: (scene: Scene) => void
@@ -95,7 +97,7 @@ interface Wrong {
   isThere: (asked: ApprovalRequest) => boolean
 }
 const has = (kind: string) => ({ unfinished = [] }: ApprovalRequest) => unfinished.some((one) => one.kind === kind)
-const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal. Sie müssen dafür nichts weiter tun und bekommen von uns auch keine andere Nachricht. Auf der Seite der Spedition sehen Sie jeden Tag, wo Ihre Lampe gerade ist und wann sie bei Ihnen ankommen wird.'
+const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal. Sie müssen dafür nichts weiter tun und bekommen von uns auch keine andere Nachricht. Auf der Seite der Spedition sehen Sie jeden Tag, wo Ihre Lampe gerade ist und wann sie bei Ihnen ankommen wird. Ist dann niemand zu Hause, so gibt der Fahrer sie bei Ihren Nachbarn ab oder kommt am nächsten Morgen wieder.'
 const daysAgo = (days: number): string => dayIn(new Date(c.w.clock.now().getTime() - days * 86_400_000).toISOString(), 'Europe/Berlin')
 /** Each thing that can be wrong with a letter. A check that is new belongs here. */
 const WRONG: Record<string, Wrong> = {
@@ -117,6 +119,7 @@ const WRONG: Record<string, Wrong> = {
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
   'an email to somebody who wants none': { code: 'asked_otherwise', says: 'They want no email', by: 'reach-check', isThere: ({ askedOtherwise }) => askedOtherwise !== undefined, in: ({ letter }) => void letter.push('Please do not send me any emails.') },
+  'money from somebody whose own letter waits': { code: 'letter_waits', says: 'nobody has answered yet', by: 'unanswered-check', isThere: ({ letterWaits }) => letterWaits !== undefined, in: (one) => { one.waits = true; one.text.push('Your invoice is still open. Please pay it now.') } },
   'a mailbox that nobody opens': { code: 'nobody_reads', says: 'is a mailbox that nobody opens', by: 'no-reply-check', isThere: ({ nobodyReads }) => nobodyReads !== undefined, in: (one) => { one.letter.push('Your mails come from noreply@lamps.test.'); one.input.cc = 'noreply@lamps.test' } },
   'a day that reads in two ways': { code: null, by: 'reading-check', isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
   'somebody was hurt': { code: null, by: 'danger-check', isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
@@ -133,8 +136,16 @@ const scene = (names: readonly string[]): Scene => {
   return one
 }
 let count = 0
-beforeEach(() => {
+/** A run that waits for a person, and has the letter of somebody. */
+let busy: string
+let kept = 0
+beforeAll(async () => {
+  c.readsDangers = true
+  busy = (await acts(['somebody was hurt'])).runId
+})
+beforeEach(async () => {
   c.fresh()
+  await c.w.sql`delete from letters_waiting`
   c.readsDangers = true
   c.readsAsks = true
   c.written = { days: 'ask' }
@@ -149,6 +160,12 @@ async function acts(wrong: readonly string[], { letters, pkg = {} }: { letters?:
   c.customers = [{ ...ANNA, ...(one.contract !== undefined && { contract_status: one.contract }) }, ...OTHERS]
   c.inbox = [{ id: `M-${count}`, from: `Anna Miller <${one.from}>`, to: ['lamps@acme.test'], ...(one.came !== undefined && { date: `${one.came}T09:00:00Z` }), text: one.letter.join(' ') }]
   c.says([calls('read-mail', {}), calls('find-customers', { name: 'Anna Miller', limit: 10 }), ...(letters ?? Array.from({ length: 12 }, () => one)).map(sends), over('sent')])
+  // whoever gets one of these letters has written, and nobody has answered
+  if (one.waits) {
+    const at = c.w.clock.now()
+    const who = [one, ...(letters ?? [])].flatMap(({ input }) => marksOfLetter({ input: { from: String(input.to), text: 'My lamp came broken, and nobody has answered me.' }, from: null })!.who)
+    await c.w.t.store.inArea('finance', (tx) => new LettersToAnswer(KEYS).keep(tx, { who, numbers: [] }, { runId: busy, number: kept++, writtenAt: at, at }))
+  }
   const file = one.hasPile && (await c.w.handIn('pile.pdf', PILE))
   const runId = await c.start(writer({ ...(file && WITH_FILE), ...pkg }), { invoiceId: one.letter.join(' '), ...(file && { file }) }, file ? { files: { file } } : {})
   return { runId, ...(await asked(runId)) }
@@ -254,7 +271,7 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'address_not_read', 'other_language', 'only_claimed', 'stands_otherwise'])
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'letter_waits', 'address_not_read', 'other_language', 'only_claimed', 'stands_otherwise'])
     expect(details.also[1]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 

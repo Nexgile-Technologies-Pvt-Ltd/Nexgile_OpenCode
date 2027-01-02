@@ -236,6 +236,9 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [["== 'booked'\"", "== 'booked'\", same: { amount: \"${output.total}\" }"]], ['safer check.same added'])
     says(ACTION, [["== 'booked'\"", "== 'booked'\", may_differ: { amount: It rounds. }"]], ['riskier check.may_differ added'])
     says(ACTION, [['state: approved', 'depends_on: [status]\nstate: draft']], ['riskier action.depends_on added', 'safer entry.state changed'])
+    // somebody looks each time before it goes to whoever waits for an answer, or nobody ever does
+    says(ACTION, [['state: approved', 'unanswered_letter: ask\nstate: approved']], ['safer action.unanswered_letter added'])
+    says(ACTION, [['state: approved', 'unanswered_letter: send\nstate: approved']], ['riskier action.unanswered_letter added'])
     says(ACTION, [['valid: { from: 2027-01-01, until: null }', 'valid: { from: 2026-12-01, until: 2027-06-30 }']], ['riskier entry.valid.from changed', 'safer entry.valid.until changed'])
     says(ACTION, [['connection: ledgerly', 'connection: other-ledger'], ['path: /refunds', 'path: /payments']], ['unclear action.connection changed', 'unclear call.path changed'])
   })

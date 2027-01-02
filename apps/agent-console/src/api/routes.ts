@@ -33976,6 +33976,22 @@ export interface ApiRoutes {
         time: string | null
         notesNo: "you" | "others" | "nobody"
       } | null
+      letterWaits: {
+        wants: Array<{
+          what: "threat" | "money" | "waiting" | "day" | "review" | "advert"
+          sentence: string | null
+        }>
+        letters: Array<{
+          writtenAt: string
+          stands: "open" | "failed" | "over"
+          by: "writer" | "number"
+          run: {
+            id: string
+            workflowTitle: string
+          } | null
+        }>
+        more: number
+      } | null
       otherDay: {
         says: Array<string>
         documents: Array<{
@@ -35007,6 +35023,22 @@ export interface ApiRoutes {
           time: string | null
           notesNo: "you" | "others" | "nobody"
         } | null
+        letterWaits: {
+          wants: Array<{
+            what: "threat" | "money" | "waiting" | "day" | "review" | "advert"
+            sentence: string | null
+          }>
+          letters: Array<{
+            writtenAt: string
+            stands: "open" | "failed" | "over"
+            by: "writer" | "number"
+            run: {
+              id: string
+              workflowTitle: string
+            } | null
+          }>
+          more: number
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -35902,6 +35934,22 @@ export interface ApiRoutes {
           isTheirs: boolean
           time: string | null
           notesNo: "you" | "others" | "nobody"
+        } | null
+        letterWaits: {
+          wants: Array<{
+            what: "threat" | "money" | "waiting" | "day" | "review" | "advert"
+            sentence: string | null
+          }>
+          letters: Array<{
+            writtenAt: string
+            stands: "open" | "failed" | "over"
+            by: "writer" | "number"
+            run: {
+              id: string
+              workflowTitle: string
+            } | null
+          }>
+          more: number
         } | null
         otherDay: {
           says: Array<string>
@@ -36801,6 +36849,22 @@ export interface ApiRoutes {
           time: string | null
           notesNo: "you" | "others" | "nobody"
         } | null
+        letterWaits: {
+          wants: Array<{
+            what: "threat" | "money" | "waiting" | "day" | "review" | "advert"
+            sentence: string | null
+          }>
+          letters: Array<{
+            writtenAt: string
+            stands: "open" | "failed" | "over"
+            by: "writer" | "number"
+            run: {
+              id: string
+              workflowTitle: string
+            } | null
+          }>
+          more: number
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -37696,6 +37760,22 @@ export interface ApiRoutes {
           isTheirs: boolean
           time: string | null
           notesNo: "you" | "others" | "nobody"
+        } | null
+        letterWaits: {
+          wants: Array<{
+            what: "threat" | "money" | "waiting" | "day" | "review" | "advert"
+            sentence: string | null
+          }>
+          letters: Array<{
+            writtenAt: string
+            stands: "open" | "failed" | "over"
+            by: "writer" | "number"
+            run: {
+              id: string
+              workflowTitle: string
+            } | null
+          }>
+          more: number
         } | null
         otherDay: {
           says: Array<string>

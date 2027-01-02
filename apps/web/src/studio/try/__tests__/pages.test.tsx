@@ -406,6 +406,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'claim-check', because: null }) }))).toContain('It rests on something of which only whoever writes says that it is so.')
     expect(words(show({ ask: approval({ askedBy: 'state-check', because: null }) }))).toContain('Its text says how something stands, and a system says otherwise.')
     expect(words(show({ ask: approval({ askedBy: 'speaks-for-check', because: null }) }))).toContain('Somebody writes for a customer, and nothing that was read says that they may.')
+    expect(words(show({ ask: approval({ askedBy: 'unanswered-check', because: null }) }))).toContain('Whoever this reaches has written, nobody has answered yet, and this wants something from them.')
     expect(words(show({ ask: approval({ askedBy: 'reach-check', because: null }) }))).toContain('Whoever this reaches has written that they want to be reached in another way.')
     expect(words(show({ ask: approval({ askedBy: 'said-no', because: null }) }))).toContain('Somebody whom it is about has said no to what agents do with them.')
     expect(words(show({ ask: approval({ askedBy: 'many-messages', because: null }) }))).toContain('Somebody who gets this has had many messages from agents already.')

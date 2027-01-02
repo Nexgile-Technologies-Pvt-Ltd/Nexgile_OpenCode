@@ -31,6 +31,7 @@ approval:
   own: { reason: There are only two people. }
   together: { max_amount: { amount: "50.00", currency: EUR }, reason: They are many and small. }
 depends_on: [open, customer.country]
+unanswered_letter: ask
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead

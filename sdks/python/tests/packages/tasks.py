@@ -93,6 +93,7 @@ add_task = action(
     check=check(open_tasks, lambda c: length(c.output) > 0, times=lambda c: length(c.output)),
     limit=FEW,
     approval=FREE,
+    unanswered_letter="send",
     state="approved",
     source=TODOIST,
     owner=LEAD,

@@ -232,6 +232,9 @@ const ActionFieldSchema = dataSchemaWith({}, {
 /** What an action needs. A text in it can be the person for whom the run works. */
 export const ActionInputSchema = objectDataWith(ActionFieldSchema).meta({ id: 'ActionInput' })
 
+/** What an action does when a letter of whoever gets it still waits for its answer (docs/agents/letters-that-wait.md). */
+export const WITH_UNANSWERED_LETTER = ['ask', 'send'] as const
+
 export const ActionSchema = z
   .strictObject({
     ...entryHead,
@@ -252,6 +255,10 @@ export const ActionSchema = z
       .min(1)
       .max(PACKAGE_LIMITS.fields)
       .describe('The fields that must be the same as when they were read. Without it, all fields of the object.')
+      .optional(),
+    unanswered_letter: z
+      .enum(WITH_UNANSWERED_LETTER, { error: 'Write "ask" or "send".' })
+      .describe('What happens when whoever gets this has written to you, and nobody has answered yet. "ask" asks a person each time. "send" does it all the same. Without it, a person is asked when its text wants something from them, such as a reminder to pay, a demand with a day, or an advertisement.')
       .optional(),
     ...entryFields,
   })

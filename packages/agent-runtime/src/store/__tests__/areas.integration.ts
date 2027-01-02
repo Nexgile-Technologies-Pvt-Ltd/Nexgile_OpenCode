@@ -2298,6 +2298,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listLettersLike: { call: (tx) => store.listLettersLike(tx, ['print'], { since: new Date('2000-01-01'), at }), answer: [] },
   forgetLettersIn: { call: (tx, ids) => store.forgetLettersIn(tx, [ids.runId]), answer: undefined },
   deleteOldLettersIn: { call: (tx) => store.deleteOldLettersIn(tx, new Date('2100-01-01')), answer: undefined },
+  addLetterWaiting: { call: (tx, ids) => store.addLetterWaiting(tx, { runId: ids.runId, number: 9, marks: [{ mark: 'mark', isWriter: true }], writtenAt: at, at }).then(() => 'put', (err: unknown) => (err instanceof Error && err.message.includes('foreign key') ? 'not there' : Promise.reject(err))), answer: 'not there' },
+  listLettersWaiting: { call: (tx, ids) => store.listLettersWaiting(tx, ['mark of a letter'], { of: ids.runId, since: new Date('2000-01-01') }), answer: [] },
+  listSentSince: { call: (tx, ids) => store.listSentSince(tx, [{ runId: ids.runId, number: 0, at: new Date('2000-01-01') }]), answer: [] },
+  forgetLettersWaiting: { call: (tx, ids) => store.forgetLettersWaiting(tx, [ids.runId]), answer: undefined },
+  deleteOldLettersWaiting: { call: (tx) => store.deleteOldLettersWaiting(tx, new Date('2100-01-01')), answer: undefined },
   deleteOldMessagesToOne: { call: (tx) => store.deleteOldMessagesToOne(tx, new Date('2100-01-01')), answer: undefined },
   takeMarkSeals: { call: (tx) => store.takeMarkSeals(tx, { keys: ['k1'], after: null, limit: 10 }), answer: [] },
   putMarkSeal: { call: (tx) => store.putMarkSeal(tx, { number: 1, mark: 1, kind: 'email', ciphertext: new Uint8Array([9]), keyId: 'k9' }, ['print']), answer: undefined },
@@ -3445,6 +3450,7 @@ beforeAll(async () => {
     await store.letterCameBack(tx, 'attempt', { isLate: false, why: 'no_address', at, prints: LETTER.prints, said: new Uint8Array([1, 2]), lookAt: null })
     await store.addMessagesTo(tx, { attemptId: 'attempt', prints: ['print'], answers: null, at })
     await store.addLetterIn(tx, { runId, number: 0, caseId: ofRun, print: 'print', beside: ['beside'], way: 'way', writtenAt: at, at })
+    await store.addLetterWaiting(tx, { runId, number: 0, marks: [{ mark: 'mark of a letter', isWriter: true }], writtenAt: at, at })
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
     await store.addAmountInParts(tx, { attemptId: 'attempt', belongs: 'whose', currency: 'EUR', amount: '5', at })
     await store.addPlace(tx, { attemptId: 'attempt', belongs: 'whose', place: 'where', at })

@@ -1,3 +1,4 @@
+import type { WantsFromThem } from '@nexgile/agent-spec/wants-from-them'
 import type { PackageKind } from './benches.ts'
 import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
@@ -282,6 +283,27 @@ export interface NotAttached {
   why: 'none' | 'unknown' | 'link'
 }
 
+/** It wants something from somebody, and a letter of theirs still waits for its answer in other work (docs/agents/letters-that-wait.md). */
+export interface LetterWaits {
+  /** What it wants from them, the worst first. `sentence`: as it stands in the text. Null: only the name of the action or of its template says it. Empty: the package says for this action that somebody always looks. */
+  wants: Array<{ what: WantsFromThem; sentence: string | null }>
+  /** At most three, the newest first. */
+  letters: Array<{
+    /** The run that has it, and its workflow. */
+    runId: string
+    workflow: string
+    /** 0: the run began with it. Else the number of what came later. */
+    number: number
+    writtenAt: Time
+    /** `open`: its run goes on. `failed`: it did not get to an end. `over`: the letter came when the run was over, and nobody has read it. */
+    stands: 'open' | 'failed' | 'over'
+    /** `number`: nobody knows whether it is of the same person, and it names the same customer, order or invoice. */
+    by: 'writer' | 'number'
+  }>
+  /** So many more that are not in `letters`. */
+  more: number
+}
+
 /** Whoever it reaches has written how they want to be reached, and this is another way (docs/agents/how-to-reach.md). */
 export interface AskedOtherwise {
   /**
@@ -516,6 +538,8 @@ export interface ApprovalRequest {
   standsOtherwise?: StandsOtherwise
   /** It reaches somebody in another way than they have asked for. `askedBy` is `reach-check` when a person is asked because of it alone. */
   askedOtherwise?: AskedOtherwise
+  /** A letter of whoever gets it still waits for an answer. `askedBy` is `unanswered-check` when a person is asked because of it alone. */
+  letterWaits?: LetterWaits
   /**
    * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
    * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`

@@ -28,7 +28,7 @@ const AFTER_A_RESTORE = {
    *  The time of its holder in `outside_computers` is over as well, so the step begins a new browser and what was asked of the old one goes with it. */
   'goes on': words(`
     letters_out
-    runs run_steps run_releases starts stopped_runs event_waits heard_events connection_waits page_waits write_rights triggers trigger_events app_starts schedule_starts run_series run_tries things_done start_rounds letters_in budgets budget_calls budget_runs budget_turns budget_rests calls_at_work
+    runs run_steps run_releases starts stopped_runs event_waits heard_events connection_waits page_waits write_rights triggers trigger_events app_starts schedule_starts run_series run_tries things_done start_rounds letters_in letters_waiting budgets budget_calls budget_runs budget_turns budget_rests calls_at_work
     conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files linked_files read_pages page_pieces page_reading_tests asked_tests case_tests case_sets case_set_runs case_set_looks quality_agents quality_lots quality_runs quality_pieces quality_rounds quality_round_judges quality_round_works run_questions
     search_shelves search_documents search_parts search_models search_vectors search_work agent_memory_search agent_memory_state agent_memory_deletions agent_memory_looks agent_memory_kind_jobs
     knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_group_measurements knowledge_sources knowledge_readings knowledge_source_pages

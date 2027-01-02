@@ -312,6 +312,15 @@ test('what only they say stands there, and what a record says of it', () => {
   expect(shownText({ ...request, onlyClaimed: null } as never)).toBe(shownText(request))
 })
 
+test('a letter of theirs that waits stands there with its day, and what this wants from them', () => {
+  const letter = { runId: 'run-1', workflow: 'returns', number: 0, writtenAt: '2027-01-04T09:30:00.000Z', stands: 'open', by: 'writer' }
+  const lines = (change: object) => shownText({ ...request, letterWaits: { wants: [{ what: 'money', sentence: 'Please\npay.' }], letters: [letter], more: 0, ...change } as never }).split('\n').slice(4).join('\n')
+  expect(lines({})).toStartWith('They have written, and nobody has answered yet: 2027-01-04T09:30:00.000Z, in "returns"\nThis reminds them to pay: “Please\\npay.”')
+  expect(new Set(['threat', 'money', 'waiting', 'day', 'review', 'advert'].map((what) => lines({ wants: [{ what, sentence: null }] }))).size).toBe(6)
+  expect(lines({ letters: [{ ...letter, stands: 'failed', by: 'number' }], more: 2, wants: [] })).toStartWith('A letter names the same customer, order or invoice, and nobody has answered yet: 2027-01-04T09:30:00.000Z, in "returns", which has failed\n  2 more such letters\nFor this action somebody always looks first')
+  expect(shownText({ ...request, letterWaits: undefined } as never)).toBe(shownText(request))
+})
+
 test('how somebody wants to be reached stands there with their words, and what this does', () => {
   const wish = { what: 'call', sentence: 'Please do not\ncall me.', isForGood: false, hours: null }
   const lines = (change: object) => shownText({ ...request, askedOtherwise: { wishes: [wish], more: 0, isTheirs: false, time: null, ...change } as never }).split('\n').slice(4).join('\n')

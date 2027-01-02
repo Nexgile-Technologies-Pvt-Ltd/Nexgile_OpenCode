@@ -264038,6 +264038,105 @@
                         "notesNo"
                       ]
                     },
+                    "letterWaits": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "wants": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "threat",
+                                  "money",
+                                  "waiting",
+                                  "day",
+                                  "review",
+                                  "advert"
+                                ]
+                              },
+                              "sentence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "sentence"
+                            ]
+                          }
+                        },
+                        "letters": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "writtenAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stands": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "failed",
+                                  "over"
+                                ]
+                              },
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "number"
+                                ]
+                              },
+                              "run": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "workflowTitle": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "workflowTitle"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "writtenAt",
+                              "stands",
+                              "by",
+                              "run"
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "wants",
+                        "letters",
+                        "more"
+                      ]
+                    },
                     "otherDay": {
                       "type": [
                         "object",
@@ -266045,6 +266144,7 @@
                     "standsOtherwise",
                     "nobodyReads",
                     "askedOtherwise",
+                    "letterWaits",
                     "otherDay",
                     "notAttached",
                     "appointment",
@@ -270579,6 +270679,105 @@
                             "notesNo"
                           ]
                         },
+                        "letterWaits": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wants": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "threat",
+                                      "money",
+                                      "waiting",
+                                      "day",
+                                      "review",
+                                      "advert"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence"
+                                ]
+                              }
+                            },
+                            "letters": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "writtenAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "stands": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "failed",
+                                      "over"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "writer",
+                                      "number"
+                                    ]
+                                  },
+                                  "run": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "workflowTitle": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "workflowTitle"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "writtenAt",
+                                  "stands",
+                                  "by",
+                                  "run"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "wants",
+                            "letters",
+                            "more"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -272586,6 +272785,7 @@
                         "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
+                        "letterWaits",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -276106,6 +276306,105 @@
                             "notesNo"
                           ]
                         },
+                        "letterWaits": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wants": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "threat",
+                                      "money",
+                                      "waiting",
+                                      "day",
+                                      "review",
+                                      "advert"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence"
+                                ]
+                              }
+                            },
+                            "letters": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "writtenAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "stands": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "failed",
+                                      "over"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "writer",
+                                      "number"
+                                    ]
+                                  },
+                                  "run": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "workflowTitle": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "workflowTitle"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "writtenAt",
+                                  "stands",
+                                  "by",
+                                  "run"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "wants",
+                            "letters",
+                            "more"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -278113,6 +278412,7 @@
                         "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
+                        "letterWaits",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -281632,6 +281932,105 @@
                             "notesNo"
                           ]
                         },
+                        "letterWaits": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wants": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "threat",
+                                      "money",
+                                      "waiting",
+                                      "day",
+                                      "review",
+                                      "advert"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence"
+                                ]
+                              }
+                            },
+                            "letters": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "writtenAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "stands": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "failed",
+                                      "over"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "writer",
+                                      "number"
+                                    ]
+                                  },
+                                  "run": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "workflowTitle": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "workflowTitle"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "writtenAt",
+                                  "stands",
+                                  "by",
+                                  "run"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "wants",
+                            "letters",
+                            "more"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -283639,6 +284038,7 @@
                         "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
+                        "letterWaits",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -287159,6 +287559,105 @@
                             "notesNo"
                           ]
                         },
+                        "letterWaits": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "wants": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "enum": [
+                                      "threat",
+                                      "money",
+                                      "waiting",
+                                      "day",
+                                      "review",
+                                      "advert"
+                                    ]
+                                  },
+                                  "sentence": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "sentence"
+                                ]
+                              }
+                            },
+                            "letters": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "writtenAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "stands": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "failed",
+                                      "over"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "writer",
+                                      "number"
+                                    ]
+                                  },
+                                  "run": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "workflowTitle": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "workflowTitle"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "writtenAt",
+                                  "stands",
+                                  "by",
+                                  "run"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "wants",
+                            "letters",
+                            "more"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -289166,6 +289665,7 @@
                         "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
+                        "letterWaits",
                         "otherDay",
                         "notAttached",
                         "appointment",

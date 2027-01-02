@@ -1361,6 +1361,7 @@ message Approval {
   AskedOtherwise asked_otherwise = 97;
   OnlyClaimed only_claimed = 98;
   StandsOtherwise stands_otherwise = 99;
+  LetterWaits letter_waits = 100;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1833,6 +1834,32 @@ message Approval {
         string from_where = 1 [json_name = "from"];
         string until = 2;
         bool is_not = 3;
+      }
+    }
+  }
+
+  message LetterWaits {
+    repeated Want wants = 1;
+    repeated Letter letters = 2;
+    int64 more = 3;
+
+    message Want {
+      // One of: threat, money, waiting, day, review, advert.
+      string what = 1;
+      optional string sentence = 2;
+    }
+
+    message Letter {
+      string written_at = 1;
+      // One of: open, failed, over.
+      string stands = 2;
+      // One of: writer, number.
+      string by = 3;
+      Run run = 4;
+
+      message Run {
+        string id = 1;
+        string workflow_title = 2;
       }
     }
   }

@@ -695,6 +695,7 @@ def action(
     limit: Limit | NoLimit | Sequence[Limit],
     approval: Approval,
     depends_on: Sequence[str] | None = None,
+    unanswered_letter: Literal["ask", "send"] | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -724,6 +725,8 @@ def action(
     - ``key``: what makes this order the same as another one. The same key is done only once.
     - ``key_sent_as``: how the system gets the key. For a ready connection ``"connection"``: the catalogue knows how that system takes a key.
     - ``depends_on``: the fields that have to be the same as when they were read. Without it, all fields of the object.
+    - ``unanswered_letter``: what happens when whoever gets this has written to you, and nobody has answered yet. ``"ask"``: a person is asked each
+      time. ``"send"``: it goes out all the same. Without it, a person is asked when its text wants something from them, such as a reminder to pay.
     """
     used = Used()
     limits: builtins.object = [one.value for one in limit] if isinstance(limit, Sequence) else limit.value
@@ -734,7 +737,7 @@ def action(
         "undo": used.id(undo),
         **written(
             key=list_of_values(key, "A key is a list: key=lambda c: [c.run.case_id, c.input.invoiceId]."), key_sent_as=key_sent_as.value if isinstance(key_sent_as, SentAs) else key_sent_as, check=check.value, limit=limits,
-            approval=approval.value, depends_on=depends_on,
+            approval=approval.value, depends_on=depends_on, unanswered_letter=unanswered_letter,
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }  # fmt: skip

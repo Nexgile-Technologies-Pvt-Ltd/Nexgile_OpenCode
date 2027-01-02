@@ -2033,6 +2033,7 @@ valid: { from: 2027-01-01, until: null }
 | `limit` | yes | [limit](#limits) | How much this action may do. |
 | `approval` | yes | [approval](#approvals) | When a person has to say yes before it happens. |
 | `depends_on` |  | list: text | The fields that must be the same as when they were read. Without it, all fields of the object. |
+| `unanswered_letter` |  | `ask`, `send` | What happens when whoever gets this has written to you, and nobody has answered yet. "ask" asks a person each time. "send" does it all the same. Without it, a person is asked when its text wants something from them, such as a reminder to pay, a demand with a day, or an advertisement. |
 
 <!-- end -->
 

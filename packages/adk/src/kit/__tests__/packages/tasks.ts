@@ -54,6 +54,7 @@ const addTask = action('add-task', {
   undo: () => removeTask,
   key: ({ input }) => [input.order],
   check: { read: openTasks, expect: ({ output }) => output.length().above(0), times: ({ output }) => output.length() },
+  unansweredLetter: 'send',
 })
 const removeTask = action('remove-task', {
   ...CHANGE,

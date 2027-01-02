@@ -22,6 +22,7 @@ In the order in which a person reads it:
 | Whoever it reaches has asked for another way, such as no calls, and this is a call | Yes | ["Please do not call me"](how-to-reach.md) |
 | Whoever it reaches wants an answer from a person, and an agent has written this | Yes | ["Please let a person answer me"](for-a-person.md) |
 | It is an area for tests, and somebody outside of the company would get it for real | No. A person decides | [A test writes to a real customer](only-a-test.md) |
+| Whoever it reaches has written, nobody has answered yet, and this wants something from them, such as money | Yes | [A letter of theirs waits](letters-that-wait.md) |
 | Money went out before for a number that reads like this one | No. A person decides | [A number that reads like one that was done](gateway.md#a-number-that-reads-like-one-that-was-done) |
 | Somebody has put it right by hand since the last time | Yes, by itself | [Changed by hand](changed-by-hand.md) |
 | It goes to another bank account, address or mailbox than before | No. A person decides | [Another bank account than before](approvals.md#another-bank-account-than-before) |

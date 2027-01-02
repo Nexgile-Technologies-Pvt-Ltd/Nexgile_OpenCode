@@ -30,6 +30,8 @@ import { againOf, CAME_TOO_OFTEN, type CaseNow, caseNow, changedFields, differen
 import { isOfSameConnections, type LetterNow, LettersIn } from '../came-again/letters.ts'
 import { beginsWithThanks, cameWithThanks, isLetterOfThanks } from '../came-again/only-thanks.ts'
 import { letterIn } from '../came-again/same-letter.ts'
+import { LettersToAnswer, marksOfLetter } from '../letters-that-wait/index.ts'
+import type { MarksOfLetter } from '../letters-that-wait/marks.ts'
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { colleaguesIn } from '../people/ours.ts'
@@ -229,12 +231,14 @@ export class Starts {
   private readonly nameDigests: ReturnType<typeof keyedDigests>
   private readonly nameOfThing: (name: string) => string
   private readonly letters: LettersIn
+  private readonly toAnswer: LettersToAnswer
 
   constructor(private readonly options: StartsOptions) {
     this.same = sameInput(options.keys)
     this.nameDigests = keyedDigests(options.keys, 'names of starts: digest')
     this.nameOfThing = thingNames(options.keys)
     this.letters = new LettersIn(options.keys)
+    this.toAnswer = new LettersToAnswer(options.keys)
   }
 
   /** For a person who presses a button and for a program that calls the API. */
@@ -582,6 +586,8 @@ export class Starts {
     const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt, isColleague)) ?? [])
     const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt, isColleague)) ?? [])
     const wanted = isNobodys ? [] : (this.options.wanted?.find(areaId, () => lettersOfInput(checked.input, input, cameAt, isColleague)) ?? [])
+    const toAnswer = isNobodys || (news && !isToRead(news)) || asked.happened?.mailInCopy ? null : marksOfLetter({ ...asTheirs(asked, { input, run, isColleague }), from: whoWrote(asked, trigger, { input, run, isColleague }) })
+    const writtenAt = new Date(Math.min(cameAt.getTime(), at.getTime()))
     const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))
     const from = checked && !isJoined ? this.senderOf(asked, { row, trigger }, { input, run, isColleague }) : null
     const { budgets } = this.options
@@ -625,6 +631,7 @@ export class Starts {
         isHeld = inLine !== null && inLine.over !== null
         await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: mayWait || isHeld, inLine, letterBefore })
         if (letter) await this.letters.keep(tx, letter, { runId, number: 0, caseId, at })
+        if (toAnswer) await this.toAnswer.keep(tx, toAnswer, { runId, number: 0, writtenAt, at })
         await this.options.ownData?.write(tx, { areaId, caseId, runId }, asksOwn)
         await this.options.dangers?.write(tx, { areaId, caseId, runId }, dangers)
         await this.options.wanted?.write(tx, { areaId, caseId, runId }, wanted)
@@ -644,7 +651,7 @@ export class Starts {
         await this.options.dangers?.write(tx, { areaId, caseId, runId: taken.runId }, dangers)
         await this.options.wanted?.write(tx, { areaId, caseId, runId: taken.runId }, wanted)
       }
-      const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked, letter }) : null
+      const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked, letter, toAnswer, writtenAt }) : null
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
       // the last thing: all starts of the area come through here one after the other
       if (taken.isTaken && budgetsNow) {
@@ -729,7 +736,7 @@ export class Starts {
   /** What came stands with the case. Null: it is the same once more, or so much has come already that nothing more is kept. */
   private async keepNews(
     tx: AreaTx, asked: Asked,
-    { row, start, run, caseId, at, news, files, checked, letter }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; news: SomethingElse; files: GivenFiles; checked: Checked; letter: LetterNow | null },
+    { row, start, run, caseId, at, news, files, checked, letter, toAnswer, writtenAt }: { row: ReadyTrigger; start: CheckedStart; run: NonNullable<ExprValues['run']>; caseId: string; at: Date; news: SomethingElse; files: GivenFiles; checked: Checked; letter: LetterNow | null; toAnswer: MarksOfLetter | null; writtenAt: Date },
   ): Promise<number | null> {
     const { id: runId } = run
     const { record, classes, clock, harm = harmDesk() } = this.options
@@ -749,6 +756,7 @@ export class Starts {
       return null
     }
     if (letter) await this.letters.keep(tx, letter, { runId, number, caseId, at })
+    if (toAnswer) await this.toAnswer.keep(tx, toAnswer, { runId, number, writtenAt, at })
     if (!(await giveFilesToRun(tx, unusedIn(files), { runId, caseId }))) throw new Again()
     await classes?.stateIn(tx, { caseId, runId }, classOfCase(start, checked.input, { ...run, caseId }), 'workflow')
     if (news.waits) await setStopIn(tx, clock, { covers: 'run', id: runId, form: 'pause', reason: NEWS_WAITS }, KEEPS_NEWS)

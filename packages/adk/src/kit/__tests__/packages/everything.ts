@@ -238,6 +238,7 @@ export const closeOrder = action('close-order', {
   ],
   approval: { when: 'always', by: LEAD, people: 2, deadline: '4h', standIn: HEAD, giveUp: '24h', clock: 'working_days', own: { reason: 'There are only two people.' }, together: { maxAmount: money('50.00', 'EUR'), reason: 'They are many and small.' } },
   dependsOn: ['open', 'customer.country'],
+  unansweredLetter: 'ask',
   ...TESTED,
   approved: NOT_TESTED,
 })

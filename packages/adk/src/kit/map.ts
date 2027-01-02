@@ -39,7 +39,7 @@ export const MAP_FIELDS = {
   changedOtherwise: ['then', 'basis'],
   cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
-  action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
+  action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', 'unansweredLetter', ...ENTRY_FIELDS],
   check: ['read', 'with', 'expect', 'times', 'late', 'changedSince', 'same', 'mayDiffer'],
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
@@ -1485,6 +1485,12 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
   approval: NeededApproval<I> | NoApproval
   /** The fields that must be the same as when they were read: "status", or "customer.country". Without it, all fields of the object. */
   dependsOn?: readonly string[]
+  /**
+   * What happens when whoever gets this has written to you, and nobody has answered yet. "ask": a person is asked each time. "send": it goes
+   * out all the same. Without it, a person is asked when its text wants something from them, such as a reminder to pay, a demand with a day,
+   * or an advertisement.
+   */
+  unansweredLetter?: 'ask' | 'send'
 }
 
 /** How far an action goes: nothing takes it back ("final"), or another action does. */
@@ -1556,7 +1562,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
       check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late, changed_since: changedSinceOf(spec.check.changedSince), same: keptSame((spec.check as { same?: unknown }).same, seen), may_differ: spec.check.mayDiffer }),
       limit,
       approval: approvalOf(spec.approval, spec.input, known),
-      ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),
+      ...said({ depends_on: spec.dependsOn && [...spec.dependsOn], unanswered_letter: spec.unansweredLetter }),
       ...fieldsOf(spec),
     }
   })

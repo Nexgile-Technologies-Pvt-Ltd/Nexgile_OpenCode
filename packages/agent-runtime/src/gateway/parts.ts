@@ -35,6 +35,7 @@ import type { LettersOfOthers } from './of-others.ts'
 import type { HowToReach } from '../how-to-reach/index.ts'
 import type { HowItStands } from '../how-it-stands/index.ts'
 import type { OnlyTheirWord } from '../their-word/index.ts'
+import type { LettersThatWait } from '../letters-that-wait/index.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { TellsPassedOn } from '../passed-on/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
@@ -481,6 +482,8 @@ export interface GatewayParts {
   howItStands?: Pick<HowItStands, 'look'>
   /** Without it, whoever writes "please do not call me" is called. */
   howToReach?: Pick<HowToReach, 'look'>
+  /** Without it, whoever has written that the lamp is broken is reminded to pay for it before anybody answers them. */
+  lettersThatWait?: Pick<LettersThatWait, 'look'>
   clock: Clock
   log: GatewayLog
 }

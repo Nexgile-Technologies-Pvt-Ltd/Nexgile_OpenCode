@@ -14,6 +14,7 @@ import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetLeaving } from './leaving.ts'
 import { forgetLettersIn } from './letters-in.ts'
+import { forgetLettersWaiting } from './letters-waiting.ts'
 import { forgetRunFiles } from './run-files.ts'
 import { endTeams } from './teams.ts'
 
@@ -71,6 +72,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await endTeams(tx, runIds)
   await forgetLeaving(tx, runIds)
   await forgetLettersIn(tx, runIds)
+  await forgetLettersWaiting(tx, runIds)
   await forgetRunFiles(tx, runIds)
   await deleteWrongCases(tx, runIds)
   await forgetStepsInBases(tx, runIds)
@@ -104,6 +106,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   const runs = JSON.parse(row!.runs) as string[]
   await forgetLeaving(tx, runs)
   await forgetLettersIn(tx, runs)
+  await forgetLettersWaiting(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetMemoryOf(tx, caseId, runs, { caseKey: before.key, at })
   const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)
@@ -124,6 +127,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   if (!runs) return null
   await forgetLeaving(tx, runs)
   await forgetLettersIn(tx, runs)
+  await forgetLettersWaiting(tx, runs)
   await forgetRunFiles(tx, runs)
   await forgetMemoryOf(tx, caseId, runs, { at })
   await forgetStepsInBases(tx, runs)

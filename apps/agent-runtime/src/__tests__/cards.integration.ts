@@ -540,6 +540,27 @@ describe('what stands on a card', () => {
     expect(await note({ more: 2, isTheirs: true }, 'en', ['Your return has arrived.'])).toContain('There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. Nothing that was read says whether it is so. The text says that it is so: “Your return has arrived.” Say yes only')
   })
 
+  test('whoever is asked reads on the card that a letter of theirs waits, and what this wants from them', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const max = await addPerson(program, 'Max', { finance: [role, 'operator'] })
+    const run = await openRun(program)
+    type Waits = NonNullable<ApprovalRequest['letterWaits']>
+    const letter: Waits['letters'][number] = { runId: run, workflow: 'refund', number: 0, writtenAt: '2027-01-04T09:30:00.000Z', stands: 'open', by: 'writer' }
+    const pay: Waits['wants'][number] = { what: 'money', sentence: 'Please pay now.' }
+    const notes = async (who: TestCaller, change: Partial<Waits>, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { to: 'anna@kunde.test' }, letterWaits: { wants: [pay], letters: [letter], more: 0, ...change } })
+      return open(await look(who, id, { language })).card.notes.filter((note) => /nobody has answered yet|niemand hat geantwortet/u.test(note))
+    }
+    const [note] = await notes(max, {}, 'en')
+    expect(note).toMatch(/^Whoever gets this has written, and nobody has answered yet\. Their letter is of .*4 Jan.*\. It lies in “[^”]+”, and this run goes on\. This reminds them to pay\. “Please pay now\.” For them it is the answer to their letter\. Say yes only when it has to go out before somebody has answered\.$/u)
+    // whoever may not open that run reads only the day
+    expect((await notes(mia, {}, 'en'))[0]).toContain('It lies in a run that you may not open.')
+    expect((await notes(max, {}, 'de'))[0]).toMatch(/^Wer das bekommt, hat geschrieben, und noch niemand hat geantwortet\. Der Brief ist vom 04\.01\.2027, 10:30\. Er liegt bei “[^”]+”, und dieser Lauf geht noch weiter\. Das ist eine Erinnerung an eine Zahlung\. “Please pay now\.”/u)
+    const more = (await notes(max, { wants: [], letters: [{ ...letter, stands: 'over', number: 1 }, { ...letter, stands: 'failed', by: 'number', number: 2 }], more: 2 }, 'en'))[0]!
+    for (const words of ['was over, and nobody has read it.', 'and this run has failed.', 'Nobody knows whether it is theirs.', 'Letters that wait as well: 2.', 'For this action somebody always looks first.']) expect(more).toContain(words)
+  })
+
   test('whoever is asked reads on the card how somebody wants to be reached, and that this is another way', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

@@ -286,6 +286,17 @@ function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']
   ]
 }
 
+const WANTS: Record<NonNullable<ApprovalRequest['letterWaits']>['wants'][number]['what'], string> = {
+  threat: 'This says what happens to them otherwise', money: 'This reminds them to pay', waiting: 'This says that nothing has come from them', day: 'This asks them for something by a day', review: 'This asks them how they liked it', advert: 'This offers them something to buy',
+}
+function letterWaitsLines({ wants, letters, more }: NonNullable<ApprovalRequest['letterWaits']>): string[] {
+  return [
+    ...letters.map(({ workflow, writtenAt, stands, by }) => `${by === 'writer' ? 'They have written' : 'A letter names the same customer, order or invoice'}, and nobody has answered yet: ${writtenAt}, in "${line(workflow)}"${stands === 'failed' ? ', which has failed' : stands === 'over' ? ', which was over when it came' : ''}`),
+    ...(more > 0 ? [`  ${more} more such letters`] : []),
+    ...(wants.length === 0 ? ['For this action somebody always looks first'] : wants.map(({ what, sentence }) => `${WANTS[what]}${sentence === null ? '' : `: “${line(sentence)}”`}`)),
+  ]
+}
+
 /** What stands in the calendar at the time of the appointment, or that this time is over. */
 const OTHERWISE: Record<NonNullable<ApprovalRequest['askedOtherwise']>['wishes'][number]['what'], string> = {
   call: 'They have asked for no call, and this calls them', text: 'They have asked for no such message, and this sends them one', email: 'They have asked for no email, and this is one',
@@ -395,6 +406,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.appointment) lines.push(...appointmentLines(request.appointment))
   if (request.nobodyReads) lines.push(...nobodyLines(request.nobodyReads))
   if (request.askedOtherwise) lines.push(...askedOtherwiseLines(request.askedOtherwise))
+  if (request.letterWaits) lines.push(...letterWaitsLines(request.letterWaits))
   for (const { kind, path, written, read, is, inField, amountIs } of request.unfinished ?? []) {
     if (kind === 'wrong_amount') {
       lines.push(wrongAmountLine({ path, written, read, is, amountIs }))

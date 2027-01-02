@@ -515,6 +515,7 @@ const ACTION: Shape = {
     limit: { as: 'limits', covers: ['sum_of', 'currency', 'max', 'per', 'for', 'count_of', 'reason'] },
     approval: { as: 'group', shape: APPROVAL },
     depends_on: { as: 'set', one: guards(), whole: gives(), optional: true },
+    unanswered_letter: value(more(rank('ask', undefined, 'send')), optional),
   },
 }
 

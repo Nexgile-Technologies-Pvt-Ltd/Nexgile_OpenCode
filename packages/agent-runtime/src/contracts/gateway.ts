@@ -253,6 +253,7 @@ export const REFUSALS = {
   speaks_for: 'Somebody writes for a customer, and nothing says that they may',
   nobody_allowed: 'The text of the action gives somebody something at the cost of the company, and nothing of the company allows it',
   asked_otherwise: 'Whoever it reaches has written that they want to be reached in another way',
+  letter_waits: 'A letter of whoever it reaches still waits for its answer in other work',
   not_attached: 'The text of the action speaks of something as if it were here, and it did not come with the letter that says so',
   would_be_cut: 'The business system keeps only the beginning of such a text, as the last times have shown',
   over_limit: 'The limit does not leave this amount',

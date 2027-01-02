@@ -63,11 +63,11 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, standsOtherwise, appointment, nobodyReads, askedOtherwise, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, standsOtherwise, appointment, nobodyReads, askedOtherwise, letterWaits, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], ...(keepsOtherwise.length > 0 ? [keepsOtherwise.map(({ field, how, by }) => [field, how, by])] : []), elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), ...(onlyClaimed ? [onlyClaimed] : []), ...(standsOtherwise ? [standsOtherwise] : []), ...(appointment ? [appointment] : []), ...(nobodyReads.length > 0 ? [nobodyReads] : []), ...(askedOtherwise ? [askedOtherwise.wishes, askedOtherwise.more] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), ...(onlyClaimed ? [onlyClaimed] : []), ...(standsOtherwise ? [standsOtherwise] : []), ...(appointment ? [appointment] : []), ...(nobodyReads.length > 0 ? [nobodyReads] : []), ...(askedOtherwise ? [askedOtherwise.wishes, askedOtherwise.more] : []), ...(letterWaits ? [letterWaits] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ...aboutWanted(wanted),
   ])
 }
@@ -184,6 +184,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...view.danger.map(({ says }) => say('danger', { says: writer.list(says.map((one) => say(`danger_${one}`))) })),
       ...(view.danger.some(({ file }) => file !== null) ? [say('danger_in_file')] : []),
       ...(view.askedOtherwise === null ? [] : [askedOtherwiseOnCard(view.askedOtherwise, writer)]),
+      ...(view.letterWaits === null ? [] : [letterWaitsOnCard(view.letterWaits, writer)]),
       ...(now?.kind === 'changed' ? [say('changed'), ...(now.isCut ? [say('more_changed')] : [])] : now?.kind === 'cannot_tell' ? [say(`cannot_tell_${now.why ?? 'unavailable'}`)] : []),
       ...came.notes,
       ...(real === null ? [] : [say('real_people', { who: realOnCard(real, writer) })]),
@@ -370,6 +371,18 @@ function otherDayOnCard({ says, documents, of, askedOn }: NonNullable<ApprovalVi
     of === null ? say('terms_nobody', { day: writer.longDay(askedOn!) }) : of.day === null ? say('terms_hidden') : say(`terms_of_${of.kind}`, { day: writer.longDay(of.day) }),
     ...held,
     says.length === 0 ? say('terms_all') : say('terms_says', { says: writer.list(says.map((one) => `“${written(one)}”`)) }),
+  ].join(' ')
+}
+
+/** They have written, nobody has answered, and this reminds them to pay. */
+function letterWaitsOnCard({ wants, letters, more }: NonNullable<ApprovalView['letterWaits']>, writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  return [
+    say('waits'),
+    ...letters.map(({ writtenAt, stands, by, run }) => `${say(`waits_${by}`, { at: writer.moment(writtenAt) })} ${run === null ? say('waits_hidden') : say(`waits_${stands}`, { workflow: `“${written(run.workflowTitle)}”` })}`),
+    ...(more > 0 ? [say('waits_more', { count: writer.number(String(more)) })] : []),
+    ...(wants.length === 0 ? [say('waits_always')] : wants.map(({ what, sentence }) => `${say(`waits_${what}`)}${sentence === null ? '' : ` “${written(sentence)}”`}`)),
+    say('waits_yes'),
   ].join(' ')
 }
 

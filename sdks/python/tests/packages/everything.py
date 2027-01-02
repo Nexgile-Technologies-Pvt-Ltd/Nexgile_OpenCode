@@ -310,6 +310,7 @@ close_order = action(
         together=approval.together(money("50.00", "EUR"), "They are many and small."),
     ),
     depends_on=["open", "customer.country"],
+    unanswered_letter="ask",
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL, approved=approved(MIA, NOON, DIGEST, tested=False),
 )  # fmt: skip
 open_order = action(

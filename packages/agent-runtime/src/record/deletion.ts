@@ -22,6 +22,7 @@ import {
   deleteOldPlaces,
   deleteOldHours,
   deleteOldLettersIn,
+  deleteOldLettersWaiting,
   deleteOldMessagesToOne,
   deleteOldCaseKeys,
   deleteRunRecords,
@@ -236,6 +237,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
     await deleteOldMessagesToOne(tx, new Date(now.getTime() - MESSAGES_KEPT_MS))
     await deleteOldHours(tx, new Date(now.getTime() - HOURS_KEPT_MS))
     await deleteOldLettersIn(tx, new Date(now.getTime() - LETTERS_KEPT_MS))
+    await deleteOldLettersWaiting(tx, new Date(now.getTime() - LETTERS_KEPT_MS))
   }, 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {

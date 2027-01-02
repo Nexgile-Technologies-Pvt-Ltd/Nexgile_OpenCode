@@ -879,7 +879,8 @@
       "nobody_reads": [96,"list .Approval.NobodyRead"],
       "asked_otherwise": [97,".Approval.AskedOtherwise"],
       "only_claimed": [98,".Approval.OnlyClaimed"],
-      "stands_otherwise": [99,".Approval.StandsOtherwise"]
+      "stands_otherwise": [99,".Approval.StandsOtherwise"],
+      "letter_waits": [100,".Approval.LetterWaits"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1979,6 +1980,25 @@
       "field": [3,"string"],
       "value": [4,"string"],
       "read_at": [5,"string"]
+    },
+    "Approval.LetterWaits": {
+      "wants": [1,"list .Approval.LetterWaits.Want"],
+      "letters": [2,"list .Approval.LetterWaits.Letter"],
+      "more": [3,"int64"]
+    },
+    "Approval.LetterWaits.Want": {
+      "what": [1,"string"],
+      "sentence": [2,"string"]
+    },
+    "Approval.LetterWaits.Letter": {
+      "written_at": [1,"string"],
+      "stands": [2,"string"],
+      "by": [3,"string"],
+      "run": [4,".Approval.LetterWaits.Letter.Run"]
+    },
+    "Approval.LetterWaits.Letter.Run": {
+      "id": [1,"string"],
+      "workflow_title": [2,"string"]
     }
   },
   "calls": {

@@ -41,7 +41,7 @@ export interface LeftNumbers {
 }
 
 /** Of the attempts `a`: it may have changed something in its system. What a person saw later counts more than what the system had answered. */
-const mayBeThere = (tx: AreaTx): SqlFragment => partOf(tx)`case coalesce(a.contradiction ->> 'kind', '') when 'did_not_happen' then false when 'happened_after_all' then true else a.state in ('sent', 'unknown', 'done') end`
+export const mayBeThere = (tx: AreaTx): SqlFragment => partOf(tx)`case coalesce(a.contradiction ->> 'kind', '') when 'did_not_happen' then false when 'happened_after_all' then true else a.state in ('sent', 'unknown', 'done') end`
 /** And it is one of its own, which takes nothing back. */
 const isFirst = (tx: AreaTx): SqlFragment => partOf(tx)`a.undoes is null and a.makes_up_for is null`
 

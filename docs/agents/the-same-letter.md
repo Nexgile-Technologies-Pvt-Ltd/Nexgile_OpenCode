@@ -85,5 +85,5 @@ Programs that start a run over the [API](programs.md) get the run that they ask 
 ## What it does not do
 
 - **It does not see that two letters mean the same.** "My lamp is broken" and "The lamp does not work any more" are two letters.
-- **It looks inside one workflow.** When `service@` and `orders@` belong to two workflows, each of them has its own work with the letter.
+- **It looks inside one workflow.** When `service@` and `orders@` belong to two workflows, each of them has its own work with the letter. That one of them does not remind the customer of money while the other one still has their letter, [the Runtime looks for that](letters-that-wait.md).
 - **It does not know two addresses of one person.** Anna from work and Anna from home are two people for it.

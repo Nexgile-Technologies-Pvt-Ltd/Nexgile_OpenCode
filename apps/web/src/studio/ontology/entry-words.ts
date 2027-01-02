@@ -151,6 +151,7 @@ const HOW: Readonly<Record<string, Lines>> = {
     return [v.approval(value, say), ...(mail ? mailWords(say.t, mail, 'action') : [])]
   },
   check: checkLines,
+  unanswered_letter: one(v.word('unansweredLetter')),
   depends_on: one(v.names),
   connection: one(v.plain),
   call: callLines,
@@ -189,7 +190,7 @@ const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   match: ['description', 'from', 'to', 'compare', 'sure', 'look'],
   read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call', 'needs_all'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
-  action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
+  action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'unanswered_letter', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
   // in the words of `variantFields`
   variant: [],
 }
