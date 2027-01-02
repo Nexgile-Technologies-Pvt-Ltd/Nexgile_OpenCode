@@ -1,6 +1,7 @@
 /** The customers' own keys in the database (CTL-9; migration 0783_customer_keys.sql). What takes an `OrgTx` runs in the organisation's transaction. */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { type CustomerKey, CustomerKeySettings, KeyCheck, KeyMove, type KeyState } from '@nexgile/platform-client'
+import { storedSetting } from '../../stored-setting.ts'
 import { identityName } from '../cloud-sign-ins/names.ts'
 import { bytes } from '../keys/crypto.ts'
 import type { KeyPlace } from './cloud.ts'
@@ -32,8 +33,8 @@ interface Raw {
   key_locked_at: Date | null
 }
 const rowOf = (r: Raw): CustomerKeyRow => ({
-  id: r.id, settings: CustomerKeySettings.parse(r.settings), state: r.state, version: Number(r.version), trouble: r.trouble, troubleSince: r.trouble_since,
-  answeredAt: r.answered_at, move: r.move === null ? null : KeyMove.parse(r.move), stopped: r.stopped, isLocked: r.key_locked_at !== null,
+  id: r.id, settings: storedSetting(CustomerKeySettings, r.settings), state: r.state, version: Number(r.version), trouble: r.trouble, troubleSince: r.trouble_since,
+  answeredAt: r.answered_at, move: r.move === null ? null : storedSetting(KeyMove, r.move), stopped: r.stopped, isLocked: r.key_locked_at !== null,
 })
 
 /** The key of the organisation; `hold`: whoever changes it has it alone until the transaction ends. */
@@ -47,7 +48,7 @@ export async function customerKeyRow(tx: OrgTx, hold = false): Promise<CustomerK
 /** Where a key is, by the number that `org_keys` knows it by; null when the organisation has another one by now, or none. */
 export async function keyPlaceIn(tx: OrgTx, id: string): Promise<KeyPlace | null> {
   const [row] = await tx.named('customer_keys.place')<{ settings: unknown }>`select settings from org_customer_keys where org_id = ${tx.orgId} and id = ${id}`
-  return row ? { orgId: tx.orgId, organization: (await identityName(tx)).name, settings: CustomerKeySettings.parse(row.settings) } : null
+  return row ? { orgId: tx.orgId, organization: (await identityName(tx)).name, settings: storedSetting(CustomerKeySettings, row.settings) } : null
 }
 
 export async function customerKeyOf(tx: OrgTx): Promise<CustomerKey | null> {
@@ -62,7 +63,7 @@ export async function customerKeyOf(tx: OrgTx): Promise<CustomerKey | null> {
     state,
     version,
     usedSince: row.used_since?.toISOString() ?? null,
-    check: row.checked === null ? null : KeyCheck.parse(row.checked),
+    check: row.checked === null ? null : storedSetting(KeyCheck, row.checked),
     answeredAt: answeredAt?.toISOString() ?? null,
     trouble: trouble === null ? null : { what: trouble, since: troubleSince!.toISOString(), said: row.trouble_said, isLocked },
     move,

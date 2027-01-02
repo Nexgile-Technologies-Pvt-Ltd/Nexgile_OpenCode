@@ -39,6 +39,7 @@ import type { FlagKey } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { readSetting } from '../stored-setting.ts'
 import { FLAGS, REGISTERED_KEYS, flagDefinition, type FlagDefinition } from './registry.ts'
 
 export const FLAG_ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
@@ -76,6 +77,16 @@ export const FlagRulesSchema = z.strictObject({
     .optional(),
 })
 export type FlagRules = z.infer<typeof FlagRulesSchema>
+
+/**
+ * Stored rules as this version reads them: without the fields of a later one (`leftOut` names them), and everything that it knows holds. Null when they cannot
+ * be read at all, and the flag's default applies; what is switched off stays off also then.
+ */
+export function readFlagRules(stored: unknown): { rules: FlagRules | null; leftOut: string[] } {
+  const { result, leftOut } = readSetting(FlagRulesSchema, stored)
+  if (result.success) return { rules: result.data, leftOut }
+  return { rules: (stored as { enabled?: unknown } | null)?.enabled === false ? { enabled: false } : null, leftOut: ['(rules)'] }
+}
 export type PlaceRule = NonNullable<FlagRules['places']>[string]
 const isOpenFor = (rule: PlaceRule | undefined, orgId: string | null): boolean => rule !== undefined && (rule.everybody !== undefined || (orgId !== null && rule.orgs !== undefined && Object.hasOwn(rule.orgs, orgId)))
 
@@ -327,12 +338,11 @@ export class FlagService {
         const next = new Map<string, FlagRules>()
         for (const [key, raw] of rows) {
           if (!this.definitions.has(key)) continue
-          const parsed = FlagRulesSchema.safeParse(raw)
-          if (!parsed.success) {
-            this.o.logger.error('A stored feature flag has rules that do not parse; its default applies', { event: 'flags_rules_invalid', flag: key })
-            continue
+          const { rules, leftOut } = readFlagRules(raw)
+          if (leftOut.length > 0) {
+            this.o.logger.error(`A stored feature flag has rules that do not parse; ${rules ? 'the others apply' : 'its default applies'}`, { event: 'flags_rules_invalid', flag: key, fields: leftOut.slice(0, 10) })
           }
-          next.set(key, parsed.data)
+          if (rules) next.set(key, rules)
         }
         this.noteKillSwitchChanges(next)
         this.rules = next

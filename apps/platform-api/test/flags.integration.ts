@@ -155,6 +155,24 @@ describe('changes', () => {
     await change('cloud.signin', () => ({ enabled: true }))
   })
 
+  test('rules with a field that only a later version knows: the operator sees them, switches the part off and finds the change, and the field stays for that version', async () => {
+    const stored = { enabled: true, denyOrgs: [ctx.orgB.id], regions: ['mars'] }
+    await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.terminal', ${stored}::jsonb, now(), 'later') on conflict (key) do update set rules = excluded.rules`
+    try {
+      expect((await listStoredFlags(w.t.db)).find((f) => f.key === 'cloud.terminal')!.rules).toEqual({ enabled: true, denyOrgs: [ctx.orgB.id] })
+      const off = await admin(['flags', 'set', 'cloud.terminal', '--enabled', 'false', '--reason', 'the terminal fails', '--operator', OPERATOR])
+      expect(off).toMatchObject({ code: 0 })
+      await flags.refresh()
+      expect(flags.isEnabled('cloud.terminal', { orgId: ctx.orgA.id })).toBe(false)
+      const [row] = await w.t.admin`select rules from feature_flags where key = 'cloud.terminal'`
+      expect(row.rules).toEqual({ ...stored, enabled: false })
+      expect((await admin(['flags', 'history', 'cloud.terminal'])).out.join('\n')).toContain('the terminal fails')
+    } finally {
+      await w.t.admin`delete from feature_flags where key = 'cloud.terminal'`
+      await flags.refresh()
+    }
+  })
+
   test('a change without a reason or an operator is refused and writes nothing; through `admin` it exits 2 before reading anything', async () => {
     const count = async () => ((await w.t.admin`select count(*)::int as n from feature_flag_changes`) as Array<{ n: number }>)[0]!.n
     const n = await count()

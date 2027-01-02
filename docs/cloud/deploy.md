@@ -88,6 +88,11 @@ keeps serving, and a rollback brings it back, so **each release must work with t
 migrations**: expand first (add the new column or table, write both), and contract in a later release, once no
 running release reads the old one.
 
+The same holds for what stands inside a `jsonb` setting (the limits of a plan, the rules of a feature flag, an approval
+policy). Read one with `readSetting` (`apps/platform-api/src/stored-setting.ts`): a field that only a later release
+knows is left out, and the rest of the setting holds. So a new field that only narrows what the others allow is read by
+one release before the next one writes it.
+
 `migrate:check` (`bun src/migrate.ts verify`, PLT-02's lint of row-level security, grants and global tables) also
 checks the files this change adds (`packages/db/src/migration-rules.ts`):
 

@@ -21,6 +21,7 @@ import { MODEL_KINDS, MODEL_WORD_OF_KIND, MODEL_WORDS, modelKindFor, ModelsBehin
 import { modelCapabilityRank, modelFamily, newerModelFirst } from '@nexgile/shared/agent/model-router'
 import { orgConnectionTakesModelDetails } from '@nexgile/shared/config/org-ai-connections'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
+import { readSetting } from '../../stored-setting.ts'
 import { chatModelsOf, offeredModels as knownModels } from './cowork-models.ts'
 import type { PricedConnection } from './model-price.ts'
 
@@ -169,7 +170,7 @@ export function nextAfter(now: Standing, offer: Offer, { goesOn = false }: { goe
 export async function chosenWords(tx: OrgTx): Promise<{ words: ModelsBehindWords | null; version: number; at: Date | null }> {
   const [row] = await tx.named('ai_settings.model_words.get')<{ model_words: unknown; model_words_version: number; model_words_at: Date | null }>`
     select model_words, model_words_version, model_words_at from org_ai_policies where org_id = ${tx.orgId}`
-  const words = ModelsSchema.safeParse(row?.model_words)
+  const words = readSetting(ModelsSchema, row?.model_words).result
   return { words: words.success ? words.data : null, version: Number(row?.model_words_version ?? 0), at: row?.model_words_at ?? null }
 }
 

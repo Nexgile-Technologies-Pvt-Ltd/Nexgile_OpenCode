@@ -8,7 +8,7 @@
  */
 import type { Db, Tx } from '@nexgile/db'
 import { flagDefinition } from './registry.ts'
-import { FlagRulesSchema, type FlagChoice, type FlagRules, type FlagRulesSource } from './flags.ts'
+import { FlagRulesSchema, readFlagRules, type FlagChoice, type FlagRules, type FlagRulesSource } from './flags.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { TRY_CODE } from '../specs/connection-tries/code.ts'
 import { newestProofs, placesOf } from '../specs/connection-tries/proofs.ts'
@@ -65,6 +65,11 @@ export interface FlagChange {
   changedAt: Date
 }
 
+/** Stored rules, without what only a later version knows. Rules that cannot be read at all are an error here. */
+export const rulesIn = (stored: unknown): FlagRules => readFlagRules(stored).rules ?? FlagRulesSchema.parse(stored)
+/** What only a later version knows, to be put back when this one changes the rules: that version may be on its way again. */
+const beyond = (stored: unknown): Record<string, unknown> => Object.fromEntries(Object.entries((stored ?? {}) as Record<string, unknown>).filter(([field]) => !(field in FlagRulesSchema.shape)))
+
 /** Every stored row (the operator's `flags list`). */
 export async function listStoredFlags(db: Db): Promise<StoredFlag[]> {
   const rows = await db.system(
@@ -72,7 +77,7 @@ export async function listStoredFlags(db: Db): Promise<StoredFlag[]> {
     (tx) => tx.named('flags.list')<{ key: string; rules: unknown; updated_at: Date; updated_by: string }>`select key, rules, updated_at, updated_by from feature_flags order by key`,
     { name: 'flags.list' },
   )
-  return rows.map((r) => ({ key: r.key, rules: FlagRulesSchema.parse(r.rules), updatedAt: new Date(r.updated_at), updatedBy: r.updated_by }))
+  return rows.map((r) => ({ key: r.key, rules: rulesIn(r.rules), updatedAt: new Date(r.updated_at), updatedBy: r.updated_by }))
 }
 
 /** The newest changes of one flag (or of all), newest first. */
@@ -103,8 +108,8 @@ function toChange(r: ChangeRow): FlagChange {
   return {
     id: r.id,
     key: r.key,
-    before: r.before === null ? null : FlagRulesSchema.parse(r.before),
-    after: FlagRulesSchema.parse(r.after),
+    before: r.before === null ? null : rulesIn(r.before),
+    after: rulesIn(r.after),
     changedBy: r.changed_by,
     reason: r.reason,
     changedAt: new Date(r.changed_at),
@@ -198,7 +203,7 @@ export async function changeFlagIn(tx: Tx, key: string, update: (before: FlagRul
   const at = (o.now ?? (() => new Date()))()
   await tx.named('flags.lock')`select pg_advisory_xact_lock(hashtextextended(${`feature_flag:${key}`}, 0))`
   const rows = await tx.named('flags.get_for_update')<{ rules: unknown }>`select rules from feature_flags where key = ${key} for update`
-  const before = rows[0] ? FlagRulesSchema.parse(rows[0].rules) : null
+  const before = rows[0] ? rulesIn(rows[0].rules) : null
   const parsed = FlagRulesSchema.safeParse(update(before))
   if (!parsed.success) throw new FlagChangeError(`the new rules of ${key} are not valid: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(rules)'}: ${i.message}`).join('; ')}`)
   const after = parsed.data
@@ -206,7 +211,7 @@ export async function changeFlagIn(tx: Tx, key: string, update: (before: FlagRul
   if (before && fields.length === 0) return { changed: false, before, after, changeId: null }
   await requireProofs(tx, key, before, after)
   await tx.named('flags.put')`
-    insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${after as Record<string, unknown>}::jsonb, ${at}, ${operator})
+    insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ ...beyond(rows[0]?.rules), ...after }}::jsonb, ${at}, ${operator})
     on conflict (key) do update set rules = excluded.rules, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
   const changeId = Bun.randomUUIDv7()
   await tx.named('flags.change')`

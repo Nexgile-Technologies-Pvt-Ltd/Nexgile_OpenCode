@@ -19,6 +19,7 @@ import {
 import { hasSteps, requiredInAll, stepsOfPhase, type ApprovalStepRule } from '@nexgile/spec-model/approval-steps'
 import type { FlagKey } from '../flags/registry.ts'
 import { ApiError } from '../http/errors.ts'
+import { readSetting } from '../stored-setting.ts'
 
 /** SGN-1's kill switch: while off no steps can be set; the policies that have them keep counting by step. */
 export const APPROVAL_STEPS_FLAG = 'specs.approval_steps' satisfies FlagKey
@@ -26,11 +27,12 @@ export const APPROVAL_STEPS_FLAG = 'specs.approval_steps' satisfies FlagKey
 export const SIGNATURES_FLAG = 'specs.signatures' satisfies FlagKey
 
 /**
- * The stored policy (`specs.approval_policy`, and `specs.approval_steps` for its steps), or the default for a value that
- * does not parse (never stricter than the stored one allows, so without REG-1.3's `blockOnOpenPoints`).
+ * The stored policy (`specs.approval_policy`, and `specs.approval_steps` for its steps; without the fields of a later
+ * release), or the default for a value that does not parse (never stricter than the stored one allows, so without
+ * REG-1.3's `blockOnOpenPoints`).
  */
 export function policyOf(raw: unknown, steps?: unknown): ApprovalPolicy {
-  const parsed = ApprovalPolicySchema.safeParse(raw)
+  const parsed = readSetting(ApprovalPolicySchema, raw).result
   const base: ApprovalPolicy = parsed.success ? parsed.data : withoutPointsRule(DEFAULT_APPROVAL_POLICY)
   if (steps === null || steps === undefined) return base
   const rules = ApprovalStepRulesSchema.safeParse(steps)
