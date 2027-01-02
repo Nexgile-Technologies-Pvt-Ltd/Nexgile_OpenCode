@@ -66189,6 +66189,7 @@
   "studio.map.says.noName": "Nobody can ask for {{fields}}: a name with a point in it, or with a dollar sign at its beginning, means something else in a query.",
   "studio.map.says.noShape": "One column holds something that an agent cannot read, such as a picture, or a name that no file may hold: {{fields}}.",
   "studio.map.says.noShapes": "{{number}} columns hold something that an agent cannot read, such as a picture, or a name that no file may hold: {{fields}}.",
+  "studio.map.says.noSuchState": "No row has “{{value}}” as “{{field}}” today, so this number leaves nothing out for it. Look at how the source writes it.",
   "studio.map.says.noValues": "There were no values to compare.",
   "studio.map.says.notCompared": "It was worked out, and not compared: nobody counts it anywhere yet.",
   "studio.map.says.notComparedAnswer": "It was worked out, and not compared: that place gave no answer.",

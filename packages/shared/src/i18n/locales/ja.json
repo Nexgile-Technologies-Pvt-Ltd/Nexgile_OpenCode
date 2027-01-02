@@ -18397,6 +18397,7 @@
   "studio.map.says.noName": "{{fields}} は指定できません。名前にピリオドや先頭のドル記号があると、クエリで別の意味になります。",
   "studio.map.says.noShape": "1 列に、エージェントが読めないもの（画像など）や、どのファイルにも使えない名前が入っています: {{fields}}。",
   "studio.map.says.noShapes": "{{number}} 列に、エージェントが読めないもの（画像など）や、どのファイルにも使えない名前が入っています: {{fields}}。",
+  "studio.map.says.noSuchState": "現在、「{{field}}」が「{{value}}」の行はないため、この数値はその分を差し引いていません。ソースでの書き方を確認してください。",
   "studio.map.says.noValues": "比較する値がありませんでした。",
   "studio.map.says.notCompared": "計算された値で、比較はされていません。まだどこでも集計されていません。",
   "studio.map.says.notComparedAnswer": "計算された値で、比較はされていません。その場所から応答がありませんでした。",

@@ -18398,6 +18398,7 @@
   "studio.map.says.noName": "没人能查询 {{fields}}：名称里带点，或以美元符号开头，在查询里表示别的意思。",
   "studio.map.says.noShape": "有一列存的是智能体无法读取的东西，比如图片，或任何文件都不能包含的名称：{{fields}}。",
   "studio.map.says.noShapes": "有 {{number}} 列存的是智能体无法读取的东西，比如图片，或任何文件都不能包含的名称：{{fields}}。",
+  "studio.map.says.noSuchState": "今天没有任何行的“{{field}}”是“{{value}}”，因此这个数字没有为它排除任何内容。请查看来源是如何书写它的。",
   "studio.map.says.noValues": "没有可比较的值。",
   "studio.map.says.notCompared": "这是推算出来的，没有比较过：还没有人在任何地方统计它。",
   "studio.map.says.notComparedAnswer": "这是推算出来的，没有比较过：那边没有给出回答。",

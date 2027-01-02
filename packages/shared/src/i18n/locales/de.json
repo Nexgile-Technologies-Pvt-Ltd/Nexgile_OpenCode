@@ -22841,6 +22841,7 @@
   "studio.map.says.noName": "Niemand kann {{fields}} abfragen: Ein Name mit einem Punkt darin oder mit einem Dollarzeichen am Anfang bedeutet in einer Abfrage etwas anderes.",
   "studio.map.says.noShape": "Eine Spalte enthält etwas, das ein Agent nicht lesen kann, etwa ein Bild, oder einen Namen, den keine Datei enthalten darf: {{fields}}.",
   "studio.map.says.noShapes": "{{number}} Spalten enthalten etwas, das ein Agent nicht lesen kann, etwa ein Bild, oder einen Namen, den keine Datei enthalten darf: {{fields}}.",
+  "studio.map.says.noSuchState": "Keine Zeile hat heute „{{value}}“ als „{{field}}“, daher lässt diese Zahl dafür nichts aus. Sieh dir an, wie die Quelle es schreibt.",
   "studio.map.says.noValues": "Es gab keine Werte zum Vergleichen.",
   "studio.map.says.notCompared": "Es wurde berechnet und nicht verglichen: Niemand zählt es bisher irgendwo.",
   "studio.map.says.notComparedAnswer": "Es wurde berechnet und nicht verglichen: Diese Stelle gab keine Antwort.",

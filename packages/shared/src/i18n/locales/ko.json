@@ -18398,6 +18398,7 @@
   "studio.map.says.noName": "{{fields}}은(는) 질의할 수 없습니다. 점이 들어 있거나 맨 앞에 달러 기호가 있는 이름은 쿼리에서 다른 뜻입니다.",
   "studio.map.says.noShape": "한 열에 에이전트가 읽을 수 없는 값(그림 등)이나 파일에 담을 수 없는 이름이 들어 있습니다: {{fields}}.",
   "studio.map.says.noShapes": "{{number}}개 열에 에이전트가 읽을 수 없는 값(그림 등)이나 파일에 담을 수 없는 이름이 들어 있습니다: {{fields}}.",
+  "studio.map.says.noSuchState": "오늘 “{{field}}” 값이 “{{value}}”인 행이 없어 이 숫자에서 빠진 항목이 없습니다. 소스에서 어떻게 쓰는지 확인하세요.",
   "studio.map.says.noValues": "비교할 값이 없었습니다.",
   "studio.map.says.notCompared": "계산만 했고 비교하지 않았습니다. 아직 어디에서도 세지 않습니다.",
   "studio.map.says.notComparedAnswer": "계산만 했고 비교하지 않았습니다. 그곳에서 답이 오지 않았습니다.",

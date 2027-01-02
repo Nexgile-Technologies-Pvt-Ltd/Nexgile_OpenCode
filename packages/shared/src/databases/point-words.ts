@@ -195,6 +195,7 @@ export const SAYS: Readonly<Record<string, string>> = {
   leavesOutWords: '"{number}" leaves out what has {words:or} as "{field}" in "{table}". Does it count in {numbers:and}?',
   personSaid: '"{question:said}" A person answered: "{answer:said}".',
   leftCondition: '"{condition:words}" is left out, because its table leads to nothing that says it. So rows of it are counted here.',
+  noSuchState: 'No row has "{value}" as "{field}" today, so this number leaves nothing out for it. Look at how the source writes it.',
   otherColumn: 'There {from} is added up, and here {to}: the map changes an amount only with the currency that stands beside it. In the try both gave the same.',
   waitsForTable: 'It can be worked out when the change that waits at {tables:and} is taken: an amount may be added up, or has a currency, only when its table says so.',
   // what is one of a thing (`drafting/numbers/rows.ts`)

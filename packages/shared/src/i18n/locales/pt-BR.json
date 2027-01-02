@@ -20109,6 +20109,7 @@
   "studio.map.says.noName": "Ninguém consegue pedir {{fields}}: um nome com ponto, ou com cifrão no início, significa outra coisa numa consulta.",
   "studio.map.says.noShape": "Uma coluna guarda algo que um agente não consegue ler, como uma imagem, ou um nome que nenhum arquivo pode conter: {{fields}}.",
   "studio.map.says.noShapes": "{{number}} colunas guardam algo que um agente não consegue ler, como uma imagem, ou um nome que nenhum arquivo pode conter: {{fields}}.",
+  "studio.map.says.noSuchState": "Nenhuma linha tem “{{value}}” como “{{field}}” hoje, então esse número não deixa nada de fora para ele. Veja como a fonte escreve isso.",
   "studio.map.says.noValues": "Não havia valores para comparar.",
   "studio.map.says.notCompared": "Foi calculado, e não comparado: ninguém conta isso em lugar nenhum ainda.",
   "studio.map.says.notComparedAnswer": "Foi calculado, e não comparado: aquele lugar não deu resposta.",

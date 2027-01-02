@@ -23718,6 +23718,7 @@
   "studio.map.says.noName": "Personne ne peut demander {{fields}} : un nom avec un point, ou avec un signe dollar au début, signifie autre chose dans une requête.",
   "studio.map.says.noShape": "Une colonne contient quelque chose qu’un agent ne peut pas lire, comme une image, ou un nom qu’aucun fichier ne peut contenir : {{fields}}.",
   "studio.map.says.noShapes": "{{number}} colonnes contiennent quelque chose qu’un agent ne peut pas lire, comme une image, ou un nom qu’aucun fichier ne peut contenir : {{fields}}.",
+  "studio.map.says.noSuchState": "Aucune ligne n’a aujourd’hui « {{value}} » comme « {{field}} », donc ce nombre ne laisse rien de côté pour cette valeur. Vérifiez comment la source l’écrit.",
   "studio.map.says.noValues": "Il n’y avait aucune valeur à comparer.",
   "studio.map.says.notCompared": "C’est calculé, et non comparé : personne ne le compte encore nulle part.",
   "studio.map.says.notComparedAnswer": "C’est calculé, et non comparé : cet endroit n’a pas donné de réponse.",
