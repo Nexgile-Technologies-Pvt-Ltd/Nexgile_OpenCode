@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { A_LINE, type CentsLimit, COUNTS_BACK, isOnlyCredit, LOOKED_IN_MORE, MOST_TOGETHER, ofOneLine, ofSameWeight, ONE_MORE, OTHER_LETTERS, SAME_NUMBER, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE, WRITTEN_ALIKE } from '@nexgile/agent-spec/asked'
+import { A_LINE, type CentsLimit, COUNTS_BACK, EACH_ALONE, isOnlyCredit, LIES_BELOW, LOOKED_IN_MORE, MOST_TOGETHER, ofOneLine, ofSameWeight, ONE_MORE, OTHER_LETTERS, SAME_NUMBER, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE, WRITTEN_ALIKE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -451,6 +451,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfTotals = false
     let isToldOfNamesakes = false
     let isToldOfWays = false
+    let isToldOfBelow = false
     let isToldOfCents = false
     let isToldOfLimit = false
     let isToldOfKinds = false
@@ -854,7 +855,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOther, isEveryLine, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isOfUnits, isPerMany, isAlike, isAgain, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOther, isEveryLine, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isBelow, isOfUnits, isPerMany, isAlike, isAgain, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -1106,6 +1107,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
               ? 'To count each thing once, count the lines of a list, in which all its ways are one line, also in check_query: SELECT town FROM customer GROUP BY town, with row: how_many. Keep the conditions of query.'
               : 'Count again as it is: how many there are when they are written alike then stands beside the number.'] : []),
           ].join(' ')} When they are different things, count again as it is.`)
+        }
+        // also beside a number of the company: that one names no group, and the query does
+        const below = isBelow.filter((one) => one.endsWith(`${EACH_ALONE}.`) || [...one.slice(0, one.indexOf(' of "')).matchAll(/"([^"]*)"/g)].some(([, name]) => hasWords(query, name!)))
+        if (!isToldOfBelow && below.length > 0) {
+          isToldOfBelow = true
+          hints.push(`${below.join(' ')} Whoever asks for a group means, as a rule, all that lies in it. ${[
+            ...(below.some((one) => one.includes(LIES_BELOW)) ? ["Write inside(g.title, 'Garden') in place of g.title = 'Garden': it takes the group with everything below it."] : []),
+            ...(below.some((one) => one.endsWith(`${EACH_ALONE}.`)) ? ['For a line for each main group, write level(g.title, 1) in place of g.title, in SELECT and in GROUP BY, and level(g.title, 2) for the groups right below those.'] : []),
+          ].join(' ')} Do so in check_query too. When only the group itself is meant, or a line for each one alone, count again as it is.`)
         }
         if (!isToldOfKinds && (stands.named.length > 0 || stands.open.length > 0)) {
           isToldOfKinds = true

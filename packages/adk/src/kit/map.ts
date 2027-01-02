@@ -19,7 +19,7 @@ export const MAP_FIELDS = {
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
   valueWord: ['word', 'values'],
   roleRows: ['who', 'where', 'all'],
-  link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
+  link: ['from', 'to', 'many', 'when', 'inside', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
   number: ['object', 'thing', 'formula', 'where', 'unit', 'tax', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
@@ -288,6 +288,11 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
   many: 'from' | 'to' | 'both' | 'none'
   /** The link holds only when this field of the side "from" has this value. */
   when?: { field: keyof From & string; equals: string | boolean | number }
+  /**
+   * Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one. Then a question can take a group with everything below it, and the
+   * main group of each row. A Runtime from before refuses a package with it.
+   */
+  inside?: true
   /** What an answer does when rows of one side have no partner on the other, where the two lie in different sources. */
   missing?: MissingPartners
 }
@@ -306,6 +311,12 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
  *   from: { object: invoice, fields: ['customerId'], keyRule: { zeros: 'none' } }, to: { thing: oneCustomer }, many: 'from',
  *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
  * })
+ *
+ * @example
+ * export const groupInGroup = link('group-in-group', {
+ *   from: { object: productGroup, fields: ['parentId'] }, to: { object: productGroup, fields: ['groupId'] }, many: 'from', inside: true,
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+ * })
  */
 export function link<const From extends Shape, const To extends Shape>(id: string, spec: LinkSpec<From, To>): Entry<'links'> {
   return makeEntry('links', id, {}, (compiler) => {
@@ -322,7 +333,7 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
       return said({ object: compiler.use(object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...fields!], key_rule })
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
-    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when }, inside: spec.inside, missing: missingOf(spec.missing, 'a link') }), ...fieldsOf(spec) }
   })
 }
 

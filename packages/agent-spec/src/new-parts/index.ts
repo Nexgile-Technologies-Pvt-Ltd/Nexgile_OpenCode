@@ -37,8 +37,8 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
  * or in another step, and is `steps.*` in both. `call[search]` is a call that has the form "search".
  */
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
-  // the sides of a link that goes across sources
-  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', missing: 'map', 'missing.beside': 'map', 'missing.no_number': 'map', company_map: 'map' },
+  // the sides of a link that goes across sources, and the rows of a table that lie in each other
+  links: { inside: 'dat', 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map', missing: 'map', 'missing.beside': 'map', 'missing.no_number': 'map', company_map: 'map' },
   // the kind is new itself, and this field came later
   numbers: { looks_back: 'map', tax: 'map', rates: 'map', thing: 'map', company_map: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },

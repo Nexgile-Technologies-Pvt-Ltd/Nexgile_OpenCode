@@ -201,6 +201,17 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^(\d+) rows? of "(.+)" in another currency (?:has|have) no exchange rate in "(.+?)", (?:so|and where (it counts|they count) here,) (?:its amount is|their amounts are) left out(?: here)?\.$/,
     read: ([, count, of, field], language) => ({ count: number(count!, language), of: of!, field: field! }),
   },
+  {
+    key: ([, , , , , , not]) => (not === 'does not count' ? 'dataAnswer.says.below.left' : 'dataAnswer.says.below.in'), isBeside: true,
+    is: /^Below (".+") of "(.+?)" (?:lies 1 other|lie (more than )?(\d+) others), (?:(?:such as )?(".+"), )?and what belongs to (?:it|them) (does not count|counts) here(?: all the same)?\.$/,
+    read: ([, names, of, more, count, some], language, t) => ({
+      names: anyOf(names!.replaceAll('", "', '" or "').replaceAll('" and "', '" or "'), language), of: of!,
+      count: more ? t('dataAnswer.says.below.more', { count: number(count!, language) }) : number(count ?? '1', language),
+      some: some === undefined ? '' : t('dataAnswer.says.below.some', { names: markedNames(some, language) }),
+    }),
+  },
+  { key: 'dataAnswer.says.eachAlone', isBeside: true, is: /^Each line is one "(.+)" alone, without what lies below it\.$/, read: ([, of]) => ({ of: of! }) },
+  { key: 'dataAnswer.says.tooDeep', isBeside: true, is: /^(\d+) of "(.+)" lies? deeper than (\d+) levels, or in a circle, and nobody looked higher than that\.$/, read: ([, count, of, levels], language) => ({ count: number(count!, language), of: of!, levels: number(levels!, language) }) },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,

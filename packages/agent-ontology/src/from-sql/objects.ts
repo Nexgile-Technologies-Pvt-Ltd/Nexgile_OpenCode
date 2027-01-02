@@ -12,6 +12,7 @@ import { codesIn, type CodeWord } from './codes.ts'
 import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
+import type { TreeShape } from './trees.ts'
 import { proposedRight } from './meanings.ts'
 import { amountsOfDays, periodsOf } from './kept-days.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
@@ -308,10 +309,21 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
       from: { object: from.id, fields: fromFields },
       to: { object: to.id, fields: toFields },
       many: link.many,
+      ...(link.inside && { inside: true }),
       ...(link.when ? { when: { field: whenField, equals } } : {}),
       source: sourceOf(reader, upTo(place, PACKAGE_LIMITS.value), at, link.how === 'model' ? { method: 'model', ...model } : link.how === 'match' ? { method: 'match', ...(share === null ? {} : { share }) } : { method: 'key' }),
     },
-    ...(link.how === 'key' ? {} : { open: [guessOf(link, to.title)] }),
+    ...(link.how === 'key' && !link.inside ? {} : { open: [...(link.how === 'key' ? [] : [guessOf(link, to.title)]), ...(link.inside ? [insideOf(link, link.inside, to.title)] : [])] }),
+  }
+}
+
+/** Whether a row lies in the one that it points to: nobody can read that in a database. */
+function insideOf({ from }: TableLink, { lower, uppers, deeper }: TreeShape, title: string): OpenPoint {
+  const column = from.columns.at(-1)!
+  return {
+    kind: 'guess', code: 'inside', field: 'inside', risk: 'middle',
+    text: `Does each "${title}" lie in the one that "${column}" names, as a product group in a larger one?`,
+    reason: `${lower === 0 ? `The name "${column}" says it.` : `${lower} rows name ${uppers} others, and ${deeper} of them lie still deeper.`} A question can then take one of them with everything below it.`,
   }
 }
 

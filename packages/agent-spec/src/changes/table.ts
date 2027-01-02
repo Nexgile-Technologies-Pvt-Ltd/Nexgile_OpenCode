@@ -563,7 +563,7 @@ const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${
 const LINK: Shape = copied({
   name: 'link',
   and: ENTRY,
-  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }), missing },
+  fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }), inside: value(neutral, { ...optional, only: true }), missing },
 })
 const PART_OF_THING: NamedShape = {
   name: 'thing_part',

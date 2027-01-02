@@ -1572,12 +1572,16 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `inside` |  | `true` | Both sides are the same object, and each of its rows lies in the one that it points to: a product group in a larger one, a department in a department, a cost centre, an account, a place. Then a question can take a group with everything below it, and the main group of each row. |
 | `missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
 | `missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
 | `missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
+
+Rows can lie in other rows of their own table: a product group in a larger one, a department in a department. Such a link has the same object on both sides, `many: from` and `inside: true`. A question then takes one of them with everything
+below it, and adds up by the main ones ([Groups that lie in groups](questions.md#groups-that-lie-in-groups)). A Runtime from before refuses a package with this field, and names it.
 
 A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
 `key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.

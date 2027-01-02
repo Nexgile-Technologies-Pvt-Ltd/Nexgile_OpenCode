@@ -165,6 +165,21 @@ order_buyer = link(
     approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
 )
 
+order_in_order = link(
+    "order-in-order",
+    title="The order that an order is part of",
+    description="A large order is made of smaller ones.",
+    from_=(order, ["orderId", "line"]),
+    to=(order, ["orderId", "line"]),
+    many="from",
+    inside=True,
+    state="approved",
+    source=source("database", "shop.orders", place="orders.parent", found_by=found_by("match", share=98)),
+    owner=LEAD,
+    valid_from=OF_2028,
+    approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
+)
+
 ORDER_ID = {"orderId": data.text(optional=True)}
 
 one_order = read(
@@ -777,7 +792,7 @@ package = agent_package(
     ),
     keep_files="90d",
     parts=[
-        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, order_in_order, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

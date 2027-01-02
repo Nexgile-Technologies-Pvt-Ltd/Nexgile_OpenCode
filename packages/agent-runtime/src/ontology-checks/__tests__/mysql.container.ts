@@ -9,6 +9,7 @@ import { keySqlTests } from './key-sql-tests.ts'
 import { placeOn } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 import { partsTests } from './parts-tests.ts'
+import { insideTests } from './inside-tests.ts'
 import { rateTests } from './rate-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
 
@@ -26,3 +27,4 @@ partsTests('mysql', () => placeOn('mysql'))
 writtenDaysTests('mysql', () => placeOn('mysql'))
 keptInTests('mysql', () => placeOn('mysql'))
 rateTests('mysql', () => placeOn('mysql'))
+insideTests('mysql', () => placeOn('mysql'))

@@ -184,6 +184,23 @@ const ORDER = 'ontology/objects/order.yaml'
 const TURNOVER = 'ontology/numbers/turnover.yaml'
 const BY_REGION = 'ontology/examples/turnover-by-region.yaml'
 const KNOWN = 'known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }\n'
+const customerIn = (id: string, field: string, inside: boolean) => write(`ontology/links/customer-${id}.yaml`, `id: customer-${id}
+title: ${id === 'pays-for' ? 'is paid by' : 'belongs to'}
+from: { object: customer, fields: [${field}] }
+to: { object: customer, fields: [customer_no] }
+many: from
+${inside ? 'inside: true\n' : ''}state: approved
+source: { kind: database, ref: warehouse, found_by: { method: key } }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+`)
+/** A customer that belongs to another one, and one that another one pays for. */
+const IN_ANOTHER = [
+  customerIn('belongs-to', 'belongs_to', true),
+  swap('ontology/objects/customer.yaml', '  blocked: {', `  belongs_to: { type: string, title: Belongs to, column: parent_id, agents_may: [show, join] }
+  paid_by: { type: string, title: Paid by, column: payer_id, agents_may: [show, join] }
+  blocked: {`),
+]
 const ROWS = `  rows:
     - { who: role:sales-de, where: region == "DE" }
     - { who: role:sales-person, where: "sales_person == \${person.email}" }
@@ -1211,6 +1228,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'LINK_NOT_JOINED', name: 'the-customer-may-only-be-shown', base: 'sales', at: { file: 'ontology/links/order-customer.yaml', path: 'from.fields[0]' },
     changes: [swap(ORDER, 'column: cust_id, agents_may: [show, join]', 'column: cust_id, agents_may: [show]')],
+  },
+  {
+    code: 'INSIDE_TWICE', name: 'a-customer-lies-in-two-others', base: 'sales', at: { file: 'ontology/links/customer-pays-for.yaml', path: 'inside' },
+    changes: [customerIn('pays-for', 'paid_by', true), ...IN_ANOTHER],
+    repair: [customerIn('pays-for', 'paid_by', false)],
   },
   {
     code: 'SCRIPT_UNREADABLE', name: 'a-bracket-is-not-closed', base: 'deliveries', at: { file: DAYS_LATE },

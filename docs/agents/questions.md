@@ -648,6 +648,44 @@ select customer.region, product.group, sum(order_line.pieces) from order_line gr
 - Only over the shortest way, and only where each row leads to at most one behind it. Where two ways are equally short, the map does not say which one is meant, and the answer asks for the `join`.
 - A column without its table is never looked for in another one. Somebody who writes `created_on` for orders that have no such day would get the day on which their customers were created. The answer says where there is one: `customer.created_on`.
 
+### Groups that lie in groups
+
+"How much did we sell in Garden?" sounds like one condition. But Garden is a main group, the products hang at Chairs, Tables and Lamps, and these lie in Furniture, which lies in Garden. `product_group.title = 'Garden'` finds only
+what was booked on Garden itself: nothing, or a small number that looks right. Departments, cost centres, accounts, warehouses, regions, and employees with their managers are kept in the same way: one table, in which each row names the larger one.
+
+The map says it once, at the link of the table with itself:
+
+```yaml
+# ontology/links/group-in-group.yaml
+id: group-in-group
+title: The larger group
+from: { object: product-group, fields: [parentId] }
+to: { object: product-group, fields: [groupId] }
+many: from
+inside: true
+```
+
+From then on a question has two functions, whatever the kind of database:
+
+```sql
+select sum(net) from order_line where inside(product_group.title, 'Garden')
+select level(product_group.title, 1), sum(net) from order_line group by 1
+select level(product_group.title, 2), sum(net) from order_line where inside(product_group.title, 'Garden') group by 1
+```
+
+- **`inside(product_group.title, 'Garden')`** is true for Garden and for everything below it. `inside(product_group.title, 'Garden', 'Kitchen')` takes several, `not inside(…)` leaves them out with all that lies in them, and the column can be any of the group, such as its number.
+- **`level(product_group.title, 1)`** is the main group in which a row lies, `level(…, 2)` the one below it. A row that lies higher than the level that was asked stands there as itself, so the lines always add up to the whole.
+- **Each row counts once.** A group lies in no more than one other, so nothing is added up twice. Two groups of the same name stay two lines.
+- **What a person may not see stays away.** The rows of the table of groups have their rule, as in every question.
+- **Ten levels** are looked at, the one of the row with them. Where something lies deeper, or a group lies in itself over others, the answer says how many.
+- Over [several sources](../cloud/company-map-ask.md) it works too, and in a [number with one meaning](#a-number-with-one-meaning): the groups can lie in the ERP and the orders in the shop.
+
+**Who asks for one group hears of the others.** When a question asks for `product_group.title = 'Garden'`, the answer says beside its number: "Below "Garden" of "Product group" lie 5 others, such as "Furniture", "Tools" and "Chairs", and what belongs to them does not
+count here." When it has one line for each group, it says that each line is one group alone. The model hears it with the function that takes them all, and can ask again. A person reads it in their own language.
+
+`inside` needs a link of an object to itself with `many: from` and without `when`, and there is one such link for an object: with two, [the check](checks.md#inside_twice) says so, and the functions are refused. It is not for everything that points to its own table.
+The invoice that another one cancels and the customer into which one was merged are links, and nobody adds up by them. Rows that lie in each other across two sources are not supported. A Runtime from before refuses a package with this field, and names it.
+
 ### Days of the week, and months of every year
 
 "On which day of the week do we sell the most?" puts all Mondays together, and "which month is the strongest, over all years?" every December:
@@ -1188,6 +1226,8 @@ chooses some, and a draft comes back:
   because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
 - in what an amount is kept when it is not there in full: cents (`net_ct`, `total_cents`, "in whole cents"), the smallest coin of its currency when a column with the currency of each row stands beside it, thousands and millions (`PLAN_TEUR`, "in Tsd. EUR", "en milliers d'euros", 「千円」, 「百万円」), lakhs, crores and micros. Such a field gets [`kept_in`](#cents-and-thousands), and you are asked with an example: "Does 4,711 in net_ct mean 47.11?" A number that a query of your company or a model works out from such a column loses its division by 100, and its limits are changed with it. When the database is read again, a field that the map has already stays as it is, so that no number changes by itself;
 - which way round the exchange rate of each row is (`KURSF`, `exchange_rate`, `currency_factor`), when a column with the currency and an amount stand beside it. No name says it, so the draft looks: whether the amount times the rate or divided by it is the other amount of the row, and what a dollar or a yen is worth by it. The database gives counts and averages for each currency, and no row leaves it for that. Such a field gets [`rate`](#the-rate-of-each-row), the two amounts get their currencies, and you are asked with an example: "Are 1,000 USD with the rate 0.855 in KURSF worth 855 EUR?" Where the rows do not say it, the draft asks you which way round it is. What your company works out with such a rate becomes one sum: `net * coalesce(nullif(kurs, 0), 1)` is `net * kurs`, because an invoice in the own currency has the rate 1 by itself;
+- that the rows of a table [lie in each other](#groups-that-lie-in-groups), when a column points to its own table and its name says "the larger one" (`parent_id`, `manager_id`, `OBERGRUPPE`), or when the rows say it: many name few, and these name others again. The database counts them, and no row leaves it. A
+  successor or a copy is none, whatever the rows look like. The draft asks: "Does each "Product group" lie in the one that "parent_id" names, as a product group in a larger one?";
 - in what a quantity is counted: in the unit of each row, when a column with units stands beside it (`uom`, `MEINS`, `Mengeneinheit`), or in the one that its comment or its name says ("weight in kg", `weight_kg`). When values of
   the columns may be read and all rows have the same unit, that is the unit of the number, and the draft asks whether it stays so;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is
@@ -1239,7 +1279,7 @@ are called and what they mean, and **Save as a file** gives `map-<connection>.js
 ## What the check says
 
 [The check of a package](checks.md#questions-about-tables) finds what does not fit together before anything is approved: a number over a table
-that nobody may ask, a table of which no role sees a row, a word with two meanings, a link by which nothing may be joined, and every mistake in a
+that nobody may ask, a table of which no role sees a row, a word with two meanings, a link by which nothing may be joined, two links that both say how the rows of a table lie in each other, and every mistake in a
 formula or a condition.
 
 ## For developers

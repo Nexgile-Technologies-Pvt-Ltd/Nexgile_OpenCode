@@ -36,6 +36,8 @@ export type AskedExpr = Spot &
     | { kind: 'over'; name: string; of: AskedExpr | null; isDistinct: boolean; by: AskedExpr[]; upTo: { expr: AskedExpr; isDescending: boolean } | null }
     /** `rank() OVER (PARTITION BY region ORDER BY turnover DESC)`: the place of a line among those of its region. Only where `mayWorkOn` is given. */
     | { kind: 'place'; name: string; by: AskedExpr[]; order: Array<{ expr: AskedExpr; isDescending: boolean }> }
+    /** `level(g.title, 1)`, out of the rows above (`inside.ts`). No query has it. `of` and `keys`: the value and the key of the row itself, of the one in which it lies, and so on. */
+    | { kind: 'level'; level: number; of: Array<Extract<AskedExpr, { kind: 'name' }>>; keys: Array<Extract<AskedExpr, { kind: 'name' }>> }
   )
 
 export interface AskedItem extends Spot {
@@ -52,6 +54,8 @@ export interface AskedJoin extends AskedTableName {
   on: AskedExpr | null
   /** No JOIN names it: a column with this table in front of it brought it along (`beside.ts`). */
   isBeside?: true
+  /** It is the row in which the one before it lies (`inside.ts`), and not that row itself: some say of the highest group that it lies in itself. */
+  isAbove?: true
 }
 /** What stands around a SELECT. `isOne`: one line comes out of all of them. `before`: what stands between the two. */
 export interface AskedAround { items: AskedItem[]; where: AskedExpr | null; orderBy: AskedQuery['orderBy']; limit: number | null; isOne: boolean; before?: AskedAround }
@@ -86,7 +90,7 @@ const SIGNS: Readonly<Record<string, CompareSign>> = { '=': '=', '==': '=', '<>'
 const FLIPPED_CASTS = new Set('numeric decimal number int integer bigint smallint float double real int64 float64 bignumeric number'.split(' '))
 /** What says of a row whether it counts, and is no value of it. */
 const CONDITIONS: ReadonlySet<AskedExpr['kind']> = new Set(['compare', 'logic', 'not', 'between', 'in', 'like', 'missing'])
-const CALLED_CONDITIONS = new Set(['during', 'is_missing', 'one_of', 'contains', 'starts_with', 'startswith'])
+const CALLED_CONDITIONS = new Set(['during', 'is_missing', 'one_of', 'contains', 'starts_with', 'startswith', 'inside'])
 const isCondition = (expr: AskedExpr): boolean => CONDITIONS.has(expr.kind) || (expr.kind === 'call' && CALLED_CONDITIONS.has(expr.name))
 const UNITS: Readonly<Record<string, string>> = { day: 'day', days: 'day', week: 'week', weeks: 'week', month: 'month', months: 'month', quarter: 'quarter', quarters: 'quarter', year: 'year', years: 'year' }
 export const unitOf = (word: string): string | null => (Object.hasOwn(UNITS, word.toLowerCase()) ? UNITS[word.toLowerCase()]! : null)

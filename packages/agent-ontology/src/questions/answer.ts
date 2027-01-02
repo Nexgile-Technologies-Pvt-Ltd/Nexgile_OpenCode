@@ -2,7 +2,7 @@
  * What a question comes to, worked out without a database and without SQL (DAT-5): the rows of the tables one by one, and exact numbers. The program that
  * writes the SQL is held against it, so nothing of that program is used here except the arithmetic of fractions, which has tests of its own.
  */
-import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD, placesOfLevel } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
@@ -224,6 +224,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       return { text: at < 0 ? key.otherwise : key.cases[at]!.then, rank: exactOf(String(at < 0 ? key.cases.length : at)) }
     }
     if (key.kind === 'number') { const number = numberOf(key.expr, line); return { text: number && shown(number, column, true), rank: number } }
+    if (key.kind === 'level') { const { above, own } = placesOfLevel(key); return keyOf({ kind: 'field', field: above.find(({ when }) => holds(when, line))?.field ?? own }, column, line) }
     const [as, name] = place(key.field)
     const value = line[as]?.[name] ?? null
     if (value === null || (!isPart && typeof value === 'string' && isBlank(value))) return { text: null, rank: null }

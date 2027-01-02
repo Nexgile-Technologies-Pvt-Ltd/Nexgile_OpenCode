@@ -35,6 +35,7 @@ import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums,
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, inOrderOf, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
+import { withTrees } from './inside.ts'
 import { lookedIn, ONE_CURRENCY } from './unexplained.ts'
 import { columnsNamed, sayUnusual } from './usual.ts'
 import { oneOfEach, withoutNumberInFrom, withWays } from './ways.ts'
@@ -49,6 +50,8 @@ export type CheckedKey =
   | { kind: 'choice'; cases: Array<{ when: Expr; then: string }>; otherwise: string | null }
   /** A number that is worked out in each row. Never for groups. */
   | { kind: 'number'; expr: Expr }
+  /** The main group in which the group of the row lies, or the one of a level below it (`inside.ts`). `fields`: the value of the row itself, of the one above it, and so on. `keys`: their keys, without one where nothing is above. */
+  | { kind: 'level'; level: number; fields: string[]; keys: string[] }
 export type ColumnKind = 'text' | 'number' | 'whole' | 'flag' | 'time' | DayPart
 /** What made a value out of many rows. Sums and counts of several lines can be added up, and nothing else can. */
 export type HowMade = 'sum' | 'average' | 'min' | 'max' | 'count' | 'count_different'
@@ -96,6 +99,8 @@ export interface CheckedTable {
   isOptional: boolean
   /** With `isOptional`: it stays away together with the one before it. A line has a row of both, or of neither: `left join (a join b on …) on …`. */
   isWith?: true
+  /** The row in which the one before it lies (`inside.ts`). Nobody has named this table, and it stands behind a group of the question. */
+  isAbove?: true
   /** Absent for the first one. The columns that are equal, and what else holds then. */
   on: {
     pairs: Array<readonly [own: string, other: string]>
@@ -301,7 +306,9 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...sameTwice(query, checked.question), ...saysRoundAbout(checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
-function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
+function checkParsed(text: string, asked: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
+  const query = orProblem(() => withTrees(asked, askable))
+  if ('problems' in query) return query
   const overThings = checkNumbers(text, query, askable, options)
   if (overThings) return overThings
   const first = new Check(text, query, askable, options, null).run()
@@ -575,6 +582,12 @@ class Check {
 
   private keyOf(expr: AskedExpr, isGroup: boolean): { key: CheckedKey } & Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal' | 'words' | 'tax' | 'measure' | 'unitFrom' | 'currencyFrom'> {
     if (expr.kind === 'case') return { key: this.choice(expr), title: '', kind: 'text', unit: null, isPersonal: false }
+    if (expr.kind === 'level') {
+      const { title, kind, isPersonal, words } = this.keyOf(expr.of[0]!, isGroup)
+      if (kind !== 'text' && kind !== 'whole') return this.fail('wrong_type', `A level is called by a text or a whole number of its row, such as its title.`, expr)
+      const paths = (all: readonly AskedExpr[]): string[] => all.map((one) => this.scope.column((one as { table: string }).table, (one as { name: string }).name, expr).path)
+      return { key: { kind: 'level', level: expr.level, fields: paths(expr.of), keys: paths(expr.keys) }, title, kind, unit: null, isPersonal, ...(words && { words }) }
+    }
     const part = dayPartOf(this.rows, expr)
     if (part) {
       const { name, field, path } = isGroup ? this.scope.mayByTime(part.column, expr) : this.scope.may(part.column, 'show', expr)

@@ -738,7 +738,7 @@ export class RowsWriter {
 
   /** A value of a key as the database gave it, to be compared with the same key. */
   valueOf(key: CheckedKey, cell: string): string {
-    if (key.kind === 'field' && this.isText(key.field)) return this.place(cell)
+    if ((key.kind === 'field' && this.isText(key.field)) || (key.kind === 'level' && this.isText(key.fields[0]!))) return this.place(cell)
     // some write a half as ".5"
     const number = exactOf(cell)
     if (!number) throw new NotWritten('The database gave no number where one was asked for.')

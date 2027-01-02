@@ -110,6 +110,17 @@ export function checkQuestions(known: Known, add: Add): void {
     if (overMapOf(read)) checkSources(known, read, sources, add)
   }
 
+  const trees = new Map<string, string>()
+  for (const link of Object.values(pkg.links).filter(({ inside }) => inside === true).filter(isObjectLink)) {
+    const first = trees.get(link.from.object)
+    if (first === undefined) { trees.set(link.from.object, link.id); continue }
+    add({
+      code: 'INSIDE_TWICE', file: filePath('links', link.id), path: ['inside'],
+      message: `The rows of "${link.from.object}" already lie in each other by the link "${first}", and this one says it too. A question that asks for a group with everything below it does not know which of them is meant.`,
+      fix: `Leave "inside: true" in the one by which people add up, and take it out of the other. Both stay links.`,
+    })
+  }
+
   for (const link of Object.values(pkg.links).filter(isObjectLink)) {
     const sides = (['from', 'to'] as const).map((side) => ({ side, ...link[side], entry: Object.hasOwn(pkg.objects, link[side].object) ? pkg.objects[link[side].object] : undefined }))
     const [from, to] = sides.map(({ entry }) => entry?.questions?.connection)

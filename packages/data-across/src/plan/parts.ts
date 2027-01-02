@@ -97,6 +97,12 @@ export class Part {
     const numbered: CheckedKey = { kind: 'choice', cases: cases.map(({ when }, at) => ({ when, then: String(at) })), otherwise: String(cases.length) }
     return this.path(this.add(['choice', cases.map(({ when }) => when)], 'choice', TEXT, () => ({ from: this.key(numbered), kind: 'text' })))
   }
+  /** The main group of each row, where the source itself goes up to it. */
+  level(key: Extract<CheckedKey, { kind: 'level' }>): string {
+    const field = this.fieldAt(key.fields[0]!)
+    const isWhole = field.type === 'integer'
+    return this.path(this.add(['level', key.level, key.fields], `${fieldOf(key.fields[0]!)}_level`, isWhole ? WHOLE : TEXT, () => ({ from: this.key(key), kind: isWhole ? 'whole' : 'text' })))
+  }
   /** A function over the rows of each group. */
   over(one: OverRows, name: string, isCount: boolean): string {
     return this.path(this.add(['over', one], name, isCount ? WHOLE : NUMBER, () => ({ from: { formula: one }, kind: isCount ? 'whole' : 'number' })))
@@ -207,6 +213,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
       columns.forEach((one, index) => { if ('key' in one.from && one.from.key === at) columns[index] = { ...one, kind: isText ? 'text' : 'whole' } })
       return { kind: 'field', field: path }
     }
+    if (whole && key.kind === 'level') return { kind: 'field', field: whole.level(key) }
     const empty = whole?.group.isOptional && key.kind === 'choice' ? ofNothing(key, whole) : null
     if (whole && key.kind === 'choice' && empty !== 'nobody knows') {
       const path = whole.choice(key)
@@ -216,6 +223,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
     switch (key.kind) {
       case 'choice': return { ...key, cases: key.cases.map(({ when, then }) => ({ when: inLast(when), then })) }
       case 'number': return { ...key, expr: inLast(key.expr) }
+      case 'level': return { ...key, fields: key.fields.map(column), keys: key.keys.map(column) }
       default: return { ...key, field: column(key.field) }
     }
   })

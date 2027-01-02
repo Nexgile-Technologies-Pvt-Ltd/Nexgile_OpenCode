@@ -12,6 +12,7 @@ import { placeOn } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 import { noNumberTests } from './no-number-tests.ts'
 import { partsTests } from './parts-tests.ts'
+import { insideTests } from './inside-tests.ts'
 import { rateTests } from './rate-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
 
@@ -30,4 +31,5 @@ partsTests('oracle', () => placeOn('oracle'))
 writtenDaysTests('oracle', () => placeOn('oracle'))
 keptInTests('oracle', () => placeOn('oracle'))
 rateTests('oracle', () => placeOn('oracle'))
+insideTests('oracle', () => placeOn('oracle'))
 hiddenTests('oracle', hiddenOnOracle, { hasMasks: true })

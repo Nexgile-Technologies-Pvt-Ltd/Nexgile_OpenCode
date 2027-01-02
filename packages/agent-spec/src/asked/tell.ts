@@ -7,6 +7,7 @@ import { startOf } from '../cut/index.ts'
 import { factorOf, isMoneyField, keptOf, rightsOf, sayRate, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import { treeOf } from './inside.ts'
 import { sayHistory } from './histories.ts'
 import { sayStanding } from './standings.ts'
 import { columnsIn, type Meaning, type Meant } from './meant.ts'
@@ -223,6 +224,8 @@ function whereNames(askable: Askable, table: AskableTable, name: string): string
   if ((field.value_words ?? []).length > 0) return ''
   // "North" is no code, and "N" is one
   if (field.type === 'string' && field.enum?.some((one) => String(one).length > 3)) return ''
+  // the larger group in which one lies has its own line below, and nobody joins a table with itself for it
+  if (treeOf(askable, table.id)?.from.fields.includes(name)) return ' The larger one in which it lies.'
   const names = namesElsewhere(askable, table, name)
   return names ? ` What people call each of them stands in ${names.table.name}: ${sayNames(names, table.name, name)}` : ''
 }
@@ -289,9 +292,17 @@ const MANY: Readonly<Record<AskableLink['many'], (from: string, to: string) => s
   both: () => 'several rows on both sides',
   none: () => 'one row for one row',
 }
-function tellLink({ tables }: Askable, { from, to, many, when }: AskableLink): string {
+function tellLink({ tables, links }: Askable, { from, to, many, when }: AskableLink): string {
   const [a, b] = [from, to].map((side) => tables.find(({ id }) => id === side.table)!.name) as [string, string]
+  const tree = treeOf({ links }, from.table)
+  if (tree !== null && tree.to.table === to.table) return tellTree(tables.find(({ id }) => id === from.table)!, tree)
   return `${a} JOIN ${b} ON ${from.fields.map((field, index) => `${a}.${field} = ${b}.${to.fields[index]!}`).join(' AND ')}: ${MANY[many](a, b)}${when === null ? '' : `, where ${a}.${when.field} is ${typeof when.equals === 'string' ? quoted(when.equals) : String(when.equals)}`}`
+}
+
+/** A group lies in a group, and that one in a larger one. Nobody joins them level by level: `inside` and `level` do it, and a condition on one group alone leaves out what lies below it. */
+function tellTree({ name, fields, key }: AskableTable, { from }: AskableLink): string {
+  const column = ['title', 'name', ...Object.keys(fields)].find((one) => Object.hasOwn(fields, one) && fields[one]!.type === 'string' && !('format' in fields[one]! && fields[one]!.format) && !key.includes(one) && !from.fields.includes(one)) ?? key[0]!
+  return `Each ${name} can lie in a larger one (${from.fields.map((field) => `${name}.${field}`).join(', ')}), and that in another. inside(${name}.${column}, 'X') is a condition for X with everything below it: take it when the question names one, because ${name}.${column} = 'X' leaves out what lies below X. level(${name}.${column}, 1) is the largest one in which a row lies, level(${name}.${column}, 2) the one below that: write it in SELECT and GROUP BY for a line for each main one`
 }
 
 /** `M-20`, `4711B`: letters and digits in one word. */

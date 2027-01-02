@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { addedAlike, type AlikeColumn, alikeOf, amountsWithoutRate, asItStandsIn, type AskableTable, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayHoldTotals, mayBeAgain, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sameAgain, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withMarked, withPer, withSameAgain, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AlikeColumn, alikeOf, amountsWithoutRate, asItStandsIn, type AskableTable, belowToo, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayHoldTotals, mayBeAgain, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sameAgain, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, treeOf, unitsTogether, withAlike, withMarked, withPer, withSameAgain, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -458,8 +458,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         return [one.note, these === null ? withMarked(one, await rowsOf(valuesIn(one.all, question)), 'all') : withMarked(one, these, 'these')] as const
       })),
       // an invoice in dollars without an exchange rate, 9999-12-31 for "no end" and "n/a" for a phone number: only the source knows whether they stand there, and when it does not say so nobody guesses
-      // and "STUTTGART" beside "Stuttgart"
-      Promise.all([...[...amountsWithoutRate(question, ready.askable, sums), ...mayStandForNothing(asking.question, question, ready.askable, sums), ...writtenWays(question, ready.askable, sums)].map(async ({ alone, ...whole }) => {
+      // and "STUTTGART" beside "Stuttgart", and the groups below "Garden"
+      Promise.all([...[...amountsWithoutRate(question, ready.askable, sums), ...mayStandForNothing(asking.question, question, ready.askable, sums), ...writtenWays(question, ready.askable, sums), ...belowToo(question, ready.askable, sums)].map(async ({ alone, ...whole }) => {
         for (const one of [whole, ...(alone ? [alone] : [])]) {
           const { asks, among, note } = one
           const rows = await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts }, one === alone ? tablesOfSums(ready.askable.tables) : undefined)
@@ -709,12 +709,16 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
 const IN_WORDS = new Intl.ListFormat('en')
 const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((name) => name.toLowerCase()))
 
-/** With the tables that say in which currency or unit its amounts are, when they lie in a source that is asked anyway: the invoices of its lines, and the articles of its deliveries. */
+/**
+ * With the tables that say in which currency or unit its amounts are, when they lie in a source that is asked anyway: the invoices of its lines, and the articles of its deliveries. And those of the
+ * groups that lie in each other, behind the number of a group (`belowToo`).
+ */
 function withNames<T extends Pick<AskableTable, 'id' | 'connection' | 'place'>>({ question: text, map }: AskingAcross, question: CheckedQuestion, askable: OpenMap['askable'], objects: readonly T[]): Array<T | AskableTable> {
   if (map) return [...objects]
   const names = new Set([...asItStandsIn(text, question, askable).map(({ saidIn }) => saidIn), ...[...unitsTogether(text, question, askable), ...pricedPer(text, question, askable)].map(({ unit }) => unit)].flatMap((one) => one?.table ?? []))
   // the lines of an invoice, and the invoice says that it is a credit note: the query never reads it
   const ids = new Set([...addedAlike(text, question, askable).flatMap(({ values }) => values?.tables.map(({ id }) => id) ?? []), ...sameAgain(text, question, askable).flatMap(({ of }) => of)])
+  for (const { from, to } of askable.links) if (objects.some(({ id }) => id === from.table) && treeOf(askable, to.table) !== null) ids.add(to.table)
   return [...objects, ...askable.tables.filter(({ id, name, connection }) => (names.has(name) || ids.has(id)) && objects.some((one) => one.connection === connection) && !objects.some((one) => one.id === id))]
 }
 

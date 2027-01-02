@@ -8,6 +8,7 @@ import { columnOf, isAppEngine, tableKey, type AccountReport, type ColumnDescrip
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
 import { countRates, type RateQuestion } from './rates.ts'
+import { countTree } from './trees.ts'
 import { countDays, type DayQuestion } from './written-days.ts'
 
 /** What a query has to know about a column. */
@@ -225,6 +226,7 @@ export function plainReader(connection: SqlConnection, name: string, engine: Ask
     ...((!isAppEngine(engine) || engine === 'sap') && {
       writtenDays: (table: TableDescription, asked: readonly DayQuestion[]) => orNull(() => countDays(connection, engine, asked, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) })), sql.whyOf),
       exchangeRates: (table: TableDescription, asked: RateQuestion) => orNull(() => countRates(connection, engine, asked, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) }), sql.limited), sql.whyOf),
+      treeShape: (table: TableDescription, from: string, to: string) => orNull(() => countTree(connection, engine, from, to, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) })), sql.whyOf),
     }),
   }
 }

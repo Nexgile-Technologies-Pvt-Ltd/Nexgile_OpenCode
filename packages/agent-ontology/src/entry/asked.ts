@@ -20,6 +20,8 @@ export const withClock = <Of extends EntryFields>(content: Of, clock: unknown): 
 
 /** What was found, with everything that people have said about its questions in the entry that is there. */
 export function withPeoplesWords(found: EntryContent, known: EntryFields): EntryContent {
+  // that its rows lie in each other, somebody has said of a link whose column does not show it
+  if (known.inside === true && found.inside === undefined && isGroup(found.from) && isGroup(found.to) && found.from.object === found.to.object && found.many === 'from') return { ...found, inside: true }
   if (!isGroup(known.questions) || !isGroup(found.fields) || !isGroup(known.fields)) return found
   const byColumn = new Map(Object.entries(known.fields).flatMap(([name, field]) => (isGroup(field) ? [[field.column ?? name, field] as const] : [])))
   const [all, there] = [known.fields, found.fields]
@@ -95,6 +97,7 @@ export function unanswered(open: readonly OpenPoint[], content: EntryFields): Op
     // (nobody has to say again what a column holds that stays as the map has it)
     if (code === 'kept_in') return isGroup(fields) && Object.values(fields).some((field) => isGroup(field) && field.kept_in !== undefined)
     if (code === 'rate') return isGroup(fields) && (kind === 'guess') === Object.values(fields).some((field) => isGroup(field) && field.rate !== undefined)
+    if (code === 'inside') return content.inside === true
     if (code === 'agents_may') return !isGroup(fields) || Object.values(fields).some((field) => isGroup(field) && field.agents_may === undefined)
     return true
   })

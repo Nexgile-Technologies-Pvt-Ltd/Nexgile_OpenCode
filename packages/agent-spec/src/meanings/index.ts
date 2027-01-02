@@ -15,4 +15,4 @@ export { differByUnit, isMoneyField, isOpenUnit, isSameUnit, mixedUnit, openUnit
 export type { UnitMixed, UnitOf, UnitSide } from './units.ts'
 export type { CheckedFormula, CheckedNumber, NumberFunction, NumberProblem } from './number.ts'
 export { DAY_SPLITS, DEEPEST_NUMBER, MOST_LINES_BACK, MOST_PARTS, Reach, backFrom, checkAcross, daysOfPart, fieldOfThing, idOfName, isCycle, isObjectPlace, isWay, linesBack, mapOfOne, mapColumns, nameOfId, namesInNumber, namesInText, objectPlace, placeId, splitsOf, thingPlace, whyIn, whyNotSplit, WHOLE } from './across/index.ts'
-export type { AcrossNumber, AskedNumber, ChangedWith, CheckedAcross, ChosenRows, DaySpan, DaySplit, FieldAt, MapForNumbers, MapForReach, NameAt, NumberPart, Place, Split, Splits, Step, WantedOf } from './across/index.ts'
+export type { AcrossNumber, AskedNumber, ChangedWith, CheckedAcross, ChosenRows, DaySpan, DaySplit, FieldAt, LevelOf, MapForNumbers, MapForReach, NameAt, NumberPart, Place, Split, Splits, Step, WantedOf } from './across/index.ts'

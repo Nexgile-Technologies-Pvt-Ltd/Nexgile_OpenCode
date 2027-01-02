@@ -245,6 +245,7 @@ def link(
     to: Side,
     many: Literal["from", "to", "both", "none"],
     when: tuple[str, str | bool | int] | None = None,
+    inside: bool = False,
     missing: MissingPartners | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
@@ -259,6 +260,10 @@ def link(
     ``from_`` is the side that holds the reference. ``many`` says which side can have several for one of the other. ``when`` is for a column
     that means two things: ``("type", 1)`` lets the link hold only where the field ``type`` is 1.
 
+    ``inside=True`` is for two sides that are the same object, whose rows lie in each other, as a product group lies in a larger one:
+    ``link("group-in-group", from_=(group, ["parentId"]), to=(group, ["groupId"]), many="from", inside=True, ...)``. Then a question can take a group with everything
+    below it, and the main group of each row. A Runtime from before refuses a package with it.
+
     A side can be a thing that lies in several sources: ``from_=(invoice, ["kunnr"], key_rule(zeros="none")), to=customer``. The rule says how
     the fields become the common key of the thing. ``missing=things.missing(beside=5)`` says what an answer does when rows of one side have no partner on
     the other one, where the two lie in different sources.
@@ -271,6 +276,7 @@ def link(
             **sides,
             many=many,
             when=None if when is None else {"field": when[0], "equals": when[1]},
+            inside=True if inside else None,
             missing=None if missing is None else missing.value,
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),

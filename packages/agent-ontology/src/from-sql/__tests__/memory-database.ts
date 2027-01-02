@@ -39,7 +39,7 @@ export interface MemoryDatabase extends DatabaseReader {
   asked: { method: string; about: string }[]
 }
 
-export function memoryDatabase(tables: readonly MadeTable[], options: { failAfter?: number; error?: () => Error; noDays?: boolean; noRates?: boolean } = {}): MemoryDatabase {
+export function memoryDatabase(tables: readonly MadeTable[], options: { failAfter?: number; error?: () => Error; noDays?: boolean; noRates?: boolean; noTrees?: boolean } = {}): MemoryDatabase {
   const asked: MemoryDatabase['asked'] = []
   const find = (name: TableName) => tables.find((one) => same(one, name))
   const note = (method: string, about: unknown) => {
@@ -83,6 +83,14 @@ export function memoryDatabase(tables: readonly MadeTable[], options: { failAfte
       note('examples', { name, column })
       const values = [...new Set(find(name)!.data.map((row) => row[column]).filter((value) => value !== null && value !== undefined).map(String))]
       return values.length > limit ? null : values.sort()
+    },
+    async treeShape(name, from, to) {
+      note('treeShape', { name: name.name, columns: [from, to] })
+      if (options.noTrees) return null
+      const { data } = find(name)!
+      const above = (row: Record<string, unknown>) => data.find((one) => one !== row && one[to] === row[from] && one[to] !== undefined)
+      const lower = data.filter((row) => above(row) !== undefined)
+      return { lower: lower.length, uppers: new Set(lower.map((row) => row[from])).size, deeper: lower.filter((row) => above(above(row)!) !== undefined).length }
     },
     async exchangeRates(name, { rate, currency, own, pairs }) {
       note('exchangeRates', { name: name.name, columns: [rate, currency, ...(own ? [own] : []), ...pairs.flat()].map((column) => column.name) })

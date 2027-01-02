@@ -28,7 +28,9 @@ export function joined(join: AskedJoin, scope: Scope, rows: Rows): CheckedTable 
   }
   const by = scope.link(own, parts === null ? null : pairs, join)
   scope.joins.set(own, by)
-  return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: onOf(scope.askable, own, by, others.map((one) => withRates(rows.condition(one), scope.ratesAt)), join) }
+  // some say of the highest group that it lies in itself, and then it would have a level below itself
+  const isOther = join.isAbove ? [not(both(by.pairs.map(([mine]) => { const at = (used: UsedTable) => refTo({ used, name: mine, field: used.table.fields[mine]!, path: `${used.as}.${mine}` }, join); return compare('==', at(own), at(by.other), join) }))!)] : []
+  return { as: own.as, id: own.table.id, isOptional: join.isLeft, ...(join.isAbove && { isAbove: true as const }), on: onOf(scope.askable, own, by, [...others.map((one) => withRates(rows.condition(one), scope.ratesAt)), ...isOther], join) }
 }
 function onOf(askable: Askable, own: UsedTable, by: JoinedBy, others: readonly Expr[], spot: Spot): NonNullable<CheckedTable['on']> {
   const when = by.link.when === null ? [] : [whenOf(by.link.from.table === own.table.id ? own : by.other, by.link.when, spot)]
@@ -148,6 +150,9 @@ function namesIn(expr: unknown): NamedColumn[] {
 /** The same tables with another one as the first. All of them are brought together by JOIN, so it does not matter which one begins: what stands behind ON is a condition of all of them. */
 function rooted(tables: readonly CheckedTable[], root: string, conditions: Expr[]): CheckedTable[] {
   if (tables[0]!.as === root) return [...tables]
+  // what stands above a group takes no row out, and stays behind it
+  const above = tables.filter(({ isAbove }) => isAbove)
+  if (above.length > 0) return [...rooted(tables.filter(({ isAbove }) => !isAbove), root, conditions), ...above]
   const made: CheckedTable[] = [{ ...tables.find(({ as }) => as === root)!, on: null }]
   const isIn = (as: string): boolean => made.some((one) => one.as === as)
   const open = tables.filter(({ on }) => on !== null)

@@ -89,6 +89,18 @@ export const orderBuyer = link('order-buyer', {
   approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
 })
 
+export const orderInOrder = link('order-in-order', {
+  title: 'The order that an order is part of',
+  description: 'A large order is made of smaller ones.',
+  from: { object: order, fields: ['orderId', 'line'] },
+  to: { object: order, fields: ['orderId', 'line'] },
+  many: 'from',
+  inside: true,
+  ...OF_2028,
+  source: { kind: 'database', ref: 'shop.orders', place: 'orders.parent', foundBy: { method: 'match', share: 98 } },
+  approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
+})
+
 export const oneOrder = read('one-order', {
   description: 'By its number.',
   object: order,
@@ -574,5 +586,5 @@ export default agentPackage({
     pages: { kind: 'web', sites: ['shop.example.test', '*.shop.example.test'], access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, orderInOrder, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

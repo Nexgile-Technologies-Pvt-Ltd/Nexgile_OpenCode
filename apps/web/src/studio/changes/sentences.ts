@@ -123,6 +123,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('call.where', { as: v.where }),
   ...all('call.age', { as: v.searchAge }),
   ...all('link.when', { as: v.linkWhen }),
+  ...all('link.inside', {}),
   // things, their key rules, and words
   ...all('key_rule.capitals', {}),
   ...all('link.from.key_rule link.to.key_rule', { as: v.keyRule }),

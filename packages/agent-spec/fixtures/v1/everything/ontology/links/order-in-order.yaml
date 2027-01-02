@@ -1,0 +1,16 @@
+id: order-in-order
+title: The order that an order is part of
+description: A large order is made of smaller ones.
+from: { object: order, fields: [orderId, line] }
+to: { object: order, fields: [orderId, line] }
+many: from
+inside: true
+state: approved
+source:
+  kind: database
+  ref: shop.orders
+  place: orders.parent
+  found_by: { method: match, share: 98 }
+owner: role:shop-lead
+valid: { from: 2028-02-29, until: null }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

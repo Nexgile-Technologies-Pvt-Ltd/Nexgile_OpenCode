@@ -462,6 +462,7 @@ export class Rows {
       case 'text': return this.fail('wrong_type', 'A text stands here where a column is needed.', expr)
       case 'all': return this.fail('unexpected', 'Name the columns that you need, and not all of them.', expr)
       case 'case': return this.fail('not_allowed', 'CASE can stand for a group, or inside of sum and count. In a condition write AND and OR.', expr)
+      case 'level': return this.fail('not_allowed', `level() says which group a line stands for, in SELECT and GROUP BY. For a condition write inside(${expr.of[0]!.kind === 'name' ? [expr.of[0].table, expr.of[0].name].filter(Boolean).join('.') : 'group.title'}, 'X'): it is true for X and everything below it.`, expr)
       default: return this.fail('wrong_type', 'The name of a column has to stand here.', expr)
     }
   }
