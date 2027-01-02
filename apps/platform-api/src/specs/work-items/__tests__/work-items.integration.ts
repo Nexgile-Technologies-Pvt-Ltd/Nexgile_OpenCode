@@ -1145,6 +1145,21 @@ describe('tasks.md', () => {
   const workItemWrites = async (documentId: string) => (await scalar(w.t.admin`select count(*)::int from spec_document_updates where document_id = ${documentId} and source = 'server' and source_ref->>'kind' = 'work_items'`)) as number
   const statusEvents = (itemId: string) => scalar(w.t.admin`select count(*)::int from work_item_events where item_id = ${itemId} and field = 'status'`)
 
+  test('a plan whose last line is over the limit of a project makes no item at all; with room for all of them it makes each, and the project was worked on now', async () => {
+    const s = await aPlan()
+    await w.t.admin`
+      insert into work_items (id, org_id, project_id, number, title, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${s.id}, g, 'Bulk ' || g, now(), now() from generate_series(1, 19996) g`
+    await w.t.admin`update spec_projects set next_item_number = 19997, updated_at = '2026-01-01' where id = ${s.id}`
+    const res = await generate(s.planId)
+    expect([res.status, res.body.error.details]).toEqual([422, { limit: 'work_items_per_project', max: 20_000 }])
+    const now = async () => (await w.t.admin`select p.next_item_number as next, p.updated_at > '2026-01-02' as touched, (select count(*)::int from work_items i where i.project_id = p.id) as items from spec_projects p where p.id = ${s.id}`)[0]
+    expect(await now()).toEqual({ next: 19_997, touched: false, items: 19_996 })
+    await w.t.admin`delete from work_items where project_id = ${s.id} and number = 1`
+    expect((await generate(s.planId)).body.created).toEqual([19_997, 19_998, 19_999, 20_000, 20_001].map((n) => `${s.key}-${n}`))
+    expect(await now()).toEqual({ next: 20_002, touched: true, items: 20_000 })
+  })
+
   test('approving the tasks phase makes NEX-1 to NEX-5 with parents from the nesting, one `_Item:` line each, and both readers agree', async () => {
     const s = await aPlan()
     const before = parseTasks(PLAN).diagnostics.map((d) => d.code)

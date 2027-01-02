@@ -22,9 +22,10 @@ import { ApiError } from '../../http/errors.ts'
 import { waitForHolds } from '../holds/waits.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { NOTHING_NOT_NOW, notNowOfSpec } from '../scope/not-now.ts'
+import { touchProject } from '../store.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { keyOf, lockItems } from './records.ts'
-import { applyFromTasks, createWorkItem, linesWritten, setTaskRef, type WorkItemActor } from './service.ts'
+import { applyFromTasks, createWorkItem, linesWritten, setTaskRef, type ManyItems, type WorkItemActor } from './service.ts'
 import type { TaskStateChar } from '@nexgile/spec-editor'
 import { linkLines, planGeneration, type DocOp } from './tasks-doc.ts'
 
@@ -66,6 +67,7 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
           orgId,
           async (tx) => {
             const out: Array<{ id: string; key: string; taskId: string; mark: TaskStateChar }> = []
+            const many: ManyItems = {}
             for (const n of plan.create) {
               const parent = n.parentTaskId ? keyOfTask.get(n.parentTaskId) : undefined
               const row = await createWorkItem(
@@ -81,12 +83,13 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
                   ...(n.requirementIds.length ? { requirementIds: n.requirementIds } : {}),
                   ...(n.purpose ? { description: { purpose: n.purpose } } : {}),
                 },
-                { taskRef: { specId, documentId: spec.documentId, taskId: n.task.id, mark: n.task.state }, pendingLink: true, source: 'tasks_md', ...(n.copiedFrom ? { copiedFrom: n.copiedFrom } : {}) },
+                { taskRef: { specId, documentId: spec.documentId, taskId: n.task.id, mark: n.task.state }, pendingLink: true, source: 'tasks_md', many, ...(n.copiedFrom ? { copiedFrom: n.copiedFrom } : {}) },
               )
               const key = keyOf(row)
               keyOfTask.set(n.task.id, key)
               out.push({ id: row.id, key, taskId: n.task.id, mark: n.task.state })
             }
+            await touchProject(tx, spec.projectId, new Date(env.work.now()))
             return out
           },
           { userId: actor.userId },

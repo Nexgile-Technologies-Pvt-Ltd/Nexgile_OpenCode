@@ -13,7 +13,7 @@ import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
-import { builtinVersionName, useCatalogueForTests } from '../builtin-skills.ts'
+import { addBuiltinSkills, builtinVersionName, copyNames, useCatalogueForTests } from '../builtin-skills.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
@@ -124,6 +124,27 @@ describe('copies', () => {
     expect((await versionsOf(copy.id)).map((v) => [v.kind, v.createdBy])).toEqual([['auto', null]])
     // the project's creation is one change: no event of its own for the copies
     expect(await verbsOf(projectId)).toEqual(['specs.project.created', 'specs.member.added', 'specs.member.added', 'specs.member.added', 'specs.member.added'])
+  })
+
+  test('a project that has documents under their names gets the others as they are, those under the next free name, and none where all names are taken; each text and its version are the same', async () => {
+    const projectId = await aProject()
+    const [first, second, third] = [...BUILTIN_SKILLS].map((s) => s.source).sort()
+    // a team's own skills, and the copies away, as in a project from before them
+    await w.t.admin`delete from spec_document_versions where project_id = ${projectId}`
+    await w.t.admin`delete from spec_documents where project_id = ${projectId} and skill_source <> ${third!}`
+    const nameOf = (source: string) => BUILTIN_SKILLS.find((s) => s.source === source)!.name
+    const own = (name: string) => w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes, created_at, updated_at) values (gen_random_uuid(), ${A}, ${projectId}, 'skill', ${name}, 'Ours', 'Ours', ${'0'.repeat(64)}, 4, now(), now())`
+    await own(nameOf(first!))
+    for (const name of copyNames(nameOf(second!))) await own(name)
+    const out = await w.t.db.withOrg(A, (tx) => addBuiltinSkills(tx, sctx, projectId), { userId: P.owner.userId })
+    expect(out.skipped).toEqual([{ source: second!, reason: 'no_name' }])
+    expect(out.added).toEqual([...BUILTIN_SKILLS.map((s) => s.source), 'builtin/test-phase-plan'].filter((s) => s !== second && s !== third))
+    const rows = (await w.t.admin`
+      select d.skill_source as source, d.name, d.title, d.markdown, d.size_bytes as bytes, v.markdown = d.markdown and v.markdown_sha256 = d.markdown_sha256 and v.kind = 'auto' and v.created_by is null as same
+      from spec_documents d join spec_document_versions v on v.document_id = d.id where d.project_id = ${projectId} and d.skill_source is not null`) as Array<{ source: string; name: string; title: string; markdown: string; bytes: number; same: boolean }>
+    expect(rows.map((r) => r.source).sort()).toEqual([...out.added].sort())
+    expect(rows.every((r) => r.same && r.bytes === Buffer.byteLength(r.markdown) && readSkillFrontMatter(r.markdown).name === r.name)).toBe(true)
+    expect(rows.filter((r) => r.source !== 'builtin/test-phase-plan' && r.name !== nameOf(r.source)).map((r) => [r.source, r.name])).toEqual([[first!, `${nameOf(first!)}-2`]])
   })
 })
 

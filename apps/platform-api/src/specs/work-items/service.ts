@@ -365,6 +365,19 @@ export interface CreateOptions {
   copiedFrom?: string
   /** The source reference of the `created` history row, or of a comment (SAG-09: `agent-chat:<chatId>`, an item made from Ask the agent). */
   sourceRef?: string
+  /** One of many items of a project that one transaction makes (`ManyItems`). */
+  many?: ManyItems
+}
+
+/**
+ * What stays the same while one transaction makes many items of a project, read once for all of them: the first item locks the
+ * project's row, and everybody else who makes one waits for it. Whoever passes it calls `touchProject` after the last item.
+ */
+export interface ManyItems {
+  project?: ProjectRef
+  specTypes?: Map<string, string>
+  /** So many items the project has by now. */
+  count?: number
 }
 
 /**
@@ -374,14 +387,17 @@ export interface CreateOptions {
  */
 export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkItemActor | TicketRule, projectId: string, body: CreateWorkItemBody, opts: CreateOptions = {}): Promise<WorkItemRow> {
   const actor = by.source === 'tracker' ? null : by
-  const project = await findLiveProject(tx, projectId)
+  const { many } = opts
+  const project = many?.project ?? (await findLiveProject(tx, projectId))
   if (!project) throw new ApiError('not_found')
-  let specType: string | null = null
-  if (body.specId) {
+  if (many) many.project = project
+  let specType: string | null = (body.specId && many?.specTypes?.get(body.specId)) || null
+  if (body.specId && specType === null) {
     const specs = await tx.named('specs.work_items.spec_of_project')<{ type: string }>`
       select type from specs where id = ${body.specId} and org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null`
     if (!specs[0]) throw invalid('body.specId', 'must be a spec of this project')
     specType = specs[0].type
+    if (many) (many.specTypes ??= new Map()).set(body.specId, specType)
   }
   // WI-4: a status asked for, or the project's default (Backlog without its own statuses), which is no program's choice
   const asked = await resolveStatus(tx, projectId, body, 'body', { canceled: false })
@@ -405,7 +421,8 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     returning next_item_number - 1 as number`
   const number = taken[0]?.number
   if (!number) throw new ApiError('not_found')
-  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}`)) as [{ n: number }]
+  const n = many?.count ?? (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}`))[0]!.n
+  if (many) many.count = n + 1
   const max = limitsOf(c).itemsPerProject
   if (n >= max) throw limitReached(c, 'work_items_per_project', max)
 
@@ -454,7 +471,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
   if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
   // the tracker tells its people itself
   if (actor) await notifyItemChange(tx, c.notifier, actor, null, row, source, at.getTime())
-  await touchProject(tx, projectId, at)
+  if (!many) await touchProject(tx, projectId, at)
   return row
 }
 

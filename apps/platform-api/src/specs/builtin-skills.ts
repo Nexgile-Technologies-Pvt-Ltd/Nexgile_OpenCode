@@ -135,11 +135,36 @@ export async function addBuiltinSkills(tx: OrgTx, ctx: SpecsContext, projectId: 
     return out
   }
   const at = new Date(ctx.now())
+  const made = await insertCopies(tx, projectId, missing, at)
   for (const skill of missing) {
-    if (await insertCopy(tx, projectId, skill, at, null)) out.added.push(skill.source)
+    // its own name is taken: the next free one
+    if (made.has(skill.source) || (await insertCopy(tx, projectId, skill, at, null))) out.added.push(skill.source)
     else out.skipped.push({ source: skill.source, reason: 'no_name' })
   }
   return out
+}
+
+/** As `insertCopy` by the system, for all of them in one go and under their own names: a new project gets some fifty. Answers the sources that were added. */
+async function insertCopies(tx: OrgTx, projectId: string, skills: readonly CopySource[], at: Date): Promise<Set<string>> {
+  const copies = skills.map((skill) => {
+    const markdown = skillExportText(skill.markdown, skill.name)
+    return { id: Bun.randomUUIDv7(), version: Bun.randomUUIDv7(), name: skill.name, title: skill.title, markdown, sha: sha256Hex(markdown), bytes: utf8Bytes(markdown), source: skill.source, source_version: skill.version }
+  })
+  const made = await tx.named('specs.builtin_skills.insert_all')<{ id: string; source: string }>`
+    insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, skill_source, skill_source_version, created_at, updated_at)
+    select id, ${tx.orgId}, ${projectId}, null, 'skill', name, title, markdown, sha, bytes, source, source_version, ${at}, ${at}
+    from jsonb_to_recordset(${JSON.stringify(copies)}::text::jsonb) as c(id uuid, name text, title text, markdown text, sha text, bytes int, source text, source_version int)
+    on conflict do nothing
+    returning id, skill_source as source`
+  const versionOf = new Map(copies.map((copy) => [copy.id, copy.version]))
+  if (made.length > 0) {
+    await tx.named('specs.version.insert_all')`
+      insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
+      select v.id, d.org_id, d.id, d.project_id, 'auto', d.markdown, d.markdown_sha256, null, ${at}
+      from unnest(${`{${made.map(({ id }) => id).join(',')}}`}::uuid[], ${`{${made.map(({ id }) => versionOf.get(id)).join(',')}}`}::uuid[]) as v(document_id, id)
+      join spec_documents d on d.id = v.document_id and d.org_id = ${tx.orgId}`
+  }
+  return new Set(made.map(({ source }) => source))
 }
 
 /** The built-in skills the project has no live copy of (what **Add built-in skill** offers), in catalogue order. */
