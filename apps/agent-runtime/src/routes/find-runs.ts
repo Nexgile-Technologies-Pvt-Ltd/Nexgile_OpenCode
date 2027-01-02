@@ -20,6 +20,7 @@ import type { Runtime } from '../runtime.ts'
 import { checkColumns, checkLook, COLUMN_IDS, Columns, columnsFor, KeptLook, ShownLook, shownColumns, shownLook, USUAL_COLUMNS } from '../runs/columns.ts'
 import { barsFor, FINDER, finderOf, KeptFilter, type FinderQuery, NO_CENTRE, PERIODS, STARTS, Tag } from '../runs/finder.ts'
 import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import { checkNotOfOne } from '../runs/of-one-person.ts'
 import { AGAINST, edgesBefore, stepBack, stepBackOf } from '../runs/time-before.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { personOf } from './people.ts'
@@ -182,6 +183,7 @@ export const findRunRoutes = [
       at: Time,
     }),
     async handle({ runtime, area, caller, query: { per: asked, with: names = [], against, ...query } }) {
+      checkNotOfOne(runtime, area, caller, query, 'numbers')
       const { timeZone, now, edges, per, back, seen } = await runtime.store.inArea(area, async (tx) => {
         const { timeZone: zone, now: at, finder } = await asking(tx, { runtime, caller, area, query })
         const { edges: own, per: each } = await barsFor(tx, finder, asked, zone, at)
@@ -240,6 +242,7 @@ export const findRunRoutes = [
       ...Counted,
     }),
     async handle({ runtime, area, caller, query }) {
+      checkNotOfOne(runtime, area, caller, query, 'numbers')
       const titleOf = titlesIn(await packagesForTitles(runtime, area))
       return runtime.store.inArea(area, async (tx) => {
         const { finder } = await asking(tx, { runtime, caller, area, query })

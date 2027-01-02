@@ -31972,6 +31972,13 @@
                             ],
                             "format": "date-time"
                           },
+                          "lastSeenOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
                           "absence": {
                             "type": [
                               "object",
@@ -32084,6 +32091,7 @@
                           "email",
                           "addressTakenAt",
                           "lastSeenAt",
+                          "lastSeenOn",
                           "absence",
                           "roles"
                         ]
@@ -32377,6 +32385,13 @@
                               "null"
                             ],
                             "format": "date-time"
+                          },
+                          "lastSeenOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                           }
                         },
                         "required": [
@@ -32384,7 +32399,8 @@
                           "name",
                           "shownName",
                           "email",
-                          "lastSeenAt"
+                          "lastSeenAt",
+                          "lastSeenOn"
                         ]
                       }
                     }
@@ -38242,12 +38258,17 @@
                                     "given"
                                   ]
                                 }
+                              },
+                              "unnamed": {
+                                "type": "integer",
+                                "format": "int64"
                               }
                             },
                             "required": [
                               "count",
                               "limit",
-                              "those"
+                              "those",
+                              "unnamed"
                             ]
                           }
                         },
@@ -233692,7 +233713,10 @@
                             ]
                           },
                           "decided": {
-                            "type": "integer",
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
                             "format": "int64"
                           },
                           "holds": {

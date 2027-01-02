@@ -209066,10 +209066,52 @@
                           "fast"
                         ]
                       }
+                    },
+                    "shown": {
+                      "type": "boolean"
+                    },
+                    "all": {
+                      "type": "object",
+                      "properties": {
+                        "people": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64"
+                        },
+                        "approved": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64"
+                        },
+                        "rejected": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64"
+                        },
+                        "changed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64"
+                        },
+                        "fast": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "people",
+                        "approved",
+                        "rejected",
+                        "changed",
+                        "fast"
+                      ]
                     }
                   },
                   "required": [
-                    "people"
+                    "people",
+                    "shown",
+                    "all"
                   ]
                 },
                 "example": {
@@ -209092,7 +209134,15 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "shown": false,
+                  "all": {
+                    "people": 1,
+                    "approved": 1,
+                    "rejected": 1,
+                    "changed": 1,
+                    "fast": 1
+                  }
                 }
               }
             }

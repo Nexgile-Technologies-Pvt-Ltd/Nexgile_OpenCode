@@ -79,7 +79,7 @@ A run that a step starts has the cost centre of the run at the top. A program th
 | An access key of the role `costs` | The same as an administrator, and nothing else in the Runtime |
 | Everybody else | Nothing |
 
-**When nobody is to see what one person has used**, for example because the works council asks for it, write `byPerson: false`. Then all people are one line, from the first day on that there are sums, and this cannot be taken back for the past: who it was is not kept. Programs keep their names. An administrator can switch this off in the Console alone; to name people again takes a second one, and it cannot be done in the Console when the file says `false`.
+**When nobody is to see what one person has used**, for example because the works council asks for it, write `byPerson: false`. Then all people are one line, from the first day on that there are sums, and this cannot be taken back for the past: who it was is not kept. Programs keep their names. An administrator can switch this off in the Console alone; to name people again takes a second one, and it cannot be done in the Console when the file says `false`. The same switch counts for the numbers above the runs, for files of runs, for limits and for rechecks: [what the program shows of single people](single-people.md) has all of it, for a talk with a works council.
 
 **Somebody who has left** becomes a number, such as "Gone: person 41", in all months: at once when an administrator says that the person [has left](runtime.md#when-somebody-leaves), and within an hour when their account was closed. Nobody can say later who it was. The sums stay as they are.
 

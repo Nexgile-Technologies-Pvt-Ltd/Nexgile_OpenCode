@@ -3658,6 +3658,7 @@ export interface ApiRoutes {
         email: string | null
         addressTakenAt: string | null
         lastSeenAt: string | null
+        lastSeenOn: string | null
         absence: {
           firstDay: string
           lastDay: string
@@ -3709,6 +3710,7 @@ export interface ApiRoutes {
         shownName: string
         email: string | null
         lastSeenAt: string | null
+        lastSeenOn: string | null
       }>
     }
   }
@@ -4523,6 +4525,7 @@ export interface ApiRoutes {
               forAll: boolean
             }>
           }>
+          unnamed: number
         } | null
       }>
     }
@@ -29871,7 +29874,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         }
-        decided: number
+        decided: number | null
         holds: string | null
       }>
       timeZone: string

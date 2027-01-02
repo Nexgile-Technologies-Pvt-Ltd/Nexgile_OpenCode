@@ -359,6 +359,8 @@ for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown', 'sestertius
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
 for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+// in this one the works council asks what is shown of single people, single-people.e2e.ts
+BUDGET_AREAS.discretion = { parts: ['budgets', 'runs', 'settings', 'usage'] }
 BUDGET_AREAS.centime = { parts: ['usage'] }
 // in which nobody wrote a sum of this month: on the second day of a month, its first is yesterday
 BUDGET_AREAS.kreuzer = { parts: ['usage'] }

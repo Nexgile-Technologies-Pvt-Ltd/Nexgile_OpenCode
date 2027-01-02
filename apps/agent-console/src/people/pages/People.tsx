@@ -156,7 +156,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
                     </li>
                   ))}
                 </ul>
-                {person.lastSeenAt && <p className="text-label text-secondary">{t('access.lastSeen', { at: momentIn(language, Date.parse(person.lastSeenAt)) })}</p>}
+                {person.lastSeenOn && <p className="text-label text-secondary">{t('access.lastSeen', { at: person.lastSeenAt ? momentIn(language, Date.parse(person.lastSeenAt)) : dayIn(language, person.lastSeenOn) })}</p>}
                 <p className="mt-1 text-label">
                   <Link to={pathToTimes(area.id, { search: person.email ?? person.name })} className="text-link underline underline-offset-2 hover:no-underline">
                     {t('access.times.of', { name: visible(person.shownName) })}

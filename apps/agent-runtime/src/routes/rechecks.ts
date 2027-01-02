@@ -17,6 +17,7 @@ import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { FINDER, SentFilter } from '../runs/finder.ts'
 import { rolesOf, runsOf } from '../runs/may-see.ts'
+import { checkNotOfOne, isCountedByPerson } from '../runs/of-one-person.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import { wordsAbout } from '../runs/words-about.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
@@ -127,6 +128,11 @@ async function whichOf(runtime: Runtime, area: string, caller: Caller, { filter,
   const { search, ...without } = kept
   return { which: { finder }, chosen: { filter: without, searched: search !== undefined, named: null }, kept }
 }
+/** Only before somebody begins one. A recheck from before the area said so goes on. */
+const checkWhose = (runtime: Runtime, area: string, caller: Caller, { filter }: { filter?: Record<string, string> | undefined }): void => {
+  if (filter) checkNotOfOne(runtime, area, caller, z.object(FINDER).parse(filter), 'chosen')
+}
+
 /** What its filter finds now. Null: somebody named the runs, or searched for words that nobody keeps. */
 async function whichNow(runtime: Runtime, area: string, caller: Caller, { chosen }: RecheckRow): Promise<RunsToRecheck | null> {
   const { filter, searched } = chosen as unknown as Chosen
@@ -188,6 +194,7 @@ export const recheckRoutes = [
     body: z.strictObject(Which).refine(oneWay, ONE_WAY),
     answer: Found,
     async handle({ runtime, area, caller, body }) {
+      checkWhose(runtime, area, caller, body)
       const { which, kept } = await whichOf(runtime, area, caller, body)
       return { ...(await runtime.store.inArea(area, (tx) => findToRecheck(tx, which), 'rechecks.look')), most: MOST_IN_RECHECK, filter: kept }
     },
@@ -210,6 +217,7 @@ export const recheckRoutes = [
     status: 201,
     errors: ['conflict'],
     async handle({ runtime, area, caller, body: { id = Bun.randomUUIDv7(), name, why, ...rest } }) {
+      checkWhose(runtime, area, caller, rest)
       const { which, chosen } = await whichOf(runtime, area, caller, rest)
       const begun = await runtime.rechecks.begin(area, { id, name, why, by: personOf(caller).id, chosen: JSON.parse(JSON.stringify(chosen)), which })
       if ('refused' in begun) throw begun.refused === 'too_many' ? tooMany() : new HttpError('conflict', 'None of these runs can be looked at again: they are tests, or their data is deleted.', { reason: 'nothing' })
@@ -264,13 +272,17 @@ export const recheckRoutes = [
     answer: z.object({
       recheck: Recheck,
       /** Who has said something, the most first, and who has a run before them now. */
-      people: z.array(z.object({ person: ChangedBy, decided: z.int(), /** That run. */ holds: Id.nullable() })),
+      people: z.array(z.object({ person: ChangedBy, /** At so many runs. Null: the area does not say what one person does (`usage.byPerson`), and this is somebody else than the caller. */ decided: z.int().nullable(), /** That run. */ holds: Id.nullable() })),
       timeZone: z.string(),
     }),
     async handle({ runtime, area, caller, params: { recheck: id } }) {
       const { people, timeZone } = await runtime.store.inArea(area, async (tx) => ({ people: await listRecheckPeople(tx, id, runtime.clock.now()), timeZone: (await getArea(tx))!.timeZone }), 'rechecks.people')
       const [recheck, names] = await Promise.all([one(runtime, area, id, caller), namesIn(runtime, area, people.map(({ person }) => person))])
-      return { recheck, people: people.map(({ person, decided, holds }) => ({ person: { id: person, name: names.get(person) ?? null }, decided, holds })), timeZone }
+      const shown = people.map(({ person, decided, holds }) => ({ person: { id: person, name: names.get(person) ?? null }, decided, holds }))
+      if (isCountedByPerson(runtime, area)) return { recheck, people: shown, timeZone }
+      // the one who has done the most would stand first
+      const me = caller.kind === 'person' ? caller.id : null
+      return { recheck, people: shown.toSorted((a, b) => (a.person.name ?? a.person.id).localeCompare(b.person.name ?? b.person.id)).map((one) => ({ ...one, decided: one.person.id === me || one.decided === 0 ? one.decided : null })), timeZone }
     },
   }),
   route({
