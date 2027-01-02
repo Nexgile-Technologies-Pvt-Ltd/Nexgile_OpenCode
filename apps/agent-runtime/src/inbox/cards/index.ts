@@ -3,7 +3,7 @@ import type { AskedHere, Asks } from '@nexgile/agent-runtime/channels'
 import { isForTests } from '@nexgile/agent-runtime/for-tests'
 import { classOfRun, getApproval, getArea, getPersonInArea, getQuestion, rolesInAreas } from '@nexgile/agent-runtime/store'
 import type { Runtime } from '../../runtime.ts'
-import { answerApproval, lookAtApproval, reasonIn } from './approval.ts'
+import { answerApproval, lookAtApproval, reasonIn, takeBackThere } from './approval.ts'
 import { answerQuestion, lookAtQuestion } from './question.ts'
 import { nameWhatWaits } from './name.ts'
 import type { AnswersThere } from './settings.ts'
@@ -37,7 +37,8 @@ export function asksIn(runtime: () => Runtime, there: (areaId: string, channel: 
     },
     async answer(asked, { answer, fields, saw, came }) {
       if (asked.onlyName || (await caseThere(asked)) === null) return { kind: 'late' }
-      if (asked.about === 'question') return answerQuestion(runtime(), asked, await writerFor(asked), { fields, saw })
+      if (asked.about === 'question') return answer !== 'answer' ? { kind: 'late' } : answerQuestion(runtime(), asked, await writerFor(asked), { fields, saw })
+      if (answer === 'back') return takeBackThere(runtime(), asked)
       return answer === 'answer' ? { kind: 'late' } : answerApproval(runtime(), asked, { answer, reason: reasonIn(fields), saw, came })
     },
   }

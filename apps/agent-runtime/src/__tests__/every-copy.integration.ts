@@ -58,6 +58,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   checks: [],
   secrets: [['shop-key', { title: 'Shop key', renewBy: '2027-06-30' }]],
   confirmWithinDays: [[null, 77]],
+  takeBackSeconds: [[null, 44]],
   connections: [
     ['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }],
     ['plans', { kind: 'http', settings: { url: 'https://tools.example.com/plans', sign_in: 'none' }, test: true }],

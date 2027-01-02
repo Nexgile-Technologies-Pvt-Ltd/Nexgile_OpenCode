@@ -84,6 +84,9 @@ export class NotAtThisHour extends Refused {
   }
 }
 
+/** Whoever said yes has taken it back before the call left. That is no refusal: people are asked anew. */
+export class AskedAnew extends Refused {}
+
 /** Something that a check needs is away: that passes, and the same request can have an answer then. */
 /** Somebody has paused it, and said until when. */
 export class Paused extends Refused {

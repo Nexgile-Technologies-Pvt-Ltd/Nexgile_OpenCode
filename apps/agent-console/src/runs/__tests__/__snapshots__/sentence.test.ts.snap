@@ -4281,6 +4281,24 @@ exports[`every event has a sentence in every language en 1`] = `
     Version: refund 1.4.0"
 ,
   
+"approval.taken_back: Olivia Owner took their yes to “Refund to the customer” back.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner took their yes to “Refund to the customer” back.
+    (plain)
+    Answered in: Slack"
+,
+  
+"approval.taken_back: Olivia Owner took their no to “Refund to the customer” back.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner took their no to “Refund to the customer” back.
+    (plain)
+    Answered in: Slack"
+,
+  
 "approval.decided: Olivia Owner and Eddie Editor approved “Refund to the customer”.
     (good)
     Reason of Olivia Owner: Ada Example was paid
@@ -8668,6 +8686,24 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung: Ada Example has called.
     Was auf der Seite stand: Pay back 300 EUR to Ada Example
     Version: refund 1.4.0"
+,
+  
+"approval.taken_back: Olivia Owner hat die Zustimmung zu „Refund to the customer“ zurückgenommen.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner hat die Zustimmung zu „Refund to the customer“ zurückgenommen.
+    (plain)
+    Beantwortet in: Slack"
+,
+  
+"approval.taken_back: Olivia Owner hat das Nein zu „Refund to the customer“ zurückgenommen.
+    (plain)"
+,
+  
+"approval.taken_back: Olivia Owner hat das Nein zu „Refund to the customer“ zurückgenommen.
+    (plain)
+    Beantwortet in: Slack"
 ,
   
 "approval.decided: Freigabe für „Refund to the customer“ erteilt von Olivia Owner und Eddie Editor.

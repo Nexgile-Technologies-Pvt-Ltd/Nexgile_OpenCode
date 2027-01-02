@@ -66,9 +66,9 @@ export interface PressedButton {
 const SEVERAL = { enough: 'one' }
 
 /** The page of somebody outside the company, in the browser of a phone that has never been in the Console. `isOpen`: the code is typed. */
-async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, ...more }: { isOpen?: boolean; about?: string; rule?: object } = {}) {
+async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, area = AREA, ...more }: { isOpen?: boolean; area?: string; about?: string; rule?: object } = {}) {
   const email = `${unique('jonas')}@weber.test`
-  const asked = await bench.tell('outsider', { area: AREA, person: { email }, ...more })
+  const asked = await bench.tell('outsider', { area, person: { email }, ...more })
   const page = await context.newPage()
   await page.goto(asked.page)
   const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
@@ -90,7 +90,7 @@ async function stranger(bench: Bench, context: BrowserContext, { isOpen = false,
     await expect(page.getByRole('heading', { name: 'Jonas Weber, you are asked for an answer' })).toBeVisible()
   }
   await settled(page)
-  const seen = (): Promise<any> => bench.tell('outsideIs', { area: AREA, invitation: asked.invitation })
+  const seen = (): Promise<any> => bench.tell('outsideIs', { area, invitation: asked.invitation })
   return { page, button, codes, typeCode, seen }
 }
 
@@ -542,6 +542,31 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
   await settled(opened.page)
   const view = (): Promise<any> => opened.get(`approvals/${id}`)
   return { ...opened, role, view, button: (name: string | RegExp) => main(opened.page).getByRole('button', { name }) }
+}
+
+/** In this area a decision can be taken back for ten minutes, which is as long as it goes (docs/agents/approvals.md). */
+async function withTime(bench: Bench): Promise<string> {
+  const change = { name: 'takeBackSeconds', value: 600, reason: 'For a test' }
+  await bench.tell('settings', { area: 'ebb', by: 'person-1', changes: [change] }).catch((err: Error) => {
+    if (!/holds already/.test(err.message)) throw err
+  })
+  return 'ebb'
+}
+
+/** Somebody has said yes a moment ago, and it does not count yet. `isThere`: they stand on the page of the request, and not on the next one. */
+async function saidYes(bench: Bench, context: BrowserContext, { isThere = false }: { isThere?: boolean } = {}) {
+  const [area, role] = [await withTime(bench), unique('lead')]
+  const { id } = await bench.tell('ask', { area, role, hours: 20 })
+  const { page, get } = await at(bench, context, area, `inbox/${id}`, [role, 'approver'])
+  await settled(page)
+  const view = (): Promise<any> => get(`approvals/${id}`)
+  await main(page).getByRole('button', { name: /^Book the refund: EUR/ }).click()
+  const bar = page.getByRole('region', { name: 'What you have decided a moment ago' })
+  await expect(bar).toBeVisible()
+  if (isThere) await page.goto(`${bench.address}/areas/${area}/inbox/${id}`)
+  await settled(page)
+  const takenBack = async (): Promise<number> => (await view()).decisions.filter(({ takenBackAt }: { takenBackAt: string | null }) => takenBackAt !== null).length
+  return { page, bar, view, takenBack }
 }
 
 /** A post that everybody would see waits for a yes. `isLater`: it has one, and goes out in some hours. */
@@ -1948,6 +1973,30 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => page.getByLabel('Why not?')
       await written().fill('It was paid before.')
       return { page, written, words: 'It was paid before.', button: () => button('Say no'), shows: says(page, /^You said no to “Book the refund|^Your answer arrived\./), count: async () => (await view()).decisions.length }
+    },
+  },
+  'a yes that is taken back in the bar over every page': {
+    route: 'approvals.take_back',
+    hears: /^Taken back\. “Book the refund: EUR 800\.00” waits for a decision again\./,
+    async open(bench, context) {
+      const { page, bar, takenBack } = await saidYes(bench, context)
+      return { page, button: () => bar.getByRole('button', { name: 'Take it back' }), shows: says(page, 'Taken back. “Book the refund: EUR 800.00” waits for a decision again.'), count: takenBack }
+    },
+  },
+  'a yes that is taken back on its page': {
+    route: 'approvals.take_back',
+    hears: /^Taken back\. It is as if you had not decided\./,
+    async open(bench, context) {
+      const { page, takenBack } = await saidYes(bench, context, { isThere: true })
+      return { page, button: () => main(page).getByRole('button', { name: 'Take it back' }), shows: says(page, 'Taken back. It is as if you had not decided.'), count: takenBack }
+    },
+  },
+  'a yes that does not wait': {
+    route: 'approvals.decide',
+    hears: /^It counts now\./,
+    async open(bench, context) {
+      const { page, bar, view } = await saidYes(bench, context)
+      return { page, button: () => bar.getByRole('button', { name: 'Do not wait' }), shows: () => expect(bar).toHaveCount(0), count: async () => ((await view()).state === 'given' ? 1 : 0) }
     },
   },
   'a yes for a later time': {
@@ -5016,6 +5065,19 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => main(page).getByRole('textbox')
       await written().fill('It fits.')
       return { page, written, words: 'It fits.', button: button('Send the answer'), shows: says(page, 'You said yes, and it has arrived.'), count: async () => ((await seen()).state === 'answered' ? 1 : 0) }
+    },
+  },
+  'the answer that somebody outside takes back': {
+    route: 'outside_page.take_back',
+    hears: /^Taken back\. You can answer again\./,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, button, seen } = await stranger(bench, context, { isOpen: true, area: await withTime(bench), about: 'approval' })
+      await page.getByRole('radio', { name: 'Yes' }).check()
+      await button('Send the answer')().click()
+      await expect(button('Take it back')()).toBeVisible()
+      await settled(page)
+      return { page, button: button('Take it back'), shows: says(page, 'Taken back. You can answer again.'), count: async () => ((await seen()).state === 'answered' ? 0 : 1) }
     },
   },
   'the no of somebody outside who does not answer the form': {

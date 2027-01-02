@@ -6,7 +6,8 @@
  */
 import type { ApprovalRequest, ShownBefore } from '../contracts/index.ts'
 import { isUndoKey } from '../contracts/index.ts'
-import type { ApprovalRow } from '../store/index.ts'
+import type { ApprovalRow, DecisionRow } from '../store/index.ts'
+import type { PeopleDeps } from './deps.ts'
 import { refused, type Refused } from './refusals.ts'
 import { TESTER_ROLE } from './testers.ts'
 
@@ -20,14 +21,18 @@ export const STILL_IN_TIME_MS = 3_600_000
 export const MISSED = 'It could not go out at its time, so somebody is asked again.'
 export const NOT_THEIRS_NOW = 'Whoever said yes may not decide this any more, so somebody else is asked.'
 
+/** Whoever gave it has taken it back before anything was done with it. */
+export const TAKEN_BACK = 'Whoever said yes took it back before anything happened, so somebody is asked again.'
+
 /** And this one for a yes of now too: the first of two, whose second one nobody has said. */
 export const SAID_BEFORE_NEWS = 'Something else came for this case after the yes, so somebody is asked again.'
 
 export const isInTime = (goesAt: Date, now: Date): boolean => now.getTime() - goesAt.getTime() <= STILL_IN_TIME_MS
 
-/** The yes was put off and is worth nothing now: the same request may ask again. */
+/** The yes was put off and is worth nothing now, or it was taken back: the same request may ask again. */
 export const asksAgain = ({ state, goesAt, endedReason }: Pick<ApprovalRow, 'state' | 'goesAt' | 'endedReason'>, now: Date): boolean =>
-  (state === 'withdrawn' && endedReason === SAID_BEFORE_NEWS) || goesAt !== null && (state === 'withdrawn' ? endedReason === MISSED || endedReason === NOT_THEIRS_NOW : state === 'given' && !isInTime(goesAt, now))
+  state === 'withdrawn' ? endedReason !== null && WORTH_NOTHING.has(endedReason) : state === 'given' && goesAt !== null && !isInTime(goesAt, now)
+const WORTH_NOTHING: ReadonlySet<string> = new Set([MISSED, NOT_THEIRS_NOW, SAID_BEFORE_NEWS, TAKEN_BACK])
 
 /** Until when whoever is asked can put it off. Null: they say yes for now, or no. */
 export function latestOf(request: Pick<ApprovalRequest, 'requestKey' | 'shows' | 'waitsUntil' | 'computer' | 'workbench'>, row: Pick<ApprovalRow, 'role'>, now: Date): Date | null {
@@ -55,8 +60,29 @@ export function goesAtOf(votes: ReadonlyArray<{ goesAt: Date | null }>, now: Dat
   return last > now.getTime() ? new Date(last) : null
 }
 
+/**
+ * Until when whoever decides now can take it back (docs/agents/approvals.md#i-have-pressed-the-wrong-one). Null: it counts at once, because the area wants it so, because somebody
+ * only tries a draft, or because nobody waits for it so long.
+ */
+export function countsAtOf({ takeBackMs }: Pick<PeopleDeps, 'takeBackMs'>, areaId: string, request: Pick<ApprovalRequest, 'shows' | 'waitsUntil'>, row: Pick<ApprovalRow, 'role'>, now: Date, isOnCard = false): Date | null {
+  const wanted = row.role === TESTER_ROLE ? 0 : (takeBackMs?.(areaId) ?? 0)
+  if (wanted <= 0) return null
+  const ms = isOnCard ? Math.max(wanted, ON_CARD_MS) : wanted
+  const ends = [...(request.waitsUntil == null ? [] : [Date.parse(request.waitsUntil)]), ...(request.shows ? endsShown(request.shows) : [])]
+  const at = Math.min(now.getTime() + ms, ...ends.map((end) => end - LEFT_TO_ACT_MS))
+  return at > now.getTime() ? new Date(at) : null
+}
+/** In a chat program it takes some seconds until the card has the button for it. */
+export const ON_CARD_MS = 15_000
+/** A yes of the last moment counts so long before the end, and not with it. */
+const LEFT_TO_ACT_MS = 5_000
+
 /** The approval as it is by now, for whoever reads it before the clockwork has been there. */
-export function asPutOff(row: ApprovalRow, now: Date): ApprovalRow {
+export function asPutOff(row: ApprovalRow, now: Date, votes: ReadonlyArray<Pick<DecisionRow, 'answer' | 'reason'>>): ApprovalRow {
+  if (row.state === 'open' && row.countsAt !== null && now >= row.countsAt) {
+    const no = votes.find(({ answer }) => answer === 'no')
+    return { ...row, state: no ? 'refused' : 'given', endedAt: row.countsAt, endedReason: no?.reason ?? null }
+  }
   if (row.state !== 'open' || row.goesAt === null || now < row.goesAt) return row
   return isInTime(row.goesAt, now) ? { ...row, state: 'given', endedAt: row.goesAt } : { ...row, state: 'withdrawn', endedAt: now, endedReason: MISSED }
 }

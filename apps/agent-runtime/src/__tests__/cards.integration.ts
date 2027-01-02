@@ -1,4 +1,4 @@
-/** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. */
+/** Approvals and questions as cards in a chat program (CHN-5), with the real inbox, settings and record behind them: what stands on a card, and what an answer there does. An answer counts at once here; `cards-back.integration.ts` takes it back. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
 import type { ApprovalRequest, JsonObject, OneOfSeveral } from '@nexgile/agent-runtime/contracts'
@@ -23,7 +23,7 @@ let program: Program
 let made: MadeUpChannels
 let count = 0
 beforeAll(async () => {
-  t = await createInstallation((text) => withChannels(text).replace('    features: [channels]\n', '$&    content: { shownToPeople: [email] }\n'))
+  t = await createInstallation((text) => withChannels(text).replace('    features: [channels]\n', '$&    content: { shownToPeople: [email] }\n    takeBackSeconds: 0\n'))
   made = madeUpChannels({ finance: [['chat'], ['second']] })
   program = await t.start({ parts: ({ channels, inbox }) => [channels, inbox], channels: { ...made, answers: ALL } })
 }, 30_000)
@@ -503,7 +503,7 @@ describe('what stands on a card', () => {
     expect(now.card.notes).toContain('2 people have to say yes. 0 did so far.')
     await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: mia.id, answer: 'yes', reason: null })
     const [hers, his] = [open(await look(mia, id)), open(await look(ben, id))]
-    expect(hers).toMatchObject({ answers: [], card: { fields: [], notes: expect.arrayContaining(['You said yes. Another person has to say yes too before it happens.']) } })
+    expect(hers).toMatchObject({ answers: [{ answer: 'back', label: 'Take it back' }], card: { fields: [], notes: expect.arrayContaining(['You said yes. Another person has to say yes too before it happens.']) } })
     expect(his.card.notes).toContain('2 people have to say yes. 1 did so far.')
     await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: ben.id, answer: 'yes', reason: null })
     const over = await look(mia, id)

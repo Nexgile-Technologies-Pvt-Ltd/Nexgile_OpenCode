@@ -1,7 +1,7 @@
 /** The approvals and the questions of an answer, as the person of the conversation reads them (CHT-3). */
 import { kindOfTitle } from '@nexgile/agent-spec/own-questions'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { mayAnswerNow, mayDecideNow, personIn, sightOfApproval, sightOfQuestion } from '../people/index.ts'
+import { isDecided, mayAnswerNow, mayDecideNow, personIn, sightOfApproval, sightOfQuestion } from '../people/index.ts'
 import {
   type AreaTx, getPersonInArea, listTurnApprovals, listTurnQuestions, listVotes, namesOfIds, type PersonInArea, type TurnApproval, type TurnQuestion,
 } from '../store/index.ts'
@@ -35,14 +35,14 @@ function whom({ role, standIn, standInAskedAt }: Pick<TurnApproval | TurnQuestio
 }
 
 export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedOfTurns, pkg: AgentPackage | null): Omit<ApprovalPart, 'from'> {
-  const { id, call, action, effect, amount, state, goesAt, peopleNeeded, at, until, endedAt } = row
+  const { id, call, action, effect, amount, state, goesAt, countsAt, peopleNeeded, at, until, endedAt } = row
   const mine = votes.filter(({ approvalId }) => approvalId === id)
   const may = reader && mayDecideNow(row, reader)
   const hasSaid = mine.some(({ person }) => person === reader?.id)
   const sees = may && sightOfApproval(may, reader, row.notBy.includes(reader.id) || hasSaid)
-  const why = state !== 'open' || goesAt !== null ? 'closed' : may?.may === false ? may.why : hasSaid ? 'said_yes' : null
+  const why = state !== 'open' || isDecided(row) ? 'closed' : may?.may === false ? may.why : hasSaid ? 'said_yes' : null
   return {
-    id, call, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), ...whom(row, [], names), isUnreached: row.isUnreached, effect, amount: sees === 'shown' ? amount : null, state, goesAt, peopleNeeded, at, until, endedAt,
+    id, call, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), ...whom(row, [], names), isUnreached: row.isUnreached, effect, amount: sees === 'shown' ? amount : null, state, goesAt, countsAt, peopleNeeded, at, until, endedAt,
     decisions: mine.map(({ person, personName, answer, at: when }) => ({ person: personName, isMine: person === reader?.id, answer, at: when })),
     you: may && { may: why === null, why, sees },
   }

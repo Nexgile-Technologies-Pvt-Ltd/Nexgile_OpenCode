@@ -1,5 +1,6 @@
 /** What waits in an area and who has not heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
-import { all, sqlOf, type AreaTx } from './internal.ts'
+import { isLastWord } from './inbox-for.ts'
+import { all, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { awayMark } from './away.ts'
 import { type InboxKind, type NoticeKind, type PersonInArea, tellOfAsked } from './inbox.ts'
 
@@ -54,8 +55,8 @@ export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAs
     select 'approval' as kind, id, (select r.case_id from runs r where r.area_id = a.area_id and r.id = a.run_id) as "caseId", role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded", effect,
       exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle) as "isOutsideOpen",
       not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", never_by as "neverBy",
-      case when people_needed > 1 then (select array_agg(coalesce('outside:' || d.outside_id, d.person_id)) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes') end as "saidYes"
-    from approvals a where area_id = ${tx.area} and state = 'open' and goes_at is null and role <> ${without}
+      case when people_needed > 1 then (select array_agg(coalesce('outside:' || d.outside_id, d.person_id)) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes' and ${isLastWord(partOf(tx))}) end as "saidYes"
+    from approvals a where area_id = ${tx.area} and state = 'open' and goes_at is null and counts_at is null and role <> ${without}
       and (effect = 'final' or people_needed > 1 or not exists (select 1 from outside_people o where o.area_id = a.area_id and o.approval_id = a.id and o.state = 'asked' and o.can_settle and (o.reminded_at is null or o.enough is not null)))
     union all
     select 'question', id, (select r.case_id from runs r where r.area_id = q.area_id and r.id = q.run_id), role, to_people, stand_in_role, stand_in_asked_at, 1, null,

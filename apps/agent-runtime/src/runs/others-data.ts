@@ -191,6 +191,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'action.let_out':
     case 'approval.asked':
     case 'approval.said':
+    case 'approval.taken_back':
     case 'approval.decided':
     case 'outside.opened':
     case 'outside.ended':

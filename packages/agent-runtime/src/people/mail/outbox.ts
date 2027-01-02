@@ -292,6 +292,8 @@ async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | '
   }
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
   if (row === null || row.state !== 'open' || ('goesAt' in row && row.goesAt !== null)) return null
+  // it has been decided, and nobody can take it back any more
+  if ('countsAt' in row && row.countsAt !== null && row.countsAt <= now) return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'
   const may = isForOperators ? person.roles.includes(OPERATOR_ROLE) : notice.about === 'approval' ? await canStillDecide(tx, row as ApprovalRow, person) : canStillAnswer(row as QuestionRow, person)
   if (!may) return null

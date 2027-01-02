@@ -27,6 +27,7 @@ import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-title.ts'
 import { titleOfFiles } from '../file-words.ts'
 import { toolName } from '../tool-name.ts'
+import { standing } from '../standing.ts'
 import { type Approval, limitWords } from '../words.ts'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
@@ -106,9 +107,11 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
 function Standing({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
   const texts = useTexts()
   const { t } = texts
-  const people = [...new Set(view.decisions.filter(({ answer }) => answer === (view.state === 'refused' ? 'no' : 'yes')).map(({ person }) => visible(person)))].join(', ')
+  // the no of one counts, whatever others have said
+  const isNo = view.countsAt !== null && standing(view.decisions).some(({ answer }) => answer === 'no')
+  const people = [...new Set(standing(view.decisions).filter(({ answer }) => answer === (view.state === 'refused' || isNo ? 'no' : 'yes')).map(({ person }) => visible(person)))].join(', ')
   // people said yes, and a rule or a limit refused the action all the same: whoever said yes comes here from an email
-  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state === 'open' && view.goesAt !== null ? 'later' : view.state
+  const stand = view.state === 'given' && view.endedReason ? 'notDone' : view.state !== 'open' ? view.state : view.countsAt !== null ? (isNo ? 'countsNo' : 'countsYes') : view.goesAt !== null ? 'later' : 'open'
   return (
     <Said isAside>
       {stand !== 'open' && (
@@ -155,7 +158,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       })}
       <div className="text-label">
         <CaseLine area={place.area} run={view.run} />
-        {view.state === 'open' && view.goesAt === null && (
+        {view.state === 'open' && view.goesAt === null && view.countsAt === null && (
           <p>
             <Until until={view.until} times={times} now={now} clock={view.clock} />
           </p>

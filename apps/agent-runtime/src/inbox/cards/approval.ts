@@ -31,7 +31,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   if (view.state !== 'open') return over(view, writer, link)
   const hasSaidYes = view.you.why === 'said_yes'
   // whoever could still stop it reads there when it goes out
-  if (!view.you.may && !hasSaidYes && !view.you.mayStop) return { kind: 'none' }
+  if (!view.you.may && !hasSaidYes && !view.you.mayStop && view.countsAt === null) return { kind: 'none' }
   // nobody presses a button at a site whose page they have not seen, and a card has no picture of it
   if (view.computer !== null || !maySayYesThere(there, view)) return { kind: 'none', link }
 
@@ -44,13 +44,18 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const whole: AskCard = { ...card, notes, fields: mayAnswer ? [{ name: WHY, kind: 'text', label: writer.say('why'), longest: LONGEST_REASON, isLong: true }] : [] }
   return {
     kind: 'open', card: whole, link, about: aboutOf(view, now), saw: sawOn(whole), ...(view.cameAgain && { came: view.cameAgain.came }),
-    answers: mayAnswer ? [{ answer: 'yes', label: writer.say('yes'), isMain: true }, { answer: 'no', label: writer.say('no') }] : [],
+    answers: mayAnswer ? [{ answer: 'yes', label: writer.say('yes'), isMain: true }, { answer: 'no', label: writer.say('no') }] : view.you.mayTakeBack ? [{ answer: 'back', label: writer.say('back') }] : [],
   }
 }
 
 export async function answerApproval(runtime: Runtime, { areaId, channel, personId, id, language }: AskedHere, { answer, reason, saw, came }: { answer: 'yes' | 'no'; reason: string; saw: string; came?: number | undefined }): Promise<AskTaken> {
-  const result = await runtime.approvals.decide({ areaId, approvalId: id, person: personId, answer, reason: reason.trim() || null, ...(came !== undefined && { cameAgain: came }), here: { channel, saw } })
+  const result = await runtime.approvals.decide({ areaId, approvalId: id, person: personId, answer, reason: reason.trim() || null, ...(came !== undefined && { cameAgain: came }), mayTakeBack: true, here: { channel, saw } })
   return result.kind === 'refused' ? { kind: 'refused', problem: refusedOnCard(language, result.problem), keeps: result.problem.code !== 'content_refused' } : { kind: result.kind }
+}
+
+export async function takeBackThere(runtime: Runtime, { areaId, channel, personId, id, language }: AskedHere): Promise<AskTaken> {
+  const result = await runtime.approvals.takeBack({ areaId, approvalId: id, person: personId, here: { channel } })
+  return result.kind === 'refused' ? { kind: 'refused', problem: refusedOnCard(language, result.problem), keeps: false } : { kind: result.kind }
 }
 
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
@@ -58,7 +63,7 @@ export const reasonIn = (fields: Readonly<Record<string, string>>): string => (O
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
 function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, moving, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
-    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
+    title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
     checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ])
@@ -115,7 +120,7 @@ const inRows = (text: string): string[] => text.match(new RegExp(`[^]{1,${LONGES
 function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string, input: AskCard['rows']): AskCard {
   const { language } = writer
   const say = writer.say.bind(writer)
-  const yeses = view.decisions.filter(({ answer }) => answer === 'yes').length
+  const yeses = view.decisions.filter((one) => one.answer === 'yes' && counts(one)).length
   const fieldsOf = ({ in: part, source }: Pick<Change, 'in' | 'source'>): Fields => (part === 'input' ? view.inputFields : (part === 'data' && view.seen.find((one) => one.source.id === source)?.fields) || NO_FIELDS)
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   const came = cameOnCard(view.cameAgain, writer)
@@ -133,7 +138,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const word = `left_${limit.per}`
         return { name: say((['hour', 'day', 'week', 'month', 'case'].includes(limit.per) ? word : 'left_other') as CardWord), value: after === null || after.startsWith('-') ? say('left_short', { left: amount(limit.left) }) : say('left', { left: amount(limit.left), after: amount(after) }) }
       }),
-      { name: say(view.goesAt ? 'goes_at' : 'until'), value: writer.moment(view.goesAt ?? view.until) },
+      view.countsAt ? { name: say('counts_at'), value: writer.second(view.countsAt) } : { name: say(view.goesAt ? 'goes_at' : 'until'), value: writer.moment(view.goesAt ?? view.until) },
       ...view.changes.map((change) => {
         const fields = fieldsOf(change)
         const inside = insideOf(wayOf(change.path), fields)
@@ -204,7 +209,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...neverOnCard(view.neverBy, writer),
       ...(view.isAboutYou ? [say('about_you')] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),
-      ...(view.goesAt ? [say('put_off', { who: writer.list([...new Set(view.decisions.filter(({ answer }) => answer === 'yes').map(({ person }) => written(person)))]), at: writer.moment(view.goesAt) })] : view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
+      ...(view.countsAt ? [countsOnCard(view, view.countsAt, writer)] : view.goesAt ? [say('put_off', { who: writer.list([...new Set(view.decisions.filter((one) => one.answer === 'yes' && counts(one)).map(({ person }) => written(person)))]), at: writer.moment(view.goesAt) })] : view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
       ...(view.ownAllowed !== null && view.run.startedBy.id === personId ? [say('own', { reason: written(view.ownAllowed) })] : []),
       ...view.asksFirst.map((reason) => say(`first_${reason}`)),
@@ -248,6 +253,18 @@ function severalOnCard({ by, name, took, others, more, tells, said, isTheirs, is
     ...(more > 0 && others.length > 0 ? [say('several_more', { count: writer.number(String(more)) })] : []),
     ...(isTheirs ? [say('several_theirs')] : []),
   ].join(' ')
+}
+
+/** Whoever took a word back has not said it. */
+const counts = ({ takenBackAt }: Pick<ApprovalView['decisions'][number], 'takenBackAt'>): boolean => takenBackAt === null
+
+/** Everybody who has to has decided a moment ago. */
+function countsOnCard(view: ApprovalView, countsAt: Date | string, writer: CardWriter): string {
+  const said = view.decisions.filter(counts)
+  const is = said.some(({ answer }) => answer === 'no') ? 'no' : 'yes'
+  const whose = said.filter(({ answer }) => answer === is)
+  const at = writer.second(countsAt)
+  return whose.some(({ isMine }) => isMine) ? writer.say(`counts_own_${is}`, { at }) : writer.say(`counts_${is}`, { who: writer.list([...new Set(whose.map(({ person }) => written(person)))]), at })
 }
 
 /** This one is small, and what went out before without a yes for the same customer makes it a large one. */
@@ -310,7 +327,7 @@ const againstRule = (name: string, reason: string | null, { question, severity, 
 function over(view: ApprovalView, writer: CardWriter, link: string): AskNow {
   const say = writer.say.bind(writer)
   const isNo = view.state === 'refused'
-  const said = view.decisions.filter(({ answer }) => answer === (isNo ? 'no' : 'yes'))
+  const said = view.decisions.filter((one) => one.answer === (isNo ? 'no' : 'yes') && counts(one))
   const [last] = said.slice(-1)
   const who = { who: writer.list([...new Set(said.map(({ person }) => written(person)))]) || say('somebody'), at: last ? writer.time(last.at) : '' }
   const nothing = view.state === 'given' && view.endedReason !== null

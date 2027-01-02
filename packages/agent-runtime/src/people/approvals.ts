@@ -12,17 +12,17 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, farAbove, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
-  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, putGivenOff, outsidePerson, packageBehind, senderDoubtOf, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  addApproval, addDecision, addQuestion, askOutsideAgain, farAbove, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdApproval, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
+  lockApprovalsLike, lockInboxOfRun, needNoticesAgain, noteNothingDone, openAgain, outsideIdOf, putApprovalForward, putApprovalOff, putGivenOff, outsidePerson, packageBehind, senderDoubtOf, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn, untilWords } from '../stops/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
 import { isNamedIn, trueAddresses } from './never.ts'
-import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, keptOutBy, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
+import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, isDecided, keptOutBy, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, turnOf, votesOf } from './change.ts'
 import { askedUntil, OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { harmRefused } from './harm.ts'
-import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
-import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
+import { asksAgain, countsAtOf, goesAtOf, latestOf, MISSED, TAKEN_BACK, timeProblem } from './later.ts'
+import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, lookWhetherEnough, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
 import { askInstead } from './outside/steps.ts'
 import { whoWanted } from './own-words.ts'
 import { type AnsweredHere, CAME_AGAIN, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
@@ -30,7 +30,7 @@ import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
-import { planOf } from './times.ts'
+import { nextStep, planOf } from './times.ts'
 import { mayDecide, whoOf, type MayDecide } from './who.ts'
 
 /** How often people can ask back about one approval. */
@@ -58,6 +58,11 @@ export class PostgresApprovals implements Approvals {
 
   times(areaId: string, clock: AnswerClock | undefined): AnswerTimes {
     return timesIn(this.deps, areaId)(clock)
+  }
+
+  /** So long nothing happens after a yes or a no that somebody says now with `mayTakeBack`. 0: it counts at once. */
+  mayTakeBackFor(areaId: string, request: ApprovalRequest, row: ApprovalRow, now: Date): number {
+    return Math.max((countsAtOf(this.deps, areaId, request, row, now)?.getTime() ?? 0) - now.getTime(), 0)
   }
 
   async ask(given: ApprovalRequest): Promise<Approval> {
@@ -138,9 +143,9 @@ export class PostgresApprovals implements Approvals {
 
   /**
    * `here`: they answer on a card in a chat program (CHN-5), and `saw` is what stands on it. `alsoWrite`: goes with the decision that counts, in its transaction.
-   * `goesAt`: a yes for a later time (`later.ts`). `cameAgain`: so many things that came later for the case stood before them. A yes needs all of them.
+   * `goesAt`: a yes for a later time (`later.ts`). `mayTakeBack`: it counts after the time that the area gives for that, and until then they can take it back. `cameAgain`: so many things that came later for the case stood before them. A yes needs all of them.
    */
-  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: string | null; cameAgain?: number; here?: AnsweredHere; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
+  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: string | null; cameAgain?: number; mayTakeBack?: boolean; sameAgain?: boolean; here?: AnsweredHere; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
     const { areaId, approvalId, answer, here } = input
     let wanted = input.wanted ?? null
     let reason = input.reason?.trim() || null
@@ -172,40 +177,110 @@ export class PostgresApprovals implements Approvals {
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
       // who reads that in the night of a planned maintenance knows when to come back
       if (stop) return refused('stopped', `This is ${stop.until == null ? 'stopped now, so it cannot be approved' : `paused until ${untilWords(stop.until, (await getArea(tx))?.timeZone ?? 'UTC')}, so it cannot be approved before then`}. The reason: ${stop.reason}`)
-      const before = votesOf(await listDecisions(tx, row.id))
+      const said = await listDecisions(tx, row.id)
+      const before = votesOf(said)
       const mine = before.find(d => d.person === input.person)
-      // Only a yes can be here: the first of two, or one for a later time. Every other decision ends the approval
-      if (mine && answer === 'no' && row.goesAt === null) return refused('said_before', 'You said yes already. A decision cannot be taken back.')
+      if (input.sameAgain && mine?.answer !== answer) return refused('not_said', 'What you have said here does not stand any more, so there is nothing that could count now.')
       const goesAt = input.goesAt === undefined || input.goesAt === null ? null : new Date(input.goesAt)
-      if (mine && answer === 'yes' && (input.goesAt === undefined || mine.goesAt?.getTime() === goesAt?.getTime())) return { kind: 'taken', row }
-      // enough people have said yes for a later time, and nobody else has to
-      if (!mine && answer === 'yes' && row.goesAt !== null) return { kind: 'late', row }
+      // the same once more: a second press, or the answer got lost. Whoever does not want to wait any more says so with it
+      if (mine?.answer === answer && (answer === 'no' || input.goesAt === undefined || mine.goesAt?.getTime() === goesAt?.getTime())) {
+        const isTheirs = before.every(({ at }) => at <= mine.at)
+        return { kind: 'taken', row: row.countsAt === null || input.mayTakeBack || !isTheirs ? row : await this.counts(tx, row, before, now) }
+      }
+      // enough people have said yes for a later time, or decided a moment ago, and nobody else has to
+      if (!mine && ((answer === 'yes' && row.goesAt !== null) || row.countsAt !== null)) return { kind: 'late', row }
+      // the no of somebody else ends it in a moment, whatever the first of two says now
+      if (before.some(d => d !== mine && d.answer === 'no')) return { kind: 'late', row }
       const wrongTime = goesAt === null ? null : timeProblem(goesAt, latestOf(request, row, now), now)
       if (wrongTime) return wrongTime
       const person = request.named ? await personIn(tx, input.person) : null
       const isAboutThem = person !== null && isNamedIn(request, person)
       const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender, isAboutThem, cameLater, goesAt ?? now)
+      const turn = turnOf(said, input.person)
+      const word = `${input.person}${turn === 0 ? '' : `:${turn}`}`
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw), isAboutThem,
-        asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, cameAgain: input.cameAgain ?? 0, at: now,
+        asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn, cameAgain: input.cameAgain ?? 0, at: now,
       })
       const others = before.filter(d => d !== mine)
       const moreNeeded = answer === 'yes' ? Math.max(0, row.peopleNeeded - others.length - 1) : 0
       // The row alone could be from anybody who can write into the database. The check of the record looks for this event (`record/decided.ts`)
       await this.deps.record.appendIn(tx, {
         scope: scopeOf(tx, row),
-        eventKey: `approval.said:${row.id}:${input.person}${mine === undefined ? '' : `:${mine.turn + 1}`}`,
+        eventKey: `approval.said:${row.id}:${word}`,
         actor: { kind: 'person', id: input.person },
         event: {
           type: 'approval.said', v: 3, approvalId: row.id, requestKey: row.requestKey, person: input.person, answer, role: may.role, moreNeeded, reason, saw, channel: here?.channel ?? null, goesAt: goesAt?.toISOString() ?? null,
         },
       })
-      await this.noteWritten(tx, row, `said:${input.person}${mine === undefined ? '' : `:${mine.turn + 1}`}`, written?.note)
+      await this.noteWritten(tx, row, `said:${word}`, written?.note)
       await input.alsoWrite?.(tx)
-      if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
-      if (moreNeeded > 0) return { kind: 'taken', row }
-      return { kind: 'taken', row: await this.allSaidYes(tx, row, goesAtOf([...others, { goesAt }], now), now) }
+      const later = answer === 'no' ? null : goesAtOf([...others, { goesAt }], now)
+      // the first of two can take it back until the second one comes, and a yes for a later time until then
+      const countsAt = moreNeeded > 0 || later !== null || !input.mayTakeBack ? null : countsAtOf(this.deps, areaId, request, row, now, here?.saw !== undefined)
+      if (countsAt !== null) {
+        await holdApproval(tx, row.id, countsAt)
+        return { kind: 'taken', row: { ...row, goesAt: null, countsAt } }
+      }
+      // whoever has said yes a moment ago says something else now, for a later time or together with others
+      const open = row.countsAt === null ? row : await this.openedAgain(tx, { ...row, goesAt: null }, now)
+      if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, open, 'refused', reason, now) }
+      if (moreNeeded > 0) return { kind: 'taken', row: open }
+      return { kind: 'taken', row: await this.allSaidYes(tx, open, later, now) }
     })
+  }
+
+  /** They do not want to wait until nobody can take it back any more. */
+  private async counts(tx: AreaTx, row: ApprovalRow, votes: readonly DecisionRow[], now: Date): Promise<ApprovalRow> {
+    const no = votes.find(({ answer }) => answer === 'no')
+    return await finishApproval(this.deps, tx, { ...row, countsAt: null }, no ? 'refused' : 'given', no?.reason ?? null, now)
+  }
+
+  /** It waits for people again, with the times that it had. */
+  private async openedAgain(tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
+    await openAgain(tx, row.id, nextStep(row, row.lastStep)?.at ?? now)
+    if (row.goesAt !== null) await needNoticesAgain(tx, row.id, now)
+    return { ...row, goesAt: null, countsAt: null }
+  }
+
+  /**
+   * Whoever has said yes or no takes it back, as long as nothing has come of it: until what they said counts, until the second of two has said yes, until the time for which they said
+   * yes, and after that as long as the action has not gone out, such as while its system is away. Then it is as if they had not decided, and everybody who may can.
+   *
+   * It is open again with the times that it had. Once it was given, or when those times are over, this approval ends, and the run asks anew. `late`: something has come of it.
+   */
+  async takeBack(input: { areaId: string; approvalId: string; person: string; here?: AnsweredHere }): Promise<Answered> {
+    return await this.change(input, async (tx, row, now, request) => {
+      const said = await listDecisions(tx, row.id)
+      const mine = votesOf(said).find(d => d.person === input.person)
+      if (mine === undefined) {
+        const may = await this.mayDecide(tx, row, input.person)
+        if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
+        // the answer to the first time got lost
+        return said.some(d => d.person === input.person && d.answer === 'taken_back') ? { kind: 'taken', row } : refused('not_said', 'You have not said yes or no here, so there is nothing to take back.')
+      }
+      // a program that works on a page or in a workbench goes on in the same moment
+      if (row.state !== 'open' && (row.state !== 'given' || request.computer || request.workbench)) return { kind: 'late', row }
+      await this.noteTakenBack(tx, row, { person: input.person, said: mine.answer as 'yes' | 'no', turn: turnOf(said, input.person), role: mine.role, channel: input.here?.channel ?? null }, now)
+      // the first of two takes back their yes, and the no of the other one counts in a moment all the same
+      if (row.countsAt !== null && votesOf(said).some(d => d !== mine && d.person !== input.person && d.answer === 'no')) return { kind: 'taken', row }
+      return { kind: 'taken', row: await this.withoutWord(tx, row, now) }
+    })
+  }
+
+  /** What they said stands in the record and beside the approval, and so does that they took it back. */
+  private async noteTakenBack(tx: AreaTx, row: ApprovalRow, { person, said, turn, role, channel }: { person: string; said: 'yes' | 'no'; turn: number; role: string | null; channel: string | null }, now: Date): Promise<void> {
+    await addDecision(tx, { id: Bun.randomUUIDv7(), approvalId: row.id, person, answer: 'taken_back', reason: null, wanted: null, role, ownReason: null, saw: '', seenDigest: sha256(''), asStandIn: role !== null && role !== 'outside' && role !== row.role, channel, turn, at: now })
+    await this.deps.record.appendIn(tx, {
+      scope: scopeOf(tx, row), eventKey: `approval.taken_back:${row.id}:${person}:${turn}`, actor: { kind: 'person', id: person },
+      event: { type: 'approval.taken_back', v: 1, approvalId: row.id, requestKey: row.requestKey, person, said, channel },
+    })
+  }
+
+  /** What is left of it once somebody has taken their word back. */
+  private async withoutWord(tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
+    if (row.state === 'open' && now < row.endsAt) return await this.openedAgain(tx, row, now)
+    return await finishApproval(this.deps, tx, { ...row, goesAt: null, countsAt: null }, 'withdrawn', TAKEN_BACK, now, true)
   }
 
   /** Everybody who has to has said yes. For a later time it stays open until then, and the run hears of it when it has come. */
@@ -226,7 +301,7 @@ export class PostgresApprovals implements Approvals {
    * With a rule of how many of them have to say yes, their word is kept beside those of the others. Only the one that settles it is a decision, for
    * all of them together: one yes, or a no as soon as too many have said no.
    */
-  async decideOutside(input: { areaId: string; approvalId: string; outsideId: string; answer: 'yes' | 'no'; reason: string | null; saw: string; cameAgain?: number }): Promise<Answered> {
+  async decideOutside(input: { areaId: string; approvalId: string; outsideId: string; answer: 'yes' | 'no'; reason: string | null; saw: string; cameAgain?: number; mayTakeBack?: boolean }): Promise<Answered> {
     const { areaId, approvalId, outsideId, answer, cameAgain = 0 } = input
     const reason = input.reason?.trim() || null
     if (answer === 'no' && reason === null) return refused('reason_missing', 'A no needs a reason, so that the others can go on.')
@@ -245,43 +320,69 @@ export class PostgresApprovals implements Approvals {
     return await this.change(input, async (tx, row, now, request) => {
       const one = await getOutside(tx, outsideId, { hold: true })
       if (one?.about !== 'approval' || one.aboutId !== row.id) return NOT_FOUND
-      if (row.state !== 'open' || row.goesAt !== null || one.state !== 'asked' || one.endsAt <= now) return { kind: 'late', row }
+      if (row.state !== 'open' || isDecided(row) || one.state !== 'asked' || one.endsAt <= now) return { kind: 'late', row }
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, runId: row.runId }) : null
       if (stop) return refused('stopped', 'This cannot be approved at the moment. Try it again later.')
       // that they have read the sentence about it does not say that anybody here has read what came
       if (answer === 'yes' && ((await newsOfRun(tx, row.runId))?.came ?? 0) > cameAgain) return CAME_AGAIN
-      const before = votesOf(await listDecisions(tx, row.id))
+      const words = await listDecisions(tx, row.id)
+      const before = votesOf(words)
       const person = outsidePerson(outsideId)
+      const turn = turnOf(words, person)
       const isInside = before.some(d => outsideIdOf(d.person) === null)
       const moreNeeded = answer === 'yes' ? Math.max(0, row.peopleNeeded - before.length - 1, needsInside(row) && !isInside ? 1 : 0) : 0
       const { saw } = input
       const { email } = personAt(request.outside!, one)
       if (one.enough !== null) {
-        await answeredOutside(this.deps, tx, row, one, email, saw, now, { said: answer, answer: null, reason: said, kept: { inline: { reason: said } } })
-        if (looked) await noteLooked(this.deps, tx, row, looked, 'input', one.id)
+        await answeredOutside(this.deps, tx, row, one, email, saw, now, { turn, word: { said: answer, answer: null, reason: said, kept: { inline: { reason: said } } } })
+        if (looked) await noteLooked(this.deps, tx, row, looked, 'input', turn === 0 ? one.id : `${one.id}:${turn}`)
         if ((await countOutside(this.deps, tx, row, now))!.kind === 'open') {
           await askInstead(this.deps, tx, row, now)
           return { kind: 'taken', row }
         }
       }
       await addDecision(tx, {
-        id: Bun.randomUUIDv7(), approvalId: row.id, person, answer, reason: said, wanted: null, role: 'outside', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, cameAgain, at: now,
+        id: Bun.randomUUIDv7(), approvalId: row.id, person, answer, reason: said, wanted: null, role: 'outside', ownReason: null, saw, seenDigest: sha256(saw), asStandIn: false, cameAgain, turn, at: now,
       })
       await this.deps.record.appendIn(tx, {
         scope: scopeOf(tx, row),
-        eventKey: `approval.said:${row.id}:${person}`,
+        eventKey: `approval.said:${row.id}:${person}${turn === 0 ? '' : `:${turn}`}`,
         actor: { kind: 'person', id: person },
         event: { type: 'approval.said', v: 3, approvalId: row.id, requestKey: row.requestKey, person, answer, role: 'outside', moreNeeded, reason: said, saw, channel: null, goesAt: null },
       })
       if (one.enough === null) {
-        if (looked) await noteLooked(this.deps, tx, row, looked, 'input')
-        await answeredOutside(this.deps, tx, row, one, email, saw, now)
+        if (looked) await noteLooked(this.deps, tx, row, looked, 'input', turn === 0 ? undefined : `${one.id}:${turn}`)
+        await answeredOutside(this.deps, tx, row, one, email, saw, now, { turn })
+      }
+      const later = goesAtOf(before, now)
+      const countsAt = moreNeeded > 0 || (answer === 'yes' && later !== null) || !input.mayTakeBack ? null : countsAtOf(this.deps, areaId, request, row, now)
+      if (countsAt !== null) {
+        await holdApproval(tx, row.id, countsAt)
+        return { kind: 'taken', row: { ...row, countsAt } }
       }
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', said, now) }
-      if (moreNeeded === 0) return { kind: 'taken', row: await this.allSaidYes(tx, row, goesAtOf(before, now), now) }
+      if (moreNeeded === 0) return { kind: 'taken', row: await this.allSaidYes(tx, row, later, now) }
       // One yes from outside counts. What is missing now comes from people of the area
       await closeOutside(this.deps, tx, row, 'not_needed', now)
       return { kind: 'taken', row: await askFirst(this.deps, tx, 'approval', row, now) }
+    })
+  }
+
+  /** The same as `takeBack` for somebody outside, on their page. Their link works again until its time is over, and so it does for one of several whose word alone settled nothing. */
+  async takeBackOutside({ outsideId, ...input }: { areaId: string; approvalId: string; outsideId: string }): Promise<Answered> {
+    return await this.change(input, async (tx, row, now, request) => {
+      const one = await getOutside(tx, outsideId, { hold: true })
+      if (one?.about !== 'approval' || one.aboutId !== row.id) return NOT_FOUND
+      const words = await listDecisions(tx, row.id)
+      const person = outsidePerson(outsideId)
+      const said = one.said ?? votesOf(words).find(d => d.person === person)?.answer
+      // the answer to the first time got lost
+      if (one.state === 'asked') return words.some(d => d.person === person && d.answer === 'taken_back') ? { kind: 'taken', row } : refused('not_said', 'You have not answered yet, so there is nothing to take back.')
+      if (one.state !== 'answered' || (said !== 'yes' && said !== 'no') || one.endsAt <= now || row.state !== 'open' || request.computer || request.workbench) return { kind: 'late', row }
+      await this.noteTakenBack(tx, row, { person, said, turn: turnOf(words, person), role: 'outside', channel: null }, now)
+      await askOutsideAgain(tx, one, now)
+      await lookWhetherEnough(tx, row)
+      return { kind: 'taken', row: await this.withoutWord(tx, row, now) }
     })
   }
 
@@ -291,7 +392,7 @@ export class PostgresApprovals implements Approvals {
       const may = await this.mayDecide(tx, row, input.person)
       // Who started it cannot decide it, and may give it away: that is what they should do
       if (!may.may && may.why !== 'own' && may.why !== 'wanted') return refused(may.why, MAY_NOT[may.why])
-      if (row.state !== 'open' || row.goesAt !== null) return { kind: 'late', row }
+      if (row.state !== 'open' || isDecided(row)) return { kind: 'late', row }
       if (row.standIn === null) return refused('no_stand_in', 'The package names nobody who stands in here.')
       if (row.standInAskedAt !== null) return { kind: 'taken', row }
       return { kind: 'taken', row: await passOn(this.deps, tx, 'approval', row, input.person, now) }
@@ -313,7 +414,7 @@ export class PostgresApprovals implements Approvals {
     return await this.change(input, async (tx, row, now) => {
       const may = await this.mayDecide(tx, row, input.person)
       if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
-      if (row.state !== 'open' || row.goesAt !== null) return { kind: 'late', row }
+      if (row.state !== 'open' || isDecided(row)) return { kind: 'late', row }
       if (!may.may || !written.note) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
       const { text } = written.value
       const earlier = await listQuestionsAbout(tx, row.id)
@@ -337,12 +438,12 @@ export class PostgresApprovals implements Approvals {
     })
   }
 
-  async use(input: { areaId: string; approvalId: string; runId: string; requestKey: string; digest: string }): Promise<{ kind: 'ok'; people: string[] } | { kind: 'open' } | Refused> {
+  async use(input: { areaId: string; approvalId: string; runId: string; requestKey: string; digest: string }): Promise<{ kind: 'ok'; people: string[] } | { kind: 'open' } | { kind: 'again'; message: string } | Refused> {
     return await this.deps.store.inArea(input.areaId, tx => this.useIn(tx, input), 'approvals.use')
   }
 
   /** `use` inside the transaction that also claims the key of the action, so that neither is there without the other. */
-  async useIn(tx: AreaTx, input: { approvalId: string; runId: string; requestKey: string; digest: string }): Promise<{ kind: 'ok'; people: string[] } | { kind: 'open' } | Refused> {
+  async useIn(tx: AreaTx, input: { approvalId: string; runId: string; requestKey: string; digest: string }): Promise<{ kind: 'ok'; people: string[] } | { kind: 'open' } | { kind: 'again'; message: string } | Refused> {
     const now = this.deps.clock.now()
     const held = await getApproval(tx, input.approvalId, 'wait')
     if (held === null || held.runId !== input.runId) return refused('not_found', 'There is no such approval for this run.')
@@ -362,7 +463,7 @@ export class PostgresApprovals implements Approvals {
       case 'over':
         return refused('nobody_answered', NOBODY_ANSWERED)
       case 'withdrawn':
-        return refused('withdrawn', row.endedReason ?? 'The request was taken back.')
+        return asksAgain(row, now) ? { kind: 'again', message: row.endedReason ?? MISSED } : refused('withdrawn', row.endedReason ?? 'The request was taken back.')
     }
   }
 
@@ -472,6 +573,8 @@ export class PostgresApprovals implements Approvals {
       return { done, row: done.kind === 'refused' ? row : done.row, votes: votesOf(await listDecisions(tx, row.id)) }
     }, 'approvals.change')
     if (result.row.signalDue) await tellRun(this.deps, input.areaId, 'approval', input.approvalId)
+    const { state, countsAt } = result.row
+    if (state === 'open' && countsAt !== null) this.deps.soon?.(countsAt, () => this.change(input, async (_tx, row) => ({ kind: 'taken', row })))
     return result.done.kind === 'refused' ? result.done : { kind: result.done.kind, approval: toApproval(request, result, this.deps.clock.now()) }
   }
 
@@ -512,7 +615,7 @@ export class PostgresApprovals implements Approvals {
 }
 
 const toApproval = (request: ApprovalRequest, { row, votes }: Found, now: Date): Approval => ({
-  approvalId: row.id, request, state: row.state, decisions: votes.map(toDecision), ...(row.goesAt && { goesAt: row.goesAt.toISOString() }), ...(asksAgain(row, now) && { asksAgain: true }),
+  approvalId: row.id, request, state: row.state, decisions: votes.map(toDecision), ...(row.goesAt && { goesAt: row.goesAt.toISOString() }), ...(row.state === 'open' && row.countsAt && { countsAt: row.countsAt.toISOString() }), ...(asksAgain(row, now) && { asksAgain: true }),
 })
 
 /** It ended without letting anything happen, and since then an operator has let the step go again: people are asked once more. */

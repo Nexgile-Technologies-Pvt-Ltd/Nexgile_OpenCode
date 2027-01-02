@@ -346,7 +346,7 @@ export async function listAttemptsOfOtherRuns(tx: AreaTx, runId: string, attempt
 /** What the record of a run says about an approval in one event. A field that this kind of event does not have is null, or empty. */
 export interface ApprovalWord {
   number: number
-  type: 'approval.asked' | 'approval.said' | 'approval.decided' | 'outside.answered'
+  type: 'approval.asked' | 'approval.said' | 'approval.taken_back' | 'approval.decided' | 'outside.answered'
   v: number
   approvalId: string
   peopleNeeded: number | null
@@ -368,7 +368,7 @@ export async function listApprovalWords(tx: AreaTx, runId: string, approvalIds: 
       select number, type, v, coalesce(details->>'approvalId', details->>'askedId') as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", coalesce(details->>'person', 'outside:' || (details->>'outsideId')) as person,
         case when type = 'outside.answered' then details->>'said' else details->>'answer' end as answer, details->>'result' as result, coalesce(details->'people', '[]') as people, (details->>'outsideNeeded')::int as "outsideNeeded", details->>'goesAt' as "goesAt", at
       from run_events
-      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided', 'outside.answered')
+      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.taken_back', 'approval.decided', 'outside.answered')
         and coalesce(details->>'approvalId', details->>'askedId') in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
       order by number`,
   )

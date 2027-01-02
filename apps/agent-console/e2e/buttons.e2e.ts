@@ -19,7 +19,7 @@ const TEXTS = JSON.parse(readFileSync(join(SOURCES, 'i18n/locales/en.json'), 'ut
 
 /** What a page says while nobody knows whether it was done, and when it knows that it was not. */
 const NOT_KNOWN = Object.keys(TEXTS).filter((key) => /\.unsure(\.other|\.more)?$/.test(key))
-const NOT_DONE = ['shell.notDone', 'inbox.lost.notArrived', 'inbox.lost.notArrived.other', 'undo.notHeard', 'agents.stop.failed.lost']
+const NOT_DONE = ['shell.notDone', 'inbox.lost.notArrived', 'inbox.lost.notArrived.other', 'undo.notHeard', 'agents.stop.failed.lost', 'held.error', 'held.error.now']
 const SIGNED_OUT = { status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }
 
 /** `lost`: it is done, and the answer never comes. `gone`: the request never comes to the Runtime. */

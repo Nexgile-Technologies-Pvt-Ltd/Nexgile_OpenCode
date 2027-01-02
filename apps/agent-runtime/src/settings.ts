@@ -60,6 +60,7 @@ import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
 export const CONFIRM_WITHIN_DAYS = 14
+export const TAKE_BACK_SECONDS = 5
 /** So long a conversation goes on with the version of an agent with which it began. Then the next message gets the one that is active. */
 export const CONVERSATION_DAYS = 30
 export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
@@ -126,6 +127,8 @@ export interface AreaSettings {
   modelFacts: FactsOfArea
   /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
   confirmWithinDays: number
+  /** So many seconds after a yes or a no in the inbox, whoever said it can take it back, and until then nothing happens. 0: it counts at once. */
+  takeBackSeconds: number
   /** So many requests in a minute may one access key of an agent of another kit send through the open door. */
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
@@ -545,6 +548,7 @@ export const AREA_VALUES = {
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   callMakers: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
+  takeBackSeconds: z.int().min(0).max(600),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
   tellsWhoChanged: z.boolean(),
@@ -771,6 +775,7 @@ export function schemas({ folder, env }: SettingsSource) {
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     callMakers: AREA_VALUES.callMakers.nullish().transform((v) => v ?? [...CALL_MAKERS]),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
+    takeBackSeconds: AREA_VALUES.takeBackSeconds.nullish().transform((v) => v ?? TAKE_BACK_SECONDS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
     schedules: AREA_VALUES.schedules.nullish().transform((v): AreaSchedules => v ?? {}),

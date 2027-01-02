@@ -49,6 +49,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   runQuestions: 'setting.runQuestions',
   schedules: 'setting.schedules',
   secrets: 'setting.secrets',
+  takeBackSeconds: 'setting.takeBackSeconds',
   tellsSources: 'setting.tellsSources',
   tellsUse: 'setting.tellsUse',
   tellsWhoChanged: 'setting.tellsWhoChanged',

@@ -105,9 +105,9 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
           from agent_engine.waits w where w.outcome is null and starts_with(w.signal_name, ${FOR_MORNING}) and w.run_id in (select id from asked) order by w.run_id, w.until, w.signal_name)
       ) one
     )
-    -- a yes for a later time was said: it waits for that time and for no person
-    select run_id as "runId", case when goes_at is null then 'approval' else 'time' end as about, id, case when goes_at is null then role end as role, case when stand_in_asked_at is not null and goes_at is null then stand_in_role end as "standIn", '[]' as people,
-        null as name, null as key, created_at as since, coalesce(goes_at, ends_at) as until, null::int as read, null::int as of
+    -- a yes for a later time was said, or a decision that can be taken back for some seconds: it waits for that time and for no person
+    select run_id as "runId", case when coalesce(goes_at, counts_at) is null then 'approval' else 'time' end as about, id, case when coalesce(goes_at, counts_at) is null then role end as role, case when stand_in_asked_at is not null and coalesce(goes_at, counts_at) is null then stand_in_role end as "standIn", '[]' as people,
+        null as name, null as key, created_at as since, coalesce(goes_at, counts_at, ends_at) as until, null::int as read, null::int as of
       from approvals where area_id = ${tx.area} and state = 'open' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
     union all
     select run_id, 'question', id, role, case when stand_in_asked_at is null then null else stand_in_role end, to_jsonb(coalesce(to_people, '{}'))::text, null, null, created_at, ends_at, null, null

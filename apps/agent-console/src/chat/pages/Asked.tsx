@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { Until } from '../../inbox/pages/parts.tsx'
+import { Counts } from '../../inbox/pages/UntilItCounts.tsx'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useNow, useTexts, type Shown } from '../../state/console.tsx'
@@ -23,11 +24,11 @@ export function Asked({ place, asked, times }: CardProps<'approval' | 'question'
   const { t } = texts
   const now = useNow()
   if (asked.state !== 'open') return <Said asked={asked} times={times} />
-  if (asked.kind === 'approval' && asked.goesAt)
+  if (asked.kind === 'approval' && (asked.goesAt || asked.countsAt))
     return (
       <div className="space-y-1 text-label">
         <p>
-          <GoesOut at={asked.goesAt} times={times} now={now} />
+          {asked.countsAt ? <Counts at={asked.countsAt} /> : <GoesOut at={asked.goesAt!} times={times} now={now} />}
         </p>
         <Said asked={asked} times={times} />
         <ToInbox place={place} asked={asked} />

@@ -465,11 +465,29 @@ For programs: `PUT /api/v1/me/absence` with `lastDay`, and `firstDay` when it is
 - **Whoever has said what they want instead does not say yes to it.** It is their own request then, and another person with the role decides, or the stand-in. The Runtime finds this out itself, in everything that was asked in the same case. A request is theirs when it says the same as what they wanted, or when a text that they wrote stands in it: also when the agent adds a hashtag, sends other pictures with it, or takes the same words for another network. So give a role that decides about texts to two people or name a stand-in, or nobody is left who can say yes. Whoever is asked [alone about something of their own](#who-may-decide) still decides it, also in their own words.
 - **A question back.** The person who started the run answers it; when a schedule or an event started the run, or that person has left, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
+- **"Take it back"**, for some seconds after a yes or a no, and for as long as nothing has come of a yes ([I have pressed the wrong one](#i-have-pressed-the-wrong-one)).
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
 
 How the page of the [Console](console.md#inbox) shows all this, and what it hides from whom, stands there. Yes and no can also be said [in a chat program](#in-a-chat-program).
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
+
+## I have pressed the wrong one
+
+Whoever decides the twentieth request of a morning presses Yes, and sees in the same moment that it was the wrong one. So a decision counts some seconds later, and until then whoever decided takes it back with one press. Then it is as if they had not decided: the request waits for everybody again, with its old deadline.
+
+- **Until it counts, nothing happens.** The approval stays open with the time (`countsAt`), no step goes on, and nobody gets an email. Whoever else may decide it reads who has decided, and can do nothing meanwhile. Whoever pressed the wrong one sees it over the page on which they stand by then, with **Take it back** and the seconds that are left. On a keyboard it is Ctrl+Z, or ⌘Z on a Mac.
+- **How long** an administrator says on the overview of the area: 5 seconds without that, at most 10 minutes, and 0 when a decision counts at once ([`takeBackSeconds`](area-settings.md)). Whoever listens to a page instead of seeing it needs 30 seconds or more. What follows from a yes waits as long, so an area in which people decide while a customer is on the telephone takes few.
+- **"Do not wait"** lets it count at once. It is there when the time is longer than 15 seconds.
+- **As long as nothing has come of a yes, it can be taken back without any time.** The first yes of two, until the other person has said theirs. A yes [for later](#a-yes-for-later), until its time. A yes whose action has not gone out, because the system does not answer, the work is paused, or [it is night there](night-rest.md). That one is not open any more, so the request ends, and the run asks anew when it comes to this place again.
+- **What is done is never done with a yes that was taken back.** The action goes out with the yes in one transaction with its key, and so is the way back: of two that come in the same moment, one wins. Whoever was too late reads that it counts already. Then the way is to [take the action back](gateway.md#taking-an-action-back), where the package can.
+- **Nobody takes back what somebody else has said.** When one of two has said yes and the other one no, a yes that is taken back in these seconds changes nothing in the no.
+- **Everywhere the same.** In the inbox of the Console and for several at once, in a conversation, on a [card in a chat program](#in-a-chat-program), and on the page of [somebody outside the company](outside-answers.md).
+- **Not for answers to questions.** An answer is the output of a step, and the run goes on with it at once.
+
+The [record](record.md) keeps both: that it was said (`approval.said`) and that it was taken back (`approval.taken_back`), each with its person and its time.
+
+For a program, `POST /api/v1/areas/{area}/approvals/{id}/decide` counts at once, as before, unless the body has `mayTakeBack: true`. Then the answer has `countsAt`. `POST …/approvals/{id}/take-back` takes back what the signed-in person has said: `taken`, `late` when something has come of it, or `refused` with `not_said` when nothing of theirs stands there. The same decision sent once more without `mayTakeBack` lets it count at once. With `sameAgain: true` as well it is no new answer: when the first one does not stand any more, because the person took it back in another window, it is refused (`not_said`) and nothing is decided. The yes of a tester who tries a draft, and the answers in a [test of a package](tests.md), always count at once. A yes never counts later than five seconds before the end of the request.
 
 The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
@@ -489,6 +507,7 @@ Where the page shows [what would come of it](#what-would-come-of-it), such as a 
 - **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
 - **Where two people are needed**, each names a time or none, and it goes out at the later one.
 - In the inbox of the Console it leaves the list of what waits, and stands under **Goes out later**, in the order of its times. The overview counts it apart.
+- **Whoever said yes can take it back** until its time ([I have pressed the wrong one](#i-have-pressed-the-wrong-one)). Then the request waits for everybody again, and not as with a no, for nobody.
 - A card in a chat program has a yes for now alone. When somebody has put the approval off in the Console, their card says so.
 
 The [record](record.md) keeps each yes with its time (`approval.said`, `goesAt`), also when the same person names another one. `POST /api/v1/areas/{area}/approvals/{id}/decide` takes `goesAt` with a yes; the answers `time_wrong`, `time_over`, `time_too_late` and `no_later` say why a time was not taken.
@@ -521,6 +540,7 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 
 - **It is the same answer.** It goes through the same check of who may decide, the same limits, content checks and look at the data of now, and the first answer counts, wherever it was given. The record names the chat program beside the person, the time and the text that they saw, which is then the text of the card.
 - **Only yes and no**, with a reason, and the answer to a question. Asking back, giving it to the stand-in, wanting other values and saying yes to several at once stay in the Console.
+- **"Take it back" stands on the card** until the answer counts. That is at least 15 seconds there, because a chat program takes a moment until it shows a button. With `takeBackSeconds: 0` it counts at once there too.
 - **A card says which area it is from** to somebody who has a role in more than one: “finance lead is asked · Area Purchasing”.
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).

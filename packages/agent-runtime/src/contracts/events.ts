@@ -106,6 +106,7 @@ export type RunEvent =
   | ActionLetOut
   | ApprovalAsked
   | ApprovalSaid
+  | ApprovalTakenBack
   | ApprovalDecided
   | QuestionAsked
   | QuestionAnswered
@@ -1599,6 +1600,17 @@ interface ApprovalSaid3 extends Omit<ApprovalSaid2, 'v'> {
 
 type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2 | ApprovalSaid3
 
+/** Whoever said this has taken it back, before anything came of it. Their `approval.said` stays. If enough people say yes after that, it is without this one. `channel` as in `approval.said`. */
+interface ApprovalTakenBack {
+  type: 'approval.taken_back'
+  v: 1
+  approvalId: string
+  requestKey: string
+  person: string
+  said: 'yes' | 'no'
+  channel: string | null
+}
+
 interface ApprovalDecided1 {
   type: 'approval.decided'
   v: 1
@@ -2263,6 +2275,7 @@ export const RUN_EVENTS = {
   'action.let_out': [1],
   'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2, 3],
+  'approval.taken_back': [1],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],

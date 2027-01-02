@@ -78,8 +78,18 @@ export function createInbox(base: { settings: Settings; areaSettings: Pick<AreaS
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) || classes.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
   const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, refusesLetters: lettersRefused(settings.encryptionKeys), ...(isInTests && { isInTests }) }
   const zones = new Map(settings.areas.map(({ id, timeZone }) => [id, timeZone]))
+  const over = new AbortController()
+  /** To the second, and not in the next round of the clockwork. When the program ends before, that one does it, here or in another program. */
+  const soon = (at: Date, work: () => Promise<unknown>): void => {
+    void clock.waitUntil(at, over.signal).then(work).catch((err: unknown) => {
+      if (!over.signal.aborted) log.warn('people.not_in_time', errorWords(err))
+    })
+  }
   const deps = {
     store, record, engine, content, classes, ...(harm && { harm }), clock, log, looksIntoFiles, outside: parts,
+    // what the test of a package answers counts at once: nobody is there who could take it back
+    takeBackMs: (areaId: string) => (isInTests ? 0 : areaSettings.of(areaId, 'takeBackSeconds') * 1000),
+    soon,
     // a test of a package gives the same result in every area, so the usual week counts there
     workTimes: workTimes((area) => ({ said: isInTests ? NOTHING_SAID : areaSettings.of(area, 'workingTime'), timeZone: zones.get(area) ?? 'UTC' })),
   }
@@ -89,11 +99,10 @@ export function createInbox(base: { settings: Settings; areaSettings: Pick<AreaS
   const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail, store, { ...signsInWith, folder: settings.folder }))
   const shared: Inbox['mailer'] = settings.mail && { send: (mail) => open()!.send(mail) }
   const desk = new OutsideDesk(deps, { questions, approvals, mailer: shared })
-  return { approvals, questions, plans: new PlanDesk(deps), outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, open, settings, log) }
+  return { approvals, questions, plans: new PlanDesk(deps), outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, over, open, settings, log) }
 }
 
-function inboxPart(deps: PeopleDeps & { clock: Clock }, open: () => Mailer | null, { address }: Settings, log: Log): Part {
-  const over = new AbortController()
+function inboxPart(deps: PeopleDeps & { clock: Clock }, over: AbortController, open: () => Mailer | null, { address }: Settings, log: Log): Part {
   let mailer: Mailer | null = null
   let working: Promise<void> = Promise.resolve()
   return {

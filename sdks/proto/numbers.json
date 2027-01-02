@@ -536,7 +536,8 @@
       "is_talk": [17,"bool"],
       "is_far_above": [18,"bool"],
       "mail_sender": [19,"string"],
-      "has_came_again": [20,"bool"]
+      "has_came_again": [20,"bool"],
+      "counts_at": [21,"string"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -852,7 +853,9 @@
       "papers": [78,".Approval.Papers"],
       "promised": [79,".Approval.Promised"],
       "danger": [80,"list .Approval.Danger"],
-      "moving": [81,".Approval.Moving"]
+      "moving": [81,".Approval.Moving"],
+      "counts_at": [82,"string"],
+      "take_back_seconds": [83,"int64"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1030,7 +1033,8 @@
       "goes_at": [8,"string"],
       "channel": [9,"string"],
       "saw": [10,"string"],
-      "is_about_them": [11,"bool"]
+      "is_about_them": [11,"bool"],
+      "taken_back_at": [12,"string"]
     },
     "Approval.Change": {
       "in_which": [1,"string"],
@@ -1058,7 +1062,8 @@
       "may_ask_back": [4,"bool"],
       "may_hand_over": [5,"bool"],
       "may_stop": [6,"bool"],
-      "may_move": [7,"bool"]
+      "may_move": [7,"bool"],
+      "may_take_back": [8,"bool"]
     },
     "DecideRequest": {
       "area": [1,"string"],
@@ -1067,7 +1072,9 @@
       "reason": [4,"string"],
       "wanted": [5,"Struct"],
       "goes_at": [6,"string"],
-      "came_again": [7,"int64"]
+      "came_again": [7,"int64"],
+      "may_take_back": [8,"bool"],
+      "same_again": [9,"bool"]
     },
     "Decided": {
       "outcome": [1,"string"],

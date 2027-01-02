@@ -853,6 +853,7 @@ message Inbox {
     // One of: not_proven, failed.
     optional string mail_sender = 19;
     bool has_came_again = 20;
+    optional string counts_at = 21;
 
     message Amount {
       string value = 1;
@@ -1175,7 +1176,7 @@ message Answered {
 
 message InputProblem {
   // One of: not_found, not_here, not_asked, not_yet, own, wanted, kept_out, reason_missing, question_missing, too_long,
-  // bad_character, wanted_with_yes, wanted_unusable, said_before, too_many_questions, no_stand_in, no_later,
+  // bad_character, wanted_with_yes, wanted_unusable, said_before, not_said, too_many_questions, no_stand_in, no_later,
   // time_wrong, time_over, time_too_late, answer_refused, content_refused, unknown_field, unknown_group, file_empty,
   // file_too_large, file_kind, file_name, file_refused, file_not_looked_at, came_again, changed, used_before, said_no,
   // nobody_answered, withdrawn, stopped.
@@ -1304,6 +1305,8 @@ message Approval {
   Promised promised = 79;
   repeated Danger danger = 80;
   Moving moving = 81;
+  optional string counts_at = 82;
+  int64 take_back_seconds = 83;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1717,6 +1720,7 @@ message Approval {
       optional string channel = 9;
       string saw = 10;
       bool is_about_them = 11;
+      optional string taken_back_at = 12;
     }
   }
 
@@ -1752,6 +1756,7 @@ message Approval {
     bool may_hand_over = 5;
     bool may_stop = 6;
     bool may_move = 7;
+    bool may_take_back = 8;
   }
 }
 
@@ -1764,6 +1769,8 @@ message DecideRequest {
   google.protobuf.Struct wanted = 5;
   optional string goes_at = 6;
   optional int64 came_again = 7;
+  optional bool may_take_back = 8;
+  optional bool same_again = 9;
 }
 
 message Decided {

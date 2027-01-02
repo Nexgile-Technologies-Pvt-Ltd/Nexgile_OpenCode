@@ -41,8 +41,8 @@ describe('the list', () => {
     expect(status).toBe(200)
     expect(body).toMatchObject({ next: null, roles: expect.arrayContaining(['approver', role]) })
     expect(body.entries).toEqual([
-      { kind: 'question', id: question, title: 'Which address is right?', effect: null, amount: null, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), goesAt: null, isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false, isTalk: false, isFarAbove: false, mailSender: null, hasCameAgain: false },
-      { kind: 'approval', id: later, title: 'Book the refund', effect: 'final', amount: { value: '800.00', currency: 'EUR' }, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), goesAt: null, isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false, isTalk: false, isFarAbove: false, mailSender: null, hasCameAgain: false },
+      { kind: 'question', id: question, title: 'Which address is right?', effect: null, amount: null, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), goesAt: null, countsAt: null, isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false, isTalk: false, isFarAbove: false, mailSender: null, hasCameAgain: false },
+      { kind: 'approval', id: later, title: 'Book the refund', effect: 'final', amount: { value: '800.00', currency: 'EUR' }, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), goesAt: null, countsAt: null, isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false, isTalk: false, isFarAbove: false, mailSender: null, hasCameAgain: false },
     ])
     expect((await get(mia, '/inbox/count')).body).toEqual({ waiting: 2, yours: 2, later: 0, unknown: 0 })
   })
@@ -450,8 +450,11 @@ describe('a decision', () => {
     const id = await askApproval(program, { role, twoPeople: true })
     for (let i = 0; i < 2; i++) expect((await post(mia, `/approvals/${id}/decide`, { answer: 'yes' })).body).toMatchObject({ outcome: 'taken', approval: { state: 'open', peopleNeeded: 2, you: { may: false, why: 'said_yes' } } })
     expect((await get(mia, '/inbox')).body.entries).toMatchObject([{ id, hasSaidYes: true }])
-    expect((await post(mia, `/approvals/${id}/decide`, { answer: 'no', reason: 'Wait.' })).body).toMatchObject({ outcome: 'refused', problem: { code: 'said_before' } })
     expect((await post(bob, `/approvals/${id}/decide`, { answer: 'yes' })).body).toMatchObject({ outcome: 'taken', approval: { state: 'given' } })
+    // whoever has said yes first thinks again, and one no ends it
+    const other = await askApproval(program, { role, twoPeople: true })
+    for (const body of [{ answer: 'yes' }, { answer: 'no', reason: 'Wait.' }]) expect((await post(mia, `/approvals/${other}/decide`, body)).body.outcome).toBe('taken')
+    expect((await post(bob, `/approvals/${other}/decide`, { answer: 'yes' })).body).toMatchObject({ outcome: 'late', approval: { state: 'refused' } })
   })
 
   test('what a person cannot send: a no without a reason, a yes with a wish, a text that is too long, another answer', async () => {
@@ -566,7 +569,7 @@ describe('equal small ones', () => {
     const [one, two, three, large] = [await small(role), await small(role), await small(role), await askApproval(program, { role })]
     await post(bob, `/approvals/${two}/decide`, { answer: 'no', reason: 'Not this one.' })
     const { body } = await post(mia, '/approvals/decide-together', { approvals: [one, two, three, large], answer: 'yes' })
-    expect(body.results).toEqual([{ id: one, outcome: 'taken', problem: null }, { id: two, outcome: 'late', problem: null }, { id: three, outcome: 'taken', problem: null }, { id: large, outcome: 'not_together', problem: null }])
+    expect(body.results).toEqual([{ id: one, outcome: 'taken', problem: null, countsAt: null }, { id: two, outcome: 'late', problem: null, countsAt: null }, { id: three, outcome: 'taken', problem: null, countsAt: null }, { id: large, outcome: 'not_together', problem: null, countsAt: null }])
     expect((await get(mia, `/approvals/${two}`)).body.state).toBe('refused')
     expect((await get(mia, `/approvals/${large}`)).body.state).toBe('open')
     const more = await small(role)

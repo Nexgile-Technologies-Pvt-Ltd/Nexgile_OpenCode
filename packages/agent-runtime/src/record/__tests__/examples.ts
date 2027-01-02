@@ -264,6 +264,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'approval.said', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711' },
   { type: 'approval.said', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: 'teams' },
   { type: 'approval.said', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: null, goesAt: '2027-01-20T09:00:00.000Z' },
+  { type: 'approval.taken_back', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', said: 'yes', channel: null },
   {
     type: 'approval.decided',
     v: 1,

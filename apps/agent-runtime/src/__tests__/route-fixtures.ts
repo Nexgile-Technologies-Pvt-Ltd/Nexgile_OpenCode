@@ -1594,6 +1594,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'approvals.now': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/now` }) },
   'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
   'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
+  'approvals.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program, _, caller) => {
+    const id = await askApproval(program)
+    // whoever may not decide is refused here, and has nothing to take back
+    if (caller) await program.runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: caller.id, answer: 'yes', reason: null, mayTakeBack: true })
+    return { path: `/api/v1/areas/finance/approvals/${id}/take-back` }
+  } },
   'approvals.hand_over': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program, { standIn: 'finance-head' })}/hand-over` }) },
   'approvals.steps': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/steps` }) },
   // an empty list for whoever cannot decide it
@@ -1607,6 +1613,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_page.code': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'code') },
   'outside_page.open': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'open', { code: '000000' }) },
   'outside_page.get': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '') },
+  'outside_page.take_back': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/take-back') },
   'outside_page.answer': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/answer', { form: { address: 'new' } }) },
   'outside_page.add_file': { who: 'anyone', status: 200, request: async (program) => ofPage(program, '/files?field=letter&name=letter.txt', BYTES) },
   'outside_page.file': { who: 'anyone', status: 200, request: fileOfPage },

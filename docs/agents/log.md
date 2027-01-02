@@ -296,6 +296,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
 | `people.no_address` | warn | A person has no email address, so nobody can write to them. The page Problems names them (`mail.not_reached`) | Enter it in your sign-in service |
 | `people.mails_failed`, `people.round_failed`, `people.area_failed`, `people.step_failed` | warn | The round over approvals, questions, reminders and emails did not work | Nothing |
+| `people.not_in_time` | warn | A yes or a no that waited in case [somebody takes it back](approvals.md#i-have-pressed-the-wrong-one) could not be counted to the second | Nothing. The next round counts it |
 | `people.roles_failed` | warn | A role that somebody had for a time, and that has ended, could not be taken out of the list yet | Nothing. The next round does it |
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |

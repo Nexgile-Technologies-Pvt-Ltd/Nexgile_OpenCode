@@ -286,12 +286,12 @@ export interface Word {
 }
 
 /** They have answered. `address`: as the request has it, which can be a sign. */
-export async function answeredOutside(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, one: OutsideRow, address: string, saw: string, now: Date, word?: Word): Promise<void> {
+export async function answeredOutside(deps: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, one: OutsideRow, address: string, saw: string, now: Date, { word, turn = 0 }: { word?: Word | undefined; /** Of their words, when they have taken one back. */ turn?: number } = {}): Promise<void> {
   await endOutside(tx, one.id, { state: 'answered', at: now })
   if (word) await noteOutsideWord(tx, { id: one.id, runId: row.runId }, { said: word.said, answer: word.kept })
   const said = { type: 'outside.answered', outsideId: one.id, address, openedAt: (one.openedAt ?? now).toISOString(), saw } as const
   await deps.record.appendIn(tx, {
-    scope: scopeOf(tx, row), eventKey: `outside.answered:${one.id}`, actor: { kind: 'person', id: outsidePerson(one.id) },
+    scope: scopeOf(tx, row), eventKey: `outside.answered:${one.id}${turn === 0 ? '' : `:${turn}`}`, actor: { kind: 'person', id: outsidePerson(one.id) },
     event: word ? { ...said, v: 2, about: kindOf(row), askedId: row.id, said: word.said, answer: word.answer, reason: word.reason } : { ...said, v: 1 },
   })
 }

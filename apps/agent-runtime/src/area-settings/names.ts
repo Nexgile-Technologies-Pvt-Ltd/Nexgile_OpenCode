@@ -35,6 +35,7 @@ export const SETTINGS_OF_PAGES = {
   runQuestions: 'one',
   schedules: 'many',
   secrets: 'many',
+  takeBackSeconds: 'one',
   tellsSources: 'one',
   tellsUse: 'one',
   tellsWhoChanged: 'one',

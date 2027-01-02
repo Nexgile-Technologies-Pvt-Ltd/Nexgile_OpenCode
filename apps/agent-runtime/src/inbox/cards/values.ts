@@ -54,6 +54,11 @@ export class CardWriter {
     return day(new Date(at)) === day(this.now) ? this.format({ timeStyle: 'short' }, new Date(at)) : this.moment(at)
   }
 
+  /** `09:14:05`, for what happens in some seconds. */
+  second(at: Date | string): string {
+    return this.format({ timeStyle: 'medium' }, new Date(at))
+  }
+
   /** The day of a moment, where people are. */
   dayOf(at: Date | string): string {
     return this.format({ dateStyle: 'medium' }, new Date(at))

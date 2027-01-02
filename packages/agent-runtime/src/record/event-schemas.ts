@@ -948,6 +948,17 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       goesAt: time.nullable(),
     }),
   },
+  'approval.taken_back': {
+    1: z.strictObject({
+      type: z.literal('approval.taken_back'),
+      v: v1,
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      said: z.enum(['yes', 'no']),
+      channel: name.nullable(),
+    }),
+  },
   'approval.decided': {
     1: z.strictObject({
       type: z.literal('approval.decided'),

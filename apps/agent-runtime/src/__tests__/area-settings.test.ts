@@ -84,6 +84,7 @@ describe('the kinds', () => {
     ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
+    takeBackSeconds: [0, 600],
     connectionChoices: [
       { choices: { north: { connection: 'supplier-north' } } },
       { title: 'Supplier', usual: 'south', starts: { 'finance.order.new-letter': 'north' }, choices: { north: { title: 'North', connection: 'supplier-north', for: { roles: ['purchasing-head'], keys: ['key-1'] } }, south: { connection: 'supplier-south' } } },

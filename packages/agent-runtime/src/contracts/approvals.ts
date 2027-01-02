@@ -407,7 +407,9 @@ export interface Approval {
   decisions: ApprovalDecision[]
   /** Everybody who has to has said yes for this time. It is `open` until then, and `given` after that. */
   goesAt?: Time
-  /** It was put off, and its time went by without it. Ask anew: that is another approval, although nothing is different. */
+  /** Everybody who has to has decided, and whoever did can take it back until then. It is `open` until then. */
+  countsAt?: Time
+  /** It was put off, and its time went by without it, or whoever said yes has taken it back. Ask anew: that is another approval, although nothing is different. */
   asksAgain?: true
 }
 
@@ -452,13 +454,26 @@ export interface Approvals extends RunsTime {
    * `goesAt`: a yes for a later time. The approval stays `open` until then, and until then those who may decide can say no after all, and whoever has
    * said yes can name another time. Null: at once. Left out by somebody who has said yes before, their time stays.
    *
-   * - Repeat: the same person with the same answer changes nothing. When it is decided, over or withdrawn already, `late`.
+   * `mayTakeBack`: what they say counts after the time that the area gives for it, and until then `takeBack` makes it as if they had not said it (`countsAt`). Without it, at once.
+   *
+   * `sameAgain`: they have said this already, and do not want to wait until it counts. It is no new answer: when what they said does not stand any more, nothing is decided (`not_said`).
+   *
+   * - Repeat: the same person with the same answer changes nothing, and without `mayTakeBack` it counts now. When it is decided, over or withdrawn already, `late`.
    * - Restart: a decision that was answered is there, and the signal reaches the run also when the process stopped in between.
    * - Cancel: an approval of a canceled run is `late`.
    */
-  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: Time | null }): Promise<
+  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; goesAt?: Time | null; mayTakeBack?: boolean; sameAgain?: boolean }): Promise<
     { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }
   >
+
+  /**
+   * A person takes back what they said, as long as nothing has come of it. Then the approval is open again, or the run asks anew (`asksAgain`). `late`: it is too late.
+   *
+   * - Repeat: changes nothing.
+   * - Restart: what was taken back before the action was claimed is never done.
+   * - Cancel: an approval of a canceled run is `late`.
+   */
+  takeBack?(input: { areaId: string; approvalId: string; person: string }): Promise<{ kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }>
 
   /**
    * Uses a given approval for its one action. Of two calls at the same moment, one gets `ok`.
@@ -469,7 +484,7 @@ export interface Approvals extends RunsTime {
    * - Cancel: does not concern it.
    */
   use(input: { areaId: string; approvalId: string; runId: string; requestKey: string; digest: string }): Promise<
-    { kind: 'ok'; people: string[] } | { kind: 'open' } | { kind: 'refused'; problem: Problem }
+    { kind: 'ok'; people: string[] } | { kind: 'open' } | /** It was taken back, or its time went by: ask anew. */ { kind: 'again'; message: string } | { kind: 'refused'; problem: Problem }
   >
 
   /**

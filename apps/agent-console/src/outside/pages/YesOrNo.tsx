@@ -1,4 +1,4 @@
-/** The answer to an approval: yes, or no with a reason. It counts once, so it is chosen first and then sent. */
+/** The answer to an approval: yes, or no with a reason. It is chosen first and then sent, and counts some seconds later where the area says so. */
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { SendingNotice } from '../../inbox/pages/SendingNotice.tsx'
@@ -9,21 +9,23 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { lengthIn } from '../../ui/time.ts'
 
 export interface YesOrNoProps {
   /** Chosen when it opens. */
   begins: 'yes' | 'no' | null
   /** What stood in the email, in place of "Yes" and "No". */
   words: { yes: string | null; no: string | null }
+  takeBackSeconds: number
   at: number | null
   refresh(): Promise<void>
   onTaken(): void
   send(answer: 'yes' | 'no', reason: string | null): Promise<{ outcome: 'taken' | 'late' | 'refused'; problem: { code: string; say?: string | undefined } | null }>
 }
 
-export function YesOrNo({ begins, words, at, refresh, onTaken, send: ask }: YesOrNoProps) {
+export function YesOrNo({ begins, words, takeBackSeconds, at, refresh, onTaken, send: ask }: YesOrNoProps) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   const { state, send } = useSend(refresh)
   const id = useId()
   const reason = useRef<HTMLTextAreaElement>(null)
@@ -76,7 +78,7 @@ export function YesOrNo({ begins, words, at, refresh, onTaken, send: ask }: YesO
             </p>
           )}
         </div>
-        <p className="text-label">{t('answer.forGood')}</p>
+        <p className="text-label">{takeBackSeconds > 0 ? t('answer.forGood.later', { time: lengthIn(language, takeBackSeconds * 1000) }) : t('answer.forGood')}</p>
         <Button type="submit" look="main" disabled={isOff}>
           {t('inbox.question.send')}
         </Button>

@@ -82,6 +82,13 @@ export const agoIn = (language: Language, ms: number): string => relativeIn(lang
 /** `in 3 minutes` */
 export const aheadIn = (language: Language, ms: number): string => relativeIn(language, ms, 1)
 
+/** `5 seconds`, `1 minute`, `90 seconds`: how long something takes, in words. */
+export function lengthIn(language: Language, ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  const isMinutes = seconds >= 60 && seconds % 60 === 0
+  return new Intl.NumberFormat(tagOf(language), { style: 'unit', unit: isMinutes ? 'minute' : 'second', unitDisplay: 'long' }).format(isMinutes ? seconds / 60 : seconds)
+}
+
 function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
   // never "0 seconds ago": what happened this moment was a second ago
   const seconds = Math.max(Math.round(ms / 1000), 1)

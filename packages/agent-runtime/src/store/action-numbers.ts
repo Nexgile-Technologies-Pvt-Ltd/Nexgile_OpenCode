@@ -1,6 +1,7 @@
 /** From a number in another system to the actions that it is about, and to who let them happen (0286_action_numbers). */
 import type { AttemptState } from '../contracts/index.ts'
-import { all, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { isLastWord } from './inbox-for.ts'
+import { all, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatFit } from './run-filter.ts'
 import type { RunFilter } from './runs.ts'
 
@@ -41,7 +42,7 @@ export async function findActions(tx: AreaTx, { number, limit, ...who }: { numbe
     select a.id, a.run_id as "runId", r.package, a.action, a.state, a.contradiction ->> 'kind' as contradiction, coalesce(a.ended_at, a.sent_at, a.claimed_at) as at, case when a.note #>> '{by,kind}' = 'agent' then a.note #>> '{by,id}' end as agent,
       (select s.for_person from starts s where s.area_id = a.area_id and s.run_id = a.run_id) as "forPerson",
       exists (select 1 from action_attempts u where u.area_id = a.area_id and u.undoes = a.id and u.state = 'done') as "isUndone",
-      coalesce((select jsonb_agg(jsonb_build_object('person', d.person_id, 'at', d.at) order by d.at, d.id) from approvals p join decisions d on d.area_id = p.area_id and d.approval_id = p.id and d.answer = 'yes'
+      coalesce((select jsonb_agg(jsonb_build_object('person', d.person_id, 'at', d.at) order by d.at, d.id) from approvals p join decisions d on d.area_id = p.area_id and d.approval_id = p.id and d.answer = 'yes' and ${isLastWord(partOf(tx))}
         where p.area_id = a.area_id and p.run_id = a.run_id and p.state = 'used' and p.used_by = a.request_key), '[]')::text as "approvedBy"
     from found f join action_attempts a on a.area_id = ${tx.area} and a.id = f.id join runs r on r.area_id = a.area_id and r.id = a.run_id
     order by at desc, a.id desc limit ${most}`

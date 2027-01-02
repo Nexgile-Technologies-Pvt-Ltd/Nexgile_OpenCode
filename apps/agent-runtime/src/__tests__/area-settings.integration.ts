@@ -361,6 +361,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   channels: { key: 'telegram', value: { agents: ['help-desk.clerk'] } },
   checks: { value: { prices: { away: 'ask' } } },
   confirmWithinDays: { value: 7 },
+  takeBackSeconds: { value: 20 },
   connectionChoices: { key: 'letters_shop', value: { title: 'Shop', usual: 'north', choices: { north: { title: 'North', connection: 'shop-north' }, south: { connection: 'shop-south', for: { roles: ['administrator'] } } } } },
   connections: { key: 'shop', value: { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' } },
   content: { value: { places: { to_model: { email: 'hide' } } } },

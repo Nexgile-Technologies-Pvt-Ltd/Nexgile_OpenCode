@@ -32,7 +32,7 @@ test('a day with its time counts as the clock of the person shows it, and what c
 })
 
 test('an answer that got lost is there when exactly this was said', () => {
-  const said = (answer: 'yes' | 'no', goesAt: string | null, isMine = true) => ({ decisions: [{ person: 'Ben', isMine, answer, goesAt, reason: null, wanted: null, role: 'finance-lead', at: LATEST, channel: null, isAboutThem: false, saw: '' }] })
+  const said = (answer: 'yes' | 'no', goesAt: string | null, isMine = true, takenBackAt: string | null = null) => ({ decisions: [{ person: 'Ben', isMine, answer, goesAt, takenBackAt, reason: null, wanted: null, role: 'finance-lead', at: LATEST, channel: null, isAboutThem: false, saw: '' }] })
   expect(isSaid(said('yes', null), { answer: 'yes', goesAt: null })).toBe(true)
   expect(isSaid(said('yes', '2027-01-22T08:00:00Z'), { answer: 'yes', goesAt: '2027-01-22T08:00:00.000Z' })).toBe(true)
   // the yes of before, with the time that the person wanted to change
@@ -41,4 +41,5 @@ test('an answer that got lost is there when exactly this was said', () => {
   expect(isSaid(said('yes', '2027-01-22T08:00:00.000Z'), { answer: 'no', goesAt: null })).toBe(false)
   expect(isSaid(said('no', null), { answer: 'no', goesAt: null })).toBe(true)
   expect(isSaid(said('yes', null, false), { answer: 'yes', goesAt: null })).toBe(false)
+  expect(isSaid(said('yes', null, true, LATEST), { answer: 'yes', goesAt: null })).toBe(false)
 })

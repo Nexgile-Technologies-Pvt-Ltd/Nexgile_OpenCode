@@ -190,7 +190,6 @@ describe('the time', () => {
     // it still waits for the second one: in the inbox, and with its reminders
     expect((await now(a)).goesAt).toBeUndefined()
     expect((await inbox('ben', LEADS)).some(({ id }) => id === a.id)).toBe(true)
-    expect(codeOf(await no(a, 'ada'))).toBe('said_before')
     expect(await yes(a, 'ben', early)).toMatchObject({ kind: 'taken', approval: { state: 'open', goesAt: late } })
     // the first of them has no wish of their own any more
     expect(await yes(a, 'ada', null)).toMatchObject({ kind: 'taken', approval: { state: 'open', goesAt: early } })
@@ -232,7 +231,7 @@ describe('a time that went by', () => {
     expect(codeOf(await use(soon))).toBe('ok')
     w.clock.forward(1)
     await clockwork.lookAt('finance')
-    expect([await now(late), told(late), codeOf(await use(late))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), ['withdrawn'], 'withdrawn'])
+    expect([await now(late), told(late), codeOf(await use(late))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), ['withdrawn'], 'again'])
     expect(await w.notices(late.id)).toContain('not_done ada')
     const again = await w.approvals.ask(late.request)
     expect([again.approvalId === late.id, again.state, again.decisions]).toEqual([false, 'open', []])
@@ -264,7 +263,7 @@ describe('a time that went by', () => {
     await w.take('cora', 'finance-lead')
     w.clock.forward(HOUR)
     await clockwork.lookAt('finance')
-    expect([await now(a), codeOf(await use(a))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), 'withdrawn'])
+    expect([await now(a), codeOf(await use(a))]).toEqual([expect.objectContaining({ state: 'withdrawn', asksAgain: true }), 'again'])
     expect((await w.approvals.ask(a.request)).state).toBe('open')
   })
 })

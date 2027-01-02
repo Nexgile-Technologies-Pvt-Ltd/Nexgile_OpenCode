@@ -572,6 +572,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (event.moreNeeded > 0) return say('plain', sentence('runs.story.saidYesFirst', { ...values, count: event.moreNeeded }), fact('runs.fact.goesAt', at), ...more)
       return at !== null ? say('good', sentence('runs.story.saidYesLater', { ...values, at }), ...more) : say('good', sentence('runs.story.saidYes', values), ...more)
     }
+    case 'approval.taken_back':
+      return say('plain', sentence(event.said === 'yes' ? 'runs.story.tookYesBack' : 'runs.story.tookNoBack', { who: words.person(event.person), tool: toolOf(event.requestKey) }), fact('runs.fact.channel', words.channels([event.channel])))
     case 'approval.decided': {
       const tool = toolOf(event.requestKey)
       const people = words.list(event.people.map(words.person))

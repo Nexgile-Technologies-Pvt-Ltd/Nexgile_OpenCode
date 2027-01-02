@@ -11,6 +11,7 @@ Nobody outside is asked until an administrator allows it. The area has the part 
 3. **Send me the code.** Six digits come to that same address. They are good for 15 minutes, and only the newest ones count.
 4. **Type the code.** The page opens in this browser for an hour. It shows the question, the files that belong to it, and the form.
 5. **Answer.** The page says that the answer has arrived, and after a yes or a no which of the two it was. From then on the link opens no question any more.
+6. **It was the wrong one?** After a yes or a no the page has **Take it back**, for as long as the company [gives for it](approvals.md#i-have-pressed-the-wrong-one), and when others have to answer too, until they have. Then the same page asks you once more. An answer to a question counts at once.
 
 An email that was passed on to a colleague does not help the colleague: the code goes to the address that was asked. The same holds for every program that opens links in emails to look at them. It sees the door and nothing else, and it answers nothing. However often it opens the link, and also when it writes the address anew, such as in small letters, the link of the person stays open.
 
@@ -203,6 +204,7 @@ Each step is an event of the run, with its time:
 | `outside.answered` | At which address, when the page was opened, and what stood on it, word for word. With a rule also yes or no, the group, and the answer or the reason |
 | `outside.ended` | They can answer no more and have not: taken back and by whom, over, closed, not needed, or the email did not arrive |
 | `approval.said`, `question.answered` | The answer, as for everybody. The person is `outside:` with the number of the invitation. With a rule it is written once, with the answer that settled it |
+| `approval.taken_back` | They have taken their yes or their no back before it counted |
 
 Addresses, names and words are encrypted with the key of the case, as everything that a person wrote ([record.md](record.md)). They go with the [personal data of the case](record.md#delete-the-personal-data-of-one-case). Links and codes are nowhere in the clear: a code is kept as a digest and the secret of a link encrypted, because the reminder needs it. Neither stands in a log.
 

@@ -6,9 +6,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import {
-  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, cameAgainOf, countCameAgain, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, giveApprovalBack, holdLiveInbox,
+  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, cameAgainOf, countCameAgain, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, holdApproval, giveApprovalBack, holdLiveInbox,
   type InboxQuestion, listApprovalsAlike, listApprovalsOfRequest, listDue, listInbox, listLiveApprovals, listOpenQuestions, listQuestionFiles, listQuestionsAbout,
-  listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, putApprovalForward, putApprovalOff, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
+  listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, openAgain, putApprovalForward, putApprovalOff, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
 } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -49,6 +49,8 @@ class Plain {
   readonly approvals: Approval[] = []
   readonly questions: Question[] = []
   readonly saidYes: Array<{ approvalId: string; person: string }> = []
+  /** How often Ada has said something about each of them: yes, or that she takes it back. */
+  readonly turns = new Map<string, number>()
   constructor(private readonly runs: ReturnType<typeof runsOf>) {}
 
   /** Of the times that are equal, the id decides. */
@@ -65,7 +67,7 @@ class Plain {
   alike(id: string): string[] {
     const this_ = this.approvals.find((one) => one.id === id)!
     const workflowOf = (runId: string) => this.runs.find((run) => run.id === runId)!.workflow
-    const alike = this.approvals.filter((one) => one.state === 'open' && one.goesAt === null && one.role === this_.role && one.rule === this_.rule && one.effect === this_.effect && workflowOf(one.runId) === workflowOf(this_.runId))
+    const alike = this.approvals.filter((one) => one.state === 'open' && one.goesAt === null && one.countsAt === null && one.role === this_.role && one.rule === this_.rule && one.effect === this_.effect && workflowOf(one.runId) === workflowOf(this_.runId))
     // the one itself is there however many there are, and stands first
     return [...alike.filter((one) => one.id === id), ...Plain.order(alike.filter((one) => one.id !== id), (one) => one.deadlineAt)].map((one) => one.id)
   }
@@ -78,11 +80,12 @@ class Plain {
 
   inbox({ personId, who, withAskedBack = true, kinds, goesOut = false, until, search, after, limit = 100 }: InboxQuestion) {
     const goesAtOf = (row: Row) => (isApproval(row) ? row.goesAt : null)
-    const untilOf = (row: Row) => goesAtOf(row) ?? (row.standInAskedAt === null ? row.deadlineAt : row.endsAt)
+    const countsAtOf = (row: Row) => (isApproval(row) ? row.countsAt : null)
+    const untilOf = (row: Row) => goesAtOf(row) ?? countsAtOf(row) ?? (row.standInAskedAt === null ? row.deadlineAt : row.endsAt)
     const found = this.all().filter((row) => {
       const isAsked = (row.role !== null && who.includes(row.role)) || (row.standInAskedAt !== null && row.standIn !== null && who.includes(row.standIn))
       if (row.state !== 'open' || !(isAsked || (!isApproval(row) && withAskedBack && row.toPeople?.includes(personId)))) return false
-      if ((goesAtOf(row) !== null) !== goesOut) return false
+      if (((goesAtOf(row) ?? countsAtOf(row)) !== null) !== goesOut) return false
       if (kinds && !kinds.includes(isApproval(row) ? 'approval' : 'question')) return false
       if (until && untilOf(row) >= until) return false
       if (after && !(untilOf(row) > after.until || (untilOf(row).getTime() === after.until.getTime() && row.id > after.id))) return false
@@ -93,7 +96,7 @@ class Plain {
       effect: isApproval(row) ? row.effect : null, amount: isApproval(row) ? row.amount?.value ?? null : null, currency: isApproval(row) ? row.amount?.currency ?? null : null,
       askedAt: row.askedAt, until: untilOf(row), endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
       isOwn: isApproval(row) && (row.wantedBy.includes(personId) || (row.ownAllowed === null && row.notBy.includes(personId))),
-      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null, hasCameAgain: hasCame(row.runId),
+      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), countsAt: countsAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null, hasCameAgain: hasCame(row.runId),
     }))
   }
 }
@@ -140,7 +143,7 @@ class World {
       // the table holds at most one of them that can be used
       if (!ended && plain.approvals.some((one) => one.runId === row.runId && one.digest === row.digest && (one.state === 'open' || one.state === 'given'))) return
       await addApproval(tx, row, ended ?? undefined)
-      plain.approvals.push({ ...row, ...end, state: ended?.state ?? 'open', handedOverBy: null, usedByKey: null, goesAt: null, passedOn: false })
+      plain.approvals.push({ ...row, ...end, state: ended?.state ?? 'open', handedOverBy: null, usedByKey: null, goesAt: null, countsAt: null, passedOn: false })
       return
     }
     const about = plain.approvals.filter((one) => one.state === 'open')
@@ -207,16 +210,31 @@ class World {
         row.signalDue = false
         return
       case 5: {
-        const answer = random.pick(['yes', 'ask_back'] as const)
-        if (row.state !== 'open' || plain.saidYes.some((one) => one.approvalId === row.id)) return
-        await addDecision(tx, { id: this.id('d'), approvalId: row.id, person: 'ada', answer, reason: null, wanted: null, role: null, ownReason: null, saw: '', seenDigest: '', asStandIn: false, at: now })
-        if (answer === 'yes') plain.saidYes.push({ approvalId: row.id, person: 'ada' })
+        const isSaid = plain.saidYes.find((one) => one.approvalId === row.id)
+        const answer = isSaid ? 'taken_back' : random.pick(['yes', 'ask_back'] as const)
+        if (row.state !== 'open') return
+        const turn = plain.turns.get(row.id) ?? 0
+        await addDecision(tx, { id: this.id('d'), approvalId: row.id, person: 'ada', answer, reason: null, wanted: null, role: null, ownReason: null, saw: '', seenDigest: '', asStandIn: false, turn, at: now })
+        if (answer !== 'ask_back') plain.turns.set(row.id, turn + 1)
+        if (isSaid) plain.saidYes.splice(plain.saidYes.indexOf(isSaid), 1)
+        else if (answer === 'yes') plain.saidYes.push({ approvalId: row.id, person: 'ada' })
         return
       }
       case 6: {
         if (random.below(4) === 0) {
           await putApprovalForward(tx, row.id)
           if (row.state === 'open') row.goesAt = null
+          return
+        }
+        if (random.below(3) === 0) {
+          // everybody has decided, and can take it back until then
+          await holdApproval(tx, row.id, nextAt)
+          if (row.state === 'open') Object.assign(row, { goesAt: null, countsAt: nextAt, nextAt })
+          return
+        }
+        if (random.below(3) === 0) {
+          await openAgain(tx, row.id, nextAt)
+          if (row.state === 'open') Object.assign(row, { goesAt: null, countsAt: null, nextAt })
           return
         }
         await putApprovalOff(tx, row.id, { goesAt: nextAt, at: now })

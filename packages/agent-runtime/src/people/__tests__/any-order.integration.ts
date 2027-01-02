@@ -11,7 +11,7 @@ import type { ApprovalRequest, Json } from '../../contracts/index.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import { countInbox, listInbox } from '../../store/index.ts'
 import { InboxClockwork, type Mail, MailDelayed, type Mailer, MailRefused, MOST_TRIES, namesOf } from '../index.ts'
-import { later, PlainInbox, type PlainNotice, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
+import { later, PlainInbox, TAKE_BACK, type PlainNotice, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, type PeopleWorld, reasonQuestion, refundRequest } from './world.ts'
 
 const [FIRST = 1, LAST = process.env.ANY_ORDER ? FIRST : 40] = (process.env.ANY_ORDER ?? '').split('-').filter(Boolean).map(Number)
@@ -54,6 +54,7 @@ const mailer: Mailer = {
 }
 beforeAll(async () => {
   w = await peopleWorld()
+  w.deps.takeBackMs = () => TAKE_BACK
   await w.sql`update people set email = null where id = 'dora'`
 })
 afterAll(() => w?.drop())
@@ -134,7 +135,8 @@ class Story {
     const given = random.pick([approval, ...this.plain.things.filter(({ state }) => state === 'given')])
     const isYes = random.below(100) < 75
     if (some < 24 || (!approval && !question)) return this.asks(near)
-    if (some < 48 && approval) return this.decides(approval, this.somebody(approval), isYes ? 'yes' : 'no')
+    if (some < 42 && approval) return this.decides(approval, this.somebody(approval), isYes ? 'yes' : 'no', random.below(2) === 0)
+    if (some < 48 && approval) return this.takesBack(given!)
     if (some < 53 && approval) {
       const person = this.somebody(approval)
       return { says: `${person} hands over ${approval.id}`, real: async () => ({ heard: codeOf(await w.approvals.handOver({ areaId: 'finance', approvalId: approval.id, person })) }), plain: (inbox) => inbox.handOver(approval.id, person) }
@@ -227,11 +229,22 @@ class Story {
     }
   }
 
-  private decides({ id }: Thing, person: string, answer: 'yes' | 'no'): Deed {
+  private decides({ id }: Thing, person: string, answer: 'yes' | 'no', mayTakeBack: boolean): Deed {
     return {
-      says: `${person} says ${answer} to ${id}`,
-      real: async () => ({ heard: codeOf(await w.approvals.decide({ areaId: 'finance', approvalId: id, person, answer, reason: answer === 'no' ? `${person} says no.` : null })) }),
-      plain: (inbox) => inbox.decide(id, person, answer),
+      says: `${person} says ${answer} to ${id}${mayTakeBack ? ', and may take it back' : ''}`,
+      real: async () => ({ heard: codeOf(await w.approvals.decide({ areaId: 'finance', approvalId: id, person, answer, reason: answer === 'no' ? `${person} says no.` : null, mayTakeBack })) }),
+      plain: (inbox) => inbox.decide(id, person, answer, mayTakeBack),
+    }
+  }
+
+  /** Mostly somebody who has said something. */
+  private takesBack({ id, words }: Thing): Deed {
+    const { random } = this
+    const person = words.length > 0 && random.below(100) < 85 ? random.pick(words).person : random.pick(this.plain.people).id
+    return {
+      says: `${person} takes back what they said to ${id}`,
+      real: async () => ({ heard: codeOf(await w.approvals.takeBack({ areaId: 'finance', approvalId: id, person })) }),
+      plain: (inbox) => inbox.takeBack(id, person),
     }
   }
 
@@ -503,7 +516,7 @@ class Story {
         asked: one.kind === 'approval' ? [one.role, one.standIn, one.needs, one.startedBy, one.ownAllowed, one.wantedBy, one.retries, one.neverBy] : [one.role, one.standIn, one.neverBy],
         // a question that was asked back ends with its approval, at the same moment: which of the two the clockwork finds first does not matter
         state: one.about && (one.state === 'over' || one.state === 'withdrawn') ? 'closed' : one.state,
-        reason: one.about ? null : one.reason, turn: one.turn, standInHalf: one.standInHalf, end: one.end, standInAsked: one.standInAsked, yes: [...one.yes].sort(), usedBy: one.usedBy, runWaits: one.runWaits,
+        reason: one.about ? null : one.reason, turn: one.turn, standInHalf: one.standInHalf, end: one.end, standInAsked: one.standInAsked, yes: [...one.yes].sort(), heldUntil: one.heldUntil, usedBy: one.usedBy, runWaits: one.runWaits,
       }])),
       notices: notices.map(({ about, word, person, state, tries, nextAt }) => `${about} ${word} ${person} ${state} ${tries}${state === 'waits' ? ` ${nextAt - this.now}` : ''}`).sort(),
       events: Object.entries(runs).map(([run, { events }]) => [run, [...events].sort()]),
@@ -514,24 +527,25 @@ class Story {
 
   private async real(): Promise<Record<string, unknown>> {
     const runs = Object.keys(this.plain.runs)
-    type Row = { id: string; state: string; reason: string | null; turn: Date; standInHalf: Date | null; end: Date; standInAsked: boolean; yes: string[] | null; usedBy: string | null; runWaits: boolean; isBack: boolean; asked: string }
+    type Row = { id: string; state: string; reason: string | null; turn: Date; standInHalf: Date | null; end: Date; standInAsked: boolean; yes: string[] | null; heldUntil: Date | null; usedBy: string | null; runWaits: boolean; isBack: boolean; asked: string }
     const rows = (await w.sql`
       select id, state, ended_reason as reason, due_at as turn, remind_stand_in_at as "standInHalf", ends_at as "end", stand_in_asked_at is not null as "standInAsked", used_by as "usedBy", signal_due as "runWaits", false as "isBack",
         jsonb_build_array(role, stand_in_role, people_needed, not_by, own_allowed is not null, wanted_by, retries, array(select p.id from people p where p.id = any(a.never_by) order by p.id))::text as asked,
-        array(select person_id from decisions d where d.area_id = a.area_id and d.approval_id = a.id and answer = 'yes' order by person_id) as yes
+        array(select person_id from decisions d where d.area_id = a.area_id and d.approval_id = a.id and answer = 'yes' and turn = (select max(turn) from decisions o where o.area_id = d.area_id and o.approval_id = d.approval_id and o.person_id = d.person_id and o.answer <> 'ask_back') order by person_id) as yes,
+        case when state = 'open' then counts_at end as "heldUntil"
       from approvals a where run_id in ${w.sql(runs)}
       union all
-      select id, state, ended_reason, due_at, remind_stand_in_at, ends_at, stand_in_asked_at is not null, null, signal_due, about_approval is not null, jsonb_build_array(role, stand_in_role, array(select p.id from people p where p.id = any(q.never_by) order by p.id))::text, null from questions q where run_id in ${w.sql(runs)}`) as Row[]
+      select id, state, ended_reason, due_at, remind_stand_in_at, ends_at, stand_in_asked_at is not null, null, signal_due, about_approval is not null, jsonb_build_array(role, stand_in_role, array(select p.id from people p where p.id = any(q.never_by) order by p.id))::text, null, null from questions q where run_id in ${w.sql(runs)}`) as Row[]
     const heard = new Map(runs.map((run) => [run, [] as string[]]))
     for (const { runId, name, value } of w.engine.told) {
       const [kind, id] = name.split(':') as [string, string]
       heard.get(runId)!.push(`${id} ${kind === 'approval' ? value : (value as { state: string }).state}`)
     }
     return {
-      things: Object.fromEntries(rows.map(({ id, asked, isBack, state, reason, turn, standInHalf, end, standInAsked, yes, usedBy, runWaits }) => [id, {
+      things: Object.fromEntries(rows.map(({ id, asked, isBack, state, reason, turn, standInHalf, end, standInAsked, yes, heldUntil, usedBy, runWaits }) => [id, {
         asked: JSON.parse(asked),
         state: isBack && (state === 'over' || state === 'withdrawn') ? 'closed' : state,
-        reason: isBack ? null : reason, turn: turn.getTime(), standInHalf: standInHalf?.getTime() ?? null, end: end.getTime(), standInAsked, yes: yes ?? [], usedBy, runWaits,
+        reason: isBack ? null : reason, turn: turn.getTime(), standInHalf: standInHalf?.getTime() ?? null, end: end.getTime(), standInAsked, yes: yes ?? [], heldUntil: heldUntil?.getTime() ?? null, usedBy, runWaits,
       }])),
       notices: (await noticesNow()).map(({ about, word, person, state, tries, nextAt }) => `${about} ${word} ${person} ${state ?? 'waits'} ${tries}${nextAt === null ? '' : ` ${nextAt.getTime() - this.now}`}`).sort(),
       events: await eventsNow(runs),
@@ -561,7 +575,7 @@ async function eventsNow(runs: string[]): Promise<Array<[string, string[]]>> {
   const said = rows.map(({ run, type, details: d }): [string, string] => {
     const [about, what] = type.split('.') as [string, string]
     const id = about === 'approval' ? d.approvalId : d.questionId
-    return [run, what === 'said' ? `said ${id} ${d.person} ${d.answer} ${d.moreNeeded}` : `${what} ${id}${what === 'asked' ? '' : ` ${d.result}`}`]
+    return [run, what === 'said' ? `said ${id} ${d.person} ${d.answer} ${d.moreNeeded}` : what === 'taken_back' ? `taken_back ${id} ${d.person} ${d.said}` : `${what} ${id}${what === 'asked' ? '' : ` ${d.result}`}`]
   })
   return runs.map((run) => [run, said.filter(([of]) => of === run).map(([, words]) => words).sort()])
 }

@@ -394,8 +394,8 @@ export class StoredComputers {
     if (!('act' in ready)) return looks({ does: wanted, end: 'refused', why: 'refusal' in ready ? ready.refusal : BEGUN_ANEW, ...why })
     const used = await approvals.use({ areaId, approvalId, runId, requestKey: call.key, digest: asked.digest })
     if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-    if (used.kind === 'refused') {
-      const { says, wrote } = whyNotGiven(used.problem)
+    if (used.kind !== 'ok') {
+      const { says, wrote } = whyNotGiven(used.kind === 'again' ? { code: 'withdrawn', message: used.message } : used.problem)
       return looks({ does: wanted, end: 'refused', why: `${says} So it was not done.`, wrote, ...why })
     }
     const said = await computers.act(id, box, { ...ready.act, by: 'agent', ...(seen.yes.seal !== FREE && { yes: seen.yes }) } as Parameters<Computers['act']>[2], signal)

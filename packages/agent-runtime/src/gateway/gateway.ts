@@ -101,7 +101,7 @@ import { gateOfProof, type ProofGate, type ProofWay } from './of-proof.ts'
 import { inputPutBack } from './put-back.ts'
 import { type ActionNames, type HeldForMorning, heldWords } from '../night-rest/index.ts'
 import { besideRefused, checkedOnItsWay, contentEvent, foundIn, heldInFiles } from './in-files.ts'
-import { AccessMissing, NotAtThisHour, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
+import { AccessMissing, AskedAnew, NotAtThisHour, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { addressesRefused } from './recipients.ts'
 import { languageRefused } from './their-language.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
@@ -891,7 +891,13 @@ export class Gateway implements ActionGateway {
       if (taken.kind === 'reads_alike' || taken.kind === 'key_reused' || (taken.kind === 'exists' && !(isOwn(p, taken.attempt) && taken.attempt.state === 'claimed'))) continue
 
       p.isNew = true
-      const attempt = await this.lastLook(p, tool, taken.attempt as LedgerAttempt, approval)
+      let attempt: LedgerAttempt
+      try {
+        attempt = await this.lastLook(p, tool, taken.attempt as LedgerAttempt, approval)
+      } catch (err) {
+        if (err instanceof AskedAnew) continue
+        throw err
+      }
       return this.answer(p, attempt.state === 'claimed' ? await this.carryOut(p, attempt, input.value) : await this.outcome(p, attempt), tool, input.value) // 11 and 12
     }
   }
@@ -2044,6 +2050,7 @@ export class Gateway implements ActionGateway {
     try {
       if (yes) {
         const used = await this.parts.approvals.use(yes)
+        if (used.kind === 'again') throw new AskedAnew('approval_refused', used.message)
         if (used.kind !== 'ok') throw new Refused('approval_refused', used.kind === 'open' ? 'This approval is not given yet.' : used.problem.message, undefined, undefined, undefined, used.kind === 'refused' && used.problem.code === 'said_no')
       }
       await this.stop(p, tool)

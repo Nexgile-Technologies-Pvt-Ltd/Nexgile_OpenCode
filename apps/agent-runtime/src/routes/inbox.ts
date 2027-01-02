@@ -69,6 +69,8 @@ const Entry = z.object({
   hasSaidYes: z.boolean(),
   /** Of what goes out later: when, and the list is in the order of this time. */
   goesAt: Time.nullable(),
+  /** Of what was decided a moment ago: until when whoever decided can take it back. It stands among what goes out later until then. */
+  countsAt: Time.nullable(),
   /** Something of it is far above the ones before. What, the approval itself says. */
   isFarAbove: z.boolean(),
   /** An email stands behind it, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. */
@@ -218,7 +220,11 @@ export const inboxRoutes = [
     summary: 'One approval: what will happen, the limits, the data behind it, what changed since the request before, what people said, and what the person who asks may do.',
     params: ApprovalPath,
     answer: ApprovalView,
-    handle: (ctx) => approvalOf(ctx, ctx.params.approval),
+    async handle(ctx) {
+      // it says how long a decision can be taken back, as an administrator may have said a moment ago at another copy
+      await ctx.runtime.areaSettings.look()
+      return await approvalOf(ctx, ctx.params.approval)
+    },
   }),
   route({
     id: 'approvals.now',
@@ -294,7 +300,7 @@ export const inboxRoutes = [
     method: 'POST',
     path: `${AREA}/approvals/:approval/decide`,
     who: PEOPLE,
-    summary: 'Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing. A yes for a later time can be changed, or stopped with a no, until that time.',
+    summary: 'Says yes to exactly what is shown, or no with a reason. The same answer a second time changes nothing. A yes for a later time can be changed, or stopped with a no, until that time. `approvals.take_back` takes back what was said, as long as nothing has come of it.',
     params: ApprovalPath,
     body: z.strictObject({
       answer: z.enum(['yes', 'no']),
@@ -305,13 +311,30 @@ export const inboxRoutes = [
       goesAt: z.iso.datetime({ offset: true }).nullable().optional(),
       /** With a yes: `cameAgain.came` of the approval as the person had it before them. Left out: nothing had come. When there is more by now, the yes is refused with `came_again`. */
       cameAgain: z.int().min(0).max(1_000).optional(),
+      /** It counts after the seconds that the area gives for it (`takeBackSeconds`), and until then the person can take it back. Left out, or false: it counts now, also when they have said it with `true` a moment ago. */
+      mayTakeBack: z.boolean().default(false),
+      /** They have said this already, and do not want to wait until it counts. It is no new answer: when it does not stand any more, because they took it back or said something else, nothing is decided (`not_said`). */
+      sameAgain: z.boolean().default(false),
     }),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: ApprovalAnswer,
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
-      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, here: programOf(caller), answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }), ...(body.cameAgain !== undefined && { cameAgain: body.cameAgain }) })
+      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, here: programOf(caller), answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null, ...(body.goesAt !== undefined && { goesAt: body.goesAt }), ...(body.cameAgain !== undefined && { cameAgain: body.cameAgain }), mayTakeBack: body.mayTakeBack, sameAgain: body.sameAgain })
       return await approvalAnswer(ctx, params.approval, result)
+    },
+  }),
+  route({
+    id: 'approvals.take_back',
+    method: 'POST',
+    path: `${AREA}/approvals/:approval/take-back`,
+    who: PEOPLE,
+    summary: 'Takes back the yes or the no that the person has said, as long as nothing has come of it: until it counts, until the second of two people has decided, until the time of a yes for later, and while the action has not gone out. Then it waits for people again, or the run asks for it anew. `late`: something has come of it. The record keeps both.',
+    params: ApprovalPath,
+    answer: ApprovalAnswer,
+    async handle(ctx) {
+      const { runtime, area, params, caller } = ctx
+      return await approvalAnswer(ctx, params.approval, await runtime.approvals.takeBack({ areaId: area, approvalId: params.approval, person: personOf(caller).id, here: programOf(caller) }))
     },
   }),
   route({
@@ -385,23 +408,25 @@ export const inboxRoutes = [
       approvals: z.array(Id).min(1).max(MOST_TOGETHER).refine((ids) => new Set(ids).size === ids.length, 'names one twice'),
       answer: z.enum(['yes', 'no']),
       reason: z.string().nullable().default(null),
+      /** As in `approvals.decide`. */
+      mayTakeBack: z.boolean().default(false),
     }),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
-    answer: z.object({ results: z.array(z.object({ id: Id, outcome: z.enum([...Outcome.options, 'not_together']), problem: Problem.nullable() })) }),
+    answer: z.object({ results: z.array(z.object({ id: Id, outcome: z.enum([...Outcome.options, 'not_together']), problem: Problem.nullable(), /** As in `approvals.get`. */ countsAt: Time.nullable() })) }),
     async handle(ctx) {
       const { runtime, area, body, caller } = ctx
       const person = personOf(caller).id
       const { approvals: together } = await alikeOf(runtime, area, await personHere(ctx), body.approvals[0]!, MOST_TOGETHER)
-      const results: Array<{ id: string; outcome: z.input<typeof Outcome> | 'not_together'; problem: z.input<typeof Problem> | null }> = []
+      const results: Array<{ id: string; outcome: z.input<typeof Outcome> | 'not_together'; problem: z.input<typeof Problem> | null; countsAt: Date | null }> = []
       for (const id of body.approvals) {
         if (!together.some((one) => one.id === id)) {
           // decided since the page was read, or never one of the list
           const view = await approvalView(runtime, area, person, id)
-          results.push({ id, outcome: view !== null && view.state !== 'open' ? 'late' : 'not_together', problem: null })
+          results.push({ id, outcome: view !== null && (view.state !== 'open' || view.countsAt !== null) ? 'late' : 'not_together', problem: null, countsAt: null })
           continue
         }
-        const result = await runtime.approvals.decide({ areaId: area, approvalId: id, person, here: programOf(caller), answer: body.answer, reason: body.reason })
-        results.push({ id, outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null })
+        const result = await runtime.approvals.decide({ areaId: area, approvalId: id, person, here: programOf(caller), answer: body.answer, reason: body.reason, mayTakeBack: body.mayTakeBack })
+        results.push({ id, outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, countsAt: result.kind === 'taken' && result.approval.countsAt !== undefined ? new Date(result.approval.countsAt) : null })
       }
       return { results }
     },
@@ -533,6 +558,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, hasCameAgain, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, hasCameAgain, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, run: runId,
 })

@@ -4,6 +4,7 @@
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import { tellOfAsked } from './inbox.ts'
+import { isLastWord } from './inbox-for.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** So many things are kept for one case while it has its run. A program that sends each change of an order would fill the record of that run otherwise. */
@@ -51,7 +52,7 @@ export async function lookAtYesOfCase(tx: AreaTx, caseId: string, at: Date): Pro
   await sqlOf(tx)`
     update approvals a set next_at = least(a.next_at, ${at}) from runs r
     where r.area_id = ${tx.area} and r.case_id = ${caseId} and a.area_id = r.area_id and a.run_id = r.id and a.state = 'open'
-      and exists (select 1 from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes')`
+      and exists (select 1 from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes' and ${isLastWord(partOf(tx))})`
 }
 
 /** Something came for the case: whoever is asked in one of its runs reads it at once, on the page and on a card in their chat program. */
@@ -68,7 +69,7 @@ export async function saidBeforeNews(tx: AreaTx, approvalId: string): Promise<bo
   return (await sqlOf(tx)<{ is: boolean }>`
     select exists (
       select 1 from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join cases c on c.area_id = r.area_id and c.id = r.case_id
-      join decisions d on d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes'
+      join decisions d on d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes' and ${isLastWord(partOf(tx))}
       where a.area_id = ${tx.area} and a.id = ${approvalId} and d.came_again < c.came_again) as is`)[0]!.is
 }
 
