@@ -7,6 +7,7 @@
  */
 import { useOwnTranslation } from './own-installation'
 import { usePageHeadingFocus } from './page-heading'
+import { shellTitle, useWholeTitle } from './titles'
 
 export interface SuspendedPageProps {
   orgName: string
@@ -17,11 +18,13 @@ export interface SuspendedPageProps {
 export function SuspendedPage({ orgName, others }: SuspendedPageProps) {
   const { t } = useOwnTranslation()
   const heading = usePageHeadingFocus()
+  const title = t('web.suspended.title', { orgName })
+  useWholeTitle(shellTitle(title, t('web.shell.productName')))
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-4 text-center font-sans">
       <div role="alert" className="flex max-w-md flex-col items-center gap-2">
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">
-          {t('web.suspended.title', { orgName })}
+          {title}
         </h1>
         <p className="text-label-sm text-foreground/70">{t('web.suspended.body')}</p>
       </div>

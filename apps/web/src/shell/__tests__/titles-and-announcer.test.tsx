@@ -189,6 +189,36 @@ describe.skipIf(launchProblem !== null)('titles, the announcer and the skip link
     }
   }, 60_000)
 
+  test('an organisation that gives no answer, and one that is suspended, do not keep the title of the page before', async () => {
+    const page = await browser!.newPage()
+    let isDown = true
+    const other = { orgId: '00000000-0000-4000-8000-0000000000a2', slug: 'globex-dev', name: 'Globex Dev', role: 'owner' }
+    const suspended = { orgId: '00000000-0000-4000-8000-0000000000a3', slug: 'initech-dev', name: 'Initech Dev', role: 'owner', suspended: true }
+    let currentOrgId = ACME_ID
+    try {
+      await page.route('**/api/v1/me', route => route.fulfill({ json: { ...SIGNED_IN, memberships: [...SIGNED_IN.memberships, other, suspended], currentOrgId } }))
+      await page.route('**/api/v1/me/current-org', async route => {
+        if (isDown) return route.abort()
+        currentOrgId = route.request().postDataJSON().orgId
+        return route.fulfill({ json: { currentOrgId } })
+      })
+      await page.goto(`${origin}/o/acme-dev/settings/members`)
+      await page.waitForFunction(title => document.title === title, `Members · Settings · Acme Dev · ${PRODUCT}`)
+
+      await go(page, '/o/globex-dev/settings/members')
+      await page.waitForFunction(title => document.title === title, `${words['web.titles.noAnswer']} · ${PRODUCT}`)
+      isDown = false
+      await page.getByRole('button', { name: words['web.shell.retry']! }).click()
+      await page.waitForFunction(title => document.title === title, `Members · Settings · Globex Dev · ${PRODUCT}`)
+
+      await go(page, '/o/initech-dev/settings/members')
+      await page.waitForFunction(title => document.title === title, `Initech Dev is suspended · ${PRODUCT}`)
+      expect(await announced(page)).toBe(`Initech Dev is suspended · ${PRODUCT}`)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   // Without the app's styles here: keyboard.e2e.ts checks that the link shows only while it has the focus
   test('the first Tab reaches "Skip to main content", from the focused heading too; Enter moves focus into main and keeps the address', async () => {
     const page = await browser!.newPage()
