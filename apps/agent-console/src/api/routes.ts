@@ -35460,7 +35460,7 @@ export interface OtherRoutes {
       place: string
     }
     query: undefined
-    body: Blob
+    body: Record<string, unknown>
     answer: unknown
   }
   /** You say that the person whom the bot gave this link is you. The answer is a page with a number that you write to the bot: until then nothing is linked. It is the target of a form, not of a script. */
