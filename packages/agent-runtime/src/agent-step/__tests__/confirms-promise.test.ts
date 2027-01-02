@@ -4,7 +4,7 @@ import type { Unfinished, WrittenText } from '@nexgile/agent-spec/unfinished'
 import type { ModelAnswer, ModelClient, ModelRequest } from '../../contracts/index.ts'
 import { type AgentStepRequest, type ChatAnswer, runAgentStep } from '../index.ts'
 import type { AnswerReader } from '../live-answer.ts'
-import { type Played, PlayedGateway, PlayedModel, readInvoice, says, services, stepRequest } from './support.ts'
+import { calls, type Played, PlayedGateway, PlayedModel, readInvoice, says, services, stepRequest } from './support.ts'
 
 const SENTENCE = 'As my colleague promised you, you get your 200 euros back.'
 const CONFIRMS = `Thank you for writing. ${SENTENCE} It takes three days.`
@@ -52,7 +52,12 @@ test('what it says again all the same, the person reads', async () => {
 
 test('where something of ours says so too, the answer is right', async () => {
   const { said, times, asked } = await talk([says(CONFIRMS)], { isTrue: true })
-  expect([said, times, asked]).toEqual([CONFIRMS, 1, [{ texts: [{ path: '', text: CONFIRMS }], observationIds: [] }]])
+  expect([said, times, asked]).toEqual([CONFIRMS, 1, [{ texts: [{ path: '', text: CONFIRMS }], observationIds: ['seen-before'] }]])
+})
+
+test('what it has just read in a system is looked at too: the promise can stand there', async () => {
+  const { asked } = await talk([says('', calls(['get-invoice', { number: 'R-1' }])), says(CONFIRMS)], { isTrue: true })
+  expect(asked.map(({ observationIds }) => observationIds)).toEqual([['seen-before', 'seen-1']])
 })
 
 test('nobody is asked about an answer that confirms nothing', async () => {

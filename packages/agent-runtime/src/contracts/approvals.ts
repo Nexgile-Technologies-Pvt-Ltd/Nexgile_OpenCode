@@ -275,6 +275,23 @@ export interface NotAttached {
   why: 'none' | 'unknown' | 'link'
 }
 
+/** A letter says that its writer speaks for somebody else, and no record that was read says that they may (docs/agents/for-somebody-else.md). */
+export interface SpeaksFor {
+  /** The sentences themselves, at most three, and so many more. */
+  sentences: string[]
+  more: number
+  /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+  isTheirs: boolean
+  /** `said`: they write that they may. `paper`: something that reads like a power of attorney came with the letter. Nobody has looked whether it is real. */
+  proof: 'said' | 'paper' | null
+  /** What the action does with things of the customer: it tells the writer something, or changes something. Null: neither, as far as anybody knows. */
+  does: 'tells' | 'changes' | null
+  /** What of the customer's record stands in its text. */
+  gives: string[]
+  /** What people call this customer: "Rosa Lamont (K-1002)". Null: nobody knows, or it was read with the access of a person. */
+  whose: string | null
+}
+
 /**
  * Somebody writes to us that somebody of ours has promised, said or approved something (`promisesSaid` of `@nexgile/agent-spec/claims`). It can be so, and it is
  * the word of whoever wants something.
@@ -413,6 +430,8 @@ export interface ApprovalRequest {
   promised?: SaidToBePromised
   /** A letter of the case says that something is attached, and nothing came with it. */
   notAttached?: NotAttached
+  /** Whoever wrote speaks for somebody else. `askedBy` is `speaks-for-check` when a person is asked because of it alone. */
+  speaksFor?: SpeaksFor
   /**
    * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
    * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`

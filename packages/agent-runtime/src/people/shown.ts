@@ -182,6 +182,19 @@ function notAttachedLines({ sentences, more, isTheirs, why }: NonNullable<Approv
   ]
 }
 
+/** Somebody writes for the customer, and nobody knows whether they may. */
+function speaksForLines({ sentences, more, isTheirs, proof, does, gives, whose }: NonNullable<ApprovalRequest['speaksFor']>): string[] {
+  const about = whose === null ? '' : `, ${line(whose)}`
+  return [
+    ...sentences.map((one) => `Written for somebody else: “${line(one)}”`),
+    ...(more > 0 ? [`  ${more} more such sentences`] : []),
+    ...(isTheirs ? ['Written for somebody else: it was read with the access of a person, so what was written is not shown'] : []),
+    `  ${proof === 'paper' ? 'A paper that reads like a power of attorney came with it, and nobody has looked whether it is real' : proof === 'said' ? 'They write that they may, and no record that was read says so' : 'No record that was read says that they may'}`,
+    ...(does === 'changes' ? [`  This changes something for the customer${about}`] : []),
+    ...(does === 'tells' ? [`  This tells them about the customer${about}: ${gives.map((one) => `“${line(one)}”`).join(', ')}`] : []),
+  ]
+}
+
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
   const size = ({ value, currency }: (typeof amounts)[number]): string => (currency === null ? line(value) : `${line(value)} ${line(currency)}`)
   return [
@@ -286,6 +299,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
+  if (request.speaksFor) lines.push(...speaksForLines(request.speaksFor))
   if (request.notAttached) lines.push(...notAttachedLines(request.notAttached))
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))

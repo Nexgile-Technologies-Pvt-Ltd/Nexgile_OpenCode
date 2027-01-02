@@ -176,7 +176,7 @@ export interface ActionGateway {
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult>
   /**
    * Which texts of an action that a later step asks for whoever gets it should not get like this: in another language than theirs, or with something in them
-   * that is for colleagues. Nothing is done and nothing is written down:
+   * that is for colleagues, or, of the kind `of_another`, something of a customer for whom whoever gets it only speaks. Nothing is done and nothing is written down:
    * the agent that has just written them can write them anew. Left out, or nobody can tell: an empty list.
    *
    * - Repeat: asks the same again, and can find something else when people have decided something meanwhile.
@@ -243,6 +243,7 @@ export const REFUSALS = {
   only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',
   changed_since: 'The same was done here before, and it was changed since then',
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',
+  speaks_for: 'Somebody writes for a customer, and nothing says that they may',
   not_attached: 'The text of the action speaks of something as if it were here, and it did not come with the letter that says so',
   over_limit: 'The limit does not leave this amount',
   many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',

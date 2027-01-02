@@ -33852,6 +33852,15 @@ export interface ApiRoutes {
         late: Array<string>
         came: Array<string>
       } | null
+      speaksFor: {
+        sentences: Array<string>
+        more: number
+        isTheirs: boolean
+        proof: "said" | "paper" | null
+        does: "tells" | "changes" | null
+        gives: Array<string>
+        whose: string | null
+      } | null
       otherDay: {
         says: Array<string>
         documents: Array<{
@@ -34794,6 +34803,15 @@ export interface ApiRoutes {
           late: Array<string>
           came: Array<string>
         } | null
+        speaksFor: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          proof: "said" | "paper" | null
+          does: "tells" | "changes" | null
+          gives: Array<string>
+          whose: string | null
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -35600,6 +35618,15 @@ export interface ApiRoutes {
           }>
           late: Array<string>
           came: Array<string>
+        } | null
+        speaksFor: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          proof: "said" | "paper" | null
+          does: "tells" | "changes" | null
+          gives: Array<string>
+          whose: string | null
         } | null
         otherDay: {
           says: Array<string>
@@ -36410,6 +36437,15 @@ export interface ApiRoutes {
           late: Array<string>
           came: Array<string>
         } | null
+        speaksFor: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          proof: "said" | "paper" | null
+          does: "tells" | "changes" | null
+          gives: Array<string>
+          whose: string | null
+        } | null
         otherDay: {
           says: Array<string>
           documents: Array<{
@@ -37216,6 +37252,15 @@ export interface ApiRoutes {
           }>
           late: Array<string>
           came: Array<string>
+        } | null
+        speaksFor: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          proof: "said" | "paper" | null
+          does: "tells" | "changes" | null
+          gives: Array<string>
+          whose: string | null
         } | null
         otherDay: {
           says: Array<string>

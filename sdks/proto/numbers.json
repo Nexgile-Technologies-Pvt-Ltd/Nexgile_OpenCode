@@ -869,7 +869,8 @@
       "also_by": [88,"list string"],
       "not_attached": [89,".Approval.NotAttached"],
       "came_in": [90,".Approval.CameIn"],
-      "died": [91,"list .Approval.Died"]
+      "died": [91,"list .Approval.Died"],
+      "speaks_for": [92,".Approval.SpeaksFor"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1869,6 +1870,15 @@
       "file": [4,"string"],
       "state": [5,"string"],
       "may_open": [6,"bool"]
+    },
+    "Approval.SpeaksFor": {
+      "sentences": [1,"list string"],
+      "more": [2,"int64"],
+      "is_theirs": [3,"bool"],
+      "proof": [4,"string"],
+      "does": [5,"string"],
+      "gives": [6,"list string"],
+      "whose": [7,"string"]
     }
   },
   "calls": {

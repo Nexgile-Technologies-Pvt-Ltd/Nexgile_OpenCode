@@ -409,6 +409,21 @@ describe('what stands on a card', () => {
     expect((await notes({ sentences: [], isTheirs: true, why: 'link' }, 'en'))[0]).toBe('A letter says that something is attached, and it is not here. It was read with the access of a person, so it is only for this person. Only the address of a file stands in the letter, and nobody here has opened it. Ask for the file itself.')
   })
 
+  test('whoever is asked reads on the card that somebody writes for somebody else, and what this would tell them', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    type Speaks = { sentences: string[]; more: number; isTheirs: boolean; proof: 'said' | 'paper' | null; does: 'tells' | 'changes' | null; gives: string[]; whose: string | null }
+    const first: Speaks = { sentences: ['I am writing for my mother.'], more: 0, isTheirs: false, proof: null, does: 'tells', gives: ['INV-7', '84.03 EUR'], whose: 'Rosa Lamont (K-1002)' }
+    const notes = async (change: Partial<Speaks>, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { text: 'Your mother owes 84.03 EUR.' }, speaksFor: { ...first, ...change } })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /somebody else|andere Person/u.test(note))
+    }
+    expect(await notes({}, 'en')).toEqual(['Whoever writes speaks for somebody else: “I am writing for my mother.” Nothing that was read says that they may. This tells them “INV-7” and “84.03 EUR”, out of the records about Rosa Lamont (K-1002). Say yes only when you know that they may.'])
+    expect(await notes({}, 'de')).toEqual(['Hier schreibt jemand für eine andere Person: “I am writing for my mother.” Nichts, was gelesen wurde, sagt, dass das erlaubt ist. Der Text verrät “INV-7” und “84.03 EUR” aus den Daten zu Rosa Lamont (K-1002). Sagen Sie nur Ja, wenn Sie wissen, dass das erlaubt ist.'])
+    expect(await notes({ proof: 'said', does: 'changes', gives: [], whose: null, more: 2, isTheirs: true }, 'en')).toEqual(['Whoever writes speaks for somebody else: “I am writing for my mother.” There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. They write that they may. Nobody has looked at that. This changes something for the customer. Say yes only when you know that they may.'])
+    expect(await notes({ sentences: [], isTheirs: true, proof: 'paper', does: null, gives: [] }, 'en')).toEqual(['Whoever writes speaks for somebody else. Their letter was read with the access of a person, so it is only for this person. A paper that reads like a power of attorney came with the letter. Nobody has looked whether it is real.'])
+  })
+
   test('whoever is asked reads on the card on which day something came in, and what the request says', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

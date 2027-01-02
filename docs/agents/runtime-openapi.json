@@ -263125,6 +263125,70 @@
                         "came"
                       ]
                     },
+                    "speaksFor": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isTheirs": {
+                          "type": "boolean"
+                        },
+                        "proof": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "said",
+                            "paper",
+                            null
+                          ]
+                        },
+                        "does": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "tells",
+                            "changes",
+                            null
+                          ]
+                        },
+                        "gives": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "whose": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "sentences",
+                        "more",
+                        "isTheirs",
+                        "proof",
+                        "does",
+                        "gives",
+                        "whose"
+                      ]
+                    },
                     "otherDay": {
                       "type": [
                         "object",
@@ -265011,6 +265075,7 @@
                     "oneOf",
                     "promised",
                     "cameIn",
+                    "speaksFor",
                     "otherDay",
                     "notAttached",
                     "unfinished",
@@ -269096,6 +269161,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -270982,6 +271111,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "unfinished",
@@ -274053,6 +274183,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -275939,6 +276133,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "unfinished",
@@ -279009,6 +279204,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -280895,6 +281154,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "unfinished",
@@ -283966,6 +284226,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -285852,6 +286176,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "unfinished",

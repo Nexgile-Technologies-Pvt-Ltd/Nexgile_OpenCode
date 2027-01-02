@@ -23,6 +23,7 @@ import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
 import { saysSeen } from '@nexgile/agent-spec/not-attached'
+import { readsLikeProof } from '@nexgile/agent-spec/speaks-for'
 import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToldFirst, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
@@ -77,6 +78,8 @@ import { type AlsoOdd, holdTextOfAction, refusal, told } from './text-of-action.
 import { answerConfirms } from '../gateway/told-of-promises.ts'
 import { kindsOf, type NotAttachedLetter, notAttachedIn, notAttachedInWords } from '../not-attached/letters.ts'
 import { answerSeenNothing, tellNotAttached } from '../not-attached/told.ts'
+import { letterInWords, lettersIn } from '../speaks-for/letters.ts'
+import { answerGivesAway, TELL_VISITOR, tellSpeaksFor } from '../speaks-for/told.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
 import { colleaguesInAnswer, TalkInside } from './for-colleagues.ts'
 import { languageInAnswer, TalkLanguage } from './language.ts'
@@ -483,6 +486,16 @@ class AgentStep {
   /** Letters that say that something is attached, and nothing came with them. */
   private without: NotAttachedLetter[] = []
 
+  /** What it hears from the beginning of a letter whose writer speaks for somebody else. Whoever has an account and talks with it is a colleague, and asks about customers all day. */
+  private tellOfSpeaksFor({ texts }: ReadInput): string[] {
+    const { agent, chat, input } = this.request
+    if (chat && !agent.isPublic) return []
+    const all = chat ? [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text].map(letterInWords) : lettersIn(input, true)
+    if (!all.some(({ sentences }) => sentences.length > 0)) return []
+    const proof = texts.some(({ text }) => readsLikeProof(text)) ? 'paper' as const : all.some(({ hasProof }) => hasProof) ? 'said' as const : null
+    return [`# Who writes\n\n${chat ? TELL_VISITOR : tellSpeaksFor({ proof })}`]
+  }
+
   /** Whether somebody writes in what the agent works on that we have promised something. What it knows from its package says nothing of the kind. */
   private holdsPromise(files: readonly SourceText[]): boolean {
     const { chat, input } = this.request
@@ -539,7 +552,7 @@ class AgentStep {
       const { chat, onlyThanks } = this.request
       const { promised } = this.toKnow
       const people = withPeople(this.toKnow)
-      const own = [...(people === null ? [] : [people]), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files))].map((one) => `\n\n${one}`).join('')
+      const own = [...(people === null ? [] : [people]), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files)].map((one) => `\n\n${one}`).join('')
       this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
       this.ofRuntime = own.length
       this.shared = shared
@@ -2038,9 +2051,10 @@ class AgentStep {
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
-    const other = reading.ok && !cut && this.mayHearOfOpen ? await this.wrongForReader(reading.value) : []
+    const later = reading.ok && !cut && this.mayHearOfOpen ? await this.wrongForReader(reading.value) : []
+    const [spokenFor, other] = [later.filter(({ kind }) => kind === 'of_another'), later.filter(({ kind }) => kind !== 'of_another')]
     const [inside, ofLanguage] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind !== 'for_colleagues')]
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -2074,13 +2088,18 @@ class AgentStep {
     }
   }
 
+  /** What it has read and done so far: its answer is held against both. */
+  private get hasSeen(): string[] {
+    return [...this.seen, ...this.receipts]
+  }
+
   /** What it hears when its answer says that we have promised something, and only whoever wants it says so. Null: it says nothing of the kind, or it is true. */
   private async confirmsIn(texts: readonly WrittenText[]): Promise<string | null> {
     const { ctx, confirmed } = this.services
     const { key, scope } = this.request
     if (!confirmed || confirmedIn(texts).length === 0) return null
     return ctx.step(`${key}/promises-${++this.lookedForPromises}`, async (): Promise<string | null> => {
-      const found = await confirmed.unfounded(scope, texts, this.receipts)
+      const found = await confirmed.unfounded(scope, texts, this.hasSeen)
       return found.length === 0 ? null : answerConfirms(found)
     }, TOOL_OPTIONS)
   }
@@ -2092,7 +2111,7 @@ class AgentStep {
     const { key, scope } = this.request
     if (!notAttached || !texts.some(({ text }) => saysSeen(text).length > 0)) return null
     return ctx.step(`${key}/not-attached-${++this.lookedForFiles}`, async (): Promise<string | null> => {
-      const found = await notAttached.inTexts(texts, { scope, observationIds: this.receipts, known: this.without })
+      const found = await notAttached.inTexts(texts, { scope, observationIds: this.hasSeen, known: this.without })
       return found.length === 0 ? null : answerSeenNothing(found)
     }, TOOL_OPTIONS)
   }

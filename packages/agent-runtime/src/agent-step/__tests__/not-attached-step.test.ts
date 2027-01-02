@@ -4,7 +4,7 @@ import type { ModelAnswer, ModelClient, ModelRequest } from '../../contracts/ind
 import type { NotAttachedLetter } from '../../not-attached/letters.ts'
 import { type AgentStepRequest, type ChatAnswer, type FindsNotAttached, runAgentStep } from '../index.ts'
 import type { AnswerReader } from '../live-answer.ts'
-import { type Played, PlayedGateway, PlayedModel, readInvoice, says, services, stepRequest } from './support.ts'
+import { calls, type Played, PlayedGateway, PlayedModel, readInvoice, says, services, stepRequest } from './support.ts'
 
 const LETTER = 'My lamp is broken. I have attached a photo of it.'
 const SENTENCE = 'Thank you for the photo, the crack is clear to see.'
@@ -27,11 +27,11 @@ class WritingModel extends PlayedModel {
 }
 /** What the case has: a file of before, or none. */
 const knows = (hasFile: boolean) => {
-  const asked: Array<{ known: readonly NotAttachedLetter[] | undefined; texts: string[] }> = []
+  const asked: Array<{ known: readonly NotAttachedLetter[] | undefined; texts: string[]; read: readonly string[] }> = []
   const looked: boolean[] = []
   const notAttached: FindsNotAttached = {
     stillWithout: (letters, { isTalk }) => (looked.push(isTalk), Promise.resolve(hasFile ? [] : letters.map(({ sentence }) => sentence))),
-    inTexts: (texts, { known }) => (asked.push({ known, texts: texts.map(({ text }) => text) }), Promise.resolve(hasFile || !known?.length ? [] : [{ kind: 'not_attached', path: '', written: SENTENCE }])),
+    inTexts: (texts, { known, observationIds }) => (asked.push({ known, texts: texts.map(({ text }) => text), read: observationIds }), Promise.resolve(hasFile || !known?.length ? [] : [{ kind: 'not_attached', path: '', written: SENTENCE }])),
   }
   return { asked, looked, notAttached }
 }
@@ -74,6 +74,11 @@ test('a file came with a message of before: it is the one that they mean', async
   const { told, said, times } = await talk([says(SEES)], { hasFile: true })
   expect(told).not.toContain(HEADING)
   expect([said, times]).toEqual([SEES, 1])
+})
+
+test('what it has just read is looked at too: the file can have come with it', async () => {
+  const { asked } = await talk([says('', calls(['get-invoice', { number: 'R-1' }])), says(SEES), says(HONEST)])
+  expect(asked.map(({ read }) => read)).toEqual([['seen-before', 'seen-1']])
 })
 
 test('nobody is asked where nobody speaks of a file', async () => {

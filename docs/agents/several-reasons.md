@@ -28,6 +28,7 @@ In the order in which a person reads it:
 | Only the letter itself says that you have promised it | Yes | [Said to be promised](said-to-be-promised.md) |
 | The text says "as my colleague promised you", and only the customer says so | Yes | [Said to be promised](said-to-be-promised.md) |
 | A period, a price or a right is out of terms that hold on other days | Yes | [When terms hold](which-day-counts.md) |
+| Somebody writes for a customer, nothing says that they may, and this tells them something about the customer or changes something | Yes | ["I am writing for my mother"](for-somebody-else.md) |
 | The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |
 | It says that something came in on another day than the one on which it did | Yes | [The day on which something came in](came-in.md) |
 | The values stand in several documents of one scan | Yes | [Files](files.md#several-documents-in-one-scan) |

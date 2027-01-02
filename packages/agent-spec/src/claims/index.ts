@@ -20,5 +20,6 @@ export { getsSomething, isAboutMoney, promisesSaid, type SaidPromise } from './p
 export { promisesConfirmed } from './confirmed.ts'
 export { isEnough, percentOf, type Share } from './score.ts'
 export { type Sentence, sentencesOf } from './sentences.ts'
+export { type GivenAway, type GivenKind, spokenFor, type SpokenForAsked, type SpokenForFound, type Writer } from './spoken-for.ts'
 export { type AnswerText, type StretchOfField, textsIn, withoutSentences } from './texts.ts'
 export { canBeTwo, type DayOrder, type PartSign, type ReadTwoWays, readTwoWays, type TakenValue, type WrittenHere } from './two-ways.ts'

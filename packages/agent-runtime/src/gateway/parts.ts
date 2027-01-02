@@ -32,6 +32,7 @@ import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
+import type { SpokenFor } from '../speaks-for/index.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
@@ -441,6 +442,8 @@ export interface GatewayParts {
   confirmed?: Pick<PromisesConfirmed, 'look'>
   /** Without it, nobody hears that a letter says that something is attached, and that nothing came. */
   notAttached?: Pick<LettersWithoutFile, 'look' | 'ofAction'>
+  /** Without it, whoever writes "for my mother" is taken for the customer. */
+  speaksFor?: Pick<SpokenFor, 'look'>
   /** Without it, what holds from 1 January is taken for an order of December. */
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */

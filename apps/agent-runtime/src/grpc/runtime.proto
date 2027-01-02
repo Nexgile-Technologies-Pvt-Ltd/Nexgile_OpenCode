@@ -1342,6 +1342,7 @@ message Approval {
   NotAttached not_attached = 89;
   CameIn came_in = 90;
   repeated Died died = 91;
+  SpeaksFor speaks_for = 92;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1724,6 +1725,18 @@ message Approval {
       optional string written = 2;
       string day = 3;
     }
+  }
+
+  message SpeaksFor {
+    repeated string sentences = 1;
+    int64 more = 2;
+    bool is_theirs = 3;
+    // One of: said, paper.
+    optional string proof = 4;
+    // One of: tells, changes.
+    optional string does = 5;
+    repeated string gives = 6;
+    optional string whose = 7;
   }
 
   message OtherDay {

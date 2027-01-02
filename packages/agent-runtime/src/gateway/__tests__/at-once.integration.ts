@@ -183,7 +183,7 @@ describe('a letter that is wrong in one way', () => {
     // several people who do not know each other: the same look finds it, and only a system that sends mails has it (recipients.integration.ts).
     // A file that did not come is none of these, because the scan is one that came (not-attached.integration.ts).
     // Terms of another day need documents that say on which days they hold (which-day.integration.ts)
-    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['another_day', 'not_attached', 'strangers'])
+    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['another_day', 'not_attached', 'speaks_for', 'strangers'])
   })
 })
 
