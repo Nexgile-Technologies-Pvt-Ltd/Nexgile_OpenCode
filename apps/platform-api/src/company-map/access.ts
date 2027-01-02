@@ -79,6 +79,10 @@ export const closedNeeds = (tx: OrgTx, open: OpenSources, table: MapTable): SqlF
   select distinct condition from ${tableOf(tx, table)} x, unnest(x.needs || x.needs_before) condition
   where x.org_id = ${tx.orgId} and not (string_to_array(condition, '|') && ${textList(tx, [...open.keys])}))`
 
+/** The same for rows that the statement has read already. */
+export const closedAmong = (tx: OrgTx, open: OpenSources, rows: SqlFragment): SqlFragment => tx.fragment`array(
+  select distinct condition from (select distinct needs from ${rows}) x, unnest(x.needs) condition where not (string_to_array(condition, '|') && ${textList(tx, [...open.keys])}))`
+
 /** The same for the few rows of one entry. */
 export const isVisibleHere = (tx: OrgTx, open: OpenSources, needs: SqlFragment): SqlFragment =>
   open.all ? tx.fragment`true` : tx.fragment`not exists (select 1 from unnest(${needs}) condition where not (string_to_array(condition, '|') && ${textList(tx, [...open.keys])}))`
