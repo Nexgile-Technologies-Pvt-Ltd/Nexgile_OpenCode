@@ -2,7 +2,7 @@
  * Does a number with one meaning come out? It is worked out over all rows of its table, and held against the answer that somebody knows to be
  * right. So whoever changes the formula, or the system changes what it books, this shows before an agent says it to anybody.
  */
-import { numberAtLastDays } from '@nexgile/agent-spec/asked'
+import { NoLastTime, numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { checkNumber, isNever } from '@nexgile/agent-spec/meanings'
 import type { EntryContent } from '../entry/entry.ts'
@@ -63,7 +63,7 @@ export async function checkNumberEntry(content: EntryContent, { object, personal
     const last = numberAtLastDays(checked, { key: own.data.key ?? [], fields, title: own.data.title }, { today, ...which })
     answer = await rows.number({ write: (sql) => writeNumber(sql, asked, last, { today }, which), pipeline: () => writeNumberPipeline(asked, last, { today }, which) })
   } catch (error) {
-    if (!(error instanceof NotWritten)) throw error
+    if (!(error instanceof NotWritten || error instanceof NoLastTime)) throw error
     return none(failed('formula', [], error.message))
   }
   if (!answer.ok) return none(notRun('formula', WHY_NOT[answer.why]))

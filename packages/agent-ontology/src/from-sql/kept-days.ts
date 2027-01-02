@@ -1,5 +1,5 @@
 /** Tables of a database whose days say more than when something came in: a row for each version of a customer, and a row for how the stock stood on each day (#2481). */
-import { historyOf, standingOf } from '@nexgile/agent-spec/asked'
+import { historyOf, periodsIn, standingOf } from '@nexgile/agent-spec/asked'
 import type { ObjectField } from '@nexgile/agent-spec/schema'
 import type { TableDescription } from './describe.ts'
 
@@ -16,3 +16,6 @@ export const versionsIn = (table: TableDescription): ReturnType<typeof historyOf
 
 /** The columns that say how much there was on a day: whoever adds up the containers of all places on one day has the containers. */
 export const amountsOfDays = (table: TableDescription): ReadonlySet<string> => new Set(standingOf({ name: table.name, title: table.name, key: table.primaryKey ?? [], fields: fieldsOf(table) })?.amounts)
+
+/** The columns that say together of which month a row is, as a bookkeeping has them: people ask for a line for each of them, also where they are a part of the key. */
+export const periodsOf = (table: TableDescription): ReadonlySet<string> => new Set(periodsIn(table.columns.map(({ name }) => name), fieldsOf(table))?.names)

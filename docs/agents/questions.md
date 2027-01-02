@@ -704,8 +704,20 @@ It is the last day among the rows that the person may see. The answer says so, w
 
 - **How it is known.** The key has one day, or the table has one that is called "snapshot", "month end" or "Stichtag". And a name says that the amount stands there: stock, level, balance, backlog, headcount and
   their like, in the nine languages of the product. What came in or went out on a day is added up as before: "sales", "pieces received", "change of the stock". So is every amount of which no name says anything.
-- **What is not known.** A table with the year and the month as two numbers in place of a day, and one with a time of day for each reading.
 - **MongoDB and apps** cannot find the last day by themselves. The model is told to name one day, or to ask for a line for each day.
+
+**The year and the month as two numbers.** A bookkeeping keeps the balance of each account with `fiscal_year` and `period`, or `GJAHR` and `MONAT`. The two are read as one: the last period is the last month of
+the last year, among the rows that the question asks for and the person may see. `GROUP BY fiscal_year` takes the last period of each year, `WHERE fiscal_year = 2026 AND period = 6` the one that it names, and the
+answer says which: "The last period that there is counts: Fiscal year 2026, Period 12." The periods of a financial year are no months of the calendar, so nothing is compared with today.
+Where the rows say their fiscal year themselves, nobody is asked when it begins.
+
+**A time of day for each reading.** A tank is read at 06:10, the next one at 06:40, and no moment has them all. There is no last one that a sum could take, so the question is refused, and the model reads how to ask:
+the newest reading of each tank by `rank() OVER (PARTITION BY tank ORDER BY read_at DESC)`, and the sum of those. An average, the highest and a list go as before. `GROUP BY read_at` is a line for each day, with
+many readings in it, so it is refused as well. Where no name says what a reading is, such as `kwh` of `meter_readings`, the sum stays as it is written, and the answer says that all readings are added up and when
+that is right. A title such as "kWh used" settles it.
+
+**A sum around the lines.** `SELECT sum(n) FROM (SELECT day, sum(pieces) AS n FROM stock GROUP BY day)` adds the days up after all, one level higher, and so does a share of `sum(sum(pieces)) OVER ()` beside a line
+for each day. Both are refused with the sentence that says what to write in their place. `avg()` and `max()` around such lines are right and go.
 
 **From when until when something held.** The customers of a data warehouse have a new row each time that one moves, with a key of its own, and the number of the customer stands beside it. The model reads
 which columns say from when until when a row held, and how it is today: `carrier.is_current`, or the two days. When nothing in the question chooses a time, the answer says that every row counts.

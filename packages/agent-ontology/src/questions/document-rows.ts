@@ -5,9 +5,9 @@
  * It looks at rows that `documents.ts` has read already: a field that is asked for stands in them once, with a value of its sort or with nothing. So a condition is
  * true or not true. What is empty fits no comparison, and "not" is everything else.
  */
-import { FIRST_MONDAY, type DayPart, ON_LAST_DAY } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
-import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
+import { columnOf, type Columns, columnsIn } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
 import { beginOf, dayAfter, FAR, type Clocks } from './clock.ts'
 import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, withinTime, type Part } from './documents.ts'
@@ -177,6 +177,10 @@ export class DocumentRows {
       case ON_LAST_DAY: {
         const day = nameOf(first!).split('.').at(-1)!
         throw new NotWritten(`Each row says how it stood on one day, so the days are not added up, and this source cannot look for the last day by itself. Name one day, as in ${day} = '2026-12-31', or make a line for each day with GROUP BY ${day}.`)
+      }
+      case ON_LAST_PERIOD: {
+        const names = columnsIn(first!).map((name) => name.split('.').at(-1)!)
+        throw new NotWritten(`Each row says how it stood in one period, so the periods are not added up, and this source cannot look for the last one by itself. Name one, as in ${names.map((name) => `${name} = …`).join(' AND ')}, or make a line for each with GROUP BY ${names.join(', ')}.`)
       }
       default: throw new NotWritten(`"${expr.name}" is not possible in a condition over rows.`)
     }

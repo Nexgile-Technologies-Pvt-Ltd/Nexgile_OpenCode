@@ -11,7 +11,7 @@ import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type Databa
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
-import { amountsOfDays } from './kept-days.ts'
+import { amountsOfDays, periodsOf } from './kept-days.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
 import { DAY_AS } from './written-days.ts'
 
@@ -206,13 +206,15 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
   const unsaid: string[] = []
   const times: string[] = []
   const standing = amountsOfDays(table)
+  const periods = periodsOf(table)
   for (const column of table.columns) {
     const name = names.get(column.name)
     const field = name === undefined ? undefined : fields[name]
     if (!field) continue
     const proposed = proposedRight(table, column, joins.has(column.name))
     // a whole number is only shown as long as nothing says that it counts something, and here the table says it
-    const right = column.kind === 'integer' && standing.has(column.name) && Array.isArray(proposed) && !proposed.includes('join') && !proposed.includes('group') ? ['show' as const, 'add_up' as const] : proposed
+    const right = column.kind === 'integer' && standing.has(column.name) && Array.isArray(proposed) && !proposed.includes('join') && !proposed.includes('group') ? ['show' as const, 'add_up' as const]
+      : periods.has(column.name) && Array.isArray(proposed) && !proposed.includes('group') ? ['show' as const, 'group' as const, ...proposed.filter((one) => one === 'join')] : proposed
     // An amount with more digits than a package has is a text there, and texts are not added up
     const isAmount = field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
     if (right === null) unsaid.push(name!)

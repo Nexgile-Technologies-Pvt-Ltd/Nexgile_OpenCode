@@ -29,11 +29,11 @@ const listening = (then: (address: string, answer: Response) => Response | Promi
 describe.each([2, 4] as const)('the small company, over OData %i', (version: Version) => {
   const start = () => { const tables = asInSap(company(3, 320), version); return { tables, start: startOf(tables, version, { sums: version === 4 }) } }
 
-  test('27 of 27 questions have the answer that a database with the same records gives, each with at most 20 calls that are counted', async () => {
+  test('28 of 28 questions have the answer that a database with the same records gives, each with at most 20 calls that are counted', async () => {
     const { tables, start: begin } = start()
     const all = await whole(tables, ZONE, false)
     const w = sapWorld(apps, begin, [ownPath(SERVICE, version)])
-    expect(QUESTIONS).toHaveLength(27)
+    expect(QUESTIONS).toHaveLength(28)
     const at = `TIMESTAMPTZ '${NOW.toISOString()}'`
     let sums = 0
     for (const [asks, sql] of QUESTIONS) {

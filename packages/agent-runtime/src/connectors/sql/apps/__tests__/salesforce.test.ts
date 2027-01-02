@@ -29,8 +29,8 @@ describe('the small company', () => {
     w = await salesforceWorld(apps, startOf(tables))
   })
 
-  test('27 of 27 questions have the answer that a database with the same records gives, each with at most 20 calls that are counted', async () => {
-    expect(QUESTIONS).toHaveLength(27)
+  test('28 of 28 questions have the answer that a database with the same records gives, each with at most 20 calls that are counted', async () => {
+    expect(QUESTIONS).toHaveLength(28)
     const at = `TIMESTAMPTZ '${NOW.toISOString()}'`
     for (const [asks, sql] of QUESTIONS) {
       const expected = await asked(all, sql.replaceAll('current_date', `CAST(${at} AS DATE)`).replaceAll('now()', at))

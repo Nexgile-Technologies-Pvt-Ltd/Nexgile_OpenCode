@@ -6,10 +6,10 @@
  * A part of a condition is true or not true. A column that is empty fits no comparison, except for "!=" and "not", also where a database would say
  * that it does not know.
  */
-import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
-import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
+import { columnOf, type Columns, columnsIn } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, FAR, rulesOf, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
@@ -257,6 +257,11 @@ export class RowsWriter {
   }
 
   /** What has to be true when all of `present` are there, or the opposite of it, also when one of them is not. */
+  /** Rows of the same table once more, and only those that the person may see. The name of the table means the inner one in there, so the conditions are written as everywhere else. */
+  private amongSeen(as: string, when: Expr): string {
+    const rows: AskedRows & { seen?: Expr | null } = this.tables.get(as)!
+    return [...(rows.seen ? [new RowsWriter(this.sql, rows, this.asking, this.values).condition(rows.seen)] : []), this.condition(when)].join(' and ')
+  }
   private wanted(wanted: boolean, present: readonly string[], write: () => string): string {
     return wanted ? write() : `(${[...present.map((name) => `${name} is null`), `not (${write()})`].join(' or ')})`
   }
@@ -287,11 +292,19 @@ export class RowsWriter {
         const [of, as] = [this.column(name), name.includes('.') ? name.slice(0, name.indexOf('.')) : '']
         const day = of.digits ? (of.digits.isInOrder ? of.digits.name : this.dayIn(of)) : of.name
         return this.wanted(wanted, [day], () => {
-          // the name of the table means the inner one in there, so the conditions are written as everywhere else
-          const rows: AskedRows & { seen?: Expr | null } = this.tables.get(as)!
-          const only = [...(rows.seen ? [new RowsWriter(this.sql, rows, this.asking, this.values).condition(rows.seen)] : []), this.condition(others[1]!)]
+          const only = this.amongSeen(as, others[1]!)
           const parts = textOf(others[0]!).split(' ').filter(Boolean)
-          return `${day} ${parts.length === 0 ? '=' : 'in'} (select max(${day}) from ${this.from(as)} where ${only.join(' and ')}${parts.length === 0 ? '' : ` group by ${parts.map((part) => this.part(name, part as DayPart)).join(', ')}`})`
+          return `${day} ${parts.length === 0 ? '=' : 'in'} (select max(${day}) from ${this.from(as)} where ${only}${parts.length === 0 ? '' : ` group by ${parts.map((part) => this.part(name, part as DayPart)).join(', ')}`})`
+        })
+      }
+      // the same for a year and a month, which are one number together
+      case ON_LAST_PERIOD: {
+        const names = columnsIn(first!)
+        const [time, as] = [this.number(first!), names[0]!.includes('.') ? names[0]!.slice(0, names[0]!.indexOf('.')) : '']
+        return this.wanted(wanted, names.map((name) => this.column(name).name), () => {
+          const only = this.amongSeen(as, others[0]!)
+          const parts = others.slice(1).map((one) => this.column(this.nameOf(one)).name)
+          return `${time} ${parts.length === 0 ? '=' : 'in'} (select max(${time}) from ${this.from(as)} where ${only}${parts.length === 0 ? '' : ` group by ${parts.join(', ')}`})`
         })
       }
       // of a question: big and small letters are the same for whoever asks

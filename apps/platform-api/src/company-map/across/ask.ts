@@ -452,7 +452,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         return []
       })),
       // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
-      Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withDay }) => { const day = (await rowsOf(asks))?.[0]?.[0]; return [note, day ? withDay(day) : note] as const })),
+      Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withTime }) => { const last = (await rowsOf(asks))?.[0]; return [note, last ? withTime(last) : note] as const })),
       sidesAndUnits(question, rowsOf),
     ])
     return { told: new Map<string, string | null>([...amounts, ...explained, ...days, ...sides]), nothings: nothings.flat() }

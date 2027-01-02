@@ -104,6 +104,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
   },
   {
+    key: 'dataAnswer.says.everyReading', isBeside: true, is: /^Every reading of "(.+?)" counts here, and "(.+?)" is added up over all of them\. That is right when .+$/,
+    read: ([, of, field]) => ({ of: of!, field: field! }),
+  },
+  {
     key: 'dataAnswer.says.everyTime', isBeside: true, is: /^Every row of "(.+?)" counts here, also of a time that is over: each of them says what held from "(.+?)" until "(.+?)"\. How it is today: .+$/,
     read: ([, of, from, until]) => ({ of: of!, from: from!, until: until! }),
   },
@@ -111,6 +115,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , each, day]) => (each !== undefined ? 'dataAnswer.says.lastDayOfEach' : day === undefined ? 'dataAnswer.says.lastDay' : 'dataAnswer.says.lastDayAt'), isBeside: true,
     is: /^Each row of "(.+?)" says how it stood on one day, so the days are not added up\. (?:(In each line its last day counts)|The last day that there is counts(?:: (\d{4}-\d\d-\d\d))?)\.$/,
     read: ([, of, , day], language) => ({ of: of!, ...(day !== undefined && { day: dayOf(day, language) }) }),
+  },
+  {
+    key: ([, , each, period]) => (each !== undefined ? 'dataAnswer.says.lastPeriodOfEach' : period === undefined ? 'dataAnswer.says.lastPeriod' : 'dataAnswer.says.lastPeriodAt'), isBeside: true,
+    is: /^Each row of "(.+?)" says how it stood in one period, so the periods are not added up\. (?:(In each line its last period counts)|The last period that there is counts(?:: (.+))?)\.$/,
+    read: ([, of, , period]) => ({ of: of!, ...(period !== undefined && { period }) }),
   },
   {
     key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,

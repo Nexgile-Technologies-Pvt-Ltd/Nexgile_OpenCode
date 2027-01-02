@@ -2,7 +2,7 @@
  * A question of a business year that is counted by the calendar: "turnover in fiscal 2026" as `during('2026')`. Where the map says when the year of the company begins, a model hears its days, and where
  * nobody has said it, that it has to ask. What is counted by the calendar all the same says so beside the number.
  */
-import { callYear, isOfBusinessYear, periodOf, type SaidYear, speaksOfYear, tellYear, yearOf } from '@nexgile/agent-spec/asked'
+import { callYear, isOfBusinessYear, periodOf, type SaidYear, speaksOfYear, tellYear, usesYearOfCompany, yearOf } from '@nexgile/agent-spec/asked'
 import { daysIn } from '@nexgile/shared/databases/model-words'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -17,7 +17,7 @@ const isOfCalendar = (query: string): boolean => [...query.matchAll(IN_QUOTES)].
 
 /** Whether the question speaks of a business year, and what was counted are the days of another one. */
 export function isOfOtherKind(question: string, { query, days, isOfYear }: Counted, years: readonly SaidYear[]): boolean {
-  if (isOfYear || !speaksOfYear(question)) return false
+  if (isOfYear || !speaksOfYear(question) || usesYearOfCompany(query)) return false
   const year = yearOf(years)
   const all = `${daysIn(query)} ${days}`
   if (year?.begins === 1) return false
