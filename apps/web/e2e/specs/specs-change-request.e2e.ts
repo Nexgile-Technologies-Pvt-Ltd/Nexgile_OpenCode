@@ -558,7 +558,7 @@ test('whoever saves a request that a colleague has just sent reads why nothing c
   })
   await editor.locator('[data-change-save]').click()
   await expect(editor.locator('[data-change-draft]')).toHaveCount(0)
-  await expect(editor.locator('[data-sonner-toast]')).toContainText(en('specs.changes.errors.notDraft'))
+  await expect(editor.locator('[data-sonner-toast]').filter({ hasText: en('specs.changes.errors.notDraft') })).toBeVisible()
   await expect(editor.locator('[data-kept-typing]')).toContainText('Refunds in two days, and by card')
   await expect(requestPage(editor, 'CR-1')).toContainText('Their law changed.')
 })

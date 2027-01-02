@@ -78,7 +78,7 @@ test('what was opened while the server was away is there by itself once it answe
     await field.fill('Also with a full basket.')
     await server.leaves()
     await page.locator('[data-case-comment-post]').click()
-    await expect(page.locator('[data-sonner-toast]')).toContainText(AWAY)
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: AWAY })).toBeVisible()
     await expect(field).toHaveValue('Also with a full basket.')
     await server.comesBack()
     // the page looks for the server, and sends nothing

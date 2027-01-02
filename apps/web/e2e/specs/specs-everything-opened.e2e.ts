@@ -52,7 +52,7 @@ const LOOKS = {
 
 test.describe.configure({ mode: 'parallel' })
 for (const [where, windows] of Object.entries(LOOKS)) {
-  test(`what opens on the fullest pages of a project can be seen and pressed ${where}`, async ({ browser, specsTeam }) => {
+  test(`what opens on the fullest pages of a project can be seen and pressed ${where}`, async ({ browser, browserName, specsTeam }) => {
     test.setTimeout(1_200_000)
     const shop = await buildBigProject(browser, specsTeam)
     const { page: owner } = shop.team.owner
@@ -75,7 +75,8 @@ for (const [where, windows] of Object.entries(LOOKS)) {
         const hasWindow = await whatIsOver(page)
         say('lies over something', await liesOver(page, hasWindow ? OVER : 'body'))
         say('one name for several', await sameNames(page, hasWindow ? OVER : '#main'))
-        say('with a contrast theme', await lostInHighContrast(page, { stops: 0 }))
+        // Safari has no contrast themes: Playwright's WebKit answers the media query and changes no colour
+        if (browserName !== 'webkit') say('with a contrast theme', await lostInHighContrast(page, { stops: 0 }))
       }
       // the keyboard comes last: a press of Tab may close a menu. Its line has one colour for each look, which `specs-every-page.e2e.ts` sees in the dark
       for (const [colorScheme, stops] of [['dark', 0], ['light', 0], ...(isPhone ? [] : [['light', STOPS] as const])] as const) {
