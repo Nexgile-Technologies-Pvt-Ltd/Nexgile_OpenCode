@@ -50,12 +50,29 @@ document.getElementById('save').addEventListener('click', async () => {
   draw()
 })
 document.getElementById('inline').addEventListener('click', () => { noteAnswer('PATCH', 200); void call('read') })
+// fields that open in the place of their button, which is another element afterwards
+const place = document.getElementById('place')
+const closed = (shows) => {
+  place.innerHTML = '<button class="in-place">Change it here</button>'
+  place.firstChild.addEventListener('click', () => {
+    place.innerHTML = '<input aria-label="Here"><button id="keep">Keep</button>'
+    place.firstChild.value = shown[1]
+    document.getElementById('keep').addEventListener('click', async () => {
+      names[1] = place.firstChild.value
+      noteAnswer('PUT', 200)
+      closed()
+      const all = await call('here')
+      shown.splice(0, 2, ...all)
+    })
+  })
+}
+closed()
 draw()
 document.body.dataset.ready = ''
 `
 const BODY = `<ul><li><span id="name0"></span> <button class="row" data-row="0">Change one</button></li><li><span id="name1"></span> <button class="row" data-row="1">Change two</button></li></ul>
 <button class="other" data-says="other">Other</button><button class="row" aria-expanded="false" data-says="menu">Menu</button><div role="menu"><div role="menuitem" tabindex="0" data-says="item">Item</div></div>
-<a href="#there" data-says="link">Link</a><button id="inline" class="row">Inline</button><button class="row" data-says="same">Same look</button>
+<a href="#there" data-says="link">Link</a><button id="inline" class="row">Inline</button><button class="row" data-says="same">Same look</button><div id="place"></div>
 <dialog><input aria-label="Name"><button id="save">Save</button></dialog>`
 
 let code = ''
@@ -137,6 +154,24 @@ for (const [engine, browser] of browsers) {
       await press(page, 'Item')
       expect(await pressed(page)).toHaveLength(3)
       await page.waitForFunction(() => (window as unknown as At).pressed.length === 4)
+      await page.context().close()
+    })
+
+    test('fields that open in the place of their button have what was saved too, each time. Another button that looks the same does not wait', async () => {
+      const page = await open()
+      const here = page.getByLabel('Here')
+      await press(page, 'Change it here')
+      for (const text of ['first', 'second']) {
+        await here.fill(text)
+        await press(page, 'Keep')
+        await press(page, 'Change it here')
+        expect(await here.count()).toBe(0)
+        await here.waitFor()
+        expect(await here.inputValue()).toBe(text)
+      }
+      await press(page, 'Keep')
+      await press(page, 'Same look')
+      expect(await pressed(page)).toEqual(['same'])
       await page.context().close()
     })
 
