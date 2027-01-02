@@ -40,7 +40,7 @@ function Tabs<T extends Tab>({ tabs, tab, onTab }: { tabs: readonly T[]; tab: T;
 export function LivesSheet({ org, project, sheet, feature: id, tab: asked, index, read, isReading, tabs = LIVES_TABS, designs = [] }: Shared & { feature: string; tab: LivesTab; tabs?: readonly LivesTab[]; /** The features in the tree of the designs, with the place of each. */ designs?: readonly FeatureOfDesigns[] }) {
   const { t } = useTranslation()
   const feature = index?.byId.get(id)
-  if (!index || !feature) return <SideSheet sheet={sheet} title="" is={!index && isReading ? 'loading' : 'missing'} />
+  if (!index || !feature) return <SideSheet sheet={sheet} makesRoom title="" is={!index && isReading ? 'loading' : 'missing'} />
   const at = { orgSlug: org.slug, projectKey: project.key }
   const tab = tabs.includes(asked) ? asked : tabs[0]!
   const place = designs.find((d) => d.featureId === id && d.isPlace)
@@ -68,7 +68,7 @@ export function LivesSheet({ org, project, sheet, feature: id, tab: asked, index
 /** `box` null: there is none, or it is not theirs. */
 export function PartSheet({ org, project, sheet, box, tab: asked, index, read, isReading, onLook }: Shared & { box: DesignMapBox | null; tab: BoxTab; onLook(feature: string): void }) {
   const { t } = useTranslation()
-  if (!index || !box) return <SideSheet sheet={sheet} title="" is={!index && isReading ? 'loading' : 'missing'} />
+  if (!index || !box) return <SideSheet sheet={sheet} makesRoom title="" is={!index && isReading ? 'loading' : 'missing'} />
   const at = { orgSlug: org.slug, projectKey: project.key }
   const tab = PART_TABS.find((one) => one === asked) ?? 'features'
   return (

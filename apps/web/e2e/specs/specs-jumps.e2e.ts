@@ -66,6 +66,23 @@ test('the buttons at the end of a bar, and what stands in a line above a list, d
   expect(found).toEqual([])
 })
 
+test('a part of the map that opens by its address takes its room at once, and a line above the filter of a list comes before the filter', async ({ browserName, bigProject }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const shop = await bigProject()
+  const { page } = shop.team.owner
+  const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  await page.setViewportSize(COMPUTER)
+  await page.goto(`${project}/design?view=list`)
+  const sheet = new URL((await page.locator('a[href*="sheet=box"]').first().getAttribute('href'))!, page.url()).searchParams.get('sheet')!
+  const found: string[] = []
+  for (const order of [2, 3, 7]) {
+    await test.step(`the part of the map, order ${order}`, async () => found.push(...(await moves(page, `${project}/design?sheet=${encodeURIComponent(sheet)}`, order, { asideIn: 'main', part: '[data-box-sheet]' }))))
+    await test.step(`the requests, order ${order}`, async () => found.push(...(await moves(page, `${project}/requests?side=received`, order, { part: '[data-request-closed]' }))))
+  }
+  expect(found).toEqual([])
+})
+
 /** What these parts say only now and then, and not in this project: made up, in the form of their routes. */
 const SAID_LATE = (documentId: string) => {
   const at = new Date(Date.now() - 3_600_000).toISOString()

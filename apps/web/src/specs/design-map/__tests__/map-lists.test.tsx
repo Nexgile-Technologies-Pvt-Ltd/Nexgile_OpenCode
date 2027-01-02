@@ -2,8 +2,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { DesignMap, DesignMapDocument, FeatureOfDesigns, MapAbout } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
+import { PlaceWordContext, type PlaceWord } from '../../help/place-word'
 import { AboutDesigns } from '../AboutLists'
 import { FeatureTray } from '../FeatureTray'
+import { MapBar } from '../MapBar'
 import { MapTree } from '../MapTree'
 import { SHOP } from './a-system'
 
@@ -45,4 +47,14 @@ describe('the designs of a feature on the map', () => {
     expect(html).toContain('data-about-count="1"')
     expect(html).not.toContain('data-about-design-place')
   })
+})
+
+test('the (i) of the page stands right beside its name: who made the map is known later, and would push it to the side', () => {
+  const word = { tip: { isOpen: false, toggle() {} }, words: { question: 'What is a design?' }, isEmpty: false, onEmpty() {} } as unknown as PlaceWord
+  const html = render(
+    <PlaceWordContext.Provider value={word}>
+      <MapBar heading={null} part={null} view="map" onView={() => {}} onUpdate={null} isUpdating={false} onPicture={null} made={{ words: '5 of 6 features', href: null }} waits={false} />
+    </PlaceWordContext.Provider>,
+  )
+  expect(html).toMatch(/<\/h1><button[^>]*map-bar-word[\s\S]*data-map-made=""/)
 })
