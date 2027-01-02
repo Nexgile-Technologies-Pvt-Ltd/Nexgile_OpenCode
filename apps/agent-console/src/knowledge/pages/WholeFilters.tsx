@@ -106,7 +106,7 @@ function Day({ label, value, least, most, onWrite }: { label: string; value: str
   return (
     <label className="block text-label">
       <span className="mb-1 block text-secondary">{label}</span>
-      <input type="date" value={value ?? ''} min={least ?? undefined} max={most ?? undefined} onChange={({ target }) => (target.value === '' || target.validity.valid) && onWrite(target.value === '' ? null : target.value)} className={FIELD} />
+      <input type="date" value={value ?? ''} min={least ?? undefined} max={most ?? undefined} onChange={({ target }) => target.validity.valid && onWrite(target.value === '' ? null : target.value)} className={FIELD} />
     </label>
   )
 }

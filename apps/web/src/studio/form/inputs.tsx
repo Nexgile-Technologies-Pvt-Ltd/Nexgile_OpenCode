@@ -5,6 +5,7 @@ import { textOfValue, valueOfText, type TextForm } from '@nexgile/agent-spec/for
 import { textOfRows, typedRowsBack } from '@nexgile/agent-spec/own-tables'
 import type { Json, RowsBack } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { dropHalfDate, saysHalfDate } from '@nexgile/ui/half-dates'
 import { numberProblemWords, readTypedNumber } from '@nexgile/ui/typed-number'
 import { formatNumber } from '../../format'
 import { FOCUS } from '../changes/parts'
@@ -92,19 +93,20 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
     const isHandedOver = taken !== '' && taken !== value && onCommit(taken) !== false
     setWritten({ text, from: written?.from ?? value, isHandedOver })
   }
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter' && (!isLong || event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      commit()
+      if (!saysHalfDate(event.currentTarget)) commit()
     } else if (event.key === 'Escape' && draft !== null) {
       event.preventDefault()
       event.stopPropagation()
+      if (event.currentTarget instanceof HTMLInputElement) dropHalfDate(event.currentTarget)
       setDraft(null)
     }
   }
   const shared = {
-    id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: () => { if (!isTheirs) commit() }, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
+    id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: ({ currentTarget }: { currentTarget: HTMLElement }) => { if (!isTheirs && !saysHalfDate(currentTarget)) commit() }, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
     'aria-describedby': `${describedBy ?? ''} ${isTheirs ? theirs : ''}`.trim() || undefined, 'aria-invalid': isWrong || undefined, 'data-written': draft !== null && draft !== value ? '' : undefined, maxLength: most,
     // handed over, it stands in the draft, which is kept in this browser. In a form with a button of its own nobody has kept it
     'data-is-stored': written === null && !asTyped ? '' : undefined,

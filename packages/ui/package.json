@@ -77,6 +77,7 @@
     "./focus-clear": "./src/lib/focus-clear.ts",
     "./answer-in-sight": "./src/lib/answer-in-sight.ts",
     "./refused-field": "./src/lib/refused-field.ts",
+    "./half-dates": "./src/lib/half-dates.ts",
     "./leaving": "./src/lib/leaving.ts",
     "./cut-paste": "./src/lib/cut-paste.ts",
     "./one-line-paste": "./src/lib/one-line-paste.ts",

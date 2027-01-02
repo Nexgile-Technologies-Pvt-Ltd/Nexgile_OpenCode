@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { lacksClock, type EntryContent } from '@nexgile/agent-ontology/entry'
 import type { StudioMapDrafts } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { browserTimeZone, formatNumber, timeZones, zoneName } from '../../format'
 import type { StudioClient } from '../home-store'
 import { NOBODY, OwnerChoice, ownerOf } from './OwnerChoice'
@@ -33,6 +34,7 @@ export function useStanding(onChange: () => void, first: { to: typeof NOBODY; da
   // the clock of the organisation is suggested, and until it is known the one of the person
   const [clock, setClock] = useState(() => browserTimeZone() ?? 'UTC')
   const isSaid = useRef(false)
+  const dayFields = useRef<HTMLDivElement>(null)
   const say = (change: () => void) => {
     change()
     setWrong({ owner: null, days: null })
@@ -40,6 +42,8 @@ export function useStanding(onChange: () => void, first: { to: typeof NOBODY; da
   }
   return {
     to, days, wrong, clock,
+    /** Of what stands around the two days. */
+    dayFields,
     setTo: (value: typeof to) => say(() => setTo(value)),
     setDay: (name: keyof Days, value: string) => say(() => setDays({ ...days, [name]: value })),
     setClock: (value: string) => say(() => { isSaid.current = true; setClock(value) }),
@@ -53,7 +57,7 @@ export function useStanding(onChange: () => void, first: { to: typeof NOBODY; da
         days: problem && t(problem),
       }
       setWrong(problems)
-      if (problems.owner !== null || problems.days !== null) return null
+      if (saysHalfDate(dayFields.current) || problems.owner !== null || problems.days !== null) return null
       return { ...(typeof chosen === 'object' && chosen), ...(days.from !== '' && { valid: { from: days.from, until: days.until || null } }), ...(drafts !== undefined && missingIn(drafts).clock > 0 && { timeZone: clock }) }
     },
   }
@@ -69,7 +73,7 @@ export interface DraftsStandingProps {
   busy: boolean
 }
 
-export function DraftsStanding({ drafts, standing: { to, days, wrong, clock, setTo, setDay, setClock, suggestClock }, client, orgId, roles, busy }: DraftsStandingProps) {
+export function DraftsStanding({ drafts, standing: { to, days, dayFields, wrong, clock, setTo, setDay, setClock, suggestClock }, client, orgId, roles, busy }: DraftsStandingProps) {
   const { t } = useTranslation()
   const id = useId()
   const missing = missingIn(drafts)
@@ -96,7 +100,7 @@ export function DraftsStanding({ drafts, standing: { to, days, wrong, clock, set
           </ul>
           <p>{t('studio.map.drafts.standing.about')}</p>
           <OwnerChoice legend={t('studio.map.drafts.standing.who')} value={to} onChange={setTo} problem={wrong.owner} client={client} orgId={orgId} roles={roles} busy={busy} />
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <div ref={dayFields} className="grid min-w-0 gap-4 sm:grid-cols-2">
             {(['from', 'until'] as const).map((name) => (
               <div key={name} className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={`${id}-${name}`} className={LABEL}>{t(`studio.map.change.${name}`)}</label>

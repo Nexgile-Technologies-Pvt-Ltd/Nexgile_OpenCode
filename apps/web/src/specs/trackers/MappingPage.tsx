@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
+import { focusFault } from '@nexgile/ui/refused-field'
 import { TRACKER_LIMITS, type SpecProjectDetail, type Tracker, type TrackerMappingSet, type TrackerMappingView } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -181,6 +183,9 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
               className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}
               onSubmit={(event) => {
                 event.preventDefault()
+                // the day stands above this form; half a day is not "no limit"
+                const page = event.currentTarget.parentElement
+                if (saysHalfDate(page)) return focusFault(page?.querySelector<HTMLElement>('input[type="date"]'))
                 void save()
               }}
               data-mapping-section="save"
