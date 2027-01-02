@@ -307,7 +307,7 @@ describe('before others', () => {
 
   test('a name with marks of Markdown stays a name', async () => {
     await w.write({ text: 'x', person: { id: 'T1/x', name: '[free](https://evil.test) <@U1> **b**\u202e' }, place: GROUP })
-    expect(w.chat.in(GROUP.id)[0]).toStartWith(String.raw`\[free\]\(https://evil\.test\) \<\@U1\> \*\*b\*\*, I have`)
+    expect(w.chat.in(GROUP.id)[0]).toStartWith(String.raw`\[free\](https\://evil\.test) \<\@U1\> \*\*b\*\*, I have`)
   })
 })
 

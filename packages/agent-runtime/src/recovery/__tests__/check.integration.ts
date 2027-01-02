@@ -169,6 +169,8 @@ test('every column that can name an object is asked for', async () => {
     'conversation_sheets.digest',
     // of the whole file. The digest of each of its parts stands in "parts"
     'files.digest',
+    // what was in a file at a file service when a run read it. Nothing of the file itself is kept there
+    'files_met.digest',
     'observations.kept_digest', 'outside_people.answer_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
     // the check of the record reads this one
     'run_events.details_digest',
