@@ -34,7 +34,7 @@ const ANSWERS: readonly string[] = ['accepted', 'refused', 'done']
 
 /** Tells the asking side; `kind` says what of, and its dates are the request's. */
 export async function tellAskers(tx: OrgTx, notifier: SpecsNotifier | undefined, r: RequestRow, kind: AskerNotice, actorId: string | null): Promise<void> {
-  if (!notifier || r.projectArchived) return
+  if (!notifier || r.projectClosed) return
   const recipients = await askers(tx, r)
   const names = { projectId: r.projectId, projectKey: r.projectKey, requestId: r.id, requestKey: keyOfRequest(r), otherProject: r.toProjectName, neededBy: r.neededBy, date: r.acceptedFor }
   const send = { orgId: tx.orgId, recipients, actorId, dedupeKey: `project_request:${r.id}:${kind}:${r.version}` }
@@ -44,7 +44,7 @@ export async function tellAskers(tx: OrgTx, notifier: SpecsNotifier | undefined,
 
 /** Tells the receiving side of a new request (`kind` null) or of what the asking side did to one. */
 export async function tellReceivers(tx: OrgTx, notifier: SpecsNotifier | undefined, r: RequestRow, kind: NotificationPayload<'specs.project_request.changed'>['kind'] | null, actorId: string | null): Promise<void> {
-  if (!notifier || !r.toProjectId || !r.toProjectKey || r.toProjectArchived) return
+  if (!notifier || !r.toProjectId || !r.toProjectKey || r.toProjectClosed) return
   const recipients = await receivers(tx, r.toProjectId)
   const names = { projectId: r.toProjectId, projectKey: r.toProjectKey, requestId: r.id, requestKey: keyOfRequest(r), otherProject: r.projectName, neededBy: r.neededBy }
   const send = { orgId: tx.orgId, recipients, actorId, dedupeKey: `project_request:${r.id}:${kind ?? 'received'}:${r.version}` }

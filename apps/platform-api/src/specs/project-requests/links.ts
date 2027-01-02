@@ -54,9 +54,8 @@ async function followAnswer(tx: OrgTx, c: LinksContext, r: RequestRow, item: Ite
   const now = { ...r, state, acceptedFor: date, version: r.version + (state !== r.state || moved ? 1 : 0) } satisfies RequestRow
   const data = { project_id: r.projectId, request: keyOfRequest(r), side: 'asked' as const }
   const event = { projectId: r.projectId, objectType: 'project_request', objectId: r.id, source: 'system' as const, actorUserId: null }
-  if (state === 'done' && r.state !== 'done') await recordSpecsEvent(tx, c, { ...event, verb: 'specs.project_request.done', data })
-  else if (state !== r.state) await recordSpecsEvent(tx, c, { ...event, verb: 'specs.project_request.reopened', data })
-  if (moved) await recordSpecsEvent(tx, c, { ...event, verb: 'specs.project_request.moved', data: { ...data, accepted_for: date!, late: date! > r.neededBy } })
+  if (!r.projectClosed && state !== r.state) await recordSpecsEvent(tx, c, { ...event, verb: state === 'done' ? 'specs.project_request.done' : 'specs.project_request.reopened', data })
+  if (!r.projectClosed && moved) await recordSpecsEvent(tx, c, { ...event, verb: 'specs.project_request.moved', data: { ...data, accepted_for: date!, late: date! > r.neededBy } })
   const kind: AskerNotice | null =
     state === 'done' ? (r.state === 'done' ? null : 'done') : canceled ? 'item_canceled' : state !== r.state ? 'reopened' : moved ? (date! > r.neededBy ? 'late' : 'moved') : null
   if (kind) await tellAskers(tx, c.notifier, now, kind, by)
