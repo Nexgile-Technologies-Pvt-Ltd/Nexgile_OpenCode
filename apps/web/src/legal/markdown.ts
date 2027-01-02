@@ -5,8 +5,8 @@
  *
  * What it reads, and nothing more: headings `##` to `####` (`#` is the page's own title, from the front matter),
  * paragraphs, `-` and `1.` lists (a line indented by two spaces continues the item), tables (`| a | b |` with a
- * `|---|---|` line under the header), `**bold**`, `` `code` ``, links `[text](href)` to a page of the app (`/…`, `#…`),
- * `https:` or `mailto:`, code blocks between lines of three backticks, and HTML comments on lines of their own (left out).
+ * `|---|---|` line under the header), `**bold**` (with code or a link in it), `` `code` ``, links `[text](href)` to a page of
+ * the app (`/…`, `#…`), `https:` or `mailto:`, code blocks between lines of three backticks, and HTML comments on lines of their own (left out).
  * A guide may show a picture of `docs/specs/assets` too, on a line of its own with words for who cannot see it: `![words](assets/name.webp)`.
  * `markdownProblems` names anything else (a picture elsewhere, raw HTML, another kind of link, a `#` heading, and a code block unless
  * the text may have one), and the build fails on it (build/legal-documents.ts, build/guides.ts).
@@ -14,9 +14,10 @@
 
 export type Inline =
   | { type: 'text'; text: string }
-  | { type: 'strong'; text: string }
+  /** `parts`: what stands in the bold text or in the link, where that is more than words: `code`, or a link in bold text. */
+  | { type: 'strong'; text: string; parts?: Inline[] }
   | { type: 'code'; text: string }
-  | { type: 'link'; text: string; href: string }
+  | { type: 'link'; text: string; href: string; parts?: Inline[] }
 
 export type Block =
   | { type: 'heading'; level: 2 | 3 | 4; id: string; content: Inline[] }
@@ -44,14 +45,20 @@ export function headingId(text: string): string {
 
 const INLINE = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g
 
+/** The words of a bold text or of a link, and its parts when it is made of more than words. */
+function within(text: string): { text: string; parts?: Inline[] } {
+  const parts = parseInline(text)
+  return parts.every((part) => part.type === 'text') ? { text } : { text: inlineText(parts), parts }
+}
+
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = []
   let at = 0
   for (const match of text.matchAll(INLINE)) {
     if (match.index! > at) out.push({ type: 'text', text: text.slice(at, match.index) })
-    if (match[1] !== undefined) out.push({ type: 'strong', text: match[1] })
+    if (match[1] !== undefined) out.push({ type: 'strong', ...within(match[1]) })
     else if (match[2] !== undefined) out.push({ type: 'code', text: match[2] })
-    else out.push({ type: 'link', text: match[3]!, href: match[4]! })
+    else out.push({ type: 'link', ...within(match[3]!), href: match[4]! })
     at = match.index! + match[0].length
   }
   if (at < text.length) out.push({ type: 'text', text: text.slice(at) })

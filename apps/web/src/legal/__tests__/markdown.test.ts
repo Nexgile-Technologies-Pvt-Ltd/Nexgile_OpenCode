@@ -59,6 +59,20 @@ describe('parseMarkdown', () => {
     expect(inlineText(parts)).toBe('See the terms, code and the notice or [TBD: a contact].')
     expect(headingId('8. Personal data **breaches**')).toBe('8-personal-data-breaches')
   })
+
+  test('code and links within bold text, and code within a link, are read too', () => {
+    const parts = parseInline('**When [it is off](/o#x) or `done`**, see [`plan`](#plan).')
+    expect(parts).toEqual([
+      {
+        type: 'strong', text: 'When it is off or done',
+        parts: [{ type: 'text', text: 'When ' }, { type: 'link', text: 'it is off', href: '/o#x' }, { type: 'text', text: ' or ' }, { type: 'code', text: 'done' }],
+      },
+      { type: 'text', text: ', see ' },
+      { type: 'link', text: 'plan', href: '#plan', parts: [{ type: 'code', text: 'plan' }] },
+      { type: 'text', text: '.' },
+    ])
+    expect(inlineText(parts)).toBe('When it is off or done, see plan.')
+  })
 })
 
 describe('isSafeHref', () => {
