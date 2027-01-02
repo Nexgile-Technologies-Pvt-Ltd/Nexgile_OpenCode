@@ -257,7 +257,7 @@ test('an administrator gives somebody their first role with a reason and takes i
   const last = page.getByRole('dialog')
   await last.getByLabel('Why? It stands in the record').fill('Somebody else does it.')
   await last.getByRole('button', { name: 'Take the role back' }).click()
-  await expect(last.getByRole('alert')).toContainText('This is the last administrator of the area. Give somebody else the role first.')
+  await expect(last.getByRole('alert')).toContainText('This is the last administrator of the area who stays. Give somebody else the role first, without a last day.')
   await expect(last.getByLabel('Why? It stands in the record')).toHaveValue('Somebody else does it.')
   await page.unroute('**/people/*/roles')
 

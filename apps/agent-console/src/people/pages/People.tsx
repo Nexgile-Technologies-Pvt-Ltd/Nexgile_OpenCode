@@ -175,8 +175,8 @@ export function People({ area, me, asked, go }: PeopleProps) {
                         at={known.at}
                         send={(body) => client('people.set_absence', { params: { area: area.id, person: person.id }, body })}
                         refresh={() => void refresh()}
-                        onDone={({ lastDay }) => {
-                          setDone(t('access.away.done', { name: visible(person.shownName), until: dayIn(language, lastDay) }))
+                        onDone={({ firstDay, lastDay }) => {
+                          setDone(t('access.away.done', { name: visible(person.shownName), from: dayIn(language, firstDay), until: dayIn(language, lastDay) }))
                           void refresh()
                         }}
                       />

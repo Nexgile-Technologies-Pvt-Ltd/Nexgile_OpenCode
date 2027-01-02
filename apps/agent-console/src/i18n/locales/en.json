@@ -175,7 +175,7 @@
   "access.away.back.of": "{{name}} is back",
   "access.away.back.sure": "Yes, they are back",
   "access.away.back.unsure": "No answer came, so it is not known whether this was saved. The list shows it as soon as the Runtime answers.",
-  "access.away.done": "{{name}} is away until {{until}}. What waits goes to those who are here.",
+  "access.away.done": "Saved. {{name}} is away from {{from}} to {{until}}.",
   "access.away.later": "Away from {{from}} to {{until}}",
   "access.away.more": "Such as for somebody who is ill and cannot say it. What waits goes to the others who are asked for the same, or to whoever stands in, and nothing is sent to {{name}} until then. Nobody gets another right by this. {{name}} can end it at any time. It stands in the record that you said it, without the days and without a reason.",
   "access.away.now": "Away until {{until}}",

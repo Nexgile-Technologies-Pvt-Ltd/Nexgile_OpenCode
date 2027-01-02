@@ -105,6 +105,9 @@ const says = (page: Page, text: string | RegExp) => () => expect(page.getByText(
 const isGone = (button: () => Locator) => async () => {
   await expect(button()).toHaveCount(0)
 }
+/** A day as a field wants it. */
+const inDays = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+const absenceHere = async (bench: Bench, page: Page): Promise<object | null> => (await (await page.request.get(`${bench.address}/api/v1/me`)).json()).areas.find(({ id }: { id: string }) => id === AREA).absence
 const unique = (start: string): string => `${start}-${crypto.randomUUID().slice(0, 8)}`
 const THINGS = 'lamps chairs kettles tables shelves cups plates bottles carpets curtains mirrors candles clocks baskets blankets pillows drawers benches buckets ladders'.split(' ')
 /** Everyday words: the name of a set goes to Studio, and letters that are no word, or a run of digits, can be the name or the number of a person. */
@@ -3601,6 +3604,70 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('DELETE', `people/${id}`) })
       await page.getByRole('button', { name: `${back} is here again` }).click()
       return { page, button: () => page.getByRole('button', { name: 'Give the roles of the groups back' }), shows: says(page, `${back} has the roles of their groups again from the next sign-in on.`), count: async () => ((await get(`people-who-left?search=${back}`)).people.length === 0 ? 1 : 0) }
+    },
+  },
+  'that I am away': {
+    route: 'me.set_absence',
+    hears: /^Saved\. It holds in every area/,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'inbox', ['approver'])
+      await page.getByRole('button', { name: 'I am away…' }).click()
+      await dialog(page).getByLabel('Last day').fill(inDays(5))
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, /^You are away until/), count: async () => ((await absenceHere(bench, page)) ? 1 : 0) }
+    },
+  },
+  'that I am back': {
+    route: 'me.end_absence',
+    hears: /^You are here again\./,
+    async open(bench, context) {
+      const { page } = await at(bench, context, AREA, 'inbox', ['approver'])
+      await page.getByRole('button', { name: 'I am away…' }).click()
+      await dialog(page).getByLabel('Last day').fill(inDays(5))
+      await dialog(page).getByRole('button', { name: 'Save' }).click()
+      const button = (): Locator => page.getByRole('button', { name: 'I am back' })
+      await expect(button()).toBeVisible()
+      // what was said about the day before is over
+      await page.reload()
+      return { page, button, shows: says(page, /^You are here again\./), count: async () => ((await absenceHere(bench, page)) ? 0 : 1) }
+    },
+  },
+  'that somebody is away': {
+    route: 'people.set_absence',
+    hears: /^Saved\. .* is away from /,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `${name} is away` }).click()
+      await dialog(page).getByLabel('Last day').fill(inDays(5))
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, `Saved. ${name} is away from`), count: async () => ((await get(`people?search=${name}`)).people[0].absence ? 1 : 0) }
+    },
+  },
+  'that somebody is back': {
+    route: 'people.end_absence',
+    hears: / is back\.$/,
+    async open(bench, context) {
+      const name = unique('Nele')
+      const { id } = await bench.tell('person', { name, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('PUT', `people/${id}/absence`, { lastDay: inDays(5) }) })
+      await page.getByRole('button', { name: `${name} is back` }).click()
+      return { page, button: () => page.getByRole('button', { name: 'Yes, they are back' }), shows: says(page, `${name} is back.`), count: async () => ((await get(`people?search=${name}`)).people[0].absence ? 0 : 1) }
+    },
+  },
+  'another last day of a role': {
+    route: 'people.change_role',
+    hears: / has the role “Operator” until /,
+    async open(bench, context) {
+      const name = unique('Nele')
+      const { id } = await bench.tell('person', { name, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('POST', `people/${id}/roles`, { role: 'operator', do: 'give', reason: 'Stands in.' }) })
+      await page.getByRole('button', { name: `Another last day for: Operator of ${name}` }).click()
+      const words = 'Until the end of the week.'
+      const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record')
+      await dialog(page).getByLabel('Last day, if it ends by itself').fill(inDays(5))
+      await written().fill(words)
+      const count = async (): Promise<number> => (await get(`people?search=${name}`)).people[0].roles.filter(({ untilDay }: { untilDay: string | null }) => untilDay !== null).length
+      return { page, written, words, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: says(page, new RegExp(`^${name} has the role “Operator” until `)), count }
     },
   },
   'a role that is given': {

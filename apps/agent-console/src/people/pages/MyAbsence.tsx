@@ -33,43 +33,43 @@ export function MyAbsence({ area }: { area: string }) {
   // no answer came, and the page has heard since that it holds
   const now = state instanceof Lost && absence === null ? t('away.mine.backDone') : said
   const day = (one: string): string => dayIn(language, one)
-  const dialog = (
-    <AwayDialog
-      label={t(absence ? 'away.mine.change' : 'away.mine')}
-      title={t('away.mine.title')}
-      more={t('away.mine.more')}
-      absence={absence}
-      at={at}
-      send={(body) => client('me.set_absence', { body })}
-      refresh={() => void refresh()}
-      onDone={() => {
-        setSaid(t('away.mine.done'))
-        setState('idle')
-        void refresh()
-      }}
-    />
-  )
   return (
     <div data-part="away" className="mb-4">
       <Said when={now} className="mb-3 empty:hidden">
         {now && <Notice kind="good">{now}</Notice>}
       </Said>
-      {absence === null ? (
-        dialog
-      ) : (
-        <div className="space-y-3 rounded-lg border bg-paper px-4 py-3">
-          <p className="font-medium">
-            {absence.isNow ? t(absence.saidBy === 'self' ? 'away.mine.now' : 'away.mine.nowByOther', { until: day(absence.lastDay) }) : t('away.mine.later', { from: day(absence.firstDay), until: day(absence.lastDay) })}
-          </p>
-          <p className="text-label text-secondary">{t('away.mine.means')}</p>
-          <div className="flex flex-wrap gap-3">
+      {/* the button stays the same one, so an open dialog is still there when the page hears the days before the dialog does */}
+      <div className={absence ? 'rounded-lg border bg-paper px-4 py-3' : undefined}>
+        {absence && (
+          <div className="mb-3 space-y-3">
+            <p className="font-medium">
+              {absence.isNow ? t(absence.saidBy === 'self' ? 'away.mine.now' : 'away.mine.nowByOther', { until: day(absence.lastDay) }) : t('away.mine.later', { from: day(absence.firstDay), until: day(absence.lastDay) })}
+            </p>
+            <p className="text-label text-secondary">{t('away.mine.means')}</p>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-3">
+          {absence && (
             <Button disabled={state === 'sends'} onClick={() => void back()}>
               {t(absence.isNow ? 'away.mine.back' : 'away.mine.stays')}
             </Button>
-            {dialog}
-          </div>
+          )}
+          <AwayDialog
+            label={t(absence ? 'away.mine.change' : 'away.mine')}
+            title={t('away.mine.title')}
+            more={t('away.mine.more')}
+            absence={absence}
+            at={at}
+            send={(body) => client('me.set_absence', { body })}
+            refresh={() => void refresh()}
+            onDone={() => {
+              setSaid(t('away.mine.done'))
+              setState('idle')
+              void refresh()
+            }}
+          />
         </div>
-      )}
+      </div>
       <div role="alert" className="mt-3 empty:hidden">
         {state instanceof Lost && absence !== null && <NoAnswer text="away.unsure" at={at} lost={state} />}
       </div>

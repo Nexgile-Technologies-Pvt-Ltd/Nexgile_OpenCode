@@ -175,7 +175,7 @@
   "access.away.back.of": "{{name}} ist zurück",
   "access.away.back.sure": "Ja, als zurück melden",
   "access.away.back.unsure": "Es kam keine Antwort, darum ist nicht bekannt, ob das gespeichert wurde. Die Liste zeigt es, sobald die Runtime antwortet.",
-  "access.away.done": "{{name}} ist bis {{until}} abwesend. Was wartet, geht an die, die da sind.",
+  "access.away.done": "Gespeichert. {{name}} ist von {{from}} bis {{until}} abwesend.",
   "access.away.later": "Abwesend vom {{from}} bis {{until}}",
   "access.away.more": "Etwa für jemanden, der krank ist und es nicht selbst sagen kann. Was wartet, geht an die anderen, die für dasselbe gefragt werden, oder an die Vertretung, und bis dahin wird {{name}} nichts zugeschickt. Niemand bekommt dadurch ein anderes Recht. {{name}} kann es jederzeit beenden. Im Protokoll steht, dass Sie es gesagt haben, ohne die Tage und ohne einen Grund.",
   "access.away.now": "Abwesend bis {{until}}",
