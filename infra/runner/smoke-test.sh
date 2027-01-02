@@ -326,7 +326,7 @@ fi
 # RUN-13: the editor's language servers: Node.js 24, typescript-language-server and TypeScript in the production
 # install, and Pyright's language server on PATH
 node_version="$(exsh 'node --version')"
-if [[ "$node_version" == v22.* ]]; then pass "Node.js $node_version"; else fail "node --version is '$node_version', not v22"; fi
+if [[ "$node_version" == v24.* ]]; then pass "Node.js $node_version"; else fail "node --version is '$node_version', not v24"; fi
 tool_ok typescript-language-server "node /app/node_modules/typescript-language-server/lib/cli.mjs --version"
 tool_ok TypeScript "node -p \"'TypeScript ' + require('/app/node_modules/typescript/package.json').version\"" "TypeScript 5."
 if [ "$(exsh 'command -v pyright-langserver')" = /usr/local/bin/pyright-langserver ]; then
