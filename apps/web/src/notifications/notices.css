@@ -1,5 +1,23 @@
 /* How a notice looks in the web app, on its own pages and in a workspace. Nothing says something before the first page is there, so this comes behind it (seldom-styles.ts). */
 
+/* A button that names what it opens ("Open Basket: Requirements") can be as wide as the notice. Beside it the words had room for two letters in a line:
+   it stands below them, and what does not fit there is cut off, because the words name it too. */
+[data-sonner-toast]:has([data-action], [data-cancel]) {
+  flex-wrap: wrap !important;
+}
+
+[data-sonner-toast]:has([data-action], [data-cancel]) [data-content] {
+  flex: 1 1 10rem !important;
+}
+
+[data-sonner-toast] :is([data-action], [data-cancel]) {
+  display: block !important;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The web host's notices (host/page.ts, HOST_NOTICE_CLASS): an upload's reason with its wait, a
  * storage failure's reference or a file's path is needed whole, so their title shows all its lines and
  * their description up to four. The app's own toasts stop their title at four. */

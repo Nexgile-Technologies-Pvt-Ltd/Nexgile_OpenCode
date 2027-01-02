@@ -11,6 +11,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressIn } from '../support/toasts.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const TITLE = 'Table for baskets'
@@ -56,7 +57,7 @@ test('a title that is not stored after a press on a link is said on the other pa
   expect((await stored()).title).toBe(TITLE)
 
   // the way back: the words are there, and the corner says no more what the page says
-  await said(page).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: 'SHOP-1' }) }).click()
+  await pressIn(said(page), en('specs.workItems.sheet.backTo', { key: 'SHOP-1' }))
   const item = page.locator('[data-work-item="SHOP-1"]')
   await expect(item).toContainText(`${TITLE} of every shop`)
   await expect(said(page)).toHaveCount(0)
@@ -78,13 +79,13 @@ test('a cell of the list that is not stored after a press on a link is said on t
   await expect(again).toBeVisible()
   // it fails once more, and is said once more
   const refused = page.waitForResponse((answer) => answer.status() === 503)
-  await again.click()
+  await pressIn(said(page), en('specs.views.tryAgain'))
   await refused
   await expect(again).toBeVisible()
   expect(changes.sent).toBe(2)
   expect((await stored()).priority).not.toBe('high')
   changes.down = false
-  await again.click()
+  await pressIn(said(page), en('specs.views.tryAgain'))
   await expect.poll(async () => (await stored()).priority).toBe('high')
   await expect(said(page)).toHaveCount(0)
   expect(changes.sent).toBe(3)
@@ -106,7 +107,7 @@ test('the title of a test case and of a bug that are not stored after a press on
   await otherPage(page)
   await expect(said(page, `TC-${testCase.number}`)).toBeVisible()
   changes.down = false
-  await said(page, `TC-${testCase.number}`).getByRole('button', { name: en('specs.views.tryAgain') }).click()
+  await pressIn(said(page, `TC-${testCase.number}`), en('specs.views.tryAgain'))
   await expect.poll(async () => (await client.call('specs.testCases.get', { params: { orgId: team.orgId, caseId: testCase.id } })).testCase.title).toBe('A basket is kept for 30 days')
   await expect(said(page, `TC-${testCase.number}`)).toHaveCount(0)
 
@@ -116,7 +117,7 @@ test('the title of a test case and of a bug that are not stored after a press on
   await title.bug.fill('The basket is empty after a day')
   await otherPage(page)
   await client.call('specs.testBugs.update', { params: { orgId: team.orgId, bugId: bug.id }, body: { title: 'The basket is empty on a phone', version: bug.version } })
-  await said(page, `BUG-${bug.number}`).getByRole('button', { name: en('specs.workItems.sheet.backTo', { key: `BUG-${bug.number}` }) }).click()
+  await pressIn(said(page, `BUG-${bug.number}`), en('specs.workItems.sheet.backTo', { key: `BUG-${bug.number}` }))
   await expect(page).toHaveURL(new RegExp(`${path}$`))
   await expect(title.bug).toHaveValue('The basket is empty on a phone')
 })
@@ -141,7 +142,7 @@ test('a result that is not stored after its tester went on is said, and Try agai
   await expect(corner).toBeVisible()
   expect((await results())[0]!.result).toBe('untested')
   changes.down = false
-  await corner.getByRole('button', { name: en('specs.views.tryAgain') }).click()
+  await pressIn(corner, en('specs.views.tryAgain'))
   await expect.poll(async () => (await results())[0]!.result).toBe('pass')
   await expect(corner).toHaveCount(0)
 })

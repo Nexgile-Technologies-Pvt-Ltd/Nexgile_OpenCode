@@ -7,7 +7,8 @@ import { typedNow, watchTyping } from '../../kept-typing'
 import { noteAnswer, noteAsked } from '../../refused-request'
 import { navigateShell } from '../../router'
 
-function Form({ name, onClose }: { name: string; onClose(): void }) {
+/** `keeps`: its words are there again at the next visit of the page, as those of a comment are. */
+function Form({ name, keeps, onClose }: { name: string; keeps: boolean; onClose(): void }) {
   // As a form does that keeps what its person typed and did not send (`studio/unsent.ts`)
   const [text, setText] = useState(() => (JSON.parse(sessionStorage.getItem(`${STUDIO_UNSENT_PREFIX}olivia.${name}`) ?? 'null') as { is?: string } | null)?.is ?? '')
   const [busy, setBusy] = useState(false)
@@ -34,7 +35,7 @@ function Form({ name, onClose }: { name: string; onClose(): void }) {
   }
   return (
     <form id={name} onSubmit={(event) => event.preventDefault()} onKeyDown={(event) => event.key === 'Escape' && onClose()}>
-      <label>{`Reason of ${name}`} <textarea id={`${name}-text`} readOnly={busy} value={text} onChange={(event) => setText(event.target.value)} /></label>
+      <label>{`Reason of ${name}`} <textarea id={`${name}-text`} readOnly={busy} value={text} onChange={(event) => setText(event.target.value)} {...(keeps ? { 'data-keeps-itself': 'page' } : {})} /></label>
       <label>Key <input id={`${name}-key`} data-is-secret="" /></label>
       <button type="button" id={`${name}-send`} onClick={() => send(200)}>Send</button>
       <button type="button" id={`${name}-open`} disabled={isOpen} onClick={sendOpen}>Send, with a field that is not locked</button>
@@ -60,13 +61,14 @@ function Gone({ name }: { name: string }) {
 function Page() {
   const [forms, setForms] = useState(['first', 'second'])
   const [title, setTitle] = useState<'shown' | 'waits' | null>(null)
+  const [keeps, setKeeps] = useState(false)
   useEffect(() => {
-    Object.assign(window, { setTitle, close: (name: string) => setForms((now) => now.filter((one) => one !== name)), tell: (name: string) => setForms((now) => now.map((one) => (one === name ? `gone:${name}` : one))) })
+    Object.assign(window, { setTitle, setKeeps, close: (name: string) => setForms((now) => now.filter((one) => one !== name)), tell: (name: string) => setForms((now) => now.map((one) => (one === name ? `gone:${name}` : one))) })
   }, [])
   return (
     <>
       {title && <Title isShown={title === 'shown'} />}
-      {forms.map((name) => (name.startsWith('gone:') ? <Gone key={name} name={name.slice(5)} /> : <Form key={name} name={name} onClose={() => setForms((now) => now.filter((one) => one !== name))} />))}
+      {forms.map((name) => (name.startsWith('gone:') ? <Gone key={name} name={name.slice(5)} /> : <Form key={name} name={name} keeps={keeps} onClose={() => setForms((now) => now.filter((one) => one !== name))} />))}
     </>
   )
 }
