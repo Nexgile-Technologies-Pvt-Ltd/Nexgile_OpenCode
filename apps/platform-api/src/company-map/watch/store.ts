@@ -249,12 +249,15 @@ export async function sourceOfConnection(tx: OrgTx, connectionId: string): Promi
 }
 
 /** Sources of all organisations that somebody has to look at: one that was read since the last look, one whose entries changed, and one that waits for a second look. */
-export async function sourcesDue(tx: Tx, orgIds: readonly string[], { at, mapSince, most }: { at: Date; /** After a change of the map alone it is looked again only when the last look is older than this. */ mapSince: Date; most: number }): Promise<Array<{ orgId: string; sourceId: string }>> {
+export async function sourcesDue(tx: Tx, orgIds: readonly string[], { at, mapSince, most }: { at: Date; /** After a change of the map alone it is looked again only when the last look is older than this, or when somebody has written an entry anew about which a question is open: they want to see that it is over. */ mapSince: Date; most: number }): Promise<Array<{ orgId: string; sourceId: string }>> {
   const rows = await tx.named('company_map.watch_due')<{ orgId: string; sourceId: string }>`
     select s.org_id as "orgId", s.id as "sourceId" from company_sources s join company_maps m on m.org_id = s.org_id left join company_map_looks l on l.org_id = s.org_id and l.source_id = s.id
     ${newest(tx)}
     where s.into_id is null and m.version > 0 and newest.at is not null and s.org_id = any(${textArray(orgIds)}::uuid[])
-      and (l.source_id is null or newest.at > l.newest_at or l.next_at <= ${at} or (m.changes > l.changes and l.looked_at <= ${mapSince}))
+      and (l.source_id is null or newest.at > l.newest_at or l.next_at <= ${at} or (m.changes > l.changes and (l.looked_at <= ${mapSince} or exists (
+        select 1 from company_sources f join company_source_keys k on k.org_id = f.org_id and k.source_id = f.id join company_map_watched w on w.org_id = k.org_id and w.source = k.key
+          join company_map_entries e on e.org_id = w.org_id and e.kind = w.kind and e.entry_id = w.entry_id
+        where f.org_id = s.org_id and f.root_id = s.id and w.state = 'asked' and e.state = 'approved' and e.digest <> w.digest))))
     order by l.looked_at nulls first limit ${most}`
   return rows.map((row) => ({ ...row }))
 }

@@ -81,7 +81,7 @@ Two things are not counted: a source that only a Runtime reaches, whose keys do 
 
 It is asked of each number that compares a column with one text or one whole number (`==` and `!=`), in its conditions and in its formula, also of a number over several sources and of the numbers of which another one is made. A word inside of a function, such as `lower(state) == "open"`, is not looked at, and no amount that somebody may add up is: that nothing costs 0 any more says nothing. A column with more than 50 other values holds names or numbers and no states, so nothing is said of it.
 
-- **Write the new word into the number.** Nobody is told which one it is, because it is a value of a row and none of those is kept. The form of the number shows it, and so does a question such as "how many complaints are there for each state?". The new word is counted within minutes, and each number that is made of this one is right with it.
+- **Write the new word into the number.** Nobody is told which one it is, because it is a value of a row and none of those is kept. The form of the number shows it, and so does a question such as "how many complaints are there for each state?". As soon as it is approved, the question is over within a minute or two, the new word is counted, and each number that is made of this one is right with it.
 - **It is right as it is** is the end of it, until rows have the word again and lose it again.
 - **Use it again** is there when rows have the word again after the entry was outdated.
 

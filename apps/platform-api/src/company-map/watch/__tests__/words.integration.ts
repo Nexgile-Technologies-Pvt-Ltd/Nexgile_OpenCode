@@ -116,13 +116,16 @@ test('"It is right as it is" is the end of it, and so is a number that says the 
   await say('offen', 'open'); await night(); await say('open', 'offen'); await a.crmShop.admin.query(`update sales.complaints set state = 'neu' where id = (select min(id) from sales.complaints)`); await night()
   expect(await short()).toEqual([CHANGED('open', 'asked', ALL_OPEN, ['right'])])
   await a.change(NAMES[0]!, { where: 'state == "offen"' })
-  await pass(6 * 60_000)
-  // the new word is counted at once, and not in the next night
+  // the map was looked at a moment ago, and whoever has answered the question sees at the next minute that it is over. The new word is counted then too, and not in the next night
+  await pass(60_000)
   expect(await minute()).toEqual(['complaint: counted'])
   expect((await kept()).words.wanted).toEqual([{ field: 'state', words: ['closed', 'offen'] }])
   // the other number is made of this one, and is right with it
   expect(await short()).toEqual([])
+  // without an open question a change of the map waits until it has settled
   await a.change(NAMES[0]!, { where: 'state == "open"' })
+  await pass(60_000)
+  expect(await minute()).toEqual([])
 }, 60_000)
 
 test('the last complaint is closed: nothing is said, and the day after either', async () => {
