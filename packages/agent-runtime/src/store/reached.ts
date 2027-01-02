@@ -37,7 +37,7 @@ export async function noteMailGoes(tx: AreaTx): Promise<void> {
 /** Those who were asked for this approval or question, and whom the newest email about it did not reach. */
 export async function listNotReached(tx: AreaTx, aboutId: string): Promise<Array<{ person: string; name: string; because: NotReachedBecause }>> {
   return await sqlOf(tx)<{ person: string; name: string; because: NotReachedBecause }>`
-    select n.person_id as person, p.name, n.result as because from (
+    select n.person_id as person, shown_name(p) as name, n.result as because from (
       select distinct on (person_id) person_id, result from notices
       where area_id = ${tx.area} and about_id = ${aboutId} and kind in ('asked', 'remind', 'stand_in') and result is distinct from 'not_needed'
       order by person_id, coalesce(ended_at, 'infinity') desc
