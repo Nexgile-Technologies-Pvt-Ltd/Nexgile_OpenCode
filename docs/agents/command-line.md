@@ -30,7 +30,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 
 | Command | Does | Options |
 | --- | --- | --- |
-| `init [folder]` | Writes a small package, or a whole process from a [template](templates.md). It never changes a file that is there | `--name <name>`: another name than that of the folder<br>`--template <template>`: `fixed-flow`, `supervisor`, `side-by-side`, `maker-reviewer` or `handover` |
+| `init [folder]` | Writes a small package, or a whole process from a [template](templates.md), with a `.gitignore` and a [`.gitattributes`](#on-windows). It never changes a file that is there | `--name <name>`: another name than that of the folder<br>`--template <template>`: `fixed-flow`, `supervisor`, `side-by-side`, `maker-reviewer` or `handover` |
 | `dev [folder]` | Runs the package of the folder on this machine, and again after each saved file, until Ctrl+C. See [Try a package on your machine](dev.md) | `--model <name>`: the model that answers<br>`--model-service <address>`: a service that speaks like the API of OpenAI, also one on this machine<br>`--model-key <variable>`: the variable with your key for this service<br>`--settings <file>`: models and business systems, `.nexgile-dev.yaml` in the folder without it<br>`--database <variable>`: the variable with the address of a PostgreSQL 16; without it `NEXGILE_DEV_DATABASE`, or else a container of Docker<br>`--image <name>`: the Runtime as an image of Docker; without it `NEXGILE_DEV_IMAGE`, or the published one of this version<br>`--program <file>`: the Runtime as a program for Bun, in place of an image; without it `NEXGILE_DEV_PROGRAM`<br>`--port <number>`: 4170 without it, or the next one that is free<br>`--run <test>`: start a run with the input of this test at once, and again after each change<br>`--record <file>`: write the runs into this file, with what models, business systems and people answered<br>`--replay <file>`: start the runs of such a file again, without a key, without the business systems and without cost<br>`--forget`: delete what is kept for this folder, and end |
 | `check [folder]` | Names every mistake of a package | |
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
@@ -205,6 +205,16 @@ The files belong to this command: do not edit them, and put them into Git. Run t
 A secret is never an argument of the command, because every program of a machine can read those and a shell keeps them. The private key comes from a file or from the variable `NEXGILE_SIGNING_KEY`, and no command prints it, also not in an error. `sign` warns when others on the machine may read the file.
 
 `keygen` writes what `openssl genpkey -algorithm ed25519` writes, and `sign` takes a key of openssl too, but not one with a password. On Windows a file has the rights of its folder: choose one below your user folder. `verify` knows only the keys that you give it. That a key was revoked, or has ended, is in the settings of the Runtime.
+
+## On Windows
+
+Git for Windows is set to change the ends of the lines of every file that it writes. A package from a checkout there would have another digest than the same commit on your build server, and a signature is for one digest. So `init` writes a `.gitattributes`, which tells Git to leave them:
+
+```
+* text=auto eol=lf
+```
+
+Put this line into the folder of a package that you have made before, and run `git add --renormalize .` once. Files with the ends of lines of Windows, or with the mark that some editors write at the beginning of a file, have no findings. Only their digest is another one.
 
 ## Ask a Runtime
 
