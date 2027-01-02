@@ -4,8 +4,9 @@
 (MCH-11, [#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336)). It is a part of [machines of your own](own-machines.md), behind the same switch `cloud.own_machines`, and
 everything there holds here too, except what this page says. It is off by default.
 
-> **State.** The tests for computers with Windows and macOS (`.github/workflows/machine-systems.yml`) are written and wait for such computers; until they ran, only the parts that Linux can run were tried, with a made-up
-> Nexgile, made-up projects and a made-up Xcode. Nobody has used it on a computer of a company yet. The steps for that stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+> **State, 2 January 2027.** GitHub's rented Windows Server and macOS 26 run the tests for computers with these systems (`.github/workflows/machine-systems.yml`): pairing, a thread that builds, tests and opens its pull request, a program
+> that is killed at random moments, and removing it. The iPhone in the panel was tried with a made-up Xcode. Nobody has used it on a computer of a company yet, with Windows 11, in a domain or behind a VPN. The steps for that stand
+> [on #2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294#issuecomment-8303859854).
 
 1. [Read this first: there is no container](#read-this-first-there-is-no-container)
 2. [What the machine needs](#what-the-machine-needs)
