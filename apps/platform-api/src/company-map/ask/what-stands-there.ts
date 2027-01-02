@@ -34,6 +34,8 @@ const ASKING = new Set((
   + 'january february march april june july august september october november december januar februar marz maerz mai juni juli oktober dezember'
   // "Through which channel did the most complaints come?" is asked for no kind of customer, and came split by one because of "come" (#2481)
   + ' about above across again against alone along already also always among another anybody anyone around because become behind being below beside besides between beyond both came come comes coming could doing done down either else enough even ever everybody everyone '
+  // what somebody did with the amount says nothing of its kind
+  + 'earn earned earning earnings bring brought generate generated verdient verdiente verdienten verdienen erzielt erzielte erzielten erzielen gebracht brachte brachten bringt bringen machte machten gemacht '
   + 'further gave gets getting give given gives goes going gone having here higher however itself just keep kept lower made make makes making might must near need never nobody none nothing often once only onto other others overall per perhaps please rather really same seen '
   + 'several should show shown some somebody something still such take taken takes tell than them then they thing things through throughout together took toward towards under upon very want wanted went whether while whole will within without would your '
   + 'aber allein also auch beide beiden dabei dadurch dann dass denn dessen diese diesem diesen dieser dieses doch dort durch eine einem einen einer eines einmal etwas ganz ganze ganzen gegen gegeben genau habe hier hinter ihre ihrem ihren ihrer immer insgesamt jetzt jemand '
@@ -132,13 +134,21 @@ const namesSource = (asking: string, word: string, tables: readonly { connection
   && tables.some(({ connection }) => wordsOf(connection).some((name) => isFormOf(name, word)))
 /** A customer is called like this in a question, whatever the map calls them. */
 const CUSTOMER = /(?<!\p{L})(?:customers?|clients?|buyers?|debtors?|accounts?|compan(?:y|ies)|who|whose|kund(?:e|en|in|innen)|firm(?:a|en)|debitor(?:en)?|clientes?|empresas?|clienti|aziend[ae]|entreprises?|quem)(?!\p{L})|顧客|得意先|取引先|客户|客戶|고객|거래처|ग्राहक|عميل|عملاء|زبائن/iu
+/** "By customer" splits what is counted, and chooses none of them. "Paid by customers with a lift" does. */
+const SPLIT_BY = /(?<!\p{L})(?:(?:je|pro|nach)\s+\p{L}+|(?:per|by|par|por)\s+\p{L}*[^\P{L}sx])(?!\p{L})/giu
+/** Right behind somebody it says which of them are meant: "customers with a lift", "Kunden, die einen Lift hatten". In "customers by turnover with lifts" it can as well be the turnover. */
+const WITH = /^(?:\p{L}{1,2}(?!\p{L}))?[\s,]*(?:with|who|whom|whose|that|which|having|mit|die|der|deren|denen|welche|con|que|cuyos?|quienes|avec|qui|dont|ayant|com|cuj[oa]s?|che|cui)(?!\p{L})/iu
+/** Whether a question chooses some of these by what is theirs. Japanese, Chinese, Korean, Hindi and Arabic have that in front of them, and there it is enough that they are named. */
+const choosesThem = (asking: string, them: RegExp): boolean => [...asking.matchAll(new RegExp(them, 'giu'))].some(({ 0: found, index }) => !/[\p{Script=Latin}]/u.test(found) || WITH.test(asking.slice(index + found.length)))
 /** Whose rows count because something else of theirs is there. Null also where the question speaks of them: then that is what it asks. */
-function theirsIn(asking: string, query: string, question: CheckedQuestion, askable: Askable): StandsThere['theirs'] {
+function theirsIn(asked: string, query: string, question: CheckedQuestion, askable: Askable): StandsThere['theirs'] {
   const found = allOfTheirs(query, question, askable)
   if (found === null) return null
   const of = askable.tables.find(({ name }) => name === found.of)
+  const asking = asked.replace(SPLIT_BY, ' ')
   const names = [found.of.replaceAll('_', ' '), ...(of === undefined ? [] : [of.title, ...(of.also ?? [])])]
-  if (names.some((name) => hasWords(asking, name)) || (names.some((name) => CUSTOMER.test(name)) && CUSTOMER.test(asking))) return null
+  const own = new RegExp(`(?<!\\p{L})(?:${names.map((name) => RegExp.escape(name)).join('|')})`, 'iu')
+  if (choosesThem(asking, own) || (names.some((name) => CUSTOMER.test(name)) && choosesThem(asking, CUSTOMER))) return null
   const title = (name: string): string => askable.tables.find((one) => one.name === name)?.title ?? name
   return { ...found, says: allOfTheirRows(title(found.counted), title(found.of), title(found.looked)) }
 }

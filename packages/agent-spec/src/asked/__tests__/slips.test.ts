@@ -187,6 +187,14 @@ describe('rows that are looked for beside a number of the company', () => {
     for (const both of ["l.reason NOT IN ('late', 'test')", "l.reason <> 'late' AND l.reason IN ('a', 'b')"]) expect([both, among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND ${both})`, askable)]).toEqual([both, []])
     expect(among('SELECT turnover FROM customer c', askable)).toEqual([])
   })
+  test('and what holds today is no habit of a question about another time', () => {
+    const askable = lettersWith('sent_on <= today() and reason != "test"')
+    const says = (where: string): string => `Looked for among all rows of letter: most numbers of the company take only those with ${where}, and this question says nothing about that.`
+    expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER})`, askable)).toEqual([says("sent_on <= today() and reason != 'test'")])
+    for (const query of [`SELECT turnover FROM customer c WHERE EXISTS (${LETTER}) AND during('2026')`, `SELECT turnover FILTER (WHERE during('2026')) AS t FROM customer c WHERE EXISTS (${LETTER})`, `SELECT turnover FROM customer c JOIN order o ON o.buyer_no = c.buyer_no WHERE EXISTS (${LETTER}) AND o.ordered_on >= '2026-01-01'`]) expect([query, among(query, askable)]).toEqual([query, [says("reason != 'test'")]])
+    // a number of four digits is no year
+    expect(among(`SELECT turnover FROM customer c WHERE c.region = '2026' AND EXISTS (${LETTER})`, askable)).toEqual([says("sent_on <= today() and reason != 'test'")])
+  })
   test('and not what a line of the order leads to: the article only says what this line is', () => {
     const made = Object.fromEntries(['stocked', 'sold'].map((id) => [id, number(id, { object: 'article', where: 'group != "old"' })]))
     const ofArticles = over({ ...COMPANY, numbers: { ...COMPANY.numbers, ...made } })
