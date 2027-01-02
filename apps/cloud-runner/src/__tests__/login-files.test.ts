@@ -2,7 +2,7 @@
 import { afterAll, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { makeLoginFiles } from '../tool-folders.ts'
 
 const work = mkdtempSync(join(tmpdir(), 'login-files-'))
@@ -51,7 +51,7 @@ test('a file that cannot be written is said, and the other one is there', () => 
   mkdirSync(join(to, '.zprofile', 'in-the-way'), { recursive: true })
   const said: string[] = []
   makeLoginFiles(to, `/a:${SYSTEM}`, (file) => said.push(file))
-  expect(said).toEqual([join(to, '.zprofile')])
+  expect(said).toEqual([posix.join(to, '.zprofile')])
   expect(existsSync(join(to, '.bash_profile'))).toBe(true)
   expect(readdirSync(to).filter((name) => name.startsWith('..'))).toEqual([])
 })

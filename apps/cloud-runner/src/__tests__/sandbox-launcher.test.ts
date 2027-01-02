@@ -19,6 +19,7 @@ import { buildBaseScriptEnv, executeScriptAction } from '@nexgile/shared/automat
 import { createPage, readPageDataSnapshot, writePageData } from '@nexgile/shared/pages'
 import { setCommandLauncher, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
+import { wordsForWindowsBash } from '@nexgile/shared/terminal/windows-bash'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, hiddenFoldersOnDisk, droppedForCommands, makeHiddenFolders, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
@@ -445,9 +446,11 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       onLaunch: o => outcomes.push(o),
     })
     const plan = await launcher.launch(req())
-    expect(seen).toEqual([{ file: shell, args: ['-c', 'npm ci'], cwd: '/' }])
+    // Git Bash on Windows reads the line as it was written only with a space before it
+    const args = wordsForWindowsBash(shell, ['-c', 'npm ci'])
+    expect(seen).toEqual([{ file: shell, args, cwd: '/' }])
     expect(plan.file).toBe('/opt/nexgile/bin/limit-run')
-    expect(plan.args).toEqual(['--nproc=1792', 'bwrap', '--unshare-pid', '--', shell, '-c', 'npm ci'])
+    expect(plan.args).toEqual(['--nproc=1792', 'bwrap', '--unshare-pid', '--', shell, ...args])
     expect(plan.env).toEqual({ PATH: '/usr/bin', NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', NEXGILE_SANDBOX: 'bwrap', TMPDIR: '/tmp' })
     expect(outcomes).toEqual([{ purpose: 'setup', result: 'sandboxed' }])
     // Without limit-run (a host runner without one) bwrap comes first

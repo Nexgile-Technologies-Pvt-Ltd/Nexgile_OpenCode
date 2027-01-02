@@ -8,5 +8,5 @@ xcrun simctl bootstatus "$device" -b > /dev/null
 xcrun simctl install "$device" build/Shop.app
 xcrun simctl launch "$device" test.acme.shop
 sleep 3
-xcrun simctl io "$device" screenshot build/shop.png 2> /dev/null
+xcrun simctl io "$device" screenshot build/shop.png
 echo "the picture has $(wc -c < build/shop.png | tr -d ' ') bytes"

@@ -199,6 +199,8 @@ describe('commands that write nothing their words name (found in the app, Auto m
   it('a switch of a Windows program is no folder, and what the program is given still counts', () => {
     const of = (command: string, platform: NodeJS.Platform = 'win32') => shellPaths(command, String.raw`D:\p`, platform).map(({ path }) => path)
     for (const quiet of ['cmd.exe //d //c "total.cmd 3"', 'cmd /d /s /c dir', 'cmd //d/e:on/c dir', 'tasklist //NH //FI "IMAGENAME eq node.exe"', 'C:/Windows/System32/cmd.exe //c ver']) expect([quiet, of(quiet)]).toEqual([quiet, []])
+    // as the agent's instructions write it: a file of its own folder, which asks nobody
+    expect(of(String.raw`cmd.exe //c '.\build.cmd'`)).toEqual([String.raw`D:\p\build.cmd`])
     expect(of('cmd //c type C:/secret/a.txt')).toContain(String.raw`C:\secret\a.txt`)
     expect(of('xcopy //E //I src /c/out')).toEqual([String.raw`C:\out`])
     expect(of('cmd //c "echo x" > /c/out.txt')).toEqual([String.raw`C:\out.txt`])

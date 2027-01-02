@@ -70,7 +70,7 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
     if (isWindows) {
       expect(await tell(`RUN powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.Major; (Get-Location).Path'`)).toMatch(/^5\n[A-Z]:\\/)
       // a program that expects the old command line, as the agent's instructions say how to start it
-      expect(await tell('RUN cmd.exe //d //c "total.cmd 3"')).toBe('The total of 3 pieces is 13.5')
+      expect(await tell(`RUN cmd.exe //d //c '.\\total.cmd 3'`)).toBe('The total of 3 pieces is 13.5')
     } else if (SYSTEM === 'macos') {
       expect(await tell("RUN zsh -c 'echo $ZSH_VERSION; sw_vers -productName'")).toMatch(/^5\.\d.*\nmacOS$/)
     } else expect(await tell('RUN sh basket.sh 3')).toBe('135 cents')
@@ -127,8 +127,16 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
     expect(world.gh.state.pullsOf(REPO).length).toBe(1)
   }, 180_000)
 
+  step('Command Prompt finds a program of the folder by its name alone, as an npm script may call it', async () => {
+    const said = await tell('RUN cmd.exe //d //c "total.cmd 3"')
+    // where it stands, what lies there, and the variable that keeps it from looking there, for whoever reads this after it came back
+    const why = said.startsWith('The total') ? '' : await tell('RUN cmd.exe //d //c "cd & dir /b & set NoDefault"; env | grep -i nodefault; command -v bash; bash --version | head -1')
+    expect(said, why).toBe('The total of 3 pieces is 13.5')
+  }, 120_000, SYSTEM !== 'windows')
+
   step('the app runs in the simulator', async () => {
     const said = await tell('RUN zsh simulator.zsh', 600_000)
+    expect(said).toMatch(/the picture has \d+ bytes/)
     expect(Number(/the picture has (\d+) bytes/.exec(said)?.[1])).toBeGreaterThan(10_000)
   }, 660_000, SYSTEM !== 'macos' || process.env.NEXGILE_TEST_SIMULATOR !== '1')
 })
