@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { AREA_FEATURES } from '../../apps/agent-runtime/src/features.ts'
 import { parseDockerfile } from '../dockerfile-rules.ts'
 import { NOTICE_DIR } from '../image-notices.ts'
 import { ROOT } from '../image-rules.ts'
@@ -265,6 +266,49 @@ areas:
     for (const end = Date.now() + 30_000; health() === 'starting' && Date.now() < end; ) await Bun.sleep(300)
     expect(health()).toBe('healthy')
   }, 60_000)
+
+  // docs/agents/install.md promises it for a network without a way to the internet. Where there is one, it says that the Runtime tells nobody else that it runs
+  test('with every part on, in a network without a way out, it is ready and asks for no name but those of its settings', async () => {
+    const [inside, names] = [`${name}-inside`, `${name}-names`]
+    const addressOf = (container: string) => docker('inspect', container, '--format', `{{(index .NetworkSettings.Networks "${inside}").IPAddress}}`).stdout.trim()
+    // a name service that knows no name and writes down each one that it is asked for
+    const SERVICE = `await Bun.udpSocket({ port: 53, socket: { data(socket, asked, port, address) {
+      const words = []
+      let at = 12
+      for (; asked[at]; at += asked[at] + 1) words.push(asked.toString('latin1', at + 1, at + 1 + asked[at]))
+      console.log(words.join('.'))
+      socket.send(Buffer.concat([asked.subarray(0, 2), Buffer.from([0x81, 0x83, 0, 1, 0, 0, 0, 0, 0, 0]), asked.subarray(12, at + 5)]), port, address)
+    } } })
+    console.error('there')`
+    docker('rm', '-f', name)
+    try {
+      expect(docker('network', 'create', '--internal', inside).stderr).toBe('')
+      expect(docker('network', 'connect', inside, `${name}-database`).stderr).toBe('')
+      expect(docker('run', '-d', '--name', names, ...platform, '--user', '0', '--network', inside, '--entrypoint', 'bun', IMAGE, '--no-env-file', '--config=/app/program.toml', '-e', SERVICE).stderr).toBe('')
+      for (const end = Date.now() + 20_000; docker('logs', names).stderr !== 'there\n' && Date.now() < end; ) await Bun.sleep(200)
+      const asked = () => docker('logs', names).stdout.split('\n').filter((one) => one !== '')
+      writeFileSync(join(folder, 'resolv.conf'), `nameserver ${addressOf(names)}\n`)
+      writeFileSync(join(settings, 'every-part.yaml'), SETTINGS.replace('{ name: Finance,', `{ name: Finance, features: [${AREA_FEATURES.join(', ')}],`))
+      const run = docker(
+        'run', '-d', '--name', name, '--health-interval', '1s', ...closed.map((one) => (one === name ? inside : one)), ...withAuthority, ...itsFolder, '-v', `${join(folder, 'resolv.conf')}:/etc/resolv.conf:ro`,
+        '--add-host', `database:${addressOf(`${name}-database`)}`, '-e', `DATABASE_URL=${url('program')}`, '-e', `ENCRYPTION_KEY=${key}`, IMAGE, 'run', '--settings', '/etc/nexgile-agents/every-part.yaml',
+      )
+      expect([run.status, run.stderr]).toEqual([0, ''])
+      const health = () => docker('inspect', name, '--format', '{{.State.Health.Status}}').stdout.trim()
+      for (const end = Date.now() + 60_000; health() === 'starting' && Date.now() < end; ) await Bun.sleep(300)
+      expect([health(), docker('logs', name).stderr]).toEqual(['healthy', ''])
+      // what it does by itself every minute has had its turn
+      await Bun.sleep(75_000)
+      expect([health(), asked()]).toEqual(['healthy', []])
+      // and the name service hears it when somebody wants to sign in: that service stands in the settings
+      docker('exec', name, 'bun', '--no-env-file', '--config=/app/program.toml', '-e', `await fetch('http://127.0.0.1:4150/sign-in')`)
+      expect([...new Set(asked())]).toEqual(['sign-in.example.test'])
+    } finally {
+      docker('rm', '-f', name, names)
+      docker('network', 'disconnect', '-f', inside, `${name}-database`)
+      docker('network', 'rm', inside)
+    }
+  }, 240_000)
 
   test('as OpenShift starts it: a user without a name, with a number that nobody knew, in the group 0 and in that of its files', async () => {
     const [user, files] = ['1000650000', '1000650000']

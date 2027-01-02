@@ -304,7 +304,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | Is Red Hat OpenShift | [Five things are different there](#red-hat-openshift), and the chart does three of them by itself |
 | Forbids pods with rights (Pod Security "restricted", or a policy against root) | Nothing. The Runtime runs as the user 10001, with a file system that is only read and without any right of the system. So do the sealed boxes, in a name space that asks for it |
 | Closes the network by itself | Nothing more than step 7: the chart brings the rules for the Runtime, its task, its test, the sealed boxes and the service for old Office files |
-| Has no way to the internet | Load the images and the chart on another machine and bring them over (`docker save`, `helm pull`). While it is installed and while it runs, nothing is loaded from elsewhere: the models, the sign-in service and the business systems only have to be reachable under the addresses of your settings |
+| Has no way to the internet | Load the images and the chart on another machine and bring them over (`docker save`, `helm pull`). While it is installed and while it runs, nothing is loaded from elsewhere: the models, the sign-in service and the business systems only have to be reachable under the addresses of your settings. That holds with every [new part](runtime.md#new-parts-of-an-area) on as well. A part that works with a service outside, such as Teams or a web search, asks for it only after somebody has connected it |
 | Has machines with ARM processors, or both kinds | Nothing. Each image is made for both |
 | Has room for one replica only | `replicas: 1`. See the next section for what that means |
 
