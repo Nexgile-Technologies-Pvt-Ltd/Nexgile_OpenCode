@@ -31,6 +31,12 @@ describe('a line comes from the organisation', () => {
     expect(lines({ content: { marks: { coded_part: 'approval' } } }, { sources: {} }).from).not.toContain('sources')
   })
 
+  test('what an answer says was done, unless the area asks for more', () => {
+    const from = (whatWasDone?: unknown) => lines({ content: { whatWasDone: { below: 'try_again' } } }, { whatWasDone }).from
+    expect([undefined, { below: 'say_so' }, { below: 'try_again' }, {}].map(from)).toEqual([['whatWasDone'], ['whatWasDone'], ['whatWasDone'], []])
+    expect(lines({ content: { sources: {} } }, { whatWasDone: {} }).from).toEqual(['sources'])
+  })
+
   test('what is left to read of a hidden date or link, unless the area leaves less of it, or hides none (GRD-7)', () => {
     const rules = (more: object = {}): OrganizationRules => ({ content: { places: { to_model: { date: 'hide', ...more } }, hiddenAs: { date: 'moved', link: 'person' } } })
     expect(lines(rules()).from).toEqual(['places.to_model.date', 'hiddenAs.date'])

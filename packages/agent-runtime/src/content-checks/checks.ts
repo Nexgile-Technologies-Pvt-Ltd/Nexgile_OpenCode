@@ -58,7 +58,7 @@ import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
 import { countOf, type HarmCounts } from './harm/find-harms.ts'
 import { classOfValue } from '@nexgile/agent-spec/classes'
-import type { HiddenAs } from '@nexgile/agent-spec/content-rules'
+import { type HiddenAs, ruleOfAnswers } from '@nexgile/agent-spec/content-rules'
 import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
@@ -710,7 +710,9 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
   }
 
   async function sourcesRule(of: ContentOf): Promise<SentencesRule | null> {
-    return holdsSentences(of.areaId) ? (await policyOf(of.areaId, of)).sources : null
+    if (!holdsSentences(of.areaId)) return null
+    const { sources, whatWasDone } = await policyOf(of.areaId, of)
+    return ruleOfAnswers(sources, whatWasDone)
   }
 
   async function fitRules(of: ContentOf): Promise<FitRules | null> {

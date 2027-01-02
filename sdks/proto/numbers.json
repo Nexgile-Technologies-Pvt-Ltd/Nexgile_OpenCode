@@ -666,7 +666,8 @@
       "texts": [9,"list .SentenceCheck.Text"],
       "sentences": [10,"list .SentenceCheck.Sentence"],
       "passages": [11,"list .SentenceCheck.Passage"],
-      "sources": [12,"list .SentenceCheck.Source"]
+      "sources": [12,"list .SentenceCheck.Source"],
+      "deeds": [13,".SentenceCheck.Deeds"]
     },
     "SentenceCheck.Text": {
       "field": [1,"string"],
@@ -679,7 +680,8 @@
       "is_what": [4,"string"],
       "missing": [5,"list string"],
       "by": [6,"list int64"],
-      "says": [7,"string"]
+      "says": [7,"string"],
+      "deed": [8,"string"]
     },
     "SentenceCheck.Passage": {
       "source": [1,"int64"],
@@ -693,7 +695,8 @@
       "tool": [3,"string"],
       "receipt": [4,"string"],
       "document": [5,".SentenceCheck.Source.Document"],
-      "number": [6,"int64"]
+      "number": [6,"int64"],
+      "state": [7,"string"]
     },
     "SentenceCheck.Source.Document": {
       "page": [1,"string"],
@@ -1500,6 +1503,10 @@
       "other": [5,"string"],
       "tells": [6,"string"],
       "by": [7,"string"]
+    },
+    "SentenceCheck.Deeds": {
+      "said": [1,"int64"],
+      "held": [2,"int64"]
     }
   },
   "calls": {

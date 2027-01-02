@@ -1012,6 +1012,12 @@ message SentenceCheck {
   repeated Sentence sentences = 10;
   repeated Passage passages = 11;
   repeated Source sources = 12;
+  Deeds deeds = 13;
+
+  message Deeds {
+    int64 said = 1;
+    int64 held = 2;
+  }
 
   message Text {
     string field = 1;
@@ -1027,6 +1033,8 @@ message SentenceCheck {
     repeated string missing = 5;
     repeated int64 by = 6;
     optional string says = 7;
+    // One of: did, will.
+    optional string deed = 8;
   }
 
   message Passage {
@@ -1044,6 +1052,8 @@ message SentenceCheck {
     optional string receipt = 4;
     Document document = 5;
     optional int64 number = 6;
+    // One of: done, failed, unknown, approved, refused, over, withdrawn, open, comes, may_come.
+    optional string state = 7;
 
     message Document {
       string page = 1;

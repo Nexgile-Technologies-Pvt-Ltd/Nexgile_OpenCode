@@ -1,11 +1,31 @@
 /** What a made-up model answers when it is asked which passages say the sentences of an answer (SAF-5). */
-import { INSTRUCTIONS } from '../claims/index.ts'
+import { DEED_INSTRUCTIONS, INSTRUCTIONS } from '../claims/index.ts'
 
 /** For a sentence that begins so: words of the passage that says it, `nothing`, or `null` for no source. A sentence that is not named: every source that has it word for word. */
 export type Knows = Record<string, string | readonly string[] | null>
 
 /** Whether a model with these instructions is asked for that. */
 export const asksForSources = (instructions: string): boolean => instructions.includes(INSTRUCTIONS)
+
+/** For a sentence that begins so: what it says, and words of the entries that are it. Null: no entry is. A sentence that is not named says nothing about the work. */
+export type KnowsDeeds = Record<string, readonly ['did' | 'will', string | readonly string[] | null]>
+
+/** Whether a model with these instructions is asked what of the answer was really done. */
+export const asksForDeeds = (instructions: string): boolean => instructions.includes(DEED_INSTRUCTIONS)
+
+export function deedsFor(question: string, knows: KnowsDeeds): string {
+  const [, done = ''] = /source="what was done">\n([\s\S]*?)\n<\/data/u.exec(question) ?? []
+  const entries = [...done.matchAll(/^\[(\d+)\] (.*)$/gmu)].map(([, number, text]) => ({ number: number!, text: text! }))
+  const [, asked = ''] = /source="sentences">\n([\s\S]*?)\n<\/data/u.exec(question) ?? []
+  const lines = [...asked.matchAll(/^(\d+)\. (.*)$/gmu)].flatMap(([, number, sentence]) => {
+    const key = Object.keys(knows).find((one) => sentence!.startsWith(one))
+    if (key === undefined) return []
+    const [kind, words] = knows[key]!
+    const found = words === null ? [] : [words].flat().flatMap((one) => entries.filter(({ text }) => text.includes(one)).slice(0, 1))
+    return [words === null || found.length < [words].flat().length ? `${number} | ${kind} | - | nothing of it was done | no` : `${number} | ${kind} | ${found.map((one) => one.number).join(', ')} | the same | yes`]
+  })
+  return lines.length === 0 ? 'none' : lines.join('\n')
+}
 
 export function verdictsFor(question: string, knows: Knows): string {
   const passages = [...question.matchAll(/^\[(\d+)\] (.*)$/gmu)].map(([, number, text]) => ({ number: number!, text: text! }))

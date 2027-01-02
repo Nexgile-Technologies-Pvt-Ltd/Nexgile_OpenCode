@@ -6,6 +6,7 @@ With `sources` the Runtime holds every sentence of an answer against what the ag
 
 - [Switch it on](#switch-it-on)
 - [For all agents](#for-all-agents)
+- [What was done](#what-was-done)
 - [What is a source, and what is a sentence](#what-is-a-source-and-what-is-a-sentence)
 - [How a sentence is held against the sources](#how-a-sentence-is-held-against-the-sources)
 - [When too few have a source](#when-too-few-have-a-source)
@@ -74,6 +75,84 @@ It is changed in the settings file or on the page [Changes](area-settings.md) of
 - **It holds for the answer of a step and of a conversation, not for the agents that an agent asks.** Their words go to the agent that asked them, and its answer is held.
 - **An area needs the part `answer_sources`.** Its own settings cannot name the rule without it. A rule of the organization does not hold there, and the page in Studio, the Console and `rules status` say so.
 
+## What was done
+
+"I have refunded you EUR 200. A colleague will call you tomorrow." A model writes this also when it has called no tool. The customer waits for the money and for the call, and nobody in the company knows of either.
+
+With `what_was_done` each such sentence is held against what was **really done**:
+
+```yaml
+# agents/helper.yaml
+sources:
+  every_sentence: false   # only what was done. With true both are looked at
+  what_was_done: true
+  below: try_again        # or person, or say_so
+```
+
+A step can say it for its own answer too. In Studio it is the switch **What it says was done has to be true**, below the one for the sources, at the agent and at the step. Studio's assistant writes it for an agent that writes to people and can do something for them. In the kits:
+
+```ts
+agent('helper', { …, sources: { everySentence: false, whatWasDone: true, below: 'try_again' } })
+```
+
+```python
+agent("helper", …, sources=what_was_done(below="try_again"))
+```
+
+**For all agents** of an area or of the whole organization it is a rule of its own, `content.whatWasDone`, beside `content.sources`. Each can be there without the other:
+
+```yaml
+areas:
+  customer-service:
+    features: [answer_sources]
+    content:
+      whatWasDone: { below: person }   # whatWasDone: {} is the same
+```
+
+In Studio it is the card **What an answer says was done** on the page with the [content rules](content-rules.md). A Runtime from before this rule leaves it out.
+
+### What counts as done
+
+The Runtime makes a list from its own tables. No word of the agent or of the customer gets into it as something that was done:
+
+- **every action** of the conversation or of the case, also of earlier messages and of a run that this one repeats: with what it was done, how it ended, and what the system has answered;
+- **in a workflow** also its steps before this one, such as a file that was written or a person who was asked, and **the steps that come after it**. A letter that says "we have refunded you" is right when the next step does it. When that step depends on a condition, the condition stands in the list;
+- **for an agent that asks others** also what these have done.
+
+A model reads the answer and this list, and nothing else. It finds the sentences that say that something was done ("I have cancelled it") or will be done ("A colleague will call you"), and names the entry of the list for each. Then a program looks at the entry, whatever the model said:
+
+| How it ended | "I have refunded you" | "You will get your refund" |
+| --- | --- | --- |
+| it was done, or a step after the answer does it | true | true |
+| it waits for the yes of a person, or a person has approved it and it is not done yet | wrong | true |
+| it failed, a person refused it, nobody approved it in time, it was taken back, or nobody knows how it ended | wrong | wrong |
+
+**The program compares the amounts too.** "I have refunded you EUR 200.00" is wrong when EUR 20.00 was booked. Several bookings can make one amount together.
+
+**A sentence that no entry carries is looked for in what the agent has read,** because a system can say it: "Your parcel was sent on Monday" stands in the order. What the customer wrote and what the agent said earlier does not count, and a rule of the company ("we call back within a day") is not enough.
+
+A rule, a fact, a question, an offer ("Shall I cancel it?"), what the agent has looked up, and what was **not** done are no such sentences.
+
+### What follows
+
+`below` says it, as for [sentences without a source](#when-too-few-have-a-source). But here one wrong sentence is enough, and `least` counts nothing:
+
+- **`try_again`**: the agent hears which sentence is wrong and how the action really ended. It can do now what it has promised, such as tell a colleague with a tool, or it says it differently. When the second answer is wrong too, a person decides.
+- **`person`**: whoever decides sees "Nothing shows that this was done" or "Nothing shows that this is going to happen" at the sentence, and how the action ended. They let the answer go, take the sentence out, or stop it.
+- **`say_so`**: the answer goes on, and the sentence is marked. In Teams, Slack and Telegram and in a downloaded conversation it says "(nothing shows that this was done)" or "(nothing shows that this is going to happen)".
+
+With `every_sentence` beside it there is one word `below` for both.
+
+**Answers that went on all the same** are found on the page Runs, where the area has the part [`runs`](console.md): **+ Filter**, what a run has, "Work said to be done that nothing shows". It has the answers of `say_so` and those that a person has let go, so somebody can do what was promised. Programs ask for the same with `GET /runs?has=answers_untrue`, and with `has=answers_unsourced` for sentences that no source says.
+
+When the model does not answer, nobody knows it of any sentence of the answer, and what `below` says follows.
+
+**What it does not find:**
+
+- **What a workflow does that has started this one.** An inner workflow does not know the steps behind it. Hold the answer in the outer one.
+- **What the agent writes into an action,** such as the text of a mail. Let it answer with the text and a step send it.
+- **Work that a system does by itself.** When a booking also sends a mail, its answer should say so: `mail: sent to the customer`. Or write it into the title or the description of the action.
+
 ## What is a source, and what is a sentence
 
 **A source is everything that the agent had before it when it wrote the answer**, and nothing else:
@@ -124,7 +203,7 @@ An answer that a person has stopped, or that nobody has let go in time, ends the
 - **Whoever is asked** sees every sentence with its sources: the passage itself, from which document and page it is, and what the sources say instead where they say something else.
 - **An approval** shows the same for the answers that the action takes, so that whoever approves a letter sees what holds it.
 - **In a conversation** each sentence has the signs of its sources, and a sentence without one is marked. A sign opens the document at that passage, when the person may read it there. In Teams, Slack and Telegram, in a downloaded conversation and for [programs that ask an agent](asked-by-others.md) it is said in words: "(no source says this)".
-- **The record of the run** has an event `sentences.checked` for each answer: how many sentences claim something, how many have a source, what became of the answer and who decided. The sentences and the passages in it are personal data of the case: they are encrypted, only people with a role for values read them, and they go with the case.
+- **The record of the run** has an event `sentences.checked` for each answer: how many sentences claim something, how many have a source, how many say that something was done and how many of these are true, what became of the answer and who decided. The sentences and the passages in it are personal data of the case: they are encrypted, only people with a role for values read them, and they go with the case.
 
 What was read with a person's own access is shown to nobody else, here as everywhere. [Hidden names](personal-data.md) stay hidden: the model that compares gets the same signs as the agent, and only whoever decides reads the names.
 
@@ -143,7 +222,7 @@ The card **Does every sentence have a source?** then shows the text with the sou
 - **A connected Runtime compares the rest.** Choose a project and press **Ask it**: the area for tests asks its model for the role `judge`, or `main` when it has none, after [its own content checks](connect-studio.md#a-text-that-somebody-tries). It needs the part `answer_sources`. A Runtime from before this part leaves the sentences out, and the page says so.
 - **At most 200,000 characters** of what was read, and 1,000 sentences with a mark of their own. Nobody keeps anything of it.
 
-**With a draft.** A step of a [try](try-a-draft.md) shows the sentences of its answer with their sources, and what became of the answer. In a chat under **Try it** they stand below each answer.
+**With a draft.** A step of a [try](try-a-draft.md) shows the sentences of its answer with their sources or with what was done, and what became of the answer. In a chat under **Try it** they stand below each answer.
 
 **With many cases:** [as a judge](#as-a-judge).
 
@@ -197,5 +276,7 @@ Ten letters of 3 to 6 sentences about a lost parcel, on 2026-12-29: writing them
 ```sh
 TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sentences/real-models.ts models.yaml
 ```
+
+`what_was_done` asks one short question of its own: the answer and the list, without what was read. A second one follows only for the sentences that nothing in the list carries.
 
 It is in the budget of the agent, in its limits, in [the costs](usage.md) and in the record, like each call of a model. The calls do not count for `max_model_calls`, so an agent cannot run out of them because its sentences are checked.

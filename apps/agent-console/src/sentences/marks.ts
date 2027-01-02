@@ -56,8 +56,10 @@ export function markSentences(text: string, sentences: readonly Stretch[], from 
   return { text: marked + text.slice(at), begin, end, order }
 }
 
-/** The text with `words` behind each of these sentences, for whoever takes it along: there, no colour can say it. */
-export function withWords(text: string, sentences: readonly Stretch[], words: string): string {
+/** The text with words behind each of these sentences, for whoever takes it along: there, no colour can say it. */
+export function withWords<T extends Stretch>(text: string, sentences: readonly T[], wordsOf: (sentence: T) => string): string {
   const marked = markSentences(text, sentences)
-  return marked === null ? text : marked.text.replaceAll(marked.begin, '').replaceAll(marked.end, ` ${words}`)
+  if (marked === null) return text
+  let nth = 0
+  return marked.text.replaceAll(marked.begin, '').replaceAll(marked.end, () => ` ${wordsOf(sentences[marked.order[nth++]!]!)}`)
 }

@@ -51,7 +51,7 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
       // an answer that has changed one of them twice means the last one
       const made = new Map(partsOf(message.parts, 'tool').flatMap(({ tool, state, sheet, title }) => (tool.id === SHOW_SHEET && state === 'read' && sheet ? [[sheet.sheet, { title: title === tool.id ? null : title, link: linkTo(areaId, conversation, sheet) }]] : [])))
       const answer: TalkAnswer = {
-        text: shortSigns(text), ...(unsourced.length > 0 && { unsourced: unsourced.map((place) => shortSigns(text.slice(0, place)).length) }), agent, link, caseId, seenBy: isForAll ? 'everyone' : 'asker', files: partsOf(message.parts, 'file').map(file), ...(made.size > 0 && { beside: [...made.values()] }),
+        text: shortSigns(text), ...(unsourced.length > 0 && { unsourced: unsourced.map(({ at, kind }) => ({ at: shortSigns(text.slice(0, at)).length, kind })) }), agent, link, caseId, seenBy: isForAll ? 'everyone' : 'asker', files: partsOf(message.parts, 'file').map(file), ...(made.size > 0 && { beside: [...made.values()] }),
         sources: partsOf(message.parts, 'source').map(({ title, document }) => ({ title, link: document?.address ?? null })),
       }
       if (message.state === 'answered') return { kind: 'done', answer, ...needsThem }

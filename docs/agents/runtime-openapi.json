@@ -2730,6 +2730,25 @@
                             "below"
                           ]
                         },
+                        "whatWasDone": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "below": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "say_so",
+                                "try_again"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "below"
+                          ]
+                        },
                         "onlyTopics": {
                           "type": "array",
                           "items": {
@@ -5408,6 +5427,7 @@
                         "notKept",
                         "hiddenAs",
                         "sources",
+                        "whatWasDone",
                         "onlyTopics",
                         "sense",
                         "severity",
@@ -211516,6 +211536,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -211571,6 +211611,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -211666,6 +211713,21 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come"
                                                 ]
                                               },
                                               "number": {
@@ -212383,6 +212445,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -212438,6 +212520,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -212533,6 +212622,21 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come"
                                                 ]
                                               },
                                               "number": {
@@ -215868,6 +215972,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -215923,6 +216047,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -216018,6 +216149,21 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come"
                                                 ]
                                               },
                                               "number": {
@@ -216735,6 +216881,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -216790,6 +216956,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -216885,6 +217058,21 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come"
                                                 ]
                                               },
                                               "number": {
@@ -219237,6 +219425,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -219292,6 +219500,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -219387,6 +219602,21 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come"
                                                 ]
                                               },
                                               "number": {
@@ -220104,6 +220334,26 @@
                                         "least": {
                                           "type": "string"
                                         },
+                                        "deeds": {
+                                          "type": [
+                                            "object",
+                                            "null"
+                                          ],
+                                          "properties": {
+                                            "said": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            },
+                                            "held": {
+                                              "type": "integer",
+                                              "format": "int64"
+                                            }
+                                          },
+                                          "required": [
+                                            "said",
+                                            "held"
+                                          ]
+                                        },
                                         "became": {
                                           "type": "string",
                                           "enum": [
@@ -220159,6 +220409,13 @@
                                               },
                                               "says": {
                                                 "type": "string"
+                                              },
+                                              "deed": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "did",
+                                                  "will"
+                                                ]
                                               }
                                             },
                                             "required": [
@@ -220254,6 +220511,21 @@
                                                   "page",
                                                   "version",
                                                   "address"
+                                                ]
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "done",
+                                                  "failed",
+                                                  "unknown",
+                                                  "approved",
+                                                  "refused",
+                                                  "over",
+                                                  "withdrawn",
+                                                  "open",
+                                                  "comes",
+                                                  "may_come"
                                                 ]
                                               },
                                               "number": {
@@ -247846,6 +248118,26 @@
                           "least": {
                             "type": "string"
                           },
+                          "deeds": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "said": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "held": {
+                                "type": "integer",
+                                "format": "int64"
+                              }
+                            },
+                            "required": [
+                              "said",
+                              "held"
+                            ]
+                          },
                           "below": {
                             "type": "string",
                             "enum": [
@@ -247930,6 +248222,13 @@
                                 },
                                 "says": {
                                   "type": "string"
+                                },
+                                "deed": {
+                                  "type": "string",
+                                  "enum": [
+                                    "did",
+                                    "will"
+                                  ]
                                 }
                               },
                               "required": [
@@ -248025,6 +248324,21 @@
                                     "page",
                                     "version",
                                     "address"
+                                  ]
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "done",
+                                    "failed",
+                                    "unknown",
+                                    "approved",
+                                    "refused",
+                                    "over",
+                                    "withdrawn",
+                                    "open",
+                                    "comes",
+                                    "may_come"
                                   ]
                                 },
                                 "number": {
@@ -251941,6 +252255,26 @@
                               "least": {
                                 "type": "string"
                               },
+                              "deeds": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "said": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "held": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "said",
+                                  "held"
+                                ]
+                              },
                               "below": {
                                 "type": "string",
                                 "enum": [
@@ -252025,6 +252359,13 @@
                                     },
                                     "says": {
                                       "type": "string"
+                                    },
+                                    "deed": {
+                                      "type": "string",
+                                      "enum": [
+                                        "did",
+                                        "will"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -252120,6 +252461,21 @@
                                         "page",
                                         "version",
                                         "address"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "done",
+                                        "failed",
+                                        "unknown",
+                                        "approved",
+                                        "refused",
+                                        "over",
+                                        "withdrawn",
+                                        "open",
+                                        "comes",
+                                        "may_come"
                                       ]
                                     },
                                     "number": {
@@ -255084,6 +255440,26 @@
                               "least": {
                                 "type": "string"
                               },
+                              "deeds": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "said": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "held": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "said",
+                                  "held"
+                                ]
+                              },
                               "below": {
                                 "type": "string",
                                 "enum": [
@@ -255168,6 +255544,13 @@
                                     },
                                     "says": {
                                       "type": "string"
+                                    },
+                                    "deed": {
+                                      "type": "string",
+                                      "enum": [
+                                        "did",
+                                        "will"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -255263,6 +255646,21 @@
                                         "page",
                                         "version",
                                         "address"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "done",
+                                        "failed",
+                                        "unknown",
+                                        "approved",
+                                        "refused",
+                                        "over",
+                                        "withdrawn",
+                                        "open",
+                                        "comes",
+                                        "may_come"
                                       ]
                                     },
                                     "number": {
@@ -258208,6 +258606,26 @@
                               "least": {
                                 "type": "string"
                               },
+                              "deeds": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "said": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "held": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  }
+                                },
+                                "required": [
+                                  "said",
+                                  "held"
+                                ]
+                              },
                               "below": {
                                 "type": "string",
                                 "enum": [
@@ -258292,6 +258710,13 @@
                                     },
                                     "says": {
                                       "type": "string"
+                                    },
+                                    "deed": {
+                                      "type": "string",
+                                      "enum": [
+                                        "did",
+                                        "will"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -258387,6 +258812,21 @@
                                         "page",
                                         "version",
                                         "address"
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "done",
+                                        "failed",
+                                        "unknown",
+                                        "approved",
+                                        "refused",
+                                        "over",
+                                        "withdrawn",
+                                        "open",
+                                        "comes",
+                                        "may_come"
                                       ]
                                     },
                                     "number": {
@@ -262169,6 +262609,26 @@
                         "least": {
                           "type": "string"
                         },
+                        "deeds": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "said": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "held": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "said",
+                            "held"
+                          ]
+                        },
                         "below": {
                           "type": "string",
                           "enum": [
@@ -262253,6 +262713,13 @@
                               },
                               "says": {
                                 "type": "string"
+                              },
+                              "deed": {
+                                "type": "string",
+                                "enum": [
+                                  "did",
+                                  "will"
+                                ]
                               }
                             },
                             "required": [
@@ -262348,6 +262815,21 @@
                                   "page",
                                   "version",
                                   "address"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "done",
+                                  "failed",
+                                  "unknown",
+                                  "approved",
+                                  "refused",
+                                  "over",
+                                  "withdrawn",
+                                  "open",
+                                  "comes",
+                                  "may_come"
                                 ]
                               },
                               "number": {
@@ -263730,6 +264212,26 @@
                             "least": {
                               "type": "string"
                             },
+                            "deeds": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "said": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "held": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              },
+                              "required": [
+                                "said",
+                                "held"
+                              ]
+                            },
                             "below": {
                               "type": "string",
                               "enum": [
@@ -263814,6 +264316,13 @@
                                   },
                                   "says": {
                                     "type": "string"
+                                  },
+                                  "deed": {
+                                    "type": "string",
+                                    "enum": [
+                                      "did",
+                                      "will"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -263909,6 +264418,21 @@
                                       "page",
                                       "version",
                                       "address"
+                                    ]
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "done",
+                                      "failed",
+                                      "unknown",
+                                      "approved",
+                                      "refused",
+                                      "over",
+                                      "withdrawn",
+                                      "open",
+                                      "comes",
+                                      "may_come"
                                     ]
                                   },
                                   "number": {

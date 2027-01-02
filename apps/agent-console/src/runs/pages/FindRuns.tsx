@@ -26,7 +26,7 @@ import { makePath } from '../../case-tests/sets/address.ts'
 import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
 import { beginPath } from '../../rechecks/address.ts'
 import { besideTime } from '../cards.ts'
-import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_ANSWERS, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
 import { ActionsOfNumber } from './ActionsOfNumber.tsx'
@@ -64,10 +64,14 @@ const SETTLE = { path: 'runs/settle', load: async () => (await withLateTexts(imp
 const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'agents.stop.covers', 'runs.find')).RunUses }
 const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.list', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
 
+const isOne = (some: readonly string[], one: string): boolean => some.includes(one)
+const isMadeHere = (area: ConsolePageProps['area'], one: (typeof HAS)[number]): boolean =>
+  one === 'score' ? cardsFor(area).includes('scores') : isOne(OF_SOURCES, one) ? isHere({ feature: 'across' }, area) : !isOne(OF_ANSWERS, one) || isHere({ feature: 'answer_sources' }, area)
+
 /** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
 const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
   const asked = new Set(valuesOf(filter, 'has').map((one) => one.replace(/^-/, '')))
-  return HAS.filter((one) => asked.has(one) || (one === 'score' ? cardsFor(area).includes('scores') : !(OF_SOURCES as readonly string[]).includes(one) || isHere({ feature: 'across' }, area)))
+  return HAS.filter((one) => asked.has(one) || isMadeHere(area, one))
 }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {

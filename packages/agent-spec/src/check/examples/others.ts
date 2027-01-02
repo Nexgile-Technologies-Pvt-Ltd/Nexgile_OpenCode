@@ -1025,6 +1025,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
   },
   {
+    code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-that-says-nothing-of-the-work', base: 'refund', at: { file: READER, path: 'sources' },
+    changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: false, what_was_done: true }\nbudget:\n')],
+  },
+  {
     code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },
     changes: [swap(READER, 'budget:\n', 'lists: { as: itself, answer: table }\nbudget:\n')],
     repair: [swap(READER, 'lists: { as: itself, answer: table }', 'lists: { as: itself }')],

@@ -119,7 +119,7 @@ describe('where no color can say it', () => {
     const turn = await talksOf({ conversations: t.talks, linkTo: () => '' }).turn('finance', { conversation: taken.conversation, turn: String(taken.turn) })
     if (turn.kind !== 'done') throw new Error(turn.kind)
     const { text, unsourced } = turn.answer
-    expect(unsourced!.map((place) => text.slice(0, place).split(/[.|]\s/).at(-1))).toEqual(['[2] We send you a voucher.', 'tomorrow'])
+    expect(unsourced!.map(({ at }) => text.slice(0, at).split(/[.|]\s/).at(-1))).toEqual(['[2] We send you a voucher.', 'tomorrow'])
     const whole = (await t.talks.whole('finance', MIA.id, taken.conversation))!
     const file = conversationAsMarkdown(whole, { language: 'de', timeZone: 'Europe/Berlin' })
     expect(file).toContain('Goods come back within 30 days. [2] We send you a voucher. (Das sagt keine Quelle.)')

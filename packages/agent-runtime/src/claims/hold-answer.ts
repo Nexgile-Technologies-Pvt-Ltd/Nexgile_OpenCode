@@ -21,9 +21,15 @@ const MOST_TO_READ = 160_000
 /** Beside a passage with the words of a sentence, its neighbours. */
 const AROUND = 1
 
-export async function holdAnswer(texts: readonly AnswerText[], sources: readonly ReadSource[], ask: AskModel, sideBySide: <T>(all: ReadonlyArray<() => Promise<T>>) => Promise<T[]> = (all) => Promise.all(all.map((one) => one()))): Promise<AskedAnswer> {
+/** `only`: these sentences, by their places from 0 on. The others stay as a program has left them. `note`: how these are to be read. */
+export interface HoldOnly {
+  only: ReadonlySet<number>
+  note: string
+}
+
+export async function holdAnswer(texts: readonly AnswerText[], sources: readonly ReadSource[], ask: AskModel, sideBySide: <T>(all: ReadonlyArray<() => Promise<T>>) => Promise<T[]> = (all) => Promise.all(all.map((one) => one())), part?: HoldOnly): Promise<AskedAnswer> {
   const { claims, read, index } = heldByProgram(texts, sources)
-  const open = read.flatMap((claim, at): Asked[] => (claims[at]!.is === 'unknown' ? [{ number: at + 1, claim }] : []))
+  const open = read.flatMap((claim, at): Asked[] => (claims[at]!.is === 'unknown' && (part === undefined || part.only.has(at)) ? [{ number: at + 1, claim }] : []))
   let asked = 0
   let problem: string | null = null
 
@@ -50,6 +56,7 @@ export async function holdAnswer(texts: readonly AnswerText[], sources: readonly
         before = { answer: said.text, message: read }
       }
     }
+    const ofAll = part === undefined ? '' : `\n\n${part.note}`
     const groups = Array.from({ length: Math.ceil(open.length / AT_ONCE) }, (_, at) => open.slice(at * AT_ONCE, (at + 1) * AT_ONCE))
     const again: Array<Asked & { note: string }> = []
     const take = (some: readonly Asked[], verdicts: Map<number, Verdict> | null, isLast: boolean): void => {
@@ -75,10 +82,10 @@ export async function holdAnswer(texts: readonly AnswerText[], sources: readonly
         }
       }
     }
-    const first = await sideBySide(groups.map((some, at) => () => question(some, at + 1)))
+    const first = await sideBySide(groups.map((group, at) => () => question(group, at + 1, ofAll)))
     groups.forEach((some, at) => take(some, first[at]!, false))
     if (again.length > 0) {
-      const note = `\n\nYou have looked at these sentences before. Look once more:\n${again.map((one) => `- ${one.number}: ${one.note}.`).join('\n')}`
+      const note = `${ofAll}\n\nYou have looked at these sentences before. Look once more:\n${again.map((one) => `- ${one.number}: ${one.note}.`).join('\n')}`
       take(again, await question(again, groups.length + 1, note), true)
     }
   }

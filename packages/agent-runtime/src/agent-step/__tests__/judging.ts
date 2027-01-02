@@ -1,16 +1,18 @@
 /** A model that works as an agent by a script, and that says as a judge which passages say a sentence: those that have the words that a test names for it. */
-import { INSTRUCTIONS } from '../../claims/index.ts'
+import { DEED_INSTRUCTIONS, INSTRUCTIONS } from '../../claims/index.ts'
 import type { ModelAnswer, ModelClient, ModelRequest, ModelWatch } from '../../contracts/index.ts'
-import { type Knows, verdictsFor } from '../../testing/made-up-verdicts.ts'
+import { deedsFor, type Knows, type KnowsDeeds, verdictsFor } from '../../testing/made-up-verdicts.ts'
 import { PlayedModel, says } from './support.ts'
 
-export type { Knows }
+export type { Knows, KnowsDeeds }
 
 export class JudgingModel implements ModelClient {
   readonly judged: ModelRequest[] = []
+  /** Whoever asked what of an answer was really done. */
+  readonly askedForDeeds: ModelRequest[] = []
   private readonly agent: PlayedModel
 
-  constructor(script: ConstructorParameters<typeof PlayedModel>[0], private readonly knows: Knows = {}, private readonly judge?: (request: ModelRequest, times: number) => ModelAnswer | undefined) {
+  constructor(script: ConstructorParameters<typeof PlayedModel>[0], private readonly knows: Knows = {}, private readonly judge?: (request: ModelRequest, times: number) => ModelAnswer | undefined, private readonly deeds: KnowsDeeds = {}) {
     this.agent = new PlayedModel(script)
   }
 
@@ -23,6 +25,10 @@ export class JudgingModel implements ModelClient {
   }
 
   async call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer> {
+    if (request.instructions === DEED_INSTRUCTIONS) {
+      this.askedForDeeds.push(structuredClone(request))
+      return says(deedsFor(request.messages[0]!.text, this.deeds), [], { costUsd: '0.00001' })
+    }
     if (request.instructions !== INSTRUCTIONS) {
       const answer = await this.agent.call(request, signal)
       if (watch && answer.kind === 'answer')

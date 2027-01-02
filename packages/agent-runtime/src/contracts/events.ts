@@ -10,7 +10,7 @@ import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
+import type { BelowLeast, CheckedSentences, DeedShare, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
@@ -69,7 +69,8 @@ export type RunEvent =
   | KeptFound
   | KnowledgeKept
   | SourcesCompared
-  | SentencesChecked
+  | SentencesCheckedAlone
+  | SentencesCheckedWithDeeds
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -892,7 +893,7 @@ interface MemoryProposed {
  * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
  * a person has decided: the last one of a step says what holds.
  */
-interface SentencesChecked extends SentenceShare {
+interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
   type: 'sentences.checked'
   v: 1
   step: string
@@ -909,6 +910,12 @@ interface SentencesChecked extends SentenceShare {
   /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
   without: string | null
   output: CheckedSentences
+}
+
+/** The sentences about what was done or will be done were held against that. In `sentences`, those have a `deed`. */
+interface SentencesCheckedWithDeeds extends Omit<SentencesCheckedAlone, 'v'> {
+  v: 2
+  deeds: DeedShare
 }
 
 /**
@@ -2115,7 +2122,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1],
+  'sentences.checked': [1, 2],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],

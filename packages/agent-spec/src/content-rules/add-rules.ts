@@ -3,7 +3,7 @@ import { joinSenseRules, senseRuleOf } from './fit.ts'
 import { joinJudged, JUDGED_LIMITS, judgedRulesOf, writeJudged } from './judged/format.ts'
 import type { OrganizationRules } from './rules.ts'
 import { FOLLOWS, joinSeverities, SEVERITIES } from './severity.ts'
-import { joinSourcesRules, sourcesRuleOf } from './sources.ts'
+import { joinSourcesRules, joinWorkRules, sourcesRuleOf, workRuleOf } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, joinHiddenAs, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
 } from './words.ts'
@@ -92,6 +92,7 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
         }) ?? {}
       : undefined,
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
+    whatWasDone: a.whatWasDone && b.whatWasDone ? joinWorkRules(workRuleOf(a.whatWasDone), workRuleOf(b.whatWasDone))! : (a.whatWasDone ?? b.whatWasDone),
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }), ...(rules.clouds && { clouds: rules.clouds }) }
 }

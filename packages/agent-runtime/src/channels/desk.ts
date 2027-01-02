@@ -873,7 +873,7 @@ export class ChannelDesk {
   }
 
   private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, beside = [], link, caseId, seenBy }: TalkAnswer): Message[] {
-    const text = seen(withWords(bare, unsourced, `*(${say(language, 'no_source')})*`))
+    const text = seen(withWords(bare, unsourced, { said: `*(${say(language, 'no_source')})*`, did: `*(${say(language, 'not_done')})*`, will: `*(${say(language, 'nobody_will')})*` }))
     const takesFiles = channel.files === 'everywhere' || (channel.files === 'privately' && (place.isPrivate || seenBy === 'asker'))
     const messages = [{ text, agent, sources: sources.map((one) => ({ ...one, title: seen(one.title) })), ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
     return caseId === undefined ? messages : messages.map((one) => ({ ...one, ofCase: { id: caseId, toAll: seenBy === 'everyone' && !place.isPrivate } }))

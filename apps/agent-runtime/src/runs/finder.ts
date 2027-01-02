@@ -117,7 +117,8 @@ export const FINDER = {
    * that a package names sees no scores, so none of their runs has one. `file`: one came in with it, or was written in it. `sources`: a question
    * over several sources, `sources_refused`: one that got no answer, `sources_unmatched`: an answer in which too much found no partner. `left`: it ended in the middle, no other run goes on with it,
    * and something that it has done in another system stands there (`runs.left`). `half_done`: it is open, and something that it has done there stands already. These two find the run that has started the
-   * others, and not each of them. Of several, all have to hold, and `-` in front of one says that it has none: `file,-wait`.
+   * others, and not each of them. `answers_unsourced`: an answer went on with sentences that no source says, `answers_untrue`: one that says that something was done or will be
+   * done, and nothing shows it. Of several, all have to hold, and `-` in front of one says that it has none: `file,-wait`.
    */
   has: several(Has).optional(),
   /** The ids of conversations: their answers, and the runs that these have started. */

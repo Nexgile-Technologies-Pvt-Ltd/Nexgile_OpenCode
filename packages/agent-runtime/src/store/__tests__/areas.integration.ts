@@ -1147,6 +1147,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   askedAfter: { call: (tx, ids) => store.askedAfter(tx, ids.runId, ['seen']), answer: { first: null, questions: new Set(), requests: new Set() } },
   restingOn: { call: (tx, ids) => store.restingOn(tx, ids.runId, { own: ['seen'], reads: ['seen'], person: 'mia' }), answer: { steps: new Set(), before: null, foreign: null, requests: new Set() } },
   placesOfQueries: { call: (tx, ids) => store.placesOfQueries(tx, { runId: ids.runId, requestKey: 'read/1' }), answer: [] },
+  listDeedsOfWork: { call: (tx, ids) => store.listDeedsOfWork(tx, ids.runId), answer: [] },
+  listDeedsOfTalk: { call: (tx) => store.listDeedsOfTalk(tx, 'talk-of-sales', 99), answer: [] },
   placesOfSentences: { call: (tx, ids) => store.placesOfSentences(tx, ids.runId), answer: [] },
   rulesWithout: { call: (tx, ids) => store.rulesWithout(tx, ids.runId, []), answer: new Set() },
   listAttemptsOfOtherRuns: { call: (tx) => store.listAttemptsOfOtherRuns(tx, 'another', ['attempt']), answer: [] },

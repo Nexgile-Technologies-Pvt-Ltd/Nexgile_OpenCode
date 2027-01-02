@@ -7,7 +7,7 @@ import { QUESTION_IDS } from './judged/questions.ts'
 import { whyNoPattern } from './pattern.ts'
 import { FollowSchema, SeveritySchema } from './severity-schema.ts'
 import { BY_SEVERITY, isTableInOrder, SEVERITIES } from './severity.ts'
-import { SourcesRuleSchema } from './sources.ts'
+import { SourcesRuleSchema, WorkRuleSchema } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, HIDDEN_DATES, HIDDEN_LINKS, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
   KINDS_FOR_PEOPLE, TOPIC_RULES,
@@ -91,6 +91,8 @@ const contentFields = {
   harm: HarmSchema.nullable().optional(),
   /** Every sentence of an answer rests on a source (SAF-5). An empty one asks for 80 % and a person. */
   sources: SourcesRuleSchema.optional(),
+  /** What an answer says was done, or will be done, is held against what was really done. An empty one asks a person. */
+  whatWasDone: WorkRuleSchema.optional(),
   /** The topics that an agent speaks about, and what it says about everything else (GRD-5). */
   onlyTopics: OnlyTopicsSchema.optional(),
   /** What becomes of a text by which nobody means anything (GRD-5). An empty one asks again in a friendly way. */

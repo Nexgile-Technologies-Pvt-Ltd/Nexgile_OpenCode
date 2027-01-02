@@ -198,7 +198,7 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
 }
 
 /** Behind a sentence of which nobody has found a source. Other programs read English. */
-const NO_SOURCE = '(no source says this)'
+const NO_SOURCE = { said: '(no source says this)', did: '(nothing shows that this was done)', will: '(nothing shows that this is going to happen)' }
 
 /**
  * What an agent has answered to a message of this person, and what the signs such as `[source 2]` in it stand for. Where the package wants a source for every
@@ -227,7 +227,7 @@ export function partsOf(said: AnswerView): { text: string; data: JsonObject | nu
   return { text, data: Object.keys(data).length === 0 ? null : (data as unknown as JsonObject) }
 }
 
-const heldOf = ({ claims, held, percent, least, became }: HeldPart): object => ({ claims, held, percent, least, became })
+const heldOf = ({ claims, held, percent, least, became, deeds }: HeldPart): object => ({ claims, held, percent, least, became, ...(deeds !== undefined && { deeds }) })
 
 /**
  * What the workflow gives as data, and as a text the sentence with which it ended: many callers read no data at all. Without a sentence it is the one
