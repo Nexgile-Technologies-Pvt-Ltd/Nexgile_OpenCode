@@ -7,7 +7,6 @@
  * It holds no name, address, text or secret of the customer. What they have named themselves has a number, and which number is which area is printed
  * beside the report and not in it.
  */
-import { writeFileSync } from 'node:fs'
 import { get } from 'node:http'
 import { totalmem } from 'node:os'
 import { dirname, resolve } from 'node:path'
@@ -19,6 +18,7 @@ import { stringify } from 'yaml'
 import { errorWords } from './log.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
+import { sayNotWritten, writeNewFile } from './new-file.ts'
 import { type Objects, objectsForCommand } from './objects-part.ts'
 import { DEFAULT_SETTINGS, listenAt, parseSettings, readGroups, schemas, type Settings, SettingsError, type SettingsProblem, settingsText } from './settings.ts'
 import { doubtsIn } from './settings-doubts.ts'
@@ -240,11 +240,9 @@ export async function reportCommand({ settings = undefined, to }: ReportCommand,
   const text = `${HEAD.split('\n').map((line) => `# ${line}`).join('\n')}\n${stringify(facts, { lineWidth: 0 })}`
   if (to === undefined) output.out(text.trimEnd())
   else {
-    try {
-      writeFileSync(to, text, { flag: 'wx', mode: 0o600 })
-    } catch (err) {
-      const { code } = err as NodeJS.ErrnoException
-      output.err(code === 'EEXIST' ? `${to} is there already. Name a new file.` : `${to} could not be written (${code ?? 'unknown error'})`)
+    const problem = await writeNewFile(to, text)
+    if (problem) {
+      output.err(sayNotWritten(to, problem))
       return 1
     }
     output.err(`${to} has the report. Read it before you give it away.`)

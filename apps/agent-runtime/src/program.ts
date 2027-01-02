@@ -100,7 +100,7 @@ import { type DaysOfArea, daysOfClosed, daysToNote } from './closed-areas.ts'
 import { linksOfAreas } from './linked-files.ts'
 import { createFiles } from './files-part.ts'
 import { pricesOfRole } from './judging-prices.ts'
-import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
+import { alsoTo, errorWords, programLog, type Log } from './log.ts'
 import { MakerDesk } from './maker-desk.ts'
 import { McpServers } from './mcp-servers.ts'
 import { modelFactsForStudio } from './model-choice.ts'
@@ -583,7 +583,7 @@ async function sayMeaningsAway(asking: readonly string[], meanings: MeaningFinde
 export async function startProgram(given: Settings, options: ProgramOptions = {}): Promise<Program> {
   // its parts go on and off while it works
   const settings = withOwnParts(given)
-  const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = WAIT_FOR_DATABASE_MS, stopMs = STOP_MS, goodbyeMs = 0, env = process.env } = options
+  const { log: ownLog = programLog(), clock: ownClock = systemClock, waitForDatabaseMs = WAIT_FOR_DATABASE_MS, stopMs = STOP_MS, goodbyeMs = 0, env = process.env } = options
   const recording = settings.development?.recording ?? null
   const play = recording?.play ? readRecording(recording.play) : null
   const replayClock = play && new ReplayClock(new Date(play.runs[0]!.at), ownClock)

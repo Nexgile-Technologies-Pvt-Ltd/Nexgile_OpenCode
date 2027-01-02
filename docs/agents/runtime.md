@@ -21,6 +21,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `keys` | `keys list` says what still needs each key of `encryptionKeys`, and `keys renew` encrypts everything anew with the first one, while the programs work: [change-secrets.md](change-secrets.md#the-encryption-key) |
+| `settings` | `settings list` says what administrators changed in the Console, and whether it holds. `settings write` writes the settings file with these changes in it: [area-settings.md](area-settings.md#back-into-the-file) |
 | `recovery` | After the database came back from a backup: says what waits, and opens an area again, also without the Console: [restore.md](restore.md#what-an-operator-does). `recovery moved` and `recovery apart` say whether a Runtime has a new address or is a copy: [copies.md](copies.md). `recovery hand-over` is the last step before a copy goes to another company: [part-of-a-company.md](part-of-a-company.md) |
 | `areas` | `areas list` says which areas there are and what a closed one still holds, here and in other systems. `areas delete` deletes everything of a closed one for good, with the login of the database's owner: [close-an-area.md](close-an-area.md) |
 | `people` | `people addresses` takes a list of the addresses of before and of now, when everybody in the company gets another email address. It shows what would become of each line, and changes them with `--sure`: [change-sign-in.md](change-sign-in.md#everybody-has-another-email-address) |
@@ -33,11 +34,16 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `try-read` | [Tests a connection](connections.md#the-test), such as one to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings three short questions: does it answer, can it call a tool, answer in a shape, read a picture, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
+| `test` | Runs the tests of a package, in a Runtime for development or in an area for tests. `nexgile-agents test` starts it: [tests.md](tests.md) |
 | `simulate` | Lets simulated users talk with the agents of a package, within a limit of money, and says how each conversation went ([simulated-users.md](simulated-users.md#run-a-round-by-a-command)) |
 | `improve` | Writes and tries a change of an agent with cases of the real work ([improve.md](improve.md#it-is-tried-before-anybody-reads-it)). A Runtime starts it for Studio |
 | `version` | Prints the version |
 
 Without `--settings` it takes the file that `NEXGILE_AGENTS_SETTINGS` names, else `/etc/nexgile-agents/runtime.yaml`. It ends with 2 when a setting is wrong, and with 1 when something else is. All wrong settings are named at once, each with its field and its line. No message holds a value.
+
+`help` lists the commands, and `<command> --help` says how one of them is used, also without a settings file. A mistyped word does nothing: the command names it, and which one you probably meant.
+
+**When a timer starts a command at night,** go by the number with which it ends. It is also 1 when the answer could not be written, as with `settings write > runtime.yaml` on a full disk. A file that a command writes itself (`--out`, `--to`) has its name only when everything is in it. After SIGTERM, Ctrl+C or on a full disk nothing of it is left. When the machine lost its power or the program was killed, a file such as `finance.jsonl.unfinished-3fa9c2d1` can lie there: delete it, and give the command again.
 
 ## Settings
 
@@ -602,7 +608,7 @@ Both can be asked without a sign-in, and name nothing but the parts. The parts a
 
 ### The log
 
-The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too ([from a number to the line](log.md#from-a-number-to-the-line)). **[What each warning and each error means, and what you do](log.md)** stands on a page of its own.
+The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too ([from a number to the line](log.md#from-a-number-to-the-line)). The Runtime also works when nobody can write its log, such as on a full disk ([what is missing then](log.md#when-the-log-itself-cannot-be-written)). **[What each warning and each error means, and what you do](log.md)** stands on a page of its own.
 
 A download can also break in its middle, when the database or the object store goes away while it is on its way. The connection ends then, so that nobody takes half a file for the whole one. The browser says that the download failed, and the log says why with `answer_broke_off`, under the number of the request (`x-request-id` of the answer).
 

@@ -1,5 +1,5 @@
 /** `record check`, `record export`, `record find`, `record forget` and `record key`: what auditors and administrators do with the record. */
-import { mkdir, open, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
@@ -13,6 +13,7 @@ import { listAreas, openStore, type ObjectStore, type Store } from '@nexgile/age
 import { written } from '@nexgile/agent-spec/signs'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
+import { newFile, type NewFile, Stopped, unfinished } from './new-file.ts'
 import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
 
@@ -90,7 +91,8 @@ const count = (value: number, one: string): string => `${number(value)} ${one}${
 const shown = (text: string): string => written(JSON.stringify(text))
 
 /** Runs the command; the answer is the exit code. 1: the record is wrong, or there is nothing of that name. */
-export async function recordCommand(command: RecordCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
+/** `untilStopped`: aborted when the program is told to stop. Only what cleans up after itself asks for it, and everything else ends at once then. */
+export async function recordCommand(command: RecordCommand, settings: Settings, output: Output, env: Environment, untilStopped: () => AbortSignal = () => new AbortController().signal): Promise<number> {
   const signers = signersOf(settings.encryptionKeys)
   if (command.what === 'key') {
     output.out(Buffer.from(signers[0].publicKey).toString('base64'))
@@ -114,7 +116,7 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
       case 'check':
         return await check(store, copies, command, publicKeys.length > 0 ? publicKeys : signers.map((signer) => signer.publicKey), output)
       case 'export':
-        return await exportTo(store, command, settings, output)
+        return await exportTo(store, command, settings, output, untilStopped())
       case 'find':
         return await find(store, { ...command, areas: command.areas.length > 0 ? command.areas : areas }, settings, output)
       case 'forget':
@@ -146,36 +148,37 @@ async function check(store: Store, copies: ObjectStore | null, { areas: [areaId 
   return say(found.problems)
 }
 
-async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases: [caseId], from, to, out, files, withPersonalData }: RecordCommand, { encryptionKeys: keys, areas }: Settings, output: Output): Promise<number> {
+async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases: [caseId], from, to, out, files, withPersonalData }: RecordCommand, { encryptionKeys: keys, areas }: Settings, output: Output, stopped: AbortSignal): Promise<number> {
   const cannot = (path: string, { code }: NodeJS.ErrnoException): number => {
     output.err(`${path}: ${code === 'EEXIST' ? 'is there already' : `cannot be written (${code ?? 'unknown error'})`}`)
     return 1
   }
-  // what is there stays as it is, and only its owner can read the new one
-  const file = await open(out!, 'wx', 0o600).catch((err: NodeJS.ErrnoException) => err)
+  // what is there stays as it is, only its owner can read the new one, and half an export looks like a whole one: it gets its name at the end
+  const file: NewFile | NodeJS.ErrnoException = await newFile(out!).catch((err: NodeJS.ErrnoException) => err)
   if (file instanceof Error) return cannot(out!, file)
-  /** Half an export looks like a whole one. */
-  const takeBack = async () => {
-    await file.close().catch(() => {})
-    await rm(out!, { force: true })
-  }
+  const filesBeside = files === undefined ? undefined : unfinished(files)
   if (files !== undefined) {
-    const folder = await mkdir(files, { mode: 0o700 }).catch((err: NodeJS.ErrnoException) => err)
+    const isThere = await lstat(files).then(() => true, () => false)
+    const folder = isThere ? Object.assign(new Error(), { code: 'EEXIST' }) : await mkdir(filesBeside!, { mode: 0o700 }).catch((err: NodeJS.ErrnoException) => err)
     if (folder instanceof Error) {
-      await takeBack()
+      await file.undo()
       return cannot(files, folder)
     }
   }
   const undo = async () => {
-    await takeBack()
-    if (files !== undefined) await rm(files, { recursive: true, force: true })
+    await file.undo()
+    if (filesBeside !== undefined) await rm(filesBeside, { recursive: true, force: true })
   }
-  const saveFile = files === undefined ? undefined : async (one: Parameters<typeof fileNameFor>[0], bytes: Uint8Array) => {
+  const saveFile = filesBeside === undefined ? undefined : async (one: Parameters<typeof fileNameFor>[0], bytes: Uint8Array) => {
+    if (stopped.aborted) throw new Stopped()
     const name = fileNameFor(one)
-    await writeFile(join(files, name), bytes, { flag: 'wx', mode: 0o600 })
+    await writeFile(join(filesBeside, name), bytes, { flag: 'wx', mode: 0o600 })
     return name
   }
-  const write = async (line: string) => void (await file.write(line))
+  const write = async (line: string) => {
+    if (stopped.aborted) throw new Stopped()
+    await file.write(line)
+  }
   try {
     const { timeZone } = areas.find(({ id }) => id === areaId) ?? { timeZone: 'UTC' }
     const time = from === undefined || to === undefined ? null : { from: startOf(from, timeZone), to: startOf(dayAfter(to, 1), timeZone) }
@@ -184,11 +187,17 @@ async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases:
     const scope = { areaId, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }), ...(time && { time }) }
     const copy = caseId !== undefined && withPersonalData ? await exportCase({ store, keys }, { areaId, caseId }, write, saveFile) : null
     const done: ExportCount = copy ?? (caseId !== undefined && withPersonalData ? { runs: 0, events: 0, areaEvents: 0, lists: 0, lostEvents: 0 } : await exportRecords({ store, ...(withPersonalData ? { keys } : {}) }, scope, write))
-    await file.close()
     if ((runId ?? caseId) !== undefined && done.runs === 0) {
       await undo()
       output.err(`There is no ${runId === undefined ? 'case' : 'run'} ${JSON.stringify(runId ?? caseId)} in the area ${JSON.stringify(areaId)}`)
       return 1
+    }
+    if (files !== undefined) await rename(filesBeside!, files)
+    try {
+      await file.finish()
+    } catch (err) {
+      if (files !== undefined) await rm(files, { recursive: true, force: true })
+      throw err
     }
     if (time) output.out(`The runs that began from ${from} to ${to} (${timeZone}), what happened in the area on these days, and each signed list of these days and of these runs.`)
     output.out(`${out}: ${count(done.runs, 'run')} with ${count(done.events, 'event')}, ${count(done.areaEvents, 'event')} of the area, ${count(done.lists, 'signed list')}. ${withPersonalData ? 'It has personal data in it.' : 'It has no personal data in it.'}`)
@@ -197,12 +206,18 @@ async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases:
     return Math.max(copy ? sayFiles(copy, files, output) : 0, done.lostEvents > 0 ? 1 : 0)
   } catch (err) {
     await undo()
+    if (err instanceof Stopped) {
+      output.err(`Stopped. ${out} was not written.`)
+      return 1
+    }
     if (err instanceof CannotDecrypt) {
       output.err(`${out}: the export did not come to its end, and the file is deleted again. ${err.message}`)
       return 1
     }
     const code = (err as NodeJS.ErrnoException).code
-    if (code !== 'ENOSPC' && code !== 'EIO' && code !== 'EFBIG') throw err
+    // somebody else has taken the name while this was at work
+    if (code === 'EEXIST') return cannot(out!, err as NodeJS.ErrnoException)
+    if (code !== 'ENOSPC' && code !== 'EDQUOT' && code !== 'EIO' && code !== 'EFBIG') throw err
     output.err(`${out}: the export did not come to its end (${code}), and the file is deleted again`)
     return 1
   }
