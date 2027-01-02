@@ -9113,6 +9113,7 @@
   "dataAnswer.says.taxWithout": "不含税：{{names}}。",
   "dataAnswer.says.thereNo": "这里不排除“{{of}}”中“{{field}}”为 no 的行。这样的行共有：{{number}}。",
   "dataAnswer.says.thereYes": "这里不排除“{{of}}”中“{{field}}”为 yes 的行。这样的行共有：{{number}}。",
+  "dataAnswer.says.totals": "“{{of}}”的“{{field}}”中有一些行是其他行的合计：{{values}}。它们在这里和其他行一样计入，因此有内容被重复计算。",
   "dataAnswer.says.twice": "“{{table}}”中键与其他行重复的行：{{count}}。这里每个键只计入一行。",
   "dataAnswer.says.unexplained": "还没有人解释过“{{of}}”的{{columns}}。这里计入所有行，无论其中写的是什么。",
   "dataAnswer.says.unitHidden": "“{{number}}”的每一行都有自己的单位，而此回答没有显示。单位在“{{column}}”中。",

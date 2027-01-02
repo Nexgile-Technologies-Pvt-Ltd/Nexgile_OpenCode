@@ -9583,6 +9583,7 @@
   "dataAnswer.says.taxWithout": "Ohne Steuer: {{names}}.",
   "dataAnswer.says.thereNo": "Hier lässt nichts die Zeilen von „{{of}}“ weg, bei denen „{{field}}“ Nein ist. So viele gibt es insgesamt: {{number}}.",
   "dataAnswer.says.thereYes": "Hier lässt nichts die Zeilen von „{{of}}“ weg, bei denen „{{field}}“ Ja ist. So viele gibt es insgesamt: {{number}}.",
+  "dataAnswer.says.totals": "In „{{field}}“ von „{{of}}“ enthalten manche Zeilen eine Summe der anderen: {{values}}. Sie zählen hier wie jede andere Zeile, also zählt etwas doppelt.",
   "dataAnswer.says.twice": "Zeilen von „{{table}}“ mit einem Schlüssel, den auch eine andere Zeile hat: {{count}}. Hier zählt nur eine Zeile je Schlüssel.",
   "dataAnswer.says.unexplained": "Niemand hat {{columns}} von „{{of}}“ erklärt. Hier zählt jede Zeile, was auch immer dort steht.",
   "dataAnswer.says.unitHidden": "Jede Zeile von „{{number}}“ hat ihre eigene Einheit, und diese Antwort zeigt sie nicht. Sie steht in „{{column}}“.",

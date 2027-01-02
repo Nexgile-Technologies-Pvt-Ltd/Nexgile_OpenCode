@@ -9113,6 +9113,7 @@
   "dataAnswer.says.taxWithout": "税抜: {{names}}。",
   "dataAnswer.says.thereNo": "ここでは「{{of}}」の「{{field}}」が no の行を除いていません。合計は {{number}} 行です。",
   "dataAnswer.says.thereYes": "ここでは「{{of}}」の「{{field}}」が yes の行を除いていません。合計は {{number}} 行です。",
+  "dataAnswer.says.totals": "「{{of}}」の「{{field}}」に、他の行の合計を表す行があります：{{values}}。ここでは他の行と同じように数えるため、二重に数えられているものがあります。",
   "dataAnswer.says.twice": "「{{table}}」で、他の行と同じキーを持つ行: {{count}}。ここではキーごとに 1 行だけを数えます。",
   "dataAnswer.says.unexplained": "「{{of}}」の {{columns}} はまだ誰も説明していません。ここでは、そこに何が書かれていても、すべての行を数えています。",
   "dataAnswer.says.unitHidden": "「{{number}}」は行ごとに単位が異なりますが、この回答には単位が表示されていません。単位は「{{column}}」にあります。",

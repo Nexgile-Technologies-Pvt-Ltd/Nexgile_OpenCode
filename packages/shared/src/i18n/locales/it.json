@@ -10053,6 +10053,7 @@
   "dataAnswer.says.taxWithout": "Senza imposte: {{names}}.",
   "dataAnswer.says.thereNo": "Qui nulla esclude le righe di «{{of}}» in cui «{{field}}» è no. In tutto sono: {{number}}.",
   "dataAnswer.says.thereYes": "Qui nulla esclude le righe di «{{of}}» in cui «{{field}}» è sì. In tutto sono: {{number}}.",
+  "dataAnswer.says.totals": "In «{{field}}» di «{{of}}» alcune righe contengono un totale delle altre: {{values}}. Qui contano come qualsiasi altra riga, quindi qualcosa viene contato due volte.",
   "dataAnswer.says.twice": "Righe di «{{table}}» con una chiave che ha anche un’altra riga: {{count}}. Qui conta una sola riga per chiave.",
   "dataAnswer.says.unexplained": "Nessuno ha spiegato {{columns}} di «{{of}}». Qui contano tutte le righe, qualunque cosa vi sia scritta.",
   "dataAnswer.says.unitHidden": "Ogni riga di «{{number}}» ha la propria unità, e questa risposta non la mostra. Si trova in «{{column}}».",

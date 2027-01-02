@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { addedAlike, type AlikeColumn, alikeOf, amountsWithoutRate, asItStandsIn, type AskableTable, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withMarked, withPer, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AlikeColumn, alikeOf, amountsWithoutRate, asItStandsIn, type AskableTable, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayHoldTotals, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withMarked, withPer, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -43,6 +43,7 @@ import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped, withListsOfThings } from './map.ts'
 import { type PairsEnv, pairsOnce, withPartners } from './pairs.ts'
 import { type AskOfPart, linesAtOnce, linesOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
+import { totalsIn } from './totals.ts'
 import { sumsIn, untilWhen } from './until.ts'
 import { aloneOf, fromOf, type Missing, missingOf, noNumber, sayMissing } from './partners.ts'
 import { describeTable } from './source.ts'
@@ -444,7 +445,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null, tables?: readonly AskableTable[]) => (one === null ? null : askBeside(one, until, among, tables).catch(() => null))
     const sums = isAcross(question) ? await firstQuestions(question, ready.askable) : []
-    const [amounts, explained, marked, beside, days, sides] = await Promise.all([
+    const [amounts, explained, marked, beside, days, sides, totals] = await Promise.all([
       Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
         const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
@@ -471,8 +472,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
       Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withTime }) => { const last = (await rowsOf(asks))?.[0]; return [note, last ? withTime(last) : note] as const })),
       sidesAndUnits(question, rowsOf),
+      // and a line "Total" among the lines
+      totalsIn(env, { texts: mayHoldTotals(question, ready.askable, sums), key: [orgId, userId, asking.readers ?? null, asking.isForOthers ?? false, map.version?.at ?? null], ask: async (one, among) => rowsOf(one, among && { columns: [among.column], rule: null, keys: among.texts }, isAcross(question) ? tablesOfSums(ready.askable.tables) : undefined) }),
     ])
-    return { told: new Map<string, string | null>([...amounts, ...explained, ...marked, ...days, ...sides]), nothings: beside.flat() }
+    return { told: new Map<string, string | null>([...amounts, ...explained, ...marked, ...days, ...sides]), nothings: [...totals, ...beside.flat()] }
   }
   /** What stands in a column of a whole table, where nobody can say which of its rows count. */
   function valuesIn(at: { table: string; column: string } | null, { today }: CheckedQuestion): CheckedQuestion | null {

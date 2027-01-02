@@ -9113,6 +9113,7 @@
   "dataAnswer.says.taxWithout": "세금 제외: {{names}}.",
   "dataAnswer.says.thereNo": "여기서는 “{{of}}”의 “{{field}}”가 아니오인 행을 제외하지 않습니다. 그런 행은 모두 {{number}}개입니다.",
   "dataAnswer.says.thereYes": "여기서는 “{{of}}”의 “{{field}}”가 예인 행을 제외하지 않습니다. 그런 행은 모두 {{number}}개입니다.",
+  "dataAnswer.says.totals": "“{{of}}”의 “{{field}}”에 다른 행의 합계를 담은 행이 있습니다: {{values}}. 여기서는 다른 행과 똑같이 세므로 두 번 세는 것이 있습니다.",
   "dataAnswer.says.twice": "다른 행과 키가 같은 “{{table}}”의 행: {{count}}. 여기서는 키마다 한 행만 셉니다.",
   "dataAnswer.says.unexplained": "“{{of}}”의 {{columns}}은(는) 아직 아무도 설명하지 않았습니다. 여기서는 그 값과 관계없이 모든 행을 셉니다.",
   "dataAnswer.says.unitHidden": "“{{number}}”의 각 행은 단위가 따로 있으며 이 답변에는 표시되지 않습니다. 단위는 “{{column}}”에 있습니다.",

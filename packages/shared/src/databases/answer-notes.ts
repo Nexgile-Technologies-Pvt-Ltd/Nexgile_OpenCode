@@ -144,6 +144,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.sameName.counted', isBeside: true, is: /^"(.+)" of "(.+)" is the same for several of them, and each name counts here once\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
+    key: 'dataAnswer.says.totals', isBeside: true, is: /^"(.+)" of "(.+)" has lines that hold a total of the others, (".+" \d+), and they count here like any other line\.$/,
+    read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),
+  },
+  {
     key: ([, , , , as]) => `dataAnswer.says.nothing.${as!.startsWith('these rows count') ? 'there' : as!.startsWith('these rows do not') ? 'missing' : as!.startsWith('each') ? 'different' : as!.startsWith('some') ? 'perhaps' : 'value'}`, isBeside: true,
     is: /^"(.+)" of "(.+)" has values that often only fill an empty field, (".+" \d+), and (these rows count here as filled in|these rows do not count here as empty|each of them counts here as a value of its own|they count here like any other value|some of these rows may count here)\.$/,
     read: ([, field, of, values], language) => ({ field: field!, of: of!, values: countsIn(values!, language) }),

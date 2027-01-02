@@ -9621,6 +9621,7 @@
   "dataAnswer.says.taxWithout": "Without the tax: {{names}}.",
   "dataAnswer.says.thereNo": "Nothing here leaves out the rows of “{{of}}” where “{{field}}” is no. So many there are in all: {{number}}.",
   "dataAnswer.says.thereYes": "Nothing here leaves out the rows of “{{of}}” where “{{field}}” is yes. So many there are in all: {{number}}.",
+  "dataAnswer.says.totals": "In “{{field}}” of “{{of}}” some rows hold a total of the others: {{values}}. They count here like any other row, so something is counted twice.",
   "dataAnswer.says.twice": "Rows of “{{table}}” with a key that another row has too: {{count}}. Only one row of each key counts here.",
   "dataAnswer.says.unexplained": "Nobody has explained {{columns}} of “{{of}}”. Every row counts here, whatever stands there.",
   "dataAnswer.says.unitHidden": "Each line of “{{number}}” has its own unit, and this answer does not show it. It is in “{{column}}”.",

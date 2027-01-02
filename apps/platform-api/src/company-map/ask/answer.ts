@@ -442,6 +442,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfPast = false
     let isToldOfMarked = false
     let isToldOfNothing = false
+    let isToldOfTotals = false
     let isToldOfNamesakes = false
     let isToldOfWays = false
     let isToldOfCents = false
@@ -809,7 +810,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isOtherWay, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -1013,6 +1014,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfPast && against.length > 0) {
           isToldOfPast = true
           hints.push(`${against.join(' ')} What the map says holds, also when the question does not say it. Leave out in WHERE the rows of which it says that they do not count, were cancelled or deleted by mistake, or are not what is asked for, also in check_query, and take off what it says is taken off. Say in the title what you left out. When all of them are meant, count again as it is.`)
+        }
+        if (!isToldOfTotals && isTotal.length > 0) {
+          isToldOfTotals = true
+          hints.push(`${isTotal.join(' ')} Such a line adds up what the others say, so a sum, an average, a share and the largest one of them come out wrong. Leave these lines out in WHERE, also in check_query, or take nothing but them. When they are no totals, but say what they say of something of this name, count again as it is.`)
         }
         // as for the codes above: a number that people have approved stays as it is, and the card says it
         if (!isToldOfMarked && isMarked.length > 0 && !isAsApproved) {

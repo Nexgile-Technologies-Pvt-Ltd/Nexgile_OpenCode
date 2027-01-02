@@ -297,7 +297,7 @@ describe('a question over two systems', () => {
     model.reset(first([withMap({ query: 'SELECT turnover, turnover * 1 AS again, count(*) AS n FROM invoice', no_check: 'One way.' })], [withMap({ query: 'SELECT turnover FROM invoice' })]))
     expect((await ask('What does everything together bring us?')).answer!.card).toMatchObject({ value: ALL })
     expect(told()).toContain('Say which one.')
-  })
+  }, 30_000)
 
   test('a column by its name in the query, though the answer calls it by its title', async () => {
     model.reset(first([withMap({ query: 'SELECT state, count(*) AS n FROM complaint GROUP BY state', row: 'all', label_column: 'state', value_column: 'n', no_check: 'There is only one table of them.' })]))

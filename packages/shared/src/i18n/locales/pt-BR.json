@@ -10053,6 +10053,7 @@
   "dataAnswer.says.taxWithout": "Sem impostos: {{names}}.",
   "dataAnswer.says.thereNo": "Nada aqui deixa de fora as linhas de “{{of}}” em que “{{field}}” é não. No total, são {{number}}.",
   "dataAnswer.says.thereYes": "Nada aqui deixa de fora as linhas de “{{of}}” em que “{{field}}” é sim. No total, são {{number}}.",
+  "dataAnswer.says.totals": "Em “{{field}}” de “{{of}}”, algumas linhas contêm um total das outras: {{values}}. Elas contam aqui como qualquer outra linha, então algo é contado duas vezes.",
   "dataAnswer.says.twice": "Linhas de “{{table}}” com uma chave que outra linha também tem: {{count}}. Só uma linha de cada chave conta aqui.",
   "dataAnswer.says.unexplained": "Ninguém explicou {{columns}} de “{{of}}”. Aqui contam todas as linhas, não importa o que esteja escrito ali.",
   "dataAnswer.says.unitHidden": "Cada linha de “{{number}}” tem a própria unidade, e esta resposta não a mostra. Ela fica em “{{column}}”.",
