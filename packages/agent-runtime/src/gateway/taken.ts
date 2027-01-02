@@ -5,7 +5,7 @@
  * clock of Greenwich.
  */
 import { z } from 'zod'
-import { canBeCounted, canBeTwo, countedFromAnotherDay, type ReadTwoWays, readTwoWays, takenByAnotherClock, type TakenMoment, type TakenValue } from '@nexgile/agent-spec/claims'
+import { canBeCounted, canBeTwo, countedFromAnotherDay, type ReadTwoWays, readTwoWays, takenByAnotherClock, type TakenMoment, type TakenValue, type WrittenHere } from '@nexgile/agent-spec/claims'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { Approvals, Clock, Json, RunScope } from '../contracts/index.ts'
 import { listDecisionsOfRun, type Store } from '../store/index.ts'
@@ -16,6 +16,8 @@ import type { SaidAmounts } from './said-amounts.ts'
 export const writtenSchema = z.strictObject({ days: z.enum(['day_first', 'month_first', 'ask']).optional(), numbers: z.enum(['comma', 'point', 'ask']).optional() })
 export type WrittenInArea = z.infer<typeof writtenSchema>
 export const NOT_SAID_HOW: WrittenInArea = {}
+/** What is said of it for sure. `ask`: people write both here. */
+export const writtenHere = ({ days, numbers }: WrittenInArea): WrittenHere => ({ ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
 
 /** The days and numbers of an input, as their schema says it. Amounts of money too. */
 export function takenIn(schema: DataSchema, value: Json | undefined, timeZone: string, path = '', beside: Readonly<Record<string, Json>> = {}): TakenValue[] {
@@ -82,7 +84,7 @@ export class TakenFromTexts {
     if (possible.length + moments.length === 0) return null
     const { days, numbers } = this.parts.writtenIn(scope.areaId)
     const said = await this.parts.said.inCase(scope, observationIds)
-    const written = readTwoWays(possible, said.texts, { ...(days !== undefined && days !== 'ask' && { days }), ...(numbers !== undefined && numbers !== 'ask' && { numbers }) })
+    const written = readTwoWays(possible, said.texts, writtenHere({ days, numbers }))
     const counted = possible.some((one) => canBeCounted(one, readOn)) ? countedFromAnotherDay(possible, said.dated(timeZone), readOn) : []
     const times = moments.length > 0 ? said.times() : null
     const byAnotherClock = times ? takenByAnotherClock(moments, times.texts, timeZone, times.known) : []

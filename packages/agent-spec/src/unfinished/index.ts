@@ -6,6 +6,7 @@
 import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { type Granted, grantsIn } from '../grants/index.ts'
+import type { WrittenHere } from '../claims/two-ways.ts'
 import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
 import { asksAgain, lettersIn } from './asks-again.ts'
 import { speaksOfAttachments } from './attachments.ts'
@@ -13,6 +14,7 @@ import { type Contact, contactsIn, type Given } from './contacts.ts'
 import { formBeginsAt, FormsSaid, wrongFormIn } from './forms-of-you.ts'
 import { gapsIn, isQuoted, withoutCode } from './gaps.ts'
 import { salutationsIn } from './salutations.ts'
+import { numberBeginsAt, readsOtherwise, TheirReading } from './read-otherwise.ts'
 import { greetingOf, isGreeted, saysHuman, signedBy, standIn } from './signed.ts'
 import { saidToUs } from './to-us.ts'
 import { strayLettersIn } from '../written-in/letters.ts'
@@ -24,7 +26,7 @@ export { salutationBeginsAt } from './salutations.ts'
 export { signedBeginsAt } from './signed.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount', 'closed_link'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount', 'closed_link', 'other_day', 'other_number'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -45,9 +47,13 @@ export interface Unfinished {
    * For `known`: what they have written already, and the text asks them for it. For `signed`: how the text greets whoever gets it, when it is signed by the same name.
    * For `form_of_you`: what says the other of the two words for "you". For `closed_link`, which `closedLinksIn` of `../claims` finds: the system whose page it is.
    * For `wrong_amount`, which `AmountsRead` finds there: the field in which the agent has read it.
+   * For `other_day` and `other_number`: as it stands in what the writer was given: `2027-04-03`, `1250.00`. Left out: nothing there says which one is meant.
    */
   read?: string
-  /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Of a `wrong_amount` how much it is. Null: nobody can say. */
+  /**
+   * Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Of a `wrong_amount` how much it is. Null: nobody can say. Of `other_day`
+   * and `other_number` what whoever gets the text takes it for: `2027-03-04`, `1.25`. Null: it can be read in two ways.
+   */
   is?: string | null
   /** For `form_of_you`: `read` stands in the same text. Left out: in what its writer has read. */
   inField?: boolean
@@ -207,10 +213,53 @@ export function formWaitsFrom(text: string, given: Pick<Given, 'texts' | 'ofCase
   return found ? { at: found.start, isForGood: true } : at === null ? null : { at, isForGood: false }
 }
 
+const THEIRS = new WeakMap<readonly string[], TheirReading>()
+/** `here`: how those write who write to this area, when somebody has said it. `today`: the day on which it is written. */
+export interface Reader {
+  here?: WrittenHere
+  today?: string
+}
+function theirReading({ texts, ofCase }: Pick<Given, 'texts' | 'ofCase'>, here: WrittenHere | undefined): TheirReading {
+  let theirs = THEIRS.get(texts)
+  if (!theirs) THEIRS.set(texts, (theirs = new TheirReading({ texts, ofCase }, here)))
+  return theirs
+}
+/** The values of an action without its texts: what a letter says itself is no proof of it. */
+function besideTexts(value: unknown, texts: ReadonlySet<string>): unknown {
+  if (typeof value === 'string') return texts.has(value) ? null : value
+  if (Array.isArray(value)) return value.map((one) => besideTexts(one, texts))
+  return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, besideTexts(one, texts)])) : value
+}
+/**
+ * "Your technician comes on 04/03/2027", and the calendar says 3 April (docs/agents/unfinished-letters.md#another-day-another-amount). `input`: all that the
+ * action is asked for with, so that the day in the field beside the letter counts too.
+ */
+export function otherwiseOfTexts(texts: readonly WrittenText[], given: Pick<Given, 'texts' | 'ofCase'>, { here, today }: Reader = {}, input?: unknown): Unfinished[] {
+  const all: Unfinished[] = []
+  let theirs = theirReading(given, here)
+  if (input !== undefined) theirs = theirs.beside(besideTexts(input, new Set(texts.map(({ text }) => text))))
+  for (const { path, text, isTemplate } of texts) {
+    const own = withoutOlder(text)
+    // a field that holds nothing else is no letter: a day in a form
+    if (isTemplate || !/\p{L}\p{M}*\s+\p{L}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}\p{Script=Thai}]{4}/u.test(own)) continue
+    for (const { kind, written, read, is } of readsOtherwise(own, theirs, today)) {
+      if (!all.some((one) => one.kind === kind && one.path === path && one.written === written)) all.push({ kind, path, written: cut(written), ...(read !== undefined && { read: cut(read) }), is })
+    }
+  }
+  return all.slice(0, MOST_UNFINISHED)
+}
+/** From where on nobody reads a text yet that is still being written. Not for good: "1,2" can become "1,250 EUR". */
+export function otherwiseWaitsFrom(text: string, given: Pick<Given, 'texts' | 'ofCase'>, { here, today }: Reader = {}): { at: number; isForGood: boolean } | null {
+  const at = numberBeginsAt(text)
+  const [found] = readsOtherwise(at === null ? text : text.slice(0, at), theirReading(given, here), today)
+  return found ? { at: found.start, isForGood: true } : at === null ? null : { at, isForGood: false }
+}
+
 /** What is only guessed: right more often than not, so the writer hears it and no person is asked. With `read`, something says that it is wrong. */
 const GUESSED: ReadonlySet<UnfinishedKind> = new Set(['salutation', 'signed'])
 /** Whether a person is asked because of it, when nobody asks for another reason. A question too many costs a day, and nobody's money. */
-export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'known' && kind !== 'form_of_you' && (!GUESSED.has(kind) || read !== undefined)
+export const asksPerson = ({ kind, read, is }: Pick<Unfinished, 'kind' | 'read' | 'is'>): boolean =>
+  kind === 'other_day' || kind === 'other_number' ? read !== undefined && is != null : kind !== 'known' && kind !== 'form_of_you' && (!GUESSED.has(kind) || read !== undefined)
 
 /** Words in other letters than the rest of a letter, which its writer has read nowhere: "Please send us the 订单号" (docs/agents/their-language.md#a-word-in-other-letters). */
 export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts'>): Unfinished[] =>

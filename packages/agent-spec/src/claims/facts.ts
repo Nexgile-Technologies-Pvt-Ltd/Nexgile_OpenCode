@@ -246,7 +246,7 @@ function valueOf(digit: string): string {
   return String(before % 10)
 }
 /** "٣٠", "४०" and "１２９" as "30", "40" and "129", with every sign at its place. */
-const withOurDigits = (text: string): string =>
+export const withOurDigits = (text: string): string =>
   !/(?![0-9])\p{Nd}/u.test(text) ? text : text.replace(/(?![0-9])[\u0080-\uffff]/gu, (sign) => (DIGIT.test(sign) ? valueOf(sign) : sign)).replace(/(?<=\d)[．٫](?=\d)/gu, '.').replace(/(?<=\d)[，٬](?=\d)/gu, ',').replace(/[％٪]/gu, '%')
 
 /** With the same in other units: "24 hours", "1 day" and 86400 seconds. */

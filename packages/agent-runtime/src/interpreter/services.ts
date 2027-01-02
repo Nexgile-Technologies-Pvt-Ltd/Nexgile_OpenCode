@@ -423,6 +423,8 @@ export interface InterpreterServices {
   grants?: FindsGrants
   /** Whether a letter speaks of a file that did not come (`../not-attached`). Left out: nobody looks. */
   notAttached?: FindsNotAttached
+  /** How those write who write to an area, such as the day first. Left out: nobody has said it. */
+  writtenHere?: AgentStepServices['writtenHere']
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
   telephones?: Pick<Telephones, 'homeOf'>
   /** The files that people gave with an answer in this case, for an agent whose input names one. */

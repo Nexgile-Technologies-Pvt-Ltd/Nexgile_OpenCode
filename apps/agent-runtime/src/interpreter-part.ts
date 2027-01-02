@@ -98,6 +98,7 @@ export interface InterpreterBase {
   /** Knows whether an answer gives something away that nothing of the company allows. */
   grants: NonNullable<InterpreterServices['grants']>
   notAttached: NonNullable<InterpreterServices['notAttached']>
+  writtenHere: NonNullable<InterpreterServices['writtenHere']>
   /** What steps put into knowledge bases. */
   bases: NonNullable<InterpreterServices['bases']>
   /** Finds what agents remember by its meaning, and hears of new entries. */

@@ -52,12 +52,12 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/u
 const NUMBER = /^(\d{1,6})(?:\.(\d{1,3}))?$/u
 const SEVERAL_DIGITS = /(?![0-9])\p{Nd}/u
 /** Of these, 1,234 is a number that somebody weighs or measures. Of pieces or people there is no 1.234. */
-const MEASURES = new Set(['kg', 'g', 't', 'mg', 'km', 'm', 'cm', 'mm', 'm²', 'l', 'ml', 'cl', 'kWh', 'W', 'V', '°C', 'inch', 'foot', 'mile', 'MB', 'GB', 'TB', '%', 'hour', 'day', 'week', 'month', 'year', 'minute', 'second'])
+export const MEASURES: ReadonlySet<string> = new Set(['kg', 'g', 't', 'mg', 'km', 'm', 'cm', 'mm', 'm²', 'l', 'ml', 'cl', 'kWh', 'W', 'V', '°C', 'inch', 'foot', 'mile', 'MB', 'GB', 'TB', '%', 'hour', 'day', 'week', 'month', 'year', 'minute', 'second'])
 /** Their money has three digits behind the sign. */
 const THREE_DIGITS = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'])
 const isCurrency = (unit: string | null): unit is string => unit !== null && /^[A-Z]{3}$/u.test(unit)
 /** EUR 1.234 is more than a thousand: nobody has 0.234 of a euro. */
-const hasFewParts = (currency: string | undefined): boolean => currency !== undefined && !THREE_DIGITS.has(currency)
+export const hasFewParts = (currency: string | undefined): boolean => currency !== undefined && !THREE_DIGITS.has(currency)
 
 interface Candidate extends TakenValue {
   /** As a fact has it: `04-03`, `1234`. */
@@ -104,7 +104,8 @@ function dayFirstLanguage(text: string): string | null {
   const language = isSentence(text) ? languageOf(text) : null
   return language === null || NOT_DAY_FIRST.has(language) ? null : language
 }
-const IN_NUMBERS = /^(\d{1,2})([/-])\s?(\d{1,2})(?:\2\s?(?:\d{4}|\d{2}))?$/u
+/** A day in strokes or in lines with its year behind it, or without one. */
+export const IN_NUMBERS = /^(\d{1,2})([/-])\s?(\d{1,2})(?:\2\s?(?:\d{4}|\d{2}))?$/u
 /** "by 3/4": without a year it is a day only behind such a word. */
 const SHORT = /(?<=(?<!\p{L})(?:on|by|before|after|until|till|from|since|due|for|dated|starting|am|bis|zum|vom|ab|seit|vor|nach|le|du|au|dès|avant|el|al|desde|hasta|antes del|il|dal|entro il|op|vanaf|em|até|[\p{L}]{1,7}(?:day|tag)|mittwoch|(?:lun|mar|mercre|jeu|vendre|same)di|dimanche)[.,:]?\s)(\d{1,2})\/(\d{1,2})(?![\p{N}/%"”]|[.,]\d|\s?(?:of|der|des|inch|cup|mile)(?!\p{L}))/giu
 const isIn = (most: number, text: string): boolean => Number(text) >= 1 && Number(text) <= most
@@ -143,11 +144,15 @@ function ordersIn(text: string, facts: readonly Fact[]): Array<Says<DayOrder>> {
 }
 
 /** "Saturday, 03/04/2027" is one of both only. */
-function byWeekday(text: string, fact: Fact, year: string | undefined): Says<string> | null {
+export function byWeekday(text: string, fact: Fact, year: string | undefined): Says<string> | null {
   const at = year === undefined ? null : weekdayAt(text, fact)
   const right = at === null ? [] : fact.readings.filter((reading) => isWeekday(year!, reading, at.day))
   return right.length === 1 ? { is: right[0]!, by: text.slice(at!.start, at!.end).replace(/\s+/gu, ' ') } : null
 }
+
+/** What the other days of a text say about how its days are written, and its other numbers about its numbers. Null: nothing, or both. */
+export const orderOf = (texts: readonly string[]): DayOrder | null => only(texts.flatMap((text) => ordersIn(text, factsIn(text, { hasNames: false }))))?.is ?? null
+export const signOf = (facts: readonly Fact[]): PartSign | null => only(signsIn(facts))?.is ?? null
 
 /** "12,50" and "1.234,50": here a comma stands before the parts. */
 function signsIn(facts: readonly Fact[]): Array<Says<PartSign>> {

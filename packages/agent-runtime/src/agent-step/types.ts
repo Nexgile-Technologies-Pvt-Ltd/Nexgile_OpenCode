@@ -2,10 +2,11 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
+import type { WrittenHere } from '@nexgile/agent-spec/claims'
 import type { Danger } from '@nexgile/agent-spec/danger'
 import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
-import type { Unfinished, WrittenText } from '@nexgile/agent-spec/unfinished'
+import type { Unfinished, UnfinishedKind, WrittenText } from '@nexgile/agent-spec/unfinished'
 import type {
   ActionGateway,
   AskedAsHelper,
@@ -474,6 +475,8 @@ export interface AgentStepServices {
   confirmed?: ConfirmedPromises
   /** Whether its answer gives something at our cost that nothing of ours allows. Left out: nobody looks. */
   grants?: FindsGrants
+  /** How those write who write to this area: whether 03/04/2027 is 3 April, and 1.234 more than a thousand. Left out: nobody has said it. */
+  writtenHere?: (areaId: string) => WrittenHere
   /** Whether a letter speaks of a file that did not come, and its answer of what is in it. Left out: nobody looks. */
   notAttached?: FindsNotAttached
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
@@ -534,6 +537,9 @@ export type AgentStepFailure =
   /** The time of the run was over. What was under way came to its end. */
   | 'overdue'
 
+/** What is odd in an answer, and only whoever was given the same texts can see it. */
+export type OddInText = Extract<UnfinishedKind, 'signed' | 'human' | 'form_of_you' | 'other_day' | 'other_number'>
+
 export type AgentStepResult = {
   use: StepUse
   costUsd: Decimal
@@ -557,9 +563,10 @@ export type AgentStepResult = {
   nowhere: readonly string[]
   /**
    * "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. With `kind`, as whom it signs: a name that stands
-   * nowhere, or the one of the reader, and that it is a human being. `form_of_you`: "du" in place of "Sie". Left out: there is none.
+   * nowhere, or the one of the reader, and that it is a human being. `form_of_you`: "du" in place of "Sie". `other_day`, `other_number`: what
+   * the reader takes for something else, with `is` for what. Left out: there is none.
    */
-  salutations?: readonly { kind?: 'signed' | 'human' | 'form_of_you'; written: string; read?: string; inField?: boolean }[]
+  salutations?: readonly { kind?: OddInText; written: string; read?: string; is?: string | null; inField?: boolean }[]
   /** The addresses of its answer that it has read nowhere, when it stayed with them after it had heard of it. Left out: there is none. */
   unread?: readonly UnreadAddress[]
 } & (

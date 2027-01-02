@@ -135,6 +135,8 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       if (kind === 'for_colleagues' && read !== null) return say(inField ? 'open_for_colleagues_field' : 'open_for_colleagues_read', { ...words, read: written(read) })
       if (kind === 'form_of_you' && read !== null) return say(inField ? 'open_form_of_you_field' : 'open_form_of_you_read', { ...words, read: written(read) })
       if (kind === 'closed_link' && read !== null) return say('open_closed_link_read', { ...words, read: written(read) })
+      if (kind === 'other_day' && read !== null) return is === null ? say('open_other_day_either', { ...words, read: written(read) }) : say('open_other_day_read', { ...words, read: written(read), is: writer.longDay(is) })
+      if (kind === 'other_number' && read !== null) return say('open_other_number_read', { ...words, read: written(read), is: is === null ? '' : writer.decimal(is) })
       return say(read === null ? `open_${kind}` : kind === 'of_another' ? 'open_of_another_read' : kind === 'known' ? 'open_known_read' : kind === 'signed' ? 'open_signed_read' : 'open_salutation_read', { ...words, read: written(read ?? ''), language: writer.languageName(language || 'und'), theirs: writer.either(theirs.map((one) => writer.languageName(one))) })
     })
   return {

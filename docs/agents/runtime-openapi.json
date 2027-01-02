@@ -264134,7 +264134,9 @@
                               "form_of_you",
                               "wrong_amount",
                               "granted",
-                              "closed_link"
+                              "closed_link",
+                              "other_day",
+                              "other_number"
                             ]
                           },
                           "written": {
@@ -270505,7 +270507,9 @@
                                   "form_of_you",
                                   "wrong_amount",
                                   "granted",
-                                  "closed_link"
+                                  "closed_link",
+                                  "other_day",
+                                  "other_number"
                                 ]
                               },
                               "written": {
@@ -275862,7 +275866,9 @@
                                   "form_of_you",
                                   "wrong_amount",
                                   "granted",
-                                  "closed_link"
+                                  "closed_link",
+                                  "other_day",
+                                  "other_number"
                                 ]
                               },
                               "written": {
@@ -281218,7 +281224,9 @@
                                   "form_of_you",
                                   "wrong_amount",
                                   "granted",
-                                  "closed_link"
+                                  "closed_link",
+                                  "other_day",
+                                  "other_number"
                                 ]
                               },
                               "written": {
@@ -286575,7 +286583,9 @@
                                   "form_of_you",
                                   "wrong_amount",
                                   "granted",
-                                  "closed_link"
+                                  "closed_link",
+                                  "other_day",
+                                  "other_number"
                                 ]
                               },
                               "written": {

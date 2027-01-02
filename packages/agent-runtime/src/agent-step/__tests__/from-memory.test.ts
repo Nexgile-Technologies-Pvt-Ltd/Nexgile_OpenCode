@@ -230,6 +230,32 @@ describe('an answer in a conversation', () => {
     ])('%s: that is right', async (_what, agent, text, answer) => expect(await talk([says(answer)], { agent, text })).toMatchObject({ said: answer, times: 1 }))
   })
 
+  describe('a day or an amount that is read as another one', () => {
+    const asksWhen = 'Sehr geehrte Damen und Herren, wann kommt der Techniker? Im Vertrag steht der 3. April 2027, und ich zahle 1.250,00 CHF.'
+    const [OTHER, RIGHT] = ['Der Techniker kommt am 04/03/2027, und es kostet 1,250 CHF.', 'Der Techniker kommt am 3. April 2027, und es kostet 1.250 CHF.']
+    test('the agent hears both at once, and the person reads neither while it is written', async () => {
+      const { said, times, shown, model } = await isShown([says(OTHER), says(RIGHT)], asksWhen)
+      expect([said, times]).toEqual([RIGHT, 2])
+      expect(lastOf(model)).toStartWith('Your answer says “04/03/2027”, and whoever reads it takes it for 4 March 2027. You have read “3. April 2027”. Your answer says “1,250 CHF”, and in the language of the text that is 1.25. You have read “1.250,00”. Write the month as a word in the language of the text, such as')
+      expect(shown.some((one) => one.startsWith('Der Techniker kommt am'))).toBeTrue()
+      expect(shown.filter((one) => /am 0|1,/u.test(one))).toEqual([])
+      // what it says again all the same, the person reads
+      expect(await talk([says(OTHER), says(OTHER)], { text: asksWhen })).toMatchObject({ said: OTHER, times: 2 })
+    })
+
+    test('a day that can be two', async () => {
+      const { model, times } = await talk([says('The technician comes on 04/03/2027. It is CHF 1,250.'), says('The technician comes on 3 April 2027. It is CHF 1,250.')], { text: 'When does the technician come, and what do I pay? My offer says CHF 1,250.' })
+      expect([times, lastOf(model)]).toEqual([2, expect.stringMatching(/^Your answer says “04\/03\/2027”, and that can be two days: to some the day stands first, and to others the month\. Write the month as a word/u)])
+    })
+
+    test.each([
+      ['they write the month first themselves', 'The technician comes on 04/03/2027.', 'Does he come on 04/03/2027 or on 04/15/2027?', {}],
+      ['the company says how it writes days', 'The technician comes on 04/03/2027.', 'When does he come?', { role: 'You answer letters. Write days as DD/MM/YYYY.' }],
+      ['it can be only one day', 'The technician comes on 15/04/2027.', 'When does he come?', {}],
+      ['words', RIGHT, asksWhen, {}],
+    ])('%s: that is right', async (_what, answer, text, agent) => expect(await talk([says(answer)], { agent, text })).toMatchObject({ said: answer, times: 1 }))
+  })
+
   test('where the step has no room for another answer, this one counts', async () => {
     const { limits } = stepRequest().agent
     for (const less of [{ modelCalls: 1 }, { costUsd: '0.00105' }]) {
@@ -302,6 +328,17 @@ describe('an answer that other steps use', () => {
     expect((await run({ ...request, input: { mail: 'Wann kommt meine Lampe? Frau Anna Weber' } }, [two, two])).salutations).toEqual([{ kind: 'form_of_you', written: 'von deiner Lampe', read: 'Sehr geehrte Frau Weber', inField: true }])
   })
 
+  test('it says to the workflow which day and which amount it has written all the same', async () => {
+    const request = { ...stepRequest({ tools: [], ...answers }), input: { mail: 'Wann kommt der Techniker? Anna Weber', order: { due: '2027-04-03', total: '1250.00', currency: 'EUR' } } }
+    const [two, one] = [letter('Guten Tag Anna Weber,\n\nder Techniker kommt am 04.03.2027. Es kostet 1,250 EUR.'), letter('Guten Tag Anna Weber,\n\nder Techniker kommt am 3. April 2027. Es kostet 1.250 EUR.')]
+    const { model, ...first } = await run(request, [two, one])
+    expect([first.times, first.salutations]).toEqual([2, undefined])
+    expect(lastOf(model)).toStartWith('Your answer is used as it stands, and whoever reads it can take something in it for something else:\n- "letter" says “04.03.2027”, and whoever reads it takes it for 4 March 2027. You have read “2027-04-03”\n- "letter" says “1,250 EUR”, and in the language of the text that is 1.25. You have read “1250.00”\nWrite the month as a word')
+    expect((await run(request, [two, two])).salutations).toEqual([
+      { kind: 'other_day', written: '04.03.2027', read: '2027-04-03', is: '2027-03-04' }, { kind: 'other_number', written: '1,250 EUR', read: '1250.00', is: '1.25' },
+    ])
+  })
+
   test('a guess is no reason to use up the last answer that an action has', async () => {
     const { limits } = stepRequest().agent
     const sendMail = { ...readInvoice, ref: { kind: 'action' as const, id: 'send-mail' }, name: 'send-mail', description: 'Sends a mail.', input: { type: 'object', properties: { body: { type: 'string' } }, required: ['body'] } as never }
@@ -316,6 +353,8 @@ describe('an answer that other steps use', () => {
     expect(await mails(2, 'Dear Kim Weber, it is here.\n\nKind regards,\nSarah Miller')).toEqual(['done', 1])
     expect(await mails(3, 'Dear Kim Weber, it is here.\n\nKind regards,\nSarah Miller')).toEqual(['done', 0])
     expect(await mails(2, 'Sehr geehrte Frau Weber,\n\nschick uns bitte ein Foto von deiner Lampe.')).toEqual(['done', 1])
+    expect(await mails(2, 'Dear Kim Weber, it comes on 04/03/2027.')).toEqual(['done', 1])
+    expect(await mails(3, 'Dear Kim Weber, it comes on 04/03/2027.')).toEqual(['done', 0])
     expect(await mails(2, 'Dear [Customer Name], it is here.')).toEqual(['done', 0])
     expect(await mails(2, 'Dear Kim Weber, I am a human being, not a bot.')).toEqual(['done', 0])
   })

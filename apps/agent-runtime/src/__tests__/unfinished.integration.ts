@@ -25,7 +25,7 @@ let aldo: Talker
 let writes: Array<string | ((heard: Heard) => string)> = []
 
 beforeAll(async () => {
-  t = await createInstallation((text) => world.settings(text).replace(/^(  finance:\n)/mu, `$1${CONTENT}`))
+  t = await createInstallation((text) => world.settings(text).replaceAll('features: [chat]', 'features: [chat, settings]').replace(/^(  finance:\n)/mu, `$1${CONTENT}`))
   program = await t.start({ fetch: world.fetch })
   world.invoices.set('INV-3', { invoiceId: 'INV-3', customerId: 'C-1', amount: '120.00', status: 'paid' })
   const files = withLetters(helpdeskFiles())
@@ -160,6 +160,76 @@ test('a letter that says "du" and "Sie": the agent hears it, and nobody is asked
   writes = [two, two]
   await emma.answer(await emma.begin(wants))
   expect(world.letters).toEqual([one, two])
+})
+
+test('a day that whoever gets the letter takes for another one: the agent hears it, and when it insists a person reads both', async () => {
+  const [other, right] = ['Guten Tag,\n\ndie neue Lampe für Ihre Küche kommt am 04/03/2027 bei Ihnen an.', 'Guten Tag,\n\ndie neue Lampe für Ihre Küche kommt am 3. April 2027 bei Ihnen an.']
+  const told: string[] = []
+  const wants = 'Please tell the customer of INV-3 in German that the new lamp comes on 2027-04-03.'
+  writes = [other, (heard) => (told.push(...heard.answers), right)]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([right])
+  expect(told.join('\n')).toMatch(/“04\/03\/2027”, and whoever reads it takes it for 4 March 2027\. You have read “2027-04-03”/u)
+
+  writes = [other, other, right.replace('neue', 'gute')]
+  const took = await emma.begin(wants)
+  const id = await openOf(took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'other_day', path: ['text'], written: '04/03/2027', read: '2027-04-03', is: '2027-03-04' }] })
+  expect((await decide(hana, id, { answer: 'no', reason: 'She reads 4 March.', wanted: { ...body.input, text: writes[2] as string } })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([right, writes[2] as string])
+})
+
+test('what can only be two days asks nobody, and the area can say how those write who write to it', async () => {
+  const other = 'Dear customer,\n\nyour new lamp arrives on 04/03/2027, and the old one goes back with it.'
+  const told: string[] = []
+  const wants = 'Please tell the customer of INV-3 that the new lamp comes on 2027-04-03.'
+  writes = [other, (heard) => (told.push(...heard.answers), other)]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([other])
+  expect(told.join('\n')).toMatch(/“04\/03\/2027”, and that can be two days: to some the day stands first, and to others the month\. You have read “2027-04-03”/u)
+
+  const ada = new Talker(() => program, await addPerson(program, 'Ada', { finance: ['administrator'] }))
+  const say = async (value: object, replaces: number | null): Promise<number> => {
+    const { status, body } = await ada.ask('PUT', '/settings/writing', { value, replaces, reason: 'Said with the office.' })
+    expect(status).toBe(200)
+    return body.number as number
+  }
+  const first = await say({ days: 'day_first' }, null)
+  const again = other.replace('old one', 'older one')
+  writes = [again, again]
+  const { body } = await hana.ask('GET', `/approvals/${await openOf(await emma.begin(wants))}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'other_day', read: '2027-04-03', is: '2027-03-04' }] })
+  // the other way around it is right as it stands
+  await say({ days: 'month_first' }, first)
+  const right = other.replace('old one', 'oldest one')
+  writes = [right]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([other, right])
+  await say({ days: 'ask' }, first + 1)
+})
+
+test('"1.250 EUR" in an English letter: a person reads it first', async () => {
+  const other = 'Dear customer,\n\nthe repair of your lamp costs 1.250 EUR, and it takes a week.'
+  writes = [other, other]
+  const took = await emma.begin('Please tell the customer of INV-3 that the repair costs 1250.00 EUR.')
+  const { body } = await hana.ask('GET', `/approvals/${await openOf(took)}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'other_number', written: '1.250 EUR', read: '1250.00', is: '1.25' }] })
+  expect(world.letters).toEqual([])
+})
+
+test('in a conversation nobody reads the wrong day while it is written', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'Der Techniker kommt am 3. April 2027 zu Ihnen.' : { pieces: ['Der Techniker kommt ', 'am 04', '/03/20', '27 zu Ihnen', ' und bringt alles mit.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('Im Vertrag steht: Termin am 2027-04-03. Wann kommt der Techniker zu mir?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'Der Techniker kommt am 3. April 2027 zu Ihnen.' }])
+  expect(asked[1]).toContain('Your answer says “04/03/2027”, and whoever reads it takes it for 4 March 2027. You have read “2027-04-03”.')
 })
 
 test('whoever writes "Sie" in a conversation never reads a "du"', async () => {

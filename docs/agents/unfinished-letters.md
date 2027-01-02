@@ -16,6 +16,7 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **A question that they have answered already** | "Please tell us your order number", and it stands in their letter: see [below](#what-they-have-written-already) |
 | **Who has written it** | "Kind regards, Sarah Miller", and nobody has named a Sarah Miller, or she is the customer. "I am a real person, not a bot": see [below](#who-has-written-it) |
 | **"du" and "Sie"** for one person | "Sehr geehrte Frau Weber, schick uns bitte ein Foto von deiner Lampe", or "du" where your company says "Sie": see [below](#du-and-sie) |
+| **A day or an amount that is read as another one** | `04/03/2027` for 3 April in a letter to London, `1.250 EUR` in English: see [below](#another-day-another-amount) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
 Whether the letter is [in the language of whoever reads it](their-language.md), and whether a word in other letters stands in the middle of it, is looked at in the same way.
@@ -182,10 +183,38 @@ Nothing is said about what stands in quotation marks or in code, about the lette
 
 It does not see a verb alone: "Schicken Sie uns ein Foto, und ruf uns an" says "Sie" once, and "ruf" is in no list. The agent is told to look at its verbs too.
 
+## Another day, another amount
+
+"Your technician comes on 04/03/2027, and the repair costs 1.250 EUR." The calendar says 2027-04-03, and the system says 1250.00. Nothing in the letter is made up, and yet the customer in Leeds waits on 4 March, and reads one euro and a quarter.
+
+A model takes days and numbers out of the answers of its tools, and it writes them in the way that it has seen most often. That is not the way of everybody who reads it. So the program reads the letter as its reader does, and holds it against what the agent was given:
+
+| What stands in the letter | What the reader takes it for | What the agent has read |
+| --- | --- | --- |
+| `04/03/2027`, and they write `28/03/2027` themselves, or the letter is in German | 4 March 2027 | `2027-04-03` |
+| `04/03/2027` in English, and nothing says how they write | It can be two days | `2027-04-03`, or nothing |
+| `04.03.2027` | 4 March 2027 | `2027-04-03`, and 4 March stands nowhere |
+| `1.250 EUR` in English, `1,250 kg` in German | 1.25 | `1250.00`, `1250` |
+
+**How they read a day** is said by the first of these that says anything: the other days of the letter itself, what they have written, the instructions of the agent ("Write days as DD/MM/YYYY"), what the area says under [how people write here](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways), and the language of the letter. In almost every language the day stands first. Of English, Hungarian, Chinese, Japanese and Korean nobody can say it. For a number it is the same: the letter, the area, the language. In Switzerland a point stands before the parts of a franc in every language, so for CHF their own letter decides.
+
+**The agent hears it first**, with what the reader takes it for and what it has read, and is told to write the month as a word. When it stays with it, a person is asked only where something says that it is wrong: the other day or the other number stands in what the agent has read. What can only be read in two ways asks nobody, and neither does `1.250 EUR` in English when the agent has read no such amount.
+
+Nothing is said where it can be right:
+
+- the day stands there a second time in words, or with its day of the week: "Saturday, 03/04/2027";
+- both days, or both numbers, stand in what the agent has read, such as an offer and an order on 3 April and 4 March;
+- it stands like that in a letter of theirs, and the agent repeats it;
+- it is quoted, or it stands in code, in a template, or below the letter.
+
+**In the answer to a person in a conversation** it is the same: the agent hears of it once, and nobody reads the day while it is written.
+
+**What it does not see:** a day without a year (`04/03`), a time without a zone for somebody in another country, and units such as miles and kilometres. An amount that is the right number in the wrong currency, in cents or without its tax [is looked at too](right-amounts.md).
+
 ## What happens then
 
 1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. Of a sum it reads what comes out, and that the mistake can be in the numbers before it just as well. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
-2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed), [a question that they have answered already](#what-they-have-written-already), [a name below it that stands nowhere](#who-has-written-it) and [the wrong word for "you"](#du-and-sie). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed), [a question that they have answered already](#what-they-have-written-already), [a name below it that stands nowhere](#who-has-written-it), [the wrong word for "you"](#du-and-sie) and [a day that can be two](#another-day-another-amount). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 3. **The person changes the text, says no, or says yes.** With "Change the text" they write what belongs there, and the agent sends that. A letter that is right as it stands goes out with the yes.
 
 **A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, or the sum that is wrong, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
@@ -214,6 +243,7 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 - `asksAgain(text, letters)` finds what a text asks for although it stands in what people have written. Its words stand in `asks-again-words.ts`, one list for each language: what has a number, how somebody asks for it, and the words with which it is no question, such as "ready" or "correct". `new Given(texts, ofCase)` has both: all that the agent was given, and only what belongs to this case, without the examples in its instructions.
 - `signedBy(text)` finds as whom a text signs, `greetingOf(text)` whom it greets, and `saysHuman(text)` the sentences that say a human being has written it. `signedOfTexts(texts, given)` holds them against what the agent was given. The words stand in `signed-words.ts`.
 - `formsOfTexts(texts, given)` finds "du" where "Sie" belongs, `ruleOfForm(instructions, language)` what a company has written down, and `formWaitsFrom(text, given)` from where on nobody reads an answer yet that is still being written. Words that are nothing else stand in `forms-of-you-words.ts`, for each language: both words, how a rule names them, and what turns a rule around, such as "never" and "instead of".
+- `otherwiseOfTexts(texts, given, reader, input)` finds the days and the numbers that are read as others, and `otherwiseWaitsFrom(text, given, reader)` from where on nobody reads an answer yet. `reader` has what the area says (`here`) and the day on which the letter is written (`today`). What stands in what the agent was given, and how whoever gets the letter reads, is in `read-otherwise.ts`.
 - `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open. `workedOutWrongly(text, today)` finds the sums and the days of the week, each with `is`, what comes out.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.
 - A new word for a gap, or another language, belongs into the lists in `packages/agent-spec/src/unfinished`, with one example that is found and one honest letter that is not.

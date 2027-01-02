@@ -649,6 +649,25 @@ describe('what stands on a card', () => {
     expect(await notes('de')).toEqual(['text ist mit „Anna Miller“ unterschrieben und geht an dieselbe Person: Der Text beginnt mit „Dear Anna Miller“.', 'text ist mit „Sarah Weber“ unterschrieben, und nichts, was der Agent gelesen hat, sagt, wer das ist.', 'text sagt „I am a real person.“, und das hat ein Agent geschrieben.'])
   })
 
+  test('whoever is asked reads on the card that the letter says another day and another amount', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const [day, amount] = [{ kind: 'other_day', path: '/text', written: '04/03/2027' }, { kind: 'other_number', path: '/text', written: '1.250 EUR' }] as const
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text: 'Your technician comes on 04/03/2027. It is 1.250 EUR.' },
+      unfinished: [{ ...day, read: '2027-04-03', is: '2027-03-04' }, { ...day, read: '2027-04-03', is: null }, day, { ...amount, read: '1250.00', is: '1.25' }, amount],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text says “04/03/2027”. Whoever gets it takes that for 4 March 2027, and the agent has read “2027-04-03”.', 'text says “04/03/2027”, and that can be two days. The agent has read “2027-04-03”.', 'text says “04/03/2027”, and that can be two days.',
+      'text says “1.250 EUR”. In the language of the text that is 1.25, and the agent has read “1250.00”.', 'text says “1.250 EUR”, and in the language of the text that is not more than a thousand.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text sagt „04/03/2027“. Wer das bekommt, versteht den 4. März 2027, und der Agent hat „2027-04-03“ gelesen.', 'text sagt „04/03/2027“, und das können zwei verschiedene Tage sein. Der Agent hat „2027-04-03“ gelesen.', 'text sagt „04/03/2027“, und das können zwei verschiedene Tage sein.',
+      'text sagt „1.250 EUR“. In der Sprache des Textes sind das 1,25, und der Agent hat „1250.00“ gelesen.', 'text sagt „1.250 EUR“, und in der Sprache des Textes ist das nicht mehr als tausend.',
+    ])
+  })
+
   test('whoever is asked reads on the card that the letter says "du" and "Sie"', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

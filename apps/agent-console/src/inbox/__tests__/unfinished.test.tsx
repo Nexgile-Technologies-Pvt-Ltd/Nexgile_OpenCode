@@ -126,6 +126,20 @@ test('an amount that is another one than it says stands by itself, with the fiel
   expect(read('en', open(net, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^An amount is another one than it says .* The text is not finished/u)
 })
 
+test('a day or an amount that whoever gets the letter takes for another one', () => {
+  const day = { kind: 'other_day' as const, path: ['text'], written: '04/03/2027', read: '2027-04-03', is: '2027-03-04' }
+  const amount = { kind: 'other_number' as const, path: ['text'], written: '1.250 EUR', read: '1250.00', is: '1.25' }
+  expect(read('en', open(day))).toBe('Whoever gets it reads something else The letter says “04/03/2027”. Whoever gets it takes that for 4 March 2027, and the agent has read “2027-04-03”. Say yes only when it is right as it stands. Otherwise change the text, or say no and write what is right.')
+  expect(read('de', open(day))).toBe('Wer das bekommt, liest etwas anderes The letter sagt „04/03/2027“. Wer das bekommt, versteht den 4. März 2027, und der Agent hat „2027-04-03“ gelesen. Sagen Sie nur Ja, wenn es so stimmt, wie es dasteht. Sonst ändern Sie den Text, oder sagen Sie Nein und schreiben Sie, was richtig ist.')
+  expect(read('en', { ...open(amount), agent: null })).toBe('Whoever gets it reads something else The letter says “1.250 EUR”. In the language of the text that is 1.25, and the agent has read “1250.00”. Say yes only when it is right as it stands.')
+  expect(read('de', open(amount))).toContain('The letter sagt „1.250 EUR“. In der Sprache des Textes sind das 1,25, und der Agent hat „1250.00“ gelesen.')
+  // it can be two, and nobody is asked because of it alone
+  expect(read('en', open({ ...day, is: null }))).toContain('The letter says “04/03/2027”, and that can be two days. The agent has read “2027-04-03”.')
+  // whoever may not read values
+  expect(read('en', open(...[day, amount].map(({ kind, path, written }) => ({ kind, path, written }))))).toContain('The letter says “04/03/2027”, and that can be two days. The letter says “1.250 EUR”, and in the language of the text that is not more than a thousand.')
+  expect(read('en', open(day, { kind: 'sum', path: ['text'], written: '3 × 4 = 13', is: '12' }))).toStartWith('The text is not finished ')
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

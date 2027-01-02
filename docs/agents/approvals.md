@@ -37,6 +37,8 @@ On an approval page, in emails and in chats the minus stands right at the digits
 
 A letter says "Please deliver it on 03/04/2027". In London that is 3 April, in Chicago 4 March. "1.234 kg" is more than a ton in Berlin and a little more than a kilogram in Dublin. An agent that takes such a value over has chosen one of two, and a delivery that was moved to the wrong month looks like every other one.
 
+How an agent writes days and numbers itself, [is looked at too](unfinished-letters.md#another-day-another-amount). This here is about what it takes over.
+
 So before an action is done, the Runtime looks for each day and each number of its input in the texts of the case: what started it, what people wrote, what the systems answered and the files. Where it stands there only in a way that can be read in two ways, this is what happens:
 
 | What says which one is meant | What happens |
@@ -107,7 +109,7 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 ## A text that nobody has finished
 
-"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. Or "Dear Mr Kim", and the case says "Mrs Kim". Or "3 × 49.90 EUR, that is 139.70 EUR", and that makes 149.70. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
+"Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. Or "Dear Mr Kim", and the case says "Mrs Kim". Or "3 × 49.90 EUR, that is 139.70 EUR", and that makes 149.70. Or "on 04/03/2027", and the calendar says 3 April. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
 
 ## A letter that says that somebody was hurt
 
