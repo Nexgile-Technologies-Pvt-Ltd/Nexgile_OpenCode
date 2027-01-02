@@ -153,8 +153,10 @@ const CUSTOMER = /(?<!\p{L})(?:customers?|clients?|buyers?|debtors?|accounts?|co
 const SPLIT_BY = /(?<!\p{L})(?:(?:je|pro|nach)\s+\p{L}+|(?:per|by|par|por)\s+\p{L}*[^\P{L}sx])(?!\p{L})/giu
 /** Right behind somebody it says which of them are meant: "customers with a lift", "Kunden, die einen Lift hatten". In "customers by turnover with lifts" it can as well be the turnover. */
 const WITH = /^(?:\p{L}{1,2}(?!\p{L}))?[\s,]*(?:with|who|whom|whose|that|which|having|mit|die|der|deren|denen|welche|con|que|cuyos?|quienes|avec|qui|dont|ayant|com|cuj[oa]s?|che|cui)(?!\p{L})/iu
+/** "Kunden aus Österreich, die einen Lift hatten" and "customers in the north who had one": where they are stands between, and "who" speaks of them all the same (#2558). What is split (` · `) and a comma end it. */
+const WHO_LATER = /^(?:\p{L}{1,2}(?!\p{L}))?(?:\s+[\p{L}\p{M}\p{N}.'’-]+){1,5}?(?:,\s*(?:die|deren|denen|welche)|,?\s+(?:who|whom|whose|qui|dont|que|quienes|cuy[oa]s?|cuj[oa]s?|che|cui))(?!\p{L})/iu
 /** Whether a question chooses some of these by what is theirs. Japanese, Chinese, Korean, Hindi and Arabic have that in front of them, and there it is enough that they are named. */
-const choosesThem = (asking: string, them: RegExp): boolean => [...asking.matchAll(new RegExp(them, 'giu'))].some(({ 0: found, index }) => !/[\p{Script=Latin}]/u.test(found) || WITH.test(asking.slice(index + found.length)))
+const choosesThem = (asking: string, them: RegExp): boolean => [...asking.matchAll(new RegExp(them, 'giu'))].some(({ 0: found, index }) => !/[\p{Script=Latin}]/u.test(found) || [WITH, WHO_LATER].some((behind) => behind.test(asking.slice(index + found.length))))
 /** Whose rows count because something else of theirs is there. Null also where the question speaks of them: then that is what it asks, and where what is looked for only says who counts at all. */
 function theirsIn(asked: string, query: string, question: CheckedQuestion, askable: Askable): StandsThere['theirs'] {
   const found = allOfTheirs(query, question, askable)
