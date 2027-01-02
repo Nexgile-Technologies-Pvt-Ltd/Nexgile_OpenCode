@@ -45,6 +45,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
   expect(both(rule({ kind: 'danger_reported' }))).toEqual(['A letter tells of a danger, or of data in the wrong hands', 'Ein Brief berichtet von einer Gefahr oder von Daten in falschen Händen'])
+  expect(both(rule({ kind: 'came_back' }))).toEqual(['A mail of an agent came back as undeliverable', 'Eine E-Mail eines Agenten kam als unzustellbar zurück'])
   expect(both(rule({ kind: 'request_due', days: 7 }))).toEqual(['A person waits for an answer about their data | 7 days before', 'Eine Person wartet auf eine Antwort zu ihren Daten | 7 Tage vorher'])
   expect(both(rule({ kind: 'model_changed' }))).toEqual(['Another model answers behind the same name', 'Hinter demselben Namen antwortet ein anderes Modell'])
   expect(both(rule({ kind: 'tries_over' }))).toEqual(['A run failed at its last try', 'Ein Lauf ist beim letzten Versuch fehlgeschlagen'])
@@ -115,6 +116,10 @@ test('what was wrong, with its number and never with a text of a case', () => {
   // a kind that a newer Runtime knows
   expect(say(danger('flood'))).toEqual(['flood', 'flood'])
   expect([placeOf(danger('hurt'))?.parts, placeOf(danger('hurt', { several: '3' }))?.parts, foundMore(en, danger('hurt'), VIENNA, NOW)]).toEqual([['danger', 'r-1'], ['danger'], []])
+  const back = (letters: number) => told({ kind: 'came_back' }, { package: 'refunds', workflow: 'answer', came: '2027-01-02' }, { letters })
+  expect(say(back(1))).toEqual(['A mail of answer came back as undeliverable on 2 Jan, and nobody has seen to it yet', 'Eine E-Mail von answer kam am 2. Jan. als unzustellbar zurück, und noch niemand hat sich darum gekümmert'])
+  expect(say(back(3))).toEqual(['3 mails of answer came back as undeliverable on 2 Jan, and nobody has seen to them yet', '3 E-Mails von answer kamen am 2. Jan. als unzustellbar zurück, und noch niemand hat sich darum gekümmert'])
+  expect([placeOf(back(1))?.parts, foundMore(en, back(1), VIENNA, NOW)]).toEqual([['came-back'], []])
   const may = told({ kind: 'request_due', days: 7 }, { what: 'may_have_come' }, { asks: 1, came: '2026-12-20' })
   expect(say(may)).toEqual(['Somebody may have asked about their data on 20 Dec 2026, and nobody has looked at it yet', 'Jemand hat am 20.12.2026 vielleicht nach den eigenen Daten gefragt, und niemand hat es sich angesehen'])
   expect(say(told({ kind: 'request_due', days: 7 }, { what: 'may_have_come' }, { asks: 3, came: '2026-12-20' }))[0]).toBe('3 people may have asked about their data, the first one on 20 Dec 2026, and nobody has looked at it yet')

@@ -404,6 +404,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'promise-check', because: null }) }))).toContain('Somebody writes that the company has promised this, and nothing that the company has said itself names the amount.')
     expect(words(show({ ask: approval({ askedBy: 'said-no', because: null }) }))).toContain('Somebody whom it is about has said no to what agents do with them.')
     expect(words(show({ ask: approval({ askedBy: 'many-messages', because: null }) }))).toContain('Somebody who gets this has had many messages from agents already.')
+    expect(words(show({ ask: approval({ askedBy: 'came-back', because: null }) }))).toContain('A mail to somebody who gets this came back: there is no such address.')
     expect(words(show({ ask: approval({ askedBy: 'system-check', because: null }) }))).toContain('The system wants a person to say yes first,')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
   })

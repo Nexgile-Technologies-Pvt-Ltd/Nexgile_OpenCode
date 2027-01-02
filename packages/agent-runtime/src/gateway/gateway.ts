@@ -25,7 +25,7 @@
  * (`undo`): that is an action of its own, and it goes through the same checks.
  */
 import type { DoorsOf } from '@nexgile/agent-connectors/proof'
-import { MESSAGES_CHECK, type MessagesBefore, type MessagesRule, messagesWords, SAID_NO_CHECK, saidNoRefuses, saidNoWords } from '@nexgile/agent-spec/content-rules'
+import { CAME_BACK_CHECK, cameBackWords, MESSAGES_CHECK, type MessagesBefore, type MessagesRule, messagesWords, SAID_NO_CHECK, saidNoRefuses, saidNoWords } from '@nexgile/agent-spec/content-rules'
 import { type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, plainData, sentData } from '@nexgile/agent-spec/schema'
@@ -79,8 +79,9 @@ import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { tellOfDanger } from '../danger/told.ts'
 import { lettersOfAnswer, namedLettersOfAnswer } from '../person-requests/letters.ts'
 import { toldToAgent } from '../person-requests/told.ts'
+import type { LettersLooked } from '../letters-out/index.ts'
 import { promisesForAgent } from '../promises/told.ts'
-import { isDown, NO_WORKER, senderDoubtIn, unsaveableIn } from '../store/index.ts'
+import { type AreaTx, isDown, NO_WORKER, senderDoubtIn, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
 import { askableFor, askedOperation, BAD_QUERY, entriesOf, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
@@ -119,7 +120,7 @@ import { addressesRefused, asMeant } from './recipients.ts'
 import { languageRefused } from './their-language.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
-import { type AsksFirst, type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
+import { type AsksFirst, type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, type SentLetter, Systems, writeWithinMs } from './systems.ts'
 import { givenToUndo } from './undo-input.ts'
 import { assertPublic, gateOfVisitor, SILENT } from './of-visitor.ts'
 import { ANOTHER_DAY, detailsOfOtherDay, type OfAnotherDay, tellOtherDay, type WhichDayCounts } from './which-day.ts'
@@ -781,13 +782,22 @@ export class Gateway implements ActionGateway {
     await this.personAccess(p, tool)
     await this.worker(p, tool, input.value)
     p.back = await this.back(p, tool)
-    const counted = await this.countsFor(p, input)
+    const letter = (this.parts.lettersOut || this.parts.messagesToOne) && p.undoes === null ? await this.systems.letterOf(this.asking(p), tool, input.value) : null
+    const sends: JsonObject = letter ? { input: input.value, to: letter.to } : input.value
+    const counted = await this.countsFor(p, sends)
     const own: Claim = { ...this.claimOf(p, tool, input, who.timeZone), ...(counted && { messages: counted.use }) } // the key of 7 and the amounts of 10
     const many = counted && (await this.manyMessages(p, counted.rule, own))
     const isTooMany = many !== null && counted?.rule.over === 'refuse'
     if (many && !isTooMany) {
       asking.push(many)
       input.checks.push(many)
+    }
+    // a letter to the same address came back because nobody has it
+    const gone = p.undoes === null && p.by.kind !== 'person' ? await this.parts.lettersOut?.noSuchAddress(request.scope.areaId, sends) : null
+    if (gone) {
+      const finding: CheckFinding = { check: CAME_BACK_CHECK, says: 'ask', reason: cameBackWords(dayOf(gone, who.timeZone)) }
+      asking.push(finding)
+      input.checks.push(finding)
     }
     let claim = own
     const isLarge = this.needsApproval(p, tool, input, who.timeZone)
@@ -917,8 +927,9 @@ export class Gateway implements ActionGateway {
       const others: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
       const agreed = counted?.rule.over === 'refuse' ? others : withoutMost(others) // and what does not go out does not go out with a yes for something else
       // whoever tries a draft promises nothing to anybody, and whoever takes something back writes to nobody
-      const also = p.undoes === null && !p.run.isTry ? await this.parts.promises?.ofAction(request.scope, { id: tool.id, title: tool.title, description: tool.action.description, schema: tool.input, input: input.value, shown: input.shown }) : null
-      const taken = await this.parts.ledger.claim(approval ? agreed : now, { ...this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor), ...(also && { also }) }) // 10
+      const promises = p.undoes === null && !p.run.isTry ? await this.parts.promises?.ofAction(request.scope, { id: tool.id, title: tool.title, description: tool.action.description, schema: tool.input, input: input.value, shown: input.shown }) : null
+      const also = [promises, letter && !p.run.isTry ? this.letterOut(p, tool, letter.place, sends) : null].flatMap((one) => one ?? [])
+      const taken = await this.parts.ledger.claim(approval ? agreed : now, { ...this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor), ...(also.length > 0 && { also: async (tx, attemptId) => { for (const one of also) await one(tx, attemptId) } }) }) // 10
       if (taken.kind === 'adds_up') { // somebody else was faster, and with theirs it is too much
         inParts = { before: taken.before, ...this.aboutParts(p, tool, input, who.timeZone)! }
         isHeld = true
@@ -1490,9 +1501,16 @@ export class Gateway implements ActionGateway {
   }
 
   /** To whom this goes, where a rule counts what one person gets from all agents. What a person takes back is not counted. */
-  private async countsFor(p: Passage, { value }: CheckedInput): Promise<CountedMessages | null> {
+  private async countsFor(p: Passage, sends: JsonObject): Promise<CountedMessages | null> {
     if (!this.parts.messagesToOne || p.undoes !== null) return null
-    return this.parts.messagesToOne.of({ scope: p.request.scope, input: value, apart: apartOf(p.run, p.request.scope) })
+    return this.parts.messagesToOne.of({ scope: p.request.scope, input: sends, apart: apartOf(p.run, p.request.scope) })
+  }
+
+  /** What is written down when it leaves, so that somebody asks later whether it came back (`../letters-out`). */
+  private letterOut(p: Passage, tool: PreparedAction, place: string, input: JsonObject): ((tx: AreaTx, attemptId: string) => Promise<void>) | null {
+    const connection = p.accounts.get(tool.connection.name)
+    if (!this.parts.lettersOut || connection === undefined) return null
+    return this.parts.lettersOut.ofAction({ scope: p.request.scope, connection, place: JSON.stringify([connection, personOf(tool, p.request.forPerson), place]), input })
   }
 
   /** Somebody who gets this has had as many messages as the rule lets go out. Whoever was asked about that has the last word, also when it is less meanwhile. */
@@ -1680,10 +1698,10 @@ export class Gateway implements ActionGateway {
     const { saidAmounts } = this.parts
     const reached = phones.reached.length > 0 && saidAmounts && isForOthers ? await phonesFrom(saidAmounts, request.scope, request.observationIds, phones.reached, phones.written, { titleOf: ({ kind, id }) => p.release.tool({ kind, id } as ActionRequest['tool'])?.title ?? null, says: (text) => p.release.says(text) }) : phones.reached
     const open = unfinished.filter(asksPerson).map(({ kind }) => kind === 'language')
-    const ofServers = input.checks.filter(({ judged }) => !judged).map(({ check }) => (check === SAID_NO_CHECK ? 'said-no' : check === PHONES_CHECK ? 'phone-check' : check === MESSAGES_CHECK ? 'many-messages' : 'company-check'))
+    const ofServers = input.checks.filter(({ judged }) => !judged).map(({ check }) => (check === SAID_NO_CHECK ? 'said-no' : check === PHONES_CHECK ? 'phone-check' : check === MESSAGES_CHECK ? 'many-messages' : check === CAME_BACK_CHECK ? 'came-back' : 'company-check'))
     /** Each that wants a person by itself. The first one gives the request its name in lists and counts. */
     const [askedBy = 'answered-check', ...alsoBy] = ([
-      [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('phone-check'), 'phone-check'], [ofServers.includes('many-messages'), 'many-messages'],
+      [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('phone-check'), 'phone-check'], [ofServers.includes('many-messages'), 'many-messages'], [ofServers.includes('came-back'), 'came-back'],
       [input.checks.length > ofServers.length || (ofServers.length === 0 && input.raisesApproval), 'content-check'], [asksFirst.length > 0, 'system-check'], [hasOpenDocuments, 'documents-check'], [isCalculated, 'calculation-check'],
       [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [otherDay, 'day-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [moving?.asks, 'days-check'], [unread.some(({ phone }) => !phone), 'address-check'], [unread.some(({ phone }) => phone) && !ofServers.includes('phone-check'), 'phone-check'],
       [papers?.isMixed, 'papers-check'], [danger.length > 0, 'danger-check'], [takenBack, 'taken-back-check'], [readsAlike, 'reads-alike-check'], [isAboutChange, 'changed-back-check'], [answered.length > 0, 'answered-check'],
@@ -2398,17 +2416,44 @@ export class Gateway implements ActionGateway {
     return this.toolsFor(attempt, release, run, (tool ? inputPutBack(tool.input, back) : back.value) as JsonObject, p)
   }
 
+  /** For whom a system is asked about an attempt that this process may never have seen, and where that is written down. */
+  private askingLater(attempt: LedgerAttempt, release: PreparedRelease, run: RunFacts, tool: PreparedAction): (signal: AbortSignal) => Asking {
+    const { scope, requestKey, note } = attempt
+    const { forPerson = null, worksFor = forPerson, accounts = {}, retries = 0 } = note as Partial<AttemptNote>
+    const person = () => personNow(this.parts.facts, scope.areaId, worksFor)
+    return (signal) => ({ isNeeded: true, scope, requestKey, package: release.name, accounts: accountsOf(tool, accounts), onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, sent: attempt.input, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one, attempt.input),
+      meets: (connection, files) => this.parts.observations.noteFiles({ scope, connection, files, observationId: null, at: this.parts.clock.now().toISOString() }), ...this.hears(scope) })
+  }
+
+  /** Which of these came back as undeliverable (`Systems.cameBack`). The oldest first, and all of one place (`LettersOut`). */
+  async cameBack(attempts: readonly LedgerAttempt[], signal: AbortSignal): Promise<LettersLooked> {
+    const sent: SentLetter[] = []
+    for (const attempt of attempts) {
+      const { scope: { areaId, caseId, runId, releaseDigest }, actionId, attemptId, sentKey, sentAt, claimedAt, output, note } = attempt
+      const [release, run] = await Promise.all([this.release(areaId, releaseDigest), this.parts.facts.run(areaId, runId)])
+      const tool = release?.tool({ kind: 'action', id: actionId })
+      if (!release || !run || tool?.kind !== 'action') continue
+      const back = await this.parts.content.reveal({ areaId, caseId, value: attempt.input, kinds: KINDS_FOR_WORK })
+      const input = inputPutBack(tool.input, back) as JsonObject
+      const { forPerson = null } = note as Partial<AttemptNote>
+      sent.push({ asking: this.askingLater(attempt, release, run, tool)(signal), tool, input, forPerson: personOf(tool, forPerson), write: { attemptId, key: tool.takesKey ? sentKey : null, at: sentAt?.toISOString() ?? claimedAt, input, output } })
+    }
+    // the release or the run of all of them is not here any more
+    if (sent.length === 0) return { kind: 'not_seen', code: 'cannot_look' }
+    const seen = await this.systems.cameBack(sent, signal)
+    return seen.kind === 'done' ? { ...seen, asked: sent.map(({ write }) => write.attemptId) } : { kind: 'not_seen', code: seen.code }
+  }
+
   private toolsFor(attempt: LedgerAttempt, release: PreparedRelease, run: RunFacts, input: JsonObject, p: Passage | null, onNotAsked: (why: string) => void = () => {}): AttemptTools {
     const { scope, requestKey, note, actionId } = attempt
     const tool = release.tool({ kind: 'action', id: actionId })
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
     const { by, askedBy, forPerson = null, worksFor = forPerson, version = null, accounts = {}, retries = 0, agreedIn, aiWords } = note as Partial<AttemptNote>
     const person = () => personNow(this.parts.facts, scope.areaId, worksFor)
+    const asking = this.askingLater(attempt, release, run, tool)
     const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
     const work: AskedAbout = { scope, requestKey, retries }
-    const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ isNeeded: true, scope, requestKey, package: release.name, accounts: known, onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, sent: attempt.input, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one, attempt.input),
-      meets: (connection, files) => this.parts.observations.noteFiles({ scope, connection, files, observationId: null, at: this.parts.clock.now().toISOString() }), ...this.hears(scope) })
+    const known = accountsOf(tool, accounts)
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt, signal: AbortSignal) => ({
       input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version, ...(aiWords && { aiWords }),
@@ -2777,6 +2822,9 @@ const systemsOf = (tool: PreparedTool): PreparedTool['connection'][] => [tool.co
 /** Where a tool goes: its own connections, and the one with which an action is looked at. */
 const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
   [...new Set([...systemsOf(tool), ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
+
+/** The connections of the area behind those of a tool, as they were when it was called. */
+const accountsOf = (tool: PreparedTool, accounts: Readonly<Record<string, string>>): Map<string, string> => new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string, person?: RunPerson | null): NonNullable<ExprValues['run']> => ({ id: run.origin?.runId ?? scope.runId, caseId: scope.caseId, startedAt: run.origin?.startedAt ?? run.startedAt, timeZone, ...(person && { person }) })
 

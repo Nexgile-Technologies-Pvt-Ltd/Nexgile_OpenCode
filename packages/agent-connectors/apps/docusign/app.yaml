@@ -239,6 +239,7 @@ actions:
     changes: true
     undo: void-envelope
     repeat: key
+    came_back: { code: came-back }
     right: *right
     input:
       type: object
@@ -356,6 +357,7 @@ actions:
     changes: true
     undo: void-envelope
     repeat: key
+    came_back: { code: came-back }
     right: *right
     choices: { template: template }
     input:

@@ -8,6 +8,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { BadCommand, filesIn, listIn, onlyFields, textIn, type Input, type Refusal } from '../core.ts'
+import { undelivered, undeliveredAt } from '../undelivered.ts'
 import { accountIn, accountOf, ofCompany, type Account } from './accounts.ts'
 import { GOOGLE_DOCS, GoogleError, invalid, notFound, rateLimit, type Api, type Base, type GoogleCall, type Route } from './base.ts'
 import { addressesOf, everyPart, headerOf, readMail, textOfPart, wordsOf, writeMail, type Header, type Part } from './mime.ts'
@@ -112,7 +113,7 @@ function bodyText(mail: Part): string {
 
 export interface Gmail extends Api {
   /** A mail arrives, as from the calendar or from a shared file. */
-  arrive(to: string, mail: { from: { name: string; mail: string }; subject: string; text?: string; html?: string; files?: readonly { name: string; type: string; bytes: Uint8Array; cid?: string }[]; headers?: readonly Header[] }): void
+  arrive(to: string, mail: { from: { name: string; mail: string }; subject: string; text?: string; html?: string; files?: readonly { name: string; type: string; bytes: Uint8Array; cid?: string }[]; body?: { type: string; bytes: Uint8Array }; headers?: readonly Header[] }): void
 }
 
 export function createGmail(base: Base, pubsub: PubSub): Gmail {
@@ -347,17 +348,20 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     }))]
     const away = mails.filter(m => !ofCompany(m))
     if (away.length > 0) outside.push({ ...about, to: away })
-    for (const mail of mails.filter(ofCompany)) {
+    for (const mail of mails) {
       const account = accountOf(mail)
-      if (account && ['person', 'mailbox'].includes(account.kind) && identity.isThere(account)) {
+      if (ofCompany(mail) && account && ['person', 'mailbox'].includes(account.kind) && identity.isThere(account)) {
         const box = boxOf(account)
         const spread = readMail(open)
         put(box, open, spread, threadFor(box, spread) ?? id16(), ['UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'INBOX'])
         continue
       }
+      const why = ofCompany(mail) ? 'nobody' : undeliveredAt(mail)
+      if (why === null) continue
       const id = headerOf(read, 'Message-ID') ?? ''
+      const head = open.toString('latin1').slice(0, open.toString('latin1').search(/\r?\n\r?\n/))
       arrive(from.mail, {
-        from: { name: 'Mail Delivery Subsystem', mail: 'mailer-daemon@googlemail.com' }, subject: 'Delivery Status Notification (Failure)', text: `** Address not found **\n\nYour message wasn't delivered to ${mail} because the address couldn't be found, or is unable to receive mail.\n\n550 5.1.1 The email account that you tried to reach does not exist.`,
+        from: { name: 'Mail Delivery Subsystem', mail: 'mailer-daemon@googlemail.com' }, subject: `Delivery Status Notification (${why === 'slow' ? 'Delay' : 'Failure'})`, body: undelivered(why, mail, head, around.now()),
         headers: [{ name: 'In-Reply-To', value: id }, { name: 'References', value: id }, { name: 'X-Failed-Recipients', value: mail }, { name: 'Auto-Submitted', value: 'auto-replied' }],
       })
     }
@@ -365,7 +369,7 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
   const arrive: Gmail['arrive'] = (to, mail) => {
     const raw = writeMail({
       headers: [{ name: 'From', value: mail.from.name ? `"${mail.from.name.replaceAll('"', "'")}" <${mail.from.mail}>` : mail.from.mail }, { name: 'To', value: to }, { name: 'Subject', value: mail.subject }, { name: 'Date', value: around.now().toUTCString().replace('GMT', '+0000') }, { name: 'Message-ID', value: `<${randomBytes(12).toString('hex')}@${mail.from.mail.split('@')[1]}>` }, ...(mail.headers ?? [])],
-      ...(mail.text === undefined ? {} : { text: mail.text }), ...(mail.html === undefined ? {} : { html: mail.html }), ...(mail.files ? { files: mail.files } : {}),
+      ...(mail.text === undefined ? {} : { text: mail.text }), ...(mail.html === undefined ? {} : { html: mail.html }), ...(mail.files ? { files: mail.files } : {}), ...(mail.body ? { body: mail.body } : {}),
     })
     const account = accountOf(to)
     for (const box of account?.kind === 'group' ? account.members.map(m => boxOf(accountOf(m)!)) : account && ['person', 'mailbox'].includes(account.kind) ? [boxOf(account)] : []) {
@@ -800,6 +804,7 @@ export const GMAIL_REFUSALS: readonly Refusal[] = [
   { what: 'An answer whose subject or whose In-Reply-To does not fit the conversation', answer: 'it is sent, and begins a conversation of its own', document: `${DOCS}/guides/threads` },
   { what: 'A `startHistoryId` that is too old', answer: '404 notFound: read everything once', document: `${DOCS}/guides/sync#limitations` },
   { what: 'A watch on a topic that is not there, or to which Gmail may not write', answer: '404 notFound and 403 forbidden', document: `${DOCS}/guides/push#grant-publish` },
+  { what: 'A mail to somebody of the company who is not there, or outside to `nobody@…`, `full@…` or `slow@…`', answer: 'it is sent, and the report that it did not arrive, or that it is late, comes into the mailbox', document: 'https://support.google.com/mail/answer/6596' },
   { what: 'More than one message about changes within a second', answer: 'the others are dropped, and nobody is told', document: `${DOCS}/guides/push#max-rate` },
   { what: 'More than 6,000 units a minute for one person', answer: '403 userRateLimitExceeded', document: `${DOCS}/reference/quota` },
   { what: 'More mails than one may send in a day', answer: '429 userRateLimitExceeded', document: `${DOCS}/guides/handle-errors` },

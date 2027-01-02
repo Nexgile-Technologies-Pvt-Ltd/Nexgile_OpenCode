@@ -559,6 +559,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'action.looked_for':
       return say('plain', sentence('runs.story.actionLookedFor', { who: words.person(event.person), tool: toolOf(event.requestKey) }), fact('runs.fact.lookedAt', event.where), fact('runs.fact.seen', event.words))
+    case 'action.came_back':
+      return say(event.isLate ? 'waiting' : 'bad', sentence(event.isLate ? 'runs.story.cameBack.late' : 'runs.story.cameBack', { tool: toolOf(event.requestKey), why: words.t(`runs.story.cameBack.why.${event.why}`) }), fact('runs.fact.cameBackTo', Array.isArray(event.who) ? event.who.join(', ') : event.who), fact('runs.fact.cameBackSaid', event.said))
     case 'approval.asked': {
       const values = { tool: toolOf(event.requestKey), rule: words.rule(event.askedBy), role: words.role(event.role), deadline: words.times.moment(event.deadline) }
       const text = (event.v === 3 || event.v === 4) && event.peopleNeeded > 1 ? sentence('runs.story.approvalAskedOfMany', { ...values, number: String(event.peopleNeeded) }) : sentence('runs.story.approvalAsked', values)

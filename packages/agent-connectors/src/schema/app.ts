@@ -339,6 +339,13 @@ export const ActionDescriptionSchema = z
       })
       .describe('For an answer to a customer: who says whether somebody else has written to them since this piece of work began, by hand or with another program. The Runtime asks it right before the answer goes out, and while it waits for a yes.')
       .optional(),
+    came_back: z
+      .strictObject({
+        code: IdSchema.describe('The function in "CAME_BACK" of src/run/<app>.ts. It only reads.'),
+        same: z.array(FieldNameSchema).min(1).max(3).describe('The function is asked once for all that have the same in these fields, such as the mailbox from which they went. Without it, once for all of a connection.').optional(),
+      })
+      .describe('For something that is sent: the system can say later that it did not arrive, such as with a report in the mailbox. The Runtime asks it for some days after the action, without a word in the package.')
+      .optional(),
     fetches: z.array(FieldNameSchema).min(1).max(10).describe('The files of these fields go over as an address, where the system gets them by itself: it takes no bytes. The area has to give such addresses ("files: { links: … }"). Only for one with "code".').optional(),
     told_of: z.record(FieldNameSchema, FieldNameSchema).describe('A field with pictures, and the field that says what they show for people who cannot see them. A package that gives the first one alone gets a warning.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
@@ -723,6 +730,8 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
   if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
   if (!changes && action.answered !== undefined) say(['answered'], 'It writes to nobody, so nobody can have been faster.')
+  if (!changes && action.came_back !== undefined) say(['came_back'], 'It sends nothing, so nothing can come back.')
+  for (const name of action.came_back?.same ?? []) if (!Object.hasOwn(input.properties, name)) say(['came_back', 'same'], `There is no field "${name}".`)
   asksAreRight(action.asks_first ?? [], input, say)
   for (const name of action.fetches ?? []) if (code === undefined || !isFileField(input.properties[name])) say(['fetches'], `"${name}" is no file of an action with "code".`)
   for (const [name, words] of Object.entries(action.told_of ?? {})) if (!isFileField(input.properties[name]) || !Object.hasOwn(input.properties, words)) say(['told_of', name], 'Name a field with "format: file", and the field with its words.')

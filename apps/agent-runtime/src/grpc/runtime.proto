@@ -248,6 +248,7 @@ message Run {
   optional int64 more_children = 39;
   CameCount came_again = 40;
   optional string held_at = 41;
+  optional int64 came_back = 42;
 
   message Connection {
     string name = 1;
@@ -550,6 +551,7 @@ message RunPage {
     optional string workflow_title = 15;
     RunFacts facts = 16;
     repeated .nexgile.runtime.v1.Run.Connection connections = 17;
+    optional int64 came_back = 18;
   }
 }
 

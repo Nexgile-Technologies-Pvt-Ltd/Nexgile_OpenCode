@@ -6486,6 +6486,42 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^It is kept/ })).toBeVisible(), count: async () => Number((await get(`promises/${id}`)).state === 'open') }
     },
   },
+  'a mail that came back, and somebody has seen to it': {
+    route: 'came_back.decide',
+    hears: /^Somebody has seen to it\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('mailCameBack', { area: 'addendum', to: `${unique('anna')}@example.test` })) as { id: string }
+      const { page, get } = await at(bench, context, 'addendum', 'came-back', ['operator'])
+      const row = (): Locator => page.locator(`[data-letter="${id}"]`)
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^I have seen to it/ }), shows: () => expect(row()).toContainText('Somebody has seen to it.'), count: async () => Number((await get(`came-back/${id}`)).decision === 'done') }
+    },
+  },
+  'a mail that came back, and its address is right after all': {
+    route: 'came_back.decide',
+    hears: /^The address is right\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('mailCameBack', { area: 'addendum', to: `${unique('anna')}@example.test` })) as { id: string }
+      const { page, get } = await at(bench, context, 'addendum', 'came-back', ['operator'])
+      const row = (): Locator => page.locator(`[data-letter="${id}"]`)
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^The address is right/ }), shows: () => expect(row()).toContainText('The address is right.'), count: async () => Number((await get(`came-back/${id}`)).decision === 'right') }
+    },
+  },
+  'a mail that came back, and it waits for somebody after all': {
+    route: 'came_back.decide',
+    hears: /^It is open again\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('mailCameBack', { area: 'addendum', to: `${unique('anna')}@example.test` })) as { id: string }
+      const { page, get } = await at(bench, context, 'addendum', 'came-back', ['operator'])
+      const row = (): Locator => page.locator(`[data-letter="${id}"]`)
+      await settled(page)
+      await row().getByRole('button', { name: /^I have seen to it/ }).click()
+      await expect(row()).toContainText('Somebody has seen to it.')
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^I have seen to it/ })).toBeVisible(), count: async () => Number((await get(`came-back/${id}`)).decision === null) }
+    },
+  },
   'a letter that says that somebody was hurt, and somebody looks after it': {
     route: 'danger_reports.decide',
     hears: /^You look after it now\.$/,

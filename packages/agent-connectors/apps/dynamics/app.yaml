@@ -1218,6 +1218,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back }
     answered: { code: answered-since, shown_by: [read-case-messages] }
     right: user_impersonation
     input:
@@ -1688,6 +1689,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back }
       right: user_impersonation
       input:
         type: object

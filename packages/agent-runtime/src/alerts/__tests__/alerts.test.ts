@@ -117,6 +117,8 @@ describe('the words', () => {
       [{ kind: 'promise_due', days: 1 }, { about: { due: '2026-11-30' }, found: { promises: 3 } }, '3 promises of agents to people outside should have been kept by 2026-11-30, and nobody has them'],
       [{ kind: 'request_due', days: 7 }, { about: { what: 'noted', request: '12' }, found: { asked: 'delete', due: '2027-01-02' } }, 'The request 12 of a person about their data wants an answer by 2027-01-02'],
       [{ kind: 'request_due', days: 7 }, { about: { what: 'noted', request: '12' }, found: { asked: 'delete', due: '2026-11-30' } }, 'The request 12 of a person about their data should have been answered by 2026-11-30'],
+      [{ kind: 'came_back' }, { about: { package: 'orders', workflow: 'write', came: '2027-01-02' }, found: { letters: 1 } }, 'A mail of "orders.write" came back as undeliverable on 2027-01-02, and nobody has seen to it yet'],
+      [{ kind: 'came_back' }, { about: { package: 'orders', workflow: 'write', came: '2027-01-02' }, found: { letters: 3 } }, '3 mails of "orders.write" came back as undeliverable on 2027-01-02, and nobody has seen to them yet'],
       [{ kind: 'danger_reported' }, { about: { report: 'r-1' }, found: { says: 'hurt', came: '2026-12-01' } }, 'A letter of 2026-12-01 may say that somebody was hurt, and nobody looks after it yet'],
       [{ kind: 'danger_reported' }, { about: { report: 'r-1' }, found: { says: 'could', came: '2026-12-01' } }, 'A letter of 2026-12-01 may say that something can hurt somebody, and nobody looks after it yet'],
       [{ kind: 'danger_reported' }, { about: { report: 'r-1' }, found: { says: 'data', came: '2026-12-01' } }, 'A letter of 2026-12-01 may say that data came into the wrong hands, and nobody looks after it yet'],

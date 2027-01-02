@@ -87,6 +87,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'person_asks.decide': 'request.none',
   'person_requests.decide': 'request.decided',
   'promises.decide': 'promise.none',
+  'came_back.decide': 'letter.seen_to',
   'proofs.begin': 'connection.check_started',
   'proofs.stop': 'connection.check_stopped',
   'public_agents.change': 'public_agent.changed',

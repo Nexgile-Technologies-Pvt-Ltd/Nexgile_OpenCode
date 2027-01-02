@@ -4665,7 +4665,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "promise_due" | "danger_reported" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "promise_due" | "danger_reported" | "came_back" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -11563,6 +11563,101 @@ export interface ApiRoutes {
     query: undefined
     body: {
       state: "open" | "kept" | "none" | "elsewhere"
+    }
+    answer: null
+  }
+  /** Mails that agents have sent and that did not arrive, the newest first. `open`: nobody has seen to them. `late`: their system goes on trying. `over`: somebody has seen to them, or the address takes mail after all. `notAsked` names the connections over which something went out and where nobody can look whether it arrived. */
+  'came_back.list': {
+    params: {
+      area: string
+    }
+    query: {
+      list?: "open" | "late" | "over"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      letters: Array<{
+        id: string
+        why: "no_address" | "full" | "too_large" | "refused" | "not_reached" | "other"
+        isLate: boolean
+        who: Array<string> | null
+        said: string | null
+        words: "shown" | "hidden" | "others_data"
+        person: {
+          id: string
+          name: string | null
+        } | null
+        sentAt: string
+        cameAt: string
+        action: string
+        connection: string
+        run: {
+          id: string
+          package: string
+          workflow: string
+        }
+        decision: "done" | "right" | null
+        decidedBy: {
+          id: string
+          name: string | null
+        } | null
+        decidedAt: string | null
+      }>
+      next: string | null
+      open: number
+      notAsked: Array<{
+        connection: string
+        why: string
+        count: number
+      }>
+    }
+  }
+  /** One of these mails. Its number is the one of the attempt that has sent it. */
+  'came_back.get': {
+    params: {
+      area: string
+      letter: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      why: "no_address" | "full" | "too_large" | "refused" | "not_reached" | "other"
+      isLate: boolean
+      who: Array<string> | null
+      said: string | null
+      words: "shown" | "hidden" | "others_data"
+      person: {
+        id: string
+        name: string | null
+      } | null
+      sentAt: string
+      cameAt: string
+      action: string
+      connection: string
+      run: {
+        id: string
+        package: string
+        workflow: string
+      }
+      decision: "done" | "right" | null
+      decidedBy: {
+        id: string
+        name: string | null
+      } | null
+      decidedAt: string | null
+    }
+  }
+  /** Says that somebody has seen to it (`done`), or that the address takes mail after all (`right`): then nobody is asked any more before the next mail goes there. `open` takes that back. */
+  'came_back.decide': {
+    params: {
+      area: string
+      letter: string
+    }
+    query: undefined
+    body: {
+      state: "open" | "done" | "right"
     }
     answer: null
   }
@@ -29944,6 +30039,7 @@ export interface ApiRoutes {
           agent: string
           namedCase: boolean
         } | null
+        cameBack?: number
         connections?: Array<{
           name: string
           nameTitle: string | null
@@ -30012,6 +30108,7 @@ export interface ApiRoutes {
         agent: string
         namedCase: boolean
       } | null
+      cameBack?: number
       connections?: Array<{
         name: string
         nameTitle: string | null
@@ -31951,6 +32048,7 @@ export interface ApiRoutes {
             agent: string
             namedCase: boolean
           } | null
+          cameBack?: number
           connections?: Array<{
             name: string
             nameTitle: string | null
@@ -32228,6 +32326,7 @@ export interface ApiRoutes {
               agent: string
               namedCase: boolean
             } | null
+            cameBack?: number
             connections?: Array<{
               name: string
               nameTitle: string | null
@@ -41772,6 +41871,9 @@ person_asks.list 1person-asks ou
 .decide =3state o
 promises.list 1promises ou
 .get 2{promise} ou
+.decide =3state o
+came_back.list 1came-back ou
+.get 2{letter} ou
 .decide =3state o
 said_no.list 1said-no ou
 .add +2 o

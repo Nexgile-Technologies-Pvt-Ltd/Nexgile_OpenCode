@@ -10,9 +10,11 @@
  * refuses a second one. A note can have no such property, so it is known by its time to the thousandth of a second, which is that of our
  * attempt. A message is known by its text and by being younger than the attempt.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type Answered, answersOf } from './answered.ts'
+import { type CameBack, type CameBackThere, whyOf } from './came-back.ts'
 import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText } from './common.ts'
 import type { AppFunction, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
@@ -117,7 +119,7 @@ const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
 
 interface Thread { id: string; assignedTo?: string | null; latestMessageTimestamp?: string; spam?: boolean; archived?: boolean }
 interface Party { actorId?: string; name?: string; deliveryIdentifier?: { type: string; value: string } }
-interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[]; attachments?: Attachment[]; status?: { statusType?: string } }
+interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[]; attachments?: Attachment[]; status?: { statusType?: string; failureDetails?: { errorMessage?: string } } }
 
 /** The newest first. A ticket can have more than one, when the customer wrote in two ways. */
 async function threadsOf({ input, ask }: Pick<PrepareParts, 'input' | 'ask'>): Promise<Thread[]> {
@@ -194,6 +196,27 @@ const answeredSince: Answered = async (parts) => {
   return answersOf(String(parts.input.ticket), those.map(({ id, createdAt, text = '', senders = [] }) => ({ message: id, by: senders[0]?.name ?? null, text, at: Date.parse(createdAt) })), parts)
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
+/** It stands at the message itself: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/messages/get-message */
+const cameBack: CameBack = async (parts) => {
+  const found: CameBackThere[] = []
+  for (const ticket of new Set(parts.sent.map(({ input }) => String(input.ticket)))) {
+    const ours = parts.sent.filter(({ input }) => String(input.ticket) === ticket)
+    const failed: Message[] = []
+    for (const { id } of (await threadsOf({ ask: parts.ask, input: { ticket } })).slice(0, 10)) {
+      failed.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'), 1)).filter(({ type, direction, status }) => type === 'MESSAGE' && direction === 'OUTGOING' && status?.statusType === 'FAILED'))
+    }
+    for (const { createdAt, text = '', recipients = [], status } of failed) {
+      const at = Date.parse(createdAt)
+      const one = ours.find(({ input, at: then }) => at >= Date.parse(then) - CLOCKS_MS && isOurs(input, text))
+      if (!one || found.some(({ attempt }) => attempt === one.attempt)) continue
+      const said = startOf((status?.failureDetails?.errorMessage ?? '').replace(/\s+/g, ' ').trim(), 500)
+      found.push({ attempt: one.attempt, at: new Date(at).toISOString(), isLate: false, why: whyOf(/\b5\.\d{1,3}\.\d{1,3}\b/.exec(said)?.[0] ?? '', said), who: recipients.flatMap(({ deliveryIdentifier: id }) => (id?.type === 'HS_EMAIL_ADDRESS' ? [id.value] : [])), said })
+    }
+  }
+  return found
+}
+export const CAME_BACK: Readonly<Record<string, CameBack>> = { 'came-back': cameBack }
 
 const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS

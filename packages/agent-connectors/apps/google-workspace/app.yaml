@@ -299,6 +299,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back, same: [person] }
     asks_first: &strangers [{ because: strangers, when: { see_each_other: [to, cc] } }]
     right: *mail_write
     input:
@@ -330,6 +331,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back, same: [person] }
     answered: { code: answered-since, shown_by: [read-conversation] }
     asks_first: *strangers
     right: *mail_write
@@ -2493,6 +2495,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back, same: [person] }
       asks_first: *strangers
       right: *mail_write
       input:
@@ -2523,6 +2526,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back, same: [person] }
       asks_first: *strangers
       right: *mail_write
       input:

@@ -3664,6 +3664,32 @@ exports[`every event has a sentence in every language en 1`] = `
     What the person saw: Two refunds for Ada Example, and no date."
 ,
   
+"action.came_back: A mail that “Refund to the customer” had sent came back as undeliverable: there is no such address.
+    (bad)
+    For: ada@example.test, bo@example.test
+    What the other side said: 550 5.1.1 no such user"
+,
+  
+"action.came_back: A mail that “Refund to the customer” had sent has not arrived yet: nobody answers over there. Its system goes on trying.
+    (waiting)"
+,
+  
+"action.came_back: A mail that “Refund to the customer” had sent came back as undeliverable: the mailbox is full.
+    (bad)"
+,
+  
+"action.came_back: A mail that “Refund to the customer” had sent came back as undeliverable: it was too large.
+    (bad)"
+,
+  
+"action.came_back: A mail that “Refund to the customer” had sent came back as undeliverable: the other side does not take it.
+    (bad)"
+,
+  
+"action.came_back: A mail that “Refund to the customer” had sent came back as undeliverable: nobody says why.
+    (bad)"
+,
+  
 "action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. The day has not begun yet in Tokyo.
     (waiting)"
 ,
@@ -8093,6 +8119,32 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Nachgesehen in: the list of refunds
     Was die Person gesehen hat: Two refunds for Ada Example, and no date."
+,
+  
+"action.came_back: Eine E-Mail, die „Refund to the customer“ gesendet hatte, kam als unzustellbar zurück: Diese Adresse gibt es nicht.
+    (bad)
+    Für: ada@example.test, bo@example.test
+    Was die Gegenseite sagt: 550 5.1.1 no such user"
+,
+  
+"action.came_back: Eine E-Mail, die „Refund to the customer“ gesendet hatte, ist noch nicht angekommen: Dort antwortet niemand. Ihr System versucht es weiter.
+    (waiting)"
+,
+  
+"action.came_back: Eine E-Mail, die „Refund to the customer“ gesendet hatte, kam als unzustellbar zurück: Das Postfach ist voll.
+    (bad)"
+,
+  
+"action.came_back: Eine E-Mail, die „Refund to the customer“ gesendet hatte, kam als unzustellbar zurück: Sie war zu groß.
+    (bad)"
+,
+  
+"action.came_back: Eine E-Mail, die „Refund to the customer“ gesendet hatte, kam als unzustellbar zurück: Die Gegenseite nimmt sie nicht an.
+    (bad)"
+,
+  
+"action.came_back: Eine E-Mail, die „Refund to the customer“ gesendet hatte, kam als unzustellbar zurück: Niemand sagt, warum.
+    (bad)"
 ,
   
 "action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo hat der Tag noch nicht begonnen.

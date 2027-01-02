@@ -442,6 +442,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back, same: [mailbox] }
     asks_first: &strangers [{ because: strangers, when: { see_each_other: [to, cc] } }]
     right: &mail_send [Mail.ReadWrite, Mail.Send]
     right_with: &mail_send_shared { mailbox: [Mail.ReadWrite.Shared, Mail.Send.Shared] }
@@ -476,6 +477,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back, same: [mailbox] }
     answered: { code: answered-since, shown_by: [read-conversation] }
     asks_first: *strangers
     right: *mail_send
@@ -594,6 +596,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back, same: [mailbox] }
     answered: { code: answered-since, shown_by: [read-conversation] }
     asks_first: *strangers
     right: *mail_send
@@ -622,6 +625,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    came_back: { code: came-back, same: [mailbox] }
     asks_first: *strangers
     shows: mail-that-goes-on
     right: *mail_send
@@ -6204,6 +6208,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back, same: [mailbox] }
       asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
@@ -6237,6 +6242,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back, same: [mailbox] }
       asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
@@ -6264,6 +6270,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back, same: [mailbox] }
       asks_first: *strangers
       right: *mail_send
       right_with: *mail_send_shared
@@ -6290,6 +6297,7 @@ older:
       undo: null
       no_way_back: sent
       repeat: key
+      came_back: { code: came-back, same: [mailbox] }
       asks_first: *strangers
       shows: mail-that-goes-on
       right: *mail_send

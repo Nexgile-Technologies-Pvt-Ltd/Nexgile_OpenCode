@@ -15,7 +15,7 @@ import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listDangerReports, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listPromisesDue, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countOpenAsks, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listDangerReports, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listLettersBackOfDays, listModelTroubles, listModelVersions, listPromisesDue, listQualityDays, listRequestsDue, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -81,6 +81,8 @@ const MOST_DANGERS = 50
 const MOST_NAMED = 5
 /** So long a promise whose day is over is told again. After that it stands on its page alone. */
 const PROMISES_LATE_DAYS = 14
+/** And so long what came back. */
+const CAME_BACK_WITHIN_MS = 14 * 24 * 60 * 60_000
 
 const nothing: Causes = { there: [], unknown: [] }
 const known = (there: Cause[]): Causes => ({ there, unknown: [] })
@@ -216,6 +218,9 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     case 'danger_reported':
       // each letter by itself, and never a word of it
       return known((await listDangerReports(tx, { state: 'open', limit: MOST_DANGERS })).map(({ id, kinds, cameAt, foundAt }) => ({ about: { report: id }, found: { says: kinds[0]!, came: dayOf(cameAt, timeZone) }, since: foundAt })))
+    case 'came_back':
+      // what comes back on the next day is another message, and until somebody has seen to the ones of a day they are told again
+      return known((await listLettersBackOfDays(tx, { since: ago(CAME_BACK_WITHIN_MS), timeZone })).map(({ package: name, workflow, day, count, first }) => ({ about: { package: name, workflow, came: day }, found: { letters: count }, since: first })))
     case 'action_unknown': {
       const unknown = await getUnknownActions(tx)
       return known(unknown ? [{ about: {}, found: { actions: unknown.open, oldest: unknown.since.toISOString() }, since: unknown.since }] : [])

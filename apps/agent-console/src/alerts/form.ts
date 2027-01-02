@@ -82,10 +82,12 @@ export const NUMBERS = {
   failed: { percent: 5, atLeast: 3, withinMinutes: 60 }, slowSeconds: 30, budgetPercent: 80, scoreUnder: 4, connectionMinutes: 10, modelMinutes: 5, approvalMinutes: 1440, scheduleMinutes: 15, queue: { runs: 100, minutes: 15 }, endsInDays: 14, requestDays: { before: 7, most: 30 }, promiseDays: { before: 1, most: 14 }, unknownActionMinutes: 10,
 } as const
 const LASTS: Partial<Record<Kind, number>> = { connection_away: NUMBERS.connectionMinutes, model_away: NUMBERS.modelMinutes, approval_waits: NUMBERS.approvalMinutes, schedule_late: NUMBERS.scheduleMinutes, action_unknown: NUMBERS.unknownActionMinutes, queue_long: NUMBERS.queue.minutes }
+/** What holds at once, and how soon it is told again. */
+const AT_ONCE: Partial<Record<Kind, string>> = { danger_reported: '60', came_back: '1440' }
 /** What has to be done by a day. */
 const HAS_DAYS: ReadonlySet<Kind> = new Set(['request_due', 'promise_due'])
 /** What is done once needs no second message, and for an answer that has days nobody hears of it six times on one of them. */
-const againOf = (kind: Kind): string => (kind === 'rule_found' || kind === 'model_changed' ? '' : HAS_DAYS.has(kind) ? '1440' : kind === 'danger_reported' ? '60' : '240')
+const againOf = (kind: Kind): string => (kind === 'rule_found' || kind === 'model_changed' ? '' : HAS_DAYS.has(kind) ? '1440' : (AT_ONCE[kind] ?? '240'))
 const daysOf = (kind: Kind): string => String(kind === 'request_due' ? NUMBERS.requestDays.before : kind === 'promise_due' ? NUMBERS.promiseDays.before : NUMBERS.endsInDays)
 /** Of the select below "Repeat", in minutes. */
 export const AGAIN = ['', '30', '60', '240', '720', '1440', '10080'] as const
@@ -116,7 +118,7 @@ export const emptyDraft = (kind: Kind, sendsMail: boolean): AlertDraft => ({
 const pickOf = ({ atLeast, from, again }: AlertDraft): Pick<AlertDraft, 'atLeast' | 'from' | 'again'> => ({ atLeast, from, again })
 /** Another question: its time is the one that is proposed for it. What stands there for the other questions stays. */
 export const withKind = (draft: AlertDraft, kind: Kind): AlertDraft => ({
-  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...((draft.kind === 'model_changed' || draft.kind === 'danger_reported' || HAS_DAYS.has(draft.kind)) && { again: '240' }), ...((kind === 'tries_over' || kind === 'calls_wrong' || kind === 'model_changed') && { again: '' }), ...((kind === 'danger_reported' || HAS_DAYS.has(kind)) && { again: againOf(kind) }), ...((HAS_DAYS.has(draft.kind) || HAS_DAYS.has(kind)) && { days: daysOf(kind) }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
+  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...((draft.kind === 'model_changed' || draft.kind in AT_ONCE || HAS_DAYS.has(draft.kind)) && { again: '240' }), ...((kind === 'tries_over' || kind === 'calls_wrong' || kind === 'model_changed') && { again: '' }), ...((kind in AT_ONCE || HAS_DAYS.has(kind)) && { again: againOf(kind) }), ...((HAS_DAYS.has(draft.kind) || HAS_DAYS.has(kind)) && { days: daysOf(kind) }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
 })
 
 const wayOf = (way: Way, place: number, secret: Alert['secrets'][number]): DraftWay => {
@@ -232,6 +234,7 @@ function whenOf(draft: AlertDraft, problems: Map<string, TextKey>): When {
     case 'request_due': return { kind, days: read('days', draft.days, { from: 1, to: NUMBERS.requestDays.most, isWhole: true }) }
     case 'ends_soon': return { kind, days: read('days', draft.days, { from: 1, to: NUMBERS.endsInDays, isWhole: true }) }
     case 'danger_reported':
+    case 'came_back':
     case 'model_away':
     case 'model_changed':
     case 'schedule_late':
@@ -246,7 +249,7 @@ export function valueOf(draft: AlertDraft): { value: AlertValue } | { problems: 
   const when = whenOf(draft, problems)
   const count = draft.lasts.count.trim()
   let forMinutes = 0
-  if (draft.kind === 'finding' || draft.kind === 'rule_found' || draft.kind === 'model_changed' || draft.kind === 'danger_reported' || HAS_DAYS.has(draft.kind)) forMinutes = 0
+  if (draft.kind === 'finding' || draft.kind === 'rule_found' || draft.kind === 'model_changed' || draft.kind in AT_ONCE || HAS_DAYS.has(draft.kind)) forMinutes = 0
   else if (count === '' || count === '0') {
     if (TIMED.has(draft.kind)) problems.set('lasts', 'alerts.form.number.missing')
   } else {
@@ -287,7 +290,7 @@ export function isSame(a: AlertDraft, b: AlertDraft): boolean {
 }
 
 const NAMES: Readonly<Record<Kind, string>> = {
-  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', rule_found: 'rule-found', connection_away: 'connection-away', model_away: 'model-away', model_changed: 'model-changes', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon', request_due: 'request-due', promise_due: 'promise-due', danger_reported: 'danger-in-a-letter',
+  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', rule_found: 'rule-found', connection_away: 'connection-away', model_away: 'model-away', model_changed: 'model-changes', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon', request_due: 'request-due', promise_due: 'promise-due', danger_reported: 'danger-in-a-letter', came_back: 'mail-came-back',
   action_unknown: 'action-unknown', tries_over: 'tries-over', calls_wrong: 'calls-go-wrong',
 }
 /** The name of a new alert says what it is, because the settings file, the record and a message have it. `taken`: names that an alert has or had. */

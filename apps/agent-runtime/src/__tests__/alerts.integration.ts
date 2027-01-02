@@ -76,25 +76,25 @@ async function tablesWith(text: string): Promise<string[]> {
 }
 
 /** In an area that has the part for it, somebody hears at once that a letter speaks of a danger, and when the day of an answer comes near. */
-const LAST = ALL_ON ? ['danger-in-a-letter', 'request-due', 'promise-due'] : ['action-unknown', 'schedule-late', 'model-changes']
+const LAST = ALL_ON ? ['danger-in-a-letter', 'request-due', 'promise-due', 'mail-came-back'] : ['action-unknown', 'schedule-late', 'model-changes', 'ends-soon']
 
 describe('an administrator', () => {
-  test('of a new area turns on ten useful alerts with one press, and nobody who presses at the same moment makes them twice', async () => {
+  test('of a new area turns on eleven useful alerts with one press, and nobody who presses at the same moment makes them twice', async () => {
     const fresh = await listed()
     expect(fresh).toMatchObject({ seesAll: true, sendsMail: true, canChange: true, locked: false, twoPeople: false, alerts: [] })
     expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits', ...LAST])
-    expect(fresh.kinds).toHaveLength(ALL_ON ? 20 : 14)
+    expect(fresh.kinds).toHaveLength(ALL_ON ? 21 : 14)
     const pressed = await Promise.all([ada, max, ada].map((who) => ask('POST', '/alert-proposals', { reason: 'We want to know' }, who)))
     expect(pressed.map(({ status }) => status)).toEqual([200, 200, 200])
-    const ten = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls', ...LAST].toSorted()
-    expect([...new Set(pressed.flatMap(({ body }) => body.made))].toSorted()).toEqual(ten)
-    expect(((await w.t.owner`select name from area_settings where area_id = 'finance' and name like 'alerts.%' order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(ten.map((name) => `alerts.${name}`))
+    const all = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls', ...LAST].toSorted()
+    expect([...new Set(pressed.flatMap(({ body }) => body.made))].toSorted()).toEqual(all)
+    expect(((await w.t.owner`select name from area_settings where area_id = 'finance' and name like 'alerts.%' order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(all.map((name) => `alerts.${name}`))
     const now = await listed()
     expect(now.proposals).toEqual([])
     expect(now.alerts.map(({ alert, rule, secrets, from }: { alert: string; rule: { when: { kind: string }; tell: unknown; forMinutes: number; on: boolean }; secrets: unknown; from: string }) => [alert, rule.when.kind, rule.forMinutes, rule.on, secrets, from])).toEqual([
       ...(ALL_ON ? [] : [['action-unknown', 'action_unknown', 10, true, [null], 'page']]),
       ['approval-waits', 'approval_waits', 1440, true, [null], 'page'], ['bad-finding', 'finding', 0, true, [null], 'page'], ['budget-nearly-used', 'budget', 0, true, [null], 'page'],
-      ['connection-away', 'connection_away', 10, true, [null], 'page'], ...(ALL_ON ? [['danger-in-a-letter', 'danger_reported', 0, true, [null], 'page']] : []), ['model-away', 'model_away', 5, true, [null], 'page'], ...(ALL_ON ? [] : [['model-changes', 'model_changed', 0, true, [null], 'page']]), ...(ALL_ON ? [['promise-due', 'promise_due', 0, true, [null], 'page'], ['request-due', 'request_due', 0, true, [null], 'page']] : []), ['runs-fail', 'runs_failed', 0, true, [null], 'page'], ...(ALL_ON ? [] : [['schedule-late', 'schedule_late', 15, true, [null], 'page']]), ['score-falls', 'score', 0, true, [null], 'page'],
+      ['connection-away', 'connection_away', 10, true, [null], 'page'], ...(ALL_ON ? [['danger-in-a-letter', 'danger_reported', 0, true, [null], 'page'], ['mail-came-back', 'came_back', 0, true, [null], 'page']] : [['ends-soon', 'ends_soon', 0, true, [null], 'page']]), ['model-away', 'model_away', 5, true, [null], 'page'], ...(ALL_ON ? [] : [['model-changes', 'model_changed', 0, true, [null], 'page']]), ...(ALL_ON ? [['promise-due', 'promise_due', 0, true, [null], 'page'], ['request-due', 'request_due', 0, true, [null], 'page']] : []), ['runs-fail', 'runs_failed', 0, true, [null], 'page'], ...(ALL_ON ? [] : [['schedule-late', 'schedule_late', 15, true, [null], 'page']]), ['score-falls', 'score', 0, true, [null], 'page'],
     ])
     // one that was taken away is proposed again
     await ask('POST', '/settings/alerts.score-falls/back', { to: 0, replaces: (await one('score-falls')).change, reason: 'Not now' })
@@ -106,7 +106,7 @@ describe('an administrator', () => {
     const { proposals, kinds } = await listed(ada, 'sales')
     expect(proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'approval-waits', 'action-unknown', 'schedule-late', 'model-changes', 'ends-soon', 'queue-long'])
     expect(kinds).toEqual(['runs_failed', 'run_slow', 'rule_found', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown'])
-    for (const [when, part] of [[{ kind: 'budget', percent: 80 }, 'budgets'], [{ kind: 'score', under: 4 }, 'quality'], [{ kind: 'finding', from: 'high' }, 'quality'], [{ kind: 'cost', usd: '5', per: 'day' }, 'usage'], [{ kind: 'connection_away' }, 'connections'], [{ kind: 'request_due', days: 7 }, 'organization_rules'], [{ kind: 'danger_reported' }, 'organization_rules']] as const) {
+    for (const [when, part] of [[{ kind: 'budget', percent: 80 }, 'budgets'], [{ kind: 'score', under: 4 }, 'quality'], [{ kind: 'finding', from: 'high' }, 'quality'], [{ kind: 'cost', usd: '5', per: 'day' }, 'usage'], [{ kind: 'connection_away' }, 'connections'], [{ kind: 'request_due', days: 7 }, 'organization_rules'], [{ kind: 'danger_reported' }, 'organization_rules'], [{ kind: 'came_back' }, 'organization_rules']] as const) {
       const { status, body } = await ask('PUT', '/alerts/not-here', { rule: { when, forMinutes: when.kind === 'finding' ? 0 : 10, tell: [MAIL] }, replaces: null, reason: 'We want to know' }, ada, 'sales')
       expect([part, status, body.error.fields]).toEqual([part, 400, [{ field: 'rule.when.kind', message: expect.stringContaining(`features: [${part}]`) }]])
     }

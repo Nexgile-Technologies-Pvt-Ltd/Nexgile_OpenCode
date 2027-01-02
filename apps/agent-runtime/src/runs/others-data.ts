@@ -105,6 +105,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'action.refused':
     case 'action.failed':
     case 'action.unknown':
+    // whom it did not reach
+    case 'action.came_back':
     case 'database.asked':
     case 'other_agent.told':
     case 'other_agent.answered':

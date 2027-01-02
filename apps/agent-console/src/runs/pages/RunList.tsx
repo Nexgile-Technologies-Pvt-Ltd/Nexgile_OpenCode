@@ -16,7 +16,7 @@ import { isOfCall } from '../of-call.ts'
 import { ActionsOfNumber } from './ActionsOfNumber.tsx'
 import { Cost } from './Cost.tsx'
 import { PartOf } from './PartOf.tsx'
-import { StateMark } from './StateMark.tsx'
+import { CameBack, StateMark } from './StateMark.tsx'
 import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 
@@ -118,6 +118,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
                 </div>
                 <div>
                   <StateMark state={run.state} />
+                  <CameBack run={run} />
                 </div>
                 <div className="text-label text-secondary">
                   <p>

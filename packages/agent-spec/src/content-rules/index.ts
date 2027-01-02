@@ -4,6 +4,7 @@
  */
 export * from './words.ts'
 export { addRules } from './add-rules.ts'
+export { CAME_BACK_CHECK, cameBackWords } from './came-back-words.ts'
 export { RULE_BEGINNINGS, type RuleBeginning } from './beginnings/index.ts'
 export { whyNoPattern } from './pattern.ts'
 export { type Content, ContentSchema, HarmSchema, OwnName, OwnRuleSchema, OWN_MOST, SeverityRulesSchema, TopicSchema, TOPICS_MOST } from './content.ts'

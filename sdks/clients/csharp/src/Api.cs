@@ -144,6 +144,8 @@ internal static class Api
         person_asks.get GET /api/v1/areas/{area}/person-asks/{ask}
         promises.list GET /api/v1/areas/{area}/promises
         promises.get GET /api/v1/areas/{area}/promises/{promise}
+        came_back.list GET /api/v1/areas/{area}/came-back
+        came_back.get GET /api/v1/areas/{area}/came-back/{letter}
         said_no.list GET /api/v1/areas/{area}/said-no
         said_no.add POST /api/v1/areas/{area}/said-no
         studio.page GET /api/v1/areas/{area}/studio
@@ -1434,6 +1436,7 @@ public sealed record RunRow
     [JsonPropertyName("costUsd")] public string CostUsd { get; init; } = null!;
     [JsonPropertyName("waitsFor")] public IReadOnlyList<RunRowWaitsFor> WaitsFor { get; init; } = null!;
     [JsonPropertyName("door")] public RunRowDoor? Door { get; init; }
+    [JsonPropertyName("cameBack")] public long? CameBack { get; init; }
     [JsonPropertyName("connections")] public IReadOnlyList<RunRowConnections>? Connections { get; init; }
     [JsonPropertyName("workflowTitle")] public string? WorkflowTitle { get; init; }
     [JsonPropertyName("facts")] public RunRowFacts? Facts { get; init; }
@@ -1771,6 +1774,7 @@ public sealed record RunInfo
     [JsonPropertyName("costUsd")] public string CostUsd { get; init; } = null!;
     [JsonPropertyName("waitsFor")] public IReadOnlyList<RunInfoWaitsFor> WaitsFor { get; init; } = null!;
     [JsonPropertyName("door")] public RunInfoDoor? Door { get; init; }
+    [JsonPropertyName("cameBack")] public long? CameBack { get; init; }
     [JsonPropertyName("connections")] public IReadOnlyList<RunInfoConnections>? Connections { get; init; }
     [JsonPropertyName("release")] public RunInfoRelease Release { get; init; } = null!;
     [JsonPropertyName("parentRunId")] public string? ParentRunId { get; init; }

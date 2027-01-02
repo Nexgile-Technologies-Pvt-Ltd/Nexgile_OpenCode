@@ -98,7 +98,7 @@ numbers with the time of the first and of the last one. **No text of a run, no n
 | Stops | `run.stopped`, `stop.set` | Deleted with the run |
 | Classes of information that a case got, and those that two people have lowered | `case.classed`, `case.class_decided` | Deleted with the run |
 | Texts in which something was found | `content.checked` | Deleted with the run |
-| Faults, and what followed | `action.unknown`, `action.looked_for`, `step.retried` | Deleted with the run |
+| Faults, and what followed | `action.unknown`, `action.looked_for`, `action.came_back`, `step.retried` | Deleted with the run |
 | Releases that came into use | `release.activated` | Stays |
 | Roles given and taken | `role.given`, `role.taken` | Stays |
 | People whose data was deleted | `case.forgotten` | Stays |

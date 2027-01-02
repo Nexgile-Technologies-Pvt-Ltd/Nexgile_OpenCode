@@ -135,6 +135,8 @@ person_asks.list GET /api/v1/areas/{area}/person-asks
 person_asks.get GET /api/v1/areas/{area}/person-asks/{ask}
 promises.list GET /api/v1/areas/{area}/promises
 promises.get GET /api/v1/areas/{area}/promises/{promise}
+came_back.list GET /api/v1/areas/{area}/came-back
+came_back.get GET /api/v1/areas/{area}/came-back/{letter}
 said_no.list GET /api/v1/areas/{area}/said-no
 said_no.add POST /api/v1/areas/{area}/said-no
 studio.page GET /api/v1/areas/{area}/studio
@@ -1278,6 +1280,7 @@ export interface RunRow {
   costUsd: string
   waitsFor: Array<RunRowWaitsFor>
   door: RunRowDoor | null
+  cameBack?: number
   connections?: Array<RunRowConnections>
   workflowTitle: string | null
   facts?: RunRowFacts | null
@@ -1568,6 +1571,7 @@ export interface RunInfo {
   costUsd: string
   waitsFor: Array<RunInfoWaitsFor>
   door: RunInfoDoor | null
+  cameBack?: number
   connections?: Array<RunInfoConnections>
   release: RunInfoRelease
   parentRunId: string | null

@@ -14,6 +14,7 @@ import { wholeOf } from '../files.ts'
 import { type Piece, withAll } from '../mail-files.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
 import { isByProgram } from '../automatic.ts'
+import { type CameBack, type MailReport, reportedOf, reportIn } from '../came-back.ts'
 import { inAnswer, isText, withId } from '../common.ts'
 import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
@@ -314,6 +315,39 @@ const answeredSince: Answered = async (parts) => {
   return answersOf(thread, found, parts)
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
+/** Their senders are programs of the mail systems: that of Gmail, and that of whoever should have got it. A report can lie in the spam, where nobody looks at all. */
+const REPORTS = '{from:mailer-daemon from:postmaster}'
+const MOST_REPORTS = 300
+/** A larger one has the whole mail with its files in it. Its head says enough. */
+const MOST_READ = 15 * MB
+const OF_REPORT = ['Content-Type', 'X-Failed-Recipients', 'In-Reply-To', 'References']
+const cameBack: CameBack = async (parts) => {
+  const query = { q: `${REPORTS} after:${seconds(timeIn(parts.since, 'since'))}`, includeSpamTrash: true }
+  const { all } = await listed<{ id: string }>(parts, '/users/me/messages', 'messages', MOST_REPORTS, { query, page: 500 })
+  const reports = there(await each(all, async ({ id }): Promise<MailReport | null> => {
+    const head = await parts.ask({ method: 'GET', path: '/users/me/messages/{id}', query: { format: 'metadata', metadataHeaders: OF_REPORT } }, { id }, { takes: [404] })
+    if (head.status === 404) return null
+    const mail = head.value as unknown as Mail & { sizeEstimate?: number }
+    let bytes: Uint8Array = new TextEncoder().encode((mail.payload?.headers ?? []).map(({ name, value }) => `${name}: ${value}\r\n`).join(''))
+    if ((mail.sizeEstimate ?? 0) <= MOST_READ) {
+      const whole = await parts.ask({ method: 'GET', path: '/users/me/messages/{id}', query: { format: 'raw' } }, { id }, { takes: [404], asFile: MOST_READ * 2 })
+      if (whole.status === 404) return null
+      bytes = fromBase64(String(jsonIn(whole).raw))
+    }
+    const report = reportIn(bytes)
+    return report && { id, at: Number(mail.internalDate ?? 0), conversation: mail.threadId, ...report }
+  }, 5))
+  return reportedOf(reports, parts.sent, {
+    conversation: ({ output }) => ((output as JsonObject | null)?.conversation as string | undefined) ?? null, mark: MARK,
+    numberOf: async ({ output }) => {
+      const id = (output as JsonObject | null)?.mail
+      const mail = isText(id) ? await mailWith(parts, id, 'metadata') : null
+      return (mail && headOf(mail, 'Message-ID')) ?? null
+    },
+  })
+}
+export const CAME_BACK: Readonly<Record<string, CameBack>> = { 'came-back': cameBack }
 
 // ── Labels ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -8,9 +8,10 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
+import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
 import { type Answered, answersOf, type FoundThere, isOfCompany } from '../answered.ts'
 import { isByProgram } from '../automatic.ts'
+import { type CameBack, type MailReport, reportedOf, reportIn } from '../came-back.ts'
 import { asHtml, inAnswer, isText } from '../common.ts'
 import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
@@ -41,6 +42,7 @@ export interface Mail {
   body?: { contentType?: string; content?: string }
   attachments?: Attached[]
   /** Only when it is asked for. */
+  internetMessageId?: string | null
   internetMessageHeaders?: Array<{ name: string; value: string }> | null
 }
 export interface Attached { '@odata.type'?: string; id: string; name?: string | null; contentType?: string | null; size?: number; isInline?: boolean; contentId?: string | null }
@@ -430,6 +432,30 @@ const answeredSince: Answered = async (parts) => {
   return answersOf(talk, found, parts)
 }
 export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
+/** Exchange makes a mail of this class of each report, also of one that came from outside: https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxcmail/d0b2d172-ec08-4c01-b43f-377b860cba1b */
+const CLASS = 'String 0x001A'
+const MOST_REPORTS = 300
+const cameBack: CameBack = async (parts) => {
+  const box = boxOf(parts.input)
+  const filter = `receivedDateTime ge ${instant(timeIn(parts.since, 'since'))} and singleValueExtendedProperties/Any(ep: ep/id eq ${quoted(CLASS)} and startswith(ep/value, 'REPORT.'))`
+  const { all } = await listed<Mail>(parts, `${box.path}/messages`, MOST_REPORTS, { values: box.values, query: { $select: 'id,conversationId,receivedDateTime', $filter: filter, $orderby: 'receivedDateTime desc' } })
+  const reports = (await each(all, async ({ id, conversationId, receivedDateTime: at }): Promise<MailReport | null> => {
+    // as it went over the net: https://learn.microsoft.com/en-us/graph/outlook-get-mime-message
+    const { status, file } = await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}/$value` }, { ...box.values, mail: id }, { takes: [404], asFile: MOST_PAGE })
+    const report = status === 404 ? null : reportIn(file!.bytes)
+    return report && { id, at: Date.parse(at!), conversation: conversationId ?? null, ...report }
+  }, 4)).filter((one) => one !== null)
+  return reportedOf(reports, parts.sent, {
+    conversation: ({ output }) => ((output as JsonObject | null)?.conversation as string | undefined) ?? null, mark: null,
+    numberOf: async ({ output }) => {
+      const id = (output as JsonObject | null)?.mail
+      const mail = isText(id) ? await mailWith(parts, box, id, 'internetMessageId') : null
+      return mail?.internetMessageId ?? null
+    },
+  })
+}
+export const CAME_BACK: Readonly<Record<string, CameBack>> = { 'came-back': cameBack }
 
 /** Null: there is no such mail any more. */
 async function mailWith({ ask }: Asks, box: Box, mail: string, select: string): Promise<Mail | null> {

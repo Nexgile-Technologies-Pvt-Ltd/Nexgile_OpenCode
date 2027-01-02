@@ -354,6 +354,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `decision_without_package` | warn | The page of an answer for a program shows less, because its release was not read | Nothing |
 | `start_list_waits` | warn | The next line of a [list of starts](start-lists.md) could not begin: `area`, `list`. It is tried again in a moment | Nothing. When it comes again and again, `code` says why |
 | `start_lists_wait` | warn | The lists of an `area` could not be looked at | Nothing |
+| `letters_came_back` | info | The Runtime has asked [whether mails arrived](came-back.md#when-the-runtime-looks): `asked` so many, `back` came back, `late` are still tried, and of `notAsked` nobody can say it | Nothing. The page **Mails that came back** has them |
+| `letters_not_looked_for` | warn | That went wrong for an `area`, with a `code`. It is asked again in a quarter of an hour | Nothing. When it comes again and again, `code` says why |
 | `start_list_unreadable` | warn | The lines of a list cannot be read, because the `encryptionKeys` of the settings have no key for them. The list waits | Put the key back into the settings ([change-secrets.md](change-secrets.md)). Without it, somebody stops the list and begins another one with the table |
 
 ## Files and documents

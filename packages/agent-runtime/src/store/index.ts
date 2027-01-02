@@ -9,6 +9,7 @@ export { AccessProblem, AzureObjects, S3Objects, type AzureObjectsOptions, type 
 export { FolderObjects, MAKING_FOLDER, sha256, type ObjectStore } from './objects.ts'
 export { ACQUIRE_TIMEOUT_MS, areTablesNewer, assertAreaId, migrateStore, needsOf, openStore, OWNERS_POLICIES, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, usedBy, type MigrateStoreOptions, type NewerTables, type OpenStoreOptions, type Store, type UsedBy } from './open.ts'
 export { withSameLetters } from './letters.ts'
+export * from './letters-out.ts'
 export { headOf, INLINE_BYTES, inRow, loadFile, type Kept, type Owner, toColumns, type ValueColumns } from './values.ts'
 export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceContent } from './areas.ts'
 export * from './answers-seen.ts'

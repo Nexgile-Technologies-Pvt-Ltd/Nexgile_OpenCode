@@ -6,6 +6,7 @@ import type { DangerDesk } from '@nexgile/agent-runtime/danger'
 import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
 import type { Telephones } from '@nexgile/agent-runtime/telephones'
+import type { LettersDesk } from '@nexgile/agent-runtime/letters-out'
 import type { PromiseDesk } from '@nexgile/agent-runtime/promises'
 import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
@@ -201,6 +202,8 @@ export interface Runtime {
   readonly personAsks: AskDesk
   /** What agents have promised in letters and answers, for whoever sees to it. */
   readonly promises: PromiseDesk
+  /** Mails of agents that came back as undeliverable. */
+  readonly lettersOut: LettersDesk
   /** Letters that may say that somebody was hurt, or can be. */
   readonly dangers: DangerDesk
   /** Who has said no to what agents do with them. */

@@ -15,6 +15,7 @@ import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { LettersOut } from '../letters-out/keeper.ts'
 import type { Promises } from '../promises/keeper.ts'
 import type { WantedDays } from '../promises/wanted.ts'
 import type { ReleaseIndex } from '../search/index.ts'
@@ -334,6 +335,8 @@ export interface GatewayParts {
   wanted?: Pick<WantedDays, 'find' | 'keep'>
   /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
   promises?: Pick<Promises, 'ofAction' | 'inLetters'>
+  /** Writes down what goes out over a system that can say later that it did not arrive, and knows the addresses that nobody has (`../letters-out`). Left out: nobody does. */
+  lettersOut?: Pick<LettersOut, 'ofAction' | 'noSuchAddress'>
   /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'keep' | 'forAction'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {

@@ -5,7 +5,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitAnswer, sentData } from '@nexgile/agent-spec/schema'
-import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type CameBackThen, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentBefore, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
@@ -137,6 +137,15 @@ interface ShownNow {
   kind: 'done'
   output: ShownBefore
   shown: ShownBefore | null
+}
+/** One action that went out, for whoever asks whether it came back. */
+export interface SentLetter {
+  asking: Asking
+  tool: PreparedAction
+  /** With its true values. */
+  input: JsonObject
+  forPerson: string | null
+  write: OwnWrite & { attemptId: string }
 }
 /** What nobody could see, and why. */
 export type NotSeen = NotDone | (Refusal & { said?: undefined })
@@ -681,7 +690,7 @@ export class Systems {
   }
 
   /** Who has answered them since (`ToolConnector.answered`). `shown`: with signs in place of what the area hides; what a check refuses to show says only that it is there. */
-  async answered(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { since: Time; ours: () => Promise<readonly OwnWrite[]> }): Promise<{ kind: 'done'; output: AnsweredSince; shown: AnsweredSince } | NotSeen | null> {
+  async answered(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { since: Time; ours: () => Promise<readonly SentBefore[]> }): Promise<{ kind: 'done'; output: AnsweredSince; shown: AnsweredSince } | NotSeen | null> {
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
     if ('code' in to) return to
     const told = await this.told(asking, to.connector, to.call)
@@ -697,6 +706,42 @@ export class Systems {
     const output = outcome.output as unknown as AnsweredSince
     const shown = (await this.shown(asking, outcome.output))?.value as unknown as AnsweredSince | undefined
     return { kind: 'done', output, shown: shown ?? { ...output, answers: output.answers.map((one) => ({ ...one, by: null, text: '' })) } }
+  }
+
+  /** The place where somebody can ask later whether this action came back, and who gets it (`ToolConnector.cameBack`). Null: nobody can. */
+  async letterOf(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ place: string; to: Json[] } | null> {
+    if (tool.connection.kind !== 'app') return null
+    const found = await this.connectorFor(asking, tool)
+    if ('code' in found || !found.connector.cameBack) return null
+    const person = await whoIn(asking, tool)
+    return found.connector.cameBack.letterOf({ operation: tool.operation, input, ...(person && { person }) })
+  }
+
+  /** Which of these came back (`ToolConnector.cameBack`). All have the same place, and the last one says over which connection and for whom it is asked. */
+  async cameBack(sent: ReadonlyArray<SentLetter>, signal: AbortSignal): Promise<{ kind: 'done'; back: Array<CameBackThen & { shown: Pick<CameBackThen, 'who' | 'said'> }> } | NotSeen> {
+    const { asking: ofLast, tool, input, forPerson } = sent.at(-1)!
+    // nothing of it leaves once more, and what is found is looked at below for each of them in its own case
+    const asking: Asking = { ...ofLast, signal, note: async () => {}, noteTold: async () => {} }
+    const to = await this.wayTo(asking, tool, { input: {}, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS }, false)
+    if ('code' in to) return to
+    const [{ cameBack }, call] = [to.connector, { ...to.call, input }]
+    if (!cameBack || cameBack.letterOf(call) === null) return { kind: 'refused', code: 'not_supported', message: `"${tool.connection.name}" cannot say whether something came back.` }
+    const people = await Promise.all(sent.map((one) => whoIn(one.asking, one.tool)))
+    const those = sent.map(({ write, tool: { operation } }, at) => ({ ...write, operation, ...(people[at] && { person: people[at] }) }))
+    const look = () => cameBack.look(call, { since: those[0]!.at, sent: those }, signal)
+    const { aroundCalls } = this.parts
+    const outcome = asNotSent(await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, look) : look())))
+    this.noteUse(asking, call, outcome)
+    await this.tellIfRefused(asking, call, outcome)
+    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
+    const back = []
+    for (const one of (outcome.output as unknown as { back: CameBackThen[] }).back) {
+      const letter = sent.find(({ write }) => write.attemptId === one.attemptId)
+      if (!letter) continue
+      const shown = await this.shown({ ...letter.asking, signal }, { who: one.who, said: one.said })
+      back.push({ ...one, shown: (shown?.value ?? { who: [], said: '' }) as Pick<CameBackThen, 'who' | 'said'> })
+    }
+    return { kind: 'done', back }
   }
 
   /**

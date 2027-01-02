@@ -13,6 +13,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type Asks, got, instant, isAddress, type Query, refusalIn, sent, textsIn, timeIn } from './asking.ts'
+import { type CameBack, type CameBackThere, whyOf } from './came-back.ts'
 import { type ChoicesOf, MOST_CHOICES, nameOrNumber } from './choices.ts'
 import { isText, squeezed } from './common.ts'
 import { base64Of, wholeOf } from './files.ts'
@@ -25,7 +26,7 @@ interface Envelope {
   expireEnabled?: Text; expireDateTime?: Text; recipients?: JsonObject; envelopeDocuments?: Array<{ documentId?: string; name?: Text; type?: Text }>
 }
 type Tab = { tabLabel?: Text; value?: Text; selected?: Text; required?: Text; listItems?: Array<{ text?: Text; value?: Text }> | null }
-interface Recipient { roleName?: Text; name?: Text; email?: Text; routingOrder?: Text; status?: Text; signedDateTime?: Text; deliveredDateTime?: Text; declinedReason?: Text; tabs?: Record<string, Tab[] | null> | null }
+interface Recipient { roleName?: Text; name?: Text; email?: Text; routingOrder?: Text; status?: Text; signedDateTime?: Text; deliveredDateTime?: Text; declinedReason?: Text; autoRespondedReason?: Text; tabs?: Record<string, Tab[] | null> | null }
 interface Template { templateId?: string; name?: Text; description?: Text; emailSubject?: Text; emailBlurb?: Text; lastModified?: Text; recipients?: JsonObject; documents?: Array<{ name?: Text }> }
 
 const MB = 1024 * 1024
@@ -411,6 +412,30 @@ const voidEnvelope: AppFunction = async (parts) => {
   }
   return { envelope }
 }
+
+/** So many envelopes in one question, because all their numbers stand in its address. */
+const ENVELOPES_AT_ONCE = 40
+/**
+ * The mail to one of its people came back. It stands at this person, and the envelope itself goes on waiting: https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/liststatuschanges/
+ * Nobody waits for one that is voided or declined. Docusign does not say when the mail came back, so it is the time at which we have seen it.
+ */
+const cameBack: CameBack = async (parts) => {
+  const ours = new Map(parts.sent.flatMap((one) => { const id = (one.output as JsonObject | null)?.envelope; return isText(id) ? [[id.toLowerCase(), one] as const] : [] }))
+  const ids = [...ours.keys()]
+  const found = new Map<string, CameBackThere>()
+  for (let from = 0; from < ids.length; from += ENVELOPES_AT_ONCE) {
+    const some = ids.slice(from, from + ENVELOPES_AT_ONCE)
+    for (const { envelopeId = '', status, recipients } of await listed<Envelope>(parts, '/envelopes', 'envelopes', { envelope_ids: some.join(','), include: 'recipients' }, some.length, (one) => one.envelopeId)) {
+      const one = ours.get(envelopeId.toLowerCase())
+      const those = everybodyIn(recipients).filter((person) => PEOPLE[String(person.status).toLowerCase()] === 'mail_came_back')
+      if (one === undefined || those.length === 0 || ['voided', 'declined'].includes(STATES[String(status).toLowerCase()] ?? '')) continue
+      const said = startOf((textOf(those[0]!.autoRespondedReason ?? undefined) ?? '').replace(/\s+/g, ' ').trim(), 500)
+      found.set(one.attempt, { attempt: one.attempt, at: parts.now().toISOString(), isLate: false, why: whyOf(/\b5\.\d{1,3}\.\d{1,3}\b/.exec(said)?.[0] ?? '', said), who: [...new Set(those.flatMap(({ email }) => (isAddress(email ?? '') ? [email!] : [])))], said })
+    }
+  }
+  return parts.sent.flatMap(({ attempt }) => found.get(attempt) ?? [])
+}
+export const CAME_BACK: Readonly<Record<string, CameBack>> = { 'came-back': cameBack }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
   'find-envelopes': findEnvelopes, 'read-envelope': readEnvelope, 'load-documents': loadDocuments, 'send-for-signing': sendForSigning, 'find-templates': findTemplates, 'read-template': readTemplate, 'send-template': sendTemplate, 'void-envelope': voidEnvelope,

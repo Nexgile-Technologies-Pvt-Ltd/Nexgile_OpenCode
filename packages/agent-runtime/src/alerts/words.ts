@@ -122,6 +122,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       return `${isMany ? `${number('promises')} promises` : 'A promise'} of agents to people outside ${isLate ? 'should have been kept by' : isMany ? 'want to be kept by' : 'wants to be kept by'} ${about.due}, and nobody has ${isMany ? 'them' : 'it'}`
     }
     case 'danger_reported': return `A letter of ${text('came')} may say ${DANGER[found.says as LetterDanger]}, and nobody looks after it yet`
+    case 'came_back': return `${number('letters') === 1 ? 'A mail' : many(number('letters'), 'mail')} of "${about.package}.${about.workflow}" came back as undeliverable on ${about.came}, and nobody has seen to ${number('letters') === 1 ? 'it' : 'them'} yet`
     case 'action_unknown': return `Nobody can say whether ${number('actions') === 1 ? 'an action' : many(number('actions'), 'action')} happened`
     case 'tries_over': {
       const name = `${found.isSchedule === true ? `"${text('title')}" of ${momentOf(new Date(text('planned')), timeZone)}` : `A run of "${text('title')}"`}`

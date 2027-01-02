@@ -457,6 +457,7 @@ const TABLES: Record<string, string> = {
   held_runs: 'x.run_id = $run',
   person_asks: 'x.run_id = $run',
   promises: 'x.run_id = $run',
+  letters_out: 'x.run_id = $run',
   danger_reports: 'x.run_id = $run',
   danger_places: 'x.run_id = $run',
   recheck_runs: 'x.run_id = $run',
@@ -556,6 +557,17 @@ const NOT_PERSONAL: Record<string, string> = {
   'danger_places.names': 'digests with a key of the Runtime',
   'danger_places.others': 'digests with a key of the Runtime',
   'person_asks.what': 'a word of ours',
+  'letters_out.package': 'a name of the package',
+  'letters_out.workflow': 'a name of the package',
+  'letters_out.connection': 'a name of the area',
+  'letters_out.place': 'a digest with a key of the Runtime',
+  'letters_out.prints': 'digests with a key of the Runtime',
+  'letters_out.back_prints': 'digests with a key of the Runtime',
+  'letters_out.not_asked': 'a word of ours',
+  'letters_out.state': 'a word of ours',
+  'letters_out.why': 'a word of ours',
+  'letters_out.decision': 'a word of ours',
+  'letters_out.decided_by': 'who did something',
   'promises.what': 'a word of ours',
   'promises.state': 'a word of ours',
   'promises.decided_by': 'who did something',
@@ -746,8 +758,8 @@ const NOT_PERSONAL: Record<string, string> = {
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests.
  * The note of a recheck is encrypted, and no plain word is read there: "is found where somebody said it" looks for a real one. */
-/** `person_asks.said` and `promises.said`, `danger_reports.said`: a sentence of a letter, and the letter stands in the run. `danger_reports.note`: what somebody did about it. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'danger_reports.note', 'danger_reports.said', 'person_asks.said', 'promises.said', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+/** `person_asks.said` and `promises.said`, `danger_reports.said`: a sentence of a letter, and the letter stands in the run. `letters_out.said`: an address that the action was asked with. `danger_reports.note`: what somebody did about it. */
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'approvals.never_by', 'class_marks.mark', 'danger_reports.note', 'danger_reports.said', 'letters_out.said', 'person_asks.said', 'promises.said', 'questions.never_by', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 

@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. The page proposes ten that are useful in most areas, and **Turn on all 10** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. The page proposes eleven that are useful in most areas, and **Turn on all 11** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 
@@ -49,6 +49,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `request_due` | A person waits for an answer about their data. [Somebody may have asked in the middle of a letter](requests-of-people.md#what-stands-in-the-middle-of-a-letter) and nobody has looked at it yet: that is told at once. Or the day of a request that was noted is `days` away or less, at most 30, or over. It says the number and never a name. In an area with the part `organization_rules` | |
 | `promise_due` | An agent [has promised something by a day](promises.md), such as "a colleague will call you on Friday", and nobody has it in hand, or a letter [wants something by a day](promises.md#what-a-letter-wants-by-a-day), and nothing was done for it. It is told `days` before, at most 14, and when the day is over, and once for each day, with how many there are and no word of them. In an area with the part `organization_rules` | |
 | `danger_reported` | [A letter may say that somebody was hurt or can be, or that data is in the wrong hands](danger-in-a-letter.md), and nobody looks after it yet. Each letter is told at once, with what it may say and the day on which it came, and never with a word of it. In an area with the part `organization_rules` | |
+| `came_back` | [A mail of an agent came back as undeliverable](came-back.md), such as because there is no such address, and nobody has seen to it yet. What comes back from one workflow on one day is told as one message, with the number and never with an address. In an area with the part `organization_rules` | |
 | `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) and of [one of the settings file](change-secrets.md#a-day-for-a-secret-of-the-settings-file) you hear 30, 7 and 1 days before, whatever `days` says. [What ends by itself](change-secrets.md#what-ends-by-itself) has the list | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 

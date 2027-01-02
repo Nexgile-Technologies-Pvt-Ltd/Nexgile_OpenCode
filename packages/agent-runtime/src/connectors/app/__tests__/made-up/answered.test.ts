@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DEV_INSTAGRAM, instagramPerson, instagramToken } from '../../../../../../../infra/dev/fake-apps/instagram.ts'
 import { instantlyId, instantlyKey } from '../../../../../../../infra/dev/fake-apps/instantly.ts'
-import type { AnsweredSince, JsonObject, OwnWrite, ToolCall } from '../../../../contracts/index.ts'
+import type { AnsweredSince, JsonObject, SentBefore, ToolCall } from '../../../../contracts/index.ts'
 import type { AppConnector } from '../../index.ts'
 import { googleWorld } from './google-world.ts'
 import { INVOICES, microsoftWorld } from './microsoft-world.ts'
@@ -14,7 +14,7 @@ import { madeUpWorld } from './world.ts'
 const OTTO = 'otto@northwind.test'
 const SECOND = 1_000
 
-async function since(connector: AppConnector, call: ToolCall, from: string, ours: readonly OwnWrite[] = []): Promise<AnsweredSince> {
+async function since(connector: AppConnector, call: ToolCall, from: string, ours: readonly SentBefore[] = []): Promise<AnsweredSince> {
   expect(connector.answered!.isFor(call.operation)).toBe(true)
   const outcome = await connector.answered!.since(call, { since: from, ours: async () => ours })
   if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
@@ -45,7 +45,7 @@ describe('a mail in Google Workspace', () => {
     const found = await since(w.connector, answer(), from)
     expect(found.answers.map(({ text }) => text)).toEqual(['It comes tomorrow.', 'It is on its way.'])
     expect(JSON.stringify(await w.out('read-conversation', { conversation: found.conversation }))).toContain(found.answers[0]!.message)
-    const left = await since(w.connector, answer(), from, [{ key: call.key, attemptId: call.attemptId, input: call.input, at, output }])
+    const left = await since(w.connector, answer(), from, [{ key: call.key, attemptId: call.attemptId, operation: call.operation, input: call.input, at, output }])
     expect(left.answers).toMatchObject([{ by: expect.stringContaining('Eddie'), text: 'It comes tomorrow.' }])
     // and nothing of before
     w.later(SECOND)
@@ -78,7 +78,7 @@ describe('a mail in Microsoft 365', () => {
     const found = await since(w.connector, answer(), from)
     expect(found.answers).toMatchObject([{ text: 'It comes tomorrow.' }, { text: expect.stringMatching(/^It is on its way\./) }])
     expect(JSON.stringify(await w.out('read-conversation', { conversation: found.conversation }))).toContain(found.answers[0]!.message)
-    const left = await since(w.connector, answer(), from, [{ key: call.key, attemptId: call.attemptId, input: call.input, at, output }])
+    const left = await since(w.connector, answer(), from, [{ key: call.key, attemptId: call.attemptId, operation: call.operation, input: call.input, at, output }])
     expect(left.answers).toMatchObject([{ by: expect.stringContaining('Eddie'), text: 'It comes tomorrow.' }])
     w.later(SECOND)
     expect((await since(w.connector, answer(), w.now().toISOString())).answers).toEqual([])
@@ -110,6 +110,23 @@ describe('a message in Instagram', () => {
     const done = await w.done('answer-message', { person: kim, text: 'It comes tomorrow.' })
     w.later(2 * SECOND)
     expect((await since(w.connector, w.call('answer-message', input), from)).answers).toMatchObject([{ message: done.message, by: null, text: 'It comes tomorrow.' }])
+  })
+  test('what we have written ourselves is known by its words too, whatever the package calls its fields', async () => {
+    const kim = instagramPerson('fabrikam_lamps', 'kim_kunde')
+    const from = w.time.toISOString()
+    w.later(2 * SECOND)
+    await w.apps.do('instagram', 'message', { text: 'And when?', as: 'kim' })
+    w.later(2 * SECOND)
+    const first: ToolCall = w.call('answer-message', {})
+    const call = { ...first, operation: { ...first.operation, values: { person: '${input.who}', text: '${input.sentence}' } }, input: { who: kim, sentence: 'On Friday, before noon.' } }
+    const at = w.time.toISOString()
+    expect(await w.connector.write(call)).toMatchObject({ kind: 'done' })
+    w.later(2 * SECOND)
+    const next = { ...call, input: { who: kim, sentence: 'The second answer' } }
+    expect((await since(w.connector, next, from)).answers).toHaveLength(1)
+    w.later(2 * SECOND)
+    // the answer with its number was lost
+    expect((await since(w.connector, next, from, [{ key: call.key, attemptId: call.attemptId, operation: call.operation, input: call.input, at, output: null }])).answers).toEqual([])
   })
 })
 

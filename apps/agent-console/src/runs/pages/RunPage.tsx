@@ -209,7 +209,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
             </section>
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
-          <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
+          <Head area={area.id} me={me.id} run={run} seesCameBack={maySee({ needs: 'came_back.list' }, area.roles) && isHere({ feature: 'organization_rules' }, area)} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
           {!isPrint && !isPicture && maySee({ needs: 'runs.let_out' }, area.roles) && run.waitsFor.map(({ id: step, key }) => key === 'not_at_this_hour' && (
             <OpenPage<LetOutProps> key={step} page={LET_OUT} area={area.id} run={run.id} step={step} at={known.at} lastEventAt={run.lastEventAt} refresh={changed} onDone={changed} isQuiet />
           ))}
@@ -263,7 +263,7 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
       <KnownPart known={known}>
         {run && (
           <>
-            <Head area={area.id} me={me.id} run={run} schedule={null} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength isShort={false} />
+            <Head area={area.id} me={me.id} run={run} seesCameBack={maySee({ needs: 'came_back.list' }, area.roles) && isHere({ feature: 'organization_rules' }, area)} schedule={null} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength isShort={false} />
             {endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint onKnown={() => setBehindKnown(true)} />}
             {run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint onKnown={() => setCameKnown(true)} />}
             <NoRealWork />
@@ -285,7 +285,7 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
 const titleOfStep = ({ names }: Run, key: string): string => names.steps[placeOf(key).id]?.title ?? key
 
 /** What it is, how it stands and whom it waits for. */
-function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /** When it began, for one that had to wait first. */ began: string | null; area: string; /** Of the person who reads it. */ me: string; run: Run; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** How long it was there, beside its end: in an area with the numbers of the runs. */ hasLength: boolean; /** One line: the picture below says the rest. */ isShort: boolean }) {
+function Head({ area, me, run, seesCameBack, schedule, times, began, hasLength, isShort }: { /** When it began, for one that had to wait first. */ began: string | null; area: string; /** Of the person who reads it. */ me: string; run: Run; /** Whether the list of mails that came back is for them. */ seesCameBack: boolean; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** How long it was there, beside its end: in an area with the numbers of the runs. */ hasLength: boolean; /** One line: the picture below says the rest. */ isShort: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
@@ -412,6 +412,11 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
         <Waits waitsFor={run.waitsFor.filter(({ about }) => about !== 'file')} moment={times.moment} />
         {run.waitsFor.map(({ id: file, name, pages }) => pages && <OpenPage<FileIsReadProps> key={file} page={READ} name={name} pages={pages} then="run" />)}
         {run.budget && <OpenPage<HeldByBudgetProps> page={HELD} budget={run.budget} isTheirs={run.startedBy.kind === 'person' && run.startedBy.id === me} times={times} isQuiet />}
+        {run.cameBack !== undefined && (
+          <Notice kind="bad" title={t('runs.head.cameBack', { count: run.cameBack })} data-came-back="">
+            {t('runs.head.cameBack.more')}{seesCameBack && <> <Link to={areaPath(area, 'came-back')} className="underline underline-offset-2">{t('runs.head.cameBack.to')}</Link></>}
+          </Notice>
+        )}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}

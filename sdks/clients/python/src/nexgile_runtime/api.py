@@ -138,6 +138,8 @@ person_asks.list GET /api/v1/areas/{area}/person-asks
 person_asks.get GET /api/v1/areas/{area}/person-asks/{ask}
 promises.list GET /api/v1/areas/{area}/promises
 promises.get GET /api/v1/areas/{area}/promises/{promise}
+came_back.list GET /api/v1/areas/{area}/came-back
+came_back.get GET /api/v1/areas/{area}/came-back/{letter}
 said_no.list GET /api/v1/areas/{area}/said-no
 said_no.add POST /api/v1/areas/{area}/said-no
 studio.page GET /api/v1/areas/{area}/studio
@@ -1375,6 +1377,7 @@ class RunRowFacts(TypedDict):
 
 
 class _RunRow(TypedDict, total=False):
+    cameBack: int
     connections: list[RunRowConnections]
     facts: RunRowFacts | None
 
@@ -1716,6 +1719,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 
 class _RunInfo(TypedDict, total=False):
+    cameBack: int
     connections: list[RunInfoConnections]
     moreChildren: int
     others: RunInfoOthers

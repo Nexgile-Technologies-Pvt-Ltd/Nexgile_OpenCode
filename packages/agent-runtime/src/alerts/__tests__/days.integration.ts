@@ -253,6 +253,16 @@ const MONTH: Record<AlertKind, Month> = {
     ],
     told: [[{ due: '2026-12-10' }, '8 23:00', '11 08:00'], [{ due: '2026-12-10', of: 'them' }, '8 23:00', '9 15:00'], [{ due: '2026-12-13' }, '12 09:00', '27 23:00']],
   },
+  came_back: {
+    when: {},
+    does: [
+      // two of one day are one message: it is over when somebody has seen to the last one
+      ['7 10:00', (at) => w.cameBack('back-1', at)], ['7 15:00', (at) => w.cameBack('back-2', at)], ['8 09:00', (at) => w.seenTo('back-1', at)], ['8 16:00', (at) => w.seenTo('back-2', at)],
+      // one of another day is a message of its own, and nobody ever sees to it
+      ['12 11:00', (at) => w.cameBack('back-3', at)],
+    ],
+    told: [[{ package: 'refunds', workflow: 'refund', came: '2026-12-07' }, '7 10:00', '8 16:00'], [{ package: 'refunds', workflow: 'refund', came: '2026-12-12' }, '12 11:00', '26 11:00']],
+  },
   danger_reported: {
     when: {},
     // each letter by itself, until somebody looks after it
