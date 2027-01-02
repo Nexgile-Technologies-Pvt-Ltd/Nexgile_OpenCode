@@ -33,14 +33,28 @@ export const oneUnit = ({ table, units, all }: ChosenUnits): string[] => {
 /** For a column of an answer: in what it is counted, or where the unit of each line stands. Only what somebody has said. */
 export const saysUnit = (unit: UnitOf | null): Pick<CheckedColumn, 'measure' | 'unitFrom'> => (isOpenUnit(unit) ? { unitFrom: unit.holder } : unit?.unit ? { measure: unit.unit } : {})
 
-/** Lines of 200 and 65, and nobody reads that one is in boxes: what the answer does not say. */
-export function aboutUnits({ columns, keys, order }: Pick<CheckedQuestion, 'columns' | 'keys' | 'order'>, used: readonly UsedTable[]): string[] {
+/** With this begins the note of lines that stand in the order of numbers in several units, or of amounts in several currencies. */
+export const IN_ORDER_OF = 'The lines are in the order of'
+export type InOrder = Pick<CheckedColumn, 'title' | 'from' | 'unitFrom' | 'currencyFrom'>
+/** Lines of 200 and 65, and nobody reads that one is in boxes; 90,000 yen stand above 900 euros, and nobody reads that they are less: what the answer does not say. `hidden`: what the lines can be in the order of, and no column shows. */
+export function aboutUnits({ columns, keys, order }: Pick<CheckedQuestion, 'columns' | 'keys' | 'order'>, hidden: readonly InOrder[], used: readonly UsedTable[]): string[] {
   const shown = new Set(columns.flatMap(({ from }) => { const key = 'key' in from ? keys[from.key] : undefined; return key?.kind === 'field' ? [key.field] : [] }))
-  const without = columns.filter(({ unitFrom }) => unitFrom !== undefined && !shown.has(unitFrom))
   const by = order[0]?.by
-  const sorted = by === undefined ? undefined : columns.find(({ from, unitFrom }) => unitFrom !== undefined && ('key' in by ? 'key' in from && from.key === by.key : 'formula' in from && from.formula === by.formula))
-  return [
-    ...without.map(({ title, unitFrom }) => `Each line of "${title}" has a unit of its own, and this answer does not show it: it stands in ${writtenOf(used, unitFrom!).name}.`),
-    ...(sorted ? [`The lines are in the order of "${sorted.title}", whatever unit each of them has. So the first one need not be the most.`] : []),
-  ]
+  const first = [...columns, ...hidden].find(({ from }) => by !== undefined && ('key' in by ? 'key' in from && from.key === by.key : 'formula' in from && from.formula === by.formula))
+  return ([['unit', 'unitFrom', 'a unit'], ['currency', 'currencyFrom', 'a currency']] as const).flatMap(([word, at, one]) => {
+    const open = columns.filter((column) => column[at] !== undefined)
+    return [
+      ...open.filter((column) => !shown.has(column[at]!)).map((column) => `Each line of "${column.title}" has ${one} of its own, and this answer does not show it: it stands in ${writtenOf(used, column[at]!).name}.`),
+      ...(first?.[at] === undefined ? [] : [`${IN_ORDER_OF} "${first.title}", whatever ${word} each of them has. So the first one need not be the most.`]),
+    ]
+  })
+}
+
+/** Which column names the unit or the currency of another one, so that an answer of a single row can write "93.94 EUR". */
+export function withNamesFor(columns: readonly CheckedColumn[], keys: CheckedQuestion['keys']): CheckedColumn[] {
+  const wanted = new Set(columns.flatMap(({ unitFrom, currencyFrom }) => unitFrom ?? currencyFrom ?? []))
+  return columns.map((column) => {
+    const key = 'key' in column.from ? keys[column.from.key] : undefined
+    return key?.kind === 'field' && wanted.has(key.field) ? { ...column, namesFor: key.field } : column
+  })
 }

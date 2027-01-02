@@ -29,6 +29,7 @@ export { fold, inWords, isFormOf, Question, sayWords, wordsOf, type Term } from 
 export { EVERY_TIME, type History, historyOf, saysHowLong } from './histories.ts'
 export { CHOSEN_BY, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, isDay, LEFT_OUT, ONE_CURRENCY, OWN_NAMES } from './slips.ts'
 export { type FlagColumn, flagsUnsaid, type KindColumn, kindsBehind, kindsCounted, kindsIn, valueSaid, wordsApart, wordsLeft } from './kinds.ts'
+export { IN_ORDER_OF, ONE_UNIT } from './units.ts'
 export { type LedElsewhere, ledElsewhere, numberOfRows } from './of-the-company.ts'
 export { type InPlaceOf, inPlaceOfNames } from './closed-names.ts'
 export { type CodeChosen, codesChosen } from './codes-chosen.ts'

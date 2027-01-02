@@ -8970,6 +8970,8 @@
   "dataAnswer.says.countedAlways": "全期間の集計: {{numbers}}。質問の期間は {{of}} の行の選択にのみ使われます。",
   "dataAnswer.says.countedMore": "ここでは {{of}} のすべての行を集計しています。社内のほとんどの数値は {{where}} の行だけを対象にします。",
   "dataAnswer.says.countedNumbers": "ここでは {{of}} の異なる「{{field}}」をそれぞれ数えます。「{{thing}}」の1件に2つ含まれる場合は、2回と数えます。",
+  "dataAnswer.says.currencyHidden": "「{{number}}」は行ごとに通貨が異なりますが、この回答には通貨が表示されていません。通貨は「{{column}}」にあります。",
+  "dataAnswer.says.currencyOrder": "行は各行の通貨に関係なく「{{number}}」の順に並んでいます。そのため、先頭の行の金額が最も高いとは限りません。",
   "dataAnswer.says.databaseHides": "データベースは、この接続に {{columns}} の内容を表示しません。代わりに「xxxx」などの別の値を返します。",
   "dataAnswer.says.databaseMayHide": "データベースは {{columns}} の代わりに、0 や「xxxx」などの別の値を返すことがあります。ここでそうしたかどうかは示されません。",
   "dataAnswer.says.databaseShows": "データベース自体のルールにより、この接続には {{tables}} の一部の行しか表示されません。ほかにも行がある可能性があり、ここでは数えられていません。",

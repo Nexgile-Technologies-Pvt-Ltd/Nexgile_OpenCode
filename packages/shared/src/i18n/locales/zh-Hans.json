@@ -8970,6 +8970,8 @@
   "dataAnswer.says.countedAlways": "按所有天数统计：{{numbers}}。问题中的时间范围只用于在 {{of}} 的各行中选择。",
   "dataAnswer.says.countedMore": "{{of}} 的所有行都计入这里。公司的大多数数字只计入满足 {{where}} 的行。",
   "dataAnswer.says.countedNumbers": "这里统计“{{of}}”中每个不同的“{{field}}”。一条“{{thing}}”可以有两个，此时会计算两次。",
+  "dataAnswer.says.currencyHidden": "“{{number}}”的每一行都有自己的货币，而此回答没有显示。货币在“{{column}}”中。",
+  "dataAnswer.says.currencyOrder": "各行按“{{number}}”排序，不考虑每行的货币。因此第一行的金额不一定最高。",
   "dataAnswer.says.databaseHides": "数据库不会向此连接显示 {{columns}} 中的内容，而是用其他内容代替，例如“xxxx”。",
   "dataAnswer.says.databaseMayHide": "数据库可能用其他内容（例如 0 或“xxxx”）代替 {{columns}} 中的值，并且不会说明这里是否这样做了。",
   "dataAnswer.says.databaseShows": "数据库按照自身的规则，只向此连接显示 {{tables}} 的部分行。可能还有其他行，这里没有计入。",

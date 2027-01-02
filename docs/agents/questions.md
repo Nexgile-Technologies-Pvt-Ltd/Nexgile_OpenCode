@@ -383,6 +383,10 @@ fields:
 A number over a thing finds the order through the links of the map, and changes each line with the rate of its day. Each row has to lead to one order, and in one way. A question that adds these amounts up
 itself has to join that table and take one currency, or group by it. Without this word nobody knows that the amounts are in two currencies, and they would be added up as they are.
 
+**The largest ones.** A list is not refused, because nothing is added up in it. Still `ORDER BY net_amount DESC` puts 90,000 yen above 900 euros, and the first line is not the largest order. So the answer says that its lines are
+in the order of the amount, whatever currency each of them is in, also when the amount itself is not shown. And when it shows the amounts without their currency, it says in which column the currency stands. To find the largest
+ones, choose one currency in `WHERE`, or take a number of the company that changes all of them into one. The same holds for [quantities in several units](#several-units).
+
 ## A condition over rows
 
 The conditions of `rows`, `where` and `known` are written in the [language of the expressions](expressions.md), with two differences: the name of a

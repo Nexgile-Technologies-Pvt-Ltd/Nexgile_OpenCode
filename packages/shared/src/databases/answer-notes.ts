@@ -181,6 +181,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.unitHidden', isBeside: true, is: /^Each line of "(.+)" has a unit of its own, and this answer does not show it: it stands in (.+)\.$/, read: ([, number, column]) => ({ number: number!, column: column! }) },
   { key: 'dataAnswer.says.unitOrder', isBeside: true, is: /^The lines are in the order of "(.+)", whatever unit each of them has\. So the first one need not be the most\.$/, read: ([, number]) => ({ number: number! }) },
+  { key: 'dataAnswer.says.currencyHidden', isBeside: true, is: /^Each line of "(.+)" has a currency of its own, and this answer does not show it: it stands in (.+)\.$/, read: ([, number, column]) => ({ number: number!, column: column! }) },
+  { key: 'dataAnswer.says.currencyOrder', isBeside: true, is: /^The lines are in the order of "(.+)", whatever currency each of them has\. So the first one need not be the most\.$/, read: ([, number]) => ({ number: number! }) },
   {
     key: ([, , unit]) => (unit === undefined ? 'dataAnswer.says.unitUnsaidEach' : 'dataAnswer.says.unitUnsaid'), isBeside: true,
     is: /^"(.+)" is counted in (?:the unit that "(?:.+)" names in each row|(.+)), and nobody has said in what "(.+)" is counted\. So what is worked out of both can be wrong\.$/, read: ([all, known, unit, other]) => ({ known: known!, other: other!, ...(unit === undefined ? { column: /in the unit that "(.+?)" names in each row/.exec(all!)![1]! } : { unit }) }),

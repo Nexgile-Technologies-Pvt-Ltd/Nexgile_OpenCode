@@ -1893,11 +1893,17 @@ test('how many there are, and of what amount: the currency of the one is not the
   }
 })
 
-test('amounts of one currency: the model hears once what has all of them, and the card says what is left out', async () => {
+/** One invoice is in dollars, and the map knows which column says so. */
+async function inTwoCurrencies(): Promise<void> {
+  // what people approved already is not decided a second time
+  if ((await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields.amount.currency_field !== undefined) return
   await w.erpShop.admin.query("update sales.invoices set money = 'USD' where no = 1")
   const { fields } = ENTRIES['object/invoice'] as unknown as { fields: Record<string, { currency?: string }> }
   const { currency: _, ...amount } = fields.amount!
   await w.change('object/invoice', { fields: { ...fields, amount: { ...amount, currency_field: 'money' }, money: { type: 'string', description: 'Its currency.', agents_may: ['show', 'group'] } } })
+}
+test('amounts of one currency: the model hears once what has all of them, and the card says what is left out', async () => {
+  await inTwoCurrencies()
   const inEuros = withMap({ query: "SELECT sum(amount) AS total FROM invoice WHERE money = 'EUR'", no_check: 'One way.' })
   model.reset(first([inEuros], [inEuros]))
   const { card } = (await ask('What is the sum of all invoices?')).answer!
@@ -1905,6 +1911,35 @@ test('amounts of one currency: the model hears once what has all of them, and th
   expect(told()).toContain(`${says} When only these were asked for, count again as it is.`)
   expect(card).toMatchObject({ value: euros(INVOICES.filter((_, n) => n > 0).reduce((sum, { cents }) => sum + cents, 0)), says: [says] })
   expect(model.asked).toHaveLength(2)
+})
+
+test('the largest invoice of several currencies: the model hears once that the order is none of value, and the card says it when the model stays with it', async () => {
+  await inTwoCurrencies()
+  const largest = (where = '') => withMap({ query: `SELECT no, amount FROM invoice ${where}ORDER BY amount DESC LIMIT 1`, row: 'first', label_column: 'no', value_column: 'amount', no_check: 'One way.' })
+  const [hidden, says] = ['Each line of "amount" has a currency of its own, and this answer does not show it: it stands in money.', 'The lines are in the order of "amount", whatever currency each of them has. So the first one need not be the most.']
+  model.reset(first([largest()], [largest("WHERE money = 'EUR' ")]))
+  const chosen = (await ask('What is our largest invoice?')).answer!.card!
+  expect(told()).toContain(`${says} The largest are wanted of one alone: choose it in WHERE and say which one in because.`)
+  expect([chosen.unit, (chosen.says ?? []).filter((one) => one === hidden || one === says)]).toEqual(['EUR', []])
+
+  model.reset(first([largest()], [largest()]))
+  const kept = (await ask('Which invoice is the largest one?')).answer!.card!
+  expect(model.asked).toHaveLength(2)
+  expect([kept.unit, kept.says]).toEqual([null, [hidden, says]])
+
+  // the query has the currency, and the card says the one of its row, whatever the model writes
+  const shown = async (question: string, more: object) => {
+    const beside = withMap({ query: 'SELECT no, money, amount FROM invoice WHERE no < 3 ORDER BY no', value_column: 'amount', label_column: 'no', no_check: 'One way.', ...more })
+    model.reset(first([beside], [beside]))
+    const { unit, points } = (await ask(question)).answer!.card!
+    return [unit, points?.labels]
+  }
+  const labels = ['1 · USD', '2 · EUR']
+  expect(await shown('What was our very first invoice?', { row: 'first', unit: 'EUR' })).toEqual(['USD', labels])
+  expect(await shown('What was the second one?', { row: 'last' })).toEqual(['EUR', labels])
+  expect(await shown('What are the first two invoices?', { row: 'all', unit: 'EUR' })).toEqual([null, labels])
+  // nothing in the answer says it, so what the model writes is its guess
+  expect((await shown('And without their currency?', { query: 'SELECT no, amount FROM invoice WHERE no < 3 ORDER BY no', row: 'first', unit: 'EUR' }))[0]).toBeNull()
 })
 
 test('the map knows no currency: what the rows are is no unit of their amounts, and stays one of their count', async () => {
