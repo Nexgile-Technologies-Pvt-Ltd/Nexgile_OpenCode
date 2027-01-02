@@ -189,6 +189,20 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await choice(page, 'sources-least').selectOption('0.95')
   await choice(page, 'sources').selectOption('try_again')
   await expect(choice(page, 'sources-least')).toHaveValue('0.95')
+  // How many messages of agents one person gets: with the first choice three, and whoever is left out has to be a domain, an address or a phone number
+  await expect(choice(page, 'messages-most')).toHaveCount(0)
+  await choice(page, 'messages').selectOption('refuse')
+  await expect(choice(page, 'messages-most')).toHaveValue('3')
+  await choice(page, 'messages-most').selectOption('5')
+  await expect(card(page, 'messages')).toContainText(en('studio.contentRules.messages.except.none'))
+  await page.locator('[data-rules-change="messages-except"]').click()
+  await page.locator('[data-rules-lines="messages-except"]').fill('Example.com\nour own people')
+  await page.locator('[data-rules-save]').click()
+  await expect(page.locator('[data-rules-problem]')).toHaveText(en('studio.contentRules.messages.except.wrong').replace('{{word}}', 'our own people'))
+  await page.locator('[data-rules-lines="messages-except"]').fill('Example.com\nexample.com\n\n+49 30 1234567')
+  await saveDialog(page)
+  await expect(card(page, 'messages').getByRole('listitem')).toHaveText(['example.com', '+49 30 1234567'])
+  await expect(choice(page, 'messages')).toHaveValue('refuse')
   // What an answer says was done is a rule beside it
   await expect(choice(page, 'what-was-done')).toHaveValue('agents')
   await choice(page, 'what-was-done').selectOption('say_so')
@@ -219,7 +233,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   expect(written).toMatchObject({
     content: {
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
-      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' },
+      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com', '+49 30 1234567'] },
     },
     checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] }, outside: { places: ['e2b'] },
   })

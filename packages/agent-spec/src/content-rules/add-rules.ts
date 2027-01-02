@@ -3,6 +3,7 @@ import { joinSenseRules, senseRuleOf } from './fit.ts'
 import { joinJudged, JUDGED_LIMITS, judgedRulesOf, writeJudged } from './judged/format.ts'
 import type { OrganizationRules } from './rules.ts'
 import { FOLLOWS, joinSeverities, SEVERITIES } from './severity.ts'
+import { joinMessagesRules, messagesRuleOf } from './messages-to-one.ts'
 import { joinSourcesRules, joinWorkRules, sourcesRuleOf, workRuleOf } from './sources.ts'
 import {
   CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, joinHiddenAs, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
@@ -65,13 +66,18 @@ function hiddenAsOf(a: Content, b: Content): Content['hiddenAs'] {
   return said({ date: a.hiddenAs?.date || b.hiddenAs?.date ? date : undefined, link: a.hiddenAs?.link || b.hiddenAs?.link ? link : undefined })
 }
 
+function messagesOf(a: NonNullable<Content['messagesToOne']>, b: NonNullable<Content['messagesToOne']>): Content['messagesToOne'] {
+  const { most, over, except } = joinMessagesRules(messagesRuleOf(a), messagesRuleOf(b))!
+  return { most, over, ...(except.length > 0 && { except: [...except] }) }
+}
+
 /**
  * `more` adds to `rules`. A rule or a subject whose name is there already stays as it is: somebody may have changed it on purpose. What would let more
  * through (`readable`, `shownToPeople`) and what belongs to one company alone (`classes`, `checks`, `models`, `memory`, `outside`, `clouds`) is not taken from `more`.
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, whatWasDone: ______________, messagesToOne: _______________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
@@ -94,6 +100,7 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
     sources: a.sources && b.sources ? joinSourcesRules(sourcesRuleOf(a.sources), sourcesRuleOf(b.sources))! : (a.sources ?? b.sources),
     whatWasDone: a.whatWasDone && b.whatWasDone ? joinWorkRules(workRuleOf(a.whatWasDone), workRuleOf(b.whatWasDone))! : (a.whatWasDone ?? b.whatWasDone),
     everyQuestion: a.everyQuestion && b.everyQuestion ? joinWorkRules(workRuleOf(a.everyQuestion), workRuleOf(b.everyQuestion))! : (a.everyQuestion ?? b.everyQuestion),
+    messagesToOne: a.messagesToOne && b.messagesToOne ? messagesOf(a.messagesToOne, b.messagesToOne) : (a.messagesToOne ?? b.messagesToOne),
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }), ...(rules.clouds && { clouds: rules.clouds }) }
 }

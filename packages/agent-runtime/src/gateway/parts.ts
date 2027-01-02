@@ -14,6 +14,7 @@ import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { ReleaseIndex } from '../search/index.ts'
+import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
@@ -325,6 +326,8 @@ export interface GatewayParts {
   whyNotTo?: WhyNotTo
   /** Who has said no to what agents do with them. Without it, nobody has. */
   saidNo?: Pick<SaidNoLook, 'holds'>
+  /** Who gets what an action sends, for the rule that counts that over all agents. Without it, nobody counts. */
+  messagesToOne?: Pick<MessagesToOne, 'of'>
   /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
   classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */

@@ -4123,6 +4123,12 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: This would go out to somebody who has said that no agent writes to them. It stands in the list of the area under no. 4, 12. Only a person may do it."
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. Somebody who would get it has had enough messages from agents within 24 hours.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: Somebody who would get this has had 5 messages from agents within 24 hours (bills: 5). No. 4 does not go out."
+,
+  
 "action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
@@ -8437,6 +8443,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: Das ginge an eine Person, die gesagt hat, dass ihr kein Agent schreibt. Es steht in der Liste des Bereichs unter Nr. 4, 12. Nur ein Mensch darf es tun."
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Jemand, der es bekäme, hat in 24 Stunden schon genug Nachrichten von Agenten bekommen.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Eine Person, die das hier bekäme, hat in 24 Stunden schon 5 Nachrichten von Agenten bekommen (bills: 5). Nr. 4 geht nicht hinaus."
 ,
   
 "action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.

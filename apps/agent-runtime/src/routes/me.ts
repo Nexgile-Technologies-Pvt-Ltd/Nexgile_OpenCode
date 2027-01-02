@@ -8,7 +8,7 @@ import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVE
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
 import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
-import { FIT_AWAY, FIT_RULES, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, JUDGED_AWAY, type JudgedRules, nameOfQuestion, questionOf, SEVERAL_TOPICS, SEVERITIES, severityOfQuestion, type SeverityRules, SURENESS } from '@nexgile/agent-spec/content-rules'
+import { FIT_AWAY, FIT_RULES, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, JUDGED_AWAY, type JudgedRules, MESSAGES_OVER, nameOfQuestion, questionOf, SEVERAL_TOPICS, SEVERITIES, severityOfQuestion, type SeverityRules, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { INFORMATION_CLASSES, isRestricted, needsOf, unmarkedClass } from '@nexgile/agent-spec/classes'
 import { BELOW } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -126,6 +126,8 @@ const Content = z.object({
   whatWasDone: z.object({ below: z.enum(BELOW) }).nullable(),
   /** Every question and every wish of whoever wrote has to be in the answer. Null: no rule asks for that, and a package can. */
   everyQuestion: z.object({ below: z.enum(BELOW) }).nullable(),
+  /** So many messages one person gets from all agents within 24 hours, what follows from the next one on, and whose are not counted. Null: nobody counts them, or the area does not have the part `organization_rules`. */
+  messagesToOne: z.object({ most: z.number().int(), over: z.enum(MESSAGES_OVER), except: z.array(z.string()) }).nullable(),
   /** The topics about which the agents of this area speak alone: a text has to fit each of these lists. Empty: about everything, or the area does not have the part `organization_rules`, and then nobody holds the rule. */
   onlyTopics: z.array(TopicList),
   /** What becomes of texts without sense. Null: nobody looks for them. */
@@ -198,7 +200,7 @@ const Content = z.object({
     /** Of the version that holds. */
     number: z.int(),
     /**
-     * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`,
+     * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`, `notKept.<kind>`, `sources`, `messagesToOne`,
      * `sense`, `severity.then.high`, `severity.of.email`, and `own.0`, `topics.2`, `onlyTopics.0`, `judged.questions.3` or `judged.own.1` for their place in the list, and `classes.protected`. Every other line is the area's own.
      */
     from: z.array(z.string()),
@@ -352,9 +354,9 @@ export const meRoutes = [
       const holdsRules = hasFeature(runtime.settings, area, 'organization_rules')
       const ofArea = runtime.areaSettings.of(area, 'content')
       const content = holdsRules ? ofArea : withoutChosen(ofArea)
-      const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources, whatWasDone, everyQuestion } = content
+      const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources, whatWasDone, everyQuestion, messagesToOne } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, ...testsOf(runtime, area), content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, whatWasDone: hasFeature(runtime.settings, area, 'answer_sources') ? whatWasDone : null, everyQuestion: hasFeature(runtime.settings, area, 'answer_sources') ? everyQuestion : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, ...testsOf(runtime, area), content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, whatWasDone: hasFeature(runtime.settings, area, 'answer_sources') ? whatWasDone : null, everyQuestion: hasFeature(runtime.settings, area, 'answer_sources') ? everyQuestion : null, messagesToOne: holdsRules && messagesToOne ? { ...messagesToOne, except: [...messagesToOne.except] } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
     },
   }),
 ]

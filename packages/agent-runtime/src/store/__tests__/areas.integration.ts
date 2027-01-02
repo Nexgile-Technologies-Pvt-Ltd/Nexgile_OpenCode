@@ -2203,6 +2203,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   saidNoOf: { call: (tx) => store.saidNoOf(tx, ['print']), answer: [] },
   endSaidNo: { call: (tx) => store.endSaidNo(tx, 1, PERSON, at), answer: undefined },
   deleteOldSaidNo: { call: (tx) => store.deleteOldSaidNo(tx, new Date('2100-01-01')), answer: 0 },
+  lockMessagesTo: { call: (tx) => store.lockMessagesTo(tx, ['print']), answer: undefined },
+  addMessagesTo: { call: (tx, ids) => store.addMessagesTo(tx, { attemptId: ids.attemptId, prints: ['print'], answers: null, at }).then(() => 'put', (err: { errno?: string }) => err.errno), answer: '23503' },
+  messagesTo: { call: (tx) => store.messagesTo(tx, { prints: ['print'], since: new Date(0), own: null }), answer: [] },
+  hasAnswered: { call: (tx, ids) => store.hasAnswered(tx, { prints: ['print'], answers: ids.runId, own: null }), answer: false },
+  deleteOldMessagesToOne: { call: (tx) => store.deleteOldMessagesToOne(tx, new Date('2100-01-01')), answer: undefined },
   takeMarkSeals: { call: (tx) => store.takeMarkSeals(tx, { keys: ['k1'], after: null, limit: 10 }), answer: [] },
   putMarkSeal: { call: (tx) => store.putMarkSeal(tx, { number: 1, mark: 1, kind: 'email', ciphertext: new Uint8Array([9]), keyId: 'k9' }, ['print']), answer: undefined },
   listMarksOf: { call: (tx) => store.listMarksOf(tx, 1), answer: [] },
@@ -3279,6 +3284,7 @@ beforeAll(async () => {
     await store.writePackageUses(tx, [{ package: 'refunds', used: 'credit-check', range: '^3.2', releaseId }])
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
     await store.addAttempt(tx, attemptIn(runId, 'attempt'))
+    await store.addMessagesTo(tx, { attemptId: 'attempt', prints: ['print'], answers: null, at })
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
     await store.addAmountInParts(tx, { attemptId: 'attempt', belongs: 'whose', currency: 'EUR', amount: '5', at })
     await store.addPlace(tx, { attemptId: 'attempt', belongs: 'whose', place: 'where', at })

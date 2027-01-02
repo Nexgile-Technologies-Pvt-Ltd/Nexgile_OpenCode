@@ -5,7 +5,7 @@
 
 import { type ClassRules, classRulesIn } from '@nexgile/agent-spec/classes'
 import {
-  AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
+  AllowedTopicSchema, BY_SEVERITY, kindOfException, MESSAGES_LIMITS, MESSAGES_OVER, type MessagesRule, messagesRuleOf, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
   onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
   type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN, type WorkRule, workRuleOf,
 } from '@nexgile/agent-spec/content-rules'
@@ -54,6 +54,8 @@ export interface ContentPolicy {
   whatWasDone: WorkRule | null
   /** What becomes of an answer that leaves out something that was asked. Null: nobody looks, unless an agent wants it. */
   everyQuestion: WorkRule | null
+  /** So many messages of agents one person gets within 24 hours, from all of them together. Null: nobody counts them. */
+  messagesToOne: MessagesRule | null
   /** What the agents speak about (GRD-5): a text of a person has to belong to a topic of each list. Empty: about everything. */
   onlyTopics: readonly OnlyTopics[]
   /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
@@ -93,6 +95,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   sources: null,
   whatWasDone: null,
   everyQuestion: null,
+  messagesToOne: null,
   onlyTopics: [],
   sense: null,
   severity: null,
@@ -218,6 +221,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     sources: sourcesIn(own(stored, 'sources')),
     whatWasDone: workIn(own(stored, 'whatWasDone')),
     everyQuestion: workIn(own(stored, 'everyQuestion')),
+    messagesToOne: messagesIn(own(stored, 'messagesToOne')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
     sense: senseIn(own(stored, 'sense')),
     severity: severityIn(own(stored, 'severity')),
@@ -275,6 +279,14 @@ function sourcesIn(value: unknown): SourcesRule | null {
   if (value === undefined || value === null) return null
   const [least, below] = [LeastSchema.safeParse(own(value, 'least')), BELOW.find((one) => one === own(value, 'below'))]
   return sourcesRuleOf({ ...(least.success && { least: least.data }), ...(below && { below }) })
+}
+function messagesIn(value: unknown): MessagesRule | null {
+  if (value === undefined || value === null) return null
+  const [most, over, except] = [own(value, 'most'), MESSAGES_OVER.find((one) => one === own(value, 'over')), own(value, 'except')]
+  return messagesRuleOf({
+    ...(typeof most === 'number' && Number.isInteger(most) && most >= 1 && most <= MESSAGES_LIMITS.most && { most }), ...(over && { over }),
+    ...(Array.isArray(except) && { except: except.filter((entry): entry is string => typeof entry === 'string' && kindOfException(entry) !== null) }),
+  })
 }
 function workIn(value: unknown): WorkRule | null {
   if (value === undefined || value === null) return null

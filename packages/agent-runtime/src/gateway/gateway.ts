@@ -25,7 +25,7 @@
  * (`undo`): that is an action of its own, and it goes through the same checks.
  */
 import type { DoorsOf } from '@nexgile/agent-connectors/proof'
-import { SAID_NO_CHECK, saidNoRefuses, saidNoWords } from '@nexgile/agent-spec/content-rules'
+import { MESSAGES_CHECK, type MessagesBefore, type MessagesRule, messagesWords, SAID_NO_CHECK, saidNoRefuses, saidNoWords } from '@nexgile/agent-spec/content-rules'
 import { type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, plainData, sentData } from '@nexgile/agent-spec/schema'
@@ -80,6 +80,7 @@ import { detailsOf, ONE_OF_SEVERAL, type SeveralFit, tellAgent } from './several
 import { momentsIn, type Taken, takenIn } from './taken.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
+import type { CountedMessages } from '../messages-to-one/index.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
@@ -696,7 +697,14 @@ export class Gateway implements ActionGateway {
     await this.personAccess(p, tool)
     await this.worker(p, tool, input.value)
     p.back = await this.back(p, tool)
-    const own = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
+    const counted = await this.countsFor(p, input)
+    const own: Claim = { ...this.claimOf(p, tool, input, who.timeZone), ...(counted && { messages: counted.use }) } // the key of 7 and the amounts of 10
+    const many = counted && (await this.manyMessages(p, counted.rule, own))
+    const isTooMany = many !== null && counted?.rule.over === 'refuse'
+    if (many && !isTooMany) {
+      asking.push(many)
+      input.checks.push(many)
+    }
     let claim = own
     const isLarge = this.needsApproval(p, tool, input, who.timeZone)
     let inParts = isLarge ? null : await this.inParts(p, tool, input, own, who.timeZone)
@@ -724,7 +732,7 @@ export class Gateway implements ActionGateway {
     let alike: LedgerAttempt | null = null
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
     const { afterRestore } = p.run
-    let looksFirst = isHeld || request.observationIds.length > 0 || afterRestore !== null
+    let looksFirst = isHeld || isTooMany || request.observationIds.length > 0 || afterRestore !== null
     if (looksFirst) await this.noteAsked(p)
 
     for (;; looksFirst = true) {
@@ -763,6 +771,7 @@ export class Gateway implements ActionGateway {
       const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore, doneBefore?.output ?? null))
       if (ended) return ended
 
+      if (isTooMany) throw new Refused('many_messages', many.reason!)
       if (request.observationIds.length >= MOST_OBSERVATIONS) {
         const most = MOST_OBSERVATIONS.toLocaleString('en-US')
         throw new Refused('unavailable', `This rests on ${most} answers of business systems or more, and nobody can look again at so many before something is changed. Do it for a part of the list at a time.`)
@@ -794,7 +803,8 @@ export class Gateway implements ActionGateway {
       const makesUpFor = this.madeUpFor(p, tool, own.key, earlier, who.timeZone)
       // what somebody has said yes to is not added up, and may go where nothing went before
       const { part: _, readsAlike, place, ...rest } = claim
-      const agreed: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
+      const others: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
+      const agreed = counted?.rule.over === 'refuse' ? others : withoutMost(others) // and what does not go out does not go out with a yes for something else
       const taken = await this.parts.ledger.claim(approval ? agreed : claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor)) // 10
       if (taken.kind === 'adds_up') { // somebody else was faster, and with theirs it is too much
         inParts = { before: taken.before, ...this.aboutParts(p, tool, input, who.timeZone)! }
@@ -804,6 +814,15 @@ export class Gateway implements ActionGateway {
       }
       if (taken.kind === 'elsewhere') { // somebody else was faster, and went to another place
         elsewhere = { ...taken.found, ...this.aboutPlace(p, tool, input, who.timeZone)! }
+        isHeld = true
+        await this.noteAsked(p)
+        continue
+      }
+      if (taken.kind === 'many_messages') { // somebody else was faster, and with theirs it is one too many
+        const tooMany = messagesFinding(counted!.rule, taken.before)
+        if (counted!.rule.over === 'refuse') throw new Refused('many_messages', tooMany.reason!)
+        asking.push(tooMany)
+        input.checks.push(tooMany)
         isHeld = true
         await this.noteAsked(p)
         continue
@@ -1266,6 +1285,22 @@ export class Gateway implements ActionGateway {
     return strangers.length > 0 ? reasons : reasons.filter((reason) => reason !== 'strangers')
   }
 
+  /** To whom this goes, where a rule counts what one person gets from all agents. What a person takes back is not counted. */
+  private async countsFor(p: Passage, { value }: CheckedInput): Promise<CountedMessages | null> {
+    if (!this.parts.messagesToOne || p.undoes !== null) return null
+    return this.parts.messagesToOne.of({ scope: p.request.scope, input: value, isTry: p.run.isTry })
+  }
+
+  /** Somebody who gets this has had as many messages as the rule lets go out. Whoever was asked about that has the last word, also when it is less meanwhile. */
+  private async manyMessages(p: Passage, rule: MessagesRule, { messages, scope: { areaId, runId }, requestKey }: Claim): Promise<CheckFinding | null> {
+    const before = await this.parts.ledger.hadMessages(areaId, messages!, { runId, requestKey })
+    if (before) return messagesFinding(rule, before)
+    const { approvalId } = p.request
+    const asked = approvalId === undefined || rule.over === 'refuse' ? null : await this.parts.approvals.get(areaId, approvalId)
+    const reason = asked?.request.checks?.find(({ check }) => check === MESSAGES_CHECK)?.reason
+    return reason ? { check: MESSAGES_CHECK, says: 'ask', reason } : null
+  }
+
   /** One agent writes. What a step of the workflow or a person does is no agent's. */
   private async right(p: Passage, tool: PreparedAction): Promise<void> {
     const { scope, agentId, calledBy = null } = p.request
@@ -1339,7 +1374,7 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : unfinished.some(asksPerson) ? 'letter-check' : unread.length > 0 ? 'address-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished }), ...(unread.length > 0 && { unread }), ...(several && isForOthers && { oneOf: several.all }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK && check !== MESSAGES_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.some(({ check }) => check === MESSAGES_CHECK) ? 'many-messages' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : unfinished.some(asksPerson) ? 'letter-check' : unread.length > 0 ? 'address-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished }), ...(unread.length > 0 && { unread }), ...(several && isForOthers && { oneOf: several.all }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }),
       together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && !several && answered.length === 0 && !takenBack && !readsAlike && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
@@ -1737,9 +1772,9 @@ export class Gateway implements ActionGateway {
   /** Writes down what was done without this ledger. `end` says so for the attempt. */
   private async wasDone({ request: { scope } }: Passage, claim: Claim, beside: ReturnType<Gateway['beside']>, end: (attempt: LedgerAttempt) => Promise<LedgerAttempt>): Promise<LedgerAttempt> {
     const { ledger } = this.parts
-    const taken = await ledger.claim({ ...claim, limits: claim.limits.map((limit) => ({ ...limit, max: NO_MAXIMUM })), ...(claim.part && { part: { ...claim.part, over: NO_MAXIMUM } }), ...(claim.place && { place: { ...claim.place, isAgreed: true } }) }, beside)
+    const taken = await ledger.claim({ ...withoutMost(claim), limits: claim.limits.map((limit) => ({ ...limit, max: NO_MAXIMUM })), ...(claim.part && { part: { ...claim.part, over: NO_MAXIMUM } }), ...(claim.place && { place: { ...claim.place, isAgreed: true } }) }, beside)
     if (taken.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: taken.attempt.attemptId })
-    if (taken.kind === 'over_limit' || taken.kind === 'adds_up' || taken.kind === 'elsewhere' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
+    if (taken.kind === 'over_limit' || taken.kind === 'adds_up' || taken.kind === 'elsewhere' || taken.kind === 'many_messages' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
     const attempt = taken.attempt as LedgerAttempt
     if (attempt.state === 'claimed') await ledger.send(scope.areaId, attempt.attemptId, { answerWithinMs: 0, seen: 0 })
     else if (attempt.state !== 'sent') return attempt
@@ -2310,6 +2345,10 @@ function takenBackSince(tool: PreparedAction, release: Pick<PreparedRelease, 'to
   if (traces.length === 0) return nobodyCanTell
   return { hasTrace: true, words: `But it shows ${traces.map((name) => `"${name}"`).join(' and ')}, which comes with the answer of the action. So it may have been done, and taken back since then: if so, it is not to be done.` }
 }
+
+const messagesFinding = (rule: MessagesRule, before: MessagesBefore): CheckFinding => ({ check: MESSAGES_CHECK, says: 'ask', reason: messagesWords(rule, before) })
+/** Goes out in any case, and is counted for the next. */
+const withoutMost = <C extends Pick<Claim, 'messages'>>(claim: C): C => (claim.messages ? { ...claim, messages: { ...claim.messages, most: null } } : claim)
 
 /**
  * The same work once more, after a person has taken it back. Each time has a key of its own: so it is done once, however many ask, and the

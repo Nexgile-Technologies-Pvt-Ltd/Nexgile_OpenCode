@@ -283,6 +283,7 @@ export interface ApprovalRequest {
    * The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package
    * asks too. With `judged` it is no server: a model has judged the text by a rule in words (GRD-4), and `askedBy` is `content-check`. `SAID_NO_CHECK` is
    * none either: somebody whom it is about has said no to it, and `askedBy` is `said-no` when nothing else asks.
+   * So is `MESSAGES_CHECK`: somebody who gets it has had many messages from agents, and `askedBy` is `many-messages`.
    */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway' | 'judged'>>
   /**

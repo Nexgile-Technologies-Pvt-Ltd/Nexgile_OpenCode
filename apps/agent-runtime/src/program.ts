@@ -25,6 +25,7 @@ import { SignsOfLife } from '@nexgile/agent-runtime/signs'
 import { StoredCaseFiles, tellsOfHarm, tellsOfRules } from '@nexgile/agent-runtime/people'
 import { MadeUpPictures, type PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { ProtectKeys } from '@nexgile/agent-runtime/protect'
+import { MessagesToOne } from '@nexgile/agent-runtime/messages-to-one'
 import { SaidNoDesk, SaidNoLook } from '@nexgile/agent-runtime/said-no'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { Translator } from '@nexgile/agent-runtime/translations'
@@ -750,11 +751,12 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const observations = new StoredObservations({ store, keys: settings.encryptionKeys, daysOf: (area) => areaSettings.of(area, 'observationDays') })
     const saidAmounts = new SaidAmounts({ store, keys: settings.encryptionKeys, observations, files: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }) })
     const saidNo = new SaidNoLook({ store, keys: settings.encryptionKeys, content, observations })
+    const messagesToOne = new MessagesToOne({ store, keys: settings.encryptionKeys, content, policyOf: (...args) => policies.of(...args), isOn: (area) => hasFeature(settings, area, 'organization_rules') })
     const calculations = new StoredCalculations({ desk: code, store, keys: settings.encryptionKeys, clock, files, observations })
     const { repairs, part: repairsPart } = createRepairs({ settings, store, clock, engine, connectors, secrets, accounts: areaAccess, stops, isMadeUp: Boolean(tape) || options.inTest !== undefined, log }, options.repairTimes)
     const openAgents: OpenAgents = new OpenAgents((id) => streams.endOfAgent(id))
     const visitorProofs = createVisitorProofs({ settings, areaSettings, store, clock, releases, mailer, designs: mailDesigns, log })
-    const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, taken: new TakenFromTexts({ store, clock, approvals, said: saidAmounts, writtenIn: (areaId) => areaSettings.of(areaId, 'writing') }), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: settings.encryptionKeys, approvals, observations, said: saidAmounts }), saidNo, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, log, time })
+    const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, taken: new TakenFromTexts({ store, clock, approvals, said: saidAmounts, writtenIn: (areaId) => areaSettings.of(areaId, 'writing') }), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: settings.encryptionKeys, approvals, observations, said: saidAmounts }), saidNo, messagesToOne, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, log, time })
     const documentRecords = createDocumentRecords({ settings, areaSettings, store, seals: knowledge.recordSeals, there: knowledge.there, outside: indexes, gateway, releases, stops, clock, log })
     const computers = new StoredComputers({
       store, objects, clock, keys: settings.encryptionKeys, record, content, whyNotTo, stops, approvals, questions, operators: recoveries, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, outside: outsidePlaces, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),

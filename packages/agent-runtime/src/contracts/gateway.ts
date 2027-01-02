@@ -184,6 +184,7 @@ export const REFUSALS = {
   data_changed: 'What the decision rests on has changed since it was read',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   over_limit: 'The limit does not leave this amount',
+  many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',
   unavailable: 'A check could not be made, so nothing is allowed',
   cannot_undo: 'This action cannot be taken back',
 } as const

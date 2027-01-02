@@ -447,6 +447,7 @@ const TABLES: Record<string, string> = {
   try_worlds: 'x.case_id = $case',
   amounts_in_parts: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
   known_places: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
+  messages_to_one: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
 }
 const whereOf = (table: string, scope: RunScope): string => TABLES[table]!.replaceAll('$run', `'${scope.runId}'`).replaceAll('$case', `'${scope.caseId}'`)
@@ -675,6 +676,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'outside_people.session_hash': 'a digest of random numbers',
   'amounts_in_parts.*': 'how much went out without a yes, and for whom only as a digest that nobody can make without a secret of the program',
   'known_places.*': 'when something went to a place, and which place and for whom only as digests that nobody can make without a secret of the program',
+  'messages_to_one.*': 'who got something from an agent, only as a digest with a key of the installation, and when: it goes after two days',
   'limit_reservations.*': 'how much of a limit was used',
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
   'budgets.*': 'how much of a budget was used',

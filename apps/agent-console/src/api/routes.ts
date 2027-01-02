@@ -235,6 +235,11 @@ export interface ApiRoutes {
         everyQuestion: {
           below: "person" | "say_so" | "try_again"
         } | null
+        messagesToOne: {
+          most: number
+          over: "ask" | "refuse"
+          except: Array<string>
+        } | null
         onlyTopics: Array<{
           topics: Array<{
             name: string

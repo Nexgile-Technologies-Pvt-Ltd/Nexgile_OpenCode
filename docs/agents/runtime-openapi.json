@@ -2771,6 +2771,36 @@
                             "below"
                           ]
                         },
+                        "messagesToOne": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "most": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "over": {
+                              "type": "string",
+                              "enum": [
+                                "ask",
+                                "refuse"
+                              ]
+                            },
+                            "except": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "most",
+                            "over",
+                            "except"
+                          ]
+                        },
                         "onlyTopics": {
                           "type": "array",
                           "items": {
@@ -5451,6 +5481,7 @@
                         "sources",
                         "whatWasDone",
                         "everyQuestion",
+                        "messagesToOne",
                         "onlyTopics",
                         "sense",
                         "severity",

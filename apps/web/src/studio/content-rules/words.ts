@@ -52,6 +52,8 @@ export const leastWord = (t: TFunction, least: string): string => (Number(least)
 export const workWord = (t: TFunction, below: string): string => (below === 'say_so' ? t('studio.contentRules.work.saySo') : belowWord(t, below))
 /** The same for an answer that leaves out something that was asked. */
 export const askedWord = (t: TFunction, below: string): string => (below === 'say_so' ? t('studio.contentRules.asked.saySo') : belowWord(t, below))
+/** What follows when one person has had enough messages of agents. */
+export const overWord = (t: TFunction, over: string): string => t(`studio.contentRules.messages.${over}`, { defaultValue: over })
 export const belowWord = (t: TFunction, below: string): string => t(`studio.contentRules.sources.then.${below}`, { defaultValue: below })
 
 /** A maker or a place that this page does not know has its id. */
@@ -132,6 +134,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   // whoever hides a date and does not say how hides all of it
   if (value === null && part === 'hidden_as') return t(`studio.contentRules.hiddenAs.${what}.whole`)
   if (value === null && (part === 'sources' || part === 'sources_below' || part === 'what_was_done' || part === 'every_question')) return t('studio.contentRules.sources.agents')
+  if (value === null && (part === 'messages' || part === 'messages_over')) return t('studio.contentRules.areasDecide')
   if (value === null && part === 'class_unmarked') return t('studio.contentRules.classes.noClass')
   if (value === null && part.startsWith('class')) return t('studio.contentRules.difference.notNamed')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
@@ -146,6 +149,8 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'sources_below': return belowWord(t, value)
     case 'what_was_done': return workWord(t, value)
     case 'every_question': return askedWord(t, value)
+    case 'messages': return formatNumber(Number(value))
+    case 'messages_over': return overWord(t, value)
     case 'only_topic': return t('studio.contentRules.difference.allowed')
     case 'only_topics': case 'sense': return fitWord(t, 'then', value)
     case 'only_topics_sure': return fitWord(t, 'sure', value)
@@ -303,6 +308,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('what_was_done')) words.push(t('studio.contentRules.summary.work'))
   if (has('every_question')) words.push(t('studio.contentRules.summary.asked'))
+  if (has('messages', 'messages_over', 'messages_except')) words.push(t('studio.contentRules.summary.messages'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   if (has('outside_places', 'outside_place')) words.push(t('studio.contentRules.summary.runs'))
   if (has('clouds', 'cloud_service')) words.push(t('studio.contentRules.summary.clouds'))

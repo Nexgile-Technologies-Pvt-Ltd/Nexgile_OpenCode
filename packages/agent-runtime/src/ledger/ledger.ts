@@ -14,7 +14,7 @@
  * each other.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type PartsBefore, type PartUse, type PlaceUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type MessagesSent, type MessagesUse, type PartsBefore, type PartUse, type PlaceUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
   addDoneThings,
@@ -63,6 +63,7 @@ import { forgottenKeys } from './forgotten.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey, spelled } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
+import { addMessages, tooManyBefore } from './messages.ts'
 import { isTooMuch, Parts, type RequestOf } from './parts.ts'
 import { type Elsewhere, Places } from './places.ts'
 import { canBeOne, readDigests } from './reads-alike.ts'
@@ -199,6 +200,10 @@ export class PostgresLedger implements Ledger {
       const found = await this.places.go(tx, mine.id, claim.place, at, claim.place.isAgreed === true)
       if (found) throw new Without({ kind: 'elsewhere', found })
     }
+    if (claim.messages) {
+      const before = await addMessages(tx, mine.id, claim.messages, at, { runId, requestKey: claim.requestKey })
+      if (before) throw new Without({ kind: 'many_messages', before })
+    }
     return attempt
   }
 
@@ -211,6 +216,11 @@ export class PostgresLedger implements Ledger {
   /** Why somebody has to be asked where this one (`own`) goes. Null: it went there before. It is no promise: `claim` looks again. */
   async goesElsewhere(areaId: string, place: PlaceUse, own: RequestOf): Promise<Elsewhere | null> {
     return this.store.inArea(areaId, (tx) => this.places.elsewhere(tx, place, this.now(), own), 'ledger.places_before')
+  }
+
+  /** What somebody who gets this one has had before, when that is as much as the rule lets go out. Null: it can go out. It is no promise: `claim` looks again. */
+  async hadMessages(areaId: string, messages: MessagesUse, own: RequestOf): Promise<MessagesSent | null> {
+    return this.store.inArea(areaId, (tx) => tooManyBefore(tx, messages, this.now(), own), 'ledger.had_messages')
   }
 
   /** Who has this key now, without taking it: what `claim` would answer when it is not free, or when another one reads like it. Null: it is free. */

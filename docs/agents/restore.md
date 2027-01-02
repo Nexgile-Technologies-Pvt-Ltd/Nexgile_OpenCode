@@ -269,6 +269,7 @@ What was taken away and given again since, or the other way round, stays as the 
 | Personal data that the Runtime could not delete again | The list names it with the reason, such as a hold for a legal case. Do [`record find` and `record forget`](record.md#when-a-person-asks-for-their-data) for it |
 | [Requests of people](requests-of-people.md) | They are as they were in the copy: what was deleted since is there again, and one that came since is gone. The report in Studio and the files that you saved name each with its number and its days. Press **Look again** in those that are open, and note those that were over since once more |
 | The [memory of agents](memory.md#a-memory-service-of-another-company) at a service of another company | The page Memory says what the two places do not both have |
+| [Messages to one person](messages-to-one.md) | What went out since the copy is not counted, so on the first day somebody can get more than the rule says |
 | The [rules of the whole organization](content-rules.md) | A newer version comes from Studio again by itself. One that came from a file has to be taken again |
 | [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |
 

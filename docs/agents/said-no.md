@@ -18,6 +18,8 @@ The list is the page **Who has said no to agents** in the Console (`areas/<area>
 
 Somebody can have said no to more than one of these. Then the strictest holds.
 
+**Somebody who only gets too much** has not said no: [how many messages one person gets](messages-to-one.md) is a rule of its own.
+
 **Which one for somebody who wants no advertising but still gets invoices?** "No program decides about them alone": a person sees each letter before it goes out. "No agent writes to them" would refuse the invoice too.
 
 ## Write it down
