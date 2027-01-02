@@ -23,6 +23,7 @@
  *   opens the workspace page on the project and the item is read. Playwright's permissions differ between browsers:
  *   the test grants `notifications` in each project and checks the browser notification where the page sees it
  *   granted: Chromium (through the Permissions API, see the test) and Firefox; Playwright's WebKit is skipped.
+ *   A hidden tab that hears of nine at once shows three, and one for all.
  * - Isolation: another person's notification, and one of an organisation the person left, are not in their bell or
  *   inbox (the person's own there: their notice and PLT-04's `member.joined` for the member they added).
  * - Leaving pages while the bell, the toaster and the notification runtime still load (their code held back 1.5 s)
@@ -39,6 +40,7 @@ import type { BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { NotificationItem, Workspace } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { pageOverWay } from './support/dead-lines.ts'
 import { deleteOrg, expect, signedInRequestContext, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/notifications.ts'
@@ -479,6 +481,40 @@ test('hidden tabs: one browser notification across three tabs; clicking it opens
     // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
     await page.close()
     await deleteWorkspaces(org)
+  }
+})
+
+test('a hidden tab whose network comes back after a night: three browser notifications, and one for all the others that leads to the inbox', async ({ browser, page: own, org, browserName }) => {
+  const way = await pageOverWay(browser, await own.context().storageState())
+  const { page } = way
+  try {
+    await page.context().grantPermissions(['notifications']).catch(() => {})
+    await page.addInitScript(recordingNotifications, { askPermissionsApi: browserName === 'chromium' })
+    await noEmail(own, 'git.token_expiring')
+    const opened = page.waitForResponse(STREAM)
+    await openAgents(page, org)
+    await opened
+    await holds(() => page.evaluate(() => typeof Notification), 'function', 200, 'the page has notifications')
+    test.skip((await page.evaluate(() => Notification.permission)) !== 'granted', `${browserName}: the page does not see Playwright's notifications grant`)
+    await page.evaluate(() => (window as unknown as { __setHidden(v: boolean): void }).__setHidden(true))
+    const shown = () => page.evaluate(() => (window as unknown as { __shownNotifications: Array<{ title: string; body: string }> }).__shownNotifications.map(({ title, body }) => ({ title, body })))
+
+    await page.context().setOffline(true)
+    way.breaks(true)
+    for (let i = 1; i <= 9; i++) await devNotify(org, org.owner.email, 'git.token_expiring', { label: `In the night ${i}` })
+    expect(await shown()).toEqual([])
+    await page.context().setOffline(false)
+
+    await expect.poll(async () => (await shown()).at(-1)?.title, { timeout: 60_000 }).toBe(en('web.notifications.bell.announce_other', { count: 9 }))
+    expect((await shown()).map(one => one.body.split(' · ')[0])).toEqual(['In the night 1', 'In the night 2', 'In the night 3', ''])
+    await holds(async () => (await shown()).length, 4, 1_500, 'browser notifications after a night')
+    await expect(toasts(page)).toHaveCount(0)
+
+    await page.evaluate(() => (window as unknown as { __shownNotifications: Array<{ click(): void }> }).__shownNotifications.at(-1)!.click())
+    await expect(page).toHaveURL(url => url.pathname === '/inbox')
+    await expect(page.getByText('In the night 9').first()).toBeVisible()
+  } finally {
+    await way.close()
   }
 })
 

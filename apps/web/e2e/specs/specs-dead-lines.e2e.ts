@@ -3,7 +3,7 @@
  * colleague changed was there only after a reload.
  */
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import type { Page, Response } from '@playwright/test'
 import { pageOverWay } from '../support/dead-lines.ts'
 import { systemSql } from './support/shared-chats.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -92,6 +92,59 @@ test('the same for the bell: each time it counts what is new for its person, and
     expect(refused).toEqual([])
   } finally {
     await way.close()
+  }
+})
+
+test('a sixth browser of one person has no stream: its bell counts within a minute all the same, and it gets one when there is a place', async ({ browser, specsTeam }) => {
+  test.slow()
+  const email = `train-${randomUUID().slice(0, 8)}@acme.test`
+  const team = await specsTeam(browser, [{ email, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Six browsers', key: 'SIX' })
+  await addProjectMember(team, project.id, email, 'editor')
+  const person = team.people[email]!
+  const storageState = await person.page.context().storageState()
+  const at = `${specsPaths.project(team.orgSlug, project.key)}/items`
+  const ofBell = (answer: Response) => new URL(answer.url()).pathname.endsWith('/me/notifications/stream')
+  const opens = async () => {
+    const context = await browser.newContext({ storageState, viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    await page.clock.install()
+    const answer = page.waitForResponse(ofBell)
+    await page.goto(at)
+    return { page, context, status: (await answer).status() }
+  }
+  const five: Awaited<ReturnType<typeof opens>>[] = []
+  let sixth: (typeof five)[number] | undefined
+  try {
+    // the page of the person's sign-in may hold one of the five
+    await person.page.goto('about:blank')
+    for (let n = 1; n <= 5; n++) five.push(await opens())
+    expect(five.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200])
+    sixth = await opens()
+    expect(sixth.status).toBe(429)
+    const { page } = sixth
+    const bell = (one: Page) => one.getByRole('button', { name: /^Notifications/ })
+    const assign = (title: string) => clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, assigneeId: person.userId } }, { idempotencyKey: randomUUID() })
+    const before = (await bell(page).getAttribute('aria-label'))!
+
+    await assign('While there is no place')
+    await expect(bell(five[0]!.page)).not.toHaveAccessibleName(before)
+    await expect(bell(page)).toHaveAccessibleName(before)
+    const again = page.waitForResponse(ofBell)
+    await page.clock.fastForward(60_000)
+    await expect(bell(page)).not.toHaveAccessibleName(before)
+    expect((await again).status()).toBe(429)
+
+    await five.pop()!.context.close()
+    const place = page.waitForResponse(ofBell)
+    await page.clock.fastForward(60_000)
+    expect((await place).status()).toBe(200)
+    const then = (await bell(page).getAttribute('aria-label'))!
+    await assign('With a place')
+    await expect(bell(page)).not.toHaveAccessibleName(then)
+  } finally {
+    await sixth?.context.close()
+    for (const { context } of five) await context.close()
   }
 })
 

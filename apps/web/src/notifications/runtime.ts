@@ -22,12 +22,12 @@ import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { alertOf, alertSubject, isSaidOn, showBrowserNotification, TOAST_ONLY_TYPES, type Alert, type NotificationConstructor } from './alerts'
+import { alertOf, alertSubject, isSaidOn, showBrowserNotification, showOnDesktop, TOAST_ONLY_TYPES, type Alert, type NotificationConstructor } from './alerts'
 import { isEmailOnly, lineWords, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
 import { INBOX_OF_ALL } from './format'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
-import { NoticePile, ReadTogether } from './many-at-once'
+import { ALL_TOGETHER, DesktopPile, NoticePile, ReadTogether } from './many-at-once'
 import { NewOrgs } from './new-org'
 import { pausedUntil } from './paused'
 import { isThreadInView } from '../specs/comments/read-event'
@@ -194,6 +194,20 @@ const pile = new NoticePile({
   setTimeout: (work, ms) => setTimeout(work, ms),
 })
 
+const desktopApi = () => notificationsPage.notificationApi() as unknown as NotificationConstructor | undefined
+const desktop = new DesktopPile({
+  together: count => {
+    // signed out meanwhile, or back at the page, whose bell says it
+    if (!alertsOff || document.visibilityState === 'visible') return
+    showOnDesktop(desktopApi(), { title: i18n.t('web.notifications.bell.announce', { count }), body: '', tag: ALL_TOGETHER }, () => {
+      window.focus()
+      navigateShell(INBOX_OF_ALL, { byLink: true })
+    })
+  },
+  setTimeout: (work, ms) => setTimeout(work, ms),
+  now: () => performance.now(),
+})
+
 /** Alerts the person of what came in, if it calls for it. */
 function alertEvent(event: CenterEvent): void {
   alertOf(event, {
@@ -223,10 +237,12 @@ function alertEvent(event: CenterEvent): void {
         ),
       ),
     browserNotification: alert =>
-      showBrowserNotification(notificationsPage.notificationApi() as unknown as NotificationConstructor | undefined, alert, () => {
-        window.focus()
-        openItem(alert.item)
-      }),
+      desktop.show(() =>
+        showBrowserNotification(desktopApi(), alert, () => {
+          window.focus()
+          openItem(alert.item)
+        }),
+      ),
     breadcrumb,
   })
 }
@@ -246,7 +262,10 @@ export function startNotifications(): void {
   alertsOff = notificationCenter.subscribe(event => {
     // `OrgRoute` then closes the pages of an organisation that they do not belong to any more
     if (event.kind === 'me') void sessionStore.refresh()
-    if (event.kind === 'unread') pile.count(event.count)
+    if (event.kind === 'unread') {
+      pile.count(event.count)
+      desktop.count(event.count)
+    }
     newOrgs.whenKnown(event, () => {
       // signed out meanwhile
       if (alertsOff) alertEvent(event)
