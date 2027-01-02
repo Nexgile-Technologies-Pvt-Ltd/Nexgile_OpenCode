@@ -360,7 +360,40 @@ async function views(book: MapByRules): Promise<string[]> {
       // what somebody said when they decided can be about the part that is not for them
       if (key.startsWith('thing/') && !book.isWholeFor(who, key) && (text + pages[KEYS.indexOf(key) * 3 + 1]!.text).includes('By chance')) wrong.push(`${who.name} reads what people said about ${key}`)
     }
+    wrong.push(...(await otherDoors(book, who)))
   }
+  return wrong
+}
+
+/** The other doors to the same map: what counted at a moment, both searches, and a program with the token of this person. Nobody finds something by a word that is not for them, and no program reads what nobody approved. */
+async function otherDoors(book: MapByRules, who: Member): Promise<string[]> {
+  const wrong: string[] = []
+  const get = async (path: string) => (await m.w.call(who.person, 'GET', m.url(path))).body
+  const counting = book.counting(who)
+  const now = (await get(`/versions/entries?entries=${KEYS.join()}&at=${encodeURIComponent(book.versions.at(-1)?.at ?? new Date().toISOString())}`)).entries as Array<{ kind: string; id: string; content: Content }>
+  for (const key of KEYS) {
+    // the sources stand beside the text in this answer
+    const [is, rule] = [now.find(({ kind, id }) => `${kind}/${id}` === key)?.content, counting.get(key)].map((one) => one && { ...one, source: undefined })
+    if (!same(is, rule)) wrong.push(`${who.name} gets ${key} as it counts with ${written(is ?? null)}, and by the rules with ${written(rule ?? null)}`)
+  }
+  for (const word of [...SOURCES.flatMap((source) => [source, `zz${source}`]), 'staff', 'invoice']) {
+    const ways = { list: ((await get(`?state=all&limit=100&search=${word}`)).entries as Array<{ kind: string; id: string }>).map(({ kind, id }) => `${kind}/${id}`), graph: (await get(`/graph/find?words=${word}`)).keys as string[] }
+    for (const [way, found] of Object.entries(ways)) {
+      for (const key of found) if (!`${key} ${written(book.shown(who, key))}`.toLowerCase().includes(word)) wrong.push(`${who.name} finds ${key} in the ${way} by "${word}", and reads only ${written(book.shown(who, key))}`)
+      // the graph looks at names, the list also at what an entry says
+      if (way === 'list' && word.startsWith('zz')) for (const key of book.entries.keys()) if (String(book.shown(who, key)?.description).includes(word) && !found.includes(key)) wrong.push(`${who.name} does not find ${key} in the ${way} by "${word}"`)
+    }
+  }
+  if (who.token === '') return wrong
+  const asProgram = async (path: string) => new TextDecoder().decode((await aboutFiles(who, 'GET', m.url(path), true)).bytes)
+  const answers = await Promise.all(['?state=all&limit=100', '/graph', ...KEYS.map((key) => `/entries/${key}`)].map(asProgram))
+  const may = [...counting.keys()].map((key) => `${key} ${book.entries.get(key)!.text!.state}`).sort()
+  for (const text of answers.slice(0, 2)) {
+    const is = (JSON.parse(text).entries as Array<{ kind: string; id: string; state: string }>).map(({ kind, id, state }) => `${kind}/${id} ${state}`).sort()
+    if (!same(is, may)) wrong.push(`a program of ${who.name} gets ${written(is)}, and by the rules ${written(may)}`)
+  }
+  const words = new Set([...counting.values()].map(({ description }) => description))
+  for (const text of answers) for (const [said] of text.matchAll(/Words \d+ zz\w+/g)) if (!words.has(said)) wrong.push(`a program of ${who.name} reads "${said}", which does not count, in ${text.slice(0, 200)}`)
   return wrong
 }
 

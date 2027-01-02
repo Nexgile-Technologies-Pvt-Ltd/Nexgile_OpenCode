@@ -166,6 +166,14 @@ export class MapByRules {
   }
   /** What somebody reads of a text that counts, or that counted once. */
   private cutFor = (who: Somebody, text: Text | undefined): unknown => (!text || !this.mayRead(who, text) ? null : [text.state, this.cut(who, text.content, true)])
+  /** What somebody reads of an entry that is in the map: what is written, or only what counts. */
+  shown(who: Somebody, key: string): Content | null {
+    const entry = this.entries.get(key)
+    if (entry && this.seesEntry(who, key)) return entry.isOut ? null : this.cut(who, entry.content, false)
+    return entry?.text && this.seesText(who, key) ? this.cut(who, entry.text.content, true) : null
+  }
+  /** What counts now, as they read it. */
+  counting = (who: Somebody): Map<string, Content> => new Map([...this.texts()].flatMap(([key, text]) => (this.mayRead(who, text) ? [[key, this.cut(who, text.content, true)] as const] : [])))
   /** What waits beside an entry, and is for them: they may ask everything that it rests on. */
   besideFor = (who: Somebody, key: string): Content[] => (this.entries.get(key)?.beside ?? []).map(({ content }) => content)
     .filter((content) => who.all || (ownSources(content).every((one) => who.sources.includes(one)) && this.isWhole(who, [content], false) && namesIn(key, content).every((name) => !this.entries.has(name) || this.seesEntry(who, name))))
