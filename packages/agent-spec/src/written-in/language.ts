@@ -83,14 +83,25 @@ const CLEAR = 1.5
 /** A letter that few others have counts like half a word. */
 const LETTER_POINTS = 0.5
 
-/** What no language is in: addresses, links, code, names of files, and what somebody else has written before. */
-const plainOf = (text: string): string =>
+/** „…“, “…”, «…», »…« and "…", the last one also while it is still being written. An inch behind a number opens nothing. */
+const QUOTED = /„[^“”]*(?:[“”]|$)|“[^”]*(?:”|$)|«[^»]*(?:»|$)|»[^«]*(?:«|$)|(?<![\p{L}\p{N}])["”](?=\S)[^"”]*(?:["”]|$)/gu
+/** With fewer words of its own, a text is the quote: a whole letter that somebody has put in quotation marks. */
+const LEAST_OWN = 3
+/** A contract is quoted in its own language, and the answer about it is in the language of its other words. */
+export function withoutQuotes(text: string): string {
+  const own = text.replace(QUOTED, ' ')
+  return (own.match(/\p{L}{2,}/gu)?.length ?? 0) < LEAST_OWN ? text : own
+}
+
+/** What no language is in: addresses, links, code, names of files, and what somebody else has written. */
+const plainOf = (text: string): string => withoutQuotes(
   text
     .replace(/(`{3}|~{3})[\s\S]*?(?:\1|$)/gu, ' ')
     .replace(/`[^`\n]+`/gu, ' ')
     .replace(/^[ \t]*>.*$/gmu, ' ')
     .replace(/<[a-z!/][^>\n]{0,200}>/giu, ' ')
-    .replace(/\b(?:https?:\/\/|www\.)\S+|\S+@\S+|\$?\{[^}\n]{0,100}\}/giu, ' ')
+    .replace(/\b(?:https?:\/\/|www\.)\S+|\S+@\S+|\$?\{[^}\n]{0,100}\}/giu, ' '),
+)
 
 /** What speaks for each language that is written in Latin or Cyrillic letters, the most first. */
 function weighed(text: string): { words: number; points: Array<[language: string, points: number]> } {
