@@ -178,6 +178,7 @@ test.describe('from a message outside to a merged pull request with a real model
       try {
         walk.begin()
         await shop.sleeps()
+        const before = await fakeGithub.readFiles(fullName, 'main')
         const from = performance.now()
         asked = await walk.step({ what: door.first, task: door.task }, async () => {
           const known = await door.ask(TITLE, TASK)
@@ -241,7 +242,7 @@ test.describe('from a message outside to a merged pull request with a real model
         walk.fact('The check of the host', host.checks.map(({ isFine }) => (isFine ? 'green' : 'red')).join(', '))
         walk.fact('What the review wrote at lines', String((await fakeGithub.reviewComments(fullName, number)).filter(one => !one.in_reply_to_id).length))
         walk.fact('The pull request says at the end what the button is called now', /order and pay/i.test(`${(await pull()).title} ${(await pull()).body}`) ? 'yes' : 'no')
-        walk.fact('Files that are different', Object.keys({ ...main, ...FILES }).filter(path => main[path] !== (FILES as Record<string, string>)[path]).join(', '))
+        walk.fact('Files that are different', Object.keys({ ...before, ...main }).filter(path => main[path] !== before[path]).join(', '))
         walk.counted(await left(shop))
       } catch (error) {
         await shots(shop, `failed-${name}`)
