@@ -184,6 +184,23 @@ describe('what somebody changed in the graph', () => {
     await desk.save(false)
     expect(map.done).toEqual(['change object/order'])
   })
+  test('the same is said when the page hears of it before the press', async () => {
+    const map = new FakeMap()
+    map.write('object/order', { ...map.rows.get('object/order')!.text.content, title: 'Order.' })
+    const desk = deskOf(map)
+    await desk.read(['object/order', 'object/customer'])
+    desk.step(named('object/order', 'Purchase'))
+    map.approve('object/order')
+    await desk.look()
+    expect([map.done, desk.getSnapshot().meanwhile, desk.getSnapshot().clashes.size]).toEqual([[], { is: 'approved', keys: ['object/order'] }, 0])
+    await desk.save(false)
+    expect([map.done, desk.getSnapshot().meanwhile]).toEqual([['change object/order'], null])
+    // what they have not changed is nothing to tell
+    map.approve('object/customer')
+    await desk.look()
+    await desk.read(['object/customer'])
+    expect(desk.getSnapshot().meanwhile).toBeNull()
+  })
   test('an entry that is not there any more is left alone, with what was built on it', async () => {
     const map = new FakeMap()
     const desk = deskOf(map)

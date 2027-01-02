@@ -114,6 +114,16 @@ describe('the next pair', () => {
     expect([...service.said.keys()]).toEqual(many(2).map(textOf))
   })
 
+  test('on a slow machine the second press of a double one is heard late, and decides nothing either', async () => {
+    const service = new Service(many(5))
+    const desk = await opened(service)
+    expect(says(desk, 'same')).toBe(true)
+    clock += 4 * TOO_SOON_MS
+    expect(desk.decide('same', 4 * TOO_SOON_MS - 120)).toBe(false)
+    expect(shown(desk)).toBe('s2')
+    expect(desk.decide('same', 20)).toBe(true)
+  })
+
   test('one of which the program is sure does not count among those to look at', async () => {
     const service = new Service([pairOf(1), pairOf(2), pairOf(3, { result: 'same' }), pairOf(4)])
     const desk = await opened(service)

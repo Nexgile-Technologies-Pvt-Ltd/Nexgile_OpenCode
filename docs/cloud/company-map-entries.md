@@ -110,6 +110,7 @@ How it is counted and compared stands in the guides for [who counts](../agents/w
 - It is kept in this tab until you save it or press **Cancel**, also when you reload the page, look at another entry or are signed out meanwhile.
 - When saving fails, the page says so and the form stays as it is. Press the button again: it never makes two entries.
 - **Somebody else changed the same entry while you were writing:** what they wrote comes into your form beside what you wrote, and the page names the fields. When you both changed the same field, yours stands there, and below it what they wrote. Nothing of theirs is replaced before you save.
+- **You lose the right to write while a form is open:** the form stays with what you wrote, and the page says that you may read the map but not write in it. Saving works again once you have the right back. Cancel closes the form.
 
 ## For who runs it
 

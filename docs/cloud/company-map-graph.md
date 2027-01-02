@@ -147,7 +147,7 @@ one until then. Somebody who is alone in the organisation can let it count at on
 themselves. What goes out goes at once when nobody had approved it, or when the person may approve and nothing that counts names it any more. Otherwise somebody
 [wants it out](company-map.md#the-life-of-an-entry) until the other entries are approved.
 
-When somebody else changed one of the entries meanwhile, nothing is saved. Both texts stand beside each other, and the person takes one of them or writes a third. When the map says all of it already,
+When somebody else changed one of the entries meanwhile, nothing is saved. Both texts stand beside each other, and the person takes one of them or writes a third. When somebody only approved it, the page says so, also before the press, and it is saved with the next one. When the map says all of it already,
 for example because the same person saved it in another tab, the page says so and nothing is left to save.
 
 When the line is gone or the sign-in ends while it is saved, the changes stay where they are, and the same save goes on by itself as soon as the map can be reached again. It has the same key

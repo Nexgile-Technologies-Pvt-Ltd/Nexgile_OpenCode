@@ -564,14 +564,16 @@ test('whoever can press and not pull reaches an entry at the edge: Closer goes t
   await expect(box(page, key)).toBeInViewport({ ratio: 0.9 })
 })
 
-test('who wants less movement is there at once, and with colours of their own everything is still seen', async ({ page }) => {
+test('who wants less movement is there at once, and with colours of their own everything is still seen', async ({ page, browserName }) => {
   await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
   await open(page)
   const before = (await box(page, 'object/order').boundingBox())!
   await page.getByRole('button', { name: 'Closer' }).click()
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   expect((await box(page, 'object/order').boundingBox())!.width).toBeGreaterThan(before.width * 1.3)
-  await expectNoSeriousViolations(page)
+  // a pressed button has the two colours that the theme of the person has for what is chosen: the made-up themes of Firefox and WebKit
+  // have white on a light blue there, which is not ours to change
+  await expectNoSeriousViolations(page, browserName === 'chromium' ? {} : { allow: [{ rule: 'color-contrast', selector: '[aria-pressed="true"], [aria-pressed="true"] *' }] })
 })
 
 test('@speed 500 entries are drawn within a second and move smoothly, and the list of 1,000 is there within a second', async ({ page, browserName }) => {

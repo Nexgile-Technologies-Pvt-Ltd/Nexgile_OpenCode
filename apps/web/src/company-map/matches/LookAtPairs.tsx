@@ -67,12 +67,16 @@ export interface LookingProps {
   names: ListNames
   /** So many more answers until the program learns from them. Null: that is not known. */
   until: number | null
-  onSay(said: Said): void
+  /** `ago`: so many milliseconds ago they pressed. */
+  onSay(said: Said, ago: number): void
   onTakeBack(): void
   onSettle(other: Other, isMine: boolean): void
   onAgain(): void
   onLater(): void
 }
+/** How long ago they pressed: an event stands in the queue while the page draws. */
+const agoOf = ({ timeStamp }: { timeStamp: number }): number => performance.now() - timeStamp
+
 /** What stands in the card while it is open. */
 export function LookingAt({ view, names, until, onSay, onTakeBack, onSettle, onAgain, onLater }: LookingProps) {
   const t = useMapText()
@@ -101,9 +105,9 @@ export function LookingAt({ view, names, until, onSay, onTakeBack, onSettle, onA
             {(['from', 'to'] as const).map((side) => <Side key={side} pair={pair} side={side} names={names} />)}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {pair.gone ? <PrimaryButton onClick={() => onSay('later')} data-match-pass="">{t('companyMap.match.beside.next')}</PrimaryButton> : SAID.map((said) => {
+            {pair.gone ? <PrimaryButton onClick={(event) => onSay('later', agoOf(event))} data-match-pass="">{t('companyMap.match.beside.next')}</PrimaryButton> : SAID.map((said) => {
               const Button = said === 'same' ? PrimaryButton : SecondaryButton
-              return <Button key={said} className="pointer-coarse:min-h-11" aria-keyshortcuts={SHORTCUT[said]} onClick={() => onSay(said)} data-match-say={said}>{t(`companyMap.match.beside.said.${said}`)}</Button>
+              return <Button key={said} className="pointer-coarse:min-h-11" aria-keyshortcuts={SHORTCUT[said]} onClick={(event) => onSay(said, agoOf(event))} data-match-say={said}>{t(`companyMap.match.beside.said.${said}`)}</Button>
             })}
             <p className="min-w-0 flex-1 basis-64 text-label-sm text-secondary wrap-anywhere @[36rem]:text-end" data-match-why-pair="">
               {pair.gone ? t(`companyMap.match.beside.gone.${pair.gone}`, { from: keyWords(pair.from), to: keyWords(pair.to), fromList: names.from, toList: names.to }) : why || t('companyMap.match.beside.noFields')}
@@ -247,7 +251,7 @@ export function LookAtPairs({ state, names }: { state: MatchState; names: ListNa
     const said = saidBy(event)
     if (said === null || !view.pair) return
     event.preventDefault()
-    desk.is.decide(said)
+    desk.is.decide(said, agoOf(event))
   }
   return (
     <Card
@@ -261,7 +265,7 @@ export function LookAtPairs({ state, names }: { state: MatchState; names: ListNa
       )}
     >
       <LookingAt
-        view={view} names={names} until={match.answers?.until ?? null} onSay={(said) => { desk.is.decide(said) }} onTakeBack={() => desk.is.takeBack()} onSettle={(other, isMine) => desk.is.settle(other, isMine)}
+        view={view} names={names} until={match.answers?.until ?? null} onSay={(said, ago) => { desk.is.decide(said, ago) }} onTakeBack={() => desk.is.takeBack()} onSettle={(other, isMine) => desk.is.settle(other, isMine)}
         onAgain={() => desk.is.again()} onLater={() => { desk.is.start(true); section.current?.focus() }}
       />
     </Card>

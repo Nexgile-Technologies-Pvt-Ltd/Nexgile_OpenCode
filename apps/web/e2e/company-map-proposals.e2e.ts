@@ -218,7 +218,8 @@ test('two people at the same one, an answer that fails, and two presses', async 
     await expect(proposal(page, 'link/given').locator('[data-decide="approve"]')).toBeVisible()
     const { revision } = await readEntry(page, org, 'link/given')
     await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind: 'link', entryId: 'given' }, body: { decision: 'reject', revision, note: 'No.', means: 'out' } } as never)
-    await proposal(page).locator('[data-decide="approve"]').click()
+    // on a slow machine the page hears of it before the press, and the button is gone by then
+    await proposal(page).locator('[data-decide="approve"]').click({ timeout: 2_000 }).catch(() => undefined)
     await expect(page.locator('[data-map-entry]')).not.toContainText(en('studio.map.decide.approve'))
     await expect(line(page, 'link/given')).toHaveCount(0)
   })
@@ -234,10 +235,20 @@ test('two people at the same one, an answer that fails, and two presses', async 
     const next = line(page, second!).locator('[data-line-approve]')
     await expect(next).toBeEnabled()
     const third = (await lines(page)).find((key) => key !== second && SURE.includes(key))!
+    // as soon as the line has gone: the browser says with the click that it is the second one at this place
+    const again = page.evaluate(([gone, here]) => new Promise<void>((done) => {
+      const look = new MutationObserver(() => {
+        const button = document.querySelector(`[data-proposal-line="${here}"] [data-line-approve]:enabled`)
+        if (!button || document.querySelector(`[data-proposal-line="${gone}"]`)) return
+        look.disconnect()
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }))
+        done()
+      })
+      look.observe(document.body, { subtree: true, childList: true, attributes: true })
+    }), [second!, third] as const)
     await next.click()
+    await again
     await expect(line(page, second!)).toHaveCount(0)
-    // the browser says with the click that it is the second one at this place
-    await line(page, third).locator('[data-line-approve]:enabled').dispatchEvent('click', { detail: 2 })
     // a press that decides sends it at once, and the line goes
     await holds(async () => (await lines(page)).includes(third), true, 1_500, 'the line of the next one')
     expect(await stateOf(page, org, third)).toBe('draft')

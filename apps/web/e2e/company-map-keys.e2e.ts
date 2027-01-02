@@ -14,6 +14,7 @@ import { list, proposal, PROPOSALS, propose } from './support/company-map-propos
 import { approveAll } from './support/company-map.ts'
 import { closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
+import { tabRound } from './support/keys.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
@@ -45,7 +46,7 @@ const isLost = (page: Page) => page.evaluate(() => document.activeElement === do
 async function to(page: Page, what: string): Promise<void> {
   for (let n = 0; n < 80; n++) {
     if (await page.evaluate((one) => document.activeElement?.matches(one) ?? false, what)) return
-    await page.keyboard.press('Tab')
+    await tabRound(page)
   }
   throw new Error(`the tab key does not reach ${what}`)
 }
@@ -65,7 +66,7 @@ async function walk(page: Page, key: string): Promise<void> {
 }
 const KNOWN = /^(?!now$)/
 
-test('the fourteen steps of a change with the keyboard alone, and the focus is never lost', async ({ page, org }) => {
+test('the fourteen steps of a change with the keyboard alone, and the focus is never lost', async ({ browserName, page, org }) => {
   await openGraph(page, org)
   const { keyboard } = page
   const press = async (...all: string[]): Promise<void> => { for (const key of all) await keyboard.press(key) }
@@ -119,6 +120,8 @@ test('the fourteen steps of a change with the keyboard alone, and the focus is n
     await to(page, '[data-link-word]')
     await press('ControlOrMeta+a')
     await keyboard.type('brings all')
+    // WebKit keeps Enter for the words that the field offers
+    if (browserName === 'webkit') await to(page, '[data-draw-link]')
     await press('Enter')
     await steps(page, 1)
     expect(await isLost(page)).toBe(false)

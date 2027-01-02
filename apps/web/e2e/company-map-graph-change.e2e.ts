@@ -16,6 +16,7 @@ import { askable, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
 import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
+import { tabRound } from './support/keys.ts'
 import { englishLeft, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
 import { freshOwner } from './support/notifications.ts'
@@ -216,7 +217,7 @@ test('two people: what is not saved is not seen, who may not approve makes draft
       await rename(eddie, 'word/takings', 'Money of the day')
       const { digest: seen, revision } = await readEntry(adam, org, 'word/takings')
       await platformClient(adam.request).call('companyMap.decide', { params: { orgId: org.id, kind: 'word', entryId: 'takings' }, body: { decision: 'approve', seen, revision } })
-      await save(eddie).click({ timeout: 2_000 }).catch(() => undefined)
+      // without a press: the page hears of it. A press that is faster is told by the map (`desk.test.ts`)
       await expect(changes(eddie).locator('[data-changes-meanwhile="approved"]')).toBeVisible()
       expect((await readEntry(eddie, org, 'word/takings')).title).toBe('Takings of the day')
       await save(eddie).click()
@@ -500,14 +501,14 @@ test('every dialog holds on a phone, at 200 %, in German and in the dark', async
   expect(found).toEqual([])
 })
 
-test('with the keyboard alone: a link, two boxes that become one, a name, one step back, and Save; the focus is always somewhere', async ({ page, org }) => {
+test('with the keyboard alone: a link, two boxes that become one, a name, one step back, and Save; the focus is always somewhere', async ({ browserName, page, org }) => {
   await openGraph(page, org)
   const press = async (...all: string[]): Promise<void> => { for (const key of all) await page.keyboard.press(key) }
   const at = (what: string) => page.locator(`${what}:focus`)
   const to = async (what: string): Promise<void> => {
     for (let n = 0; n < 60; n++) {
       if (await page.evaluate((one) => document.activeElement?.matches(one) ?? false, what)) return
-      await page.keyboard.press('Tab')
+      await tabRound(page)
     }
     throw new Error(`Tab does not reach ${what}`)
   }
@@ -532,6 +533,8 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await to('[data-link-word]')
   await page.keyboard.type('brings')
   await expect(page.locator('[data-link-word]')).toHaveValue('brings')
+  // WebKit keeps Enter for the words that the field offers
+  if (browserName === 'webkit') await to('[data-draw-link]')
   await press('Enter')
   await steps(page, 1)
   await expect(page.locator('body:focus')).toHaveCount(0)

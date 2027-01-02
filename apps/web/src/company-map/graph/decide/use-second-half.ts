@@ -8,9 +8,9 @@ const MS = 1_000
 export function useSecondHalf(shown: string | null): (event: MouseEvent) => void {
   const since = useRef(-Infinity)
   useLayoutEffect(() => { since.current = performance.now() }, [shown])
-  // the browser counts the clicks at one place, and a key is none of them
+  // the browser counts the clicks at one place, and a key is none of them. On a slow machine a click is heard long after it was made, so its own time counts
   return useRef((event: MouseEvent) => {
-    if (event.detail < 2 || performance.now() - since.current > MS) return
+    if (event.detail < 2 || event.timeStamp - since.current > MS) return
     event.preventDefault()
     event.stopPropagation()
   }).current
