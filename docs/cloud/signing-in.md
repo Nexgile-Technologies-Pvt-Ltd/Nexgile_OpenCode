@@ -194,7 +194,9 @@ downloaded. The app cannot take that away. A guest window of the browser forgets
   (`nexgile.web.pendingInvitation`), a guest's (`nexgile.web.pendingGuestInvitation`), or a setup step that a colleague
   handed over (`nexgile.web.pendingSetupStep`). It is removed when its page reads it back. The time at which the tab last
   went to a company's sign-in is kept there too (`nexgile.web.companySignInAt`, no address), so that the page can offer
-  the code when you come back. Nothing else about the session goes into `localStorage`, `sessionStorage` or IndexedDB.
+  the code when you come back. While a code is on its way, the tab keeps the address that it went to
+  (`nexgile.web.signInCodeSent`) for as long as the code works: a phone often loads the page again when you come back
+  from your mail app, and the page then still asks for that code. The code itself is not kept. Nothing else about the session goes into `localStorage`, `sessionStorage` or IndexedDB.
 
 ## When something goes wrong
 

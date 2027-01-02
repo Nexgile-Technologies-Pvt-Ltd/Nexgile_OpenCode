@@ -104,7 +104,7 @@ const COMPANY_SIGN_IN_KEY = 'nexgile.web.companySignInAt'
 /** Whoever is back on the sign-in page this soon did not get in there. */
 const COMPANY_SIGN_IN_RETRY_MS = 10 * 60_000
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function tabStorage(): StorageLike | null {
   try {
@@ -126,6 +126,52 @@ export function companySignInAgain(store: StorageLike | null = tabStorage(), now
     return before <= now && now - before < COMPANY_SIGN_IN_RETRY_MS
   } catch {
     return false
+  }
+}
+
+/**
+ * The address that this tab's code went to, until the code is over, and the page that asked for it. Whoever looks the code
+ * up in the mail app of a phone often comes back to a tab that the phone has thrown away and loads again: without this it
+ * began at the email again, and the next code threw the first one away.
+ */
+const CODE_SENT_KEY = 'nexgile.web.signInCodeSent'
+
+export interface CodeSent {
+  email: string
+  /** How long the code still works. */
+  minutes: number
+}
+
+const minutesOf = (ms: number): number => Math.max(1, Math.ceil(ms / 60_000))
+/** A page for another sign-in (`returnTo`, `again`) does not go on with this code. */
+const thisPage = (): string => `${window.location.pathname}${window.location.search}`
+
+export function keepCodeSent(email: string, seconds: number, store: StorageLike | null = tabStorage(), at = thisPage(), now = Date.now()): CodeSent {
+  try {
+    store?.setItem(CODE_SENT_KEY, JSON.stringify({ email, at, until: now + seconds * 1_000 }))
+  } catch {
+    // a browser that keeps nothing: after a reload the page begins at the email
+  }
+  return { email, minutes: minutesOf(seconds * 1_000) }
+}
+
+export function forgetCodeSent(store: StorageLike | null = tabStorage()): void {
+  try {
+    store?.removeItem(CODE_SENT_KEY)
+  } catch {
+    // nothing was kept there
+  }
+}
+
+export function codeSentBefore(store: StorageLike | null = tabStorage(), at = thisPage(), now = Date.now()): CodeSent | null {
+  try {
+    const kept = JSON.parse(store?.getItem(CODE_SENT_KEY) ?? 'null') as { email?: unknown; at?: unknown; until?: unknown } | null
+    if (typeof kept?.email !== 'string' || !looksLikeEmail(kept.email) || kept.at !== at || typeof kept.until !== 'number') return null
+    // the longest that a code lasts: a clock that was set back does not make it longer
+    const left = kept.until - now
+    return left > 0 && left <= 60 * 60_000 ? { email: kept.email, minutes: minutesOf(left) } : null
+  } catch {
+    return null
   }
 }
 
