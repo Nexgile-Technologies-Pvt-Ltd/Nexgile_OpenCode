@@ -87965,6 +87965,8 @@
                               "role_given",
                               "role_taken",
                               "person_back",
+                              "person_away",
+                              "person_here_again",
                               "key_made",
                               "key_ended",
                               "secret_given",

@@ -5,7 +5,7 @@
  * while another program does it. It must never be false when something could, because then it waits until each area is looked at without this question.
  */
 import type { FragmentTag, SqlFragment } from '@nexgile/db/src/sql-tag.ts'
-import { awayMark } from './absences.ts'
+import { awayMark } from './away.ts'
 import { type AdminTx, partOf, sqlOf } from './internal.ts'
 
 type Condition = (part: FragmentTag, now: Date) => SqlFragment

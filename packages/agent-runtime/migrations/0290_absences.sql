@@ -25,4 +25,3 @@ alter table questions add column passed_on boolean not null default false;
 
 -- The last day on which somebody has a role that was given by hand. Null: until somebody takes it.
 alter table area_roles add column until_day date check (until_day is null or source = 'hand');
-create index area_roles_until_idx on area_roles (area_id, until_day) where until_day is not null;

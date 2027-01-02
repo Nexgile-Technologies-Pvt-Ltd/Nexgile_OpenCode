@@ -4,7 +4,7 @@
  */
 import { dayAfter } from '@nexgile/agent-runtime/ledger'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { endAbsence, getPersonInArea, MOST_DAYS_AWAY, rolesInAreas, sayAway, sayAwayEverywhere } from '@nexgile/agent-runtime/store'
+import { endAbsence, endAbsenceEverywhere, getPersonInArea, MOST_DAYS_AWAY, rolesInAreas, sayAway, sayAwayEverywhere } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Day, Id } from '../http/fields.ts'
@@ -53,7 +53,7 @@ export const absenceRoutes = [
     summary: 'You are back, in every area, also when an administrator said that you are away. What still waits for you comes now.',
     answer: null,
     async handle({ runtime: { store, clock }, caller }) {
-      await store.asAdministrator((tx) => endAbsence(tx, personOf(caller).id, clock.now()), 'absences.back')
+      await store.asAdministrator((tx) => endAbsenceEverywhere(tx, personOf(caller).id, clock.now()), 'absences.back')
     },
   }),
   route({
@@ -90,7 +90,7 @@ export const absenceRoutes = [
     async handle({ runtime: { store, clock }, area, caller, params: { person } }) {
       const actor = personOf(caller)
       await store.inArea(area, async (tx) => {
-        if ((await endAbsence(tx, person, clock.now())).length === 0) throw new HttpError('not_found', 'Nobody has said of this person that they are away, or it is over already.')
+        if (!(await endAbsence(tx, person, clock.now()))) throw new HttpError('not_found', 'Nobody has said of this person that they are away, or it is over already.')
         await addAreaEvent(tx, clock, { type: 'person.here_again', v: 1, actor, details: { person } })
       }, 'people.end_absence')
     },

@@ -50,7 +50,7 @@ test('sessions 30 days after their end, roles of groups after 90 days without th
   await store.inArea('finance', (tx) => addStudioCounts(tx, [370, 0].map((days) => ({ at: new Date(at.getTime() - days * DAY), package: 'refunds', started: 1, ended: null, costUsd: '0' }))))
   const studioDays = () => store.asAdministrator(async (tx) => (await listUntoldDays(tx, 10)).map(({ day }) => day))
   const sessions = async () => (await t.owner`select person_id from sign_ins order by 1`).map((row: { person_id: string }) => row.person_id)
-  const roles = (id: string) => store.asAdministrator(async (tx) => (await rolesInAreas(tx, id)).map(({ role }) => role).sort())
+  const roles = (id: string) => store.asAdministrator(async (tx) => (await rolesInAreas(tx, id, at)).map(({ role }) => role).sort())
   const troubles = () => store.inArea('finance', async (tx) => (await listTroubles(tx, { withNoted: true })).map(({ id }) => id).sort())
 
   await pass(30)

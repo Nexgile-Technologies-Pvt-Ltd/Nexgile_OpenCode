@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ApprovalRequest, QuestionRequest, ShownBefore } from '../../contracts/index.ts'
 import {
-  absencesOf, addNotices, deactivatePerson, endAbsence, getApproval, getPersonInArea, getQuestion, giveRole, listAbsences, listAbsent, listRoleTimes, rolesInAreas, sayAway, sayAwayEverywhere, takeEveryRole, takeRole, todayOf,
+  absencesOf, addNotices, deactivatePerson, endAbsence, endAbsenceEverywhere, getApproval, getPersonInArea, getQuestion, giveRole, listAbsences, listAbsent, listRoleTimes, rolesInAreas, sayAway, sayAwayEverywhere, takeEveryRole, takeRole, todayOf,
 } from '../../store/index.ts'
 import { InboxClockwork, type Mail } from '../index.ts'
 import { HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
@@ -302,7 +302,7 @@ describe('what is said', () => {
     ]))
     // only today: in Auckland it is over already
     expect(await everywhere(null, '2027-01-04')).toEqual(['finance'])
-    expect(await w.t.store.asAdministrator((tx) => endAbsence(tx, 'ada', w.clock.now()))).toEqual(['finance'])
+    expect(await w.t.store.asAdministrator((tx) => endAbsenceEverywhere(tx, 'ada', w.clock.now()))).toEqual(['finance'])
     expect(await said()).toEqual(new Map())
     expect(await w.t.store.asAdministrator((tx) => sayAwayEverywhere(tx, { personId: 'nils', firstDay: null, lastDay: '2027-01-08', by: 'nils', at: w.clock.now() }))).toEqual([])
   })

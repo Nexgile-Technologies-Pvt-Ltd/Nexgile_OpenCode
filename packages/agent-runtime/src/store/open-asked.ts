@@ -1,6 +1,6 @@
 /** What waits in an area and who has not heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
 import { all, sqlOf, type AreaTx } from './internal.ts'
-import { awayMark } from './absences.ts'
+import { awayMark } from './away.ts'
 import { type InboxKind, type NoticeKind, type PersonInArea, tellOfAsked } from './inbox.ts'
 
 /**

@@ -66,7 +66,7 @@ With a deadline of 48 hours:
 
 | After | What happens |
 | --- | --- |
-| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline |
+| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline. When too few of them [are here](#when-somebody-is-away), the stand-in is asked now |
 | 24 hours | Who has not answered is reminded. When fewer are left than are needed, because somebody has gone or lost the role, the operators hear it |
 | 48 hours | The stand-in is asked, and has the time until the end. When that is the same person, or nobody, or still too few, the operators hear it |
 | 72 hours | The stand-in is reminded, and the operators hear it when too few are left |
@@ -124,6 +124,28 @@ areas:
 - **When the clock changes**, a working day is an hour shorter or longer, and the hours of work stay the same.
 
 The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
+
+### When somebody is away
+
+Whoever goes on holiday opens the [inbox](console.md#inbox), presses **I am away…** and chooses the last day. For somebody who is ill and cannot say it, an administrator does it on the page [People and keys](console.md#people-and-keys), for their area. Nobody is asked why.
+
+| While somebody is away | |
+| --- | --- |
+| Something new waits, and enough others with the role are here | They are asked, as always |
+| Fewer are here than have to say yes | **The stand-in is asked at once**, and not after the deadline. Nothing else changes: the first ones can still decide, and the last end stays. The page says "Not enough of those who are asked first are here" |
+| There is no stand-in, or too few of them are here either | The operators hear it at once. They give somebody the role, or wait |
+| Something waited already when they said it | The same, within 10 seconds |
+| Something that only this person can answer: what was [asked back](#what-a-person-can-say) of the one who started the run | It goes to the operators at once |
+| Messages | None comes to them: no email, no card in a [chat program](channels.md), no reminder. The first round on the day after the last one sends what still waits, all of it in one email. They can come back earlier with **I am back** |
+
+- **Nobody gets a right by it.** The stand-in is the role that the package names, and has it already. Where two people have to agree it takes two, whoever started a run does not say yes to it, and a role that nobody has stays one that nobody has.
+- **Whoever is away can still decide.** They keep their roles, their sign-in and their inbox.
+- **A warning that somebody may be in danger** ([harmful content](harmful-content.md)) goes to them all the same. What nobody else would hear does too: when every operator of an area is away, they hear that something waits for nobody.
+- **[Alerts](alerts.md) and reports** to an address go on, because they go to an address and not to a person.
+- **The days** are those of the area, by its time zone, up to 400 days ahead. What the person says holds in every area in which they have a role. What an administrator says holds in theirs, and the person reads that an administrator has said it and can end it.
+- **What stays of it.** The row goes as soon as the last day is over, so nobody can count later how often somebody was away. What an administrator says stands in the [record of the area](record.md) without the days (`person.away`, `person.here_again`), because it can bring a decision to somebody else. What people say of themselves does not stand there. Administrators and auditors see on the page of the people who is away and until when.
+
+For programs: `PUT /api/v1/me/absence` with `lastDay`, and `firstDay` when it is a later one than today, and `DELETE`. The same of somebody else: `/api/v1/areas/<area>/people/<person>/absence`. `passedOn` of an approval and of a question says that the stand-in was asked before the deadline.
 
 ## What a person can say
 

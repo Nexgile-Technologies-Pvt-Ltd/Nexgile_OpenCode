@@ -17,7 +17,7 @@ import { holdConversationOfCase } from './conversations.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
-import { isGivenOn, isHeldBack } from './absences.ts'
+import { isGivenOn, isHeldBack } from './away.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type ClockStep = 'remind' | 'stand_in' | 'remind_stand_in' | 'end'

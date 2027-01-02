@@ -3,7 +3,7 @@
  * that asks somebody, and looked at again by every one that changes what it is about. `src/channels/cards.ts` makes them.
  */
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
-import { isHeldBack } from './absences.ts'
+import { isHeldBack } from './away.ts'
 import type { InboxKind, NoticeKind } from './inbox.ts'
 
 /** So long a card may be on its way before the email goes out after all. */

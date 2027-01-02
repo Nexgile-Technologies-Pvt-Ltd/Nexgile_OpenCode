@@ -42,7 +42,7 @@ describe('the address', () => {
 })
 
 describe('the words', () => {
-  const KINDS = ['setting', 'settings_file', 'rules', 'rules_ended', 'role_given', 'role_taken', 'person_back', 'key_made', 'key_ended', 'secret_given', 'secret_removed', 'old_secret_ended', 'encryption_key', 'release'] as const
+  const KINDS = ['setting', 'settings_file', 'rules', 'rules_ended', 'role_given', 'role_taken', 'person_back', 'person_away', 'person_here_again', 'key_made', 'key_ended', 'secret_given', 'secret_removed', 'old_secret_ended', 'encryption_key', 'release'] as const
   const EXCEPTIONS = ['texts', 'approvals', 'faults', 'releases', 'settings', 'lists', 'sign_ins'] as const
 
   test('each change and each exception has a sentence in each language, with its names in it and no place left open', async () => {
