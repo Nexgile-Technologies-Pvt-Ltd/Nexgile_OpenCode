@@ -92,7 +92,7 @@ import { lookAt3dModel } from '../../services/model-pictures'
 import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
-import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, installWaitsForPerson, waitForBackgroundSubtasks } from './delegation'
+import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, lookAtThreadBranchesOf, threadBranchesOf, installWaitsForPerson, waitForBackgroundSubtasks } from './delegation'
 import { startBatchWorkers } from './batch'
 import { teamToolCallbacksFor } from './agent-teams'
 import { branchStartTotals } from '../turn-usage'
@@ -963,6 +963,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       asksBeforeInstalls: () => installWaitsForPerson(managed.id),
       // HND-07: so does a push or a git history change, except the thread's landing push of its own branch
       threadBranches: () => threadBranchesOf(managed.id),
+      lookAtThreadBranches: () => lookAtThreadBranchesOf(managed.id),
     }
     // Subagent model choice (decision model, toggle `subagentModels`): the Claude agent asks it
     // for Agent calls that name no model; no answer leaves the Settings default in charge.

@@ -115,6 +115,8 @@ export interface GuardedModeCheck {
    * (`isOwnAmend`).
    */
   threadBranches?(): ThreadOwnBranches | undefined;
+  /** #2305: looks whether the thread gave its branch another name a moment ago, before a push or a correction of its commit is left with a person for it. */
+  lookAtThreadBranches?(): Promise<void>;
 }
 
 export interface GuardedModeCheckOptions {
@@ -594,10 +596,17 @@ export async function applyGuardedModeCheck(
     return leave('outside_workspace', INSTALLS_SOFTWARE_NOTE);
   }
   if (call.promptType === 'bash') {
-    const own = threadBranches(check);
+    let own = threadBranches(check);
     const cwd = call.workingDirectory ?? ctx.workspaceRootPath;
-    if (own && destructiveGit(call.command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
-      && !isOwnBranchPush(call.command, own, cwd) && !isOwnAmend(call.command, own, cwd)) {
+    const command = call.command;
+    const isForPerson = (now: ThreadOwnBranches): boolean => destructiveGit(command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
+      && !isOwnBranchPush(command, now, cwd) && !isOwnAmend(command, now, cwd);
+    if (own && check?.lookAtThreadBranches && (PUSHES.test(command) || /\s--amend\b/.test(command)) && isForPerson(own)) {
+      await check.lookAtThreadBranches().catch(() => undefined);
+      if (options.signal?.aborted) return { type: 'block', reason: 'The turn was stopped.' };
+      own = threadBranches(check);
+    }
+    if (own && isForPerson(own)) {
       const push = chainedOwnBranchPush(call.command, own, cwd);
       if (push) {
         ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (its own branch's push is chained to other commands)`);

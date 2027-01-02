@@ -15,7 +15,7 @@
  * - Pure rules and texts: `@nexgile/shared/modes` (`modes/delegation.ts`).
  */
 
-import { clampPermissionMode, getPermissionMode, getThreadBranches, isThreadSession, setDelegatedCompletionCallbacks, setDelegatedTurnCap, setSessionKeptApart, setSessionUnwatched, setSessionVerbatim, setTryOutCallbacks } from '@nexgile/shared/agent'
+import { clampPermissionMode, getPermissionMode, getThreadBranches, isThreadSession, lookAtThreadBranches, setDelegatedCompletionCallbacks, setDelegatedTurnCap, setSessionKeptApart, setSessionUnwatched, setSessionVerbatim, setTryOutCallbacks } from '@nexgile/shared/agent'
 import { isOwnContainer } from '@nexgile/shared/sandbox/settings'
 import type { ThreadOwnBranches } from '@nexgile/shared/threads/approvals'
 import {
@@ -193,6 +193,12 @@ export const installWaitsForPerson = (sessionId: string): boolean => !isOwnConta
 export function threadBranchesOf(sessionId: string): ThreadOwnBranches | undefined {
   const thread = [sessionId, ...delegatorsOf(sessionId)].find(id => isThreadSession(id))
   return thread ? getThreadBranches(thread) ?? { branches: [], worktrees: [] } : undefined
+}
+
+/** #2305: looks whether a branch of that thread has another name now (`GuardedModeCheck.lookAtThreadBranches`). */
+export async function lookAtThreadBranchesOf(sessionId: string): Promise<void> {
+  const thread = [sessionId, ...delegatorsOf(sessionId)].find(id => isThreadSession(id))
+  if (thread) await lookAtThreadBranches(thread)
 }
 
 /**

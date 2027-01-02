@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { RunnerHeartbeat, type RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
-import { startHeartbeat, type HeartbeatOptions } from '../heartbeat.ts'
+import { QUICK_BEATS_FOR_BRANCHES, startHeartbeat, type HeartbeatOptions } from '../heartbeat.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformApiError, type PlatformApi, type PlatformRequest } from '../platform-api.ts'
 import { createWorkspacePeople } from '../workspace-people.ts'
@@ -162,11 +162,17 @@ describe('a workspace in which many small things begin and end (LST-4)', () => {
       expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3])
       await Bun.sleep(1_000)
       expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8])
+      // the name of a thread's branch has room of its own: its push comes before the clock
+      for (let n = 9; n <= 13; n++) {
+        busySessions = n
+        beat.beatSoon(QUICK_BEATS_FOR_BRANCHES)
+        await Bun.sleep(130)
+      }
+      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8, 9, 10, 11])
       // the beginning of a drain is over before the clock comes, so it does not wait for it
-      busySessions = 9
-      beat.beatSoon(true)
-      await Bun.sleep(300)
-      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8, 9])
+      beat.beatSoon(Infinity)
+      await Bun.sleep(130)
+      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8, 9, 10, 11, 13])
     } finally {
       beat.stop()
     }

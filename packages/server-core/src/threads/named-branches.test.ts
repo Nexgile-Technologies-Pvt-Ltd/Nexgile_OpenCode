@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from '
 import { execFileSync } from 'node:child_process'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { getThreadBranches, lookAtThreadBranches } from '@nexgile/shared/agent'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadTrailer } from '@nexgile/shared/threads/worktrees'
 import { bare, begin, dir, finish, get, heard, host, projectId, repo, rest, root, runner, sessions, setUp, sh, slug, tearDown, work } from './__fixtures__/git-host-world'
@@ -92,6 +93,17 @@ describe('the host refuses the name of a thread without such names', () => {
     host.open('feature/add-the-login', 'Add the login')
     await finish(id)
     expect(get(id)).toMatchObject({ branch: 'feature/add-the-login', pr: { number: 1, state: 'open' }, pushed: true })
+  })
+  it('it pushes the new name at once, before anybody looked: the guard of its commands looks first', async () => {
+    begin('agent')
+    rule()
+    const id = await thread('Add the login')
+    work(id, 'login.ts', { pushes: false })
+    const { sessionId, worktree } = get(id)
+    sh(worktree!, 'branch', '-m', 'feature/add-the-login')
+    expect(getThreadBranches(sessionId!)!.branches).not.toContain('feature/add-the-login')
+    await Promise.all([lookAtThreadBranches(sessionId!), lookAtThreadBranches(sessionId!)])
+    expect(getThreadBranches(sessionId!)).toMatchObject({ branches: ['feature/add-the-login'], worktrees: [worktree!] })
   })
   it('it goes on in a second branch: that is its new name, and the first one goes, so that it can still correct its commit', async () => {
     begin('agent')

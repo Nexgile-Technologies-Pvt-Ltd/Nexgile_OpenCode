@@ -4,7 +4,7 @@
  * POST /internal/v1/runner/register    runner.register    bootstrap token   5 per 10 minutes per instance
  * GET  /internal/v1/runner/workspace   runner.workspace   session token     60 per hour per instance
  * POST /internal/v1/runner/refresh     runner.refresh     session token     10 per hour per instance
- * POST /internal/v1/runner/heartbeat   runner.heartbeat   session token     6 per minute per instance
+ * POST /internal/v1/runner/heartbeat   runner.heartbeat   session token     12 per minute per instance
  * POST /internal/v1/runner/git-credentials  runner.gitCredentials  session token  60 per hour per instance
  * GET  /internal/v1/runner/people           runner.people          session token  120 per minute per instance
  * POST /internal/v1/runner/people           runner.peopleOf        session token  120 per minute per instance
@@ -103,7 +103,7 @@ export function runnerControlHandlers(deps: AppDeps): {
     },
     'runner.heartbeat': {
       authz: runnerRoute,
-      rateLimit: { key: 'runner', limit: 6, windowSeconds: 60 },
+      rateLimit: { key: 'runner', limit: 12, windowSeconds: 60 },
       audit: { none: 'a heartbeat reports state and changes no setting: runner_heartbeats keeps the latest one per instance' },
       async handle(ctx, input) {
         return control().heartbeat(runnerPrincipal(ctx), input.body, runnerMeta(ctx))

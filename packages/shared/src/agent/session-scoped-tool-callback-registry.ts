@@ -530,9 +530,13 @@ export function getThreadApprovals(sessionId: string): import('./core/thread-app
 // In auto mode a command that pushes or loses git history asks the person, except the landing push
 // of one of these (`isOwnBranchPush`, `GuardedModeCheck.threadBranches`).
 const threadBranchNames = new Map<string, import('../threads/approvals.ts').ThreadOwnBranches>();
+// #2305: how to look where a thread's worktrees stand now: it may have given its branch another name a moment ago.
+const threadBranchLooks = new Map<string, () => Promise<unknown>>();
 
-/** Set (or, with undefined, clear) the branches of a thread's session, and the worktrees it has them in. */
-export function setThreadBranches(sessionId: string, own: import('../threads/approvals.ts').ThreadOwnBranches | undefined): void {
+/** Set (or, with undefined, clear) the branches of a thread's session, and the worktrees it has them in. `look`: reads them anew, and sets them when one has another name. */
+export function setThreadBranches(sessionId: string, own: import('../threads/approvals.ts').ThreadOwnBranches | undefined, look?: () => Promise<unknown>): void {
+  if (own && look) threadBranchLooks.set(sessionId, look);
+  else threadBranchLooks.delete(sessionId);
   if (own) threadBranchNames.set(sessionId, { branches: [...own.branches], worktrees: [...own.worktrees], ...(own.onto ? { onto: { ...own.onto } } : {}) });
   else threadBranchNames.delete(sessionId);
 }
@@ -540,6 +544,11 @@ export function setThreadBranches(sessionId: string, own: import('../threads/app
 /** The branches of a thread's session, and its worktrees; undefined for any other session. */
 export function getThreadBranches(sessionId: string): import('../threads/approvals.ts').ThreadOwnBranches | undefined {
   return threadBranchNames.get(sessionId);
+}
+
+/** Looks whether a branch of a thread's session has another name now: what `getThreadBranches` says afterwards is of this moment. */
+export async function lookAtThreadBranches(sessionId: string): Promise<void> {
+  await threadBranchLooks.get(sessionId)?.();
 }
 
 /**
@@ -580,7 +589,7 @@ export function getThreadReviewRequest(sessionId: string): ThreadReviewRequest |
  * file's chat of the same id ('s1') was then a thread: its questions went unanswered (DSK-13).
  */
 export function forgetThreadSessions(): void {
-  for (const marks of [threadReportCallbacks, threadCommandEnvs, threadMergeGrants, threadFolderAccess, threadApprovals, threadBranchNames, threadReviewRequests]) {
+  for (const marks of [threadReportCallbacks, threadCommandEnvs, threadMergeGrants, threadFolderAccess, threadApprovals, threadBranchNames, threadBranchLooks, threadReviewRequests]) {
     marks.clear();
   }
 }

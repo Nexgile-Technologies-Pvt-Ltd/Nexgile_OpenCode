@@ -67,6 +67,7 @@ export {
   getThreadApprovals,
   setThreadBranches,
   getThreadBranches,
+  lookAtThreadBranches,
   setThreadFolderAccess,
   getThreadFolderAccess,
   setThreadReviewRequest,

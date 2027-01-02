@@ -424,6 +424,23 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect((await applyGuardedModeCheck(allow, bash('git branch -m feature/x && git push -u origin feature/x'), threadOf(undefined))).type).not.toBe('block');
   });
 
+  it('looks where the thread stands before its push is left with a person: it may have renamed its branch a moment ago', async () => {
+    let names = [BRANCH];
+    let looks = 0;
+    const check: GuardedModeCheck = { ...threadOf([BRANCH]), threadBranches: () => ({ branches: names, worktrees: [repo] }), lookAtThreadBranches: async () => { looks++; await Bun.sleep(5); names = ['feature/close-items']; } };
+    // its own push of today's name, and what is no push, wait for no look
+    await applyGuardedModeCheck(allow, bash(`git push -u origin ${BRANCH}`), check);
+    await applyGuardedModeCheck(allow, bash('git reset --hard origin/main'), check);
+    expect(looks).toBe(0);
+    asked = [];
+    expect(await applyGuardedModeCheck(allow, bash('git push -u origin feature/close-items'), check)).toMatchObject({ type: 'allow' });
+    expect([looks, asked.length]).toEqual([1, 1]);
+    // what is not its own after the look either, and a look that fails: a person
+    expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), check)).toMatchObject({ type: 'prompt' });
+    names = [BRANCH];
+    expect(await applyGuardedModeCheck(allow, bash('git push -u origin feature/close-items'), { ...check, lookAtThreadBranches: async () => { throw new Error('no answer'); } })).toMatchObject({ type: 'prompt' });
+  });
+
   it("leaves the thread's landing push of its own branch, alone on its line, to the reviewer", async () => {
     // A folder outside quotes as a shell takes it: on Windows Git Bash reads a backslash there as an escape (the matcher
     // does not take one), so the worktree is written with / as a model writes it there

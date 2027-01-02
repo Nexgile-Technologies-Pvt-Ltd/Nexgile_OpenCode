@@ -583,7 +583,7 @@ const [
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
-  { REFUSED_FOR_GOOD_MS, startHeartbeat },
+  { QUICK_BEATS_FOR_BRANCHES, REFUSED_FOR_GOOD_MS, startHeartbeat },
   githubHostHooks,
   { refuseScriptFrontMatter },
   { setGitIsBoxed },
@@ -1660,7 +1660,7 @@ if (github && !building) {
 
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
 /** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
-let beatSoon: ((isOnce?: boolean) => void) | null = null
+let beatSoon: ((room?: number) => void) | null = null
 const machineLoad = new MachineLoadReader({ dataDir: cfg.dataDir })
 const activity = new ActivityTracker({
   personActiveMs: Math.max(1_000, Math.round(PERSON_ACTIVE_MS * cfg.timeScale)),
@@ -1686,7 +1686,7 @@ const reporter = new StatusReporter({
     void health.refresh()
     holdSchedules()
     // a runner that stops a second later has no other beat for it
-    beatSoon?.(true)
+    beatSoon?.(Infinity)
   },
 })
 // RUN-08 step 6: threads a stop cut off are resumed by themselves (at most 3 times a day each)
@@ -2620,7 +2620,7 @@ const instance = await boot.catch((error: unknown) => {
   })
   activity.start()
   // #2305: before the thread pushes it: what is pushed to a branch of a thread starts no task, and this name does not say that it is one
-  threadsBackground.onOwnNameOfBranch(() => beatSoon?.())
+  threadsBackground.onOwnNameOfBranch(() => beatSoon?.(QUICK_BEATS_FOR_BRANCHES))
   reporter.setEngine({
     // CTL-1: also the first chat that waits for money
     watch: () => {
@@ -2773,7 +2773,7 @@ if (platformApi && session) {
   void heartbeat.beat()
   const beats = heartbeat
   beatNow = () => beats.beat()
-  beatSoon = isOnce => beats.beatSoon(isOnce)
+  beatSoon = room => beats.beatSoon(room)
 }
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'

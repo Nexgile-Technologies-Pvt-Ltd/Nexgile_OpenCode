@@ -4896,10 +4896,16 @@ export class ThreadRunner {
       const now = await newNameOf({ ...place, trailer, isRefused }, taken)
       if (!now) continue
       if (isRefused) await dropRefusedBranch(place)
+      // a command that ended and the next one, which pushes, may both have looked
+      let isFirst = false
       const saved = this.patch(project, threadId, (th) => {
-        if (th.worktree === place.worktree && th.branch === place.branch) th.branch = now
-        th.repos = th.repos?.map(repo => (repo.worktree === place.worktree && repo.branch === place.branch ? { ...repo, branch: now } : repo))
+        for (const one of [th, ...(th.repos ?? [])]) {
+          if (one.worktree !== place.worktree || one.branch !== place.branch) continue
+          one.branch = now
+          isFirst = true
+        }
       })
+      if (!isFirst) continue
       isNew = true
       branchNamed(now)
       this.host.log?.info(`[threads] ${config.slug}: the branch ${place.branch} of thread ${threadId} is ${now} now`)
@@ -5747,7 +5753,10 @@ export class ThreadRunner {
    */
   private fenceFolders(sessionId: string, project: LoadedProject, thread: ThreadRecord): void {
     setThreadFolderAccess(sessionId, this.folderAccessOf(project, thread))
-    setThreadBranches(sessionId, threadOwnBranches(thread))
+    setThreadBranches(sessionId, threadOwnBranches(thread), async () => {
+      const live = this.bySession.get(sessionId)
+      if (live) await this.followBranches(live.workspaceId, this.resolve(live.workspaceId, live.projectId), live.threadId)
+    })
   }
 
   /**

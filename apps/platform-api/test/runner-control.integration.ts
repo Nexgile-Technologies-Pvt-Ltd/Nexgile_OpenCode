@@ -954,7 +954,8 @@ describe('heartbeats', () => {
       const res = await rc('POST', 'heartbeat', r.session, body)
       expect([res.status, res.body.error?.code]).toEqual([400, 'validation_failed'])
     }
-    // Refused bodies count towards the 6 per minute too (the limit runs before validation).
+    // Refused bodies count towards the 12 per minute too (the limit runs before validation).
+    for (let i = 0; i < 6; i++) expect((await rc('POST', 'heartbeat', r.session, '{"state":')).status).toBe(400)
     expect((await rc('POST', 'heartbeat', r.session, '{"state":')).status).toBe(429)
     // Two windows later (the sliding window still counts part of the previous one).
     w.clock.now += 120_000
@@ -966,26 +967,26 @@ describe('heartbeats', () => {
 })
 
 describe('limits and listeners', () => {
-  test('the 7th heartbeat of one instance within a minute answers 429; another instance is not affected', async () => {
+  test('the 13th heartbeat of one instance within a minute answers 429; another instance is not affected', async () => {
     const r = await running()
     const other = await running()
     const limited = newApp()
     const statuses: number[] = []
-    for (let i = 0; i < 7; i++) statuses.push((await rc('POST', 'heartbeat', r.session, heartbeatBody(), { via: limited })).status)
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 200, 429])
+    for (let i = 0; i < 13; i++) statuses.push((await rc('POST', 'heartbeat', r.session, heartbeatBody(), { via: limited })).status)
+    expect(statuses).toEqual([...Array(12).fill(200), 429])
     expect((await rc('POST', 'heartbeat', other.session, heartbeatBody(), { via: limited })).status).toBe(200)
     // Two windows later (the sliding window still counts part of the previous one).
     w.clock.now += 120_000
     expect((await rc('POST', 'heartbeat', r.session, heartbeatBody(), { via: limited })).status).toBe(200)
   })
 
-  test('the limits per runner instance: register 5 per 10 minutes, workspace 60, refresh 10, git-credentials 60, protector-key and secrets 30 per hour, heartbeat 6 and events 120 per minute', () => {
+  test('the limits per runner instance: register 5 per 10 minutes, workspace 60, refresh 10, git-credentials 60, protector-key and secrets 30 per hour, heartbeat 12 and events 120 per minute', () => {
     const defs = runnerControlHandlers(app.deps)
     expect(Object.fromEntries(Object.entries(defs).map(([id, d]) => [id, d.rateLimit]))).toEqual({
       'runner.register': { key: 'runner', limit: 5, windowSeconds: 600 },
       'runner.workspace': { key: 'runner', limit: 60, windowSeconds: 3600 },
       'runner.refresh': { key: 'runner', limit: 10, windowSeconds: 3600 },
-      'runner.heartbeat': { key: 'runner', limit: 6, windowSeconds: 60 },
+      'runner.heartbeat': { key: 'runner', limit: 12, windowSeconds: 60 },
       'runner.gitCredentials': { key: 'runner', limit: 60, windowSeconds: 3600 },
       'runner.people': { key: 'runner', limit: 120, windowSeconds: 60 },
       'runner.peopleOf': { key: 'runner', limit: 120, windowSeconds: 60 },

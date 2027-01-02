@@ -99,7 +99,7 @@ of installation tokens).
 | `POST /internal/v1/runner/register` | bootstrap | 5 per 10 minutes | `runner.registered`, `runner.register_refused` |
 | `GET /internal/v1/runner/workspace` | session | 60 per hour | none (reads only) |
 | `POST /internal/v1/runner/refresh` | session | 10 per hour | `runner.token_refreshed` |
-| `POST /internal/v1/runner/heartbeat` | session | 6 per minute | none (state, not a setting) |
+| `POST /internal/v1/runner/heartbeat` | session | 12 per minute: two of its clock, and one shortly after something that it reports has changed | none (state, not a setting) |
 | `POST /internal/v1/runner/git-credentials` | session | 60 per hour | `git.token.issued` (purpose `runner`, the instance), by PLT-05's token service |
 | `GET /internal/v1/runner/people` | session | 120 per minute | none (reads only): who may do what in the workspace now, asked right before a merge ([roles.md](roles.md#what-the-agent-may-do-for-somebody)) |
 | `POST /internal/v1/runner/people` | session | 120 per minute | none (reads only): the same where the organisation has no roles of its own. The runner names up to 100 people for whom it did something (`doneFor`) and hears who of them left (`left`). A heartbeat asks it too, after an answer that had `left` |

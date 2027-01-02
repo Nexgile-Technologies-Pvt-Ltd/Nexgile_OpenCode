@@ -42,6 +42,11 @@ export const HEARTBEAT_RETRY_BASE_MS = 1_000
 /** Changes that are told at once, in two periods (a minute). */
 export const QUICK_BEATS = 3
 /**
+ * The same for the name of a thread's branch that does not say whose it is (#2305): a task that starts at a push would start at the thread's own push while
+ * the platform does not know the name, and a thread pushes moments after it. So it has room where busy minutes took the others. The platform takes 12 a minute.
+ */
+export const QUICK_BEATS_FOR_BRANCHES = 2 * QUICK_BEATS
+/**
  * Nothing but refusals for this long, and at least so many of them, mean that the platform will not take this runner any more. Long enough that a
  * platform which was started with the wrong database for a few minutes does not end every runner there is.
  */
@@ -78,10 +83,11 @@ export interface Heartbeat {
   /** Sends one beat now and handles its answer (a beat already on its way is followed by another). */
   beat(): Promise<RunnerHeartbeatResponse | null>
   /**
-   * Sends a beat shortly (what it reports changed); several calls close together send one, and after `QUICK_BEATS` the clock's next one tells it.
-   * `isOnce`: what happens once in the life of a runner and is over before the clock's next beat, such as the beginning of a drain. It is always told.
+   * Sends a beat shortly (what it reports changed); several calls close together send one, and after `room` of them in two periods (`QUICK_BEATS`) the
+   * clock's next one tells it. `Infinity` is for what happens once in the life of a runner and is over before the clock's next beat, such as the beginning
+   * of a drain: it is always told.
    */
-  beatSoon(isOnce?: boolean): void
+  beatSoon(room?: number): void
   /** Beats that failed in a row. */
   failures(): number
   stop(): void
@@ -226,11 +232,11 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
 
   return {
     beat,
-    beatSoon(isOnce = false) {
+    beatSoon(room = QUICK_BEATS) {
       if (stopped || soon) return
       const now = performance.now()
       quick = quick.filter(at => now - at < 2 * opts.intervalMs)
-      if (quick.length >= QUICK_BEATS && !isOnce) return
+      if (quick.length >= room) return
       quick.push(now)
       soon = setTimeout(() => { soon = null; void beat() }, 100)
       ;(soon as { unref?: () => void }).unref?.()
