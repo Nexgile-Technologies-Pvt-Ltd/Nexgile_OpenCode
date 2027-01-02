@@ -276,6 +276,7 @@ systemTests(
       } finally {
         await opened.close()
       }
-    }, 90_000)
+    // 60 tables with their rows: less than a minute on a fast machine, and more than 90 seconds on GitHub's
+    }, 240_000)
   },
 )
