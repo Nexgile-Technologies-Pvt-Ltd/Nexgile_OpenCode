@@ -137,7 +137,7 @@ describe('an answer that was asked ahead', () => {
     expect(at(await companyMap(late.client, ORG).get(KEY))).toBe(3)
     const gone = server(3)
     ask(gone.client)
-    expect(companyMap(gone.client, ORG).get(KEY)).rejects.toThrow('not now 3')
+    await expect(companyMap(gone.client, ORG).get(KEY)).rejects.toThrow('not now 3')
   })
   test('is worth nothing once something in the map changed', async () => {
     const { client, says, ids, asked } = server()
