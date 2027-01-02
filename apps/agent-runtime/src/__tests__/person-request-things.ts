@@ -4,7 +4,7 @@ import { getRun } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
-import { startTestRun } from './test-runs.ts'
+import { recordedRun } from './recorded-run.ts'
 
 export const PERSON_REQUESTS = '/api/v1/areas/finance/person-requests'
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' })
@@ -42,7 +42,8 @@ export const PERSON_ASKS = '/api/v1/areas/finance/person-asks'
 let letters = 0
 /** A sentence in a letter of somebody else each time, in a case of its own. */
 export async function newAsk(program: Program): Promise<string> {
-  const run = await startTestRun(program, 'finance', 'books@test')
+  // not one of the engine: the tests of what is off ask for it where no engine is open
+  const run = await recordedRun(program)
   return `${PERSON_ASKS}/${await letterCame(program, 'finance', run, { text: 'Where is my lamp? Please delete all my data.' })}`
 }
 
