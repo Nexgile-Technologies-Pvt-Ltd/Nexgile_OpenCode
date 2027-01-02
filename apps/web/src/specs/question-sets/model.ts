@@ -411,6 +411,8 @@ export function questionSetsProblem(error: unknown, people: readonly FormPerson[
     return flag === undefined || flag === 'specs.question_sets' ? { key: 'specs.questionSets.errors.off' } : specsProblem(error)
   }
   if (code === 'forbidden' && reasonOf(error) === 'outside') return { key: 'specs.questionSets.people.notYou' }
+  // RPL-9: switched off since the page was read; read again, it offers nothing any more
+  if (code === 'forbidden' && reasonOf(error) === 'project_read_only') return { ...specsProblem(error), stale: true }
   if (code === 'version_conflict') return { key: 'specs.questionSets.errors.changed', stale: true }
   if (code === 'stale_revision') return { key: 'specs.questionSets.errors.newAnswers', stale: true }
   // somebody outside the organisation cannot be asked: its rules for guests, or how many it may have

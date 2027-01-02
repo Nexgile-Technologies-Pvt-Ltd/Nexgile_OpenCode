@@ -691,6 +691,22 @@ describe('approving', () => {
     expect((await approveAs(guest, doc)).status).toBe(200)
   })
 
+  test('RPL-9: what a guest approved stays as it is while the system of the project is switched off: they neither take it back nor approve again', async () => {
+    const s = await newSpec()
+    const doc = s.docs.requirements!
+    const guest = await newGuest(s, { role: 'approver' })
+    // two are asked for, so theirs can still be taken back
+    expect((await policy(s, { required: 2 })).status).toBe(200)
+    expect((await approveAs(guest, doc)).status).toBe(200)
+    const turnOn = await switchOff(w.t.admin, A, s.projectId)
+    for (const [path, body] of [['withdraw-approval', undefined], ['send-back', { reason: 'No' }], ['approve', { revision: 1 }]] as const) {
+      expect([path, (await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/${path}`, body)).status]).toEqual([path, 403])
+    }
+    expect(await w.t.admin`select 1 from spec_phase_approvals where spec_id = ${s.id} and withdrawn_at is null`).toHaveLength(1)
+    await turnOn()
+    expect((await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/withdraw-approval`)).status).toBe(200)
+  })
+
   test('REG-1.3: an open point about the spec keeps a guest from approving too: they are told how many there are, never what they are about', async () => {
     const s = await newSpec()
     const doc = s.docs.requirements!

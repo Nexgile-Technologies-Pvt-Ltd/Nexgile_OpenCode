@@ -344,13 +344,16 @@ export const MyQuestionSet = z.strictObject({
   title: z.string().max(L.titleChars),
   intro: z.string().max(L.introChars).nullable(),
   dueOn: Day,
+  /** Answers are kept: it is open, its last day is not over, and its project is not read only. */
   open: z.boolean(),
+  /** RPL-9: the system of its project was switched off, so nothing is answered until it is opened again. */
+  readOnly: z.literal(true).optional(),
   askedByName: Name,
   items: z.array(MyQuestion).max(L.questions),
 })
 export type MyQuestionSet = z.infer<typeof MyQuestionSet>
 export const GuestQuestionSetList = z.strictObject({
-  items: z.array(z.strictObject({ id: Id, title: z.string().max(L.titleChars), dueOn: Day, questions: Count, answered: Count })).max(200),
+  items: z.array(z.strictObject({ id: Id, title: z.string().max(L.titleChars), dueOn: Day, questions: Count, answered: Count, readOnly: z.literal(true).optional() })).max(200),
 })
 export type GuestQuestionSetList = z.infer<typeof GuestQuestionSetList>
 

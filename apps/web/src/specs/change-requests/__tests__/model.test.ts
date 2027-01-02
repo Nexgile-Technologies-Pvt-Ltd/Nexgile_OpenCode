@@ -150,6 +150,8 @@ describe('refusals', () => {
   }
   test('each has a sentence of its own, and the page reads what others changed', () => {
     expect(changeProblem(refused('version_conflict', 409))).toEqual({ key: 'specs.changes.errors.changed', stale: true })
+    // RPL-9: the system was switched off a moment ago, so the page is read again and offers nothing
+    expect(changeProblem(refused('forbidden', 403, { reason: 'project_read_only' }))).toMatchObject({ key: 'specs.refusals.projectReadOnly', stale: true })
     for (const reason of ['not_draft', 'not_sent', 'already_decided', 'not_accepted']) {
       const found = changeProblem(refused('conflict', 409, { reason }))
       expect([reason, found.stale, en(found.key).length > 10]).toEqual([reason, true, true])

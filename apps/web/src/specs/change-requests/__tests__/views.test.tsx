@@ -232,6 +232,15 @@ describe('the outside person', () => {
     expect(textOf(markup)).toContain('You refused it')
     expect(textOf(markup)).toContain(en('specs.changes.effect.then'))
   })
+  test('RPL-9: in a project that can only be read it is read as before, says so, and offers no decision', () => {
+    const markup = view({ readOnly: true })
+    expect(markup).not.toContain('<button')
+    expect(textOf(markup)).toContain(en('specs.changes.rests'))
+    expect(textOf(markup)).not.toContain(en('specs.changes.myTurn'))
+    expect(textOf(markup)).toContain('€3,000.00')
+    // once decided there is nothing to say about a decision that cannot be made
+    expect(textOf(view({ readOnly: true, state: 'decided', decision: 'refused', verdict: { decision: 'refused', reason: 'Not now.', at: AT } }))).not.toContain(en('specs.changes.rests'))
+  })
   test('the list of what they decide leads to their own pages', () => {
     const { id: requestId, key, projectName, title, state, decision, sentAt } = guest({ title: '<i>x</i>' })
     const markup = render(<ChangeList id="x" title="Changes" org={{ slug: 'acme' }} items={[{ id: requestId, key, projectName, title, state, decision, sentAt }]} />)

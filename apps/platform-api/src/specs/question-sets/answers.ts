@@ -4,7 +4,8 @@
  *
  * A member of the organisation needs no role on the project for it; being asked is enough. Somebody outside needs an
  * access to these questions that is good at the moment. Each answer is kept at once, so a person can stop and go on
- * later, and can be changed until the set is closed.
+ * later, and can be changed until the set is closed. While the project can only be read (RPL-9) nobody answers: the
+ * questions are read as before, and wait again once its system is switched on.
  *
  * "Somebody else knows this" gives the question to a member at once, who is then asked it in the same set; somebody
  * outside the organisation says it in words, for they are shown no names of it.
@@ -13,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { QUESTION_SET_LIMITS, type AnswerQuestionBody, type AskState, type GuestQuestionSetList, type MyQuestion, type MyQuestionSet, type QuestionKind, type QuestionSetState } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { readOnlyRow, refuseReadOnly } from '../authz.ts'
 import { dayOf } from '../guests/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { recordSet, type QuestionSetsEnv } from './env.ts'
@@ -55,26 +57,28 @@ const questionJson = (a: AskRow): MyQuestion => ({ askId: a.askId, kind: a.kind,
 
 /** A set as the person who is asked reads it. 404 for somebody who is not. */
 export async function mySet(tx: OrgTx, who: Asked, setId: string, now: Date): Promise<MyQuestionSet> {
-  const [set] = await tx.named('specs.question_answers.mine')<{ personId: string; title: string; intro: string | null; dueOn: string; state: QuestionSetState; askedByName: string | null }>`
-    select p.id as "personId", s.title, s.intro, s.due_on::text as "dueOn", s.state, (select left(u.display_name, 200) from users u where u.id = s.sent_by) as "askedByName"
+  const [set] = await tx.named('specs.question_answers.mine')<{ personId: string; title: string; intro: string | null; dueOn: string; state: QuestionSetState; askedByName: string | null; readOnly: boolean }>`
+    select p.id as "personId", s.title, s.intro, s.due_on::text as "dueOn", s.state, (select left(u.display_name, 200) from users u where u.id = s.sent_by) as "askedByName",
+      ${readOnlyRow(tx, tx.fragment`pr`)} as "readOnly"
     from question_sets s join question_set_people p on p.org_id = s.org_id and p.set_id = s.id join spec_projects pr on pr.org_id = s.org_id and pr.id = s.project_id and pr.archived_at is null
     where s.org_id = ${tx.orgId} and s.id = ${setId} and ${isMine(tx, who, now)}`
   if (!set) throw new ApiError('not_found')
   const items = await tx.named('specs.question_answers.my_questions')<AskRow>`
     select ${ASK(tx)} from question_asks a join question_set_questions q on q.org_id = a.org_id and q.id = a.question_id where a.org_id = ${tx.orgId} and a.person_id = ${set.personId} order by q.position`
-  return { id: setId, title: set.title, intro: set.intro, dueOn: set.dueOn, open: isOpen(set, now), askedByName: set.askedByName, items: items.map(questionJson) }
+  return { id: setId, title: set.title, intro: set.intro, dueOn: set.dueOn, open: isOpen(set, now) && !set.readOnly, ...(set.readOnly ? { readOnly: true as const } : {}), askedByName: set.askedByName, items: items.map(questionJson) }
 }
 
 const isOpen = (set: { state: QuestionSetState; dueOn: string | null }, now: Date) => set.state === 'open' && set.dueOn !== null && set.dueOn >= dayOf(now.getTime())
 
 /** The sets that wait for a guest, or that they have answered and can still change. */
 export async function setsOfGuest(tx: OrgTx, userId: string, now: Date): Promise<GuestQuestionSetList> {
-  const items = await tx.named('specs.question_answers.of_guest')<GuestQuestionSetList['items'][number]>`
-    select s.id, s.title, s.due_on::text as "dueOn", count(a.id)::int as questions, count(a.id) filter (where a.state <> 'waiting')::int as answered
+  const items = await tx.named('specs.question_answers.of_guest')<Omit<GuestQuestionSetList['items'][number], 'readOnly'> & { readOnly: boolean }>`
+    select s.id, s.title, s.due_on::text as "dueOn", count(a.id)::int as questions, count(a.id) filter (where a.state <> 'waiting')::int as answered,
+      ${readOnlyRow(tx, tx.fragment`pr`)} as "readOnly"
     from question_sets s join question_set_people p on p.org_id = s.org_id and p.set_id = s.id join question_asks a on a.org_id = p.org_id and a.person_id = p.id
       join spec_projects pr on pr.org_id = s.org_id and pr.id = s.project_id and pr.archived_at is null
-    where s.org_id = ${tx.orgId} and ${isMine(tx, { userId, guest: true }, now)} group by s.id, s.title, s.due_on order by s.due_on, s.id limit 200`
-  return { items: [...items] }
+    where s.org_id = ${tx.orgId} and ${isMine(tx, { userId, guest: true }, now)} group by s.id, s.title, s.due_on, pr.org_id, pr.id order by s.due_on, s.id limit 200`
+  return { items: items.map(({ readOnly, ...set }) => ({ ...set, ...(readOnly ? { readOnly } : {}) })) }
 }
 
 /** The question in whose answers a contradiction can lie now. */
@@ -115,7 +119,7 @@ async function readAnswer(tx: OrgTx, ask: AskRow, body: AnswerQuestionBody, gues
   }
 }
 
-/** Keeps the answer of a person to one of their questions. 409 `closed` once nobody answers any more. */
+/** Keeps the answer of a person to one of their questions. 409 `closed` once nobody answers any more; 403 while the project is read only. */
 export async function answerQuestion(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsChangeActor, guest: boolean, askId: string, body: AnswerQuestionBody): Promise<Answered> {
   const now = new Date(env.now())
   const who: Asked = { userId: actor.userId, guest }
@@ -125,6 +129,7 @@ export async function answerQuestion(tx: OrgTx, env: QuestionSetsEnv, actor: Spe
     where a.org_id = ${tx.orgId} and a.id = ${askId} and ${isMine(tx, who, now)}`
   const set = found ? await lockSet(tx, found.setId) : null
   if (!set) throw new ApiError('not_found')
+  await refuseReadOnly(tx, set.projectId)
   if (!isOpen(set, now)) throw conflict('closed')
   // read again under the lock: another tab, or whoever took them out of the set
   const [ask] = await tx.named('specs.question_answers.ask')<AskRow & { questionId: string; personId: string; sameKey: string; waiting: number; finished: boolean }>`
