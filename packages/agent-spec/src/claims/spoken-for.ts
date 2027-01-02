@@ -7,7 +7,7 @@ import type { Json } from '../schema/index.ts'
 import { saysMay } from '../speaks-for/index.ts'
 import { factsIn } from './facts.ts'
 import { addressesOf, calledOf, idToken, isName, isObject, isOurOwn, isLetter, type LetterTo, type OfSomebodyElse, ownerOf, readersOf, type ReadForLetter, type Row, rowsOf, standsInTexts, tokensOf, whoseAre, wholeName, WROTE } from './of-others.ts'
-import { opened, plain, words } from './one-of-several.ts'
+import { opened, plain, words, wordsOf } from './one-of-several.ts'
 import { sentencesOf } from './sentences.ts'
 
 export interface Writer {
@@ -58,18 +58,20 @@ const DEEPEST = 12
 
 const packed = (text: string): string => text.replace(/\s+/gu, ' ').trim()
 const isWritten = ({ fields }: Row): boolean => fields.some(({ words: all }) => all.some((word) => WROTE.has(word) || WRITERS.has(word)) || WRITERS.has(all.slice(-2).join('')))
-const sameName = (one: string, other: string): boolean => plain(one).length > 1 && plain(one).sort().join(' ') === plain(other).sort().join(' ')
+const inOrder = (name: string): string => plain(name).sort().join(' ')
+const sameName = (one: string, other: string): boolean => plain(one).length > 1 && inOrder(one) === inOrder(other)
 
 /** Whether this text is the address of the writer, or their name. */
 function isOfWriter({ addresses, names }: Writer): (text: string) => boolean {
   const all = new Set(addresses.map((one) => one.toLowerCase()))
-  return (text) => text.length <= 320 && (all.has(text.trim().toLowerCase()) || addressesOf(text).some((one) => all.has(one.toLowerCase())) || names.some((name) => sameName(name, text)))
+  const called = new Set(names.filter((name) => plain(name).length > 1).map(inOrder))
+  return (text) => text.length <= 320 && (all.has(text.trim().toLowerCase()) || addressesOf(text).some((one) => all.has(one.toLowerCase())) || (called.size > 0 && called.has(inOrder(text))))
 }
 
 /** The letter says who has written it, and for whom their system holds them. That is no word of a record about the customer, so it is left out. */
 function withoutWriter(value: Json, sentences: readonly string[], isIt: (text: string) => boolean): Json {
   const wanted = sentences.map(packed)
-  const isSaidIn = (one: Json): boolean => typeof one === 'string' && wanted.some((sentence) => packed(one).includes(sentence))
+  const isSaidIn = (one: Json): boolean => typeof one === 'string' && wanted.some((sentence) => one.length >= sentence.length && packed(one).includes(sentence))
   const holds = (one: Json, depth: number): boolean => isSaidIn(one) || (typeof one === 'object' && one !== null && depth > 0 && Object.values(one).some((inside) => holds(inside, depth - 1)))
   const without = (one: Json): Json =>
     typeof one === 'string' ? (isIt(one) ? null : one) : typeof one !== 'object' || one === null ? one : Array.isArray(one) ? one.map(without) : Object.fromEntries(Object.entries(one).map(([name, inside]) => [name, without(inside)]))
@@ -79,17 +81,19 @@ function withoutWriter(value: Json, sentences: readonly string[], isIt: (text: s
     if (Array.isArray(one)) return one.map((each) => walk(each, depth - 1))
     if (Object.values(one).some(isSaidIn)) return without(one)
     return Object.fromEntries(Object.entries(one).map(([name, inside]) => {
-      const all = words(name)
+      const all = wordsOf(name)
       return [name, all.some((word) => WROTE.has(word) || WRITERS.has(word)) || WRITERS.has(all.join('')) ? without(inside) : walk(inside, depth - 1)]
     }))
   }
   return walk(value, DEEPEST)
 }
 
+/** The words of a text as one line, to look for a name in it. */
+const inLine = (text: string): string => ` ${plain(text).join(' ')} `
 const nameIn = ({ fields }: Row): string | null => fields.find(({ words: all, last, group, value }) => group === null && all.length === 1 && last === 'name' && typeof value === 'string' && isName(value))?.value as string | undefined ?? wholeName(fields)
 const aboveOf = (row: Row): Row[] => (row.parent === null ? [row] : [row, ...aboveOf(row.parent)])
 /** Whether this row says that the writer may speak for whoever it is about. */
-function saysTheyMay(row: Row, { names }: Writer, isIt: (text: string) => boolean): boolean {
+function saysTheyMay(row: Row, called: readonly string[], isIt: (text: string) => boolean): boolean {
   if (aboveOf(row).some(isWritten)) return false
   const own = [...row.fields.map(({ value }) => String(value)), ...[wholeName(row.fields)].filter((one) => one !== null)]
   // a contact of the customer, with this very address
@@ -97,9 +101,9 @@ function saysTheyMay(row: Row, { names }: Writer, isIt: (text: string) => boolea
   const isNamed = own.some(isIt)
   if (isNamed && (row.about.some((word) => MAY.has(word)) || row.fields.some(({ words: all, value }) => (all.some((word) => MAY.has(word)) && value !== 'false') || (typeof value === 'string' && value.length <= 120 && (words(value).some((word) => MAY.has(word)) || saysMay(value)))))) return true
   // "Her son Ben Weber has power of attorney, seen on 3 May."
-  return row.fields.some(({ value }) => typeof value === 'string' && /\s/u.test(value) && names.some((name) => plain(name).length > 1 && sentencesOf(value).some(({ start, end }) => {
+  return row.fields.some(({ value }) => typeof value === 'string' && /\s/u.test(value) && called.some((name) => inLine(value).includes(name) && sentencesOf(value).some(({ start, end }) => {
     const sentence = value.slice(start, end)
-    return ` ${plain(sentence).join(' ')} `.includes(` ${plain(name).join(' ')} `) && saysMay(sentence)
+    return inLine(sentence).includes(name) && saysMay(sentence)
   })))
 }
 
@@ -162,8 +166,9 @@ export function spokenFor(asked: SpokenForAsked): SpokenForFound {
   const own = new Set(writer.addresses.flatMap((value) => tokensOf({ path: '', words: ['mail'], last: 'mail', group: null, value }, ours)).map((token) => parties.rootOf(token)))
 
   const allowed = new Set<string>()
+  const called = writer.names.filter((name) => plain(name).length > 1).map(inLine)
   for (const row of rows) {
-    if (!saysTheyMay(row, writer, isIt)) continue
+    if (!saysTheyMay(row, called, isIt)) continue
     const its = aboveOf(row).flatMap((one) => (owners.has(one) ? [parties.rootOf(owners.get(one)!)] : []))
     // the contacts of a customer, for whom somebody has asked with the number of this customer
     const askedFor = row.from === null ? [] : rowsOf(row.from.input, null, []).flatMap(({ fields }) => fields.map(({ value }) => idToken(value))).filter((token) => parties.knows(token)).map((token) => parties.rootOf(token))
@@ -178,7 +183,8 @@ export function spokenFor(asked: SpokenForAsked): SpokenForFound {
   // a letter to the customer themselves tells them nothing about somebody else
   const gets = new Set(texts.length === 0 ? [] : stringsIn(input).flatMap((value) => tokensOf({ path: '', words: ['mail'], last: 'mail', group: null, value }, ours)).filter((token) => token.startsWith('mail:')).map((token) => parties.rootOf(token)))
   const wanted = sentences.map(packed)
-  const letters = rows.filter(({ fields }) => fields.some(({ value }) => typeof value === 'string' && wanted.some((sentence) => packed(value).includes(sentence))))
+  const holdsOne = (value: string): boolean => wanted.some((sentence) => value.length >= sentence.length && packed(value).includes(sentence))
+  const letters = rows.filter(({ fields }) => fields.some(({ value }) => typeof value === 'string' && holdsOne(value)))
   // the ticket in which the letter stands too, and not the customer whose tickets these are
   const ofLetter = new Set(letters.flatMap((row) => aboveOf(row).filter((one) => one === row || ownerOf(one, ours)?.isPerson !== true)))
   const others = new Map<string, Row[]>()

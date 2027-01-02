@@ -97,19 +97,23 @@ const HOW_MUCH = setOf('limit top max size take results records rows hits page o
 /** What a person knows others by. */
 const TELLING = ['email', 'mail', 'phone', 'mobile', 'city', 'town', 'ort', 'stadt', 'address', 'street', 'zip', 'postal', 'postcode', 'plz', 'birthday', 'birth', 'company', 'department', 'country', 'total', 'amount', 'date', 'created', 'status']
 
-/** The names of fields that were cut into words: an answer has few of them, and each one thousands of times, such as `left` for each word on a page that was read from a picture. */
-const CUT = new Map<string, readonly string[]>()
-const MOST_CUT = 5000
-function wordsOf(field: string): readonly string[] {
-  let cut = CUT.get(field)
-  if (cut === undefined) {
-    cut = words(field)
+const MOST_KEPT = 5000
+/**
+ * What a program says about the name of a field, found out once for each name: an answer has few of them, and each one thousands of times, such as `left` for every word
+ * on a page that was read from a picture.
+ */
+export function once<T>(work: (field: string) => T): (field: string) => T {
+  const kept = new Map<string, T>()
+  return (field) => {
+    if (kept.has(field)) return kept.get(field)!
+    const made = work(field)
     // some answers have a number for the name of each field
-    if (CUT.size >= MOST_CUT) CUT.clear()
-    if (field.length <= 200) CUT.set(field, cut)
+    if (kept.size >= MOST_KEPT) kept.clear()
+    if (field.length <= 200) kept.set(field, made)
+    return made
   }
-  return cut
 }
+export const wordsOf: (field: string) => readonly string[] = once(words)
 
 export const lastWord = (field: string): string => wordsOf(field).at(-1) ?? ''
 /** `customerName`: what stands there, several can have. */
@@ -309,7 +313,8 @@ function byKey(rows: readonly Row[], value: Scalar, keys: readonly string[]): { 
 
 /** "Müller", "Mueller" and "MULLER" are one name here. */
 export const plain = (text: string): string[] =>
-  text.toLowerCase().replaceAll('ß', 'ss').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ae/gu, 'a').replace(/oe/gu, 'o').replace(/ue/gu, 'u').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+  // most of what a system answers is written with these letters alone, and there are thousands of them for one sentence
+  /^\p{ASCII}*$/u.test(text) ? text.toLowerCase().replaceAll('ae', 'a').replaceAll('oe', 'o').replaceAll('ue', 'u').match(/[a-z0-9]+/gu) ?? [] : text.toLowerCase().replaceAll('ß', 'ss').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ae/gu, 'a').replace(/oe/gu, 'o').replace(/ue/gu, 'u').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
 
 const OWN_NAMES = setOf('name title filename documentname')
 /** What a record is called. Two files came with one mail, and its subject is the name of the mail: files have names of their own. */

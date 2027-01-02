@@ -187,3 +187,17 @@ test('a long guide and a long letter take no time', () => {
   expect(short(text, { answers: [{ guide }] })).toEqual([])
   expect(performance.now() - started).toBeLessThan(3_000)
 })
+
+// one letter after a list of 15,000 orders held the program for 8 seconds, and everybody else waited
+test('a long list with a note for colleagues in each row, and a long letter', () => {
+  const NAMES = ['Anna Miller', 'Ben Huber', 'Carla Weiss', 'David Stone']
+  const orders = Array.from({ length: 5_000 }, (_, at) => ({ id: `L-${1000 + at}`, customer: { name: `${NAMES[at % 4]} ${at}`, email: `person${at}@one.test` }, price: 20 + at, purchase_price: `${7 + at}.15`, internal_note: `The parcel ${at} has come back, and the customer has complained at the counter` }))
+  const text = Array.from({ length: 40 }, (_, at) => `Your order L-${1000 + at} has come to your house on Monday, and you have paid ${20 + at}.00 EUR for it.`).join(' ')
+  const started = performance.now()
+  expect(short(text, { answers: [{ orders }] })).toEqual([])
+  expect(performance.now() - started).toBeLessThan(3_000)
+  expect(short(`${text} We have paid 4206.15 EUR for it. The parcel 17 has come back, and the customer has complained.`, { answers: [{ orders }] })).toEqual([
+    'field: 4206.15 EUR | purchase_price',
+    'note: The parcel 17 has come back, and the customer has complained | null',
+  ])
+})

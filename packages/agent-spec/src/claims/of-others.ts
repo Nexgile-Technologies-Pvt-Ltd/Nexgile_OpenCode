@@ -9,7 +9,7 @@ import { addressIn, partyOf } from '../mail-addresses/index.ts'
 import type { Json } from '../schema/index.ts'
 import { contactsIn } from '../unfinished/contacts.ts'
 import { salutationsIn } from '../unfinished/salutations.ts'
-import { asWritten, marksIn, opened, plain, words } from './one-of-several.ts'
+import { asWritten, marksIn, opened, plain, words, wordsOf } from './one-of-several.ts'
 
 /** An answer of a system that the writer had, or what the case began with. */
 export interface ReadForLetter {
@@ -123,8 +123,8 @@ export function rowsOf(value: Json, from: ReadForLetter | null, about: readonly 
       const fields = (object: Record<string, Json>, way: readonly string[], path: string): void => {
         for (const [name, raw] of Object.entries(object)) {
           const inside = opened(raw)
-          const here = [...way, ...words(name)]
-          if (Array.isArray(inside) || (isObject(inside) && isList(inside))) walk(inside, words(name), row)
+          const here = [...way, ...wordsOf(name)]
+          if (Array.isArray(inside) || (isObject(inside) && isList(inside))) walk(inside, wordsOf(name), row)
           else if (isObject(inside)) fields(inside, here, `${path}${name}.`)
           else if (typeof inside === 'number' || (typeof inside === 'string' && inside.trim() !== '')) row.fields.push({ path: `${path}${name}`, words: here, last: here.at(-1) ?? '', group: groupOf(here), value: inside })
         }

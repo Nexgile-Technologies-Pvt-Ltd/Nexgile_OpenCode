@@ -12,7 +12,7 @@ import { factsIn, isCurrency } from './facts.ts'
 import { withUnit } from './hold.ts'
 import { INSIDE, MAY_BE_INSIDE, MEANT_FOR_THEM, NAMES_CUSTOMERS, NAMES_SUPPLIERS, OF_A_PHRASE, OF_THE_PROMPT, SAYS_MOST, SPEAKS_OF_GAIN, WITH_EXCEPTION } from './inside-words.ts'
 import { SUPPLIER } from './of-others.ts'
-import { marksIn, opened, words } from './one-of-several.ts'
+import { lastWord, marksIn, once, opened, words, wordsOf } from './one-of-several.ts'
 import { sentencesOf, type Stretch } from './sentences.ts'
 
 export interface LetterOutside {
@@ -49,7 +49,7 @@ export interface ForColleagues {
 
 const setOf = (all: string): ReadonlySet<string> => new Set(all.split(' '))
 const isObject = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const nameOf = (field: string): string => words(field).join('')
+const nameOf = (field: string): string => wordsOf(field).join('')
 
 // ── Where it stood ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -73,7 +73,7 @@ function isKept(one: Record<string, Json>): boolean {
 
 const OURS = setOf('internal intern interne interner internes interno interna private staff team work agent colleague colleagues mitarbeiter wewnetrzna')
 const NOTE = setOf('note notes comment comments remark remarks memo memos info notiz notizen vermerk vermerke bemerkung bemerkungen anmerkung anmerkungen kommentar kommentare hinweis hinweise nota notas commentaire commentaires remarque remarques comentario comentarios commento commenti opmerking opmerkingen notitie notities notatka notatki uwagi')
-const isNoteField = (all: readonly string[]): boolean => /^(?:worknotes?|internalnotes?|privatenotes?)$/u.test(all.join('')) || (all.some((word) => OURS.has(word)) && NOTE.has(all.at(-1)!))
+const isNoteField = once((field) => /^(?:worknotes?|internalnotes?|privatenotes?)$/u.test(nameOf(field)) || (wordsOf(field).some((word) => OURS.has(word)) && NOTE.has(lastWord(field))))
 
 /** What we pay for it ourselves, what we earn with it, and what we think of whoever buys it. */
 const WORTH = new RegExp(String.raw`(?<!\p{L})(?:${[
@@ -89,13 +89,15 @@ const MOST_FIELD = /(?:^| )(?:max|maximum|maximal|maximaler|highest|limit|budget
 /** "cost" beside a price is what we pay, and the cost of a parcel is what they pay. */
 const COST = setOf('cost costs kosten cout coste costo custo koszt')
 const PRICE = /(?:^| )(?:price|preis|prix|precio|prezzo|prijs|preco|cena)$/u
-const isWorthField = (all: readonly string[], beside: readonly string[]): boolean => WORTH.test(all.join(' ')) || (all.length === 1 && COST.has(all[0]!) && beside.some((name) => PRICE.test(name)))
+/** An answer has the same few fields in each of its thousands of rows. */
+const isWorth = once((field) => WORTH.test(wordsOf(field).join(' ')))
+const isWorthField = (field: string, beside: () => readonly string[]): boolean => isWorth(field) || (wordsOf(field).length === 1 && COST.has(wordsOf(field)[0]!) && beside().some((name) => PRICE.test(name)))
 
 interface Kept {
   from: 'field'
   where: string | null
   /** The words of its name. */
-  name: string[]
+  name: readonly string[]
   /** "max_discount": whoever gets so much hears nothing of it. */
   saysMost: boolean
   value: string
@@ -136,11 +138,11 @@ function lookInto(answers: readonly Json[], told: readonly string[], theirs: rea
     if (Array.isArray(value)) return value.forEach((one) => walk(one, isNote, isTheirs))
     if (isObject(value)) {
       const here = isNote || isKept(value)
-      const names = Object.keys(value).map((field) => words(field).join(' '))
+      const names = (): string[] => Object.keys(value).map((field) => wordsOf(field).join(' '))
       for (const [field, one] of Object.entries(value)) {
-        const all = words(field)
-        if ((typeof one === 'number' || (typeof one === 'string' && /^[^\p{L}\n]*\d[^\n]{0,20}$/u.test(one))) && isWorthField(all, names)) found.kept.push({ from: 'field', where: isTheirs ? null : field, name: all, saysMost: MOST_FIELD.test(all.join(' ')), value: String(one) })
-        else walk(one, here || (typeof one !== 'number' && typeof one !== 'boolean' && all.length > 0 && isNoteField(all)), isTheirs)
+        const all = wordsOf(field)
+        if ((typeof one === 'number' || (typeof one === 'string' && /^[^\p{L}\n]*\d[^\n]{0,20}$/u.test(one))) && isWorthField(field, names)) found.kept.push({ from: 'field', where: isTheirs ? null : field, name: all, saysMost: MOST_FIELD.test(all.join(' ')), value: String(one) })
+        else walk(one, here || (typeof one !== 'number' && typeof one !== 'boolean' && all.length > 0 && isNoteField(field)), isTheirs)
       }
     } else if (typeof value === 'number') {
       if (!isNote) found.open.push(String(value))
@@ -285,36 +287,75 @@ function figuresOf(value: string): string[] {
   return [...all]
 }
 
+/** Where each word of a text stands. */
+type Places = ReadonlyMap<string, readonly number[]>
+function placesOf(tokens: readonly Token[]): Places {
+  const places = new Map<string, number[]>()
+  for (const [at, { word }] of tokens.entries()) {
+    const known = places.get(word)
+    if (known) known.push(at)
+    else places.set(word, [at])
+  }
+  return places
+}
 interface Line {
   text: string
   tokens: Token[]
+  places: Places
   figures: Map<string, string>
 }
-const lineOf = (text: string): Line => ({ text, tokens: tokensOf(text), figures: figuresIn(text) })
+function lineOf(text: string): Line {
+  const tokens = tokensOf(text)
+  return { text, tokens, places: placesOf(tokens), figures: figuresIn(text) }
+}
 
 /** So many words, one behind the other, that nobody writes twice by chance. */
 const LEAST_RUN = 6
 const LEAST_SAYING = 3
-/** The same words one behind the other, as a stretch of `tokens`. */
-function runIn(tokens: readonly Token[], of: readonly Token[], least: number): { from: number; to: number } | null {
+const runsOf = (tokens: readonly Token[]): string[] => tokens.slice(LEAST_RUN - 1).map((_, at) => tokens.slice(at, at + LEAST_RUN).map(({ word }) => word).join(' '))
+/** The same words one behind the other, as a stretch of `tokens`: the longest one, and of two the first. `places`: of these tokens, for whoever asks about many texts. */
+function runIn(tokens: readonly Token[], places: Places, of: readonly Token[], least: number): { from: number; to: number } | null {
   let best: { from: number; to: number } | null = null
-  for (let from = 0; from < tokens.length; from++) {
-    for (let at = 0; at < of.length; at++) {
-      let length = 0
+  for (const [at, { word }] of of.entries()) {
+    for (const from of places.get(word) ?? []) {
+      // it has begun before, and was looked at there
+      if (from > 0 && at > 0 && tokens[from - 1]!.word === of[at - 1]!.word) continue
+      let length = 1
       while (from + length < tokens.length && at + length < of.length && tokens[from + length]!.word === of[at + length]!.word) length++
-      if (length >= least && (best === null || length > best.to - best.from) && tokens.slice(from, from + length).filter(({ says }) => says).length >= LEAST_SAYING) best = { from, to: from + length }
+      const most: number = best === null ? 0 : best.to - best.from
+      if (length < least || length < most || (length === most && from >= best!.from)) continue
+      if (tokens.slice(from, from + length).filter(({ says }) => says).length >= LEAST_SAYING) best = { from, to: from + length }
     }
   }
   return best
 }
 /** The stretch of a sentence that says what stands in `text`. Null: it says something else. */
-function saysIt({ tokens }: Line, { text, isTopic }: Pick<Hidden, 'text' | 'isTopic'>): { from: number; to: number } | null {
-  const wanted = sayingIn(text)
+function saysIt({ tokens, places }: Pick<Line, 'tokens' | 'places'>, isTopic: boolean, { saying: wanted, tokens: own }: HiddenText): { from: number; to: number } | null {
   if (wanted.length === 0) return null
   const at = wanted.map((word) => tokens.findIndex((one) => isSameWord(one.word, word))).filter((index) => index !== -1).sort((a, b) => a - b)
   const isAll = at.length === wanted.length
   const enough = wanted.length <= 2 ? isAll && (isTopic || wanted.length === 2) : at.length >= LEAST_SAYING && at.length >= wanted.length * 0.6
-  return enough ? { from: at[0]!, to: at.at(-1)! + 1 } : runIn(tokens, tokensOf(text), LEAST_RUN - 1)
+  return enough ? { from: at[0]!, to: at.at(-1)! + 1 } : runIn(tokens, places, own, LEAST_RUN - 1)
+}
+
+/** What is in a text that is for colleagues. A letter has many sentences, and each of them is held against all of these. */
+class HiddenText {
+  private readonly text: string
+  private words: string[] | null = null
+  private all: Token[] | null = null
+  private numbers: string[] | null = null
+  constructor(text: string) {
+    this.text = text
+  }
+  get saying(): string[] {
+    return (this.words ??= sayingIn(this.text))
+  }
+  get tokens(): Token[] {
+    return (this.all ??= tokensOf(this.text))
+  }
+  get figures(): string[] {
+    return (this.numbers ??= [...figuresIn(this.text).keys()])
+  }
 }
 
 const MOST_TOLD = 10
@@ -354,8 +395,13 @@ export class KeptForColleagues {
   private readonly found: Found
   private readonly said: readonly string[]
   private known: Set<string> | null = null
-  private openLines: Line[] | null = null
+  private openLines: Array<Pick<Line, 'tokens' | 'places'>> | null = null
+  private readonly inHidden = new Map<Hidden, HiddenText>()
+  private notes: Map<string, Hidden[]> | null = null
+  private readonly worth = new Map<string, string[]>()
   private saidTokens: Token[][] | null = null
+  /** So many words one behind the other, of all that the customer sees. Most runs have none of them, and then no text is looked at. */
+  private saidRuns: Set<string> | null = null
 
   /** Links that the company has written for whoever works for it, or that people have sent in this case. */
   private readonly links: { now: number; fine: Given; answers: readonly Json[]; running: Given | null } | null
@@ -400,29 +446,57 @@ export class KeptForColleagues {
     })
   }
 
+  private textOf(one: Hidden): HiddenText {
+    const known = this.inHidden.get(one) ?? new HiddenText(one.text)
+    this.inHidden.set(one, known)
+    return known
+  }
+  /** The notes that have as many words one behind the other as this sentence. One of thousands has. */
+  private notesLike(line: Line): ReadonlySet<Hidden> {
+    if (this.notes === null) {
+      this.notes = new Map()
+      for (const one of this.found.hidden) if (one.from === 'note') for (const run of runsOf(this.textOf(one).tokens)) {
+        const known = this.notes.get(run)
+        if (known === undefined) this.notes.set(run, [one])
+        else if (known.at(-1) !== one) known.push(one)
+      }
+    }
+    return new Set(runsOf(line.tokens).flatMap((run) => this.notes!.get(run) ?? []))
+  }
+  private worthOf(value: string): string[] {
+    const known = this.worth.get(value) ?? figuresOf(value)
+    this.worth.set(value, known)
+    return known
+  }
+
   private *inLine(line: Line): Generator<Omit<ForColleagues, 'path'>> {
+    const isOfMost = SAYS_MOST.test(line.text)
     for (const { from, where, name, saysMost, value } of this.found.kept) {
-      if (saysMost && !SAYS_MOST.test(line.text)) continue
+      if (saysMost && !isOfMost) continue
+      // most of what was read stands nowhere in this sentence
+      if (!line.places.has(value.trim()) && !this.worthOf(value).some((one) => line.figures.has(one))) continue
       const isNamed = line.tokens.some(({ word, says }) => says && name.some((one) => isSameWord(one, word)))
-      const figure = figuresOf(value).find((one) => line.figures.has(one) && (!one.startsWith('share') || saysMost || isNamed || SPEAKS_OF_GAIN.test(line.text)) && !this.isKnown(one))
+      const figure = this.worthOf(value).find((one) => line.figures.has(one) && (!one.startsWith('share') || saysMost || isNamed || SPEAKS_OF_GAIN.test(line.text)) && !this.isKnown(one))
       // "your credit score is 412": a number without a unit says something only beside its name
       const bare = figure === undefined && isNamed ? line.tokens.find(({ word }) => word === value.trim()) : undefined
       const written = figure === undefined ? bare && line.text.slice(bare.start, bare.end) : line.figures.get(figure)!
       if (written !== undefined) yield { written, from, where, asks: true }
     }
     const stretch = ({ from, to }: { from: number; to: number }): string => cut(inOne(line.text.slice(line.tokens[from]!.start, line.tokens[to - 1]!.end)), MOST_WRITTEN)
+    const notes = this.notesLike(line)
     for (const one of this.found.hidden) {
-      const { from, text, saysMost, asks } = one
+      const { from, saysMost, asks } = one
       if (from === 'note') {
-        const run = runIn(line.tokens, tokensOf(text), LEAST_RUN)
+        if (!notes.has(one)) continue
+        const run = runIn(line.tokens, line.places, this.textOf(one).tokens, LEAST_RUN)
         if (run !== null && !this.isSeen(line.tokens.slice(run.from, run.to))) yield { written: stretch(run), from, where: null, asks }
         continue
       }
       // whoever gets the 50 EUR hears nothing of the limit
-      if (saysMost && !SAYS_MOST.test(line.text)) continue
+      if (saysMost && !isOfMost) continue
       const where = one.where === null ? null : cut(inOne(one.where), MOST_WHERE)
-      const figure = [...figuresIn(text).keys()].find((key) => line.figures.has(key) && !this.isKnown(key))
-      const says = figure !== undefined || saysMost ? null : saysIt(line, one)
+      const figure = this.textOf(one).figures.find((key) => line.figures.has(key) && !this.isKnown(key))
+      const says = figure !== undefined || saysMost ? null : saysIt(line, one.isTopic, this.textOf(one))
       if (figure !== undefined) yield { written: line.figures.get(figure)!, from, where, asks }
       else if (says !== null && !this.isOpen(one)) yield { written: stretch(says), from, where, asks }
     }
@@ -435,13 +509,19 @@ export class KeptForColleagues {
   }
   /** It stands somewhere that nobody keeps from anybody. What somebody only asks says nothing. */
   private isOpen(one: Hidden): boolean {
-    this.openLines ??= this.found.open.flatMap((text) => sentencesOf(text).map(({ start, end }) => text.slice(start, end).trim()).filter((line) => !line.endsWith('?')).map(lineOf))
-    return this.openLines.some((line) => saysIt(line, one) !== null)
+    this.openLines ??= this.found.open.flatMap((text) => sentencesOf(text).map(({ start, end }) => text.slice(start, end).trim()).filter((line) => !line.endsWith('?')).map((line) => {
+      const tokens = tokensOf(line)
+      return { tokens, places: placesOf(tokens) }
+    }))
+    return this.openLines.some((line) => saysIt(line, one.isTopic, this.textOf(one)) !== null)
   }
   /** Word for word where the customer sees it, or in what they have written themselves. */
   private isSeen(run: readonly Token[]): boolean {
     this.saidTokens ??= [...this.found.open, ...this.said].map(tokensOf)
-    return this.saidTokens.some((tokens) => runIn(run, tokens, LEAST_RUN) !== null)
+    this.saidRuns ??= new Set(this.saidTokens.flatMap(runsOf))
+    if (!runsOf(run).some((one) => this.saidRuns!.has(one))) return false
+    const places = placesOf(run)
+    return this.saidTokens.some((tokens) => runIn(run, places, tokens, LEAST_RUN) !== null)
   }
 }
 

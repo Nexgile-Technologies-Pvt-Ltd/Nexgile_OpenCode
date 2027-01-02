@@ -90,7 +90,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `code` | Means | What to do |
 | --- | --- | --- |
 | `unreachable` | The database does not answer, or takes no changes. With `objectStore`: the object store | Look at it. [A Runtime that is silent](../runbooks/agent-runtime-silent.md) |
-| `busy` | All connections to the database are in use, or the server has not enough memory, locks or connections now | When it goes on: more connections or a larger server ([sizing.md](sizing.md)) |
+| `busy` | All connections to the database are in use, or the server has not enough memory, locks or connections now | With `stood_still` beside it, [it was not the database](#when-the-runtime-stood-still). Otherwise, when it goes on: more connections or a larger server ([sizing.md](sizing.md)) |
 | `too_slow` | One question to the database took longer than its limit | When it goes on: look at the load of the database |
 | `full` | The disk of the database, or with `objectStore` its disk, is full | Make room. Everything goes on by itself |
 | `login_refused`, `certificate_refused` | The password or the certificate of the database has changed | Give the Runtime the new one and start it again ([change-secrets.md](change-secrets.md)) |
