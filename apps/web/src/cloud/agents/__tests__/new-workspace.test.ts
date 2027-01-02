@@ -28,6 +28,7 @@ import {
   signInRefused,
   FIRST_SYNC_POLL_MS,
   FIRST_SYNC_WAIT_MS,
+  SYNC_REREADS_MS,
   timeZoneChoices,
 } from '../new-workspace'
 import type { AgentsClient } from '../workspaces-store'
@@ -505,6 +506,48 @@ describe('RepositoryBrowser', () => {
     await b.loadMore()
     expect(b.getSnapshot()).toMatchObject({ status: 'ready', loadingMore: false, problem: { key: 'web.common.unexpected' } })
     expect(b.getSnapshot().items).toHaveLength(1)
+  })
+
+  test('after "Refresh list" what the host answers comes by itself, quietly; further pages that were loaded stay, and a failed look says nothing', async () => {
+    let names = ['one']
+    let isDown = false
+    const { b, calls, timers } = browser(({ input }) => {
+      if (isDown) throw new PlatformApiError({ status: 503, code: 'unavailable', message: 'x', routeId: 'repositories.list' })
+      return input.query.cursor ? page(['last']) : page(names, names.length === 100 ? 'more' : null)
+    })
+    const shown = () => b.getSnapshot().items.map(r => r.fullName.slice(5))
+    await b.selectInstallation(IDS.created)
+    let done = 0
+    await b.synced(() => done++)
+    expect(calls).toHaveLength(2)
+    expect(timers.delays).toEqual([...SYNC_REREADS_MS])
+    names = ['one', 'two']
+    const seen: string[] = []
+    b.subscribe(() => seen.push(b.getSnapshot().status))
+    timers.fire()
+    await Bun.sleep(0)
+    expect(shown()).toEqual(['one', 'two'])
+    expect([seen.includes('loading'), done, timers.pending()]).toEqual([false, 1, 0])
+
+    await b.synced(() => done++)
+    isDown = true
+    timers.fire()
+    await Bun.sleep(0)
+    expect(b.getSnapshot()).toMatchObject({ status: 'ready', problem: null })
+    expect([shown(), done]).toEqual([['one', 'two'], 2])
+
+    isDown = false
+    names = Array.from({ length: 100 }, (_, n) => `r${n}`)
+    await b.synced(() => done++)
+    await b.loadMore()
+    const before = calls.length
+    timers.fire()
+    await Bun.sleep(0)
+    expect([calls.length, shown().at(-1), done]).toEqual([before, 'last', 3])
+
+    await b.synced(() => done++)
+    b.dispose()
+    expect(timers.pending()).toBe(0)
   })
 
   describe('a new installation whose first sync may still run (PLT-05 lists repositories in a job)', () => {

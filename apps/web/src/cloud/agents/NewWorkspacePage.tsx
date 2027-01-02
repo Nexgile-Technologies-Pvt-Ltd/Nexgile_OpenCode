@@ -424,8 +424,9 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     setSyncNote(null)
     try {
       await client.call('repositories.sync', { params: { orgId: org.orgId }, body: current ? { installationId: current } : {} }, { idempotencyKey: createIdempotencyKey() })
-      setSyncNote({ key: 'cloud.newWorkspace.refresh.queued', values: { host: t(hostNameKey(installations?.find(i => i.id === current)?.provider)) } })
-      await browser.reload()
+      const queued: AgentsProblem = { key: 'cloud.newWorkspace.refresh.queued', values: { host: t(hostNameKey(installations?.find(i => i.id === current)?.provider)) } }
+      setSyncNote(queued)
+      await browser.synced(() => setSyncNote(said => (said === queued ? null : said)))
     } catch (error) {
       // no App on this service, so nobody to ask GitHub: the list as the database has it now
       if (isAppNotConfigured(error)) return void (await browser.reload())
