@@ -218,6 +218,14 @@ describe('a part of a question over several sources', () => {
   })
 })
 
+test('by how many percent something has changed is asked only where it was more than 0 before (#2481)', () => {
+  const [now, before] = ['sum(pieces)', 'min(pieces)']
+  const change = words(write(`select sku, 100 * (${now} - ${before}) / ${before} as change from order_line group by sku having 100 * (${now} - ${before}) / ${before} < 0 order by 2`))
+  // in the condition, which first asks if there is a value at all, and in the order
+  expect(change.match(/\$gt: \["\$min_pieces", 0\]/g)).toHaveLength(4)
+  expect(words(write(`select sku, 100 * ${now} / ${before} as part from order_line group by sku having 100 * ${now} / ${before} < 0 order by 2`))).not.toContain('$gt:')
+})
+
 describe('the last look at a pipeline', () => {
   const own: Stage[] = [{ $match: { country: { $in: ['x'] } } }]
   test('lets nothing pass that writes, runs a program, or reads elsewhere', () => {

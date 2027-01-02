@@ -35,6 +35,7 @@ import {
   holdWorkingTalk,
   countAttemptsForPeople,
   listAttempts,
+  listDoneBefore,
   memoriesOfRun,
   lockAttempt,
   markAttemptAnswered,
@@ -156,7 +157,7 @@ export class PostgresLedger implements Ledger {
   private async tryClaim(tx: AreaTx, claim: Claim, digests: { key: string; input: string }, input: Kept, options: ClaimOptions): Promise<AttemptRow | null> {
     const at = this.now()
     const { runId, caseId, releaseDigest } = claim.scope
-    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, undoes: options.undoes ?? null, note: options.note ?? {}, at })
+    const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, undoes: options.undoes ?? null, makesUpFor: options.makesUpFor ?? null, note: options.note ?? {}, at })
     // a failure that happened after all keeps the key: another attempt would be the second booking
     // so does one whose case was forgotten since. If that happens in this moment, the row above waited for it
     const other = mine ? await this.findOver(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
@@ -202,6 +203,15 @@ export class PostgresLedger implements Ledger {
   async undoOf(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {
     const row = await this.store.inArea(areaId, (tx) => findUndoOf(tx, attemptId), 'ledger.undo_of')
     return row && this.whole(areaId, row)
+  }
+
+  /** What of these actions was done for the same piece of work as the run `runId`, the newest first. */
+  async doneBefore({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[]): Promise<LedgerAttempt[]> {
+    const rows = await this.store.inArea(areaId, async (tx) => {
+      const found = await listDoneBefore(tx, runId, actions)
+      return Promise.all(found.map((id) => getAttempt(tx, id)))
+    }, 'ledger.done_before')
+    return Promise.all(rows.filter((row) => row !== null).map((row) => this.whole(areaId, row)))
   }
 
   async send(areaId: string, attemptId: string, options: SendOptions = {}): Promise<LedgerAttempt> {

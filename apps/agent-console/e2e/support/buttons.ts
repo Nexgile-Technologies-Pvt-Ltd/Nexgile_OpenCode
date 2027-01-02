@@ -2251,6 +2251,32 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: says(page, / let .* try again\./), count: again }
     },
   },
+  'a run in which nothing is left to do': {
+    route: 'runs.settle',
+    hears: /^It is written down\.$/,
+    async open(bench, context) {
+      const area = 'burnisher'
+      const { runId } = await bench.tell('repair', { area, refuses: true })
+      const { page, get } = await at(bench, context, area, `runs/${runId}`, ['operator', 'auditor'])
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Nothing is left to do here …' }), 'What was done, or why does nothing have to be done?', 'Nothing is left to do')
+      const count = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'run.settled').length
+      return { page, ...form, shows: () => expect(main(page).locator('[data-left-behind]')).toContainText(/ said on .* that nothing is left to do here:/), count }
+    },
+  },
+  'chosen runs in which nothing is left to do': {
+    route: 'runs.settle',
+    hears: /^It is written down\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const area = 'burnisher'
+      const { runId, invoiceId } = await bench.tell('repair', { area, refuses: true, others: [unique('GA')] })
+      const { page, get } = await at(bench, context, area, `runs?has=left&search=${invoiceId}`, ['operator', 'auditor'])
+      await main(page).getByRole('row').filter({ hasText: invoiceId }).getByRole('checkbox').check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Nothing is left to do in these …' }), 'What was done, or why does nothing have to be done?', 'Nothing is left to do')
+      const count = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'run.settled').length
+      return { page, ...form, shows: () => expect(main(page).getByRole('row').filter({ hasText: invoiceId })).toHaveCount(0), count }
+    },
+  },
   'a run that is repeated': {
     route: 'runs.repeat',
     isToldBySecond: true,

@@ -602,6 +602,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.settled_by': 'a word of ours',
   'action_attempts.noted_by': 'who did something',
   'action_attempts.waits_for': 'the number of a task of ours',
+  'action_attempts.makes_up_for': 'the number of an action of ours',
   'asked_back.request_key': 'names the step and the call',
   'asked_back.observation_id': 'the number of a read',
   'observations.decided_in': 'names the step',

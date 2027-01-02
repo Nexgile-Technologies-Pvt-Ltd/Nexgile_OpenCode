@@ -426,6 +426,8 @@ export class Runs {
         const from = (event.from as string[]).join(' › ')
         return event.as === run.id ? `is try ${event.number} of the run ${event.run}${from && `, from the step ${from}`}` : `is tried again${from && ` from the step ${from}`}, as the run ${event.as}`
       }
+      case 'run.settled':
+        return `${people[event.person as string] ?? event.person} says that nothing is left to do here: ${event.reason}`
       case 'steps.taken': {
         const { length } = event.steps as unknown[]
         return `has ${length === 1 ? 'the result of a step' : `the results of ${length} steps`} from the run ${event.run}`

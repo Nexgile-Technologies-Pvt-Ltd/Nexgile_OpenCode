@@ -1,6 +1,7 @@
 /** What a page of runs and a search among them have in common (#1570). */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import { partOf, type AreaTx } from './internal.ts'
+import { isSettled } from './run-left.ts'
 import type { RunFilter, RunState } from './runs.ts'
 
 const OPEN: readonly RunState[] = ['queued', 'running', 'waiting', 'paused']
@@ -34,12 +35,14 @@ export function runsThatFit(tx: AreaTx, { package: name, workflow, states, ended
         union all select p.id, p.parent_run_id from runs p join up on p.id = up.parent_run_id where p.area_id = ${tx.area}
       ) select 1 from up
       where exists (select 1 from runs n where n.area_id = ${tx.area} and n.repeats_run_id = up.id)
-        or exists (select 1 from run_series s where s.area_id = ${tx.area} and s.run_id = up.id and s.state = 'waits' and s.next_at > ${withoutTriedAgainAt}))`}
+        or exists (select 1 from run_series s where s.area_id = ${tx.area} and s.run_id = up.id and s.state = 'waits' and s.next_at > ${withoutTriedAgainAt})
+        or ${isSettled(tx)})`}
     ${choice === undefined ? nothing : part`and r.connections is not null and r.connections -> ${choice.connection}::text ->> 'key' = ${choice.key}`}
     ${before === undefined ? nothing : part`and (r.created_at, r.id) < (${before.createdAt}::timestamptz, ${before.id})`}`
 }
 
-/** The run that has this id, or whose action or read has it: a system can have got one of them with a call, and our own pages show them as receipts. */
+/** The run that has this id, or whose action or read has it: a system can have got one of them with a call, and our own pages show them as receipts. Of a stop: those that it has ended or held. */
 export const runsOfId = (tx: AreaTx, id: string): SqlFragment => partOf(tx)`
   select id from runs where area_id = ${tx.area} and id = ${id} union all select run_id from action_attempts where area_id = ${tx.area} and id = ${id}
-  union all select run_id from observations where area_id = ${tx.area} and id = ${id}`
+  union all select run_id from observations where area_id = ${tx.area} and id = ${id}
+  union all select e.run_id from stops s join run_events e on e.area_id = ${tx.area} and e.type = 'run.stopped' and e.at >= s.set_at and e.key = 'run.stopped:' || s.id where s.id = ${id} and (s.area_id = ${tx.area} or s.area_id is null)`

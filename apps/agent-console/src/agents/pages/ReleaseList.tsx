@@ -56,7 +56,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
   return (
     <Page
       title={t('releases.title')}
-      actions={maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+      actions={maySetStops(area.roles) && <StopButton area={area} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
     >
       <div className="max-w-5xl space-y-8">
         <Section title={t('agents.releases.active')}>

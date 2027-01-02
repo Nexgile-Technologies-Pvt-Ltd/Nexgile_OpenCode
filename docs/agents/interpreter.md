@@ -119,7 +119,7 @@ What stands in the `with` of a step has to fit the input of the agent, the workf
 
 ## Cancel
 
-A cancel ends the run at once: no step begins, open questions and approvals disappear from the inbox, the runs that it started are canceled too, and the record gets its last event. An action that is at the business system comes to its end there, and the ledger knows it. A call of a model is broken off, and [the record says what it has cost](stops.md#a-call-of-a-model).
+A cancel ends the run at once: no step begins, open questions and approvals disappear from the inbox, the runs that it started are canceled too, and the record gets its last event. An action that is at the business system comes to its end there, and the ledger knows it. A call of a model is broken off, and [the record says what it has cost](stops.md#a-call-of-a-model). What it has done in other systems stays there, and [the page of the run says what that is and what is missing](stops.md#a-run-that-ends-in-the-middle).
 
 ## What a page and the record show
 

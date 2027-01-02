@@ -50,6 +50,7 @@ export type RunEvent =
   | StepRetried
   | RunRepeated
   | RunTriedAgain
+  | RunSettled
   | StepsTaken
   | AnswersPinned
   | HelperAsked
@@ -618,6 +619,17 @@ interface RunRepeated {
   changed: string[]
   /** What this step gets in place of what the package says. Null: what the package says, and in the record of the run before. */
   input: JsonObject | null
+}
+
+/**
+ * A person has looked at a run that ended in the middle, and nothing is left to do there: what it has done in other systems may stay or was taken back, and somebody has done the
+ * rest by hand or nobody needs it. It comes after the end, once in a run. From then on no step of the run is tried again.
+ */
+interface RunSettled {
+  type: 'run.settled'
+  v: 1
+  person: string
+  reason: string
 }
 
 /**
@@ -2052,6 +2064,7 @@ export const RUN_EVENTS = {
   'step.retried': [1],
   'run.repeated': [1],
   'run.tried_again': [1],
+  'run.settled': [1],
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],

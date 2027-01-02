@@ -37,6 +37,7 @@ const ofSource = (source: string | undefined, tables: string): string => (source
 const WHY: Readonly<Record<string, { one: string; some: string }>> = {
   'nothing is there that counts': { one: 'dataAnswer.says.noNumber.nothing', some: 'dataAnswer.says.noNumberIn.nothing' },
   'it is divided by something that is 0 there': { one: 'dataAnswer.says.noNumber.divided', some: 'dataAnswer.says.noNumberIn.divided' },
+  'what it has changed from is 0 or less there, and from that nothing changes by a percentage': { one: 'dataAnswer.says.noNumber.fromNothing', some: 'dataAnswer.says.noNumberIn.fromNothing' },
   'one of its sources has nothing of that time yet, and that is not 0': { one: 'dataAnswer.says.noNumber.notBegun', some: 'dataAnswer.says.noNumberIn.notBegun' },
 };
 

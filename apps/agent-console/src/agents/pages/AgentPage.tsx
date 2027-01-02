@@ -53,7 +53,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
         agent && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {mayUseCode(area) && <LinkButton to={codeOfAgent(area.id, agent)}>{t('agents.code')}</LinkButton>}
-            {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, area, agent, known.data!.openRuns)} note={noteOf(texts, agent)} stops={stops} onStopped={refresh} />}
+            {maySetStops(area.roles) && <StopButton area={area} me={me} targets={targetsOf(texts, area, agent, known.data!.openRuns)} note={noteOf(texts, agent)} stops={stops} onStopped={refresh} />}
           </div>
         )
       }

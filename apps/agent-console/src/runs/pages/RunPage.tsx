@@ -21,7 +21,7 @@ import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { toldSentence } from '../budget.ts'
 import { lengthIn } from '../lengths.ts'
-import { OVER, type Followed } from '../follow.ts'
+import { endedInTheMiddle, OVER, type Followed } from '../follow.ts'
 import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import { hasAcross } from '../has-across.ts'
@@ -48,6 +48,7 @@ import type { PapersFoundProps } from './PapersFound.tsx'
 import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
+import type { LeftBehindProps } from './LeftBehind.tsx'
 import type { PlanViewProps } from './PlanView.tsx'
 import type { FileIsReadProps } from './FileIsRead.tsx'
 import type { ProofProps } from './Proof.tsx'
@@ -92,6 +93,8 @@ const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import(
 const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes', 'shell.nobodyElse')).RunClass }
 /** What judges and people say about it. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'quality.problem', 'quality.result', 'severity', 'wrong')).RunQuality }
+/** Only of a run that ended in the middle. */
+const BEHIND = { path: 'runs/behind', load: async () => (await withLateTexts(import('./LeftBehind.tsx'), 'runs.actions', 'runs.behind', 'undo')).LeftBehind }
 /** Only for a run that is tried again as a whole when it fails. */
 const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** It stands below all else. */
@@ -162,7 +165,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
     />
   )
   const computers = run !== undefined && isHere({ feature: 'computers' }, area) && hasComputer(run.names.steps, followed.events)
-  const stop = isOpen && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />
+  const stop = isOpen && maySetStops(area.roles) && <StopButton area={area} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />
   const workbenches = run !== undefined && isHere({ feature: 'workbench' }, area) && hasWorkbench(run.names.steps, followed.events)
   // there it stands beside what the agent does
   const isAtWork = (depth === 'computer' && computers) || (depth === 'workbench' && workbenches)
@@ -194,6 +197,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
+          {(depth === '' || isPrint) && endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && run.endedAt !== null && seesAllRuns(area.roles) && isHere({ feature: 'runs' }, area) && <OpenPage<RechecksOfRunProps> page={RECHECKS} area={area.id} run={run.id} moment={times.moment} isQuiet />}
@@ -227,7 +231,8 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
   const times = useTimes(run?.createdAt, run?.lastEventAt ?? run?.endedAt ?? run?.createdAt)
   const [isChecked, setChecked] = useState(false)
   // a run that goes on is there with what it has until now, and one without an answer says so
-  const isThere = known.error !== null || (run !== undefined && (followed.isComplete || followed.error !== null || run.recordDeleted))
+  const [isBehindKnown, setBehindKnown] = useState(false)
+  const isThere = known.error !== null || (run !== undefined && (isBehindKnown || !endedInTheMiddle(run)) && (followed.isComplete || followed.error !== null || run.recordDeleted))
   useEffect(() => {
     if (isThere && isChecked) onReady()
   }, [isThere, isChecked])
@@ -240,6 +245,7 @@ export function RunOnPaper({ area, me, run: id, place, onReady }: RunOnPaperProp
         {run && (
           <>
             <Head area={area.id} me={me.id} run={run} schedule={null} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength isShort={false} />
+            {endedInTheMiddle(run) && <OpenPage<LeftBehindProps> page={BEHIND} area={area} run={run.id} times={times} isPrint onKnown={() => setBehindKnown(true)} />}
             <NoRealWork />
             {followed.error ? <Failed error={followed.error} refresh={askEvents} /> : <Told area={area} me={me} run={run} ask={askEvents} at={null} followed={followed} times={times} depth="print" rest={[]} starts={0} again={null} atWork={null} />}
           </>

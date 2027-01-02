@@ -205,6 +205,11 @@ export class PreparedRelease {
     return Object.values(this.pkg.actions).some(({ connection: own, call }) => own === connection && ('remove_file' in call || ('put' in call && call.when_there === 'replace')))
   }
 
+  /** The actions that name this one as what takes them back. */
+  takenBackWith(id: string): string[] {
+    return Object.entries(this.pkg.actions).flatMap(([other, { undo }]) => (undo === id ? [other] : []))
+  }
+
   /** Null: the package has no such tool. */
   tool(ref: ToolRef): PreparedTool | null {
     const name = nameOf(ref.kind, ref.id)

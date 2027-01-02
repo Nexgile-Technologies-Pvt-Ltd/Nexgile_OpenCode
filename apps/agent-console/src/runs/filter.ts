@@ -38,7 +38,7 @@ export const PROOFS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'c
 /** Only where agents ask several sources with one question. */
 export const OF_SOURCES = ['sources', 'sources_refused', 'sources_unmatched'] as const
 /** What a run has when one of the numbers above the list is counted from it. */
-export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', ...OF_SOURCES] as const satisfies ReadonlyArray<Asked['has']>
+export const HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'left', 'half_done', ...OF_SOURCES] as const satisfies ReadonlyArray<Asked['has']>
 /** The time beside which the numbers stand: the one right before, or the same days a year ago. */
 export type Against = NonNullable<NonNullable<CallInput<'runs.numbers'>['query']>['against']>
 export const ENDED = ['24', '168'] as const

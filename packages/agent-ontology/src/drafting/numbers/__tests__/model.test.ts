@@ -53,6 +53,19 @@ test('what is not paid yet is overdue only when its days are over until today', 
   expect(one({ ...overdue, is: 'n1' }, { found }).said.where).toBe(overdue.where)
 })
 
+test('a unit says what is counted, and never what the rows of an amount are', () => {
+  const unit = (number: Record<string, unknown>, more?: Parameters<typeof read>[1]) => one(number, more).said.unit ?? null
+  const fees = { title: 'Lesson value', formula: 'sum(part.pieces)' }
+  for (const said of ['lessons', 'Lesson']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, null])
+  for (const said of ['pieces', 'hours', '%']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, said])
+  expect([unit({ title: 'Lessons', unit: 'lessons' }), unit({ title: 'Lessons for each pupil', formula: 'count() / count_different(pupil.pupil_no)', unit: 'lessons' })]).toEqual(['lessons', 'lessons'])
+  // a company that writes Japanese calls them as it does everywhere, and no "lessons"
+  const japanese = { ...given, language: 'ja', map: { ...map, things: { ...map.things, lesson: { ...map.things.lesson!, title: '授業' } } } } as NumbersGiven
+  const ofJapan = (number: Record<string, unknown>) => unit(number, { given: japanese })
+  expect([ofJapan({ title: '授業数', unit: 'lessons' }), ofJapan({ title: '授業数', unit: '件' }), ofJapan({ title: '部品', formula: 'sum(part.pieces)', unit: 'lessons' }), ofJapan({ title: '部品', formula: 'sum(part.pieces)', unit: '授業' })]).toEqual(['授業', '件', null, null])
+  expect([ofJapan({ title: '日数', formula: 'average(days_between(planned_on, held_on))', unit: 'days' }), ofJapan({ title: '割合', formula: '100 * count(pupil.guest) / count()', unit: '%' }), ofJapan({ title: 'Lessons', unit: 'lessons' })]).toEqual(['days', '%', 'lessons'])
+})
+
 describe('a number that no thing of the map can hold', () => {
   const bare: MapForNumbers = { ...map, things: {} }
   const open: NumbersGiven = { ...given, map: bare, ownThing: (object) => thingOfRows(object, bare) }

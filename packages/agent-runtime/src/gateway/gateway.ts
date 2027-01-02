@@ -716,7 +716,8 @@ export class Gateway implements ActionGateway {
       const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
 
-      const taken = await this.parts.ledger.claim(claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen })) // 10
+      const makesUpFor = await this.madeUpFor(p, tool, own.key, who.timeZone)
+      const taken = await this.parts.ledger.claim(claim, this.beside(p, tool, input, who.timeZone, { allowedBy: approval ? [...policies, approval.approvalId] : policies, ...(approval && shows && { agreedIn: approval.approvalId }), ...seen }, makesUpFor)) // 10
       if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(p, tool, claim, taken), { counter: taken.counter, left: taken.left })
       if (taken.kind === 'refused') throw new Refused('bad_input', taken.message)
       if (taken.kind === 'key_reused' || (taken.kind === 'exists' && !(isOwn(p, taken.attempt) && taken.attempt.state === 'claimed'))) continue
@@ -1481,22 +1482,40 @@ export class Gateway implements ActionGateway {
   }
 
   /** What is kept beside a claim. */
-  private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'agreedIn' | 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>) {
+  private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'agreedIn' | 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>, makesUpFor: string | null = null) {
     const accounts = Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!]))
     const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...((p.request.aiWords || (p.request.agentId !== null && holdsText(p.request.input))) && { aiWords: true as const }), ...more, asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
-    return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }
+    return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }), ...(makesUpFor !== null && { makesUpFor }) }
   }
 
   private claimOf(p: Passage, tool: PreparedAction, checked: CheckedInput, timeZone: string): Claim {
     const { request, run } = p
     const value = plainAmounts(tool.input, checked.value) as JsonObject
     const values: ExprValues = { input: value, run: runOf(request, run, timeZone, p.worksFor) }
-    const key = keyOf(tool, values)
+    const key = ownKeyOf(p, tool, values)
     if (typeof key === 'string') throw new Refused('bad_input', key)
     const limits = countedFor(p.request, tool).map(({ limit, agent }) => this.useOf(p, limit, values, agent))
-    // Two models that are compared may each do the same work, and nobody else notices it
-    const own = run.isTry ? [`try ${request.scope.caseId}`, ...key] : key
-    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key: own, input: value, keyIsSent: tool.takesKey, limits }
+    return { scope: request.scope, requestKey: request.requestKey, actionId: tool.id, key, input: value, keyIsSent: tool.takesKey, limits }
+  }
+
+  /**
+   * The earlier action of this piece of work that the package takes back with this one, such as a step that cancels what was booked before another step failed. It is told by
+   * the key: an undo of a person would have the same. It changes nothing of what may happen, it only says later that the first one does not stand there any more. Null: there
+   * is none, or nobody can tell.
+   */
+  private async madeUpFor(p: Passage, tool: PreparedAction, key: readonly string[], timeZone: string): Promise<string | null> {
+    const actions = p.undoes === null ? p.release.takenBackWith(tool.id) : []
+    if (actions.length === 0) return null
+    for (const first of await this.parts.ledger.doneBefore(p.request.scope, actions)) {
+      try {
+        const input = plainAmounts(tool.input, undoInput(first, tool)) as JsonObject
+        const other = ownKeyOf(p, tool, { input, run: runOf(p.request, p.run, timeZone, p.worksFor) })
+        if (typeof other !== 'string' && other.length === key.length && other.every((part, index) => part === key[index])) return first.attemptId
+      } catch (err) {
+        if (!(err instanceof Refused)) throw err
+      }
+    }
+    return null
   }
 
   /** What a person sees of the key: as the true one, with signs in place of hidden values. */
@@ -2038,6 +2057,12 @@ const tookBackOther = (attempt: LedgerAttempt, first: LedgerAttempt): boolean =>
 const personBehind = (attempt: LedgerAttempt): string | null => {
   const { by } = noteOf(attempt)
   return by?.kind === 'person' ? by.id : null
+}
+
+/** Two models that are compared may each do the same work, and nobody else notices it. */
+function ownKeyOf({ request, run }: Pick<Passage, 'request' | 'run'>, tool: PreparedAction, values: ExprValues): string[] | string {
+  const key = keyOf(tool, values)
+  return run.isTry && typeof key !== 'string' ? [`try ${request.scope.caseId}`, ...key] : key
 }
 
 /** The fields that say which work it is, or why they cannot be told. */

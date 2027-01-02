@@ -1897,6 +1897,21 @@ test('amounts of one currency: the model hears once what has all of them, and th
   expect(model.asked).toHaveLength(2)
 })
 
+test('the map knows no currency: what the rows are is no unit of their amounts, and stays one of their count', async () => {
+  const { fields } = ENTRIES['object/invoice'] as unknown as { fields: Record<string, { currency?: string }> }
+  const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
+  const { currency: _, ...amount } = fields.amount!
+  await w.change('object/invoice', { fields: { ...fields, amount } })
+  const unitOf = async (question: string, query: string, unit: string) => {
+    model.reset(first([withMap({ query, unit, no_check: 'One way.' })]))
+    return (await ask(question)).answer!.card!.unit
+  }
+  const added = 'SELECT sum(amount) AS total FROM invoice'
+  expect([await unitOf('What is the sum of all invoices?', added, 'invoices'), await unitOf('What do all invoices come to?', added, 'Invoice'), await unitOf('What are all invoices worth together?', added, 'points')]).toEqual([null, null, 'points'])
+  expect(await unitOf('How many invoices are there?', 'SELECT count(*) AS n FROM invoice', 'invoices')).toBe('invoices')
+  await w.change('object/invoice', { fields: before })
+})
+
 test('a code that nobody explained: the model hears once which column has it and looks at its values, and whoever counts everything says so on the card', async () => {
   const { fields } = ENTRIES['object/account'] as { fields: object }
   const gone = { type: 'string', title: 'Deleted flag', maxLength: 1, agents_may: ['show', 'group'] }

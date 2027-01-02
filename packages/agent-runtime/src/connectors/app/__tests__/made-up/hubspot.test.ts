@@ -57,7 +57,7 @@ describe('only HubSpot', () => {
     time = START
     secret = MIA
     apps.reset()
-    connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'hubspot', sign_in: 'key', made_up: apps.url }, secret }) })
+    connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'hubspot', sign_in: 'key', made_up: apps.url, per_second: 1_000 }, secret }) })
   })
   const call = (action: string, input: JsonObject) => ({ areaId: 'office', connection: 'mine', operation: { app: 'hubspot', action, version: '1' }, input, outputSchema: null, forPerson: null, attemptId: attemptOf(++count, time), key: null, expectVersion: null, timeoutMs: 20_000 })
   const write = (action: string, input: JsonObject): Promise<ToolOutcome> => connector.write(call(action, input))

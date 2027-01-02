@@ -219,7 +219,7 @@ export const runRoutes = [
       ...FINDER,
       /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */
       own: z.literal('cases').optional(),
-      /** `tried_again`: leaves out what nobody has to look at any more, because another run has repeated it, or because it is tried again by itself later. */
+      /** `tried_again`: leaves out what nobody has to look at any more, because another run has repeated it, because it is tried again by itself later, or because a person has said that nothing is left to do there. */
       without: z.literal('tried_again').optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),

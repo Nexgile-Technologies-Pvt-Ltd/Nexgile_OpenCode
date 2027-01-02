@@ -1574,6 +1574,11 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"run.settled: Olivia Owner said that nothing is left to do here.
+    (plain)
+    Reason: Ada Example got the letter on paper."
+,
+  
 "run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
     (plain)
     Reason: Ada Example has called."
@@ -5500,6 +5505,11 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "run.tried_again: Der Lauf davor ist fehlgeschlagen. Das ist Versuch 2, ab „Read the letter“.
     (plain)"
+,
+  
+"run.settled: Olivia Owner hat gesagt, dass hier nichts mehr zu tun ist.
+    (plain)
+    Begründung: Ada Example got the letter on paper."
 ,
   
 "run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.

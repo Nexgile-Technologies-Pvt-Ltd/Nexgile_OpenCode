@@ -36,6 +36,7 @@ import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
 import type { RunUsesProps } from './RunUses.tsx'
 import { RunViews, type WantedFile } from './RunViews.tsx'
+import type { SettleProps } from './Settle.tsx'
 import { useColumns } from './use-columns.ts'
 
 const EVERY_MS = 5_000
@@ -59,6 +60,7 @@ const FILES = { path: 'runs/files', load: async () => (await withLateTexts(impor
 /** A button above the table, whose dialog is for whoever wants other columns: the table does not wait for it. */
 const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
 /** Below the charts, after a press. */
+const SETTLE = { path: 'runs/settle', load: async () => (await withLateTexts(import('./Settle.tsx'), 'runs.behind')).Settle }
 const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'agents.stop.covers', 'runs.find')).RunUses }
 const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.list', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
 
@@ -288,7 +290,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
               )}
             </Notice>
           )}
-          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} mayRecheck={mayRecheck} filter={filter} onNone={() => setCompared(NONE)} />
+          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} mayRecheck={mayRecheck} filter={filter} onNone={() => setCompared(NONE)}
+            settle={valuesOf(filter, 'has').includes('left') && maySee({ needs: 'runs.settle' }, area.roles) ? { refresh: () => void Promise.all([asks.refresh(), numbers.refresh()]), at: asks.at } : null}
+          />
           <ListPages
             label={t('runs.list.pages')}
             back={before ? { text: t(sort === 'at' && order === 'desc' ? 'runs.list.newest' : 'runs.rows.first'), go: () => go(filter) } : null}
@@ -358,12 +362,15 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
 }
 
 /** Stays at the lower edge of the window, so that nobody has to look for it after a long list. */
-function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; mayMakeTests: boolean; mayRecheck: boolean; filter: Filter; onNone(): void }) {
+function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, settle, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; mayMakeTests: boolean; mayRecheck: boolean; filter: Filter; /** Where the list is of those that ended in the middle. */ settle: Pick<SettleProps, 'refresh' | 'at'> | null; onNone(): void }) {
   const { t } = useTexts()
   const ids = [...compared]
+  /** Of some of them it could not be said, and they are not in the list any more. */
+  const [note, setNote] = useState<string | null>(null)
   const bar = useKeptBar()
   return (
     <Said when={ids.length} className="sticky bottom-2 z-10 mt-3 empty:hidden">
+      {ids.length === 0 && note !== null && <p className="rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">{note}</p>}
       {ids.length > 0 && (
         <div ref={bar} data-kept-bar className="flex flex-wrap items-center gap-3 rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">
           <p className="font-semibold">{t('runs.find.chosen', { count: ids.length })}</p>
@@ -377,6 +384,16 @@ function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, o
           {mayJudge && (ids.length <= MOST_TICKED ? <LinkButton to={judgePath(area, { filter, runs: ids })}>{t('runs.find.judge.chosen', { count: ids.length })}</LinkButton> : <p className="text-secondary">{t('runs.find.judge.tooMany', { most: MOST_TICKED })}</p>)}
           {mayMakeTests && ids.length <= MOST_TICKED && <LinkButton to={makePath(area, { runs: ids })}>{t('runs.find.tests.chosen', { count: ids.length })}</LinkButton>}
           {mayRecheck && ids.length <= MOST_TICKED && <LinkButton to={beginPath(area, { runs: ids })}>{t('runs.find.recheck.chosen', { count: ids.length })}</LinkButton>}
+          {settle && ids.length <= MOST_TICKED && (
+            <OpenPage<SettleProps>
+              page={SETTLE} isQuiet area={area} runs={ids} isChosen {...settle}
+              onDone={(said) => {
+                setNote(said)
+                onNone()
+                settle.refresh()
+              }}
+            />
+          )}
           <Button onClick={onNone}>{t('runs.find.compare.none')}</Button>
         </div>
       )}

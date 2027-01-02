@@ -17,6 +17,7 @@ const WHY_NOT = {
   not_failed: 'The run did not fail at this step, or it goes on already.',
   data_deleted: 'The data of this run was deleted, so it cannot go on.',
   overdue: 'The time that the workflow gives a run is over. Start a new run.',
+  settled: 'Somebody has said that nothing is left to do here. Whoever wants it done again repeats the run.',
 }
 
 const Inside = z.object({ id: Id, workflow: z.string(), state: z.enum(['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue']) })
@@ -126,7 +127,7 @@ export const runTroubleRoutes = [
           runs: z.array(z.object({ id: Id, ...RunNames, isTest: z.boolean(), endedAt: Time, after: Inside.extend({ workflowTitle: z.string().nullable() }).nullable(), isUnknown: z.boolean() })),
         }),
       ),
-      /** How many of this time never go on: the time of the run is over, its data was deleted, somebody has repeated it, or it did not fail at a step. */
+      /** How many of this time never go on: the time of the run is over, its data was deleted, somebody has repeated it or said that nothing is left to do here (`runs.settle`), or it did not fail at a step. */
       cannot: z.int(),
       /** There are more, or more groups. They come when these are gone. */
       more: z.boolean(),
@@ -152,9 +153,9 @@ export const runTroubleRoutes = [
           id: Id,
           /**
            * The reasons are those of `runs.retry_step`. `one_by_one` and `result_unknown`: see `isOneByOne` and `isUnknown` of `runs.failed`. `no_such_run`:
-           * not in this area. `repeated`: another run does its work now, because somebody has repeated it. `not_tried`: something broke in the middle. Send these again.
+           * not in this area. `repeated`: another run does its work now, because somebody has repeated it. `settled`: somebody has said that nothing is left to do here. `not_tried`: something broke in the middle. Send these again.
            */
-          outcome: z.enum(['goes_on', 'not_failed', 'run_inside', 'overdue', 'data_deleted', 'one_by_one', 'result_unknown', 'no_such_run', 'repeated', 'not_tried']),
+          outcome: z.enum(['goes_on', 'not_failed', 'run_inside', 'overdue', 'data_deleted', 'one_by_one', 'result_unknown', 'no_such_run', 'repeated', 'settled', 'not_tried']),
           /** Of `run_inside`: the run that comes first. */
           after: Inside.nullable(),
         }),

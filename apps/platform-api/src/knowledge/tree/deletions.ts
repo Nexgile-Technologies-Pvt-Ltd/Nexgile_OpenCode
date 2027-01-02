@@ -122,7 +122,7 @@ const markOf = (r: DeletionRow): string => Buffer.from(JSON.stringify([r.moment,
 function readMark(cursor: string): { at: string; id: string } {
   try {
     const m = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (Array.isArray(m) && m.length === 2 && isMoment(m[0]) && typeof m[1] === 'string' && /^[0-9a-f-]{36}$/.test(m[1])) return { at: m[0], id: m[1] }
+    if (Array.isArray(m) && m.length === 2 && isMoment(m[0]) && typeof m[1] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(m[1])) return { at: m[0], id: m[1] }
   } catch {
     // answered below
   }

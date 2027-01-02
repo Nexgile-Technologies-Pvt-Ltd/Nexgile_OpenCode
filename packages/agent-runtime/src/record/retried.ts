@@ -1,6 +1,6 @@
 /** "Try this step again" in the record of its run (RTM-2): who said so, and why, before the run goes on. */
 import type { Clock } from '../contracts/index.ts'
-import { type AreaTx, areaOfRun, getRun, holdRelease, holdRun, holdRunsBefore, isRunDeleted, lockStops, moveRun, type ReleaseRow, repeatsOfRuns, startStepsAgain, type Store } from '../store/index.ts'
+import { type AreaTx, areaOfRun, getRun, holdRelease, holdRun, holdRunsBefore, isRunDeleted, lockStops, moveRun, type ReleaseRow, repeatsOfRuns, settledRuns, startStepsAgain, type Store } from '../store/index.ts'
 import { NotRecorded, type StoredRunRecord } from './run-record.ts'
 
 export interface StepRetry {
@@ -30,7 +30,7 @@ const FAILED = '@failed'
 
 /**
  * Writes the event, and the run is no longer a failed one, nor are the step and those around it: they go on, also where their beginning
- * stays done. All or nothing; the same retry a second time changes nothing. A run whose data was deleted, or that somebody has repeated, does not go on (`NotRecorded`).
+ * stays done. All or nothing; the same retry a second time changes nothing. A run whose data was deleted, or that somebody has repeated or settled, does not go on (`NotRecorded`).
  */
 export async function recordRetry(tools: RetryTools, retry: StepRetry): Promise<void> {
   const { store, record, clock } = tools
@@ -52,6 +52,7 @@ export async function recordRetry(tools: RetryTools, retry: StepRetry): Promise<
       if (await isRunDeleted(tx, runId)) throw new NotRecorded('The data of the run was deleted')
       // Whoever repeats a run holds it too, so of the two only one goes on with its work
       if (held?.state === 'failed' && (await repeatsOfRuns(tx, [runId])).size > 0) throw new NotRecorded('Somebody has repeated the run')
+      if (held?.state === 'failed' && (await settledRuns(tx, [runId])).size > 0) throw new NotRecorded('Somebody has said that nothing is left to do here')
       const goesOn = await moveRun(tx, runId, { from: ['failed'], to: 'running', at: clock.now() })
       await record.appendIn(tx, { scope, eventKey: `step.retried:${number}`, actor: { kind: 'person', id: by }, event: { type: 'step.retried', v: 1, step, person: by, reason } })
       if (!goesOn) return

@@ -264,7 +264,7 @@ const boxes = await madeUpBoxes()
 // and those of the page that says where all of it runs, with accounts outside, and lets somebody try a search (#2149)
 BOOKING_AREAS.push(...PLACE_AREAS)
 // and those in which runs are repeated (#2071), with the workflow and the finance system of repairs.ts. The buttons are pressed in the first
-const REPEAT_AREAS = ['chisel', 'mallet', 'trowel', 'awl', 'hacksaw']
+const REPEAT_AREAS = ['chisel', 'mallet', 'trowel', 'awl', 'hacksaw', 'burnisher', 'bradawl']
 /** Real runs with a refund, at which people look again (#2215): a wrong week, what its buttons do, and a thousand of them. */
 const RECHECK_AREAS = ['froe', 'drawknife', 'adze']
 REPEAT_AREAS.push(...RECHECK_AREAS)

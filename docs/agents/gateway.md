@@ -190,7 +190,9 @@ An operator, signed in as a person, takes back what an action did. The package n
 - A [policy](policies.md) of the package has to allow it. Without one, nobody can take anything back.
 - When it needs an approval, somebody else gives it, and the operator asks for the undo again. The yes alone does nothing. A no holds, however often somebody asks. When nobody answered in time, the operator can ask once more.
 
-Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together.
+Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together. [What a run has left behind](stops.md#a-run-that-ends-in-the-middle) stands on its page, the last one first.
+
+A workflow can do the same itself, for example in its `on_failure`: a step books, and another one cancels the booking. When the second action is the one that the first names in `undo`, and has the same key that an undo of a person would have, the ledger keeps which one it makes up for (`makes_up_for`), and the page says that the run took it back itself. It is for what people read: whether the work counts as done is decided as [below](#asked-again-after-it-was-taken-back).
 
 ### Asked again after it was taken back
 

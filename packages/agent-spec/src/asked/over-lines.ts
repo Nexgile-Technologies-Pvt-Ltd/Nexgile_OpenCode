@@ -9,6 +9,7 @@ import { columnsIn, looksLikeRate, mixedTax, partsOf, taxOf, type TaxOf, unsaidT
 import { isInCurrency } from '../names/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
+import { changedFrom, FROM_NOTHING, hasChange, isSameShape } from './change.ts'
 import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
 import { CENTS, isHundreds, isHundredth } from './cents.ts'
 import type { AnswerLine } from './facts.ts'
@@ -339,7 +340,7 @@ export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string 
 /** What comes out of the lines. `isCut`: the sources have more of them. Without `over` in the question the lines stay as they are. Throws `TooManyLines`. */
 export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean): WorkedOn {
   const { over, ...asked } = question
-  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: [] }
+  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: fromNothing(question, lines) }
   // (a source can give fewer lines at once than the query takes)
   if (isCut && (over.isOfAll || lines.length < asked.limit)) throw new TooManyLines(lines.length)
   let now: WorkedOn = { question: asked, rows: lines.map((line) => [...line]), more: false, notes: [] }
@@ -348,6 +349,7 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
     const made = new Lines(now.rows, asked)
     const all = made.sorted(order)
     now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
+    now.notes = over.one ? [] : fromNothing(question, now.rows, columns)
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)
@@ -358,6 +360,16 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
   }
   return now
 }
+/** What has changed from 0 or from a loss has no number, and an empty place without a word about it looks like a mistake. Of a number over several sources it is said where it is worked out. */
+export function fromNothing({ columns, across }: CheckedQuestion, rows: readonly AnswerLine[], each?: readonly LineColumn[]): string[] {
+  return (each ?? columns.map((column, at): LineColumn => ({ column, from: { is: 'cell', at } }))).flatMap(({ column, from: formula }, at) => {
+    const from = formula.is === 'cell' ? columns[formula.at]!.from : null
+    const isChange = from === null ? everyFormula(formula).some((part) => lineChangedFrom(part) !== null) : across === undefined && 'formula' in from && hasChange(from.formula)
+    const empty = isChange ? rows.filter((row) => row[at] == null).length : 0
+    return empty === 0 ? [] : [`"${column.title}" has no number${rows.length === 1 ? '' : ` in ${empty} of these ${rows.length} lines`}, because ${FROM_NOTHING}. Say so, and do not write 0.`]
+  })
+}
+const lineChangedFrom = (formula: LineFormula): LineFormula | null => changedFrom<LineFormula>(formula, (one) => (one.is === 'number' ? { is: 'literal', value: Number(one.value) } : one.is === 'math' ? one : one.is === 'minus' ? { is: 'same', of: one.of } : { is: 'other' }), { isSame: isSameShape, isOfSame: () => false })
 /** With this begins the note of a number that is made of the lines of a query. */
 export const OUT_OF_LINES = 'Worked out of'
 /** The average and the middle one of a single line are that line, which looks like an average of many. */
@@ -470,6 +482,8 @@ class Lines {
       case 'math': {
         const [left, right] = [this.value(formula.left, at), this.value(formula.right, at)]
         if (!left || !right) return null
+        const before = lineChangedFrom(formula)
+        if (before !== null) { const from = this.value(before, at); if (from && !isAbove0(from)) return null }
         switch (formula.op) {
           case '+': return add(left, right)
           case '-': return subtract(left, right)
@@ -480,5 +494,6 @@ class Lines {
     }
   }
 }
+const isAbove0 = (value: Exact): boolean => value.num > 0n
 const sumOf = (values: readonly Exact[]): Exact => values.reduce(add, ZERO)
 const textOf = (value: Exact): string => (writeExact(value) as { text: string }).text

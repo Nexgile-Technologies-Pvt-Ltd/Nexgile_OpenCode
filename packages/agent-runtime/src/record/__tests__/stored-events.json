@@ -3766,6 +3766,25 @@
       },
       "private": "AAG3cSIeWkoGpEK6onMpHp0YQFmtglfujb6eADHjcXbf05WJ8OeDk1nYrAi5TLSrbi71qNb2w22w/HTbc3nm4myU88JTHftxpyR/u1x/LxOnRLjUSftpePLHxao=",
       "digest": "a071a81ef4c7fe0fe19640d470bd1aeeaf995ef321608a7b8be0a743d7aae0af"
+    },
+    {
+      "number": 134,
+      "key": "example-134",
+      "at": "2026-12-04T10:02:14.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.settled",
+      "v": 1,
+      "previousDigest": "a071a81ef4c7fe0fe19640d470bd1aeeaf995ef321608a7b8be0a743d7aae0af",
+      "details": {
+        "type": "run.settled",
+        "v": 1,
+        "person": "person-4"
+      },
+      "private": "AAGw4LhLN3yHc+55vmCO5IgkGxoZBXMVBDjmYRh0kGVGhNADw0QWrmIiuqwrR91e4HNmkhxo3ey6X4D1VziUcyjeUsPLnOLD8E+zWT9QRg==",
+      "digest": "3618f5f1defdfe837147a56ebd3ccd3bc8dfd118fab3dfb0cb4ec86c88883332"
     }
   ]
 }

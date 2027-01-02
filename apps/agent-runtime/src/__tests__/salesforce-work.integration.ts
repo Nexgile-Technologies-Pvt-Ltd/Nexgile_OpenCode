@@ -24,7 +24,8 @@ const there = () => world.apps.state('salesforce') as any
 const make = async (kind: string, fields: object): Promise<string> => ((await world.apps.do('salesforce', 'make', { kind, fields } as never)) as { id: string }).id
 
 beforeAll(async () => {
-  world = await AccountsWorld.open((_, apps) => salesLine(apps, MAY_ASK), SALES_KEY)
+  // nothing of the day stays for other programs: in the last test it is Salesforce that says no, in the middle of the work
+  world = await AccountsWorld.open((_, apps) => salesLine(apps, { ...MAY_ASK, kept_for_others: 0 }), SALES_KEY)
   otto = (await world.openAs('otto', '/sign-in')).browser
   olivia = (await world.openAs('olivia', '/sign-in')).browser
   ;({ start, over, waiting, decide } = askedRuns(world, { otto, olivia }))

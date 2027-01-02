@@ -218,7 +218,7 @@ function More({ area, me, name, about, data, isUnsaved, hasTest, refresh }: { ar
       {data.kind === 'sql' && isHere({ feature: 'questions' }, area) && <InPlainLanguage area={area.id} name={name} />}
       {proof !== null && maySee({ needs: 'proofs.look' }, area.roles) && <OpenPage page={LAST_PROOF} area={area.id} kind={proof} name={name} />}
       <DayCalls area={area} name={name} kind={data.kind} system={data.settings.system} />
-      <OpenPage page={PAUSES} area={area} me={me} target={{ covers: 'connection', id: name, name: t('agents.stop.covers.connection', { name: visible(name) }), openRuns: null }} />
+      <OpenPage page={PAUSES} area={area} me={me} target={{ connection: name }} />
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>

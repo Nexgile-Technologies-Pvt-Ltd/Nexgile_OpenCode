@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { checkOf, lineName, numberInWords, withNames } from '@nexgile/shared/databases/answer-words'
+import { checkOf, lineName, numberInWords, periodInWords, withNames } from '@nexgile/shared/databases/answer-words'
 import { restsInWords, sourceInWords, sourcesIn } from '@nexgile/shared/databases/missing'
 import { numberWords as inWords, warningsOf } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
@@ -53,7 +53,7 @@ export function answerText({ card: asKept, connection }: Pick<MapAnswer, 'card' 
     card.checkedNumber !== undefined && card.check.state === 'none' ? t('dataAnswer.checkedNumber') : plain(t(checked.key, checked.values)),
   ].filter(Boolean)
   return [
-    `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(card.period)})`}`,
+    `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(periodInWords(card.period, activeLanguage()))})`}`,
     ...said(warningsOf(card, t, activeLanguage())),
     ...(rows.length > 0 ? [rows.join('\n')] : []),
     ...(card.why === null ? [] : [plain(card.why)]),

@@ -5,19 +5,24 @@
 import { useId, useState } from 'react'
 import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import type { Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { type TextKey, withLateTexts } from '../../i18n/index.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import type { BeforeEndProps } from '../../runs/pages/BeforeEnd.tsx'
 import { useWasSignedOut } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { canEnd, effectOf, stopCommand, type OpenStop, type StopTarget } from '../words.ts'
 import { NO_END, PauseEnd } from './PauseEnd.tsx'
 
+/** What the runs have done until now is only asked for when somebody is about to end them. */
+const BEFORE_END = { path: 'runs/before-end', load: async () => (await withLateTexts(import('../../runs/pages/BeforeEnd.tsx'), 'runs.actions', 'runs.behind', 'undo')).BeforeEnd }
 /** Whoever stops something does not wait long for an answer: there is a command on the server. */
 const LONGEST_MS = 8000
 
 export interface StopButtonProps {
-  area: string
+  area: Pick<AreaOfMe, 'id' | 'features'>
   me: { id: string }
   /** What can be stopped from here. The first one is what the page is about. */
   targets: readonly [StopTarget, ...StopTarget[]]
@@ -43,7 +48,7 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
   const [tried, setTried] = useState(0)
   const { until, isWrong } = form === 'pause' ? end : NO_END
 
-  const send = (reason: string): Promise<unknown> => client('stops.set', { params: { area }, body: { covers: target.covers, id: target.id, form, allowsReserve, reason, until } }, { timeoutMs: LONGEST_MS })
+  const send = (reason: string): Promise<unknown> => client('stops.set', { params: { area: area.id }, body: { covers: target.covers, id: target.id, form, allowsReserve, reason, until } }, { timeoutMs: LONGEST_MS })
   const hasArrived = (): boolean =>
     stops.data?.stops.some((stop) => stop.by === me.id && stop.covers === target.covers && stop.id === target.id && stop.form === form && stop.allowsReserve === allowsReserve && stop.until === until) ?? false
 
@@ -59,7 +64,7 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
         return !isWrong
       }}
       send={send}
-      failed={(failure) => <NotStopped failure={failure} command={stopCommand(area, target, { form, allowsReserve, until, reason: failure.reason })} />}
+      failed={(failure) => <NotStopped failure={failure} command={stopCommand(area.id, target, { form, allowsReserve, until, reason: failure.reason })} />}
       refresh={() => void stops.refresh()}
       at={stops.at}
       hasArrived={hasArrived}
@@ -102,6 +107,7 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
       )}
       <div aria-live="polite" className="space-y-1 text-label">
         <p>{effectOf(texts, target, form)}</p>
+        {form === 'end' && <OpenPage<BeforeEndProps> page={BEFORE_END} area={area} target={target} isQuiet />}
         {note !== undefined && chosen === 0 && <p>{note}</p>}
         <p>{t('agents.stop.atWork')}</p>
       </div>

@@ -9280,7 +9280,7 @@ export interface ApiRoutes {
     answer: {
       results: Array<{
         id: string
-        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "repeated" | "not_tried"
+        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "repeated" | "settled" | "not_tried"
         after: {
           id: string
           workflow: string
@@ -9766,6 +9766,14 @@ export interface ApiRoutes {
         input: Record<string, unknown> | null
         whyNot: "in_their_name" | "no_values" | null
       }
+      settled: {
+        at: string
+        person: {
+          id: string
+          name: string | null
+        }
+        reason: string | null
+      } | null
     }
   }
   /** Repeats a run from one of its steps, as a new run in the same case. It takes over the results of the steps before. An action whose key was used is not done a second time, and people are asked again. The name, the reason and changed values stand in the record of both runs. With the header Idempotency-Key, the same request can be sent again. */
@@ -31020,6 +31028,120 @@ export interface ApiRoutes {
       action: string | null
     }
   }
+  /** What a run has done in other systems, with the runs that it has started and the one that it repeats, the last first: in this order somebody takes it back. What failed is not there. Of a run that ended in the middle, also what it has not done any more. */
+  'runs.left': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      actions: Array<{
+        id: string
+        action: string
+        title: string | null
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        about?: Array<string>
+        at: string
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          workflow: string
+        } | null
+        undo?: {
+          action: string
+          title: string
+        } | null
+        takenBack: {
+          id: string
+          action: string
+          title: string | null
+          state: "claimed" | "sent" | "done" | "failed" | "unknown"
+          at: string
+          by: "person" | "run"
+          person: {
+            id: string
+            name: string | null
+          } | null
+        } | null
+      }>
+      numbers: {
+        stand: number
+        unknown: number
+        atWork: number
+        takenBack: number
+      }
+      goesOn: boolean
+      notDone: Array<{
+        step: string
+        title: string
+        kind: string
+        uses: string
+        state: "not_begun" | "partly" | "not_finished" | "failed"
+        isPossible: boolean
+        items: {
+          left: number
+          of: number
+        } | null
+      }> | null
+      settled: {
+        at: string
+        person: {
+          id: string
+          name: string | null
+        }
+        reason: string | null
+      } | null
+    }
+  }
+  /** A person says of runs that ended in the middle that nothing is left to do there, such as because somebody has done the rest by hand. The name and the reason stand in the record of each run, `has=left` finds it no more, and no step of it is tried again. Nothing changes in other systems. When no answer comes, send the same again. */
+  'runs.settle': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      reason: string
+    }
+    answer: {
+      results: Array<{
+        id: string
+        outcome: "no_such_run" | "open" | "done" | "goes_on" | "settled" | "data_deleted" | "not_tried"
+      }>
+    }
+  }
+  /** Before somebody sets a stop with the form "end": how many open runs it would end, and how many of them have done something in other systems already. That stays there. */
+  'stops.would_end': {
+    params: {
+      area: string
+    }
+    query: {
+      covers: "run" | "workflow" | "release" | "area"
+      id?: string
+    }
+    body: undefined
+    answer: {
+      runs: number
+      begun: number
+    }
+  }
+  /** How many runs a stop with the form "end" has ended, and how many of them have left something in other systems that nobody has taken back. `runs.find` with `has=left` finds them. */
+  'stops.ended': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      runs: number
+      left: number
+    }
+  }
   /** Where the time of a run went, with the runs that its steps have started: every moment belongs to one of the `parts`, so together they are the whole time. With a line for each step, and every call of a model with its first word, its tokens for thinking, and why it stopped. What a vendor does not tell is null, and never 0. */
   'runs.times': {
     params: {
@@ -38106,7 +38228,11 @@ run_questions.list 1run-questions
 .stop +2{question}/*
 runs.picture 1runs/{run}/*
 .step_input 3*
-.times 3*
+.left 3*
+.settle +2settled o
+stops.would_end 1stops/* o
+.ended 2{stop}/* ou
+runs.times 1runs/{run}/*
 models.times 1models/* boua
 actions.find 1actions
 .get 2{action} ou
