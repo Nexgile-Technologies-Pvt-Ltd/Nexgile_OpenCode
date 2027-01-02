@@ -83,7 +83,8 @@ const until = async (isSo: () => boolean, what = 'it') => {
 const ready = (it: Place, person = EDDIE) => until(() => it.editors.state(person).phase === 'ready', `the start of ${person}: ${JSON.stringify(it.editors.state(person))}`)
 const NOTHING: WebEditorProfile = { files: {}, extensions: {} }
 
-describe('the editors of a workspace', () => {
+// Windows has no such editor: it needs a sandbox for each person (docs/cloud/own-machines-windows-macos.md)
+describe.skipIf(process.platform === 'win32')('the editors of a workspace', () => {
   test('one starts for the person who asks, in a sandbox and with folders of its own', async () => {
     const it = place()
     expect(it.editors.state(EDDIE)).toMatchObject({ phase: 'off', workspaceMemoryMb: 8_192, fetchMb: null, storeHost: '127.0.0.1:9' })

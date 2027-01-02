@@ -148,6 +148,13 @@ test('the question names another day of the same rows than the number goes by: t
   // it was told once, and what nobody asked is not told
   expect((await ask('Which amount did customers pay in May 2026, by the day when it was paid?', sent, sent)).rounds).toBe(2)
   expect((await ask('What was our turnover in May 2026?', sent)).rounds).toBe(1)
+
+  // a time by the day of the number, and a line for each month of the other one
+  const [mixed, one] = ["SELECT date_trunc('month', paid_on) AS month, turnover FROM invoice WHERE during('2026') GROUP BY 1", "SELECT date_trunc('month') AS month, turnover FROM invoice WHERE during('2026') GROUP BY 1"]
+  const months = await ask('Turnover of 2026 by month', mixed, one)
+  expect(months.told[0]).toContain('during without a column goes by "sent_on", the day of turnover, and query gives a line for each "Paid on": two days of the same rows.')
+  expect(months.rounds).toBe(2)
+  expect((await ask('Turnover of each month of 2026', one)).rounds).toBe(1)
 })
 
 const NET = 'SELECT sum(net_ct) / 100 AS net FROM invoice'

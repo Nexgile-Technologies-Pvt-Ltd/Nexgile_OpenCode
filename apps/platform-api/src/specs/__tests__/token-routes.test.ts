@@ -4,8 +4,9 @@
  */
 import { expect, test } from 'bun:test'
 import { ROUTES } from '@nexgile/platform-client'
+import { join } from 'node:path'
 
-const SPECS = new URL('..', import.meta.url).pathname
+const SPECS = join(import.meta.dir, '..')
 const AUTH = new Map(Object.values(ROUTES).map((r) => [r.id as string, r.auth as string]))
 
 /** The routes of `text` that ask `actorOf` themselves, each with who may call it. */
@@ -16,7 +17,7 @@ test('no route of Specs that takes a token asks for a person in their browser', 
   const found: Array<[string, string | undefined]> = []
   for await (const file of new Bun.Glob('**/*.ts').scan(SPECS)) {
     if (file.includes('__tests__')) continue
-    found.push(...askingForAPerson(await Bun.file(`${SPECS}${file}`).text()))
+    found.push(...askingForAPerson(await Bun.file(join(SPECS, file)).text()))
   }
   expect(found.filter(([, auth]) => auth === 'session').length).toBeGreaterThan(100)
   expect(found.filter(([, auth]) => auth === 'session_or_token')).toEqual([])

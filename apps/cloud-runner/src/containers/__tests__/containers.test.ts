@@ -74,6 +74,9 @@ const until = async (done: () => boolean) => {
   expect(done()).toBe(true)
 }
 
+/** A computer with Windows has no Docker of a workspace (docs/cloud/own-machines-windows-macos.md), and these tests use programs, links and file rights of Linux. What the others try is right there, too. */
+const notOnWindows = it.skipIf(process.platform === 'win32')
+
 describe('whether there is Docker', () => {
   it('has nothing until the platform offers it: no program, no socket', () => {
     const containers = make()
@@ -82,7 +85,7 @@ describe('whether there is Docker', () => {
     expect(existsSync(files().socket)).toBe(false)
   })
 
-  it('offers the program and the socket, and starts nothing by itself', async () => {
+  notOnWindows('offers the program and the socket, and starts nothing by itself', async () => {
     const containers = make()
     containers.setOffer(OFFER)
     await until(() => existsSync(files().socket))
@@ -92,7 +95,7 @@ describe('whether there is Docker', () => {
     expect(asked).toEqual([])
   })
 
-  it.each([
+  notOnWindows.each([
     ['not allowed', { isOn: false }, {}, 'not-allowed', CONTAINERS_MESSAGES.notAllowed],
     ['the wrong processor', {}, { unsupported: CONTAINERS_MESSAGES.processor }, 'unsupported', CONTAINERS_MESSAGES.processor],
     ['too little memory', {}, { memoryMb: 700 }, 'too-small', CONTAINERS_MESSAGES.tooSmall(512)],
@@ -118,7 +121,7 @@ describe('whether there is Docker', () => {
     await until(() => existsSync(disk('stopped')))
   })
 
-  it('is turned off and on in the workspace, and stays so over a restart of the runner', async () => {
+  notOnWindows('is turned off and on in the workspace, and stays so over a restart of the runner', async () => {
     const containers = make()
     containers.setOffer(OFFER)
     containers.setTurnedOn(false)
@@ -219,7 +222,7 @@ describe('the engine', () => {
     }
   })
 
-  it('says in words that the system ended it, which does so when a workspace has no memory left', async () => {
+  notOnWindows('says in words that the system ended it, which does so when a workspace has no memory left', async () => {
     const containers = make()
     containers.setOffer(OFFER)
     await until(() => existsSync(files().socket))
@@ -311,7 +314,7 @@ describe('the engine', () => {
     expect((await ask()).status).toBe(200)
   })
 
-  it('gives Docker one file with the system\'s certificates, the runner\'s own and those of the relays that are there', async () => {
+  notOnWindows('gives Docker one file with the system\'s certificates, the runner\'s own and those of the relays that are there', async () => {
     writeFileSync(join(root, 'extra.pem'), 'EXTRA')
     writeFileSync(join(root, 'relays.pem'), 'RELAYS\n')
     const containers = make({ extraCertificates: ['extra.pem', 'none.pem', 'relays.pem'].map(name => join(root, name)) })

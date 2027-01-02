@@ -34,7 +34,7 @@ Each call of a model and each use of a tool is added to the day on which it was,
 - **Test runs count too**, because they cost money. They stand under "Times, events and tests".
 - **A call without a price** adds nothing to the cost, and the report says how many there are. Put the price into the [settings](models.md).
 
-The sums stay when the runs are deleted. When the part is switched on, the program counts what the record still has, from the newest to the oldest, beside its work: about a thousand events in half a second. Until it is through, the page says so and there is no file, because the file would look like all of it (409, `still_counting`).
+The sums stay when the runs are deleted. When the part is switched on, the program counts what the record still has, from the newest to the oldest, beside its work: about a thousand events in half a second. All areas begin within moments of the start, and then the old record of one after the other is counted. Before an area has begun, its reports answer 503 with `still_counting`, and the page Use says so and asks again by itself. Until it is through, the page says so and there is no file, because the file would look like all of it (409, `still_counting`).
 
 There is one currency, the US dollar, because the [prices of the models](models.md) are in it.
 

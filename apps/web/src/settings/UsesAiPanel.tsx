@@ -3,7 +3,7 @@
  * (`ai.use.put`, docs/cloud/organisation-ai.md, "An organisation that uses no AI"). Turning it off stops what runs, so it asks first;
  * turning it on brings back what was there. Every member reads it, owners and admins switch it.
  */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot } from 'lucide-react'
 import type { FlagKey } from '@nexgile/platform-client'
@@ -12,7 +12,9 @@ import { flagsStore, followUntil } from '../shell/flags'
 import { platform } from '../shell/platform'
 import { OrgSwitchView, type OrgSwitchWords } from './OrgSwitchPanel'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { LoadFailed } from './components/LoadFailed'
 import { SettingsCard } from './components/SettingsCard'
+import { useLoaded } from './components/use-loaded'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
 export const USES_AI_WORDS: OrgSwitchWords = {
@@ -28,19 +30,16 @@ const AI: FlagKey = 'cloud.ai'
 export const followFlags = (orgId: string, usesAi: boolean, store: Pick<typeof flagsStore, 'load' | 'isOn'> = flagsStore, pause?: number): Promise<void> =>
   followUntil(orgId, () => store.isOn(orgId, AI) === usesAi, store, pause)
 
-/** Whether the organisation uses AI; null until it is read (and where it cannot be read, the page is as it always was), and whether it is still asked. */
-export function useUsesAi(orgId: string): [boolean | null, (usesAi: boolean) => void, boolean] {
-  const [usesAi, setUsesAi] = useState<boolean | null>(null)
-  const [isFailed, setFailed] = useState(false)
-  useEffect(() => {
-    let isCurrent = true
-    platform.call('ai.policy.get', { params: { orgId } }).then(
-      answer => { if (isCurrent) setUsesAi(answer.usesAi !== false) },
-      () => { if (isCurrent) setFailed(true) },
-    )
-    return () => { isCurrent = false }
-  }, [orgId])
-  return [usesAi, setUsesAi, usesAi === null && !isFailed]
+/** Whether the organisation uses AI. Where that cannot be read, the page is as it always was, and says it in place of the switch. */
+export function useUsesAi(orgId: string): { usesAi: boolean | null; isAsked: boolean; error: unknown; again(): void; put(usesAi: boolean): void } {
+  const { state, reload, set } = useLoaded(orgId, async () => (await platform.call('ai.policy.get', { params: { orgId } })).usesAi !== false)
+  return { usesAi: state.status === 'ready' ? state.data : null, isAsked: state.status === 'loading', error: state.status === 'error' ? state.error : null, again: reload, put: set }
+}
+
+/** In place of the switch when it cannot be read: nobody should think that there is none. */
+export function UsesAiNotRead({ error, onRetry }: { error: unknown; onRetry(): void }) {
+  const { t } = useTranslation()
+  return <SettingsCard icon={Bot} id="settings-ai-use" title={t('web.settings.ai.use.title')}><LoadFailed error={error} onRetry={onRetry} name="uses-ai" /></SettingsCard>
 }
 
 export function UsesAiPanel({ canEdit, usesAi, onChanged }: { canEdit: boolean; usesAi: boolean; onChanged(usesAi: boolean): void }) {

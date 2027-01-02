@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createSecretMask, secretForms } from '@nexgile/shared/agent/secret-output'
 import { ENVIRONMENT_BUILD_LIMITS } from '@nexgile/shared/protocol'
 import { BuildLog } from '../build-log.ts'
@@ -285,7 +287,7 @@ describe('why a step failed', () => {
 describe('one command', () => {
   const run = async (command: Parameters<typeof runCommand>[0], timeoutMs = 10_000) => {
     let out = ''
-    const r = await runCommand(command, { cwd: '/tmp', env: { PATH: process.env.PATH!, X: 'from env' }, writable: [], timeoutMs, onOutput: (c) => { out += new TextDecoder().decode(c) } }).ended
+    const r = await runCommand(command, { cwd: tmpdir(), env: { PATH: process.env.PATH!, X: 'from env' }, writable: [], timeoutMs, onOutput: (c) => { out += new TextDecoder().decode(c) } }).ended
     return { ...r, out }
   }
 
@@ -318,7 +320,7 @@ describe('one command', () => {
   })
 
   test('a folder that is not there is a problem of its own', async () => {
-    const r = await runCommand({ line: 'true' }, { cwd: '/tmp/not-there-at-all', env: {}, writable: [], timeoutMs: 1_000, onOutput() {} }).ended
+    const r = await runCommand({ line: 'true' }, { cwd: join(tmpdir(), 'not-there-at-all'), env: {}, writable: [], timeoutMs: 1_000, onOutput() {} }).ended
     expect(r.exitCode).toBeNull()
     expect(r.problem).toBeDefined()
   })

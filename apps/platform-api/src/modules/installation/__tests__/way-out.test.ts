@@ -54,7 +54,8 @@ describe('the way out through the proxy of a company', () => {
     /** To a workspace, its machine or another copy of the platform, all at addresses inside the installation. */
     const inside = new Set(['modules/gateway/upstream.ts', 'modules/own-machines/peers.ts', 'modules/previews/socket.ts', 'modules/tunnels/line.ts'])
     const found: string[] = []
-    for (const file of new Bun.Glob('**/*.ts').scanSync(src)) {
+    for (const path of new Bun.Glob('**/*.ts').scanSync(src)) {
+      const file = path.replaceAll('\\', '/')
       if (/__tests__|\.test\.|\.integration\./.test(file)) continue
       const text = (await Bun.file(join(src, file)).text()).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
       const [sockets, asking] = [text.split(/\bnew \(?WebSocket\b/).length - 1, text.split('throughProxy(').length - 1]

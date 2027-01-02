@@ -16,10 +16,10 @@ import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionKey, HANDOVER_FLAG, handoverProblem, KIND_KEYS } from './model'
 
-export function useHandoverRequests(client: SpecsClient, orgId: string): { items: readonly HandoverRequest[]; refresh(): void } {
+export function useHandoverRequests(client: SpecsClient, orgId: string): { items: readonly HandoverRequest[]; error: unknown; refresh(): void } {
   const on = useFlag(HANDOVER_FLAG, orgId)
   const { state, refresh } = useLoaded(`handover-requests:${orgId}:${on}`, async (): Promise<HandoverRequest[]> => (on ? (await client.call('handover.requests.list', { params: { orgId } })).items : []))
-  return { items: state.status === 'ready' ? state.data : [], refresh }
+  return { items: state.status === 'ready' ? state.data : [], error: state.status === 'error' ? state.error : null, refresh }
 }
 
 export function HandoverRequestsList({ client, orgId, items, onAnswered }: { client: SpecsClient; orgId: string; items: readonly HandoverRequest[]; onAnswered(request: HandoverRequest, accepted: boolean): void }) {

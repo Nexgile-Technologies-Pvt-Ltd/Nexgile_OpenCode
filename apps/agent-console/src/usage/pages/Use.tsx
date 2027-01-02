@@ -2,7 +2,7 @@
  * `areas/<area>/cost` in an area with the reports of its use (docs/agents/usage.md): what its agents did in any days, by one thing or by two, beside the days
  * before, with files for a spreadsheet and the address for a finance program. All that somebody chooses stands in the address.
  */
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { dollarsIn } from '../../agents/words.ts'
@@ -33,11 +33,32 @@ const OVER_EVERY_MS = 3_600_000
 const LONG_EVERY_MS = 600_000
 /** Until it is made. */
 const BEING_MADE_EVERY_MS = 3_000
+/** Until the Runtime has begun to count. */
+const BEGINNING_EVERY_MS = 5_000
 const WAITS_MS = 30_000
 
 export interface UseProps extends Pick<ConsolePageProps, 'area' | 'me'> {
   /** What stands around the report: what has to be known first, and the limits. */
   around(parts: { report: ReactNode; cards: ReactNode; /** Its question waits for the report: what stands below it would move. */ last: ReactNode }): ReactNode
+}
+
+/** The area has these reports since a moment ago, and the Runtime looks once a minute what it has to count: nothing is wrong, and nobody has to press anything. */
+function Beginning({ error, ask }: { error: unknown; ask: () => Promise<void> }) {
+  const { t } = useTexts()
+  const { answers } = useConsole()
+  // the page speaks about it, and has not to say that a part of it is missing
+  useLayoutEffect(() => answers.says(error, true), [answers, error])
+  useEffect(() => {
+    const timer = setInterval(() => void (document.visibilityState === 'visible' && ask()), BEGINNING_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [ask])
+  return (
+    <Said isAnswer>
+      <Notice title={t('usage.beginning')} data-not-yet="">
+        {t('usage.beginning.more')}
+      </Notice>
+    </Said>
+  )
 }
 
 export function Use({ area, me, around }: UseProps) {
@@ -100,6 +121,8 @@ export function Use({ area, me, around }: UseProps) {
           <Notice>{t('usage.days.choose')}</Notice>
         ) : known.error?.code === 'not_found' && known.error.reason === 'too_old' ? (
           <Notice title={t('usage.gone.days')}>{t('usage.gone.days.more')}</Notice>
+        ) : known.error?.reason === 'still_counting' ? (
+          <Beginning error={known.error} ask={known.refresh} />
         ) : (
           <KnownPart known={known}>
             {data && isBeingMade(data) && (

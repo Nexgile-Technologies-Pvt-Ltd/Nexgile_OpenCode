@@ -7,8 +7,8 @@
  *   (`/o/<slug>/specs/<KEY>…`) open for them as for a member, with the least role in the organisation; the settings
  *   page of a step of the setup opens for whoever it was handed to (docs/cloud/setup.md);
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
- *   the page shows (the switcher only navigates; this is where the switch happens); when the service does not answer it, the
- *   error screen offers Retry and asks again by itself (`ask-again.ts`);
+ *   the page shows (the switcher only navigates; this is where the switch happens); when nobody answers it, the error
+ *   screen offers Retry and asks again by itself (`ask-again.ts`); a service that answers and cannot write it down keeps no page back (`setCurrentOrg`);
  * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages), and in a person's
  *   personal space they read the personal wording of every sentence that has one (`space-wording.tsx`, ADR 0014);
  * - somebody who is taken out of the organisation while a page of it is open reads that they are no member any more, with what they had typed

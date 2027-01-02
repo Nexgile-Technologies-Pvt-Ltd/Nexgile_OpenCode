@@ -927,7 +927,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfDay && stands.day !== null) {
           isToldOfDay = true
-          hints.push(`${stands.day} When the question asks by that day, choose the time with it in WHERE, such as during(that_day, '2026-12'), also in check_query. When not, count again as it is.`)
+          hints.push(stands.day)
         }
         if (!isToldOfInPlace && stands.inPlace !== null) {
           isToldOfInPlace = true

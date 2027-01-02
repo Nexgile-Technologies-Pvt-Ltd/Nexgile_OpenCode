@@ -20742,6 +20742,8 @@
   "usage.before.quarter": "dem Quartal davor",
   "usage.before.time": "der Zeit davor",
   "usage.before.week": "der Woche davor",
+  "usage.beginning": "Die Runtime beginnt gerade erst zu zählen",
+  "usage.beginning.more": "Dieser Bereich hat diese Berichte erst seit einem Moment. Die ersten Zahlen kommen in etwa einer Minute von selbst, Sie müssen nichts tun.",
   "usage.being": "Der Bericht wird erstellt",
   "usage.being.more": "Er enthält so viel, dass es einen Moment dauert. Er kommt von selbst, Sie müssen nichts tun.",
   "usage.beside": "verglichen mit",

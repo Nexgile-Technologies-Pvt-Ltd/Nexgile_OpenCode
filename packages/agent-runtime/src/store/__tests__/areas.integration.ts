@@ -4351,7 +4351,7 @@ test('no function reads a whole table after 20,000 runs, but for those that are 
   }
   class Undo extends Error {}
   const many: Record<string, string[]> = {}
-  for (const [name, { call }] of Object.entries(ATTEMPTS)) {
+  const readBy = async (call: (tx: AreaTx, ids: Ids) => Promise<unknown>): Promise<string[]> => {
     const before = await soFar()
     await t.store
       .inArea('finance', async (tx) => {
@@ -4364,7 +4364,12 @@ test('no function reads a whole table after 20,000 runs, but for those that are 
       .catch((err: unknown) => {
         if (!(err instanceof Undo || err instanceof store.StoreError)) throw err
       })
-    const read = [...(await soFar())].filter(([table, n]) => n - (before.get(table) ?? 0) > 500).map(([table]) => table)
+    return [...(await soFar())].filter(([table, n]) => n - (before.get(table) ?? 0) > 500).map(([table]) => table)
+  }
+  for (const [name, { call }] of Object.entries(ATTEMPTS)) {
+    let read = await readBy(call)
+    // with the first work of a connection comes what the set-up of these tests had read on it. Whoever reads many rows does so each time
+    if (read.length > 0 && !(name in READS_MANY)) read = await readBy(call)
     if (read.length > 0) many[name] = read
   }
   expect(Object.fromEntries(Object.entries(many).filter(([name]) => !(name in READS_MANY)))).toEqual({})
