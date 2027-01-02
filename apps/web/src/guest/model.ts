@@ -58,9 +58,10 @@ export function waitsForMe(state: GuestApprovalState | null): boolean {
   return state === 'turn' || state === 'changed'
 }
 
-/** The list in two: what waits for the guest, and the rest, each in the server's order. */
-export function splitDocuments(items: readonly GuestDocument[]): { waiting: GuestDocument[]; others: GuestDocument[] } {
-  return { waiting: items.filter(d => waitsForMe(d.approval)), others: items.filter(d => !waitsForMe(d.approval)) }
+/** The list in three, each in the server's order: what waits for the guest, what is only there to be read because its system was switched off (RPL-9), and the rest. */
+export function splitDocuments(items: readonly GuestDocument[]): { waiting: GuestDocument[]; others: GuestDocument[]; resting: GuestDocument[] } {
+  const live = items.filter(d => d.switchedOffOn === undefined)
+  return { waiting: live.filter(d => waitsForMe(d.approval)), others: live.filter(d => !waitsForMe(d.approval)), resting: items.filter(d => d.switchedOffOn !== undefined) }
 }
 
 /** A last day (`2027-03-23`, a day of UTC) in the person's language; never the day before in a zone west of it. */

@@ -28,6 +28,7 @@ import { clientOf, expect, isInDepth, specsPaths, test, type SpecsTeam } from '.
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 import { openPanel, panelsOffered } from './support/side-panel.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 
 const WORDS = 'send the invoice within three days'
 const REQUIREMENTS = [
@@ -62,6 +63,17 @@ async function setUp(team: SpecsTeam): Promise<{ target: EditorSpec; documentId:
   const target = await editorSpec(team, {}, 'GU')
   await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
   return { target, documentId: target.documents.requirements! }
+}
+
+/** An open page hears of nothing until the answer is called: what it reads of the document waits for that. */
+async function holdReads(page: Page, documentId: string): Promise<() => void> {
+  let go = () => {}
+  const until = new Promise<void>(resolve => (go = resolve))
+  await page.route(url => url.pathname.endsWith(`/guest/documents/${documentId}`), async route => {
+    await until
+    await route.continue()
+  })
+  return go
 }
 
 /** The page and everything named by `parts` stay within 320 px (polled: the first read after a resize may be the old layout). */
@@ -409,4 +421,59 @@ test('a guest of two organisations finds each apart; a guest asked again sees th
   await expect(owner.locator('[data-guest-state="active"]')).toHaveCount(1)
   await fits320(owner)
   await expectNoSeriousViolations(owner)
+})
+
+test('#2550: the system that the document describes is switched off while an Approver has it open: the page says so in the place of the approval, and the list asks for nothing', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const { target, documentId } = await setUp(team)
+  const guest = await letIn(browser, team.owner.page, team.org, target.project.id, documentId, { role: 'approver' })
+  const { page } = guest
+  const approve = page.locator('[data-guest-approve]')
+  const note = page.locator('[data-guest-switched-off="2026-12-01"]')
+  await expect(approve).toBeVisible()
+  let hears = await holdReads(page, documentId)
+  const openAgain = await switchOffSystem(team.orgId, target.project.id)
+
+  // the open page has not heard of it yet: the press reads the document again, and what was pressed is gone
+  await approve.click()
+  hears()
+  await expect(note).toContainText('was switched off on December 1, 2026')
+  await expect(note).toBeFocused()
+  await expect(dialogOf(page, 'guest-approve')).toHaveCount(0)
+  await expect(approve).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits320(page, note)
+
+  await page.goto(sharedPath(team.org.slug))
+  const resting = page.locator('[data-guest-list="guest-documents-resting"]')
+  await expect(resting.locator(`[data-guest-row="${documentId}"]`)).toBeVisible()
+  await expect(page.locator('[data-guest-list="guest-waiting"], [data-guest-list="guest-others"]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+
+  await openAgain()
+  await page.reload()
+  const row = page.locator(`[data-guest-list="guest-waiting"] [data-guest-row="${documentId}"]`)
+  await expect(row).toBeVisible()
+  await expect(resting).toHaveCount(0)
+  expect(guest.refused).toEqual([])
+
+  // the same with the dialog open: what they send is refused, and they read why in its place
+  await row.locator('a').click()
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible()
+  const read = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/guest/documents/${documentId}`))
+  await approve.click()
+  await read
+  const dialog = dialogOf(page, 'guest-approve')
+  await expect(dialog.locator('[data-guest-approve-confirm]')).toBeEnabled()
+  hears = await holdReads(page, documentId)
+  await switchOffSystem(team.orgId, target.project.id)
+  guest.consoleGuard.allow(/status of 40[34]/)
+  const refused = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/guest/documents/${documentId}/approve`))
+  await dialog.locator('[data-guest-approve-confirm]').click()
+  expect((await refused).ok()).toBe(false)
+  hears()
+  await expect(dialog).toHaveCount(0)
+  await expect(note).toBeFocused()
+  await expect(page.locator('[data-approval-by-guest]')).toHaveCount(0)
 })

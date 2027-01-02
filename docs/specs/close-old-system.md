@@ -51,7 +51,8 @@ From then on
 
 - the points stay as they are; only a proof that was missing can still be given;
 - **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", also above
-  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. It can still be read,
+  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. What took the system's
+  place is named only for who may see that project, so a guest reads the day alone. It can still be read,
   searched and exported. Whoever could edit its documents also still reads what only they could read before: the
   [questions for people](question-sets.md) with their answers, the [questions to experts](expert-interviews.md), the
   [progress of the checks](rule-checks.md) and who graded which rule of a sample. A viewer and a commenter see as little of that as before. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running

@@ -10,7 +10,7 @@ import { isGuestsPage, projectKeyOfPath } from '../../shell/OrgRoute'
 import { guestSlugHere } from '../../shell/product-area'
 import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
-import { DocumentList, GuestHomePage } from '../GuestHomePage'
+import { DocumentList, GuestHomePage, ProjectList } from '../GuestHomePage'
 import { guestProblemKey, SharedAlready, takeGuestToken } from '../GuestInvitePage'
 import { commentStoreFor } from '../../specs/comments/store'
 import { GuestSigning, sendBackAsGuest, sendBackKeys } from '../GuestSigning'
@@ -154,6 +154,20 @@ describe('the list', () => {
     const items = (['given', 'turn', null, 'changed', 'waiting', 'later', 'approved'] as Array<GuestApprovalState | null>).map((approval, n) => item(n + 10, { approval }))
     const { waiting, others } = splitDocuments(items)
     expect([waiting.map(d => d.approval), others.map(d => d.approval)]).toEqual([['turn', 'changed'], ['given', null, 'waiting', 'later', 'approved']])
+  })
+
+  test('a document whose system was switched off asks for nothing, and stands apart with the others of that kind', () => {
+    const items = [item(10, { approval: 'turn', role: 'approver' }), item(11, { switchedOffOn: '2026-12-01' }), item(12), item(13, { switchedOffOn: '2026-11-01' })]
+    const { waiting, others, resting } = splitDocuments(items)
+    expect([waiting, others, resting].map(list => list.map(d => d.documentId))).toEqual([[id(10)], [id(12)], [id(11), id(13)]])
+  })
+
+  test('a project whose system was switched off says since when, beside the role', () => {
+    const shop = { id: id(80), key: 'SHOP', name: 'Shop', role: 'viewer' as const, endsOn: '2027-03-23' }
+    const [off, on] = [{ ...shop, switchedOffOn: '2026-12-01' }, shop].map(project => render(<ProjectList org={ACME} items={[project]} />))
+    expect(textOf(off!)).toContain('Switched off on Dec 1, 2026')
+    expect(off).toContain('data-switched-off="2026-12-01"')
+    expect(on).not.toContain('data-switched-off')
   })
 
   test('a row: the link to the document, where its approval stands, the role and the last day; a title is text', () => {
