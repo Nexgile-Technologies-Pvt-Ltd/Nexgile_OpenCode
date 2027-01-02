@@ -2,7 +2,7 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { type Askable, type AllOfTheirs, allOfTheirs, asItStandsIn, type CentsLimit, centsLimits, type CheckedQuestion, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, isOnlyOfToday, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { type Askable, type AllOfTheirs, allOfTheirs, asItStandsIn, type CentsLimit, centsLimits, type CheckedQuestion, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, isOnlyOfToday, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, linesOfWhom, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, speaksOfCents, type TwoDays, twoDaysIn, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
 import { allOfTheirRows, closedInPlace, codeChosen, ofItsKind, wordLeftOut } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn, languageOf } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits } from '@nexgile/shared/databases/given-numbers'
@@ -11,6 +11,7 @@ import type { DataEnv } from '../../data-connections/env.ts'
 import { type AcrossAnswer, hiddenIn } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
 import { type CountingEntry, countingEntries } from '../counting.ts'
+import { leftOut } from './named-in-map.ts'
 import { notWritten, restAsked } from './not-written.ts'
 import { partLeftOut } from './only-some.ts'
 import type { AskingMap } from './with-map.ts'
@@ -141,6 +142,8 @@ const mostOf = (kinds: readonly KindColumn[]): KindColumn[] => { let asked = 0; 
 
 /** How often words stand in a question, and those beside each other are one. */
 const phrases = (asked: readonly string[], words: readonly string[]): number => asked.filter((word, at) => words.includes(word) && !words.includes(asked[at - 1] ?? '')).length
+/** A query that was asked already, read once more for what it says. No source gets it, so it may be one whose lines are only counted: one for each customer, by the number of it. */
+export const READ_AGAIN = { limit: 1, overLines: 1, isCounted: true } as const
 /** `asking`: what the person wrote. `ask` puts one small question. */
 export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { query, asking, unit, numbers, notes, seen }: { query: string; asking: string; /** What the answer says that it counts. */ unit: string | null; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
@@ -149,10 +152,10 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const { askable, counting } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
     const today = new Date(env.now()).toISOString().slice(0, 10)
     const ofNumbers = counting.filter(({ kind, id }) => kind === 'number' && numbers.includes(id)).map(({ content }) => JSON.stringify(content))
-    const checked = checkQuestion(query, askable, { today, limit: 1, overLines: 1 })
+    const checked = checkQuestion(query, askable, { today, ...READ_AGAIN })
     if (!checked.ok) return null
     const limits = limitsIn(asking, centsLimits(checked.question, askable))
-    const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? null
+    const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? leftOut(linesOfWhom(askable), asking, query)?.title ?? null
     const part = unsaid === null ? partLeftOut(asking, query, checked.question, askable, unit) : null
     const left = wordsLeft(asking, query, checked.question, askable).filter((word) => !namesSource(asking, word, askable.tables))
     const apart = wordsApart(asking, query, checked.question, askable)
@@ -233,7 +236,7 @@ const checkedFor = (env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: st
   const standing = await memberNow(tx, userId)
   if (!standing) return null
   const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
-  return { askable, checked: checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 }) }
+  return { askable, checked: checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), ...READ_AGAIN }) }
 }, { name })
 /** What the model hears of a question that needs too many lines, when a nearer table has the same groups. */
 export async function fewerLines(env: DataEnv, asking: AskingMap, query: string): Promise<string | null> {

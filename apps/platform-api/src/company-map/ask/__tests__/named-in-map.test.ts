@@ -146,6 +146,8 @@ test('sees that whoever a number of the company counts is left out, though the q
   // the one that says by hand whom it counts, as the line of the number tells it to, is not told to take the number
   const own = (query: string) => numberInMap(`Numbers of the company:\n${text.split('\n').at(-1)}`, TABLES, 'How many active customers gave us less than three stars?', 'customers', query)?.name ?? null
   expect([own(STARS), own(`SELECT customer.no FROM customer JOIN claim WHERE ${condition} GROUP BY customer.no HAVING avg(stars) < 3`)]).toEqual(['active_customers', null])
+  // the short line of it is enough for the card, which has no other text of the map
+  expect(of('How many of our active customers gave us less than three stars?', STARS, `- active_customers: Active customers. It counts over the 90 days up to the day that you ask for, by itself. ${WHOM} ${condition}.`)?.title).toBe('Active customers')
   // "Open claims" says itself what it counts, and nothing of whom
   expect(of('Open claims of active customers', STARS, TOLD)).toBeNull()
 })

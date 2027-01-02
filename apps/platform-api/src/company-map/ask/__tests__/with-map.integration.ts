@@ -602,14 +602,21 @@ describe('a question over two systems', () => {
     // the first two customers have three of these invoices each, and all others two
     const most = (limit: number) => withMap({ query: `SELECT c.name, count(*) FILTER (WHERE i.no <= ${2 * CUSTOMERS + 2}) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name ORDER BY n DESC, c.name LIMIT ${limit}`, row: 'all', value_column: 'n', label_column: 'name', no_check: 'No other table has it.', period: null })
     model.reset(first([most(1)], [most(20)], [most(2)]))
-    const card = (await ask(`Who has the most of our first ${2 * CUSTOMERS + 2} invoices?`)).answer!.card!
+    const named = (await ask(`Who has the most of our first ${2 * CUSTOMERS + 2} invoices?`)).answer!.card!
     expect(told()).toContain('Before, query had LIMIT 1, and now it gives 20 lines. The place of line 1 ends with line 2. Count again with LIMIT 2, and change nothing else.')
-    expect([model.asked.length, card.points!.series[0]!.values, card.says?.filter((one) => one.startsWith('Others have the same value')) ?? []]).toEqual([3, ['3', '3'], []])
+    expect([model.asked.length, named.points!.series[0]!.values, named.says?.filter((one) => one.startsWith('Others have the same value')) ?? []]).toEqual([3, ['3', '3'], []])
 
     const few = (having: string) => withMap({ query: `SELECT i.customer_no FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY i.customer_no ${having}`, row: 'how_many', unit: 'customers', no_check: 'No other table has it.', period: null })
     model.reset(first([few('')], [few('HAVING count(*) > 4')]))
     expect((await ask('How many customers have more than four invoices?')).answer!.card!.value).toBe('0')
     expect(told()).toContain('The question says "more than four", and query never uses it: it counts everything, also what is outside of "more than four". Write it into WHERE too, or into HAVING when a number of each one is held against it')
+    // one line for each customer, by a number that may be counted and stands in no group: what stands below the card is worked out there too
+    const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/invoice')
+    await w.change('object/invoice', { fields: { ...fields, customer_no: { ...fields['customer_no'], agents_may: ['show', 'join'] } } })
+    onTestFinished(() => w.change('object/invoice', { fields }))
+    model.reset(first([few('')], [few('')]))
+    const card = (await ask('How many of our customers have more than four invoices?')).answer!.card!
+    expect([card.value, card.says]).toEqual([String(CUSTOMERS), expect.arrayContaining(['The question says "more than four", and what was counted never names it.'])])
   })
 
   test('the first place that several share, the fewest without those that have none, and customers counted for their invoices: the model is told each once (#2481)', async () => {

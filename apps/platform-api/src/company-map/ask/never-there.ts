@@ -10,6 +10,7 @@ import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AcrossAnswer } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
+import { READ_AGAIN } from './what-stands-there.ts'
 import type { AskingMap } from './with-map.ts'
 
 /** So many texts are looked for, and no more: each is a question to a source. */
@@ -120,7 +121,7 @@ async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: st
     const standing = await memberNow(tx, userId)
     if (!standing) return []
     const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now())
-    const checked = checkQuestion(question, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
+    const checked = checkQuestion(question, askable, { today: new Date(env.now()).toISOString().slice(0, 10), ...READ_AGAIN })
     if (!checked.ok) return []
     return textsIn(checked.question).flatMap(({ object, field, text, others = [] }) => {
       const table = askable.tables.find(({ id }) => id === object)
