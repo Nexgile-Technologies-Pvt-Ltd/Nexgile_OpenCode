@@ -177,3 +177,49 @@ export function saidAsToday(question: string, today: string): string | null {
 }
 /** The first one. Null: none that can be told from other words. */
 export const timeIn = (question: string): string | null => timesIn(question)[0] ?? null;
+
+// ── months by their names ───────────────────────────────────────────────────
+
+/** How people shorten them. What is a word of its own as well is left out: "may", "mag", "ago" and "set". */
+const SHORT: ReadonlyArray<readonly string[]> = [
+  ['jan', 'janv', 'ene', 'gen', 'jänner'], ['feb', 'febr', 'févr', 'fév', 'fev'], ['mar', 'mär', 'mrz', 'mrt'], ['apr', 'avr', 'abr'], [], ['jun', 'giu'], ['jul', 'juil', 'lug'], ['aug'], ['sep', 'sept'], ['oct', 'okt', 'ott'], ['nov'], ['dec', 'dez', 'déc', 'dic'],
+];
+/** Names that are words too: a month only behind "in" or before a year. */
+const ALSO_WORDS = new Set(['may', 'march', 'mars', 'marzo', 'mai', 'mei', 'mar', 'sept', 'gen', 'jan', 'set']);
+const BEFORE_MONTH = /(?:^|[\s(,])(?:in|of|since|until|till|by|from|to|and|during|for|through|im|seit|bis|ab|von|vom|und|en|de|du|depuis|et|au|desde|hasta|y|a|di|da|a|à|e|em|até|van|tot|sinds|this|last|next)\s+$/iu;
+/** "After February" and "before March" begin and end beside the month, and not in it. */
+const BESIDE_MONTH = /(?:^|[\s(,])(?:after|before|nach|vor|après|avant|después de|antes de|dopo|prima di|depois de|na|voor|nach dem|vor dem)\s+(?:the (?:end|beginning) of\s+)?$/iu;
+const YEAR_BEHIND = /^\.?,?\s*(?:de\s+|of\s+|['’]\d\d(?!\d)|(?:19|20)\d\d(?!\d))/iu;
+/** "3月" and "3월" are months, and "3か月" and "3개월" are how many. */
+const BY_NUMBER = /(?<!\d)(1[0-2]|0?[1-9])\s?[月월](?!\p{N})/gu;
+/** The months that somebody asks about, also shortened: 1 is January. */
+export function monthsIn(question: string): Array<{ said: string; month: number }> {
+  const text = plainDigits(question).replace(/\s+/g, ' ');
+  const named = [...text.matchAll(/(?<![\p{L}\p{M}\p{N}])[\p{L}\p{M}]{3,}(?![\p{L}\p{M}])/gu)].flatMap(({ 0: said, index }) => {
+    const word = said.toLowerCase();
+    const short = SHORT.findIndex((all) => all.includes(word));
+    const at = MONTH_OF.get(word)?.at ?? (short < 0 ? undefined : short);
+    const isOne = at !== undefined && !BESIDE_MONTH.test(text.slice(0, index)) && (!ALSO_WORDS.has(word) || BEFORE_MONTH.test(text.slice(0, index)) || YEAR_BEHIND.test(text.slice(index + said.length)));
+    return isOne ? [{ said, month: at + 1 }] : [];
+  });
+  return [...named, ...[...text.matchAll(BY_NUMBER)].map(([said, month]) => ({ said, month: Number(month) }))];
+}
+
+const ORDINALS: ReadonlyArray<readonly string[]> = [
+  ['first', 'erste[nsr]?', 'premier', 'primer', 'primo', 'primeiro', 'eerste'], ['second', 'zweite[nsr]?', 'deuxième', 'second', 'segundo', 'secondo', 'tweede'],
+  ['third', 'dritte[nsr]?', 'troisième', 'tercer', 'terzo', 'terceiro', 'derde'], ['fourth', 'vierte[nsr]?', 'quatrième', 'cuarto', 'quarto', 'vierde'],
+];
+const QUARTER = '(?:quarter|quartals?|trimestre|kwartaal)';
+const IN_WORDS = ORDINALS.map((words) => new RegExp(word(`(?:${words.join('|')}) ${QUARTER}`), 'iu'));
+const IN_FIGURES = /(?<![\p{L}\p{M}\p{N}])(?:q([1-4])(?![\p{L}\p{N}])|([1-4])(?:\.|st|nd|rd|th|er|e|ème|º|°)? ?(?:quarter|quartals?|trimestre|kwartaal)(?![\p{L}\p{M}])|第?([1-4一二三四])(?:四半期|季度)|([1-4])분기)/iu;
+/** The quarter that somebody asks about, such as "4. Quartal": 1 begins in January. Null: none, or more than one of them. */
+export function quarterIn(question: string): { said: string; quarter: number } | null {
+  const text = plainDigits(question).replace(/\s+/g, ' ');
+  const figures = IN_FIGURES.exec(text);
+  const all = [
+    ...(figures ? [{ said: figures[0], quarter: Number((figures[1] ?? figures[2] ?? figures[3] ?? figures[4])!.replace(/[一二三四]/, (sign) => String('一二三四'.indexOf(sign) + 1))) }] : []),
+    ...IN_WORDS.flatMap((words, at) => { const found = words.exec(text); return found ? [{ said: found[0], quarter: at + 1 }] : []; }),
+  ];
+  const isMore = figures !== null && IN_FIGURES.test(text.slice(figures.index + figures[0].length));
+  return all.length === 1 && !isMore ? all[0]! : null;
+}

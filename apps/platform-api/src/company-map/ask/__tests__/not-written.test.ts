@@ -67,7 +67,7 @@ describe('nothing is missing', () => {
   })
   test('for a day, a year, a quarter, a place in a row and what is no code', () => {
     for (const question of [
-      'Turnover on 31 December 2026', 'Turnover 11/2026', 'Turnover 2026-12-31', 'Turnover of 31.12.2026', 'Turnover Q3 2026', 'Umsatz im 3. Quartal 2026', 'Turnover H2 2026', 'Umsatz KW 12', 'Umsatz KW12', 'Turnover FY26', 'Turnover FY2026', 'the 5 largest customers', 'the top 10',
+      'Turnover 11/2026', 'Turnover 2026-12-31', 'Turnover of 31.12.2026', 'Turnover Q3 2026', 'Umsatz im 3. Quartal 2026', 'Turnover H2 2026', 'Umsatz KW 12', 'Umsatz KW12', 'Turnover FY26', 'Turnover FY2026', 'the 5 largest customers', 'the top 10',
       'Turnover of 2025 and 2026', 'the 1st order', 'How many days late are we?', 'one day', 'Turnover by month', 'Sales in the 2nd week', '', 'L-', 'two sites', 'Turnover with B2B customers', 'Sheets of A4',
     ]) expect([question, said(question)]).toEqual([question, null])
   })
@@ -83,4 +83,33 @@ test('no line that fits is an answer, where the statement chooses among its line
   expect(told).toStartWith(' No line passes HAVING')
   expect(told).toContain('of its number, count them, and say in unit')
   for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
+})
+
+describe('a country and a month that the query leaves out', () => {
+  const is = (question: string, query: string, days = '') => { const found = notWritten(question, query, [], TODAY, days); return found && `${found.is}: ${found.said}` }
+  test('the office that lies near a country is not the country', () => {
+    expect(is('what we sold in poland in 2026', "SELECT turnover FROM order WHERE during('2026') AND sales_office = 'O'")).toBe('country: Poland')
+    expect(is('what we sold in poland in 2026', "SELECT turnover FROM customer WHERE during('2026') AND country = 'PL'")).toBeNull()
+    expect(is('Turnover in France and in Italy', "SELECT country, turnover FROM customer WHERE country = 'FR' GROUP BY country")).toBe('country: Italy')
+  })
+  test('a month without a time in the query, or with another one', () => {
+    for (const [question, said] of [['avg order value dec', 'dec'], ['average order value in December', 'December'], ['Umsatz im März', 'März'], ['ventas de diciembre', 'diciembre'], ['12月の売上', '12月'], ['orders in May', 'May']] as const)
+      expect([question, is(question, 'SELECT average_order FROM order')]).toEqual([question, `month: ${said}`])
+    expect(is('orders in December', "SELECT orders FROM order WHERE during('last month')", '"last month" is 2026-11-01 to 2026-11-30.')).toBe('month: December')
+    expect(is('orders in November and December', "SELECT orders FROM order WHERE during('2026-11')", '"2026-11" is 2026-11-01 to 2026-11-30.')).toBe('month: December')
+  })
+  test('a quarter too', () => {
+    expect(is('umstaz 4. quartal nach regoin', 'SELECT region.name, turnover FROM order GROUP BY region.name')).toBe('month: 4. quartal')
+    expect(is('And in the fourth quarter?', "SELECT margin FROM order WHERE during('2026-Q3')", '"2026-Q3" is 2026-07-01 to 2026-09-30.')).toBe('month: fourth quarter')
+    for (const [query, days] of [["SELECT margin FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'], ["SELECT date_trunc('quarter'), margin FROM order GROUP BY 1", '']] as const) expect(is('Umsatz im 4. Quartal', query, days)).toBeNull()
+  })
+  test('nothing is missing where its days are in the query, however they are written', () => {
+    for (const [question, query, days] of [
+      ['orders in December', "SELECT orders FROM order WHERE during('this month')", '"this month" is 2026-12-01 to 2026-12-31.'], ['orders on 31 December 2026', "SELECT orders FROM order WHERE during('2026-12-31')", ''], ['orders from October to December', "SELECT orders FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'],
+      ['orders from November to January', "SELECT orders FROM order WHERE during('2025-11 to 2026-01')", ''], ['orders since March', "SELECT count(*) FROM order WHERE order_day >= '2026-03-01' AND order_day < '2027-01-01'", ''], ['orders in June', "SELECT count(*) FROM order WHERE order_day >= '2026-03-01' AND order_day < '2027-01-01'", ''],
+      ['in which years was December the best month', "SELECT count(*) FROM order WHERE month_of_year(order_day) = 12", ''], ['was December better than November', "SELECT date_trunc('month'), orders FROM order WHERE during('2026') GROUP BY 1", ''],
+      ['How much rent is unpaid on 31 December 2026?', 'SELECT unpaid FROM rent', ''], ['orders in December 2026', 'SELECT orders FROM order', ''],
+      ['May we see all orders?', 'SELECT orders FROM order', ''], ['orders of the last 3 months', "SELECT orders FROM order WHERE during('last 3 months')", ''],
+    ] as const) expect([question, is(question, query, days)]).toEqual([question, null])
+  })
 })

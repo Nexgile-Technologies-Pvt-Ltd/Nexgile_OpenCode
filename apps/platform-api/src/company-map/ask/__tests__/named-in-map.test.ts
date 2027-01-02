@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numberOfAll, onlyThrough, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numberOfAll, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -104,17 +104,22 @@ test('sees that two things belong to the same customer, and that nothing says wh
   const led = [...TABLES, { name: 'ticket', words: ['ticket', 'Tickets'], parts: [] }].map((table) => ({ ...table, leadsTo: leads[table.name] ?? [] }))
   const query = (inside: string) => `SELECT 100 * orders FILTER (WHERE EXISTS (SELECT 1 FROM ${inside} t WHERE t.client = customer.client)) / orders FROM customer`
   const through = (question: string, text = query('ticket'), read = ['customer', 'order', 'ticket'], tables: typeof led = led) => onlyThrough(tables, question, text, read)
-  expect(through('Which share of the orders came out of a ticket?')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
-  expect(through('How many orders belong to a ticket?', 'SELECT orders FROM customer c WHERE c.client IN (SELECT t.client FROM ticket t)')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
+  expect(through('Which share of the orders came out of a ticket?')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer', by: null })
+  expect(through('How many orders belong to a ticket?', 'SELECT orders FROM customer c WHERE c.client IN (SELECT t.client FROM ticket t)')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer', by: null })
   // one more EXISTS asks that the customer has an order at all
   const twice = `${query('ticket')} WHERE EXISTS (SELECT 1 FROM order x WHERE x.client = customer.client AND during(x.ordered_on, '2026'))`
-  expect(through('Which share of the orders came out of a ticket?', twice)).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
+  expect(through('Which share of the orders came out of a ticket?', twice)).toEqual({ counted: 'order', looked: 'ticket', through: 'customer', by: null })
   expect(through('How many have an order and a ticket?', 'SELECT count(*) FROM customer c WHERE EXISTS (SELECT 1 FROM order x WHERE x.client = c.client) AND EXISTS (SELECT 1 FROM ticket t WHERE t.client = c.client)')).toBeNull()
   // the question says whom both belong to; a link leads from one to the other; nothing is looked for; one of them is not named
   expect(through('Orders of customers with a ticket')).toBeNull()
   expect(through('Which share of the orders came out of a claim?', query('claim'), ['customer', 'order', 'claim'])).toBeNull()
   expect(through('Which share of the orders came out of a ticket?', 'SELECT orders FROM customer')).toBeNull()
   for (const question of ['Turnover with a ticket', 'How many orders do we have?', '']) expect([question, through(question)]).toEqual([question, null])
+  // a parcel and a claim lead to one order, and a query that holds them together by it is right. One that takes all of the customer is not
+  const parcels = [...led, { name: 'parcel', words: ['parcel', 'Parcels'], parts: [], leadsTo: ['order', 'customer'] }]
+  const byOrder = 'SELECT 100 * parcels FILTER (WHERE EXISTS (SELECT 1 FROM claim c JOIN order o ON o.order_no = c.order_no WHERE o.order_no = parcel.order_no)) / parcels FROM parcel'
+  expect(through('For what share of the parcels did we get a claim?', byOrder, ['parcel', 'claim', 'order'], parcels)).toBeNull()
+  expect(through('For what share of the parcels did we get a claim?', query('claim').replaceAll('orders', 'parcels'), ['customer', 'parcel', 'claim'], parcels)).toEqual({ counted: 'parcel', looked: 'claim', through: 'customer', by: 'order' })
   // nothing that both belong to
   expect(through('Which share of the orders came out of a ticket?', query('ticket'), ['order'], led.map((table) => ({ ...table, leadsTo: [] })))).toBeNull()
 })
@@ -222,4 +227,22 @@ Numbers of the company:
   for (const query of ['SELECT count(*) FROM patient p WHERE EXISTS (SELECT 1 FROM visit v WHERE v.patient_no = p.no)', 'SELECT count(*) FROM patient p JOIN visit v ON v.patient_no = p.no', 'SELECT region, count(*) FROM patient GROUP BY region', 'SELECT sum(fee) FROM visit', 'SELECT count(*) FROM doctor', 'SELECT patients FROM patient', ''])
     expect([query, all(query)]).toEqual([query, null])
   expect(numberOfAll('', tables, 'SELECT count(*) FROM patient')).toBeNull()
+})
+
+test('the number that the question asks for, where the query has another one in its place', () => {
+  const told = `${TOLD}
+- turnover_of_products (in EUR): Turnover of products. Without tax.
+- margin (in EUR): Margin. Turnover less the cost. Also called Deckungsbeitrag. It is sum(net_amount), by ordered_on.
+- target (in EUR): Target. What we planned.
+- target_reached (in %): Share of the target that we reached. Turnover out of the target.
+- orders (in orders): Orders. All that count.`
+  const of = (question: string, used: string[], query = `SELECT ${used.join(', ')} FROM order`) => otherNumber(told, TABLES, question, query, used)?.name ?? null
+  for (const [question, used] of [['What was our margin by product group in the fourth quarter?', 'turnover_of_products'], ['Deckungsbeitrag nach Produktgruppe', 'turnover'], ['Margins by region', 'orders'], ['What is the target?', 'turnover']] as const) expect([question, of(question, [used])]).toEqual([question, question.includes('target') ? 'target' : 'margin'])
+  // the one that is asked for, one that is made of it or has more of its name, and a question for both
+  for (const [question, used] of [['What was our margin?', ['margin']], ['Turnover by product', ['turnover_of_products']], ['How far are we from the target?', ['target_reached']], ['Margin and turnover', ['turnover']], ['What did we sell?', ['turnover']]] as const) expect([question, of(question, [...used])]).toEqual([question, null])
+  // "customers" and "orders" say what is counted, and are tables too
+  expect(of('What did customers with many orders buy?', ['turnover'])).toBeNull()
+  // the query looks at it all the same, or counts by itself
+  expect(of('Turnover of the three regions with the highest margin', ['orders'], 'SELECT orders FROM order GROUP BY region ORDER BY margin DESC LIMIT 3')).toBeNull()
+  expect(of('What was our margin?', [], 'SELECT sum(cost) FROM order')).toBeNull()
 })

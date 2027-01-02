@@ -120,8 +120,8 @@ describe('a time that only the number has that is shown', () => {
     expect(same).toEqual(asks(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING ${then} > 50`))
     expect(same).toEqual([['turnover', expect.any(Array)]])
     expect(always(`SELECT c.region, ${then} AS turnover FROM customer c GROUP BY c.region HAVING turnover > 50`)).toEqual([])
-    // and one that is another number there is that one
-    expect(asks('SELECT c.region, claims AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([['claims', null]])
+    // one number below the name of another one is refused before anybody asks which of them HAVING means (misread.ts)
+    expect(asks('SELECT c.region, claims AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([expect.objectContaining({ code: 'two_meanings' })])
     expect(asks('SELECT c.region, round(turnover) AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([['turnover', null]])
   })
 })

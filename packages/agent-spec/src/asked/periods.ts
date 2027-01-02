@@ -100,6 +100,9 @@ function shifted({ from, to }: Days, unit: PeriodUnit, by: number): Days {
   return { from: moved(from, unit, by), to: isWhole ? endOfUnit(moved(beginOfUnit(to, 'month'), unit, by), 'month') : moved(to, unit, by) }
 }
 
+/** The same days so many units later. Null: no calendar goes so far. */
+export const daysMoved = (days: Days, unit: PeriodUnit, by: number): Days | null => within(() => shifted(days, unit, by))
+
 const UNIT = '(day|week|month|quarter|year)'
 const RELATIVE = new RegExp(`^(this|current|last|previous|past|next)(?: (\\d{1,4}))? ${UNIT}s?( to date)?$`)
 // a business year before is a year before

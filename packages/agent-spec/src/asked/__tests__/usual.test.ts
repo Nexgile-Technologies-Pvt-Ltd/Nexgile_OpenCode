@@ -42,6 +42,15 @@ test('one number of a table is no habit, and what the whole company says of the 
   for (const said of ['SELECT count(*) FROM letter JOIN customer ON letter.client_ref = customer.account_no WHERE NOT customer.is_test', 'SELECT customer.is_test, count(*) FROM letter JOIN customer ON letter.client_ref = customer.account_no GROUP BY customer.is_test']) expect(notes(over, said)).toEqual([])
 })
 
+test('what a number says of the orders is no habit of the customers whom it counts: a customer can have none', () => {
+  const over = askable({ ...SAY, buyers: { thing: 'order', formula: 'count_different(customer.account_no)', where: 'state != "cancelled" and not customer.is_test' }, regulars: { thing: 'order', formula: 'count_different(customer.account_no)', where: 'state != "cancelled" and not customer.is_test' } })
+  expect(usualOf(over, 'customer')).toEqual(['not is_test'])
+  expect(notes(over, 'SELECT count(*) FROM customer WHERE NOT is_test')).toEqual([])
+  expect(notes(over, 'SELECT count(*) FROM customer')).toEqual([`${COUNTED_MORE}: most of them take only the rows of customer with not is_test, and this question says nothing about that.`])
+  // and of the orders it is one
+  expect(usualOf(over, 'order')).toEqual(expect.arrayContaining(["state != 'cancelled'", 'not customer.is_test']))
+})
+
 test('not where the numbers of the company do not agree, or where no question may touch the column', () => {
   const some = (where: string) => ({ thing: 'order', formula: 'count()', where })
   // three say it, and four say another thing of the customer

@@ -12,6 +12,7 @@ import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { dayIn } from './days.ts'
 import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
+import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { aboutYear } from './business-year.ts'
@@ -175,6 +176,8 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
+  const misread = misreadIn(text, query, askable)
+  if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
   return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }

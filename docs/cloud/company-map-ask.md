@@ -119,6 +119,8 @@ one of its other words. The model hears the same of every other question. When i
 
 | What the model writes | What happens |
 | --- | --- |
+| `turnover_of_products AS margin`: a number below the name of another one (`packages/agent-spec/src/asked/misread.ts`) | It is refused, and the sentence names both |
+| `100 * turnover FILTER (WHERE channel = '10') / turnover … GROUP BY channel`: 100 % in one line and nothing in the others, and `FILTER (WHERE TRUE)`, which is 100 % in every line | It is refused, and the sentence says how each one out of the whole is written |
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
 | A time only behind a number in `ORDER BY` or `HAVING`: the largest customers of 2025, each beside what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it, and no time of its own |
@@ -132,7 +134,7 @@ one of its other words. The model hears the same of every other question. When i
 | Days that begin with something else: "how many days from the order to the arrival?" with the number of days from the sending on | The model is told once what the sentence of the number says, and to take the day of the order |
 | Customers whom a number of the company names, such as "our active customers", where the model counts for everybody | The model is told once which condition takes only them: the one by which the number knows them |
 | One time of two: "the turnover of the fourth quarter with customers who sent a claim in 2026", with the claims of all years | The model is told once. It is not told when one time is named, or when each of them stands somewhere |
-| Two things that only belong to the same customer, such as "orders that came out of a call" in a map where no link leads from one to the other | The model is told once that the map does not say which of them belong together, and that it can say so |
+| Two things that only belong to the same customer, such as "orders that came out of a call" in a map where no link leads from one to the other | The model is told once that the map does not say which of them belong together, and that it can say so. Where both lead to one order, such as a parcel and a claim, it is told to hold them together by that order |
 | `EXISTS` for the one customer of an order, where most of the customers that fit are not known to the source of the orders | There is no number, and the model is told once that `JOIN` counts the same: then only orders without their customer are missing. When these are too many as well, the person reads why there is no number |
 | A code, a long number or a span of time that a person names and the model never uses: the whole stock for "L-20: pieces in stock?", all claims for "within 14 days" | The model is told once. When it stays with it, or has no round left, the card says beside the number that what was counted does not name it, also when the same is asked again and on a page that is kept. Nothing is said where it has worked out the days, or where the company's number has them |
 | "How many customers do we have?" in another language than the map's, counted as all rows of a table, where the company has a number "Customers" | The model is told once which number that is. Nothing is said when the number counts just these rows |
@@ -161,7 +163,17 @@ one of its other words. The model hears the same of every other question. When i
 | A statement of one source, past the map that has this source | The model is told once, before anything is counted: what people approved does not hold there, and a table that the map does not name can be an old copy. When the map has nothing for it, it counts all the same, and the card says that it is not out of the map |
 | Something else for a word of several words that the company has written down, such as "quiet customer" | The model is told once what the word means. It is not told when its question says the word, or uses a number whose sentence has it |
 | Two ways of counting that differ, and one of them counts the test accounts, which most numbers of the company leave out | There is no number yet, and the model reads which conditions these numbers have |
+| A country or a month that the question names and the model leaves out: "turnover in Poland" over all countries | The model is told once, with the country as the map writes it (`country = 'PL'`). When it asks back what "Poland" is, it hears in which column the countries stand |
+| A country that nobody named | The model is told once that neither this question nor one before it names it |
+| Another number than the one that the question calls by its name: the turnover by product group for "the margin, by product group" | The model is told once which number it is, and that it can say that nobody can count it so |
+| A part of a hundred for "how many of them came over the web?" | The model is told once to count them |
+| One of two numbers for "is that more than the target?", or "web" alone where web, shop and phone were counted in a column each | The model is told once that the card would leave the others out |
+| Another time than the one before, for "and what were those worth?" after a question about December 2026 | The model is told once which time the last answer was about. It is not told when the question has any word for a time, such as "before" or "by month" |
+| 0 for days that have not come yet: "the margin of the first quarter of 2027", asked in December 2026 | The model is told once that nothing of it has happened yet, and that it can say so |
 | "There is no number for this", before it tried to count | The model is told once that a column or a condition is often enough. Not when it says that a meaning is missing, or asks back |
+
+**A question that goes on** ("and the year before?", "only Germany", "by region") gets what the last answer was counted with, and the days beside its time from the program (`ask/time-before.ts`): which month is the one
+before, and that "a year earlier" is the same month of the other year, and not the whole year. When the model chooses days and does not say which, the program writes them on the card, in the language of the question.
 
 Two numbers in one row, such as the turnover of this year and of the year before, stand below each other on the card. The same number at two times does so too when the model names only one of them.
 

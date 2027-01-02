@@ -42,11 +42,23 @@ export function usualOf(askable: Askable, table: string): string[] {
   const own = askable.tables.find(({ id }) => id === table)
   const all = saidIn(askable)
   const numbers = all.filter((one) => one.table === table || (own !== undefined && one.counts === own.name))
-  const of = countsOf(numbers)
+  // `count_different(customer.no)` of the orders that are not cancelled counts customers. That an order is not cancelled says nothing of a customer, who can have none or many
+  const reach = own === undefined ? null : ledFrom(askable, table)
+  const of = countsOf(numbers.map((one) => (one.table === table || reach === null ? one : { ...one, conditions: one.conditions.filter((condition) => [...tablesIn(condition)].every((name) => reach.has(name))) })))
   const usual = [...of].filter(([one, many]) => many * 2 >= numbers.length && (many >= FEWEST_ALIKE || isOfCompany(one, own?.name, all))).map(([one]) => one)
   // what its own numbers say is said as they write it. What others say of it has to be something that a question can write
   const asWritten = (one: string): string | undefined => numbers.find((number) => number.table === table && number.written.has(one))?.written.get(one)
   return [...new Set([...usual, ...besideOf(all, table, own)])].flatMap((one) => asWritten(one) ?? (isOpen(one, askable) ? [own ? withoutTable(one, own.name) : one] : [])).map(inAQuestion)
+}
+/** The names of a table, and of those of which each of its rows has one: a line has an order, and the order has a customer. */
+function ledFrom({ tables, links }: Askable, table: string): Set<string> {
+  const found = new Set([table])
+  // a set goes on with what is added to it meanwhile
+  for (const id of found) for (const { from, to, many } of links) {
+    if (from.table === id && (many === 'from' || many === 'none')) found.add(to.table)
+    if (to.table === id && (many === 'to' || many === 'none')) found.add(from.table)
+  }
+  return new Set(tables.flatMap(({ id, name }) => (found.has(id) ? [name] : [])))
 }
 /** How many of these numbers say each condition. */
 function countsOf(numbers: readonly Said[]): Map<string, number> {

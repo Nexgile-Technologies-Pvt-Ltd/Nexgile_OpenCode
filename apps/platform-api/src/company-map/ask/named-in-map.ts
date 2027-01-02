@@ -39,6 +39,17 @@ function whomIn(line: string): { condition: string; rows: string } | null {
   return condition && rows ? { condition, rows } : null
 }
 
+const A_NUMBER = /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u
+/** The numbers of the company in what the model was told, one in each line. */
+function numbersOf(told: string): Array<{ line: string; name: string; counted: string | null; title: string; also: string[] }> {
+  let isNumber = false
+  return told.split('\n').flatMap((line) => {
+    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); return [] }
+    const [, name, counted, title, also] = (isNumber && A_NUMBER.exec(line)) || []
+    return name === undefined || title === undefined ? [] : [{ line, name, counted: counted ?? null, title, also: also?.split(', ') ?? [] }]
+  })
+}
+
 /**
  * "What is our fee per contract?" counted by an average that the model wrote itself, where the company has a number "Fee per contract" that somebody approved: its conditions are missing, and the card does
  * not name it. Only a name of several words, as for what is explained. The longest one counts: "open claims of this year" before "open claims". `told`: the lines of the map that the model was given,
@@ -46,14 +57,11 @@ function whomIn(line: string): { condition: string; rows: string } | null {
  */
 export function numberInMap(told: string, tables: readonly TableNames[], question: string, unit: string | null, query = ''): { title: string; line: string; name: string } | null {
   const said = wordsOf(question)
-  let isNumber = false
   let found: { title: string; line: string; name: string; length: number } | null = null
-  for (const line of told.split('\n')) {
-    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
-    const [, name, counted, title, also] = (isNumber && /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line)) || []
-    if (name === undefined || title === undefined || reads(query, whomIn(line)?.rows)) continue
-    const length = Math.max(0, ...[name.replaceAll('_', ' '), title, ...(also?.split(', ') ?? [])].map(wordsOf).filter((own) => own.length > 1 && isNamed(own, said)).map((own) => own.length))
-    if (length > (found?.length ?? 1) && (unit === null || counted === undefined || kindOf(unit) === kindOf(counted)) && countsOthers(tables, unit, counted ?? null) === null) found = { title, line: line.slice(2), name, length }
+  for (const { line, name, counted, title, also } of numbersOf(told)) {
+    if (reads(query, whomIn(line)?.rows)) continue
+    const length = Math.max(0, ...[name.replaceAll('_', ' '), title, ...also].map(wordsOf).filter((own) => own.length > 1 && isNamed(own, said)).map((own) => own.length))
+    if (length > (found?.length ?? 1) && (unit === null || counted === null || kindOf(unit) === kindOf(counted)) && countsOthers(tables, unit, counted) === null) found = { title, line: line.slice(2), name, length }
   }
   return found && { title: found.title, line: found.line, name: found.name }
 }
@@ -100,6 +108,23 @@ export function numberOfAll(told: string, tables: readonly TableNames[], query: 
     if (name !== undefined && words.length === 1 && called.some((one) => isSame(one, words[0]!))) return { table: own.name, title: title!, line: line.slice(2), name }
   }
   return null
+}
+
+/**
+ * "The same by product group" after a question for the margin came as the turnover of each group (#2481): the margin cannot be split so, and the model took the number that can. `used`: the numbers of the
+ * company that the query has. Null: the question names no number, or the query has one of those that it names, or one that is made of it ("Share of the target that we reached"). What is the name of a
+ * table too says what is counted, and not which number is meant.
+ */
+export function otherNumber(told: string, tables: readonly TableNames[], question: string, query: string, used: readonly string[]): { name: string; title: string } | null {
+  if (used.length === 0) return null
+  const [said, written] = [wordsOf(question), wordsOf(query.replaceAll('_', ' '))]
+  const all = numbersOf(told).map(({ name, title, also }) => ({ name, title, names: [name.replaceAll('_', ' '), title, ...also].map(wordsOf) }))
+  const taken = all.filter(({ name }) => used.includes(name)).flatMap(({ names }) => names.flat())
+  const isTable = (own: readonly string[]): boolean => own.length === 1 && tables.some(({ words }) => words.some((word) => { const [only, ...others] = wordsOf(word); return only !== undefined && others.length === 0 && isSame(only, own[0]!) }))
+  const meant = all.filter(({ names }) => names.some((own) => own.length > 0 && !isTable(own) && own.every((word) => said.some((one) => isSame(one, word)))))
+  if (meant.some(({ name, names }) => used.includes(name) || names.some((own) => own.some((word) => taken.some((one) => isSame(one, word)) || written.some((one) => isSame(one, word)))))) return null
+  const [first] = meant
+  return first ? { name: first.name, title: first.title } : null
 }
 
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
@@ -219,9 +244,10 @@ export function belongsToOne(tables: readonly TableNames[], query: string): { co
 const INSIDE = /\b(?:exists|in)\s*\(\s*select\b[^()]*?\bfrom\s+"?([\p{L}\p{N}_]+)/giu
 /**
  * "Which share of the orders came out of an opportunity?" counted as the orders of every customer that has an opportunity: each of the two belongs to a customer, and no link of the map says which order
- * came out of which opportunity. Null: a link leads from the one to the other, or the question names whom both belong to, and then that is what it asks. `read` as above.
+ * came out of which opportunity. Null: a link leads from the one to the other, or the question names whom both belong to, and then that is what it asks. `by`: what both lead to on the
+ * way there, such as the one order of a parcel and of a claim, and the query does not use it. `read` as above.
  */
-export function onlyThrough(tables: readonly TableNames[], question: string, query: string, read: readonly string[]): { counted: string; looked: string; through: string } | null {
+export function onlyThrough(tables: readonly TableNames[], question: string, query: string, read: readonly string[]): { counted: string; looked: string; through: string; by: string | null } | null {
   const [said, names, inside] = [wordsOf(question), new Set(read), new Set([...query.matchAll(INSIDE)].map(([, name]) => name!.toLowerCase()))]
   if (inside.size === 0) return null
   const isSaid = ({ words }: TableNames): boolean => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && said.some((word) => isSame(only, word)) })
@@ -233,7 +259,10 @@ export function onlyThrough(tables: readonly TableNames[], question: string, que
     const [from, to, wholes, others] = [ledFrom(tables, counted), ledFrom(tables, looked), wholeOf(tables, counted.name), wholeOf(tables, looked.name)]
     if (wholes.some((name) => others.includes(name) || to.has(name)) || others.some((name) => from.has(name))) continue
     const both = tables.filter(({ name }) => from.has(name) && to.has(name))
-    if (both.length > 0 && !both.some(isSaid)) return { counted: counted.name, looked: looked.name, through: (both.find(({ parts }) => parts.length > 0) ?? both[0]!).name }
+    // a parcel and a claim of the same order belong together by the order, and not only by its customer
+    const nearer = both.filter((one) => { const on = ledFrom(tables, one); return both.some(({ name }) => on.has(name) && !wholeOf(tables, one.name).includes(name) && !one.parts.includes(name)) })
+    if (nearer.some(({ name }) => names.has(name))) continue
+    if (both.length > 0 && !both.some(isSaid)) return { counted: counted.name, looked: looked.name, through: (both.find((one) => one.parts.length > 0 && !nearer.includes(one)) ?? both.find((one) => !nearer.includes(one)) ?? both[0]!).name, by: nearer[0]?.name ?? null }
   }
   return null
 }

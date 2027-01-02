@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { isInOtherLanguage, languageOf, thisOneIn, timeAsAsked, timeIn, saidAsToday } from '../asked-in.ts'
-import { asksForShare, inventedIn, Known, shown, yearOverIn } from '../model-words.ts'
+import { isInOtherLanguage, languageOf, monthsIn, quarterIn, saidAsToday, thisOneIn, timeAsAsked, timeIn } from '../asked-in.ts'
+import { asksForShare, asksHowMany, asksWhichIsMore, inventedIn, Known, shown, yearOverIn } from '../model-words.ts'
 
 describe('the language of a question', () => {
   test.each([
@@ -89,4 +89,38 @@ describe('the day of today in a question', () => {
     for (const question of ['How much rent is unpaid on 30 December 2026?', 'How much rent is unpaid on 31 December 2025?', 'Rent of December 2026', 'Rent from 1 October to 31 December 2026', 'Rent from October until 31 December 2026', 'Miete vom 1. bis 31. Dezember 2026', 'Loyers du 1er octobre au 31 décembre 2026', 'Rent from 1 October 2026 to 31 December 2026', 'Rent unpaid on 31 December 2026 and on 31 December 2025',
       'Rent of last year, unpaid on 31 December 2026', 'Rent of 2026', 'How much rent is unpaid?', 'Contract A-2026-12-31', '2026-12-311', '31 February 2026']) expect([question, saidAsToday(question, '2026-12-31')]).toEqual([question, null])
   })
+})
+
+describe('the months that a question is about', () => {
+  const months = (question: string): number[] => monthsIn(question).map(({ month }) => month)
+  test('by their names, in every language, and as people shorten them', () => {
+    for (const [question, ...wanted] of [
+      ['average order value in December', 12], ['avg order value dec', 12], ['TURNOVER DEC.', 12], ["orders dec '26", 12], ['Umsatz im März', 3], ['Umsatz im Jänner', 1], ['ventes de décembre', 12], ['ventas de dic', 12], ['fatturato di settembre', 9], ['vendas de fevereiro', 2], ['omzet van Augustus', 8],
+      ['दिसंबर में बिक्री', 12], ['مبيعات ديسمبر', 12], ['12月の売上', 12], ['12월 매출', 12], ['between October and December', 10, 12], ['janvier à mars', 1, 3], ['orders in May', 5], ['may 2026', 5], ['mai 2026', 5], ['from march on', 3],
+    ] as const) expect([question, ...months(question)]).toEqual([question, ...wanted])
+  })
+  test('and no word that is one of them too, no span, and no month beside which a time begins or ends', () => {
+    for (const question of ['May we see all orders?', 'you may', 'we march on', 'Jan Kowalski bought', 'the Mars account', 'pour sept clients', 'in the mar', 'decision', 'dezent', '3か月の売上', '3개월 매출', 'first order after February', 'vor März', 'avant juillet', 'antes de mayo', 'the last 3 months', '2026-12', ''])
+      expect([question, ...months(question)]).toEqual([question])
+  })
+  test('with the word that says so', () => expect(monthsIn('avg order value dec')).toEqual([{ said: 'dec', month: 12 }]))
+})
+
+test('a question that holds one number against another, in every language of the app', () => {
+  for (const question of ['Is that more than the target?', 'Did we reach the target?', 'Are we above plan?', 'Ist das mehr als das Ziel?', 'Haben wir das Ziel erreicht?', "Est-ce plus que l'objectif ?", '¿Es más que el objetivo?', 'È più del previsto?', 'É mais do que a meta?', '目標より多いですか', '목표보다 많나요?', '超过目标了吗'])
+    expect([question, asksWhichIsMore(question)]).toEqual([question, true])
+  for (const question of ['Turnover and orders in 2026', 'What is the most expensive lamp?', 'Umsatz als PDF', 'Overdue invoices', 'Quel est le plus grand client ?', 'plus tard', '']) expect([question, asksWhichIsMore(question)]).toEqual([question, false])
+})
+
+test('a question for a count or an amount, and not for a share', () => {
+  for (const question of ['How many of them came over the web?', 'And how much is that?', 'And what were those worth?', 'Wie viele kamen über das Web?', 'und wieviel war das', 'Combien de commandes ?', '¿Cuántos pedidos?', 'Quanti ordini?', 'Quantas encomendas?']) expect([question, asksHowMany(question)]).toEqual([question, true])
+  for (const question of ['How many percent came over the web?', 'What share of them came over the web?', 'And for the phone?', 'Turnover in 2026', '']) expect([question, asksHowMany(question)]).toEqual([question, false])
+})
+
+test('the quarter that a question is about, in figures and in words', () => {
+  for (const [question, said, quarter] of [
+    ['umstaz 4. quartal nach regoin', '4. quartal', 4], ['turnover Q3', 'Q3', 3], ['Orders in the fourth quarter', 'fourth quarter', 4], ['Umsatz im ersten Quartal', 'ersten Quartal', 1], ['ventes du 2e trimestre', '2e trimestre', 2], ['ventas del tercer trimestre', 'tercer trimestre', 3],
+    ['fatturato del primo trimestre', 'primo trimestre', 1], ['第4四半期の売上', '第4四半期', 4], ['第三季度的销售额', '第三季度', 3], ['2분기 매출', '2분기', 2],
+  ] as const) expect([question, quarterIn(question)]).toEqual([question, { said, quarter }])
+  for (const question of ['turnover by quarter', 'the last 4 quarters', 'nach Quartal', 'Q3 and Q4', 'first and fourth quarter against the second quarter', 'FAQ2', 'a quarter of the customers', 'EQ1x', '']) expect([question, quarterIn(question)]).toEqual([question, null])
 })
