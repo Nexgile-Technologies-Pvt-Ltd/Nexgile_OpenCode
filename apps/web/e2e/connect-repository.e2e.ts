@@ -96,6 +96,27 @@ test.describe('creating a workspace', () => {
     await deleteWorkspaces(org)
   })
 
+  test('after Refresh list a repository that the host knows since a moment ago appears by itself, as the page says', async ({ page, org, consoleGuard }) => {
+    const isNew = ({ fullName }: { fullName: string }) => fullName === installed.repositories.at(-1)!.fullName
+    let isKnown = false
+    await page.route(/\/repositories\?/, async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { items: Array<{ fullName: string }> }
+      await route.fulfill({ response, json: isKnown ? body : { ...body, items: body.items.filter(one => !isNew(one)) } })
+    })
+    await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/new`), page.getByRole('checkbox', { name: installed.repositories[0]!.fullName }), { guard: consoleGuard })
+    const added = page.getByRole('checkbox', { name: installed.repositories.at(-1)!.fullName })
+    await expect(added).toHaveCount(0)
+    const readAgain = page.waitForResponse(/\/repositories\?/)
+    await page.getByRole('button', { name: en('cloud.newWorkspace.refresh.label') }).click()
+    const said = page.getByText(en('cloud.newWorkspace.refresh.queued', { host: 'GitHub' }))
+    await expect(said).toBeVisible()
+    await readAgain
+    isKnown = true
+    await expect(added).toBeVisible({ timeout: 15_000 })
+    await expect(said).toHaveCount(0, { timeout: 20_000 })
+  })
+
   test('the time zone is preset to the browser’s, and a double click on Create sends one request and makes one workspace', async ({ page, org, consoleGuard }) => {
     const creates = recordCreates(page)
     const repository = `${installed.account}/hello-world`
