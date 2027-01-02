@@ -7,6 +7,7 @@
  * write down what is done with them. So only the methods of these objects mean something. A sign of JavaScript (`>`, `+`, `==`) fails with
  * a sentence that says so, and `if`, `&&`, `||` and `!` are found afterwards: what they looked at is not part of the result.
  */
+import { CHECKED_NUMBERS, type CheckedNumber, isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import { dataOfType, functionOf, isKeptWord, parseExpression, typeOfData, type CheckedArg } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
@@ -76,6 +77,11 @@ export interface TextExpr<Of extends string = string> extends Any<'text'> {
    * @example input.invoiceId.endsWith('-7') // ends_with(${input.invoiceId}, "-7")
    */
   endsWith(part: string | TextExpr): BooleanExpr
+  /**
+   * True when it is such a number and its check digits fit, such as an IBAN. Spaces, dots and small letters do not matter. Whose number it is, nobody can see in it.
+   * @example input.account.isRightNumber('iban') // is_right_number(${input.account}, "iban")
+   */
+  isRightNumber(kind: CheckedNumber): BooleanExpr
   /**
    * True when the pattern is found in the text. The pattern is written here and never taken from a value.
    * @example input.invoiceId.matches('^INV-[0-9]+$') // matches(${input.invoiceId}, "^INV-[0-9]+$")
@@ -1013,6 +1019,10 @@ class Value {
   }
   startsWith(part: unknown) { return this.call('startsWith', 'starts_with', ['text'], 'boolean', nodeOf(part, 'text')) }
   endsWith(part: unknown) { return this.call('endsWith', 'ends_with', ['text'], 'boolean', nodeOf(part, 'text')) }
+  isRightNumber(kind: unknown) {
+    if (!isCheckedNumber(kind as string)) throw new ExpressionError(`.isRightNumber() takes which number it is: ${CHECKED_NUMBERS.map((one) => `'${one}'`).join(', ')}.`)
+    return this.call('isRightNumber', 'is_right_number', ['text'], 'boolean', nodeOf(kind, 'text'))
+  }
   matches(pattern: unknown) {
     if (typeof pattern !== 'string') throw new ExpressionError('The pattern of .matches() is a fixed text that is written here. It is never taken from a value of the case.')
     return this.call('matches', 'matches', ['text'], 'boolean', { kind: 'lit', text: quotedPattern(pattern) })

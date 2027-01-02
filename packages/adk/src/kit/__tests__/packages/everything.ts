@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { action, agent, agentPackage, askTables, boolean, date, decimal, document, facts, fields, file, fromPerson, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, boolean, date, decimal, document, facts, fields, file, fromPerson, gtin, iban, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, vatId, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -43,6 +43,11 @@ export const order = object('order', {
     open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
     asked: sql({ database: 'postgres', maxLength: 4_000 }),
     contract: 'openapi',
+    account: iban({ title: 'Account', description: 'Where the money goes.', nullable: true }),
+    bank: 'bic',
+    bankOfTheUs: 'routing-number',
+    taxNumber: vatId(),
+    article: gtin({ title: 'Number under the bar code' }),
     tags: list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 }),
     scan: file({ title: 'Scan', description: 'On paper.', nullable: true, types: ['application/pdf', 'image/*'], maxBytes: 5_000_000, reading: 'text' }),
     buyer: fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true }),

@@ -8,6 +8,7 @@ import type { TFunction } from 'i18next'
 import { FlaskConical } from 'lucide-react'
 import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
+import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { Step } from '@nexgile/agent-spec/schema'
 import { asksToPress, loadOf, pressOf, type TryAsk, type TryLoad, type TryPress } from '@nexgile/agent-spec/studio-link'
@@ -330,6 +331,7 @@ function AnswerField({ field, value, isUnclear, disabled, onWrite, files, onFile
         </select>
       ) : kind === 'text' ? <textarea {...common} dir="auto" rows={2} className={`${FIELD} w-full resize-y py-1.5`} />
       : kind === 'integer' || kind === 'decimal' ? <input {...common} {...numberKeys({ isWhole: kind === 'integer', least: field.least })} autoComplete="off" className={`${FIELD} h-9 w-full`} />
+      : isCheckedNumber(kind) ? <input {...common} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className={`${FIELD} h-9 w-full`} />
       : <input {...common} type={INPUTS[kind]} className={`${FIELD} h-9 w-full`} />}
       {wrong}
     </div>

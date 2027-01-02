@@ -13,6 +13,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   answers: () => import('./answers.integration.ts'),
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
+  'checked-numbers': () => import('./checked-numbers.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),

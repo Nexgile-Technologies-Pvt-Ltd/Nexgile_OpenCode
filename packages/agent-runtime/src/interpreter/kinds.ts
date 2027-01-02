@@ -1,7 +1,7 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentPackage, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, type TemplateKind, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep, type WriteFileStep, kindOfTemplate, kindToWrite, wayOfWriting,
+  type ActionStep, type AgentPackage, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
+  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, type TemplateKind, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep, type WriteFileStep, kindOfTemplate, kindToWrite, wayOfWriting, fitAnswer,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
@@ -246,7 +246,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
           failed++
           throw new StepProblem(result.code, await wordsOfFunction(run, result.message, value, signal), result.again)
         case 'done': {
-          const output = fitData(step.output, await run.keptFiles(work, connection, result, signal))
+          const output = fitAnswer(step.output, await run.keptFiles(work, connection, result, signal))
           if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
           return run.writeDone(work, await run.looked(work, 'from_outside', output.value, signal, value), rests)
         }
@@ -811,7 +811,7 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
       const told = lookedAtEvent(signal.value)
       if (told && 'problem' in told) throw wrong(told.problem)
       if (told) return run.writeDone(work, await run.noted(work, 'from_outside', told.value, told.note), restsOf(key))
-      const brought = fitData(takes, signal.value)
+      const brought = fitAnswer(takes, signal.value)
       if (!brought.ok) throw wrong(placeOf(brought.problems[0]!))
       return run.writeDone(work, await run.looked(work, 'from_outside', brought.value, stopped), restsOf(key))
     })

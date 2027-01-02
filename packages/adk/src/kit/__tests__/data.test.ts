@@ -112,7 +112,7 @@ describe('the fields of an input', () => {
   test('a word of another language gets the word to write', () => {
     expect(() => objectOf({ amount: 'number' as never })).toThrow("amount: 'number' is no kind of field. Write 'integer' for a whole number, or 'decimal' for an amount.")
     expect(() => objectOf({ name: 'string' as never })).toThrow("name: 'string' is no kind of field. Write 'text'.")
-    expect(() => objectOf({ name: 'varchar' as never })).toThrow("The words are: 'text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'openapi'.")
+    expect(() => objectOf({ name: 'varchar' as never })).toThrow("The words are: 'text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'openapi', 'iban', 'bic', 'routing-number', 'vat-id', 'gtin'.")
     expect(() => objectOf({ deep: { inner: 'bool' as never } })).toThrow("deep: inner: 'bool' is no kind of field. Write 'boolean'.")
   })
   test('a field that is the person for whom the run works says of what it is, and takes no choice and no null (FIN-7)', () => {

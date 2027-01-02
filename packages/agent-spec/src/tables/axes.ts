@@ -6,6 +6,7 @@
  * Every value with an order has a smallest step: an amount six digits after the point, a day, a billionth of a second. So a range is
  * always from one whole number of steps to another, and an edge that belongs to nobody, or to two rows, is found exactly.
  */
+import { OTHER_NUMBERS } from '../checked-numbers/index.ts'
 import { parseDay, parseMoment, writeDay } from '../expr/dates.ts'
 import { evaluateCondition, writeReference } from '../expr/index.ts'
 import type { CheckedExpression, Expr } from '../expr/index.ts'
@@ -494,6 +495,7 @@ const OTHER_OF: Partial<Record<NonNullable<TextData['format']>, readonly string[
   email: ['somebody@other.test', 'somebody@another.test'],
   uri: ['https://other.test/', 'https://another.test/'],
   time: ['12:00', '13:00', '12:34', '23:59'],
+  ...OTHER_NUMBERS,
 }
 
 /** A text that fits the field and that no row names, or null when there is none to be found. */

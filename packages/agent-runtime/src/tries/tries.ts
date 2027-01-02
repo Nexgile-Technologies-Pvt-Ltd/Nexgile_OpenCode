@@ -12,7 +12,7 @@ import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { startOf as textStart } from '@nexgile/agent-spec/cut'
-import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, checkData, type DataProblem, fitAnswer, type ObjectData, plainData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryAsk, type TryProgress, type TryResult, TrySaid, type TryStep, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
@@ -330,7 +330,7 @@ export class Tries {
       const refuse = (words: string) => new OrderFailed('input_refused', `${what} ${words}`)
       if (files.length > 0 && !this.options.files.isOn(areaId)) throw refuse(`has a file, and the settings of the area "${areaId}" do not take files yet.`)
       // what stands in a file is looked at when an agent reads it
-      const value = withPlaces(form, given, files)
+      const value = plainData(form, withPlaces(form, given, files))
       const wrong = checkData(form, value)
       if (wrong.length > 0) throw refuse(`does not fit: ${placesOf(wrong)}`)
       const { value: input, ...note } = await content.check({ areaId, caseId, release: draft.digest, place: 'input', value })
@@ -420,7 +420,7 @@ export class Tries {
         const given = what.files ?? []
         if (given.length > 0 && !this.options.files.isOn(areaId)) return TAKES_NO_FILES
         try {
-          const fitted = fitData(takes, withPlaces(takes, what.brings, given))
+          const fitted = fitAnswer(takes, withPlaces(takes, what.brings, given))
           if (!fitted.ok) return `The event does not bring what the step takes from it: ${placesOf(fitted.problems)}`
           const { value, ofRun } = await bringIn(this.options.files, { areaId, shape: takes, value: fitted.value as JsonObject, given, fetch })
           if (ofRun.length > 0) await this.options.store.inArea(areaId, (tx) => giveFilesToRun(tx, ofRun, { runId, caseId }), 'tries.files')

@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { ActionDescription } from '@nexgile/agent-connectors/schema'
 import { valuesFor } from '@nexgile/agent-spec/apps'
+import { NUMBER_WORDS } from '@nexgile/agent-spec/checked-numbers'
 import { type Filled, fillFromInput, parseExpression } from '@nexgile/agent-spec/expr'
 import { type AppCall, type DataSchema, fitData, type ObjectData, pathText, sentData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
@@ -53,7 +54,7 @@ function fittedValues(call: Pick<AppCall, 'action'>, schema: ObjectData, filled:
   throw bad(`"${call.action}" does not take this input: ${path.length === 0 ? 'it' : `"${pathText(path)}"`} ${what}.`)
 }
 
-const FORMS = { email: 'one mail address, such as kim@example.com', uri: 'one web address, such as https://example.com/page', date: 'a date, such as 2027-03-31', 'date-time': 'a time with its zone, such as 2027-03-31T09:00:00Z' } as const
+const FORMS = { email: 'one mail address, such as kim@example.com', uri: 'one web address, such as https://example.com/page', date: 'a date, such as 2027-03-31', 'date-time': 'a time with its zone, such as 2027-03-31T09:00:00Z', ...NUMBER_WORDS } as const
 /** What a text or a number may be, so that whoever wrote it can do better. */
 function possible(schema: DataSchema | undefined, value: unknown): string {
   const other = 'has a value that is not possible there'

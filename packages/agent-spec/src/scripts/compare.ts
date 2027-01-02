@@ -1,6 +1,6 @@
 /** Compares what stands word for word in a script with the shapes that its step gives: the results of "run" and the fields of the input. */
 import { closest } from '../expr/problem.ts'
-import { fitData, type DataSchema, type Json, type ObjectData } from '../schema/index.ts'
+import { fitAnswer, type DataSchema, type Json, type ObjectData } from '../schema/index.ts'
 import type { UsedField, Written } from './reading.ts'
 
 export interface ResultProblem {
@@ -18,7 +18,7 @@ export function resultProblems(result: Written, shape: DataSchema): ResultProble
   const problems: ResultProblem[] = []
   const look = (written: Written, schema: DataSchema, path: readonly (string | number)[]): void => {
     const wrong = (value: Json) => {
-      const fits = fitData(schema, value)
+      const fits = fitAnswer(schema, value)
       if (!fits.ok) problems.push({ at: written.at, path, is: 'wrong', message: fits.problems[0]!.message, near: null })
     }
     switch (written.is) {

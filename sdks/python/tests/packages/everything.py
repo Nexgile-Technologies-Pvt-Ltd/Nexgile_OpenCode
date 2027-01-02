@@ -116,6 +116,11 @@ order = business_object(
         "open": data.field(data.boolean(title="Open", description="Still open.", nullable=False), column="OPEN", personal=False, ignore_changes=True),
         "asked": data.sql("postgres", max=4000),
         "contract": data.openapi(),
+        "account": data.iban(title="Account", description="Where the money goes.", nullable=True),
+        "bank": data.bic(),
+        "bankOfTheUs": data.routing_number(),
+        "taxNumber": data.vat_id(),
+        "article": data.gtin(title="Number under the bar code"),
         "tags": data.field(
             data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True), column="TAGS", personal=False, ignore_changes=True
         ),

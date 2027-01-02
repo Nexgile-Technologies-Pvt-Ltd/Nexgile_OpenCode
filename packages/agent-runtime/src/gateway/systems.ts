@@ -4,7 +4,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
-import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
+import { type DataSchema, fitAnswer, sentData } from '@nexgile/agent-spec/schema'
 import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
@@ -232,7 +232,7 @@ export class Systems {
     // one that does not tell its documents has not heard that only some of them may be used
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
-    const fits = fitData(tool.output, outcome.output)
+    const fits = fitAnswer(tool.output, outcome.output)
     if (!fits.ok) {
       const other = { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` } as const
       this.noteAnswer(asking, tool, other)
@@ -246,7 +246,7 @@ export class Systems {
 
   /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */
   async pinned(asking: Asking, tool: PreparedRead, output: Json): Promise<Seen> {
-    const fits = fitData(tool.output, output)
+    const fits = fitAnswer(tool.output, output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The pinned answer has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
     return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version: null, at: this.parts.clock.now().toISOString(), notes: [], documents: [] }
   }
@@ -395,7 +395,7 @@ export class Systems {
       this.noteAnswer(asking, tool, { kind: 'done', output: {} })
       return null
     }
-    const fits = fitData(tool.output, output)
+    const fits = fitAnswer(tool.output, output)
     // an order that is taken and done later has no answer yet
     if (output !== null) this.noteAnswer(asking, tool, fits.ok ? { kind: 'done', output: fits.value } : { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the action "${tool.id}" says: ${whereOf(fits.problems)}` })
     if (!fits.ok) {
@@ -865,7 +865,7 @@ const unhurried = (asking: Asking): Asking => ({ ...asking, signal: new AbortCon
 /** The check asked for a list and has shown that it happened: when one entry is in it, that is what the action has made. */
 const theOne = (wanted: DataSchema, shown: Json): Json => (wanted.type === 'object' && Array.isArray(shown) && shown.length === 1 ? shown[0]! : shown)
 const fitted = (schema: DataSchema, value: Json): Json => {
-  const fits = fitData(schema, value)
+  const fits = fitAnswer(schema, value)
   return fits.ok ? fits.value : null
 }
 

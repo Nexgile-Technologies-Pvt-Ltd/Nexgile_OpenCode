@@ -85,7 +85,7 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
   'maker-reviewer': [
     { file: 'connections.yaml', what: 'The system in which your suppliers stand in the place of the made-up one.' },
     { file: 'ontology/rules/change-possible.yaml', what: 'What a program has to check before a person decides.' },
-    { file: 'ontology/actions/change-iban.yaml', what: 'Who says yes. Here it is always a person, and never more than ten changes in a day. Keep both.' },
+    { file: 'ontology/actions/change-iban.yaml', what: 'Who says yes. Here it is always a person, and never more than ten changes in a day. Keep both. With "format: iban" at the account in its input, one with a wrong digit is refused before anybody is asked.' },
   ],
   expenses: [
     { file: 'ontology/rules/item-fits.yaml', what: 'Your limits for hotels, meals and travel. Here they are 180, 45 and 400 euros.' },

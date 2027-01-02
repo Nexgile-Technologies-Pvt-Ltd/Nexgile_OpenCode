@@ -26,6 +26,8 @@ describe('a condition in words', () => {
     ['is_missing(${run.person.name}) or ${run.person.id} == ${input.id}', 'the name of the person for whom the run works is missing or the number of the person for whom the run works is “id” from the start'],
     ['is_missing(${input.note})', '“note” from the start is missing'],
     ['not contains(lower(${input.text}), "refund")', 'not (“text” from the start contains “refund”)'],
+    ['not is_right_number(${input.account}, "iban")', 'not (“account” from the start is right as an IBAN)'],
+    ['is_right_number(${input.article}, "gtin") and ${input.n} > 2', '“article” from the start is right as an article number (GTIN, EAN or UPC) and “n” from the start is more than 2'],
     ['days_between(${steps.invoice.output.date}, today()) < 30', 'the days from “date” of “Look at the invoice” to today is less than 30'],
     ['decimal(${input.amount}) > 12500.50 and ${input.day} >= 2027-01-31', '“amount” from the start is more than 12,500.50 and “day” from the start is Jan 31, 2027 or more'],
     ['(${input.a} + ${input.b}) * 2 > 10 - (4 - 3)', '(“a” from the start + “b” from the start) × 2 is more than 10 − (4 − 3)'],

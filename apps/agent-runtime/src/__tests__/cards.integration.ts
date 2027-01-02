@@ -416,6 +416,21 @@ describe('a question', () => {
     expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
   }, 20_000)
 
+  test('an account number is taken in groups of four, and of a wrong digit the card says so', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    const id = await askQuestion(program, { role, form: { type: 'object', properties: { account: { type: 'string', title: 'The right account', format: 'iban' } }, required: ['account'] } })
+    const card = await cardAt(mia, isOpen)
+    expect(card.card!.fields).toMatchObject([{ name: 'account', kind: 'text', hint: 'As it stands there, with or without spaces.' }])
+    await press(mia, card, 'Send the answer', { account: 'DE89 3704 0044 0532 0138 00' })
+    const again = await cardAt(mia, ({ card: one }) => one?.problem !== undefined)
+    expect(again.card!.problem).toBe('The right account: At least one digit or letter in this number is wrong or missing. Compare it with the paper or the message that it comes from.')
+    await press(mia, again, 'Send the answer', { account: 'DE89 3704 0044 0532 0130 00' })
+    expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+    const { answer } = (await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body
+    expect(answer.account).toMatch(/^(?:DE89370400440532013000|\[iban 1 [a-z]{5}\])$/)
+  }, 20_000)
+
   test('a file that the question names is called by its name, and one of another case keeps its number', async () => {
     const role = newRole()
     const [mia, sam] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Sam', { finance: ['approver'] })]

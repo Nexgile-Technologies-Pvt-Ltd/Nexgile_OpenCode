@@ -28,7 +28,7 @@ import type { DoorsOf } from '@nexgile/agent-connectors/proof'
 import { SAID_NO_CHECK, saidNoRefuses, saidNoWords } from '@nexgile/agent-spec/content-rules'
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
-import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
+import { durationMs, holdsOn, plainData, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import { holdsText } from '@nexgile/agent-spec/ai-words'
 import { type Askable, everyTableOf } from '@nexgile/agent-spec/asked'
@@ -1086,7 +1086,8 @@ export class Gateway implements ActionGateway {
 
   private async input(p: Passage, tool: PreparedTool): Promise<CheckedInput> {
     const { scope: { areaId, caseId } } = p.request
-    const input = withPersonIn(tool, p.request.input, p.worksFor ?? null, p.undoes !== null)
+    // an account number in groups of four is the same one for a key, a limit, a rule and whoever says yes
+    const input = plainData(tool.input, withPersonIn(tool, p.request.input, p.worksFor ?? null, p.undoes !== null))
     const checked = await this.parts.content.check({ areaId, caseId, place: 'to_system', value: input, about: aboutOf(p.request, p.run) }, p.signal)
     p.shown = checked.value as JsonObject
     await this.noteContent(p, checked)
@@ -1094,15 +1095,15 @@ export class Gateway implements ActionGateway {
     const back = await this.parts.content.reveal({ areaId, caseId, value: checked.value, kinds: KINDS_FOR_WORK })
     const { revealed, unknown } = back
     if (unknown[0]) throw new Refused('content', notPutBack(unknown[0].sign), { places: unknown.map(({ path }) => path) })
-    const value = inputPutBack(tool.input, back)
+    const value = plainData(tool.input, inputPutBack(tool.input, back))
 
     // an amount that the system takes as a JSON number has to fit into one, and the asker can still change it here
     const sent = sentData(tool.input, value)
     if (!sent.ok) {
       const hidden = new Set(revealed.map(({ path }) => path))
-      const said = sent.problems.slice(0, 5).map(({ path, message }) => {
+      const said = sent.problems.slice(0, 5).map(({ path, message, whenHidden = 'the hidden value does not fit here.' }) => {
         const place = path.map((part) => `/${String(part).replaceAll('~', '~0').replaceAll('/', '~1')}`).join('')
-        return `${path.length === 0 ? 'The input' : path.join('.')}: ${hidden.has(place) ? 'the hidden value does not fit here.' : message}`
+        return `${path.length === 0 ? 'The input' : path.join('.')}: ${hidden.has(place) ? whenHidden : message}`
       })
       throw new Refused('bad_input', `The input does not fit. ${said.join(' ')}`)
     }

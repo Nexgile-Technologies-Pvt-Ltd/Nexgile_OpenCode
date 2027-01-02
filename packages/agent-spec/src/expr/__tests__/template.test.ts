@@ -322,6 +322,10 @@ test('a list, a group and an amount that are handed on: only what belongs to the
   expect(writeInto(5, { type: 'string' })).toBe(5)
   expect(writeInto(5, { type: 'integer' })).toBe(5)
   expect(writeInto([5], amount)).toEqual([5])
+  // a right account number goes on without its spaces; a wrong one and a sign stay for whoever looks at them next
+  const account: DataSchema = { type: 'string', format: 'iban' }
+  expect(writeInto({ a: ['DE89 3704 0044 0532 0130 00', 'DE89 3704 0044 0532 0138 00', '[iban 1 kfzqt]'] }, { type: 'object', properties: { a: { type: 'array', items: account } } })).toEqual({ a: ['DE89370400440532013000', 'DE89 3704 0044 0532 0138 00', '[iban 1 kfzqt]'] })
+  expect(writeInto('DE89 3704 0044 0532 0130 00', { type: 'string' })).toBe('DE89 3704 0044 0532 0130 00')
   expect(writeInto([{ a: 5 }], { type: 'object', properties: { 0: amount } })).toEqual([{ a: 5 }])
   expect(writeInto({ a: 5 }, { type: 'array', items: amount })).toEqual({ a: 5 })
   expect(writeInto(null, { type: 'object', properties: { a: amount }, required: ['a'] })).toBeNull()

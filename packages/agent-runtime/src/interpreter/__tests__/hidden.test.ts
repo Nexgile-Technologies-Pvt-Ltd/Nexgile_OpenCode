@@ -13,6 +13,7 @@ import { flow, packageWith, workflowFile } from './made-up.ts'
 const RUN = 'run-flow'
 const GERMAN = 'DE89370400440532013000'
 const FRENCH = 'FR1420041010050500013M02606'
+const CARD = '4111111111111111'
 const WHO = 'jo@acme.test'
 /** In a shape that is known, and in no text of this file as a whole. */
 const PASSWORD = `ghp_${'a1B2'.repeat(9)}`
@@ -42,6 +43,7 @@ describe('a condition about a value that is hidden', () => {
     ['len(${input.invoiceId}) == 22', GERMAN, FRENCH, 'input'],
     [`one_of(\${input.invoiceId}, \\"x\\", \\"${WHO}\\")`, WHO, 'ann@acme.test', 'to_model'],
     ['contains(${input.list}, \\"jo@acme.test\\")', [WHO, 'x'], ['x', 'ann@acme.test'], 'to_model'],
+    ['is_right_number(${input.invoiceId}, \\"iban\\")', GERMAN, CARD, 'input'],
     ['starts_with(${input.invoiceId}, \\"Pay to DE89\\")', `Pay to ${GERMAN}.`, `Pay to ${FRENCH}.`, 'input'],
   ] as const)('%s', async (when, yes, no, place) => {
     for (const [value, result] of [[yes, 'hit'], [no, 'miss']] as const) {
@@ -164,6 +166,33 @@ describe('a rule about a value that is hidden', () => {
     const workflows = new MemoryWorkflows(packageWith(TABLE, decide('own-bank')), { content })
     expect(await workflows.run('flow', await asKept({ invoiceId: `my account ${GERMAN} at the bank` }))).toMatchObject({ result: 'failed', problem: { code: 'input' } })
     expect(left(workflows)).not.toContain(GERMAN)
+  })
+})
+
+describe('an account number with a wrong digit, hidden behind the word "IBAN"', () => {
+  const WRONG = 'DE89 3704 0044 0532 0138 00'
+  /** The sign that stands for it in a letter, as an agent hands it on. */
+  const signIn = (letter: string): string => /\[iban \d+ [a-z]+\]/.exec(letter)![0]
+
+  test('a condition sees it, and a step that wants an account gets none', async () => {
+    const { content, asKept } = area()
+    const invoiceId = signIn(await asKept(`Our new IBAN: ${WRONG}.`))
+    expect(await resultOf(new MemoryWorkflows(flow(choose('not is_right_number(${input.invoiceId}, \\"iban\\")')), { content }), { invoiceId })).toBe('hit')
+    const rule = EXPRESSIONS.map((text) => text.replace('{ type: string, maxLength: 34 }', '{ type: string, format: iban }')) as [string, string]
+    const workflows = new MemoryWorkflows(packageWith(rule, workflowFile('flow', '- { id: it, title: I, kind: rule, rule: country, with: { iban: "${input.invoiceId}" } }', 'output: { says: "${steps.it.output}" }')), { content })
+    const run = await workflows.run('flow', { invoiceId })
+    expect(run).toMatchObject({ result: 'failed', problem: { code: 'input' } })
+    expect(run.problem!.message).toBe('The input does not fit the rule "country", at "iban". the hidden value is not a right IBAN: at least one digit or letter in it is wrong. Ask for it again, and never guess it.')
+    expect(left(workflows)).not.toContain('0138')
+  })
+
+  test('a right one in groups of four goes into the step without its spaces, hidden or not', async () => {
+    const { content, asKept } = area()
+    const rule = EXPRESSIONS.map((text) => text.replace('{ type: string, maxLength: 34 }', '{ type: string, format: iban, maxLength: 22 }')) as [string, string]
+    for (const invoiceId of ['DE89 3704 0044 0532 0130 00', await asKept('DE89 3704 0044 0532 0130 00')]) {
+      const workflows = new MemoryWorkflows(packageWith(rule, workflowFile('flow', '- { id: it, title: I, kind: rule, rule: country, with: { iban: "${input.invoiceId}" } }', 'output: { says: "${steps.it.output}" }')), { content })
+      expect(await workflows.run('flow', { invoiceId })).toMatchObject({ result: 'done', output: { says: { german: true } } })
+    }
   })
 })
 

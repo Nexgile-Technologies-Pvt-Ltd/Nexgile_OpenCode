@@ -24,7 +24,7 @@ from nexgile_adk.errors import WrongExpression
 __all__ = [
     "Column", "DateUnit", "DeadlineReference", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
     "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
-    "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
+    "format_number", "group", "group_sum", "hash_of", "is_missing", "is_right_number", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
     "min_of", "minutes_between", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
     "pick", "round_to",
     "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between", "write_as",
@@ -474,6 +474,14 @@ def starts_with(value: Operand, part: Operand) -> Expr:
 def ends_with(value: Operand, part: Operand) -> Expr:
     """True when the text ends with the part."""
     return _call("ends_with", value, part)
+
+
+def is_right_number(value: Operand, kind: Literal["iban", "bic", "routing-number", "vat-id", "gtin"]) -> Expr:
+    """True when it is such a number and its check digits fit: ``is_right_number(c.input.account, "iban")``.
+
+    Spaces, dots and small letters do not matter. Whose number it is, nobody can see in it.
+    """
+    return _call("is_right_number", value, kind)
 
 
 def matches(value: Operand, pattern: str) -> Expr:

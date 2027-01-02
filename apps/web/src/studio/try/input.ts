@@ -3,7 +3,7 @@
  * the package before anything is sent. The Runtime does the same again.
  */
 import { parseJson } from '@nexgile/agent-spec/json-text'
-import { checkData, withNulls, type DataProblem, type Json, type ObjectData } from '@nexgile/agent-spec/schema'
+import { checkData, withNulls, type DataProblem, type Json, type ObjectData, plainData } from '@nexgile/agent-spec/schema'
 import { isGroup as isRecord, isText, isTyped } from '../unsent'
 import { asTyped, fromPlaces, placesIn, typedValue, whyNotTyped, type Field, type Fields } from '../tests/values'
 import { isGiven, isList, isMadeUp, problemsIn, takesInField, toSend, withFiles, withStandIns, withTexts, type FileProblem, type GivenFile } from '../given/given'
@@ -118,7 +118,7 @@ export function readInput(schema: ObjectData, fields: readonly Field[], draft: I
   const read = valueOf(schema, fields, draft, here)
   if ('ok' in read) return read
   if (!isGroup(read.value)) return { ok: false, fields: new Map(), other: [{ why: 'no_group' }] }
-  const given = read.value as Json
+  const given = plainData(schema, read.value as Json)
   const value = (takesFiles(here) ? withFiles(schema, given) : here === 'texts' ? withTexts(schema, given) : given) as Fields
   const problems = checkData(schema, takesFiles(here) ? withStandIns(schema, value as Json) : value)
   const ofFiles = takesFiles(here) ? problemsIn(schema, value as Json, here.kept) : []

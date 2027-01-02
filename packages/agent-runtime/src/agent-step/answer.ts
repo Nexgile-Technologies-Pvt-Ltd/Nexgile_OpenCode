@@ -8,7 +8,7 @@ import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-sch
 import { formats } from '@earendil-works/pi-schema/formats'
 import { isOpenedSign } from '@nexgile/agent-spec/expr'
 import { parseJson } from '@nexgile/agent-spec/json-text'
-import { checkData, type DataSchema, type ListForm, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
+import { checkData, type DataSchema, type ListForm, plainData, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
 import { type ReadList, readShort } from '@nexgile/agent-spec/short-table'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import { signsIn } from '../content-checks/signs.ts'
@@ -100,7 +100,8 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
   return checkedAnswer(value, validator, shape)
 }
 
-function checkedAnswer(value: Json, validator: Validator, shape?: DataSchema, lists?: ReadList[]): AnswerReading {
+function checkedAnswer(given: Json, validator: Validator, shape?: DataSchema, lists?: ReadList[]): AnswerReading {
+  const value = shape && !isTooDeep(given) ? plainData(shape, given) : given
   // a schema that lets everything through says nothing about it
   const errors = isTooDeep(value) ? [`the answer: has more than ${DEPTH_MAX} lists and objects in each other`] : [...oddSigns(value), ...schemaErrors(validator, value)]
   if (errors.length === 0 && shape) errors.push(...shapeErrors(shape, value))

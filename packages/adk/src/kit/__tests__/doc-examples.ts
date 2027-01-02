@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, match, minutesBetween, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, bic, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, gtin, iban, integer, isMissing, judge, judgeProgram, kept, largest, link, list, match, minutesBetween, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, routingNumber, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, vatId, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -237,6 +237,31 @@ export const fieldExamples = [
   {
     // @example data.ts uri
     output: { receipt: uri() },
+    // @end
+  },
+  {
+    // @example data.ts iban
+    input: { account: iban({ title: 'Account of the supplier' }) },
+    // @end
+  },
+  {
+    // @example data.ts bic
+    input: { bank: bic({ nullable: true }) },
+    // @end
+  },
+  {
+    // @example data.ts routingNumber
+    input: { bank: routingNumber({ title: 'Routing number' }) },
+    // @end
+  },
+  {
+    // @example data.ts vatId
+    input: { supplierVat: vatId({ title: 'VAT number of the supplier' }) },
+    // @end
+  },
+  {
+    // @example data.ts gtin
+    input: { article: gtin({ title: 'Number under the bar code' }) },
     // @end
   },
   {

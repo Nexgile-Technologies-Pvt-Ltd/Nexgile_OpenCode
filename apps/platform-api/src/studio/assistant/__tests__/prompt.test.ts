@@ -132,7 +132,7 @@ describe('what a new session of the assistant is told', () => {
   test('what else is switched off it does not write, and the parts of the format about tables and judges are not named', () => {
     expect(assistantPrompt(PROJECT, [person('Hi')])).not.toContain('cannot use some parts of the format yet')
     const off = assistantPrompt({ ...PROJECT, on: new Set() }, [person('Hi')])
-    for (const words of ['"chat" of an agent', 'of the kinds "app" and "web"', '"agents_may" of an object', '"ask_facts"', '"always_read"', '"temperature"', 'of the kind "remember"', '"a2a"', 'files in judges/', 'steps of the kind "data"', '"sql" and "openapi"']) expect([words, off.includes(words)]).toEqual([words, true])
+    for (const words of ['"chat" of an agent', 'of the kinds "app" and "web"', '"agents_may" of an object', '"ask_facts"', '"always_read"', '"temperature"', 'of the kind "remember"', '"a2a"', 'files in judges/', 'steps of the kind "data"', '"sql", "openapi", "iban"', 'is_right_number']) expect([words, off.includes(words)]).toEqual([words, true])
     for (const part of ['questions', 'numbers', 'examples', 'judges', 'talks']) expect([part, off.includes(`  - ${part}: `)]).toEqual([part, false])
     expect(off).not.toContain('# When agents shall answer questions out of a table')
     expect(off).toContain('beside its words: say so.\n\n# When tests did not pass')

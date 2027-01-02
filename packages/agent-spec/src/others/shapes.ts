@@ -2,6 +2,7 @@
  * Whether every value of one shape is also one of another shape. What a package gives to a flow of another package has to be something that this
  * flow takes, and what comes back has to be something that the package has written down as expected.
  */
+import { NUMBER_WORDS } from '../checked-numbers/index.ts'
 import { compareDecimals, type DataSchema, type IntegerData, type ListData, type ObjectData, type TextData } from '../schema/data.ts'
 import { DECIMAL_PATTERN } from '../schema/values.ts'
 
@@ -31,7 +32,7 @@ function differs(given: DataSchema, taken: DataSchema, extra: Extra, path: strin
 type No = (gives: string, takes: string) => string
 
 const FORMATS: Readonly<Record<NonNullable<TextData['format']>, string>> = {
-  decimal: 'an exact number', date: 'a day', 'date-time': 'a moment', time: 'a time of day', email: 'an email address', uri: 'an address of a page', file: 'a file', sql: 'SQL', openapi: 'an OpenAPI document',
+  decimal: 'an exact number', date: 'a day', 'date-time': 'a moment', time: 'a time of day', email: 'an email address', uri: 'an address of a page', file: 'a file', sql: 'SQL', openapi: 'an OpenAPI document', ...NUMBER_WORDS,
 }
 function say(schema: DataSchema): string {
   switch (schema.type) {

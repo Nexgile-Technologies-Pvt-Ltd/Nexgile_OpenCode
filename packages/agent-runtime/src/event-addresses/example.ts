@@ -1,4 +1,5 @@
 /** A made-up message with which somebody can try an address, as the other system would send it (FLW-2, #2063). */
+import { NUMBER_EXAMPLES } from '@nexgile/agent-spec/checked-numbers'
 import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { EventAddress, Sign, SignForm } from './setting.ts'
@@ -106,6 +107,7 @@ function valueFor(schema: DataSchema, id: string): Json {
         case 'time': return '09:12:00'
         case 'email': return 'somebody@example.test'
         case 'uri': return 'https://example.test/'
+        case 'iban': case 'bic': case 'routing-number': case 'vat-id': case 'gtin': return NUMBER_EXAMPLES[schema.format]
         default: return id.slice(-(schema.maxLength ?? id.length) || id.length).padEnd(schema.minLength ?? 0, 'x')
       }
     case 'integer': return schema.enum?.[0] ?? schema.minimum ?? Math.min(1, schema.maximum ?? 1)

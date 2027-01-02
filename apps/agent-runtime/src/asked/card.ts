@@ -7,6 +7,7 @@ import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { firstWords, testSentence } from '@nexgile/agent-runtime/for-tests'
 import type { RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { CARD_PATH, signedTexts } from '@nexgile/agent-spec/a2a'
+import { NUMBER_EXAMPLES, NUMBER_WORDS } from '@nexgile/agent-spec/checked-numbers'
 import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, type DataSchema, jsonSchemaOf, listsInside, type ObjectData, type Step, type Workflow } from '@nexgile/agent-spec/schema'
 import { VERSION } from './protocol.ts'
@@ -47,7 +48,7 @@ export interface CardPlace {
 
 type FieldWords = { name: string; is: string; needed: boolean; description: string | null }
 
-const KIND_WORDS: Partial<Record<string, string>> = { decimal: 'an exact amount as text, such as "120.00"', date: 'a day such as 2027-01-15', 'date-time': 'a time such as 2027-01-15T10:00:00Z', time: 'a time of day such as 14:30', email: 'an email address', uri: 'an address', file: 'a file', sql: 'SQL', openapi: 'an OpenAPI document' }
+const KIND_WORDS: Partial<Record<string, string>> = { decimal: 'an exact amount as text, such as "120.00"', date: 'a day such as 2027-01-15', 'date-time': 'a time such as 2027-01-15T10:00:00Z', time: 'a time of day such as 14:30', email: 'an email address', uri: 'an address', file: 'a file', sql: 'SQL', openapi: 'an OpenAPI document', ...NUMBER_WORDS }
 function kindWords(schema: DataSchema): string {
   switch (schema.type) {
     case 'string': return (schema.format && KIND_WORDS[schema.format]) ?? (schema.enum ? `one of ${schema.enum.slice(0, 20).join(', ')}` : 'text')
@@ -72,6 +73,7 @@ function sampleOf(schema: DataSchema, name: string): Json {
         case 'time': return '14:30'
         case 'email': return 'name@example.com'
         case 'uri': return 'https://example.com'
+        case 'iban': case 'bic': case 'routing-number': case 'vat-id': case 'gtin': return NUMBER_EXAMPLES[schema.format]
         default: return `<${name}>`
       }
     }

@@ -6,6 +6,7 @@
  *
  * `__tests__/new-parts.test.ts` holds this list against the format: what is new there and is missing here fails.
  */
+import { isCheckedNumber } from '../checked-numbers/index.ts'
 import { parseExpression } from '../expr/index.ts'
 import type { PackageFiles } from '../files/index.ts'
 import { formAt, type FormField } from '../forms/index.ts'
@@ -88,8 +89,8 @@ export const FUNCTIONS_FOR_DATA = [
   'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number', 'write_as',
 ] as const
 /** The same for a function of an expression. */
-export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : name === 'minutes_between' ? ['map'] : undefined)
-const ONE_NEW = new RegExp(`\\b(${[...FUNCTIONS_FOR_DATA, 'minutes_between'].join('|')})\\s*\\(`)
+export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : name === 'minutes_between' ? ['map'] : name === 'is_right_number' ? ['saf'] : undefined)
+const ONE_NEW = new RegExp(`\\b(${[...FUNCTIONS_FOR_DATA, 'minutes_between', 'is_right_number'].join('|')})\\s*\\(`)
 
 /** The kinds of a connection, and the fields that only one of them has. */
 const KINDS: Readonly<Record<string, { group: NewPartsGroup; fields: readonly string[] }>> = {
@@ -123,7 +124,7 @@ export function groupsOfWord(part: PartName, path: StepPath, word: unknown): rea
   const name = path.at(-1)
   if (part === 'connections' && name === 'kind') return Object.hasOwn(KINDS, String(word)) ? [KINDS[String(word)]!.group] : undefined
   if (part === 'rules' && path.join('.') === 'table.fits') return FITS_OF_BEFORE.has(String(word)) ? undefined : ['flw']
-  return name === 'format' && (word === 'sql' || word === 'openapi') ? ['saf'] : undefined
+  return name === 'format' && (word === 'sql' || word === 'openapi' || isCheckedNumber(String(word))) ? ['saf'] : undefined
 }
 
 /** The same for a kind of step. */

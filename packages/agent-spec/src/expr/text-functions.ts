@@ -1,4 +1,5 @@
 /** The functions that read and write texts of other programs: JSON, CSV, base64, addresses, numbers of a language, and the hash of a text. */
+import { CHECKED_NUMBERS, hasProblem, isCheckedNumber, isSignOfHidden } from '../checked-numbers/index.ts'
 import { startOf } from '../cut/index.ts'
 import { fromBase64, textOf as textOfBytes, toBase64 } from '../release/bytes.ts'
 import { SEPARATORS, readCsvText, writeCsvLine } from './csv-text.ts'
@@ -151,7 +152,28 @@ function* rewrittenByShort(value: Json): Generator<string> {
   }
 }
 
+const KINDS_OF_NUMBER = CHECKED_NUMBERS.map((kind) => `"${kind}"`).join(', ')
+
 export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
+  is_right_number: {
+    usage: 'is_right_number(text, "iban")',
+    help: `True when the text is such a number, its form is right and its check digits fit. The kinds are ${KINDS_OF_NUMBER}. Spaces, dots and small letters do not matter. Whose number it is, nobody can see in it.`,
+    min: 2,
+    max: 2,
+    check: ([value, kind], complain) => {
+      wantText(value, complain)
+      const is = quoted(kind)
+      if (!isCheckedNumber(is ?? undefined)) complain('wrong_arguments', `Which number it is stands in quotes, and is one of ${KINDS_OF_NUMBER}.`, kind)
+      return BOOLEAN
+    },
+    run: ([value, kind], tools) => {
+      const [is, of] = [given(value, tools), textIn(kind) ?? undefined]
+      if (!isCheckedNumber(of)) return tools.fail('wrong_value', 'There is no number with this name here.')
+      // a condition, a rule and a step "data" know the true value. Elsewhere the answer would be about the sign that stands for it
+      if (isSignOfHidden(is)) return tools.fail('hidden_value', 'The area hides this number, and here only its sign is known. Ask for it in a condition or in a step of the kind "data".')
+      return { kind: 'boolean', is: !hasProblem(of, is) }
+    },
+  },
   hash: {
     usage: 'hash(text) or hash(text, "name of a key") or hash(text, "name of a key", "base64")',
     // whoever tries all phone numbers finds the one that has this hash, unless there is a key in it

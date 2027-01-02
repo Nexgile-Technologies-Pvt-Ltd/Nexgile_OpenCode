@@ -639,6 +639,29 @@ test('no needs a reason, and can say what the person wants instead', async ({ co
   await expect(page.getByRole('figure', { name: 'What Mia wants instead' })).toContainText('400.00')
 })
 
+test('whoever says no and types another account number hears at once that a digit of it is wrong, in both languages', async ({ context, bench }) => {
+  const role = newRole()
+  const input = { supplier: 'Oak Ltd', account: 'DE89370400440532013000' }
+  const { id } = await bench.tell('ask', { role, input, amount: null, limits: [], actionId: 'change-account', title: 'Change the account' })
+  const { page } = await open(bench, context, role, id)
+  await page.getByRole('button', { name: 'No, with a reason' }).click()
+  await settled(page)
+  await page.getByLabel('Why not?').fill('The letter has another account.')
+  await main(page).getByText('Say what you want instead').click()
+  const account = page.getByLabel(/^account/i)
+  await account.fill('AT61 1904 3002 3457 3210')
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(account).toHaveAccessibleDescription(/^At least one digit or letter in the account number of “.*” is wrong or missing\./)
+  await expectAccessible(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(account).toHaveAccessibleDescription(/^In der Kontonummer von „.*“ ist mindestens eine Ziffer oder ein Buchstabe falsch oder fehlt\./)
+  await account.fill('AT61 1904 3002 3457 3201')
+  await page.getByRole('button', { name: 'Ablehnen' }).click()
+  await expect.poll(async () => await stateOf(page, bench, id)).toMatchObject({ state: 'refused', decisions: [{ answer: 'no' }] })
+})
+
 test('ask back, the answer of who started it, the stand-in, and a second person: with the keyboard alone', async ({ browser, context, bench }) => {
   const [role, head] = [newRole(), newRole()]
   const starts = await browser.newContext({ locale: 'en-GB' })
@@ -788,6 +811,30 @@ test('the answer to several gets lost: the page says of each what became of it, 
   await others.getByRole('button', { name: 'Say yes to 1' }).click()
   await expect(main(page).getByText('You said yes to 1 request.')).toBeVisible()
   expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
+})
+
+test('a question for an account number: a wrong digit is said in words, and groups of four are an answer', async ({ context, bench }) => {
+  await bench.asWritten('finance')
+  const role = newRole()
+  const form = { type: 'object', properties: { account: { type: 'string', format: 'iban', title: 'Which account is right?', description: 'It stands at the foot of the letter.' } }, required: ['account'] }
+  const { id } = await bench.tell('question', { role, form, details: {} })
+  const { page } = await open(bench, context, role, id)
+  const account = page.getByLabel('Which account is right?')
+  await expect(account).toHaveAccessibleDescription(/It stands at the foot of the letter\..*As it stands there, with or without spaces\./)
+  await settled(page)
+  await account.fill('AT61 1904 3002 3457 3210')
+  const send = page.getByRole('button', { name: 'Send the answer' })
+  await send.click()
+  await expect(main(page).getByText('At least one digit or letter in this number is wrong or missing.')).toBeVisible()
+  await expect(account).toBeFocused()
+  // what the person wrote stays as they wrote it
+  await expect(account).toHaveValue('AT61 1904 3002 3457 3210')
+  await expectAccessible(page)
+  await account.fill('AT61 1904 3002 3457 3201')
+  await send.click()
+  await expect(main(page).getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await page.goto(place(bench, id))
+  await expect(page.getByRole('figure', { name: 'Written by Mia' })).toHaveText(/Which account is right\?\[iban 1 [a-z]{5}\]/)
 })
 
 test('a question: every kind of field, what does not fit beside its field, a file, and a card number that nobody keeps', async ({ context, bench }) => {

@@ -2,6 +2,7 @@
  * What a package says, in words for somebody who does not write packages: conditions, durations, limits, approvals. The picture, the side
  * page and the comparison of two versions use the same words.
  */
+import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { TFunction } from 'i18next'
 import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
 import { limitsOf, type Action, type AskMail, type Enough, type InParts, type Limit, type MailLanguage, type Outside, type SumLimit } from '@nexgile/agent-spec/schema'
@@ -57,7 +58,7 @@ const SILENT = new Set(['number', 'decimal', 'lower', 'trim'])
 const withoutSilent = (expr: Expr): Expr => (expr.kind === 'call' && SILENT.has(expr.name) && expr.args[0] ? withoutSilent(expr.args[0]) : expr)
 const isSum = (expr: Expr): boolean => expr.kind === 'math' && (expr.op === '+' || expr.op === '-')
 /** A condition of its own, such as "a is b". Beside another "is" it needs brackets. */
-const isCondition = (expr: Expr): boolean => ['logic', 'not', 'compare'].includes(expr.kind) || (expr.kind === 'call' && ['contains', 'starts_with', 'ends_with', 'is_missing', 'one_of'].includes(expr.name))
+const isCondition = (expr: Expr): boolean => ['logic', 'not', 'compare'].includes(expr.kind) || (expr.kind === 'call' && ['contains', 'starts_with', 'ends_with', 'is_missing', 'one_of', 'is_right_number'].includes(expr.name))
 const CALLS: Readonly<Record<string, string>> = {
   contains: 'studio.words.call.contains', starts_with: 'studio.words.call.startsWith', ends_with: 'studio.words.call.endsWith',
   len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', minutes_between: 'studio.words.call.minutesBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
@@ -204,6 +205,10 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
       if (SILENT.has(expr.name) && first) return first
       if (expr.name === 'max' || expr.name === 'min') return t(expr.name === 'max' ? 'studio.words.call.largest' : 'studio.words.call.smallest', { list: formatList(args as string[]) })
       if (expr.name === 'one_of' && args.length > 1) return t('studio.words.call.oneOf', { value: first, list: formatList(args.slice(1) as string[], { type: 'disjunction' }) })
+      if (expr.name === 'is_right_number') {
+        const kind = expr.args[1]?.kind === 'literal' ? String(expr.args[1].value) : undefined
+        if (isCheckedNumber(kind)) return t('studio.words.call.isRightNumber', { value: first, number: t(`studio.changes.word.format.${kind}`) })
+      }
       const key = CALLS[expr.name]
       return key ? t(key, { value: first, other: second }) : null
     }

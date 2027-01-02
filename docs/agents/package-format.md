@@ -491,7 +491,7 @@ required: [invoiceId, amount]
 
 Each of them may have `title`, `description` and `nullable`.
 
-- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri`, `file`, `sql` and `openapi`.
+- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri`, `file`, `sql`, `openapi`, `iban`, `bic`, `routing-number`, `vat-id` and `gtin`.
 - `format: file` holds the number of a file: one with which the run begins, or one that a person gave with an answer. An agent
   with such a field in its `input` [reads the text of the file](agent-step.md#a-file-in-the-input). Everybody else gets the
   number alone, and the check [says so](checks.md#files-that-people-give) when a field does not say that it holds a file.
@@ -499,6 +499,8 @@ Each of them may have `title`, `description` and `nullable`.
   (at most 104857600, and never more than [the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it). What a file is, is found out by looking into it, not by its name.
 - `format: sql` with `database` (`postgres`, `sqlserver`, `mysql`, `mariadb` or `oracle`), and `format: openapi`: see
   [What the text holds](#what-the-text-holds).
+- `format: iban`, `bic`, `routing-number`, `vat-id` and `gtin` hold the number of an account, a bank, a company that pays taxes or an article. It is held
+  against its own check digits, and spaces in it do not matter: see [One digit of an account number is wrong](checked-numbers.md). A Runtime from before refuses a package with one of them, and names it.
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
   number, add `sent_as: number`: then it is changed on the way out and on the way in. An amount has at most 18 digits before the point
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.

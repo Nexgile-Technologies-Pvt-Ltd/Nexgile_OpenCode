@@ -4,6 +4,7 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getQuestion } from '@nexgile/agent-runtime/store'
 import { answerOf, fieldsOf, type FormField, wordsOf, type Written } from '@nexgile/agent-spec/answers'
+import { isCheckedNumber } from '@nexgile/agent-spec/checked-numbers'
 import { momentOf, parseDay } from '@nexgile/agent-spec/expr'
 import { fieldsIn, type Language, ownQuestion, titleIn } from '@nexgile/agent-spec/own-questions'
 import { written } from '@nexgile/agent-spec/signs'
@@ -109,7 +110,7 @@ function fieldsOnCard(field: FormField, writer: CardWriter): CardField[] {
   const say = writer.say.bind(writer)
   const label = `${written(title)}${currency === null ? '' : ` (${currency})`}${isRequired ? '' : ` (${say('not_needed')})`}`
   const days = kind === 'date' && (least !== null || most !== null) ? say(least === null ? 'field_until' : most === null ? 'field_from' : 'field_between', { least: least === null ? '' : writer.day(least), most: most === null ? '' : writer.day(most) }) : null
-  const hint = [description === null ? null : written(description), days, kind === 'decimal' ? say('field_decimal') : null, kind === 'date-time' ? say('field_zone', { zone: writer.timeZone }) : null].filter((part) => part !== null).join('. ')
+  const hint = [description === null ? null : written(description), days, kind === 'decimal' ? say('field_decimal') : null, isCheckedNumber(kind) ? say('field_number') : null, kind === 'date-time' ? say('field_zone', { zone: writer.timeZone }) : null].filter((part) => part !== null).join('. ')
   const about = { name, label, isRequired, ...(hint !== '' && { hint }) }
   switch (kind) {
     case 'yes_no': return [{ ...about, kind: 'choice', options: [{ value: 'yes', label: say('yes_value') }, { value: 'no', label: say('no_value') }] }]

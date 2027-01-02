@@ -769,7 +769,12 @@
                 "uri",
                 "file",
                 "sql",
-                "openapi"
+                "openapi",
+                "iban",
+                "bic",
+                "routing-number",
+                "vat-id",
+                "gtin"
               ],
               "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
             },

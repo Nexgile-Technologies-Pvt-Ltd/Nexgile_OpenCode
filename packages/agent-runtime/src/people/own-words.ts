@@ -5,6 +5,7 @@
  * Pure but for `whoWanted`. A request is theirs when it says the same as what they wanted, or when a text that they wrote anew stands in it: an agent
  * may add a hashtag, leave a field out, or send the same words to another network, and they are still theirs.
  */
+import { CHECKED_NUMBERS, isRightNumber, plainNumber } from '@nexgile/agent-spec/checked-numbers'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { compareAmounts, isAmount } from '../ledger/index.ts'
 import { type AreaTx, type Kept, listWantedInstead } from '../store/index.ts'
@@ -12,6 +13,13 @@ import { type AreaTx, type Kept, listWantedInstead } from '../store/index.ts'
 /** The same for a reader: spaces, line breaks, and large and small letters make no other text. */
 const inShort = (text: string): string => text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
 const isNothing = (value: Json | undefined): boolean => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
+
+/** One account number, once in groups of four and once without spaces. An action gets it without them, whoever wrote it. */
+const isSameNumber = (one: string, other: string): boolean =>
+  CHECKED_NUMBERS.some((kind) => {
+    const plain = plainNumber(kind, one)
+    return isRightNumber(kind, plain) && plainNumber(kind, other) === plain
+  })
 
 /** An amount can be a text or a number, and a field without a value can be left out. */
 export function saysTheSame(a: Json | undefined, b: Json | undefined): boolean {
@@ -22,7 +30,7 @@ export function saysTheSame(a: Json | undefined, b: Json | undefined): boolean {
     return [...new Set([...Object.keys(a!), ...Object.keys(b!)])].every((name) => saysTheSame((a as JsonObject)[name], (b as JsonObject)[name]))
   }
   const [one, other] = [String(a), String(b)]
-  return isAmount(one) && isAmount(other) ? compareAmounts(one, other) === 0 : inShort(one) === inShort(other)
+  return isAmount(one) && isAmount(other) ? compareAmounts(one, other) === 0 : inShort(one) === inShort(other) || isSameNumber(one, other)
 }
 
 /** A sentence, and no name, number or choice: these are the same in many requests that are not theirs. Some scripts have no spaces between words. */
