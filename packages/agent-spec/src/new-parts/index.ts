@@ -43,7 +43,7 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   numbers: { looks_back: 'map', tax: 'map', rates: 'map', thing: 'map', company_map: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
-    always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
+    always_read: 'lib', calculate: 'sbx', chat: 'cht', languages: 'saf', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
     'team.helpers.*.expects': 'flw', 'team.helpers.*.package': 'flw', 'team.helpers.*.release': 'flw',
   },
   workflows: { 'case.again': 'flw', 'case.class': 'saf', kept: 'mem', open_to: 'flw', safe_again: 'flw', 'triggers.*.about': 'flw', 'triggers.*.from': 'flw', 'triggers.*.limit.per_sender': 'flw', 'triggers.*.limit.in_a_row': 'flw', 'triggers.*.try_again': 'flw', 'steps.*.clock': 'flw', 'steps.*.connections': 'cnx', 'steps.*.expects': 'flw', 'steps.*.mail': 'flw', 'steps.*.never_by': 'flw', 'steps.*.outside': 'flw', 'steps.*.package': 'flw', 'steps.*.release': 'flw', 'steps.*.sources': 'saf' },
