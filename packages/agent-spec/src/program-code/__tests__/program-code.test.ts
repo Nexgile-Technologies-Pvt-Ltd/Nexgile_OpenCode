@@ -200,7 +200,7 @@ describe('what somebody types', () => {
     const sent = codeOf(facts, { language: 'curl', values: { word: ODD } }).text
     const body = /'\{[\s\S]*?\}'(?!\\)/.exec(sent)?.[0]
     expect(body, sent).toBeDefined()
-    expect(JSON.parse(Bun.spawnSync(['sh', '-c', `printf '%s' ${body}`]).stdout.toString())).toEqual({ input: { word: ODD } })
+    expect(JSON.parse(Bun.spawnSync(['sh', '-s'], { stdin: new TextEncoder().encode(`printf '%s' ${body}`) }).stdout.toString())).toEqual({ input: { word: ODD } })
     const windows = codeOf(facts, { language: 'curl', shell: 'powershell', values: { word: ODD } }).text
     const said = /'(\{(?:[^']|'')*\})'/.exec(windows)?.[1]
     expect(said, windows).toMatch(/^[\x00-\x7f]*$/)

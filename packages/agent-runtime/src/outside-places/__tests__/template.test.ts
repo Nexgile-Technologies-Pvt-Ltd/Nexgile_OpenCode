@@ -25,7 +25,8 @@ describe('the template of the sealed box', () => {
     expect(box).toContain(fonts)
   })
 
-  test('brings the files of the box in whole, whatever stands in them', () => {
+  // the commands run in the machine of the box, which is a Linux
+  test.skipIf(process.platform === 'win32')('brings the files of the box in whole, whatever stands in them', () => {
     const folder = mkdtempSync(join(tmpdir(), 'box-files-'))
     try {
       const strange: BoxFiles = { 'packages.txt': `a==1 \\\n    --hash=sha256:${'0'.repeat(64)}\n`, 'inside.py': `print('a "b" $HOME \`id\` \\n ü 漢')\n`.repeat(400), 'outside.py': files['outside.py'] }

@@ -53,7 +53,8 @@ export async function startMemory(text: string, language: 'typescript' | 'python
   const address = `http://127.0.0.1:${port}`
   const close = (): void => {
     child.kill()
-    rmSync(folder, { recursive: true, force: true })
+    // Windows keeps the folder of a program that is just ending
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   }
   for (let tries = 0; tries < 200; tries++) {
     if (child.exitCode !== null) break

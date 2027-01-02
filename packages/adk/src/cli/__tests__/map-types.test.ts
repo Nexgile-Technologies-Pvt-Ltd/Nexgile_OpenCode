@@ -61,7 +61,7 @@ describe('code that uses a type stops to compile, and both messages name the ent
     expect([exit, error]).toEqual([0, ''])
     expect(json.outdated).toEqual([{ entry: 'object/invoice', why: 'Its file says that it is outdated.' }])
     expect(json.gone.map(({ name, entry }: { name: string; entry: string }) => [name, entry])).toEqual([['Invoice', 'object/invoice']])
-    expect(checkCode()).toMatch(/^src\/use\.ts\(2,\d+\): error TS2314: Generic type 'Invoice<THE_OBJECT_invoice_IS_OUTDATED>' requires 1 type argument\(s\)\.\n$/)
+    expect(checkCode()).toMatch(/^src\/use\.ts\(2,\d+\): error TS2314: Generic type 'Invoice<THE_OBJECT_invoice_IS_OUTDATED>' requires 1 type argument\(s\)\.\r?\n$/)
   })
 
   test('when its last day is over', async () => {
