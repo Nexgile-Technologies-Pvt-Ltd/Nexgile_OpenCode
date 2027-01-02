@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CommentCommandRepository, CommentCommandRepositoryBody } from '@nexgile/platform-client'
-import { amountOf } from '../budgets/model'
+import { amountFault, amountOf, amountText } from '../budgets/model'
 import { formatDollars } from '../format'
 import { codeOf, detailNumber, reasonOf } from '../shell/errors'
 import { platform } from '../shell/platform'
@@ -75,12 +75,12 @@ export function commandProblem(error: unknown): CommandProblem {
 // ── the form ────────────────────────────────────────────────────────────────
 
 /** '' stands for what every thread from outside gets, and for nobody. */
-export const commandForm = (s: CommandSetting): CommandForm => ({ budget: s.budgetUsd === null ? '' : String(s.budgetUsd), actsFor: s.actsFor?.userId ?? '' })
+export const commandForm = (s: CommandSetting): CommandForm => ({ budget: amountText(s.budgetUsd), actsFor: s.actsFor?.userId ?? '' })
 
 export function commandFormProblems(form: CommandForm, maxUsd: number, locale: string): FieldProblems<CommandField> {
   if (form.budget.trim() === '') return {}
   const usd = amountOf(form.budget)
-  if (usd === null) return { budget: { key: 'web.settings.git.commands.form.budgetWrong' } }
+  if (usd === null) return { budget: amountFault(form.budget, 'web.settings.git.commands.form.budgetWrong') }
   if (usd < 0.01 || usd > maxUsd) return { budget: budgetRange(maxUsd, locale) }
   return {}
 }

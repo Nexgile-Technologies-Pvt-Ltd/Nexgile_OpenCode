@@ -6,7 +6,7 @@ import { Fragment, useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { ArrowRight, ArrowDown, Pencil, Trash2, Undo2 } from 'lucide-react'
-import type { StudioProjectStep, StudioProjectWay, StudioStepSingle, StudioStepValue, StudioStepValues, StudioWayChoice } from '@nexgile/platform-client'
+import type { StudioProjectStep, StudioProjectWay, StudioStepValue, StudioStepValues, StudioWayChoice } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -27,6 +27,7 @@ import { studioProblem, untilGone, type StudioProblem } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
 import { placeOf, settingWords, type Around } from './decide'
+import { ownIn, ownText } from './own-value'
 import type { Params } from './use-look'
 import { averageWords, bringPath } from './words'
 
@@ -81,22 +82,23 @@ function EditValue({ client, params, value, cell: newest, name, step, onClose, o
   const id = useId()
   const [cell, orTold] = useSeen(newest, (one) => JSON.stringify([one.branch.id, one.value]))
   const was = cell.value
-  const [typed, setTyped] = useState(was === null ? '' : String(was))
+  const [typed, setTyped] = useState(ownText(was))
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const [isAsked, setAsked] = useState(false)
   const press = usePress(problemOf)
-  // what stands there says what it is: a number stays a number, and yes or no stays that
-  const next: StudioStepSingle | undefined = typeof was === 'number' ? (typed.trim() !== '' && Number.isFinite(Number(typed.normalize('NFKC'))) ? Number(typed.normalize('NFKC')) : undefined) : typeof was === 'boolean' ? typed === 'true' : typed
+  // what stands there says what it is
+  const own = ownIn(was, typed)
+  const fault = isAsked && 'fault' in own ? own.fault : null
   const submit = async () => {
     setAsked(true)
-    if (busy || next === undefined) return
-    if (next === was) return onClose()
+    if (busy || 'fault' in own) return
+    if (own.value === was) return onClose()
     const now = press()
     setBusy(true)
     setFailed(null)
     try {
-      onDone(await orTold(client.call('studio.ways.putValue', { params: { ...params, valueId: value.id }, body: { branch: cell.branch.id, version: cell.branch.version, value: next } })))
+      onDone(await orTold(client.call('studio.ways.putValue', { params: { ...params, valueId: value.id }, body: { branch: cell.branch.id, version: cell.branch.version, value: own.value } })))
     } catch (caught) {
       setFailed(caught)
       setBusy(false)
@@ -115,7 +117,7 @@ function EditValue({ client, params, value, cell: newest, name, step, onClose, o
           <label htmlFor={id} className="text-label-sm font-medium">{t('studio.ways.edit.value')}</label>
           <select id={id} value={typed} disabled={busy} onChange={(event) => setTyped(event.target.value)} className={SELECT} data-step-single=""><option value="true">{t('studio.changes.value.yes')}</option><option value="false">{t('studio.changes.value.no')}</option></select>
         </div>
-      ) : <TextField id={id} label={t('studio.ways.edit.value')} autoFocus value={typed} disabled={busy} maxLength={4_000} dir="auto" autoComplete="off" inputMode={typeof was === 'number' ? 'decimal' : 'text'} error={isAsked && next === undefined ? t('studio.ways.edit.number') : null} onChange={(event) => setTyped(event.target.value)} data-step-single="" />}
+      ) : <TextField id={id} label={t('studio.ways.edit.value')} autoFocus value={typed} disabled={busy} maxLength={4_000} dir="auto" autoComplete="off" inputMode={typeof was === 'number' ? 'decimal' : 'text'} error={fault && t(fault.key, fault.values)} onChange={(event) => setTyped(event.target.value)} data-step-single="" />}
       <p className="text-label-sm text-secondary">{t('studio.ways.edit.about', { branch: cell.branch.name })}</p>
       {problem && !problem.silent && <div data-way-refused={problem.key}><RequestError problem={problem} /></div>}
     </SettingsDialog>

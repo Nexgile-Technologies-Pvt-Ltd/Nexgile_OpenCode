@@ -30,6 +30,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ownUseOfHost } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
+import { twoWaysWords } from '@/lib/typed-number-words'
 import { useInOrder } from '@/hooks/useInOrder'
 import { FieldsForRole } from '@/components/ui/fields-for-role'
 
@@ -94,7 +95,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
   const changed = limitText.trim() ? typed !== savedLimit : savedLimit !== undefined
   const problemText = problem === 'too-high'
     ? t('projectUsage.limitTooHigh', { max: usd(PROJECT_COST_LIMIT_MAX_USD) })
-    : problem ? t('projectUsage.badLimit') : null
+    : problem ? twoWaysWords(t, limitText) ?? t('projectUsage.badLimit') : null
 
   const saveLimit = React.useCallback(async (value: number | null) => {
     setSaving(true)

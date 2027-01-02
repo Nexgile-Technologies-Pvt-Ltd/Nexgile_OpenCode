@@ -13,7 +13,7 @@ import { useLoaded } from '../settings/components/use-loaded'
 import type { SettingsProblem } from '../settings/settings-errors'
 import { platform } from '../shell/platform'
 import { amountProblem, askProblem } from './groups-model'
-import { amountOf } from './model'
+import { amountOf, amountText } from './model'
 import { BOX, IconButton } from './parts'
 
 export function RuleCard({ orgId, mayManage }: { orgId: string; mayManage: boolean }) {
@@ -60,7 +60,7 @@ export function RuleCard({ orgId, mayManage }: { orgId: string; mayManage: boole
 function AmountDialog({ rule, onSave, onClose }: { rule: BudgetRule; onSave(amountUsd: number): Promise<void>; onClose(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState(String(rule.amountUsd))
+  const [typed, setTyped] = useState(amountText(rule.amountUsd))
   const [isAsked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
