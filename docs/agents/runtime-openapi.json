@@ -249829,6 +249829,35 @@
                         ]
                       }
                     },
+                    "answered": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ]
+                      }
+                    },
+                    "isAnswer": {
+                      "type": "boolean"
+                    },
                     "notReached": {
                       "type": "array",
                       "items": {
@@ -251030,6 +251059,8 @@
                     "farAbove",
                     "mailSender",
                     "twoWays",
+                    "answered",
+                    "isAnswer",
                     "notReached",
                     "askedAt",
                     "until",
@@ -251231,6 +251262,35 @@
                     },
                     "isCut": {
                       "type": "boolean"
+                    },
+                    "answered": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "text"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -251238,7 +251298,8 @@
                     "why",
                     "at",
                     "changes",
-                    "isCut"
+                    "isCut",
+                    "answered"
                   ]
                 }
               }
@@ -254024,6 +254085,35 @@
                             ]
                           }
                         },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -255225,6 +255315,8 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -257267,6 +257359,35 @@
                             ]
                           }
                         },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -258468,6 +258589,8 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",
@@ -260491,6 +260614,35 @@
                             ]
                           }
                         },
+                        "answered": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "text"
+                            ]
+                          }
+                        },
+                        "isAnswer": {
+                          "type": "boolean"
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -261692,6 +261844,8 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "answered",
+                        "isAnswer",
                         "notReached",
                         "askedAt",
                         "until",

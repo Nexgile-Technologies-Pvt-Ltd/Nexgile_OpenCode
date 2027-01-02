@@ -43,6 +43,25 @@ How each system says it, and where it says nothing:
 
 An entry of the catalogue says it with `merged`: which fields of an input hold a number of this kind, where the answer shows another number, and the function that asks the system what became of one. [Ready connections](ready-connections.md) has the format.
 
+## Has somebody answered already
+
+Right before an answer goes to a customer, the Runtime asks the system who of the company has written to them since the work began. When somebody has, [the answer does not go out like this](observations.md#when-somebody-else-has-answered-the-customer). An action of these systems does so by itself, also in a release that was made before:
+
+| System | The actions | What counts as an answer | What to know |
+| --- | --- | --- | --- |
+| Google Workspace | `answer-mail` | A mail in the same conversation to one of those who get ours: from this mailbox, or from a colleague with an address of the same domain | Only what has come into this mailbox. When a colleague answers from an address of their own and leaves this mailbox out of it, nobody sees that |
+| Microsoft 365 | `answer-mail`, `answer-all`, also from a mailbox that the action names | The same | The same. The newest 200 mails of a conversation are looked at |
+| Zendesk | `answer-customer`, `answer-with-macro` | A public comment of anybody who is no customer. What a trigger or an automation writes does not count | |
+| Freshdesk | `answer-customer` | A public answer of an agent. A mail that was passed on to somebody else does not count | Who it was is named only when the key may read the agents. Nobody can tell it for a ticket with more messages than the Runtime reads |
+| Intercom | `answer-customer`, `answer-ticket` | What a colleague or Intercom's own agent has answered. What a bot writes by itself does not count | |
+| HubSpot | `answer-customer` | What has gone out in the conversations of the ticket, by hand, with another program or from HubSpot's own agent. What HubSpot writes by itself, and what could not be delivered, does not count | The newest ten conversations of the ticket |
+| Salesforce | `answer-case` | A mail from the case to its customer, and a public comment that a user of your company has written | |
+| Dynamics 365 | `answer-case` | A mail of the case that has gone out to its customer | |
+| Instagram | `answer-message` | What the account has written to this person, in the app or with another program | Instagram does not say who it was |
+| Instantly | `answer-mail` | A mail that somebody has written by hand in the same talk. What a campaign sends does not count | |
+
+All of it is read with the rights that the action has already. It was tried with [made-up copies](made-up-apps.md) only, and the steps to try it with real accounts stand on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
 ## Zendesk
 
 ```yaml

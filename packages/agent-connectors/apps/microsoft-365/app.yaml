@@ -462,6 +462,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -578,6 +579,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -6087,6 +6089,7 @@ older:
       code: send-mail
   answer-mail:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       part: mail
       title: { en: Answer a mail, de: Eine E-Mail beantworten }
       about:
@@ -6111,6 +6114,7 @@ older:
       code: answer-mail
   answer-all:
     - version: "1"
+      answered: { code: answered-since, shown_by: [read-conversation] }
       part: mail
       added: 2026-12-30
       title: { en: Answer everybody of a mail, de: Allen in einer E-Mail antworten }

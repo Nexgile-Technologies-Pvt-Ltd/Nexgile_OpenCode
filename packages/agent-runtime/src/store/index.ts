@@ -164,7 +164,7 @@ export {
 export type { PartOfPackage, RunAsk, RunChoice, RunOwner } from './run-asks.ts'
 export { costOfOthers, getRunsAbove, inputsAbove, listBelow, listRepeatsOf, listSameWork, listStarters, listTalkers, packagesOfRuns, repeatsOfRuns } from './run-family.ts'
 export * from './run-files.ts'
-export { type ActionOfRun, countEndedBy, countHalfDone, type CoversRuns, isWorkTakenOn, type LeftNumbers, listActionsOfRun, listDoneBefore, type PlacesOfStep, placesOfSteps, runsWithSomethingLeft, SETTLED, settledRuns } from './run-left.ts'
+export { type ActionOfRun, countEndedBy, countHalfDone, type CoversRuns, isWorkTakenOn, type LeftNumbers, listActionsOfRun, listDoneBefore, listWrittenSince, type PlacesOfStep, placesOfSteps, runsWithSomethingLeft, SETTLED, settledRuns } from './run-left.ts'
 export * from './run-news.ts'
 export * from './run-questions.ts'
 export * from './run-releases.ts'

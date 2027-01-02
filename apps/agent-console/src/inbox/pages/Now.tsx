@@ -7,16 +7,14 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { NOW_EVERY_MS } from '../now.ts'
 import type { Now, NowChange } from '../words.ts'
 import type { InboxPlace } from './parts.tsx'
 import { Values } from './Values.tsx'
 
-/** It asks a business system each time, so not as often as the rest of the page. */
-const EVERY_MS = 60_000
-
 /** Asks while the approval is open. `null`: there is nothing to ask. */
 export function useNowOf(place: InboxPlace, id: string) {
-  return useAnswer('approvals.now', { params: { area: place.area.id, approval: id } }, { every: EVERY_MS })
+  return useAnswer('approvals.now', { params: { area: place.area.id, approval: id } }, { every: NOW_EVERY_MS })
 }
 
 export function NowOfAll({ now, times }: { now: ReturnType<typeof useNowOf>; times: Times }) {

@@ -468,6 +468,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-messages] }
     shows: message-to-come
     right: *messages
     fetches: [picture]

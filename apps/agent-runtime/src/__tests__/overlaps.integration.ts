@@ -362,14 +362,14 @@ describe('an approval says what is different now in the system, before anybody d
   test('nothing is, and ten people who look at the same time are one question to the system', async () => {
     const { id, invoiceId } = await waits()
     const answers = await Promise.all(Array.from({ length: 10 }, () => now(id)))
-    for (const { status, body } of answers) expect({ status, body }).toEqual({ status: 200, body: { kind: 'same', why: null, at, changes: [], isCut: false } })
+    for (const { status, body } of answers) expect({ status, body }).toEqual({ status: 200, body: { kind: 'same', why: null, at, changes: [], isCut: false, answered: [] } })
     expect(calls).toEqual([{ method: 'GET', path: `/invoices/${invoiceId}` }])
   })
 
   test('somebody paid a part back: which field, what it was and what it is. The data of the request stays as it was, also after the end', async () => {
     const { id, invoiceId, receipt } = await waits()
     await byHand('POST', '/refunds', { invoiceId, amount: '5.00', currency: 'EUR', reason: 'other' })
-    expect((await now(id)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, changes: [{ receipt, record: invoiceId, field: 'refunded', isGone: false, values: 'shown', before: '0.00', now: '5.00' }] })
+    expect((await now(id)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, answered: [], changes: [{ receipt, record: invoiceId, field: 'refunded', isGone: false, values: 'shown', before: '0.00', now: '5.00' }] })
     const asItWas = async () => (await call(program, lead, 'GET', `/api/v1/areas/finance/approvals/${id}`)).body.seen
     expect(await asItWas()).toMatchObject([{ receipt, values: 'shown', data: { refunded: '0.00' } }])
     expect((await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: lead.id, answer: 'no', reason: 'It was paid.' })).kind).toBe('taken')
@@ -381,16 +381,16 @@ describe('an approval says what is different now in the system, before anybody d
   test('the system does not answer, or says no to the read', async () => {
     const [away, gone] = [await waits(), await waits()]
     readsGet = 503
-    expect((await now(away.id)).body).toEqual({ kind: 'cannot_tell', why: 'unavailable', at, changes: [], isCut: false })
+    expect((await now(away.id)).body).toEqual({ kind: 'cannot_tell', why: 'unavailable', at, changes: [], isCut: false, answered: null })
     readsGet = 404
-    expect((await now(gone.id)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, changes: [{ receipt: gone.receipt, record: gone.invoiceId, field: null, isGone: true, values: 'shown' }] })
+    expect((await now(gone.id)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, answered: [], changes: [{ receipt: gone.receipt, record: gone.invoiceId, field: null, isGone: true, values: 'shown' }] })
     readsGet = null
   })
 
   test('a stop of the system holds the question back too', async () => {
     const { id } = await waits()
     const { body } = await call(program, operator, 'POST', '/api/v1/areas/finance/stops', { covers: 'connection', id: 'ledgerly', form: 'pause', reason: 'Odd amounts.' })
-    expect((await now(id)).body).toEqual({ kind: 'cannot_tell', why: 'stopped', at, changes: [], isCut: false })
+    expect((await now(id)).body).toEqual({ kind: 'cannot_tell', why: 'stopped', at, changes: [], isCut: false, answered: null })
     expect(calls).toEqual([])
     expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${body.stop.stopId}`, { reason: 'They are right.' })).status).toBeLessThan(300)
   })

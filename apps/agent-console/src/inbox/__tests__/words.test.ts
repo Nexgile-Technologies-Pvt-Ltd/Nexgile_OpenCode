@@ -47,6 +47,7 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
   expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')
   expect([askerOf(en, 'said-no', NAMES), askerOf(de, 'said-no', NAMES)]).toEqual(['Somebody whom this is about has said no to what agents do with them.', 'Jemand, um den es hier geht, hat Nein dazu gesagt, was Agenten mit ihm tun.'])
+  expect(askerOf(en, 'answered-check', NAMES)).toStartWith('Somebody else has answered the customer already')
   expect([askerOf(en, 'system-check', NAMES), askerOf(de, 'system-check', NAMES)]).toEqual(['Before this change, a person always says yes first.', 'Vor dieser Änderung sagt immer zuerst ein Mensch Ja.'])
   expect(askerOf(de, 'taken-back-check', NAMES)).toStartWith('Ein Mensch muss')
 })
