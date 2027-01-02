@@ -59,6 +59,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^Counted over all days: the time in this query chooses only (the order of the lines|which lines there are|the order of the lines and which lines there are), and (".+") ha(?:s|ve) none here\.$/,
     read: ([, , numbers], language) => ({ numbers: quotedList(numbers!, language) }),
   },
+  {
+    key: ([, , what]) => (what === 'the order of the lines' ? 'dataAnswer.says.orderedByAllDays' : 'dataAnswer.says.linesByAllDays'), isBeside: true,
+    is: /^Counted over all days: (".+") decides? (the order of the lines|which lines there are|the order of the lines and which lines there are) by all days, and what is shown has a time\.$/,
+    read: ([, numbers], language) => ({ numbers: quotedList(numbers!, language) }),
+  },
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
   { key: 'dataAnswer.says.leftOutWith', is: /^Not counted here: rows of "(.+?)" that have (".+")\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.leftOutYes', is: /^Not counted here: rows of "(.+?)" where (".+") is yes\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },

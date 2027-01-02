@@ -2,7 +2,7 @@
  * "How many claims came within 14 days after the order had left us?" counted as all claims, and "L-20: pieces in stock?" as the whole stock: a small model leaves out a condition now and then, and the
  * number looks right (#2478). What a question says in digits is found again in the query, or in the line of the map about a number of the company that the query uses.
  */
-import { plainDigits } from '@nexgile/shared/databases/given-numbers'
+import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
 
 /** `L-20`, `C4711`, `INV-2026-001`. Not the quarter, the half, the week or the year of somebody who counts in such, and no "B2B". */
 const A_CODE = /(?<![\p{L}\p{N}._-])(?!(?:[qhtsw]|[kcs]w|[fgc][yj])[-_]?\d)\p{L}{1,6}(?:[-_]\d|\d\d)[\p{L}\p{N}]*(?:[-_][\p{L}\p{N}]+)*/giu
@@ -27,6 +27,10 @@ export function notWritten(asked: string, query: string, lines: readonly string[
   for (const [is, pattern] of [['code', A_CODE], ['number', A_LONG_NUMBER]] as const) {
     for (const [said] of question.matchAll(pattern)) if (![...digitsIn(said)].every((one) => written.has(one))) return { said, is }
   }
+  // "above 2 million" is 2000000 in the query. What a number of the company counts for each thousand can stand in its line in words
+  const given = new GivenNumbers().text(lines.join('\n'))
+  for (const [one] of query.matchAll(/\d+(?:\.\d+)?/g)) given.number(one)
+  for (const { written: said, values } of writtenShort(question)) if (!values.some(given.gave)) return { said, is: 'number' }
   // the days of a query can be worked out already: `during('2026-07-05 to 2026-12-31')` are the last 180 days
   const days = [today, ...(query.match(/\d{4}-\d\d-\d\d/g) ?? [])].map(dayOf).filter(Number.isFinite)
   const spans = days.flatMap((one, at) => days.slice(at + 1).map((other) => Math.abs(one - other)))
@@ -40,3 +44,10 @@ export function notWritten(asked: string, query: string, lines: readonly string[
   }
   return null
 }
+
+/**
+ * "For which regions is the turnover above a million?" and for none of them: no line comes back, and "none" is the answer. A model that only reads that there is no number leaves the condition out and
+ * shows all of them, or says that the sources know nothing about it. Empty: nothing in the statement chooses among lines.
+ */
+export const noneFits = (statement: string, count: string): string => (!/\bhaving\b/i.test(statement.replace(/'(?:[^']|'')*'/g, "''")) ? ''
+  : ` No line passes HAVING, and that can be the answer: there is none. When each condition says what the question says, also in the unit of its number, ${count}, and say in unit what one line stands for, such as "regions": the card then says 0. Never leave the condition out in place of that: the card would show those that do not fit.`)

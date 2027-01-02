@@ -79,6 +79,15 @@ describe('what gives a number', () => {
     expect(given.notGiven('Do you mean the last 30 days?')).toEqual([]);
     expect([given.notGiven('In the last 30 days it was so.'), given.notGiven('In the last 90 days it was so.'), given.notGiven('Are there 31 customers?')]).toEqual([['30'], [], ['31']]);
   });
+  test('a part of a million gives that part, and the whole as it did before', () => {
+    for (const [said, value] of [
+      ['more than half a million euros', 500_000], ['mehr als eine halbe Million Euro', 500_000], ['plus d’un demi-million d’euros', 500_000], ['más de medio millón', 500_000], ['a quarter of a million', 250_000], ['eine viertel Million', 250_000], ['three quarters of a million', 750_000],
+      ['drei viertel Millionen', 750_000], ['one and a half million', 1_500_000], ['anderthalb Millionen', 1_500_000], ['un million et demi', 1_500_000], ['2 millions et demi', 2_500_000], ['un millón y medio', 1_500_000], ['mezzo milione di euro', 500_000], ['meio milhão de euros', 500_000], ['1 millón', 1_000_000], ['un milione', 1_000_000], ['half a billion', 500_000_000],
+    ] as const) expect([said, new GivenNumbers().text(said).gave(value)]).toEqual([said, true]);
+    expect([500_000, 250_000, 1_500_000].map(new GivenNumbers().text('more than a million').gave)).toEqual([false, false, false]);
+    expect(new GivenNumbers().text('half of the 3 million orders').gave(1_500_000)).toBe(false);
+    expect(new GivenNumbers().text('half a million').gave(1_000_000)).toBe(true);
+  });
   test('"5,000" gives five thousand and not five', () => { expect(given.notGiven('5')).toEqual(['5']); });
   test('nothing was given: no number, and everything else', () => {
     expect(new GivenNumbers().notGiven('There are 3 customers.')).toEqual(['3']);

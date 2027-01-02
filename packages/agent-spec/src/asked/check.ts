@@ -19,8 +19,8 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
-import { withoutDoubleSums, withOwnCounts } from './sums.ts'
+import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
+import { withNamesInHaving, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { inOwnWords } from './in-titles.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
@@ -169,14 +169,14 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
-  const query = withoutDoubleSums(parsed.query, askable)
+  const query = withoutDoubleSums(withNamesInHaving(parsed.query), askable)
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
   const allDays = ofAllDays(checked.question, askable)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...chosenBy(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {

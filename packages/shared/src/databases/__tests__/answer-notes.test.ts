@@ -171,6 +171,14 @@ describe('a card', () => {
     expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['Counted over all days: Turnover and Claims. The period in the question only decides the order of the rows.', lines]);
     expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
   });
+  it('has beside the number that all days decided which rows stand here, or their order, and only what is shown has a time', () => {
+    const by = (what: string) => `Counted over all days: "Turnover" and "Claims" decide ${what} by all days, and what is shown has a time.`;
+    const all = ['the order of the lines', 'which lines there are', 'the order of the lines and which lines there are'].map(by);
+    expect([...all, 'Counted over all days: "Turnover" decides which lines there are by all days, and what is shown has a time.'].map(isKnownNote)).toEqual([true, true, true, true]);
+    const lines = 'Which rows stand here goes by all days: Turnover and Claims. Only what is shown is of the period in the question.';
+    expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['The order of the rows goes by all days: Turnover and Claims. Only what is shown is of the period in the question.', lines]);
+    expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
+  });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');
     expect(cardOf([])).not.toHaveProperty('says');

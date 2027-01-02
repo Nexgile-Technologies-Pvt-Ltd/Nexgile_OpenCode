@@ -833,6 +833,35 @@ describe('a model that gives up before it has tried', () => {
     // over, so that the tests behind this one have the map that they know
     await w.change('number/large-bills', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now).toISOString().slice(0, 10) } })
   })
+  test('no region is above what the question says: the model hears that none is an answer, and the card says 0 and not all of them', async () => {
+    const [chosen, all] = [" HAVING turnover > 90000000", ''].map((having) => `SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region${having}`)
+    const question = 'For which regions is the turnover above 90,000,000 euros?'
+    const counted = withMap({ query: chosen!, row: 'how_many', unit: 'regions' })
+    model.reset(first([withMap({ query: chosen!, row: 'all' })], [counted], [counted]))
+    expect((await ask(question)).answer!.card).toMatchObject({ kind: 'number', value: '0', unit: 'regions' })
+    expect(told()).toContain('No line passes HAVING, and that can be the answer: there is none.')
+    expect(told()).toContain('send the same query again with row: how_many')
+    // who leaves the condition out is told where it stands, and who gives up after that hears that it is a question about the sources
+    model.reset(first([withMap({ query: chosen!, row: 'all' })], [withMap({ query: all!, row: 'all' })], [cannot('other')], [counted], [counted]))
+    expect((await ask(`${question} Please.`)).answer!.card).toMatchObject({ value: '0' })
+    expect(told()).toContain('The question says "90,000,000", and query never uses it')
+    expect(told()).toContain('Write it into WHERE too, or into HAVING when a number of each line is held against it.')
+    expect(told()).toMatch(/The question names what stands in the sources: \w+ is in the map/)
+    // a query that chooses nothing among its lines, and has none, says what it said before
+    model.reset(first([withMap({ query: "SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no WHERE region = 'Nowhere' GROUP BY region", row: 'all' })], [cannot('missing')]))
+    await ask('What is the turnover of each region that is called Nowhere?')
+    expect(told()).not.toContain('No line passes HAVING')
+  })
+  test('all days choose the regions, and only what is shown has a time: the model is told once, and the card says it', async () => {
+    const of = (having: string) => withMap({ query: `SELECT region, turnover FILTER (WHERE during('2026')) AS bought FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region HAVING ${having} > 1`, row: 'all' })
+    const all = 'Counted over all days: "Turnover" decides which lines there are by all days, and what is shown has a time.'
+    model.reset(first([of('turnover')], [of('turnover')]))
+    expect((await ask('Which regions had a turnover above 1 euro in 2026?')).answer!.card!.says).toEqual([all])
+    expect(told()).toContain(`${all} A time behind a number in SELECT holds for that one alone. Put it into WHERE of the query itself too`)
+    model.reset(first([of('bought')]))
+    expect((await ask('Which regions had a turnover of more than 1 euro in 2026?')).answer!.card).not.toHaveProperty('says')
+    expect(model.asked).toHaveLength(1)
+  })
   test('a single day for a number that counts over many days: the model is told once', async () => {
     await w.write('number/lately', { title: 'Sent lately', description: 'Bills of the 90 days that end with the day on which we count.', object: 'invoice', formula: 'count()', day: 'sent_on' })
     await w.approve('number/lately')

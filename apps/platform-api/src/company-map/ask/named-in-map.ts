@@ -66,6 +66,17 @@ export function callsNumber(told: string, number: string, question: string): boo
   return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && own.every((one) => said.some((word) => isSame(one, word))))
 }
 
+/** The number of the company that a question calls by one of its names, such as "For which regions is the turnover above a million?". Null: none of them. */
+export function numberAsked(told: string, question: string): string | null {
+  let isNumber = false
+  for (const line of told.split('\n')) {
+    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
+    const name = isNumber ? /^- ([\p{L}\p{N}_]+)/u.exec(line)?.[1] : undefined
+    if (name !== undefined && callsNumber(line, name, question)) return name
+  }
+  return null
+}
+
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
   const said = wordsOf(question)

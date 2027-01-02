@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -60,6 +60,10 @@ test('a question calls a number by any of its names, also by one of a single wor
   for (const question of ['Who has more overdue than their limit allows?', 'How much late money do we have?', 'Overdue?']) expect([question, called(question)]).toEqual([question, true])
   for (const question of ['How many customers owe us more than their credit limit?', 'money', '']) expect([question, called(question)]).toEqual([question, false])
   expect([called('How many claims?', 'claims'), called('What do they owe?', 'nothing')]).toEqual([true, false])
+})
+test('knows the number of the company that a question calls, and takes no column for one', () => {
+  for (const [question, number] of [['For which regions is the turnover above 1 million euros?', 'turnover'], ['Our turnover by country', 'turnover'], ['open claims', 'open_claims']] as const) expect([question, numberAsked(TOLD, question)]).toEqual([question, number])
+  for (const question of ['In which state are we?', 'Write a poem', '']) expect([question, numberAsked(TOLD, question)]).toEqual([question, null])
 })
 const OF_ORDERS = 'SELECT turnover FROM order o WHERE EXISTS (SELECT 1 FROM claim c WHERE c.order_ref = o.order_no AND c.closed_at IS NULL)'
 const OF_CUSTOMERS = 'SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM claim t WHERE t.client_id = c.id AND is_missing(t.closed_at))'

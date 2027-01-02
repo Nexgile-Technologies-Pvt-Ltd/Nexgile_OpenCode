@@ -76,7 +76,7 @@ function isOfSomeDay({ where, tables, keys, columns, having, across }: CheckedQu
     || (across?.asked ?? []).some(({ wanted }) => wanted.where !== null && columnsOf(beyondMissing(wanted.where.expr)).some(([object, field]) => isDay(overThings?.map.objects[object!]?.fields[field!])))
 }
 /** The numbers of a question that have a day of their own, and so are another number in each month. */
-const withDays = ({ used }: CheckedQuestion, { numbers, overThings }: Askable): Array<Pick<AskableNumber, 'title' | 'written'>> => used.numbers.flatMap((id): Array<Pick<AskableNumber, 'title' | 'written'>> => {
+const withDays = ({ used }: CheckedQuestion, { numbers, overThings }: Askable): Array<Pick<AskableNumber, 'id' | 'name' | 'title' | 'written'>> => used.numbers.flatMap((id): Array<Pick<AskableNumber, 'id' | 'name' | 'title' | 'written'>> => {
   const one = numbers.find((number) => number.id === id)
   if (one) return one.day === null ? [] : [one]
   const over = overThings?.numbers.find((number) => number.id === id)
@@ -126,6 +126,32 @@ function orderedByOtherDays(question: CheckedQuestion, askable: Askable): string
   if (!by.some(Boolean) || titles.length === 0) return null
   const what = [by[0] && 'the order of the lines', by[1] && 'which lines there are'].filter(Boolean).join(' and ')
   return `${COUNTED_ALWAYS}: the time in this query chooses only ${what}, and ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'has' : 'have'} none here.`
+}
+/** A time in the words of a query: `during('2026-12')`, or a day beside a column. */
+const namesDays = (expr: AskedExpr | null): boolean => expr !== null && insideAll(expr).some((part) => (part.kind === 'call' && part.name === 'during') || part.kind === 'day' || (part.kind === 'text' && /^\d{4}-\d\d/.test(part.value)))
+/**
+ * The same the other way round: "For which regions is the turnover of December above a million?" with December only behind the number that is shown, `SELECT region, turnover FILTER (WHERE
+ * during('2026-12')) … HAVING turnover > 1000000`. Each region stands there that ever sold so much, beside a December that is far below (#2478).
+ */
+export function byAllDays({ items, where, having, orderBy }: AskedQuery, question: CheckedQuestion, askable: Askable): string[] {
+  if (namesDays(where)) return []
+  const dated = withDays(question, askable).filter(({ written }) => !written.where?.includes('today()'))
+  /** The numbers in these expressions. `isOf`: those with a time behind them, or those without any. */
+  const inThese = (of: readonly AskedExpr[], isOf: 'days' | 'all'): string[] => of.flatMap(insideAll).flatMap((part) => {
+    const only = part.kind === 'call' ? part.only : null
+    const name = part.kind === 'name' && part.table === null ? part.name : calledIn(part)
+    return name === null || namesDays(only) !== (isOf === 'days') ? [] : dated.filter((one) => [one.id, one.name, one.title].some((own) => own.toLowerCase() === name.toLowerCase())).map(({ title }) => title)
+  })
+  const shown = items.map(({ expr }) => expr)
+  const [ofDays, ofAll] = [inThese(shown, 'days'), inThese(shown, 'all')]
+  // a name that stands behind AS is what it names: ORDER BY goes by the column then
+  const named = new Set(items.flatMap(({ as }) => (as === null ? [] : [as.toLowerCase()])))
+  const places = [orderBy.flatMap(({ expr }) => (expr.kind === 'name' && named.has(expr.name.toLowerCase()) ? [] : [expr])), having === null ? [] : [having]]
+  const [orders, chooses] = places.map((of) => inThese(of, 'all').filter((title) => ofDays.includes(title) && !ofAll.includes(title)))
+  const titles = [...new Set([...orders!, ...chooses!])]
+  if (titles.length === 0) return []
+  const what = [orders!.length > 0 && 'the order of the lines', chooses!.length > 0 && 'which lines there are'].filter(Boolean).join(' and ')
+  return [`${COUNTED_ALWAYS}: ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'decides' : 'decide'} ${what} by all days, and what is shown has a time.`]
 }
 
 /** With this begins the note of an answer that counts numbers of a source, of which one customer can have two. */
