@@ -18,9 +18,10 @@ addresses:
   site: https://${settings.site}.my.salesforce.com
 # a lead becomes a customer, and a template gets its values, only in the older interface. The token is the session there
 soap: { docs: "https://developer.salesforce.com/docs/platform/api/guide/sforce-api-oauth-and-connected-apps.html", space: "urn:partner.soap.sforce.com", session: [SessionHeader, sessionId] }
-# 25 requests at once that take longer than 20 seconds, and a number for each day that goes by the licences
+# 25 requests at once that take longer than 20 seconds, and a number for 24 hours that goes by the licences and holds for all programs of the company together
 # (https://developer.salesforce.com/docs/atlas.en-us.salesforce_app_limits_cheatsheet.meta/salesforce_app_limits_cheatsheet/salesforce_app_limits_platform_api.htm)
-pace: { at_once: 5 }
+# Each answer of the REST interface says how many of them are used: "Sforce-Limit-Info: api-usage=10018/100000" (https://developer.salesforce.com/docs/platform/api-rest/guide/headers-api-usage.html)
+pace: { at_once: 5, says_day: { header: Sforce-Limit-Info, name: api-usage } }
 
 sign_in:
   # every app needs "refresh_token": without it, an access ends with the session, and nobody can renew it

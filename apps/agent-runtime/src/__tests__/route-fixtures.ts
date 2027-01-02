@@ -845,6 +845,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'proofs.clean_up': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/checks-of-everything/database/none/clean-up', body: { id: crypto.randomUUID() } }) },
   'proofs.file': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/checks-of-everything/database/none/${crypto.randomUUID()}/file` }) },
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
+  'connections.calls': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/calls` }) },
   // of a connection that leads to no database: `connection-tables.integration.ts` has one that does
   'connections.questions': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions` }) },
   'connections.questions.table': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await sameConnection(program)}/questions/table?place=trade.orders` }) },

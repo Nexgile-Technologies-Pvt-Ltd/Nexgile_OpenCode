@@ -54,6 +54,8 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'connection.day_used_up': 'studio.runtimes.trouble.connection.day_used_up',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
   'connection.secret_ends': 'studio.runtimes.trouble.connection.secret_ends',
+  'connection.share_nearly_used_up': 'studio.runtimes.trouble.connection.share_nearly_used_up',
+  'connection.share_used_up': 'studio.runtimes.trouble.connection.share_used_up',
   'content.harm': 'studio.runtimes.trouble.content.harm',
   'content.rule': 'studio.runtimes.trouble.content.rule',
   'event.refused': 'studio.runtimes.trouble.event.refused',

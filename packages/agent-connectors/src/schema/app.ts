@@ -34,6 +34,15 @@ const SettingSchema = z.strictObject({
   optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, in "own_server", in "own_tokens" and the address of such an interface, and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
+const DayHeaderSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,99}$/, 'Write the name of a header: "Sforce-Limit-Info".')
+/** Where a system says how many calls of the day the whole company has used. */
+const SaysDaySchema = z
+  .union([
+    z.strictObject({ header: DayHeaderSchema, name: z.string().regex(/^[\w-]{1,60}$/).describe('What stands before "=" in it: "api-usage" in "api-usage=10018/100000".') }),
+    z.strictObject({ all: DayHeaderSchema.describe('How many calls there are in a day.'), left: DayHeaderSchema.describe('How many of them are left.') }),
+  ])
+  .describe('The headers of each answer in which the system says how many calls the whole company has used of those that it takes in a day. The Runtime stops before the last ones and leaves them for the other programs of the company.')
+
 /** What a system counts by the address on the internet from which it is asked. */
 const TogetherSchema = z
   .strictObject({
@@ -603,7 +612,7 @@ export const AppDescriptionSchema = z
       })
       .describe('For the few calls that a system has only in SOAP 1.1, with "as: soap". The rest of it speaks JSON.')
       .optional(),
-    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional(), own_limit: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves in a shorter time, such as in a minute. When it asks for a pause with one of them, only its calls rest, and the others go on.').optional(), together: z.array(TogetherSchema).min(1).max(5).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
+    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional(), own_limit: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves in a shorter time, such as in a minute. When it asks for a pause with one of them, only its calls rest, and the others go on.').optional(), together: z.array(TogetherSchema).min(1).max(5).optional(), says_day: SaysDaySchema.optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ none: z.literal(true).describe('Nobody signs in: the system tells everybody the same and knows no account. Then there is no other way beside it, nothing has a right, nothing changes anything, and "account" is only a question.').optional(), key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account", or "none" when nobody does.' }),
     rights: z.record(line(500), RightSchema),
     acts_for: ActsForSchema.optional(),

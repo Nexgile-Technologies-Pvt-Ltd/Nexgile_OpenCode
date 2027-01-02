@@ -24,6 +24,7 @@ import { connectionProofRoutes } from './connection-proofs.ts'
 import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionChoiceRoutes } from './connection-choices.ts'
+import { connectionCallRoutes } from './connection-calls.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -132,6 +133,7 @@ export const ROUTES: readonly Route[] = [
   ...signInRoutes,
   ...meRoutes,
   ...connectionRoutes,
+  ...connectionCallRoutes,
   ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,

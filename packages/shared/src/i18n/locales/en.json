@@ -69623,6 +69623,8 @@
   "studio.runtimes.trouble.connection.day_used_up": "A business system takes no more calls today",
   "studio.runtimes.trouble.connection.refused": "A business system refuses the sign-in of its connection",
   "studio.runtimes.trouble.connection.secret_ends": "The secret of a connection ends soon, or has ended",
+  "studio.runtimes.trouble.connection.share_nearly_used_up": "The calls of a day for a business system are nearly used up",
+  "studio.runtimes.trouble.connection.share_used_up": "The calls of a day for a business system are used up",
   "studio.runtimes.trouble.content.harm": "A text that can hurt people",
   "studio.runtimes.trouble.content.rule": "A rule has found something in a text",
   "studio.runtimes.trouble.event.refused": "An event was refused",

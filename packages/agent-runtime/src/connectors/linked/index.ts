@@ -27,7 +27,7 @@ export interface LinkedConnection {
   /** Of a connection to SharePoint from which knowledge bases read: only these sites. Null: the settings name none. */
   sites: readonly string[] | null
 }
-export interface LinkedSystemsOptions extends Pick<HttpWayOptions, 'connectionOf' | 'fetch' | 'gates' | 'paces'> {
+export interface LinkedSystemsOptions extends Pick<HttpWayOptions, 'connectionOf' | 'fetch' | 'gates' | 'paces' | 'days'> {
   now?: () => Date
   /** Null: there is no such connection. */
   about(areaId: string, connection: string): Promise<LinkedConnection | null>

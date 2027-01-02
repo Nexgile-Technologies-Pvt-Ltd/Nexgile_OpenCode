@@ -7,7 +7,7 @@ import { CONTENT_SHAPES, type ContentShape } from '../../contracts/index.ts'
 import { branchProblem, repositoryProblem } from '../../git/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
 import type { SignInSettings } from '../http/sign-ins/index.ts'
-import { addressSchema, AuthoritySchema, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, AuthoritySchema, encryptionProblem, line, PerDaySchema, problemIn, TlsSchema } from '../settings.ts'
 
 export const GIT_SERVERS = ['github', 'gitlab', 'bitbucket', 'bitbucket_server', 'azure_devops', 'other'] as const
 export type GitServer = (typeof GIT_SERVERS)[number]
@@ -76,6 +76,8 @@ export const GitSettingsSchema = z
     at_once: z.int().min(1).max(200).optional(),
     /** Calls that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
+    /** Calls of the Runtime in a day at most. */
+    per_day: PerDaySchema.optional(),
   })
   .superRefine(({ server, url, tls, repositories, sign_in: signIn }, ctx) => {
     const issue = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', message, path })

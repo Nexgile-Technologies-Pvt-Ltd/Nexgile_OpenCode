@@ -23,7 +23,7 @@ const APPS = ['salesforce', 'sap', 'servicenow', 'dynamics']
 
 /** What a person types, for every field of every system. */
 const TYPED: Record<string, string> = {
-  host: 'db.acme.example', port: '5000', time_zone: 'Europe/Berlin', person_setting: 'app.person', most_seconds: '20', most_megabytes: '300', most_rows: '500', most_calls: '12', at_once: '3', services: '/sap/opu/odata/sap/API_SALES_ORDER_SRV\n/sap/opu/odata/sap/API_BUSINESS_PARTNER', client: '100', language: 'de', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
+  host: 'db.acme.example', port: '5000', time_zone: 'Europe/Berlin', person_setting: 'app.person', most_seconds: '20', most_megabytes: '300', most_rows: '500', most_calls: '12', per_day: '5000', kept_for_others: '25', at_once: '3', services: '/sap/opu/odata/sap/API_SALES_ORDER_SRV\n/sap/opu/odata/sap/API_BUSINESS_PARTNER', client: '100', language: 'de', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
   region: 'eu-central-1', cluster: 'asks', role: 'arn:aws:iam::123456789012:role/asks', token_url: 'https://id.acme.example/token', credentials_url: 'https://redshift.acme.example', sts_url: 'https://sts.acme.example', tenant: 'acme.example', sign_in_url: 'https://login.acme.example', service_name: 'MSSQLSvc/sql1.acme.example:1433',
 }
 const typed = (form: Form, way: string): Record<string, string> =>

@@ -50,7 +50,7 @@ test('the machine of the Runtime is no choice of a page', () => {
 
 test('a field with fields of its own, one with names and values, and one that is there or not', () => {
   const { fields, signIn } = httpForm()
-  expect(fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['url text', 'client_certificate yes', 'tls choice', 'ca long_text', 'openapi text', 'test_path text', 'at_once number', 'per_second number', 'number_header text'])
+  expect(fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['url text', 'client_certificate yes', 'tls choice', 'ca long_text', 'openapi text', 'test_path text', 'at_once number', 'per_second number', 'per_day number', 'number_header text'])
   const signed = signIn.find(({ way }) => way === 'oauth')!.fields.find(({ name }) => name === 'signed')!
   expect(signed).toMatchObject({ type: 'group', isRequired: false })
   expect(signed.fields!.map(({ name, type }) => `${name} ${type}`)).toEqual(['algorithm choice', 'key_id text', 'issuer text', 'subject text', 'audience text', 'seconds number', 'claims words', 'certificate_as choice', 'as choice'])
@@ -215,10 +215,10 @@ describe('a form that is filled in is right', () => {
   test('a ready connection with what its description asks for, and a worker with the secrets of its functions', () => {
     const [app] = formsOf('app')
     expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'channel', 'none', 'program', 'certificate', 'area', 'person', 'service_account'])
-    expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'asks_nobody list', 'at_once number', 'per_second number', 'number_header text', 'made_up text', 'tls choice', 'ca long_text'])
-    expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true), asks_nobody: undefined, ca: undefined })).toBeNull()
+    expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'asks_nobody list', 'at_once number', 'per_second number', 'per_day number', 'kept_for_others number', 'number_header text', 'made_up text', 'tls choice', 'ca long_text'])
+    expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true), asks_nobody: undefined, kept_for_others: undefined, ca: undefined })).toBeNull()
     // only what waits for a person in the catalogue can be let go without one
-    const github = (asks_nobody: string[]) => appSettingsProblem({ app: 'github', ...some(app!, { actions: ['find-issues', 'publish-release'], starts: ['issue-made'], made_up: 'http://127.0.0.1:4154', asks_nobody }, app!.signIn[0]!, true), ca: undefined })
+    const github = (asks_nobody: string[]) => appSettingsProblem({ app: 'github', ...some(app!, { actions: ['find-issues', 'publish-release'], starts: ['issue-made'], made_up: 'http://127.0.0.1:4154', asks_nobody }, app!.signIn[0]!, true), kept_for_others: undefined, ca: undefined })
     expect([github(['publish-release']), github(['find-issues'])]).toEqual([null, expect.stringContaining('Nobody is asked before "find-issues" anyway')])
     const [worker] = formsOf('worker')
     expect(worker!.fields).toEqual([{ name: 'functions', type: 'entries', isRequired: false, fields: [{ name: 'secrets', type: 'list', isRequired: true, least: 1, most: 20 }] }])

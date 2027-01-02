@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { type Act, useActWith } from '../../ui/act.tsx'
+import { Bar } from '../../ui/Bar.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CARD } from '../../ui/card.ts'
 import { dollarsIn } from '../../ui/dollars.ts'
@@ -98,7 +99,7 @@ function Running({ test: { done, pages, costUsd, mostUsd }, act, stop }: { test:
   return (
     <div data-running className="space-y-2 rounded-lg border border-subtle px-3 py-2 text-label">
       <p>{text}</p>
-      <progress aria-label={t('reads.well')} aria-valuetext={text} value={done} max={pages} className="h-2 w-full accent-(--accent-solid)" />
+      <Bar label={t('reads.well')} text={text} value={done} max={pages} />
       {mostUsd !== null && <p className="text-secondary">{t('reads.well.spent', { cost: dollarsIn(language, costUsd), most: dollarsIn(language, mostUsd) })}</p>}
       {stop && (
         <Button disabled={act.isBusy} onClick={stop}>

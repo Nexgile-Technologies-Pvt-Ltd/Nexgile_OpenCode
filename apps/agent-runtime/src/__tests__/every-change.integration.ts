@@ -173,7 +173,7 @@ const ON_THE_WAY: Record<string, string[]> = {
 }
 /** A question, a look or a try: afterwards everything is as it was. What it costs stands in the costs of the area. A page that broke in a browser stands in the log. */
 const ONLY_ASKS = new Set([
-  'actions.look', 'broken_pages.tell', 'case_sets.look', 'changes.check_seal', 'channels.test', 'checks.compare', 'checks.test', 'connections.check.account',
+  'actions.look', 'case_sets.look', 'changes.check_seal', 'channels.test', 'checks.compare', 'checks.test', 'connections.check.account',
   'connections.questions.draft', 'connections.questions.look', 'connections.test', 'connections.try', 'event_addresses.look', 'kept.look',
   'knowledge_bases.list_indexes', 'knowledge_bases.search', 'knowledge_bases.test_index', 'knowledge_facts.ask', 'knowledge_facts.look_at_graph',
   'knowledge_facts.test_graph', 'knowledge_groups.search', 'mcp_servers.for_package', 'mcp_servers.look', 'mcp_servers.look_again', 'memory.look',

@@ -32,6 +32,8 @@ export const TROUBLES = [
   'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
+  'connection.share_nearly_used_up',
+  'connection.share_used_up',
   'content.harm',
   'content.rule',
   'event.refused',

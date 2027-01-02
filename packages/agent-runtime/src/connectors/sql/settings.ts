@@ -9,7 +9,7 @@ import { isTimeZone, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { AwsSignInSchema } from '../http/sign-ins/settings.ts'
 import { MACHINE, PLAIN_MACHINE } from '../machine.ts'
 import { isService } from './apps/service-path.ts'
-import { AuthoritySchema, addressSchema, line as wordSchema, problemIn, TlsSchema } from '../settings.ts'
+import { AuthoritySchema, addressSchema, KeptForOthersSchema, line as wordSchema, PerDaySchema, problemIn, TlsSchema } from '../settings.ts'
 
 /** The limits of one question at a warehouse when nothing is written. */
 export const MOST_SECONDS = 20
@@ -215,10 +215,10 @@ const DynamoSettings = z.strictObject({
 
 /**
  * Systems that are no database (apps/, ACR-8). They are asked over HTTPS, and each call takes a part of what the company may send them in a day. `most_calls`: of one
- * question, its counts among them. One that needs more is refused before.
+ * question, its counts among them. One that needs more is refused before. `per_day`: of all questions of a day together, and what comes after them waits.
  */
 export const MOST_CALLS_OF_A_QUESTION = 20
-const ofApps = { most_calls: z.int().min(1).max(MOST_CALLS_OF_A_QUESTION).meta({ usual: MOST_CALLS_OF_A_QUESTION }).optional(), most_seconds: mostSeconds, ...mostRows, ...overHttps }
+const ofApps = { most_calls: z.int().min(1).max(MOST_CALLS_OF_A_QUESTION).meta({ usual: MOST_CALLS_OF_A_QUESTION }).optional(), per_day: PerDaySchema.optional(), most_seconds: mostSeconds, ...mostRows, ...overHttps }
 const SalesforceSettings = z.strictObject({
   system: z.literal('salesforce'),
   host: machine.describe('The address of your organisation at Salesforce, such as acme.my.salesforce.com.'),
@@ -226,6 +226,8 @@ const SalesforceSettings = z.strictObject({
   sign_in: z.enum(['oauth']).optional(),
   client_id: wordSchema.describe('The consumer key of the app that you have made there.'),
   ...ofApps,
+  /** Salesforce says with each answer how many calls of the day the whole organisation has used. */
+  kept_for_others: KeptForOthersSchema.optional(),
 })
 const SERVICES = /[\s,]+/
 /** One in each line, or with commas. */

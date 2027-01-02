@@ -2,6 +2,7 @@
 import { ON_FROM_THE_START, PART_FROM_START } from '@nexgile/agent-spec/parts'
 import { useId } from 'react'
 import { useTexts } from '../../state/console.tsx'
+import { Bar } from '../../ui/Bar.tsx'
 import { titleOf } from '../title.ts'
 import { type PartNow, titlesOf } from '../words.ts'
 
@@ -22,7 +23,7 @@ export function FromStart({ all, began }: { all: ReadonlyMap<string, PartNow>; b
       <p>
         {t('newParts.start.which', { count: first.length, parts: titlesOf(texts, first) })} {began.length > 0 ? t('newParts.start.began', { count: began.length }) : t('newParts.start.none')}
       </p>
-      <progress aria-label={t('newParts.start.count', { count: first.length, all: all.size })} value={first.length} max={Math.max(all.size, 1)} className="block h-2 w-full accent-(--accent-solid)" />
+      <Bar label={t('newParts.start.count', { count: first.length, all: all.size })} value={first.length} max={all.size} />
       <p className="text-label text-secondary">
         {t('newParts.start.count', { count: first.length, all: all.size })} · {since === null ? t('newParts.start.prepared') : t('newParts.start.since', { release: since })}
       </p>

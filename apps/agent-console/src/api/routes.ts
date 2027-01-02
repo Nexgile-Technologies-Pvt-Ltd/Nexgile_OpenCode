@@ -1256,6 +1256,41 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** How many calls a connection made today and on the days before, by the clock of the area, which workflows made those of today, how many it may make in a day, and what the system said last about the calls of the whole company. It is counted for a system that is called over HTTP. A call that began in the last seconds can be missing. */
+  'connections.calls': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      isCounted: boolean
+      perDay: number | null
+      keptForOthers: number | null
+      company: {
+        used: number
+        all: number
+        at: string
+      } | null
+      days: Array<{
+        day: string
+        calls: number
+        company: {
+          used: number
+          all: number
+          at: string
+        } | null
+      }>
+      today: Array<{
+        package: string | null
+        workflow: string | null
+        title: string | null
+        calls: number
+      }>
+    }
+  }
   /** The names of packages behind which the area has several connections: which ones, where each leads, who may choose it, and the one that a start without a choice gets. With what a form for a new choice offers. An administrator changes them with `settings.set`. */
   'connection_choices.list': {
     params: {
@@ -36837,6 +36872,7 @@ connections.list 1connections boua
 .put_secret =3secret a
 .set_secret_end =4end a
 .end_old_secret !4old a
+.calls 3* boua
 connection_choices.list 1connection-choices boua
 secrets.list 1secrets boua
 .make +2 a

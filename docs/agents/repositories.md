@@ -31,7 +31,7 @@ secret: { env: GIT_TOKEN }   # or `stored`: an administrator gives it on the pag
 | `hide` | What no push holds: `card`, `iban`, `us_ssn` and `secret`, when nothing is written. A repository keeps for good what was once in it, so such a push is refused, and nothing is replaced by a sign |
 | `author_email` | The address behind the name of the agent in its commits |
 | `sign_in` | `token` (usual), `{ basic: { user: … } }`, `{ app: { app_id: …, installation_id: … } }` for an app of GitHub, or `none` for repositories that everybody reads. With `none`, nothing is pushed |
-| `tls`, `ca`, `at_once`, `per_second` | As for [every other connection](connections.md) |
+| `tls`, `ca`, `at_once`, `per_second`, `per_day` | As for [every other connection](connections.md#the-calls-of-a-day) |
 
 Give the token only the repositories that stand here, with the right to write contents and pull requests, and to read issues and checks. An app of GitHub
 is better than a token of a person: each access holds for an hour, and what agents do stands there under the name of the app.

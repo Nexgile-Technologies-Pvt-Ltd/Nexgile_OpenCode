@@ -33,7 +33,13 @@ export type AnswerClock = 'working_days' | 'working_hours'
 
 /** How the time of an answer runs in an area. Whoever asks works out with it when the time is over. */
 export interface RunsTime {
-  /** Without it, as where nobody has said when people work. */
+  /**
+   * Without it, as where nobody has said when people work.
+   *
+   * - Repeat: only reads.
+   * - Restart: the same answer, as long as nobody has changed the hours in between.
+   * - Cancel: does not concern it.
+   */
   times?(areaId: string, clock: AnswerClock | undefined): { later(from: Date, ms: number): Date; between(from: Date, to: Date): number; middle(from: Date, to: Date): Date }
 }
 

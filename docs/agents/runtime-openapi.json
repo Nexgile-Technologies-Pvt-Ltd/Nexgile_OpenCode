@@ -10296,6 +10296,275 @@
         "x-feature": "connections"
       }
     },
+    "/api/v1/areas/{area}/connections/{connection}/calls": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "connections.calls",
+        "summary": "How many calls a connection made today and on the days before, by the clock of the area, which workflows made those of today, how many it may make in a day, and what the system said last about the calls of the whole company. It is counted for a system that is called over HTTP. A call that began in the last seconds can be missing.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has the part \"connections\" or \"a2a\" or \"mcp\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "isCounted": {
+                      "type": "boolean"
+                    },
+                    "perDay": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "keptForOthers": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "company": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "used": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "all": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "used",
+                        "all",
+                        "at"
+                      ]
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "calls": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "company": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "used": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "all": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "used",
+                              "all",
+                              "at"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "calls",
+                          "company"
+                        ]
+                      }
+                    },
+                    "today": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "workflow": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "calls": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "workflow",
+                          "title",
+                          "calls"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "timeZone",
+                    "isCounted",
+                    "perDay",
+                    "keptForOthers",
+                    "company",
+                    "days",
+                    "today"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": [
+          "connections",
+          "a2a",
+          "mcp"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/connection-choices": {
       "get": {
         "tags": [
