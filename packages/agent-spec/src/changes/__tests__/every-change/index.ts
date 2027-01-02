@@ -2,8 +2,9 @@
 import { INFORMATION_CLASSES } from '../../../classes/schemes.ts'
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type Link, type MapThing, type MapWord, type PackageJudge, type PackageNumber, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, type AgentPackage, type Link, type MapThing, type MapWord, type PackageJudge, type PackageNumber, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
+import { canFit } from './fits.ts'
 
 type Path = (string | number)[]
 export interface OneChange {
@@ -143,12 +144,8 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   }
 }
 
-/** Whether the format allows it. The step that changed is read first: most changes are refused there, and reading a whole flow takes forty times as long. */
-function isAllowed(part: PartName, path: Path, next: unknown): boolean {
-  // the last step can be the one that is gone
-  const step = part === 'workflows' && path[0] === 'steps' && path.length > 1 ? (next as Workflow).steps[path[1] as number] : undefined
-  return (step === undefined || StepSchema.safeParse(step).success) && readPart(PACKAGE_PARTS[part].schema, next).ok
-}
+/** Whether the format allows it. */
+const isAllowed = (part: PartName, path: Path, next: unknown): boolean => canFit(PACKAGE_PARTS[part].schema, path, next) && readPart(PACKAGE_PARTS[part].schema, next).ok
 
 /** One text each, without fields: `largerChanges` has them. */
 const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates', 'tables'])
