@@ -290,6 +290,11 @@ these conditions beside it stays what is open today, so the model is told to cou
 | Only what came on that one day: `during(written_at, '2026-11-30') AND (closed_at IS NULL OR …)` | 4 open claims in place of 70 | The model hears once that what was there before is missing. The card says it when the model stays with it |
 | One `CASE` with a `WHEN` for the end of each month. A row counts in the first one that fits, and a claim that was open through three months belongs to all of them | 47, 45, 41 in place of 47, 50, 46 | Refused, with the columns that count it |
 | One number for "more than three months ago?" | 47 | The model hears once that this day is held against now, and gives both |
+| Both numbers, and "now" without a condition: every claim that there ever was | 1,884 beside 47 | The model hears once that "now" is only what has not ended |
+| Each month with the claims that were written in it and closed in a later one, or the claims of that one day for "open on 1 October" | 80 in place of 47 | The question calls a number of today for another time, and no day on which something ended is looked at. The model hears once how it is counted |
+| The last day of a month in both conditions: `written_at < '2026-01-31' AND (closed_at IS NULL OR closed_at >= '2026-01-31')` | 46, the evening before | The model hears once that the first day of the next month belongs in both |
+| Two days beside each other: `created_on < '2026-01-01' AND (… OR last_day_of_sale >= '2025-12-31')` | 9,236 in place of 9,234 | The model hears once that this is what was there at any time of that day, and not when it was over |
+| One column as the first day and as the last one: `closes_on < '2026-10-02' AND (closes_on IS NULL OR closes_on >= '2026-10-02')` | 0 | Refused: no row can be both |
 | "It exists only for today. What shall I compare instead?" | No number | The model hears once that both days stand in the map |
 | A state with everything after that day: `closes_on > '2026-09-30'` for "at the end of September" | What is open today | Nobody knows it, as with any state. For "that close after September" it is right, and nothing is said |
 

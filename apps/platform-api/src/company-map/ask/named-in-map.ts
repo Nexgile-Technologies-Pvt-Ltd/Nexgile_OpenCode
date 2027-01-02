@@ -66,13 +66,15 @@ export function numberInMap(told: string, tables: readonly TableNames[], questio
   return found && { title: found.title, line: found.line, name: found.name }
 }
 
-/** Whether a question calls a number of the map by one of its names, also by one of a single word, such as "overdue". */
-export function callsNumber(told: string, number: string, question: string): boolean {
+/** Whether a question calls a number of the map by one of its names, also by one of a single word, such as "overdue". `things`: the names of the tables that do not count as its name. */
+export function callsNumber(told: string, number: string, question: string, things: readonly TableNames[] = []): boolean {
   const said = wordsOf(question)
   const line = told.split('\n').find((one) => one.startsWith(`- ${number} (`) || one.startsWith(`- ${number}:`)) ?? ''
   const [, title = '', also = ''] = /^- [\p{L}\p{N}_]+(?: \([^)]*\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line) ?? []
-  return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && own.every((one) => said.some((word) => isSame(one, word))))
+  return [number.replaceAll('_', ' '), title, ...also.split(', ')].map(wordsOf).some((own) => own.length > 0 && !(own.length === 1 && isThing(things, own[0]!)) && own.every((one) => said.some((word) => isSame(one, word))))
 }
+
+const isThing = (tables: readonly TableNames[], word: string): boolean => tables.some(({ words }) => words.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, word) }))
 
 /** The number of the company that a question calls by one of its names, such as "For which regions is the turnover above a million?". Null: none of them. */
 export function numberAsked(told: string, question: string): string | null {
@@ -271,7 +273,7 @@ const HOW_MANY = /(?<![\p{L}\p{M}])(?:how many|(?:the )?number of|wie ?viele?n?|
 /** A small model took "Active customers" for "How many active contracts do we have?": 986 in place of 1,175, and nothing was said (#2481). `unit`: what the number counts. Null: it counts what is asked for, or one of the two is no table of the map. */
 export function countsOtherThan(tables: readonly TableNames[], question: string, unit: string | null): { said: string; wanted: string; counted: string } | null {
   const words = HOW_MANY.exec(question.normalize('NFC'))?.[1]?.trim().split(/\s+/) ?? []
-  const isTable = (word: string): boolean => { const own = wordsOf(word); return own.length === 1 && tables.some(({ words: called }) => called.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, own[0]!) })) }
+  const isTable = (word: string): boolean => { const own = wordsOf(word); return own.length === 1 && isThing(tables, own[0]!) }
   const at = words.findIndex(isTable)
   // of "customer contracts" the second one is counted, and nothing of the kind stands in "customers ordered": what people count has its plural there
   const next = words[at + 1]

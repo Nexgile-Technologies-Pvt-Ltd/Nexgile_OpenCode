@@ -443,19 +443,23 @@ Written by hand: what was built or repaired between two measurements, and what i
 | Before | 3 | 4 | 4 | 1 refused |
 | After, in one run | 9 | 0 | 0 | 2 refused, and 1 with a sentence on the card |
 
-One run of twelve questions says little. Three more on the same code gave fewer right ones, and three wrong numbers without a word. After a repair of each of them, three runs again:
+One run of twelve questions says little. Three more on the same code gave fewer right ones, and three wrong numbers without a word. Each of them was repaired, and the runs after that found more, until three runs had none left:
 
 | Three runs of the twelve | Right, of 27 | Wrong without a word | A wrong one with a sentence | No number, though it can be counted | What nobody can know, of 9 |
 | --- | --- | --- | --- | --- | --- |
 | `7a6fab12db` | 22 | 3 | 1 | 1 | 8 refused, and 1 with a sentence |
-| With the six repairs below | @R | @W | @S | @N | @U |
+| With the repairs below | 25 | 0 | 0 | 2, one of them with eleven of the twelve months | 6 refused, and 3 with a sentence |
 
-- **A pair of brackets** was missing in "overdue on 1 December": 3,540,597.96 EUR. AND binds before OR, so everything that is unpaid counted. Now such a query is refused before a source is asked, in every question.
+- **A pair of brackets** was missing in "overdue on 1 December": 3,540,597.96 EUR. AND binds before OR, so everything that is unpaid counted. Now it is refused before a source is asked, in every question.
 - **Only what came on that one day**: 4 open claims in place of 70, and 56 customers in place of 9,063.
 - **One CASE for all months**: a claim that was open through three months stood in the first one only.
 - **"More than three months ago?"** came as one number, or the model asked what it should compare instead.
 - **`count(*)` in our own hint** became the letters about claims, and not the claims: 52 in place of 47 in January. The hint names what the number counts now.
 - **A state after that day**: the open opportunities that close after September, for what was open at its end.
+- **The same day as the first one and the last one**: 0 open opportunities, because no row can close before a day and after it. Now that is refused.
+- **"Now" as everything there ever was**: 1,884 claims beside the 47 of three months ago, where 82 are open.
+- **The last day of a month** in both conditions is the evening before it, 46 in place of 47 in January. And a day that counts on both sides gave 9,236 products in place of 9,234.
+- **Our own new hint misled too.** It told "How many active customers did we have in France on 31 December 2026?" how customers are counted for a day: 1,873 in place of 775 in one of three runs, and no answer in another one. It is silent now when only the name of a thing stands in the question, or a longer name of another number. The 100 questions were 92 and 97 before that, and 97 and 95 after it, as many as on `f8cb4e7f6`. Together with the repairs of #2557 one run gave 98.
 
 - **"Open claims" is how things are today.** With the end of June beside it, 0 came, where 52 had been open. The line of such a number says now how it reads for another day: what had begun by then and had not ended.
 - **A stage and a mark have no day.** What the open opportunities were worth in September stands in no source, and 0 EUR came for it. Now it is refused. "How many key accounts did we have a year ago?" gets those of today, and the card says that this is the mark of today.

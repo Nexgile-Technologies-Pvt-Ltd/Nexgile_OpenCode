@@ -2128,6 +2128,23 @@ describe('how something stood on a day that is over (#2481)', () => {
     expect(card!.points!.series[0]!.values.map(Number)).toEqual([INVOICES.filter(({ no }) => no % 3 === 0).length, held('2026-09-01')])
     expect(told()).toContain('"Than three months ago" holds that day against now')
   })
+  test('"now" that counts everything there ever was, a month that ends a day early, and a split by the month: each is said once, and who stays with it gets its answer', async () => {
+    const at = (day: string): string => `count(*) FILTER (WHERE sent_on < '${day}' AND (held_until IS NULL OR held_until >= '${day}'))`
+    const two = (now: string, then: string) => withMap({ query: `SELECT ${now} AS now, ${then} AS august FROM invoice`, unit: 'invoices', row: 'all', no_check: 'One way.' })
+    const open = INVOICES.filter(({ no }) => no % 3 === 0).length
+    const more = (than: string): string => `Do we have more held invoices now than ${than} August 2026?`
+    const values = async (question: string): Promise<number[]> => (await ask(question)).answer!.card!.points!.series[0]!.values.map(Number)
+    model.reset(first([two('count(*)', at('2026-09-01'))], [two('count(*) FILTER (WHERE held_until IS NULL)', at('2026-09-01'))]))
+    expect([await values(more('at the end of')), told().includes('the other one counts everything that there ever was')]).toEqual([[open, held('2026-09-01')], true])
+    model.reset(first([two('count(*)', at('2026-09-01'))], [two('count(*)', at('2026-09-01'))]))
+    expect(await values(more('when it was the end of'))).toEqual([INVOICES.length, held('2026-09-01')])
+    model.reset(first([two('count(*) FILTER (WHERE held_until IS NULL)', at('2026-08-31'))], [two('count(*) FILTER (WHERE held_until IS NULL)', at('2026-09-01'))]))
+    expect([await values(more('on the last evening of')), told().includes("For the end of that month write '2026-09-01' in both places")]).toEqual([[open, held('2026-09-01')], true])
+    const months = withMap({ query: "SELECT month(sent_on) AS m, count(*) AS held FROM invoice WHERE during(sent_on, '2026') AND (held_until IS NULL OR month(held_until) > month(sent_on)) GROUP BY 1 ORDER BY 1", unit: 'invoices', no_check: 'One way.' })
+    const each = withMap({ query: `SELECT ${at('2026-07-01')} AS june, ${at('2026-08-01')} AS july, ${at('2026-09-01')} AS august FROM invoice`, unit: 'invoices', row: 'all', no_check: 'One way.' })
+    model.reset(first([months], [each]))
+    expect([await values('How many held invoices were there at the end of June, July and August 2026?'), told().includes('count again as it is')]).toEqual([['2026-07-01', '2026-08-01', '2026-09-01'].map(held), true])
+  })
 })
 test('a list of as many names as a question may have is asked of its source', async () => {
   for (const n of [45, 200]) {

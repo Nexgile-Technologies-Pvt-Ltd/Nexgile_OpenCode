@@ -32,7 +32,7 @@ import { atLastDays, sayLastDay } from './standings.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, sharesOfAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
-import { standsInSeveral } from './on-another-day.ts'
+import { neverThere, standsInSeveral } from './on-another-day.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, inOrderOf, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
@@ -282,6 +282,9 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
+  const { where } = parsed.query
+  const never = where === null ? null : neverThere(where)
+  if (never !== null) return { ok: false, problems: [new QueryError('not_allowed', never, where!.from, where!.to).problem] }
   const query = withoutDoubleSums(withOneMeaning(withNamesInHaving(withNamesInItems(withoutNumberInFrom(parsed.query, askable), askable)), askable), askable)
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)

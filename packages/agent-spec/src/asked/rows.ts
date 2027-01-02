@@ -14,6 +14,7 @@ import { AS_THEY_STAND, type AskedExpr, type CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { whyNoYear, yearOf } from './business-year.ts'
 import { type Days, isOfBusinessYear, PERIOD_HELP, periodOf, type PeriodUnit, unitAround } from './periods.ts'
+import { neverThere } from './on-another-day.ts'
 import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
 import { howToChoose } from './units.ts'
 
@@ -157,7 +158,11 @@ export class Rows {
   condition(expr: AskedExpr): Expr {
     const { from, to } = expr
     switch (expr.kind) {
-      case 'logic': return { kind: 'logic', op: expr.op, left: this.condition(expr.left), right: this.condition(expr.right), from, to }
+      case 'logic': {
+        const never = expr.op === 'and' ? neverThere(expr) : null
+        if (never !== null) this.fail('not_allowed', never, expr)
+        return { kind: 'logic', op: expr.op, left: this.condition(expr.left), right: this.condition(expr.right), from, to }
+      }
       case 'not': return not(this.condition(expr.of))
       case 'flag': return { kind: 'literal', type: 'boolean', value: expr.value, from, to }
       case 'compare': return this.compared(expr.op, expr.left, expr.right, expr)

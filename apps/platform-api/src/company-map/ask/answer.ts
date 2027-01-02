@@ -49,7 +49,7 @@ import { moneyNotCounted } from './money-asked.ts'
 import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
 import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsTheSame, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten, restAsked, takesThoseThatHave } from './not-written.ts'
-import { asksForAnotherDay, canBeCounted, goesByToday, isForAnotherDay, takesItTwice, wasThereBefore, withoutToday } from './on-another-day.ts'
+import { asksForAnotherDay, canBeCounted, countsAllForNow, endsTooEarly, goesByToday, isForAnotherDay, notCountedThen, takesItTwice, wasThereBefore, withoutToday } from './on-another-day.ts'
 import * as asked from './store.ts'
 import { addsUp, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
@@ -420,6 +420,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfAnother = false
     let isToldOfItsEnd = false
     let isToldOfCame = false
+    let isToldOfAllForNow = false
+    let isToldOfEarly = false
     /** And once of a share that the question asks for, when the query gives amounts. */
     let isToldOfShare = false
     let isToldOfWorked = false
@@ -868,7 +870,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if (!isLast) {
         const without = toldOfLeftOut !== null ? null : leftOut(map!.text, look.question, query)
         const byName = numbers.length > 0 || ownNumber !== null || isToldOfOwn || without !== null ? null : numberInMap(map!.text, map!.names, look.question, look.unit, query)
-        const named = byName !== null && (isForAnotherDay(query, byName.line) || byName.name === toldOfLeftOut) ? null : byName
+        const then = isToldOfAnother || isToldOfItsEnd || ofTodayAt !== null || isCameThen !== null ? null : notCountedThen(map!.text, map!.names, look.question, query, dayIn(now(), q.timeZone))
+        const named = byName !== null && (then !== null || isForAnotherDay(query, byName.line) || byName.name === toldOfLeftOut) ? null : byName
         const many = isToldOfOwn ? null : stands.own
         if (numbers.length === 0 && ownNumber !== null && !isToldOfOwn) {
           isToldOfOwn = true
@@ -1047,6 +1050,19 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         } else if (!isToldOfAnother && ofTodayAt !== null) {
           isToldOfAnother = true
           hints.push(goesByToday(ofTodayAt, query, numbers.map((number) => rawLineOf(map!.text, number))))
+        } else if (then !== null) {
+          isToldOfAnother = true
+          hints.push(then)
+        }
+        const allForNow = isToldOfAllForNow || !asksMoreThanAt(question) ? null : countsAllForNow(query, numbers.map((number) => rawLineOf(map!.text, number)), dayIn(now(), q.timeZone))
+        if (allForNow !== null) {
+          isToldOfAllForNow = true
+          hints.push(allForNow)
+        }
+        const early = isToldOfEarly ? null : endsTooEarly(map!.text, query)
+        if (early !== null) {
+          isToldOfEarly = true
+          hints.push(early)
         }
         if (!isToldOfCame && isCameThen !== null) {
           isToldOfCame = true

@@ -3,7 +3,8 @@
  * `@nexgile/agent-spec/asked`). A small model puts the end of June beside it all the same, or says that nobody knows. Here it hears once which question that is.
  */
 import { AS_OF_ONE_DAY, FROM_THERE_ON, NO_DAY_SAYS, ON_ANOTHER_DAY, TOLD_OF_TODAY } from '@nexgile/agent-spec/asked'
-import { monthsIn, timeIn } from '@nexgile/shared/databases/asked-in'
+import { monthsIn, saidAsToday, timeIn } from '@nexgile/shared/databases/asked-in'
+import type { TableNames } from '../across/told.ts'
 import { callsNumber } from './named-in-map.ts'
 
 /** What a line of the map says of today and of another day. Null: it is a number of each month, or none. */
@@ -62,12 +63,45 @@ export function isAboutToday(note: string, question: string): boolean {
   if (time?.endsWith(`${FROM_THERE_ON}.`)) return !namesTime(question) || isSinceThen(question)
   return time !== undefined && by!.includes(time.trim().slice(0, -1)) && !namesTime(question)
 }
-/** A question that names a time and calls a number of today, and nobody has tried to count it for that day. */
-export function canBeCounted(told: string, question: string): string | null {
+/** `GROUP BY 1` with the month in front, or the month itself behind it: each line is of what began in it. */
+const SPLIT_BY_TIME = new RegExp(String.raw`\bgroup\s+by\b[^)]*${BY_TIME.source}|${BY_TIME.source}.*\bgroup\s+by\s+\d`, 'is')
+/**
+ * "How many claims were open on 1 October?" came as the claims that were written on that day, and "open claims month by month" as those of each month that were closed in a later one. Neither has anything in
+ * it that says how things are today, so no note of the query tells it: the question does. Null: query looks at both days, or the question is about no time, or about none of these numbers.
+ */
+export function notCountedThen(told: string, things: readonly TableNames[], question: string, query: string, today: string): string | null {
+  if (saidAsToday(question, today) !== null || (NOT_ENDED.test(query) && !SPLIT_BY_TIME.test(query))) return null
+  // "open claims" and "overdue" say how it stood, and "customers" stand in "how many customers ordered in 2025" too
+  const how = canBeCounted(told, question, things)
+  return how === null ? null : `${how} When the question asks for what is of that time and is still so today, or for something else than how many there were then, count again as it is.`
+}
+/** `closed_at IS NULL` with nothing behind it: what had not ended until now. */
+const NOT_ENDED_NOW = /\bis\s+null\s*\)?(?!\s*\)?\s*or\b)|\bis_missing\s*\([^()]*\)(?!\s*\)?\s*or\b)/gi
+/** "More open claims now than three months ago?" as 47 then and 1,884 now: the second one counts every claim that there ever was. `lines`: those of the numbers in the query. */
+export function countsAllForNow(query: string, lines: ReadonlyArray<string | undefined>, today: string): string | null {
+  const isNow = (query.replace(/\bor\s*\(?\s*[\w."]+\s+is\s+null/gi, '').match(NOT_ENDED_NOW)?.length ?? 0) > 0 || lines.some((line) => todayIn(line) !== null) || [...query.matchAll(/>=?\s*'(\d{4}-\d\d-\d\d)/g)].some(([, day]) => day! >= today)
+  return !NOT_ENDED.test(query) || isNow ? null : 'One number in query looks at the day on which something ended, and the other one counts everything that there ever was. For now that is only what has not ended: the same count or sum with FILTER (WHERE ended IS NULL). When everything was asked for, count again as it is.'
+}
+/**
+ * `began < '2026-01-31' AND (ended IS NULL OR ended >= '2026-01-31')` for the end of January is the evening before. And `began < '2026-01-01' AND (ended IS NULL OR ended >= '2025-12-31')` counts who was
+ * there at any time of that day: 9,236 products in place of 9,234, and the same question came with both. `told`: the map. It says how the number of the company reads for another day, and a contract whose
+ * last day is 31 December still runs on it: of such a column nothing is said.
+ */
+export function endsTooEarly(told: string, query: string): string | null {
+  if (!NOT_ENDED.test(query)) return null
+  const pairs = [...query.matchAll(/<\s*(?:date\s*)?'(\d{4}-\d\d-\d\d)'[^<]{0,200}?([\p{L}_][\p{L}\p{N}_]*)"?\s*>=\s*(?:date\s*)?'(\d{4}-\d\d-\d\d)'/giu)]
+    .flatMap(([, first, column, last]) => (new RegExp(`(?<![\\p{L}\\p{N}_])${column!} >= '2026-01-01'`, 'iu').test(told) ? [[first!, last!] as const] : []))
+  const day = pairs.find(([first, last]) => first === last && dayAfter(first).endsWith('-01'))?.[0]
+  if (day !== undefined) return `began < '${day}' leaves out what began on that day, and ended >= '${day}' still has what ended on it, so this is how it was on the evening before. For the end of that month write '${dayAfter(day)}' in both places, and the same for each other month. When the morning of that day was asked for, count again as it is.`
+  const [next, that] = pairs.find(([first, last]) => first === dayAfter(last)) ?? []
+  return next === undefined ? null : `ended >= '${that}' also counts what ended on that day, so this is what was there at any time of it. How many there were when that day was over has '${next}' in both places: began < '${next}' AND (ended IS NULL OR ended >= '${next}'), and the same for each other day. When any time of that day was asked for, count again as it is.`
+}
+const dayAfter = (day: string): string => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
+/** A question that names a time and calls a number of today, and nobody has tried to count it for that day. `things`: the tables whose names do not count as its name. */
+export function canBeCounted(told: string, question: string, things: readonly TableNames[] = []): string | null {
   if (!namesTime(question)) return null
-  for (const line of told.split('\n')) {
-    const name = line.includes(ON_ANOTHER_DAY) && !line.includes(NO_DAY_SAYS) ? /^- ([\p{L}\p{N}_]+)/u.exec(line)?.[1] : undefined
-    if (name !== undefined && callsNumber(line, name, question)) return `The map has ${name}, and both days that it takes. ${todayIn(line)} ${countIt(line)}`
-  }
-  return null
+  const called = told.split('\n').flatMap((line) => { const name = /^- ([\p{L}\p{N}_]+)/u.exec(line)?.[1]; return name !== undefined && callsNumber(line, name, question, things) ? [{ name, line }] : [] })
+  // who asks for "active customers" means no "customers"
+  const found = called.find(({ name, line }) => line.includes(ON_ANOTHER_DAY) && !line.includes(NO_DAY_SAYS) && !called.some((one) => one.name !== name && one.name.includes(name)))
+  return found === undefined ? null : `The map has ${found.name}, and both days that it takes. ${todayIn(found.line)} ${countIt(found.line)}`
 }

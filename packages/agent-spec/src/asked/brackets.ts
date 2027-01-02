@@ -24,7 +24,7 @@ export function tornApart(sides: ReadonlyArray<readonly AskedExpr[]>): string | 
     const [before, behind] = [columnOf(left.at(-1)), columnOf(right[0])]
     if (before === null || behind === null || !isSame(before, behind)) continue
     const [these, those] = [left, right].map((parts) => new Set(parts.flatMap(namesIn).map(nameOf)))
-    if (these!.symmetricDifference(those!).size > 0) return before.name
+    if (these!.size !== those!.size || [...these!].some((one) => !those!.has(one))) return before.name
   }
   return null
 }

@@ -129,26 +129,28 @@ export function sayOfToday(askable: Askable, number: AskableNumber | AskableAcro
 }
 
 /** What is counted together: the conditions of the whole question, and those that one of its numbers has of its own, such as `count(*) FILTER (WHERE …) AS june`. */
-interface Counted { all: Expr[]; /** The numbers of the company in it. */ numbers: string[]; /** Of a number that is made of several tables: the time of its own days that is over. */ times: TimeOver[] }
+interface Counted { all: Expr[]; /** The numbers of the company in it. */ numbers: string[]; /** Of a number that is made of several tables: the time of its own days that is over. */ times: TimeOver[]; /** And its first and its last day. */ came: Came[] }
+/** What began in this time. */
+interface Came { title: string; from: string; to: string }
 function countedIn({ where, columns, used, across, today }: CheckedQuestion, askable: Askable): Counted[] {
   const [whole, all] = [allIn(where), used.numbers]
   if (across) return across.asked.map(({ number, wanted }) => {
     const ids = (askable.overThings?.numbers ?? []).flatMap((one) => (one.number === number && all.includes(one.id) ? [one.id] : []))
     const days = wanted.days ?? []
-    const titles = wanted.day !== null || (days.length > 0 && days.every(({ to }) => to < today)) ? number.parts.flatMap(({ day }) => { const field = day && askable.overThings?.map.objects[day.object]?.fields[day.field]; return field ? [field.title ?? day.field] : [] }) : []
-    return { all: allIn(wanted.where?.expr ?? null), numbers: ids.length > 0 ? ids : all, times: titles.map((title) => ({ title, isMoment: days.length === 1 && days[0]!.from === days[0]!.to, isUntil: false })) }
+    const named = number.parts.flatMap(({ day }) => { const field = day && askable.overThings?.map.objects[day.object]?.fields[day.field]; return field ? [field.title ?? day.field] : [] })
+    const titles = wanted.day !== null || (days.length > 0 && days.every(({ to }) => to < today)) ? named : []
+    return { all: allIn(wanted.where?.expr ?? null), numbers: ids.length > 0 ? ids : all, came: wanted.day === null && days.length === 1 ? named.map((title) => ({ title, ...days[0]! })) : [], times: titles.map((title) => ({ title, isMoment: days.length === 1 && days[0]!.from === days[0]!.to, isUntil: false })) }
   })
   const made = columns.flatMap(({ from, number }) => {
-    const own = 'formula' in from ? filtersIn(from.formula) : []
-    return own.length === 0 ? [] : [{ all: [...whole, ...own], numbers: number === null ? all : [number], times: [] }]
+    return ('formula' in from ? filtersIn(from.formula) : []).map((own) => ({ all: [...whole, ...own], numbers: number === null ? all : [number], times: [], came: [] }))
   })
   const named = new Set(made.flatMap(({ numbers }) => numbers))
   const rest = all.filter((one) => !named.has(one))
-  return made.length === 0 || rest.length > 0 ? [{ all: whole, numbers: rest, times: [] }, ...made] : made
+  return made.length === 0 || rest.length > 0 ? [{ all: whole, numbers: rest, times: [], came: [] }, ...made] : made
 }
-/** `count(a)` and `sum(x, a)`: only the rows with `a` are in it. */
-function filtersIn(expr: Expr): Expr[] {
-  if (expr.kind === 'call') return expr.args.slice(expr.name === 'count' ? 0 : 1).flatMap((one) => allIn(one))
+/** `count(a)` and `sum(x, a)`: only the rows with `a` are in it. "Now less three months ago" is made of two, and the days of the one say nothing of the other. */
+function filtersIn(expr: Expr): Expr[][] {
+  if (expr.kind === 'call') { const own = expr.args.slice(expr.name === 'count' ? 0 : 1).flatMap((one) => allIn(one)); return own.length === 0 ? [] : [own] }
   return expr.kind === 'math' ? [...filtersIn(expr.left), ...filtersIn(expr.right)] : expr.kind === 'minus' ? filtersIn(expr.of) : []
 }
 
@@ -191,17 +193,17 @@ export function goesByToday(text: string, question: CheckedQuestion, askable: As
     const numbers = ids.flatMap((id) => askable.numbers.find((one) => one.id === id) ?? askable.overThings?.numbers.find((one) => one.id === id) ?? [])
     const ofNow = [...numbers.flatMap((number) => {
       const found = gone.some((note) => note.startsWith(`"${number.title}" `)) ? null : ofToday(askable, number)
-      return found === null ? [] : [{ title: number.title, by: found.by, isMark: found.then === null, on: null }]
-    }), ...byHand(question, askable, all, new Set(numbers.flatMap(({ written }) => [...columnsNamed(written.where ?? '')])))]
+      return found === null ? [] : [{ title: number.title, by: found.by, isMark: found.then === null, on: null, isOne: false }]
+    }), ...byHand(question, askable, all, new Set(numbers.flatMap(({ written }) => [...columnsNamed(written.where ?? '')]))), ...statesByHand(question, askable, all)]
     const times = ofNow.length === 0 ? [] : [...own, ...timesOver(question, askable, all)]
-    return ofNow.flatMap(({ title, by, isMark, on }) => {
+    return ofNow.flatMap(({ title, by, isMark, on, isOne }) => {
       // "the cancelled ones of June" are right by the mark of today, and "how many were open on 30 June" is not
       // "open opportunities at the end of September" as those that close after it: each of them is open today. What is open today and was written since October is right by the day on which it ends
-      const time = times.find((one) => !by.includes(one.title) && (isMark ? one.isMoment || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : times.find((one) => one.isUntil && by.includes(one.title)))
+      const time = times.find((one) => !by.includes(one.title) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : times.find((one) => one.isUntil && by.includes(one.title)))
       return time === undefined ? [] : [{ by, note: `"${title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it ${on === null ? 'is today' : `was on ${on}`}. The time here goes by "${time.title}"${time.isSince ? FROM_THERE_ON : ''}.` }]
     })
   })
-  return { notes: [...new Set([...said.map(({ note }) => note), ...countedIn(question, askable).flatMap(({ all }) => [...markedToday(question, askable, all), ...cameThen(question, askable, all)])])], by: said.flatMap(({ by }) => by) }
+  return { notes: [...new Set([...said.map(({ note }) => note), ...countedIn(question, askable).flatMap(({ all, came }) => [...markedToday(question, askable, all), ...cameThen(question, askable, all, came)])])], by: said.flatMap(({ by }) => by) }
 }
 /** Nothing in it is of some day: it counts what is there now, by hand or with numbers that say how things are today. `text`: the query as it was written. */
 export function isOnlyOfToday(text: string, question: CheckedQuestion, askable: Askable): boolean {
@@ -234,11 +236,32 @@ function endsAfter(expr: Expr): { path: string; day: string } | null {
   }
   return null
 }
+/** What is as it is today. `on`: or as it was on this day. `isOne`: one state is chosen, as in "the cancelled orders of 1 October", and that is no question about how it stood. */
+interface OfNow { title: string; by: string[]; isMark: boolean; on: string | null; isOne: boolean }
+/** "Open opportunities on 1 October" as `stage != 'Won' AND stage != 'Lost' AND closes_on > '2026-10-01'`, without the number of the company: it is the stage of today in the same way. */
+function statesByHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[]): OfNow[] {
+  const left = new Map<string, number>()
+  const see = (expr: Expr, isNot: boolean): void => {
+    if (expr.kind === 'not') see(expr.of, !isNot)
+    else if (expr.kind === 'logic' && isNot === (expr.op === 'or')) { see(expr.left, isNot); see(expr.right, isNot) }
+    else if (expr.kind === 'compare' && (expr.op === '==' || expr.op === '!=') && expr.left.kind === 'reference' && expr.left.reference.root === 'row' && expr.right.kind === 'literal') {
+      const path = expr.left.reference.path.join('.')
+      left.set(path, (left.get(path) ?? 0) + (isNot === (expr.op === '==') ? 1 : 0))
+    }
+  }
+  for (const one of all) see(one, false)
+  return [...left].flatMap(([path, many]) => {
+    const column = columnAt(question, askable, [path])
+    // a number of the company has said it already, and an order that was not cancelled says nothing of today
+    const isSaid = question.used.numbers.some((id) => columnsNamed([...askable.numbers, ...(askable.overThings?.numbers ?? [])].find((one) => one.id === id)?.written.where ?? '').has(column?.name.toLowerCase() ?? ''))
+    return column && !isSaid && isState(column.name, column.field) && !isHabit(askable, [column.table], column.name, false) ? [{ title: column.table.title, by: [column.field.title ?? column.name], isMark: true, on: null, isOne: many < 2 }] : []
+  })
+}
 /**
  * `closed_at IS NULL`, written without a number of the company. Nothing has ended after a day that is still to come, so that is the same. `on`: the lines are months, and what had not ended by one day is
  * counted in all of them, also in those that came after it.
  */
-function byHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[], /** What a number of the company says itself. */ said: ReadonlySet<string>): Array<{ title: string; by: string[]; isMark: boolean; on: string | null }> {
+function byHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[], /** What a number of the company says itself. */ said: ReadonlySet<string>): OfNow[] {
   const split = question.keys.find(({ kind }) => kind === 'part')
   const last = all.flatMap((one) => daysAgainst(one, '<')).filter(({ path }) => split?.kind === 'part' && path === split.field).map(({ day }) => day).toSorted()[0] ?? question.today
   return all.flatMap((one) => {
@@ -246,7 +269,7 @@ function byHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[
     const isNow = after !== null && after.day >= question.today
     const path = missingIn(one)?.join('.') ?? (after !== null && (isNow || (split !== undefined && after.day < last)) ? after.path : null)
     const column = path === null ? null : columnAt(question, askable, [path])
-    return column && isDay(column.field) && !said.has(column.name.toLowerCase()) && !isHabit(askable, [column.table], column.name, true) ? [{ title: column.table.title, by: [column.field.title ?? column.name], isMark: false, on: after === null || isNow ? null : after.day }] : []
+    return column && isDay(column.field) && !said.has(column.name.toLowerCase()) && !isHabit(askable, [column.table], column.name, true) ? [{ title: column.table.title, by: [column.field.title ?? column.name], isMark: false, on: after === null || isNow ? null : after.day, isOne: false }] : []
   })
 }
 /** "How many key accounts did we have a year ago?": whoever asks for what had not ended by a day of the past, and for a mark beside it, gets the mark of today. */
@@ -270,34 +293,43 @@ function notEndedBy(expr: Expr): { path: string; day: string } | null {
  * "How many open claims did we have a month ago?" as `during(written_at, '2026-11-30') AND (closed_at IS NULL OR …)`: 4 claims were written on that day and not closed on it, and 70 were open. It is right
  * for "how many claims of November were still open at its end", and the answer says which of the two it is.
  */
-function cameThen(question: CheckedQuestion, askable: Askable, all: readonly Expr[]): string[] {
-  const ends = all.flatMap((one) => { const end = notEndedBy(one); return end !== null && end.day < question.today ? [end] : [] })
+function cameThen(question: CheckedQuestion, askable: Askable, all: readonly Expr[], own: readonly Came[]): string[] {
+  const ends = all.flatMap((one) => { const end = notEndedBy(one); return end !== null && end.day < question.today ? [end.path] : [] })
+  if (ends.length === 0) return []
   const until = all.flatMap((one) => daysAgainst(one, '<'))
-  return ends.flatMap((end) => all.flatMap((one) => daysAgainst(one, '>')).flatMap(({ path, day, isIn }) => {
+  const came = all.flatMap((one) => daysAgainst(one, '>')).flatMap(({ path, day, isIn }): Came[] => {
     const last = until.find((other) => other.path === path)
     // a line for each month is of what began in it, and whoever reads it sees so
-    if (path === end.path || last === undefined || question.keys.some((key) => key.kind === 'part' && key.field === path)) return []
-    const [first, latest] = [isIn ? day : dayBeside(day, 1), last.isIn ? last.day : dayBeside(last.day, -1)]
-    // "customers on 1 January" were only those who ordered on that day. Who ordered in a whole year and had not left by its end is a question of its own
-    if (tableIn(path) !== tableIn(end.path) && first !== latest) return []
+    if (ends.includes(path) || last === undefined || question.keys.some((key) => key.kind === 'part' && key.field === path)) return []
+    // also of another table: "customers on 1 January" were once those who ordered on that day, and once those who ordered in the year before it
     const column = columnAt(question, askable, [path])
-    return column && isDay(column.field) ? [`Only what has a "${column.field.title ?? column.name}" from ${first} to ${latest} counts here. ${CAME_THEN}`] : []
-  }))
+    return column && isDay(column.field) ? [{ title: column.field.title ?? column.name, from: isIn ? day : dayBeside(day, 1), to: last.isIn ? last.day : dayBeside(last.day, -1) }] : []
+  })
+  return [...own, ...came].map(({ title, from, to }) => `Only what has a "${title}" from ${from} to ${to} counts here. ${CAME_THEN}`)
 }
-const tableIn = (path: string): string => path.slice(0, path.lastIndexOf('.'))
 const dayBeside = (day: string, by: number): string => new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10)
 
 /** `written_at < '2026-02-01' AND (closed_at IS NULL OR closed_at >= '2026-02-01')`: what had begun by a day and had not ended. */
-function wasThere(when: AskedExpr): boolean {
-  const all = andIn(when)
-  const named = (expr: AskedExpr): string | null => (expr.kind === 'name' ? expr.name.toLowerCase() : null)
-  const beside = (expr: AskedExpr, sign: '<' | '>'): string[] => {
-    if (expr.kind === 'logic' && expr.op === 'or') return [[expr.left, expr.right], [expr.right, expr.left]].flatMap(([missing, other]) => (missing!.kind === 'missing' ? beside(other!, sign).filter((name) => name === named(missing.of)) : []))
-    const name = expr.kind === 'compare' && expr.op.startsWith(sign) && (expr.right.kind === 'text' || expr.right.kind === 'day') && /^\d{4}-\d\d/.test(expr.right.value) ? named(expr.left) : null
-    return name === null ? [] : [name]
+const wasThere = (when: AskedExpr): boolean => { const { begun, notEnded } = daysOf(when); return notEnded.some(({ name }) => begun.some((other) => other.name !== name)) }
+interface NamedDay { name: string; table: string | null; day: string; /** On the day itself too. */ isIn: boolean; /** Beside "is missing". */ isOpen: boolean }
+/** The columns that lie before a day, and those that lie behind one or are missing. */
+function daysOf(when: AskedExpr): { begun: NamedDay[]; notEnded: NamedDay[] } {
+  const beside = (expr: AskedExpr, sign: '<' | '>'): NamedDay[] => {
+    if (expr.kind === 'logic' && expr.op === 'or') return [[expr.left, expr.right], [expr.right, expr.left]].flatMap(([missing, other]) => (missing!.kind === 'missing' && missing!.of.kind === 'name' ? beside(other!, sign).filter(({ name }) => name === (missing!.of as { name: string }).name.toLowerCase()).map((one) => ({ ...one, isOpen: true })) : []))
+    if (expr.kind !== 'compare' || !expr.op.startsWith(sign) || expr.op === '<>' || expr.left.kind !== 'name' || (expr.right.kind !== 'text' && expr.right.kind !== 'day') || !/^\d{4}-\d\d/.test(expr.right.value)) return []
+    return [{ name: expr.left.name.toLowerCase(), table: expr.left.table?.toLowerCase() ?? null, day: expr.right.value.slice(0, 10), isIn: expr.op.endsWith('='), isOpen: false }]
   }
-  const begun = all.flatMap((one) => beside(one, '<'))
-  return all.flatMap((one) => beside(one, '>')).some((name) => begun.some((other) => other !== name))
+  const all = andIn(when)
+  return { begun: all.flatMap((one) => beside(one, '<')), notEnded: all.flatMap((one) => beside(one, '>')) }
+}
+/**
+ * "How many open opportunities did we have on 1 October?" as `closes_on < '2026-10-02' AND (closes_on IS NULL OR closes_on >= '2026-10-02')`: no row is both, and the answer was 0. The table has one day
+ * only, and it stood for the first one and for the last one. Null: this can be.
+ */
+export function neverThere(when: AskedExpr): string | null {
+  const { begun, notEnded } = daysOf(when)
+  const found = notEnded.find((end) => end.isOpen && begun.some((one) => one.name === end.name && one.table === end.table && (one.day < end.day || (one.day === end.day && !(one.isIn && end.isIn)))))
+  return found === undefined ? null : `"${found.name}" cannot lie before a day and behind it, so this counts nothing. What had begun by a day and had not ended needs two columns: the day on which it began, and the day on which it ended. When the table has no such two columns, nobody can count it.`
 }
 const andIn = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...andIn(expr.left), ...andIn(expr.right)] : [expr])
 /**
