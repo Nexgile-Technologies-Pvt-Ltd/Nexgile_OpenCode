@@ -167,6 +167,20 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
 
   const isRefusal = (err: unknown): err is GitHubError => (err instanceof GitHubRequestError && err.status === 422) || (err instanceof GitHubAuthError && err.status === 403)
 
+  /** The last approval or refusal of `us` about a pull request. */
+  const lastWord = async (number: number, us: Parameters<ReviewApprovals['standing']>[1]): Promise<(StandingApproval & { isApproval: boolean }) | null> => {
+    let last: (StandingApproval & { isApproval: boolean }) | null = null
+    for (let page = 1; page <= REVIEW_PAGES; page++) {
+      const list = await call<Array<{ id?: unknown; state?: unknown; commit_id?: unknown; user?: { login?: string } | null }>>('approval_read', 'GET', `${repo}/pulls/${number}/reviews`, { query: { per_page: PAGE, page } })
+      for (const r of Array.isArray(list) ? list : []) {
+        if (typeof r.id !== 'number' || (r.state !== 'APPROVED' && r.state !== 'CHANGES_REQUESTED')) continue
+        if (sameAccount(us, { login: r.user?.login ?? null, accountId: null })) last = { ref: String(r.id), commit: typeof r.commit_id === 'string' ? r.commit_id : null, isApproval: r.state === 'APPROVED' }
+      }
+      if (!Array.isArray(list) || list.length < PAGE) break
+    }
+    return last
+  }
+
   const approvals: ReviewApprovals = {
     us: () =>
       guarded('approval_us', async () => {
@@ -175,15 +189,7 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
       }),
     standing: (number, us) =>
       guarded('approval_read', async () => {
-        let last: (StandingApproval & { isApproval: boolean }) | null = null
-        for (let page = 1; page <= REVIEW_PAGES; page++) {
-          const list = await call<Array<{ id?: unknown; state?: unknown; commit_id?: unknown; user?: { login?: string } | null }>>('approval_read', 'GET', `${repo}/pulls/${number}/reviews`, { query: { per_page: PAGE, page } })
-          for (const r of Array.isArray(list) ? list : []) {
-            if (typeof r.id !== 'number' || (r.state !== 'APPROVED' && r.state !== 'CHANGES_REQUESTED')) continue
-            if (sameAccount(us, { login: r.user?.login ?? null, accountId: null })) last = { ref: String(r.id), commit: typeof r.commit_id === 'string' ? r.commit_id : null, isApproval: r.state === 'APPROVED' }
-          }
-          if (!Array.isArray(list) || list.length < PAGE) break
-        }
+        const last = await lastWord(number, us)
         return last?.isApproval ? { ref: last.ref, commit: last.commit } : null
       }),
     give: (number, headSha, _us, body) =>
@@ -222,6 +228,11 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
         } catch (err) {
           if (err instanceof GitHubNotFoundError) return
           if (!isRefusal(err)) throw err
+          // GitHub also refuses to dismiss one that is dismissed: a try before this one took it back, or asked for changes, and its answer got lost
+          const given = await call<{ state?: unknown; user?: { login?: string } | null }>('approval_read', 'GET', `${repo}/pulls/${number}/reviews/${encodeURIComponent(ref)}`)
+          if (given.state !== 'APPROVED') return
+          const last = await lastWord(number, { login: given.user?.login ?? null, accountId: null, isProgram: true })
+          if (last !== null && last.ref !== ref) return
           await call('approval_take_over', 'POST', `${repo}/pulls/${number}/reviews`, { json: { event: 'REQUEST_CHANGES', body } })
         }
       }),

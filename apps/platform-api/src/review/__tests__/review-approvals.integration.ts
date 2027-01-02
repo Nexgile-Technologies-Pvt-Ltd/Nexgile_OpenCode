@@ -517,6 +517,45 @@ describe('taken back by a person', () => {
     expect(standing(n)).toEqual([])
     expect((await records(n))[0]).toMatchObject({ state: 'withdrawn' })
   })
+
+  /** The next try, when the process went away between GitHub's answer and the note of it. */
+  const again = async (n: number, id: string) => {
+    await world.w.t.admin`update review_approvals set state = 'taking', taken_at = null where id = ${id}`
+    await handleApproval(world.env, world.A, { repositoryId: world.repoId[REPO]!, prNumber: n })
+  }
+  const lets = (allowed: boolean) => fetch(`${world.gh.apiUrl}/_dev/repos/${REPO}/dismissals`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ allowed }) })
+
+  test('taken back, and the answer got lost: it is not asked for changes at the next try, which would hold up the pull request', async () => {
+    await approving()
+    const n = await small()
+    await world.looked()
+    const [record] = await records(n)
+    await back(record!.id, people().owner)
+    await world.settle()
+    expect(approvals(n)).toEqual([['DISMISSED', world.head(n)]])
+    await again(n, record!.id)
+    expect(approvals(n)).toEqual([['DISMISSED', world.head(n)]])
+    expect((await records(n))[0]).toMatchObject({ state: 'withdrawn', why: 'taken_back' })
+  })
+
+  test('where GitHub lets nobody dismiss, it asks for changes, and once when that answer got lost', async () => {
+    await approving()
+    const n = await small()
+    await world.looked()
+    await lets(false)
+    try {
+      const [record] = await records(n)
+      await back(record!.id, people().owner)
+      await world.settle()
+      const both = [['APPROVED', world.head(n)], ['CHANGES_REQUESTED', world.head(n)]]
+      expect(approvals(n)).toEqual(both)
+      await again(n, record!.id)
+      expect(approvals(n)).toEqual(both)
+      expect((await records(n))[0]).toMatchObject({ state: 'withdrawn' })
+    } finally {
+      await lets(true)
+    }
+  })
 })
 
 describe('GitHub', () => {
