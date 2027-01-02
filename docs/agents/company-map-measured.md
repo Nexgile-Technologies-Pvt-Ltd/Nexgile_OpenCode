@@ -416,6 +416,8 @@ Of the newest measurement of each model and way.
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
 
+**2027-01-02, many short questions of one person at one source (#2481).** A person has three places at a source. Who wanted a fourth one looked again after 0.4 seconds, though most of the others had ended after some milliseconds. Now a question that ends calls the next one of the same person. Thirty short questions that one person asks at once take 0.5 seconds, and 3.8 before, on the same machine. The small questions beside an answer come many at a time like this. For the 97 questions of Cowork over several sources it makes no difference that can be measured: 95 of 100 stay under 741 and 804 ms in two runs before, and under 800 and 774 ms in two runs after.
+
 **2027-01-02, the same questions in five other languages once more (#2478, #2481).** `deepseek-flash` over the right map at `d9d288391`, 30 questions with an answer and 10 that nobody can answer, three runs each, and all 120 in German:
 
 | Asked in | Right on 1 January | Right now | Refused on 1 January | Refused now | Wrong numbers on 1 January | Wrong numbers now |

@@ -166,7 +166,7 @@ and other programs, and every copy of the platform. It stands under **Settings, 
 | Hours for people only | none | the days, the times and the zone, for example while the books are closed |
 
 **Who is next.** A question that finds no free place waits for its turn. People come before programs: an order by the clock, a nightly look and a number that another program fetches are programs,
-because nobody sits there and waits. Whoever has the fewest questions there is the next one, and then whoever asked first. One person has three places at most, and nobody has all. Programs always leave
+because nobody sits there and waits. Whoever has the fewest questions there is the next one, and then whoever asked first. One person has three places at most, and nobody has all. When one of them ends, the next question of this person begins at once. Programs always leave
 one for people. So that reports are made on a busy day too, a program that has waited for ten seconds goes before people, one at a time. Where a source has one place alone, programs wait until
 nobody else does. While a question waits, its card says "waits for its turn, 3 before you". It says how many, and never who.
 
