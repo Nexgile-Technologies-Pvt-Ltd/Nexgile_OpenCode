@@ -6,7 +6,7 @@
  * it in the next try is ours when this account has made it since then, with the same content.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
+import { BadInput, ChangedThere, NotYet, StillAtWork } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, FunctionParts } from './index.ts'
 import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from './asking.ts'
@@ -180,7 +180,7 @@ const readFile: AppFunction = async (parts) => {
   const name = item.name ?? ''
   fits(item.size, `"${name}"`, ' Its link leads to it.')
   const { status, headerOf } = await parts.ask({ method: 'GET', path: '/files/{id}/content' }, { id: item.id }, { takes: [302] })
-  if (status === 202) throw new BadInput(`Box has just got "${name}" and is still working on it. Try it again in a minute.`)
+  if (status === 202) throw new StillAtWork(`Box has just got "${name}" and is still working on it.`)
   // the address holds the right to this one file, and it ends soon
   const link = headerOf('location')
   if (link === null) throw new TypeError('Box did not say where the file lies.')

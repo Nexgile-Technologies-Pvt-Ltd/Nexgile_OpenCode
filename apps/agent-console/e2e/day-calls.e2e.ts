@@ -74,7 +74,7 @@ test('the page of a connection counts the calls of today and of the days before,
   await looksRight(page)
   const run = await context.newPage()
   await run.goto(`${bench.address}/areas/${area}/runs/${runId}`)
-  await expect(main(run)).toContainText('Goes on by itself on')
+  await expect(main(run)).toContainText(/Waits since .+, because the calls that the system takes in a day are used up\. It is asked again on /)
   await expect(main(run)).toContainText('“Read an invoice” could not be read. What the system allows in a day is used up.')
   await looksRight(run)
 })

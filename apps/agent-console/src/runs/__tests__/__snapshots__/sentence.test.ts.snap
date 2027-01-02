@@ -3753,6 +3753,18 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: Run 7 of Ada Example is not over yet."
 ,
   
+"action.failed: “Invoice” waits, because somebody else has it open over there. It is tried again by itself.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example has this file open."
+,
+  
+"action.failed: “Refund to the customer” waits, because somebody else has it open over there. Nothing was changed, and it is tried again by itself.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example has this file open."
+,
+  
 "step.finished: “Read the letter” failed. (made_up)
     (bad)
     Details: Ada Example asked twice."
@@ -7667,6 +7679,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: Run 7 of Ada Example is not over yet."
+,
+  
+"action.failed: „Invoice“ wartet, weil jemand anderes es dort offen hat. Es wird von selbst wieder versucht.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example has this file open."
+,
+  
+"action.failed: „Refund to the customer“ wartet, weil jemand anderes es dort offen hat. Es wurde nichts geändert, und es wird von selbst wieder versucht.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example has this file open."
 ,
   
 "step.finished: „Read the letter“ ist fehlgeschlagen. (made_up)

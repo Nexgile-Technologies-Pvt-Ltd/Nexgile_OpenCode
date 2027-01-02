@@ -69,6 +69,7 @@ The words of a failure are for whoever looks after the connection ("put the cert
 | The system looked, and does not have it | `not_found`, `gone` | Look whether it is written right. If it is, the agent may say that it was not found |
 | Something that can be over in a moment | `server_error`, `busy`, `conflict` | It may call it once more |
 | The system takes no calls, or is not done | `day_used_up`, `too_many_calls` | Go on without it. The Runtime has [waited for it](gateway.md#when-a-system-takes-no-more-calls), where that can help |
+| Somebody has it open there | `in_use` | Say it, with the name when the system gives one, and change it in no other way. The Runtime has [waited for them](gateway.md#when-somebody-has-it-open) |
 | Nobody answers there | `system_away`, `not_reachable` | The same, **without the words** |
 | This tool cannot do it here | `read_only`, `no_access` | No other input helps. Go on without it |
 | The connection does not work | `bad_secret`, `not_trusted`, `no_login` | Only a person can repair it. The same, **without the words** |

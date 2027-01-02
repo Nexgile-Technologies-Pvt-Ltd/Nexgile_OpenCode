@@ -56,7 +56,7 @@ export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
+export { BadInput, ChangedThere, InUse, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
 export { isNotThere } from './common.ts'
 export { inParts, wholeOf } from './files.ts'
 export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'

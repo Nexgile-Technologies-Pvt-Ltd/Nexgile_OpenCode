@@ -117,6 +117,20 @@ When many cases run at once, a business system says "too many calls" (HTTP 429),
 - **An agent** waits in the same way and as long. Without what it wanted to read it would decide with less, so the model hears of it only after the hour. In a [conversation](conversations.md) a person sits before the answer: of a read the agent hears after a minute, and at once when the calls of the day are used up. It says so, and the person can ask again.
 - **The second look** at the data behind an action was not possible. So nobody hears that a record is gone. Nothing is done, and the run waits until the look is possible.
 
+### When somebody has it open
+
+A colleague has the price list open in Excel, a file is checked out, an order is open on a screen of SAP, or the nightly import holds the customer. The system then lets nobody else change it (HTTP 423, or words of its own), and nothing was changed. The code is `in_use`:
+
+- **The case waits until they are done.** The step asks again after 10, 20, 40 and 60 seconds, then every minute, and after an hour every 2.5 to 5 minutes, for up to 24 hours. That is no attempt of `retry`, and nothing is written twice. Only this step waits: the connection goes on with everything else.
+- **The page of the run says so**: "Waits since 10:32, because somebody else has open what it wants to change. It is tried again on …". The entry in its story has the words of the system, and there stands who has it open, when the system says it.
+- **After a day it is `failed`** with the code `in_use`. Who has a file checked out for weeks does not give it back by waiting, so let a person know: `on_failure` with a step `ask`, or a message. A `deadline` of the step makes the wait shorter.
+- **An agent** in a workflow waits in the same way. In a [conversation](conversations.md) it hears of it after a minute, also of an action, and says who has it open: often it is the person who asks. It does not look for another way, such as a copy beside the file.
+- **Whoever presses a button**, such as **Try it** on the page of a connection, gets the reason at once and can press it again.
+
+Each [ready connection](ready-connections.md#when-a-system-refuses) knows what its system says: Box, Dropbox, DocuSign, LinkedIn, Microsoft 365 with OneDrive, SharePoint, OneNote and Excel, Notion, Salesforce, SAP S/4HANA and Stripe. Every other system reached over [HTTP](http.md#what-is-known-after-a-call) is understood when it answers 423, and a [worker](workers.md#when-it-does-not-work) says it with the code `in_use`.
+
+Some things look like this and are not. A record of Salesforce that is locked while its approval runs opens only when somebody decides, and a file under a rule for keeping stays as it is. There the step fails at once with the words of the system.
+
 ### When a system is away
 
 A system that is started again, or whose proxy answers 502, 503 or 504 in its place, is away for some minutes. Every case that needs it in these minutes fails unless its package waits:

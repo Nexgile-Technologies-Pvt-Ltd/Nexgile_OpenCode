@@ -182,7 +182,7 @@ refusals:
     itemNotFound: not_found
     accessDenied: not_allowed
     resourceModified: version_changed
-    resourceLocked: not_possible
+    resourceLocked: in_use
     quotaLimitReached: not_possible
     malwareDetected: not_possible
     # Excel

@@ -1169,6 +1169,18 @@ describe('a system that takes no more calls for now, or does not answer', () => 
     expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^Failed \(day_used_up\)\. Nothing happened\./) })
   })
 
+  test('what somebody has open over there is waited for until they close it, and after a day the model hears it', async () => {
+    const { took, asked, sleeps, ...rest } = await heard('book-refund', 100, undefined, 'in_use')
+    expect(rest).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, told: { isError: false } })
+    expect(asked).toBe(101)
+    // each minute in the first hour, and then a few times an hour: each try is a saved step
+    expect(Math.max(...sleeps.slice(0, 60))).toBeWithin(30_000, 60_001)
+    for (const pause of sleeps.slice(60)) expect(pause).toBeWithin(150_000, 300_001)
+    const { took: all, told } = await heard('book-refund', Infinity, undefined, 'in_use')
+    expect(all).toBeWithin(24 * 3_600_000, 24.1 * 3_600_000)
+    expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^Failed \(in_use\)\. Nothing happened\..*Do not change it in another way or in another place\./s) })
+  })
+
   test.each(['system_away', 'not_reachable', 'connection_lost', 'no_answer'])('%s: a system that is started again is back in a few minutes. After five the model hears it', async (code) => {
     expect(await heard('get-invoice', 5, undefined, code)).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2 } }, asked: 6, told: { isError: false } })
     const { took, told } = await heard('get-invoice', Infinity, undefined, code)
@@ -1183,6 +1195,10 @@ describe('a system that takes no more calls for now, or does not answer', () => 
       expect([code, result.kind, told?.text.startsWith(`Failed (${code}). Nothing happened.`)]).toEqual([code, 'done', true])
       expect(took).toBeWithin(least, most + 1)
     }
+    // whoever asks can have it open themselves, or knows who has
+    const open = await heard('book-refund', Infinity, undefined, 'in_use', person())
+    expect(open).toMatchObject({ result: { kind: 'done' }, told: { isError: true, text: expect.stringContaining('Say who has it open') } })
+    expect(open.took).toBeWithin(60_000, 120_001)
     // what passes in this time it does not hear of
     expect(await heard('get-invoice', 2, undefined, 'too_many_calls', person())).toMatchObject({ asked: 3, told: { isError: false } })
     expect(await heard('book-refund', 7, undefined, 'too_many_calls', person())).toMatchObject({ asked: 8, told: { isError: false } })

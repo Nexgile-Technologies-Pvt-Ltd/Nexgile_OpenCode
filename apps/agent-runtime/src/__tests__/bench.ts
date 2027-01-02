@@ -438,7 +438,7 @@ BUDGET_AREAS.dayspring = { parts: [] }
 /** In these a system is down as planned (docs/agents/stops.md#a-pause-that-is-planned): one for each test. */
 for (const id of ['trestle', 'windlass', 'capstan']) BUDGET_AREAS[id] = { parts: ['connections', 'runs'] }
 /** In these the calls of a day are counted (docs/agents/connections.md#the-calls-of-a-day): one for each test. */
-for (const id of ['coinage', 'assayer']) BUDGET_AREAS[id] = { parts: ['connections', 'runs', 'settings'], settings: '    connectionHosts: [127.0.0.1, localhost]\n' }
+for (const id of ['coinage', 'assayer', 'ajar']) BUDGET_AREAS[id] = { parts: ['connections', 'runs', 'settings'], settings: '    connectionHosts: [127.0.0.1, localhost]\n' }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -2767,9 +2767,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!stays) for (const invoiceId of invoices) bookings.refuses.delete(invoiceId)
     return { runIds }
   },
-  /** With which status the finance system answers everything from now on, without doing anything. Without `status` it works again. */
-  async financeSays({ status = null }) {
-    bookings.says = status
+  /** With which status, and with which words, the finance system answers everything from now on, without doing anything. Without `status` it works again. */
+  async financeSays({ status = null, words = 'made up' }) {
+    Object.assign(bookings, { says: status, words })
   },
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {
