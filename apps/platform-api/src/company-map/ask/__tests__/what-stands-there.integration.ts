@@ -342,6 +342,11 @@ test('the question names another day of the same rows than the number goes by: t
   expect([called.rounds, Number(called.card.value), called.card.says ?? []]).toEqual([2, Number(euros), []])
   const plain = await ask('What was our turnover in May 2026?', sent)
   expect(plain.rounds).toBe(1)
+  // the month is that of the invoices, and "that are paid" says only which ones: the model hears nothing, and the card says nothing (#2558)
+  for (const question of ['How much are the invoices of May 2026 that are paid?', 'How much are the invoices of May 2026 which were paid, in euros?']) {
+    const which = await ask(question, sent, sent)
+    expect([question, which.told.filter((one) => one.includes('another day of the same rows')), (which.card.says ?? []).filter((one) => one.includes('goes by'))]).toEqual([question, [], []])
+  }
   // a question that goes on from one that named the day keeps it, and hears once when it does not
   const [bySent, byPaid] = ['', 'paid_on, '].map((day) => count(`SELECT customer_no, turnover FROM invoice WHERE during(${day}'2026-05') GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`, { row: 'all', label_column: 'customer_no', whole_question: 'The five largest amounts by customer in May 2026' })) as [Call, Call]
   const goesOn = (follows: string, question = 'by customer please'): { question: string; follows: string } => ({ question, follows })
