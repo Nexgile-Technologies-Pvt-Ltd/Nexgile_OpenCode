@@ -6,6 +6,7 @@ import { Fragment, useId } from 'react'
 import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
 import { InBrackets } from '@nexgile/ui/in-brackets'
 import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
+import { Translated } from '../../inbox/in-language.tsx'
 import type { Approval } from '../../inbox/words.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { sourceName } from '../../runs/source-name.ts'
@@ -95,6 +96,7 @@ export function SentenceList({ view, isOver = false, nth = 0 }: SentenceListProp
                 })}
                 {wordsOf(text.slice(at))}
               </div>
+              <Translated text={text} />
               {open !== null && own.some(({ number }) => number === open) && <Behind id={`${id}-${open}`} line={lines[open]!} />}
             </div>
           )

@@ -11,6 +11,7 @@ import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Translated } from '../in-language.tsx'
 import { byName, filesIn, GivenFiles } from './GivenFiles.tsx'
 
 /** So many lines at first, and so many more with each click. */
@@ -234,6 +235,7 @@ export function LongText({ text: given, label = '', nameFile, first = FIRST_SIGN
           {isWhole ? t('inbox.values.less') : t('inbox.values.whole', { count: text.length })}
         </Button>
       )}
+      <Translated text={given} />
     </>
   )
 }

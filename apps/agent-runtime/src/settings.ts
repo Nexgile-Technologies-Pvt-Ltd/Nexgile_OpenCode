@@ -28,6 +28,7 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type FormerService, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
+import { type TranslationsSetting, translationsSchema, USUAL_TRANSLATIONS } from '@nexgile/agent-runtime/translations'
 import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
@@ -173,6 +174,8 @@ export interface AreaSettings {
   pageReading: PageReading
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
   runQuestions: RunQuestionsSetting
+  /** Which model puts what waits for somebody into their language, and what the texts of a day may cost. It counts where the feature `translations` is on. */
+  translations: TranslationsSetting
   /** Who reads an answer to an email of this area: an address of its own, or the one of `mail`. Null: nobody, and every email says so. */
   replyTo: string | null
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
@@ -542,6 +545,7 @@ export const AREA_VALUES = {
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
   runQuestions: runQuestionsSchema,
+  translations: translationsSchema,
   qualityRounds: qualityRoundsSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   schedules: z.record(z.string().regex(SCHEDULE_KEY, 'is no name of a schedule: "refunds_refund_nightly" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), scheduleSchema).superRefine((all, ctx) => {
@@ -776,6 +780,7 @@ export function schemas({ folder, env }: SettingsSource) {
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
     pageReading: AREA_VALUES.pageReading.nullish().transform((v): PageReading => v ?? USUAL_PAGE_READING),
     runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),
+    translations: AREA_VALUES.translations.nullish().transform((v): TranslationsSetting => v ?? USUAL_TRANSLATIONS),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
