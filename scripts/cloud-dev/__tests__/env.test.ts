@@ -140,6 +140,19 @@ describe('syncEnvLocal', () => {
     expect(local.find(e => e.key === 'PLATFORM_NEW_SECRET')?.value).toMatch(/^secret-\d+$/)
     expect(local.find(e => e.key === 'PLATFORM_UNSUBSCRIBE_KEY')?.value).toMatch(/^secret-\d+$/)
   })
+
+  it.skipIf(process.platform === 'win32')('a shell reads the file without a complaint, also what a newer example added: the tests of file storage ask for that', () => {
+    const PLACE = /^STUDIO_(?:TRIALS_PLACE|HOSTED_(?:HERE|PLACE_(?:ONE|TWO))_NAME)=/
+    const readByAShell = () => {
+      const run = Bun.spawnSync(['sh', '-c', 'set -a; . "$1"; printf "%s, %s, %s, %s" "$STUDIO_TRIALS_PLACE" "$STUDIO_HOSTED_HERE_NAME" "$STUDIO_HOSTED_PLACE_ONE_NAME" "$STUDIO_HOSTED_PLACE_TWO_NAME"', 'sh', localPath], { env: { PATH: process.env.PATH } })
+      return [run.stdout.toString(), run.stderr.toString()]
+    }
+    syncEnvLocal(examplePath, localPath, secret)
+    expect(readByAShell()).toEqual(['This computer, This computer, First place, Second place', ''])
+    writeFileSync(localPath, exampleText.split('\n').filter(line => !PLACE.test(line)).join('\n'))
+    expect(syncEnvLocal(examplePath, localPath, secret).added).toHaveLength(4)
+    expect(readByAShell()).toEqual(['This computer, This computer, First place, Second place', ''])
+  })
 })
 
 describe('the run\'s environment', () => {
