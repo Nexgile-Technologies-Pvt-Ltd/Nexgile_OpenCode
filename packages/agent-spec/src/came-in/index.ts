@@ -74,7 +74,7 @@ const CAME = new RegExp(whole([
   String.raw`ontvangen|ontvingen|ontving|binnengekomen|aangekomen|bereikt(?:e|en)?`, String.raw`recebemos|recebid[oa]s?|chegou|chegaram|deu entrada`, String.raw`otrzymaliśmy|otrzyman[oaey]|dostaliśmy|wpłynęł[aoy]|wpłynął|dotarł[aoy]?`,
 ].join('|')), 'iu')
 /** "Received on: 2 December", above a text or in a list. */
-const LABEL = /(?:^|\n)[^\S\n]*[-*•]?[^\S\n]*[*_]{0,2}(?:received(?: on| at)?|(?:date|day) (?:of receipt|received)|eingang(?:sdatum|en am)?|eingegangen am|(?:tag des eingangs)|reçue? le|date de réception|recibid[oa] el|fecha de recepción|ricevut[oa] il|data di ricezione|ontvangen op|datum van ontvangst|ontvangstdatum|recebid[oa] em|data de rece[pb](?:ção|imento)|data wpływu|data otrzymania|wpłynęło)[*_]{0,2}\s?:[*_]{0,2}\s*$/iu
+const LABEL = /(?:^|\n)[^\S\n]*(?:[-*•][^\S\n]*)?[*_]{0,2}(?:received(?: on| at)?|(?:date|day) (?:of receipt|received)|eingang(?:sdatum|en am)?|eingegangen am|(?:tag des eingangs)|reçue? le|date de réception|recibid[oa] el|fecha de recepción|ricevut[oa] il|data di ricezione|ontvangen op|datum van ontvangst|ontvangstdatum|recebid[oa] em|data de rece[pb](?:ção|imento)|data wpływu|data otrzymania|wpłynęło)[*_]{0,2}\s?:[*_]{0,2}\s*$/iu
 /** What stands right before the day: "on 2 December", "am 2.12.", "le 2 décembre". "Your letter of 2 December" is the day that stands in the letter, and "by 2 December" a day until when. */
 const ON = /(?:^|[\s(,])(?:on|am|le|el|il|lo|op|em|no dia|a|w dniu|dnia)\s+(?:(?:the|den|dem|dia|día|giorno)\s+)?(?:\p{L}{2,12}(?:-feira)?,?\s+)?(?:(?:the|den|dem)\s+)?$/iu
 const OF_A_LETTER = /(?:^|\s)(?:of|dated|from|vom|von|du|de|del|della|dello|dell['’]|van|do|da|z(?:\s+dnia)?)\s+(?:(?:the|dem|den|dia|día|giorno)\s+)?$/iu
