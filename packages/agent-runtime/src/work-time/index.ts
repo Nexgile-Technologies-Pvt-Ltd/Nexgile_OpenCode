@@ -12,6 +12,7 @@ import { z } from 'zod'
 
 export { ALL_TIME, type AnswerTimes, USUAL_WEEK, type Weekday, WEEKDAYS, type WorkWeek } from '@nexgile/agent-spec/work-times'
 export type { AnswerClock } from '@nexgile/agent-spec/schema'
+export { dateOf, momentAt, onClock, timeWords, weekdayOf } from './on-the-wall.ts'
 
 /** Days that somebody has named: as many as a schedule can leave out. */
 export const MOST_CLOSED_DAYS = 400

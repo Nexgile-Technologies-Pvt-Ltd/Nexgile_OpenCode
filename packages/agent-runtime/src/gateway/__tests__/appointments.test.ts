@@ -1,7 +1,8 @@
 /** When an appointment cannot be, and when it can be near to that (#2215, docs/agents/appointments.md). */
 import { describe, expect, test } from 'bun:test'
 import type { AppointmentTimes, Json } from '../../contracts/index.ts'
-import { type AskedTime, calendarsOf, isHeardOf, oddTime, takenBy, tellOddTime, timeDetails, timeWords, unreadOf } from '../appointments.ts'
+import { type AskedTime, calendarsOf, isHeardOf, oddTime, takenBy, tellOddTime, timeDetails, unreadOf } from '../appointments.ts'
+import { timeWords } from '../../work-time/index.ts'
 
 /** A Wednesday, and the clock of Berlin is an hour ahead until the Sunday after it. */
 const at = (day: number, hour: string): string => new Date(`2027-03-${day}T${hour}:00${day < 28 ? '+01:00' : '+02:00'}`).toISOString()

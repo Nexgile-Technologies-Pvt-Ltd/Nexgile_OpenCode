@@ -6,7 +6,7 @@ type View = Parameters<typeof correctionsOf>[0]
 const record = (key: string, city: string) => ({ key, name: 'Anna Miller', values: { city } })
 const day = { path: ['day'], kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing', by: null, writtenOn: null, timeZone: null }
 const view = {
-  agent: 'desk', takesBack: false, input: { customer: 'K-1', to: 'ana@hill.test', day: '2027-04-03', lines: [{ day: 'Monday' }] },
+  agent: 'desk', takesBack: false, appointment: null, input: { customer: 'K-1', to: 'ana@hill.test', day: '2027-04-03', lines: [{ day: 'Monday' }] },
   twoWays: [day], unread: [{ path: ['to'], address: 'ana@hill.test', near: ['anna@hill.test', 'ana@hills.test'], phone: null }],
   oneOf: [{ by: 'name', name: 'Anna Miller', paths: [['customer']], took: record('K-1', 'Hamburg'), others: ['K-2', 'K-3'].map((key) => ({ ...record(key, 'Berlin'), puts: [{ path: ['customer'], value: key }] })) }],
 } as unknown as View

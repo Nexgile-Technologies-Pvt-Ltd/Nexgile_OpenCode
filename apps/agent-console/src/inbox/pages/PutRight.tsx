@@ -7,7 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { allIn, type Correction, correctionsOf } from '../corrections.ts'
 import type { Approval } from '../words.ts'
 
-const SAYS = { reading: 'inbox.decide.other.reason', address: 'inbox.decide.other.address', phone: 'inbox.decide.other.phone', record: 'inbox.decide.other.record' } as const
+const SAYS = { reading: 'inbox.decide.other.reason', address: 'inbox.decide.other.address', phone: 'inbox.decide.other.phone', record: 'inbox.decide.other.record', time: 'inbox.decide.other.time' } as const
 
 export interface PutRightProps {
   view: Approval

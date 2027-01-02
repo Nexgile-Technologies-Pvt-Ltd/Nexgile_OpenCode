@@ -5,16 +5,17 @@
 import type { Language } from '../i18n/index.ts'
 import { otherReadings } from './other-reading.ts'
 import { otherRecords } from './other-record.ts'
+import { otherTimesFree } from './other-time.ts'
 import type { Approval } from './words.ts'
 
 /** One thing, and what can stand in its place. `written`: what the request has there. */
 export interface Correction {
-  kind: 'reading' | 'address' | 'phone' | 'record'
+  kind: 'reading' | 'address' | 'phone' | 'record' | 'time'
   written: string
   ways: Array<{ value: string; name: string; wanted: Record<string, unknown> }>
 }
 
-export function correctionsOf(view: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread' | 'oneOf'>, language: Language): Correction[] {
+export function correctionsOf(view: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'twoWays' | 'unread' | 'oneOf' | 'appointment'>, language: Language): Correction[] {
   const all: Correction[] = []
   const add = (kind: Correction['kind'], written: string, way: Correction['ways'][number], isOwn: boolean): void => {
     const known = isOwn ? undefined : all.find((one) => one.kind === kind && one.written === written)
@@ -24,6 +25,7 @@ export function correctionsOf(view: Pick<Approval, 'agent' | 'takesBack' | 'inpu
   // two days that are written alike can mean two days
   for (const { kind, written, value, wanted } of otherReadings(view, language)) add(kind, written, { value, name: value, wanted }, kind === 'reading')
   for (const { key, name, took, wanted } of otherRecords(view)) add('record', took, { value: key, name, wanted }, false)
+  for (const { written, value, wanted } of otherTimesFree(view, language)) add('time', written, { value, name: value, wanted }, false)
   return all
 }
 

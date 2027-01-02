@@ -27,6 +27,7 @@ import { correctionsOf } from '../corrections.ts'
 import { otherReadings } from '../other-reading.ts'
 import { hold } from '../hold.ts'
 import { otherRecords } from '../other-record.ts'
+import { otherTimesFree } from '../other-time.ts'
 import { deedOf } from '../own-title.ts'
 import { pace } from '../pace.ts'
 import { PUT_RIGHT } from '../put-right.ts'
@@ -45,6 +46,9 @@ import { SendingNotice } from './SendingNotice.tsx'
 import { UntilItCounts } from './UntilItCounts.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
+
+/** So many free times have a button of their own, the nearest ones. The others stand in the form. */
+const MOST_TIMES = 3
 
 /** Only where a package lets people say yes to several at once. */
 const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
@@ -284,6 +288,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
   const canHand = you.mayHandOver && view.standIn !== null
   // a press puts one thing right. Where several are wrong, all of them stand in one form, and nobody is asked once more for each
   const isOneRight = correctionsOf(view, language).length < 2
+  const freeTimes = otherTimesFree(view, language)
   const yeses = standing(view.decisions).filter(({ answer }) => answer === 'yes').length
   const all = (
     <>
@@ -315,7 +320,10 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
         {you.may && isOneRight && otherRecords(view).map(({ key, name, took, wanted }) => (
           <Button key={`${took} ${key}`} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.record', { value: key, took }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value: visible(name) })}</Button>
         ))}
-        {you.may && !isOneRight && opener('right')}
+        {you.may && isOneRight && freeTimes.slice(0, MOST_TIMES).map(({ written, value, wanted }) => (
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.time', { value, written }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value })}</Button>
+        ))}
+        {you.may && (!isOneRight || freeTimes.length > MOST_TIMES) && opener('right')}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}
         {you.mayAskBack && opener('ask')}

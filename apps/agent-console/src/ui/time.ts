@@ -54,6 +54,9 @@ export const fullDayIn = (language: Language, day: string): string => formatOf(t
 /** `Friday, 4 December 2026 at 15:00`, or without the weekday: what the clock shows by which `2026-12-04T15:00:00+01:00` is written, wherever the reader is. */
 export const asWrittenIn = (language: Language, moment: string, dateStyle: 'full' | 'long' = 'full'): string => formatOf(tagOf(language), { dateStyle, timeStyle: 'short', timeZone: 'UTC' }).format(Date.parse(`${moment.slice(0, 19)}Z`))
 
+/** The same from one time until another one: `Friday, 4 December 2026, 15:00–16:00`. */
+export const spanAsWrittenIn = (language: Language, from: string, until: string): string => formatOf(tagOf(language), { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).formatRange(Date.parse(`${from.slice(0, 19)}Z`), Date.parse(`${until.slice(0, 19)}Z`))
+
 /** `4 Dec 2026`, when a system says that something was changed there: many keep only the day and give it as midnight in UTC, and others give the moment. */
 export const changedDayIn = (language: Language, moment: string, timeZone?: string): string => (isOnlyDay(moment) ? dayIn(language, moment.slice(0, 10)) : dateIn(language, Date.parse(moment), timeZone))
 export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.0+)?Z)?$/.test(moment)

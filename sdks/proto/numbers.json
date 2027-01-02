@@ -864,7 +864,8 @@
       "wanted": [85,".WantedDay"],
       "other_day": [86,".Approval.OtherDay"],
       "phones": [87,"list .Approval.Phone"],
-      "also_by": [88,"list string"]
+      "also_by": [88,"list string"],
+      "appointment": [89,".Approval.Appointment"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1838,6 +1839,27 @@
       "within": [8,"string"],
       "is_talk": [9,"bool"],
       "run_id": [10,"string"]
+    },
+    "Approval.Appointment": {
+      "from_where": [1,"string"],
+      "until": [2,"string"],
+      "is_series": [3,"bool"],
+      "time_zone": [4,"string"],
+      "taken": [5,"list .Approval.Appointment.Taken"],
+      "more": [6,"int64"],
+      "is_past": [7,"bool"],
+      "free": [8,"list .Approval.Appointment.Free"]
+    },
+    "Approval.Appointment.Taken": {
+      "of": [1,"string"],
+      "kind": [2,"string"],
+      "from_where": [3,"string"],
+      "until": [4,"string"],
+      "is_ours": [5,"bool"]
+    },
+    "Approval.Appointment.Free": {
+      "from_where": [1,"string"],
+      "until": [2,"string"]
     }
   },
   "calls": {

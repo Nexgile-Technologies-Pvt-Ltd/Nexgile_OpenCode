@@ -3,12 +3,12 @@
  * meanwhile somebody else has put something there. So right before an appointment is made or moved its calendar is asked once more. An agent hears what stands
  * there and when it is free. When it stays with its time, a person decides, who reads the same.
  */
-import { clockAt, momentOf, writeMoment } from '@nexgile/agent-spec/expr'
+import { writeMoment } from '@nexgile/agent-spec/expr'
 import { hoursOf, WEEKDAYS } from '@nexgile/agent-spec/work-times'
 import type { AppointmentTimes, Clock, HourTaken, Json, JsonObject, OddAppointment, Refusal, RunScope, TimeSpan } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { Store } from '../store/index.ts'
-import { isWorkDay, NOTHING_SAID, saysWhen, type WorkingTime } from '../work-time/index.ts'
+import { dateOf, isWorkDay, momentAt, NOTHING_SAID, onClock, saysWhen, timeWords, weekdayOf, type WorkingTime } from '../work-time/index.ts'
 import { heardBefore } from './heard.ts'
 
 export const ODD_TIME: Refusal = 'odd_time'
@@ -46,13 +46,6 @@ export interface AskedTime {
 
 const spanOf = ({ from, until }: TimeSpan): Span => [Date.parse(from), Date.parse(until)]
 const isMet = ([from, until]: Span, [begins, ends]: Span): boolean => from < ends && begins < until
-const onClock = (at: number, zone: string): { day: number; minute: number } => {
-  const { day, time } = clockAt(BigInt(at) * NANO, zone)
-  return { day, minute: Number(time / NANO) / MINUTE }
-}
-const momentAt = (day: number, minute: number, zone: string): number => Number(momentOf({ day, time: BigInt(Math.round(minute * MINUTE)) * NANO }, zone).moment / NANO)
-const dateOf = (day: number): string => new Date(day * DAY_MINUTES * MINUTE).toISOString().slice(0, 10)
-const weekdayOf = (day: number): number => (((day + 3) % 7) + 7) % 7
 
 /** Null: there is nothing odd about it. */
 export function oddTime({ times, now, timeZone, working, others }: AskedTime): OddTime | null {
@@ -177,14 +170,6 @@ export function isHeardOf({ shown, what }: OddTime, before: ReadonlyArray<Json |
 }
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const clock = (minute: number): string => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(Math.floor(minute % 60)).padStart(2, '0')}`
-/** "Monday 2027-03-22, 10:00 to 11:00" */
-export function timeWords({ from, until }: TimeSpan, zone: string): string {
-  const [begins, ends] = [onClock(Date.parse(from), zone), onClock(Date.parse(until), zone)]
-  const last = ends.day === begins.day || (ends.day === begins.day + 1 && ends.minute === 0)
-  return `${DAYS[weekdayOf(begins.day)]} ${dateOf(begins.day)}, ${clock(begins.minute)} to ${last ? '' : `${dateOf(ends.day)}, `}${ends.minute === 0 && ends.day > begins.day && last ? '24:00' : clock(ends.minute)}`
-}
 /** With its offset, as the input of an action takes it. */
 const written = (at: string, zone: string): string => writeMoment(BigInt(Date.parse(at)) * NANO, zone) ?? at
 
