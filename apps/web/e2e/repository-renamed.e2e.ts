@@ -13,7 +13,6 @@ import type { Page } from '@playwright/test'
 import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
 import { inContainer } from './support/door.ts'
 import { expect, test, type StartScriptedModel } from './support/fixtures.ts'
-import { gotoReady } from './support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, hasTools, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadBranchIn, threadCard } from './support/scripted.ts'
 import { CONNECTION_LOST, en } from './support/session-checks.ts'
@@ -131,7 +130,7 @@ test('a repository that is archived, and then deleted: each says what does not w
     await expect.poll(() => onThread(page, route, 'Early', 'setPrSwitch', 'mergeWhenReady', true), { timeout: 60_000 }).toBe('')
     await fakeGithub.archiveRepository(name)
     await fakeGithub.changePullRequest(name, 1, 'checks', { conclusion: 'success' })
-    await expect(page.getByText(/pull request #1 was not merged: .*archived so is read-only/)).toBeVisible({ timeout: 180_000 })
+    await expect(page.getByText('pull request #1 was not merged: Repository was archived so is read-only.')).toBeVisible({ timeout: 180_000 })
     await begin(page, 'Archived')
     await expect.poll(() => answers.get('Archived')?.join('\n') ?? '', { timeout: 90_000 }).toMatch(/archived so it is read-only[\s\S]*archived so is read-only/)
     await page.screenshot({ path: test.info().outputPath('archived.png') })
@@ -142,14 +141,11 @@ test('a repository that is archived, and then deleted: each says what does not w
     await expect(page.getByText(en('cloud.workspace.reason.repository_removed'), { exact: false })).toBeVisible({ timeout: 120_000 })
     await page.screenshot({ path: test.info().outputPath('deleted.png') })
     await page.getByRole('button', { name: en('cloud.agents.action.start'), exact: true }).click()
-    await expect(page.getByText(en('cloud.workspace.startup.disconnected'))).toBeVisible({ timeout: 180_000 })
-    await page.screenshot({ path: test.info().outputPath('deleted-and-started.png') })
-    await page.getByRole('button', { name: en('cloud.workspace.startup.open') }).click()
-    await gotoReady(page, `/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(route)}`, () => expect(page.getByTestId('project-chat-input')).toBeVisible())
+    await expect(page.locator('[data-workspace-overlay]')).toHaveCount(0, { timeout: 180_000 })
+    await expect(page.getByText(new RegExp(`^(${['unavailable', 'reconnecting', 'failed'].map(how => en(`transport.cloud.${how}`)).join('|')})$`))).toHaveCount(0, { timeout: 60_000 })
     await begin(page, 'Gone')
-    await expect.poll(() => answers.get('Gone')?.length ?? 0, { timeout: 120_000 }).toBe(2)
+    await expect.poll(() => answers.get('Gone')?.[1] ?? '', { timeout: 120_000 }).toContain('This repository is not connected to this cloud workspace.')
     expect(inContainer(workspace.id, `ls /data/workspace/${name}`)).toContain('README.md')
     await page.screenshot({ path: test.info().outputPath('deleted-thread.png') })
-    console.log(answers.get('Gone'))
   })
 })

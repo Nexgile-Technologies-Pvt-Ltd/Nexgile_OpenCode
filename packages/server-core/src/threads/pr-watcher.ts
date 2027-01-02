@@ -136,6 +136,10 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** The reason alone: the line in the chat names the request and says that it was not merged, and the call that `gh` made says nothing to a person. */
+const whyNotMerged = (text: string): string =>
+  text.replace(/^(?:Pull|Merge) request \S+ was not merged: /, '').replace(/^GraphQL: (.+?)(?: \(\w+\))?$/s, '$1')
+
 /** PRQ-10: the app pushed this commit a moment ago, and its checks did not begin: that there are none says nothing yet. */
 function checksToCome(thread: ThreadRecord, view: Pick<PrView, 'headRefOid'>, summary: ThreadPr, now: Date): boolean {
   const pushed = thread.stack?.pushed
@@ -607,7 +611,7 @@ export class ThreadPrWatcher {
     } catch (error) {
       this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${target.pr.number}: ${errorText(error)}`)
       seen.add(failed)
-      say('merge_failed', { detail: errorText(error) })
+      say('merge_failed', { detail: whyNotMerged(errorText(error)) })
       return false
     }
     seen.add(asked).add(readyKey(view, summary)!)

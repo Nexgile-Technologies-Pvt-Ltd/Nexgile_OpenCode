@@ -612,12 +612,13 @@ describe('Merge when ready', () => {
   it('says once when GitHub refuses the merge, and tries again when the PR changes', async () => {
     const th = threadWithPr({ mergeWhenReady: true })
     github.view.reviewDecision = 'APPROVED'
-    github.refuseMerge = 'Required status check "deploy" is expected.'
+    github.refuseMerge = 'Pull request #7 was not merged: GraphQL: Repository was archived so is read-only. (mergePullRequest)'
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
-    expect(news().filter(n => n === 'merge_failed')).toHaveLength(1)
+    // the line says before it that the request was not merged
+    expect(readProjectChat(root, slug).filter(e => e.kind === 'event' && e.news === 'merge_failed')).toMatchObject([{ detail: 'Repository was archived so is read-only.' }])
     github.refuseMerge = undefined
     github.view.headRefOid = 'e'.repeat(40)
     await watcher.poll('ws', projectId, th.id)
