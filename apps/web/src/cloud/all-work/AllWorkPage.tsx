@@ -1,7 +1,7 @@
 /** **All work** in the web app, `/o/:orgSlug/agents/work` (CLI-8, docs/cloud/all-work.md): every chat and thread of all workspaces that the person may open. */
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { answerRefusal, cloudPathOf } from '@nexgile/shared/all-work/cloud'
+import { cloudPathOf } from '@nexgile/shared/all-work/cloud'
 import type { WorkItem } from '@nexgile/shared/all-work/types'
 import { formatHotkeyDisplay, matchesHotkey } from '@/actions'
 import { AllWork, type AllWorkHost, type OpenWork } from '@/components/all-work/AllWork'
@@ -18,7 +18,7 @@ import { useMayTalk } from '../../talk/host'
 import { TalkLink } from '../../talk/TalkLink'
 import { canCreateWorkspace, coworkPath } from '../agents/agents-model'
 import { BackToCowork } from '../BackToCowork'
-import { refusalOf, useAppBadge, useCloudWork, type WorkClient } from './cloud-work'
+import { answerWords, useAppBadge, useCloudWork, type WorkClient } from './cloud-work'
 import { allWorkPath } from './waiting'
 import './all-work.css'
 
@@ -71,7 +71,10 @@ export default function AllWorkPage({ client = platform }: ShellPageProps & { cl
       const org = memberships.find(one => one.orgId === id)
       return org ? goes(orgHomePath(org.slug)) : null
     },
-    errorWords: error => t(`allWork.refused.${answerRefusal(refusalOf(error))}`),
+    errorWords: error => {
+      const { key, values } = answerWords(error)
+      return t(key, values)
+    },
   }), [cloud, memberships, t])
   return (
     <div className="mx-auto w-full max-w-[100rem] min-w-0 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-all-work-area="">

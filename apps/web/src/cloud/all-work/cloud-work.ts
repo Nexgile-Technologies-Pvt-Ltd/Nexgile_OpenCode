@@ -5,11 +5,12 @@
  * people to sign in through its own provider must not take the tab away from a page of another organisation. The list says it instead.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { CloudWork, type CloudWorkPace, type PlatformRefusal } from '@nexgile/shared/all-work/cloud'
+import { answerRefusal, CloudWork, type CloudWorkPace, type PlatformRefusal } from '@nexgile/shared/all-work/cloud'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { codeOf, reasonOf, statusOf } from '../../shell/errors'
 import { createWebPlatformClient, platform } from '../../shell/platform'
 import type { Membership } from '../../shell/session'
+import { agentsProblem } from '../agents/agents-errors'
 
 export type WorkClient = Pick<PlatformClient, 'call'>
 type Pace = Exclude<CloudWorkPace, 'off'>
@@ -17,6 +18,14 @@ type Pace = Exclude<CloudWorkPace, 'off'>
 export function refusalOf(error: unknown): PlatformRefusal | null {
   const [status, code] = [statusOf(error), codeOf(error)]
   return status && code ? { status, code, reason: reasonOf(error) } : null
+}
+
+/** What keeps a workspace from starting, or anybody from answering: nothing arrived, and it is not about the role of the person. */
+const NOT_ABOUT_THE_PERSON = new Set(['feature_disabled', 'workspace_suspended', 'quota_exceeded', 'capacity_full', 'rate_limited'])
+
+/** Why an answer did not arrive, in words. */
+export function answerWords(error: unknown): { key: string; values?: Record<string, string | number> } {
+  return NOT_ABOUT_THE_PERSON.has(codeOf(error) ?? '') ? agentsProblem(error) : { key: `allWork.refused.${answerRefusal(refusalOf(error))}` }
 }
 
 let others: WorkClient | null = null

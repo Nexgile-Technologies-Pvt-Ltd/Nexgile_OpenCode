@@ -74,6 +74,9 @@ test('what is left has the id that support asks for, and a reason that is none o
   expect(lastWords(refused(409, 'conflict', 'disk_full', 'req-1'))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } })
   for (const code of ['network', 'timeout']) expect(lastWords(refused(0, code))).toEqual({ key: 'cloud.common.offline' })
   expect(lastWords(new Error('x'))).toEqual({ key: 'web.common.unexpected' })
+  // what may change while a page is open needs no id for support
+  expect(lastWords(refused(429, 'rate_limited', undefined, 'req-1'))).toEqual({ key: 'web.common.rateLimited', values: { seconds: 30 } })
+  expect(lastWords(refused(403, 'feature_disabled', undefined, 'req-1'))).toEqual({ key: 'web.flags.disabled' })
   for (const key of ['web.common.noChanges', 'web.common.noRoom'] as const) expect(en[key]).toContain('You can still read everything.')
 })
 
