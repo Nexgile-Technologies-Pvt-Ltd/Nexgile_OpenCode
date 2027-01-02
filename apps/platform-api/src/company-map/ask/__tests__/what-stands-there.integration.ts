@@ -12,6 +12,7 @@ import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
 import { askAcross } from '../../across/ask.ts'
 import { type AcrossWorld, acrossWorld, COMPLAINTS, ENTRIES, INVOICES } from '../../across/__tests__/across-world.ts'
 import { askTheMap } from '../answer.ts'
+import { WHAT_THEY_ARE } from '../working-days.ts'
 import { type Call, first, MODEL } from './ask-world.ts'
 
 let w: AcrossWorld
@@ -376,6 +377,47 @@ test('a question about working days: the model hears once that Saturdays and Sun
   const lasts = await ask('How many working days lie between the invoice and today, on average?', "SELECT avg(days_between(sent_on, today())) AS days FROM invoice WHERE during(sent_on, '2026-05')")
   expect([lasts.rounds, lasts.told.some((one) => one.includes('divide the number')), (lasts.card.says ?? []).includes(SAYS)]).toEqual([1, false, true])
   expect((await ask('What is our turnover per day in May 2026?', each, each)).card.says ?? []).not.toContain(SAYS)
+})
+
+test('how much there is per day: the model hears once that it divided by the rows, or only by the days that have one, and the card says it when it stays so (#2564)', async () => {
+  // all invoices of a month went out on one day
+  const [rows, days, lines, right] = ["SELECT sum(turnover) / count(*) AS a_day FROM invoice WHERE during(sent_on, '2026-05')", "SELECT turnover / count(DISTINCT sent_on) AS a_day FROM invoice WHERE during(sent_on, '2026-05')",
+    "SELECT avg(turnover) AS a_day FROM (SELECT date_trunc('day', sent_on) AS day, turnover FROM invoice WHERE during(sent_on, '2026-05') GROUP BY 1)", "SELECT turnover / 31.0 AS a_day FROM invoice WHERE during(sent_on, '2026-05')"]
+  const [PER_ROW, LEFT_OUT] = ['This is a mean of each row, and the question asks for how much there is per day.', 'Only days with at least one row count here, and the others are left out.']
+  const saysOf = ({ card }: Awaited<ReturnType<typeof ask>>) => [PER_ROW, LEFT_OUT].map((one) => (card.says ?? []).includes(one))
+  // the same question once more gets the answer that it had
+  for (const [as, query, hint, said] of [['', rows, 'query gives the mean of each row', [true, false]], [' please', days, 'count(DISTINCT sent_on) leaves out every day on which nothing happened', [false, true]], [', please', lines, 'a line for each sent_on leaves out every day on which nothing happened', [false, true]]] as const) {
+    const heard = await ask(`What is our turnover per day in May 2026${as}?`, query, right)
+    expect([query, heard.told[0]]).toEqual([query, expect.stringContaining(hint)])
+    expect(heard.told[0]).toContain('From 2026-05-01 to 2026-05-31 there are 31 days: divide the number of the whole time by them, so write / 31.0.')
+    expect([query, heard.rounds, ...saysOf(heard)]).toEqual([query, 2, false, false])
+    const stays = await ask(`Turnover a day in May 2026${as}`, query, query)
+    expect([query, stays.rounds, ...saysOf(stays)]).toEqual([query, 2, ...said])
+    // "on which days" and the mean of an invoice are other questions
+    const other = await ask(`What is our average invoice in May 2026${as}?`, query, query)
+    expect([query, ...saysOf(other)]).toEqual([query, false, false])
+  }
+})
+
+test('what a working day is, is nothing to ask back and no reason to give up: the model hears once that it is Monday to Friday (#2564)', async () => {
+  // the same question once more gets the answer that it had
+  let times = 0
+  const question = (): string => `${'Please, '.repeat(times++)}what is our turnover per working day in May 2026?`
+  const right = "SELECT turnover / 21.0 AS a_day FROM invoice WHERE during(sent_on, '2026-05')"
+  const givesUp: Call = ['cannot_answer', { reasons: [{ why: 'meaning', of: 'per working day' }] }]
+  const asksBack: Call = ['ask_back', { question: 'How should the turnover per working day be counted?', options: ['Divided by the workdays of the month', 'Divided by the days that had turnover'] }]
+  for (const open of [givesUp, asksBack]) {
+    const { told, card, rounds } = await ask(question(), open, right)
+    expect([open[0], told[0], rounds]).toEqual([open[0], WHAT_THEY_ARE, 2])
+    expect(card.says ?? []).toContain('Working days are Monday to Friday here, and holidays are among them.')
+    // who says it again is believed
+    await expect(ask(question(), open, open)).rejects.toThrow(open[0] === 'ask_back' ? '"result":"which"' : '"result":"none"')
+    expect(model.asked.length).toBe(2)
+  }
+  // something else is open, or the question says nothing of working days
+  await expect(ask(question(), ['ask_back', { question: 'Which turnover?', options: ['With tax', 'Without tax'] }])).rejects.toThrow('"result":"which"')
+  expect(model.asked.length).toBe(1)
+  await expect(ask('What is our turnover per day in May 2026?', asksBack)).rejects.toThrow('"result":"which"')
 })
 
 const NET = 'SELECT sum(net_ct) / 100 AS net FROM invoice'

@@ -260,6 +260,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.everyDay', isBeside: true, is: /^The question speaks of working days, and every day of the week counts here\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.mondayToFriday', is: /^Working days are Monday to Friday here, and holidays are among them\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.daysWithRows', isBeside: true, is: /^Only days with at least one row count here, and the others are left out\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.eachRow', isBeside: true, is: /^This is a mean of each row, and the question asks for how much there is per day\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.goesByTwoDays', isBeside: true, is: /^The time here goes by "(.+?)", and each line goes by "(.+)"\.$/, read: ([, by, line]) => ({ by: by!, line: line! }) },
   { key: 'dataAnswer.says.goesByDay', isBeside: true, is: /^The time here goes by "(.+?)", and the question says "(.+)"\.$/, read: ([, by, word]) => ({ by: by!, word: word! }) },
   { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
@@ -440,6 +442,10 @@ export const heldInCents = (title: string, cents: number): string => `"${title}"
 /** "How many jobs do we finish per working day?", and Saturdays and Sundays are among the days. */
 export const MONDAY_TO_FRIDAY = 'Working days are Monday to Friday here, and holidays are among them.'
 export const EVERY_DAY = 'The question speaks of working days, and every day of the week counts here.'
+/** "How many invoices per day?", divided by the days that have one: on the others there were none, and per day it is less than that. */
+export const DAYS_WITH_ROWS = 'Only days with at least one row count here, and the others are left out.'
+/** "How much do we turn over per day?", divided by how many invoices there are. */
+export const EACH_ROW = 'This is a mean of each row, and the question asks for how much there is per day.'
 /** "How many credit notes, and over what amount?", and the card shows how many. */
 export const ASKS_MORE = 'The question asks for more than this one number, and the rest is not here.'
 /** "740 credit notes, over 114,142": the amount is of the credit notes, and 740 are all invoices. */
