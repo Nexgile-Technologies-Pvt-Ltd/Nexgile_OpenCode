@@ -2102,7 +2102,31 @@ For a number of actions:
 
 <!-- end -->
 
-#### Approvals
+#### The check
+
+A business system can be slow, or its answer can be lost. Then the Runtime does not try again by itself. It reads what
+the system shows now, and compares.
+
+<!-- fields: check -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `read` | yes | text | The read that looks at the result: the name of a file in ontology/reads/. |
+| `with` |  | by name: text | The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost. |
+| `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
+| `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
+| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
+| `changed_since` |  | fields | What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there. |
+| `changed_since.then` | yes | `ask`, `do_it` | "ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again. |
+| `changed_since.reason` |  | text | Why, for whoever releases the package. "do_it" needs one. |
+
+<!-- end -->
+
+When the answer was lost and the check shows that it has happened, later steps get what the read shows: the fields with the names that the `output` of
+the action has. A read that gives a list counts when exactly one entry is in it. With two or more, nobody can say which one it is, and a step that
+needs the number of the new record fails. So let the read look for this one record.
+
+### Approvals
 
 ```yaml
 # an approval
@@ -2195,30 +2219,6 @@ reason: The rule decides, and the amount is below 500 euros.
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->
-
-#### The check
-
-A business system can be slow, or its answer can be lost. Then the Runtime does not try again by itself. It reads what
-the system shows now, and compares.
-
-<!-- fields: check -->
-
-| Field | Needed | What stands there | Meaning |
-| --- | --- | --- | --- |
-| `read` | yes | text | The read that looks at the result: the name of a file in ontology/reads/. |
-| `with` |  | by name: text | The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost. |
-| `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
-| `times` |  | text | How often the read shows it: "len(${output.items})". Above 1 the system did it more than once, and the operators get a loud entry. Without it nobody sees a second time. Then "expect" has to be true for more than one, too. |
-| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. |
-| `changed_since` |  | fields | What happens when somebody has changed in the other system what this action left there before, and it would change that back. The read and "expect" say whether it still stands there. |
-| `changed_since.then` | yes | `ask`, `do_it` | "ask": a person is asked before it is done. "do_it": it is done, and nobody hears of it. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again. |
-| `changed_since.reason` |  | text | Why, for whoever releases the package. "do_it" needs one. |
-
-<!-- end -->
-
-When the answer was lost and the check shows that it has happened, later steps get what the read shows: the fields with the names that the `output` of
-the action has. A read that gives a list counts when exactly one entry is in it. With two or more, nobody can say which one it is, and a step that
-needs the number of the new record fails. So let the read look for this one record.
 
 ### Calls
 
