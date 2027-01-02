@@ -50,6 +50,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   // Texts that are data and not code (packages/shared/src/i18n/built-in.ts); `bun run i18n:words` collects them.
   builtIn: 'shared',
   canvas: 'shared',
+  changedMeanwhile: 'shared',
   charts: 'shared',
   chat: 'shared',
   chatContext: 'shared',
