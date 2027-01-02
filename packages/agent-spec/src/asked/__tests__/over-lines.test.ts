@@ -270,11 +270,13 @@ describe('one line out of all', () => {
     // a sum of rounded shares would be 85.6
     expect(rows(query.replace('100 * turnover / sum(turnover) OVER ()', 'round(100 * turnover / sum(turnover) OVER (), 1)'), [['A', '1'], ['B', '4'], ['C', '2']])).toEqual([['85.7']])
   })
-  test('of rows, when there is no group: the middle amount of all orders', () => {
-    expect(titles('SELECT median(net_amount) FROM order')).toEqual(['value'])
-    expect(rows('SELECT median(net_amount) FROM order', [['1'], ['100'], ['3']])).toEqual([['3']])
-    expect(heads(worked('SELECT median(net_amount) AS middle FROM order', []))).toEqual([['middle', 'number', 'EUR']])
+  test('of rows, when they stand in a SELECT of their own', () => {
     expect(rows('SELECT median(days) FROM (SELECT days_between(order_day, shipped_day) AS days FROM order WHERE shipped_day IS NOT NULL)', [['1'], ['4'], [null]])).toEqual([['2.5']])
+  })
+  test('with a share of the lines as well: nine of ten regions', () => {
+    const ten: Lines = Array.from({ length: 11 }, (_, at) => [String(at), String(at * 10)])
+    for (const [written, is] of [['percentile_cont(0.9) WITHIN GROUP (ORDER BY turnover)', '90'], ['percentile_cont(0.95) WITHIN GROUP (ORDER BY turnover)', '95'], ['percentile_disc(0.95) WITHIN GROUP (ORDER BY turnover)', '100'], ['percentile_cont(0.9) WITHIN GROUP (ORDER BY turnover DESC)', '10'], ['quantile(turnover, 0.25)', '25'], ['percentile_cont(0.5) WITHIN GROUP (ORDER BY turnover)', '50']]) expect([written, rows(`SELECT ${written} AS x FROM (SELECT region, turnover FROM order GROUP BY region)`, ten)]).toEqual([written!, [[is!]]])
+    expect(rows('SELECT region, percentile_cont(0.9) WITHIN GROUP (ORDER BY turnover) OVER () AS nine FROM order GROUP BY region', ten)[0]).toEqual(['0', '90'])
   })
   test('is nothing when there is no line, and a count is 0', () => {
     expect(rows(`SELECT avg(turnover), sum(turnover), count(*) FROM (${months})`, [])).toEqual([[null, null, '0']])
@@ -283,7 +285,8 @@ describe('one line out of all', () => {
 
 describe('what would be a wrong number is refused', () => {
   test('one line of everything has no average, no middle and no share', () => {
-    for (const query of ['SELECT median(turnover) FROM order', 'SELECT avg(turnover) FROM (SELECT turnover FROM order)', 'SELECT turnover, 100 * turnover / sum(turnover) OVER () FROM order', 'SELECT avg(n) FROM (SELECT count(*) AS n FROM order)']) expect([query, no(query)]).toEqual([query, expect.stringMatching(/^The query gives one line, of everything, so nothing can be made of its lines\. Say with GROUP BY what each line stands for(?:\.$|, such as SELECT median\(turnover\) FROM \(SELECT order_no,)/)])
+    for (const query of ['SELECT avg(turnover) FROM (SELECT turnover FROM order)', 'SELECT turnover, 100 * turnover / sum(turnover) OVER () FROM order', 'SELECT avg(n) FROM (SELECT count(*) AS n FROM order)']) expect([query, no(query)]).toEqual([query, expect.stringMatching(/^The query gives one line, of everything, so nothing can be made of its lines\. Say with GROUP BY what each line stands for(?:\.$|, such as SELECT median\(turnover\) FROM \(SELECT order_no,)/)])
+    expect(no('SELECT median(turnover) FROM order')).toContain('One number out of each of them: SELECT median(turnover) FROM (SELECT order_no, turnover FROM order GROUP BY order_no), with the WHERE inside.')
   })
   test('what is counted once in each line stands in several of them, and a share is no sum', () => {
     for (const inside of ['SELECT region, count(DISTINCT customer) AS n FROM order GROUP BY region', 'SELECT region, average_order AS n FROM order GROUP BY region', 'SELECT region, sum(net_amount) / count(*) AS n FROM order GROUP BY region', 'SELECT region, max(net_amount) AS n FROM order GROUP BY region', "SELECT region, 100 * count(*) FILTER (WHERE state = 'open') / count(*) AS n FROM order GROUP BY region"]) {
@@ -339,7 +342,7 @@ describe('what would be a wrong number is refused', () => {
       ['SELECT avg(x) FROM (SELECT avg(turnover) AS x FROM (SELECT region, turnover FROM order GROUP BY region))', 'The SELECT inside gives one line already'],
       ['SELECT avg(turnover) FROM (SELECT turnover FROM (SELECT turnover FROM (SELECT turnover FROM (SELECT region, turnover FROM order GROUP BY region))))', 'at most three around one'],
       ['SELECT avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region', 'The SELECT inside of the query has no end.'],
-      ['SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY turnover) FROM (SELECT region, turnover FROM order GROUP BY region)', 'Only the middle one can be asked for'],
+      ['SELECT percentile_cont(90) WITHIN GROUP (ORDER BY turnover) FROM (SELECT region, turnover FROM order GROUP BY region)', '90 of a hundred is 0.9. Write percentile_cont(0.9) WITHIN GROUP'],
       ["SELECT avg(turnover) FILTER (WHERE region LIKE 'D%') FROM (SELECT region, turnover FROM order GROUP BY region)", 'Lines are chosen by numbers'],
       ["SELECT avg(CASE WHEN turnover > 3 THEN turnover ELSE 0 END) FROM (SELECT region, turnover FROM order GROUP BY region)", 'Around another SELECT stand sum, avg'],
       ['WITH a AS (SELECT region, turnover FROM order GROUP BY region), b AS (SELECT turnover FROM order) SELECT avg(turnover) FROM a', 'Two SELECTs never stand beside each other'],

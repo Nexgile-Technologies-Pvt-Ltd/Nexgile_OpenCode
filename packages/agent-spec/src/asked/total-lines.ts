@@ -69,7 +69,7 @@ const summed = (title: string, formula: Expr): CheckedColumn => ({ ...counted(ti
 const oneLine = ({ tables, chosen, where, today, used }: CheckedQuestion, columns: CheckedColumn[]): CheckedQuestion =>
   ({ tables, ...(chosen && { chosen }), where, keys: [], isGrouped: true, having: null, today, notes: [], limit: 1, used: { ...used, numbers: [], periods: [] }, order: [], columns })
 
-const ADDS: ReadonlySet<string> = new Set(['sum', 'average', 'count', 'count_different', 'min', 'max'])
+const ADDS: ReadonlySet<string> = new Set(['sum', 'average', 'count', 'count_different', 'min', 'max', 'percentile'])
 /** The first sum of a question with the condition of its rows, or else its first average: what that is of can be added up just to see what the lines hold. */
 function firstSum({ columns, order }: CheckedQuestion): { of: Expr; only: Expr | undefined; isSum: boolean } | null {
   const parts = [...columns.map(({ from }) => from), ...order.map(({ by }) => by)].flatMap((from) => ('formula' in from ? [...partsOf(from.formula)] : []))

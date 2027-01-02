@@ -508,6 +508,28 @@ describe('a question over two systems', () => {
     expect(model.asked).toHaveLength(2)
   })
 
+  test('how it usually is and what nine of ten are below is a place among all of them, also of each month, and who takes an average is told once (#2215)', async () => {
+    const money = (value: number) => String(Number((Math.round(value) / 100).toFixed(2)))
+    /** As the standard says it: between two of them as far as the share does. */
+    const place = (all: readonly number[], share: number): number => { const cents = all.toSorted((a, b) => a - b), at = Number((share * (cents.length - 1)).toFixed(9)), low = Math.floor(at); return cents[low]! + ((cents[low + 1] ?? cents[low]!) - cents[low]!) * (at - low) }
+    const all = INVOICES.map(({ cents }) => cents)
+    const counted = (query: string, more: object = {}) => withMap({ query, no_check: 'One way.', ...more })
+    model.reset(first([counted('SELECT avg(amount) AS usual FROM invoice')], [counted('SELECT median(amount) AS usual FROM invoice')]))
+    expect((await ask('How large is an invoice usually?')).answer!.card).toMatchObject({ kind: 'number', value: money(place(all, 0.5)), unit: 'EUR' })
+    expect(told()).toContain('The question asks how it usually is, or how it is for most of them, and query gives an average')
+
+    const BY_MONTH = "SELECT date_trunc('month', sent_on) AS month, % AS amount FROM invoice GROUP BY 1"
+    const line = { row: 'all', period: null }
+    model.reset(first([counted(BY_MONTH.replace('%', 'avg(amount)'), line)], [counted(BY_MONTH.replace('%', 'percentile_cont(0.9) WITHIN GROUP (ORDER BY amount)'), line)]))
+    const card = (await ask('What is the 90th percentile of our invoices by month?')).answer!.card!
+    const months = [...Map.groupBy(INVOICES, ({ no }) => 1 + (no % 12))].toSorted(([a], [b]) => a - b).map(([, of]) => money(place(of.map(({ cents }) => cents), 0.9)))
+    expect([card.points!.labels.length, card.points!.series.map(({ values }) => values), card.unit]).toEqual([12, [months], 'EUR'])
+    expect(told()).toContain('The question asks how it is for a share of them, such as nine of ten')
+    // the same words, and no average: nobody is asked twice
+    model.reset(first([counted('SELECT median(amount) AS usual FROM invoice')]))
+    expect((await ask('How large is an invoice usually?')).answer!.card).toMatchObject({ value: money(place(all, 0.5)) })
+  })
+
   test('the median, the average month, a sum so far and the largest together are worked out of the lines, and who forgets it is told once (#2481)', async () => {
     const cents = INVOICES.map(({ cents }) => cents).toSorted((a, b) => a - b), half = cents.length / 2
     const months = [...Map.groupBy(INVOICES, ({ no }) => 1 + (no % 12))].toSorted(([a], [b]) => a - b).map(([, all]) => all.reduce((sum, one) => sum + one.cents, 0))

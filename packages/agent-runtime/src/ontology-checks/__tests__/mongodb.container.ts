@@ -16,6 +16,7 @@ import { farDaysOfDocumentsTests } from './far-days-documents.ts'
 import { meaningsOfDocuments } from './meanings-documents.ts'
 import { noNumbersOfDocumentsTests } from './no-number-documents.ts'
 import { keptInDocuments } from './kept-in-documents.ts'
+import { inTheMiddleDocuments } from './in-the-middle-documents.ts'
 import { insideDocuments } from './inside-documents.ts'
 import { workingDaysDocuments } from './working-days-documents.ts'
 import { rateDocuments } from './rate-documents.ts'
@@ -229,3 +230,4 @@ keptInDocuments(async () => { const { admin, stop } = await startMongo(); return
 rateDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
 insideDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
 workingDaysDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
+inTheMiddleDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })

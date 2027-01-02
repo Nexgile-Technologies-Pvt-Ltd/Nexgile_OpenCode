@@ -95,6 +95,30 @@ test('a sum that grows, and the average and the middle one of the months, with a
   expect((await w.events(one.scope.runId)).find(({ type }) => type === 'action.done')).toMatchObject({ output: { rows: one.rows } })
 })
 
+test('the middle one and nine of ten of each region, of one system and of two, as they are counted by hand out of the single rows, of what this person may see (#2215)', async () => {
+  const placed = (all: readonly number[], share: number): number | null => {
+    const sorted = all.toSorted((a, b) => a - b), place = Number((share * (sorted.length - 1)).toFixed(9)), low = Math.floor(place)
+    return sorted.length === 0 ? null : sorted[low]! + ((sorted[low + 1] ?? sorted[low]!) - sorted[low]!) * (place - low)
+  }
+  const DAYS = 'days_between(o.order_day, o.shipped_day)'
+  for (const person of ['olivia', 'mia']) for (const [by, tables] of [['o.region', 'order o'], ['c.segment', 'order o join customer c on o.customer = c.customer_no']] as const) {
+    const from = `from ${tables} where during(o.order_day, 'last year')`
+    const [least, most] = (await asked(person, `select min(${DAYS}), max(${DAYS}) ${from}`)).rows[0]!.map(Number) as [number, number]
+    // days are no group of a query, so each number of them is counted by itself
+    const all = new Map<string | null, number[]>()
+    for (let first = least; first <= most; first += 10) {
+      const ten = Array.from({ length: 10 }, (_, at) => first + at)
+      for (const [name, ...counts] of (await asked(person, `select ${by}, ${ten.map((day) => `count(*) filter (where ${DAYS} = ${day})`).join(', ')} ${from} group by 1`)).rows) all.set(name!, [...(all.get(name!) ?? []), ...counts.flatMap((n, at) => Array.from({ length: Number(n) }, () => ten[at]!))])
+    }
+    const { rows, result } = await asked(person, `select ${by}, median(${DAYS}) as middle, percentile_cont(0.9) within group (order by ${DAYS}) as nine, count(o.shipped_day) as shipped, avg(${DAYS}) as average ${from} group by 1`)
+    expect([person, by, result.kind, rows.length > 0]).toEqual([person, by, 'done', true])
+    for (const [name, middle, nine, shipped, average] of rows) {
+      const own = all.get(name!) ?? []
+      expect([person, name, middle && shown(Number(middle), 2), nine && shown(Number(nine), 2), shipped, average && shown(Number(average), 1)]).toEqual([person, name, ...[placed(own, 0.5), placed(own, 0.9)].map((one) => (one === null ? null : shown(one, 2))), String(own.length), own.length === 0 ? null : shown(own.reduce((sum, one) => sum + one, 0) / own.length, 1)])
+    }
+  }
+})
+
 test('the best month of each region, the place of one region and the share of the two largest, of what this person may see', async () => {
   for (const person of ['olivia', 'mia']) {
     const { rows: all } = await asked(person, "select region, date_trunc('month', order_day) as month, turnover from order where during(order_day, 'last year') group by 1, 2")
@@ -116,7 +140,7 @@ test('the best month of each region, the place of one region and the share of th
 test('of more lines than the read lets through there is no number, of one system and of two', async () => {
   for (const query of ['select median(net_amount) from order', "select median(o.net_amount) from order o join customer c on o.customer = c.customer_no where c.segment is not null"]) {
     const { result } = await w.ask('olivia', query)
-    expect([query, result]).toEqual([query, expect.objectContaining({ kind: 'refused', code: 'too_many_rows', message: expect.stringContaining('worked out of all lines') })])
+    expect([query, result]).toEqual([query, expect.objectContaining({ kind: 'refused', code: 'too_many_rows', message: expect.stringContaining('among all different values') })])
   }
   // fewer of them, and the query says so itself
   const { rows } = await asked('olivia', 'select sum(net_amount) as together from (select order_no, net_amount from order order by net_amount desc nulls last, order_no limit 10)')

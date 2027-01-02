@@ -4,6 +4,7 @@ import type { ColumnDescription, DatabaseReader, SqlConnection, TableDescription
 import { QUOTIENT } from '@nexgile/data-across/join'
 import { inText } from '../../connectors/sql/apps/text.ts'
 import { asked, duck } from '../../connectors/sql/apps/__tests__/duck.ts'
+import { inTheMiddleTests } from './in-the-middle-tests.ts'
 import { keptInTests } from './kept-in-tests.ts'
 import { insideTests } from './inside-tests.ts'
 import { rateTests } from './rate-tests.ts'
@@ -39,6 +40,8 @@ keySqlTests('dynamics', place, 600)
 writtenDaysTests('sap', place)
 keptInTests('sap', place)
 // with the division that the process of the answers has
-rateTests('sap', async () => { const server = await place(); await server.run(QUOTIENT); return server })
+const withQuotient = async () => { const server = await place(); await server.run(QUOTIENT); return server }
+rateTests('sap', withQuotient)
 insideTests('sap', place)
 workingDaysTests('sap', place)
+inTheMiddleTests('sap', withQuotient)

@@ -18,8 +18,8 @@ function byHand(person: string, query: string): Array<Array<string | null>> | nu
   const roles = ROLES[person]!
   const found = checkQuestion(query, askableOf(w.package, [...FIGURE_TABLES], FIGURES_TODAY, roles), { today: FIGURES_TODAY, limit: 1000, overLines: 1000 })
   if (!found.ok) return null
-  const lines = answerOf(found.question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
-  return found.question.over ? workOnLines(found.question, lines.slice(0, found.question.limit), lines.length > found.question.limit).rows : lines
+  const lines = answerOf(found.toAsk, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
+  return found.toAsk.over ? workOnLines(found.toAsk, lines.slice(0, found.toAsk.limit), lines.length > found.toAsk.limit).rows : lines
 }
 const rowsOf = (result: ActionResult) => (result as unknown as { output: { rows: Array<Array<string | null>> } }).output.rows
 const sorted = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).sort()

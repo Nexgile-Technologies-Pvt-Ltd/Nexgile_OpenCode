@@ -690,7 +690,8 @@ export class Gateway implements ActionGateway {
    * access of the person. Here each source gets its own part, over the way of every other read, and the record says what each of them was asked and how it was put together.
    */
   private async across(p: Passage, asking: Asking, tool: PreparedRead, { asks, made, askable: { tables, overThings }, input, query }: { asks: Asks; made: Extract<Made, { ok: true }>; askable: Askable; input: JsonObject; query: AskedQuery }): Promise<Seen> {
-    const { question, operation: whole } = made
+    const { operation: whole } = made
+    const question = whole.asks
     const { forPerson } = p.request
     const sourceOf = (name: string): PreparedRead => {
       const { own, ...connection } = tool.others.find((one) => one.name === name) ?? { ...tool.connection, own: tool.own }

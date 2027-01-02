@@ -167,8 +167,8 @@ describe('the same answers as those that the databases are held against', () => 
     const found = checkQuestion(query, askableOf(MAP, [...FIGURE_TABLES], FIGURES_TODAY, own), { today: FIGURES_TODAY, limit: 1000, overLines: 1000 })
     if (!found.ok) return 'refused'
     const object = (id: string): BusinessObject => MAP.objects[id]!
-    const lines = answerOf(found.question, (id): AnswerTable => ({ fields: object(id).fields, rows: rows[id as FigureTable], zone: object(id).questions!.time_zone ?? 'UTC', seen: rowsFor(object(id), own)!.where }), { today: FIGURES_TODAY, person: asker })
-    return JSON.stringify(workOnLines(found.question, lines.slice(0, found.question.limit), lines.length > found.question.limit).rows)
+    const lines = answerOf(found.toAsk, (id): AnswerTable => ({ fields: object(id).fields, rows: rows[id as FigureTable], zone: object(id).questions!.time_zone ?? 'UTC', seen: rowsFor(object(id), own)!.where }), { today: FIGURES_TODAY, person: asker })
+    return JSON.stringify(workOnLines(found.toAsk, lines.slice(0, found.toAsk.limit), lines.length > found.toAsk.limit).rows)
   }
   const asked = async (query: string, asker = MIA, own_ = roles): Promise<string> => {
     const call = callFor(MAP, [...FIGURE_TABLES], query, { roles: own_, today: FIGURES_TODAY, asker })

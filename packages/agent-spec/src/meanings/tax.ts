@@ -97,7 +97,7 @@ export function taxOfTree(expr: Expr, leaf: (path: readonly string[]) => TaxOf |
       case 'logic': walk(one.left); walk(one.right); return null
       case 'call': {
         const [first] = one.args.map(walk)
-        return one.name === 'sum' || one.name === 'average' || one.name === 'min' || one.name === 'max' ? (first ?? null) : null
+        return ['sum', 'average', 'min', 'max', 'percentile'].includes(one.name) ? (first ?? null) : null
       }
       default: return null
     }

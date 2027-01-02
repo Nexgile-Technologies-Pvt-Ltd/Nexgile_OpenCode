@@ -215,7 +215,7 @@ export class Rows {
         break
       }
     }
-    if (['sum', 'avg', 'count', 'min', 'max'].includes(name)) this.fail('not_allowed', `"${name}" goes through many rows, and WHERE looks at one of them. Put it into HAVING.`, expr)
+    if (['sum', 'avg', 'count', 'min', 'max', 'median', 'percentile'].includes(name)) this.fail('not_allowed', `"${name}" goes through many rows, and WHERE looks at one of them. Put it into HAVING.`, expr)
     return this.fail('unknown_function', `"${name}" is no condition. Beside comparisons there are IN, BETWEEN, LIKE, IS NULL and during(column, 'last month').`, expr)
   }
 
@@ -589,7 +589,7 @@ export class Rows {
       return whole(call('days_between', isTurned ? [days[1]!, days[0]!] : days, expr))
     }
     if (name === 'coalesce' || name === 'ifnull' || name === 'nvl' || name === 'isnull') return this.fail('not_allowed', 'An empty value stays empty, and a sum counts it as nothing by itself. Take this function out.', expr)
-    if (['sum', 'avg', 'count', 'min', 'max', 'average'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
+    if (['sum', 'avg', 'count', 'min', 'max', 'average', 'median', 'percentile'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
     if (MAKES_TEXT.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Ask for the column itself. ${AS_THEY_STAND}`, expr)
     // `EXISTS (SELECT 1 FROM product p WHERE turnover FILTER (WHERE during('2026-12')) > 0)`
     const own = this.scope.numberInPlace(null, name, expr)

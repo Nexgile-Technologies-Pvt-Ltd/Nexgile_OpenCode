@@ -4,14 +4,15 @@
  * it is the same in every database, over several sources, and for somebody who sees only some of the rows.
  */
 import { add, compare as isAbove, divide, type Exact, multiply, negate, parseExact, round, subtract, wholeNumber, writeExact, ZERO } from '../expr/number.ts'
-import type { Expr, Spot } from '../expr/tree.ts'
+import { parseDay, writeDay } from '../expr/dates.ts'
+import type { Expr, Share, Spot } from '../expr/tree.ts'
 import { columnsIn, isOpenUnit, looksLikeRate, mixedTax, mixedUnit, partsOf, taxOf, type TaxOf, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
 import { isInCurrency } from '../names/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import { changedFrom, FROM_NOTHING, hasChange, isSameShape } from './change.ts'
 import { isAverageOfRates, SAME_WEIGHT } from './same-weight.ts'
-import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
+import { type CheckedColumn, type CheckedQuestion, FIRST_MONDAY, type HowMade } from './check.ts'
 import { CENTS, isHundreds, isHundredth } from './cents.ts'
 import type { AnswerLine } from './facts.ts'
 import { FUNCTIONS } from './functions.ts'
@@ -24,12 +25,13 @@ import { QueryError, type QueryCode } from './problem.ts'
 import { outOfEach } from './scope.ts'
 import { type StandsInLines, standsInLines } from './standings.ts'
 import { saysTax } from './tax.ts'
+import { MIDDLE, valueAt } from './share-of-values.ts'
 import { saysUnit } from './units.ts'
 import { mapped } from './walk.ts'
 import { CountedLines, isWorkingDays, type LineDays, NOT_IN_A_FUNCTION, notesOfLineDays, timeOfLines } from './working-days-of-lines.ts'
 import { ONLY_BEHIND_SELECT } from '../working-days/index.ts'
 
-export type LineHow = HowMade | 'median'
+export type LineHow = HowMade
 export type LineFormula =
   | { is: 'number'; value: string }
   /** The column of the lines with this place. */
@@ -37,7 +39,7 @@ export type LineFormula =
   | { is: 'math'; op: '+' | '-' | '*' | '/'; left: LineFormula; right: LineFormula }
   | { is: 'minus'; of: LineFormula }
   /** `of`: null for the number of the lines. `by`: of those alone that have the same there. `upTo`: of those that stand before it in this order, and of itself. */
-  | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null; /** Of these lines alone. */ only?: LineTest }
+  | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null; /** Of these lines alone. */ only?: LineTest; /** Of `percentile`. Without it the one in the middle. */ share?: Share; /** Of `percentile`: the column that says how often the value of the line is there. */ many?: number }
   /** The place among those that have the same in `by`. Lines with the same value share one, and `isDense` leaves no gap behind them. */
   | { is: 'place'; by: number[]; order: Array<{ by: LineFormula; isDescending: boolean }>; isDense: boolean }
   /** How many working days there are in the time of the line (`working-days-of-lines.ts`), by the days that `writeWorkingDays` has written. */
@@ -61,6 +63,8 @@ export interface OverLines {
   one: LineColumn[] | null
   /** Which time a line stands for, when something is worked out of its working days. */
   days?: LineDays
+  /** Before all that: the lines say how often each value is there, and these are the groups that were asked for (`value-counts.ts`). `by`: the columns that name a group. `nothing`: the one line, where there is no row at all. */
+  groups?: { by: number[]; columns: LineColumn[]; kept?: LineTest; order: Array<{ by: LineFormula; isDescending: boolean }>; asked: Pick<CheckedQuestion, 'keys' | 'columns' | 'having' | 'order' | 'limit' | 'over'>; nothing: AnswerLine }
 }
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
@@ -87,7 +91,7 @@ const namesOf = ({ as, expr }: AskedItem): string[] => [...(as === null ? [] : [
 
 /** Takes out of a query what is worked out of its lines. Null: nothing is. With neither `each` nor `one` it was one SELECT in another one that says what one alone says. Throws what is wrong with it. `daysOf`: the days that `working_days()` counts. */
 export function splitOff(asked: AskedQuery, daysOf: (expr: Extract<AskedExpr, { kind: 'call' }>) => string): Split | null {
-  const { around = null, kept = null, ...whole } = withDaysNamed(withLinesChosen(withMedian(asked)))
+  const { around = null, kept = null, ...whole } = withDaysNamed(withLinesChosen(asked))
   const one = around && around.items
   const isEach = kept !== null || whole.items.some(({ expr }) => isOfLines(expr)) || whole.orderBy.some(({ expr }) => isOfLines(expr))
   for (const expr of [whole.where, whole.having, ...whole.groupBy]) {
@@ -124,7 +128,7 @@ export function splitOff(asked: AskedQuery, daysOf: (expr: Extract<AskedExpr, { 
         if (isInside) fail('not_allowed', 'One OVER does not stand in another one.', expr)
         const how = howOf(expr)
         return {
-          is: 'over', how, of: expr.of && formulaOf(expr.of, true), by: expr.by.map(placeOf),
+          is: 'over', how, ...(expr.share && { share: expr.share }), of: expr.of && formulaOf(expr.of, true), by: expr.by.map(placeOf),
           upTo: expr.upTo && { at: placeOf(expr.upTo.expr), isDescending: expr.upTo.isDescending },
         }
       }
@@ -240,15 +244,8 @@ function testOf(expr: AskedExpr, formulaOf: (expr: AskedExpr) => LineFormula): L
 }
 const ONLY_NUMBERS = "Lines are chosen by numbers, such as rank() OVER (…) <= 3 or share > 5, or by a name as it stands there: region = 'South'. A condition about a day or a part of a name stands in WHERE, before GROUP BY: in the SELECT inside, when there are two."
 
-/** `SELECT median(amount) FROM order`: no database of a map is asked for it, so the rows are the lines. */
-function withMedian(query: AskedQuery): AskedQuery {
-  const [only, ...others] = query.items
-  const expr = only?.expr
-  if (query.around || query.kept || others.length > 0 || query.groupBy.length > 0 || query.having !== null || query.isDistinct || expr?.kind !== 'call' || expr.name !== 'median' || expr.args.length !== 1) return query
-  return { ...query, items: [{ ...only!, expr: expr.args[0]!, as: 'value' }], around: { items: [{ ...only!, as: only!.as ?? 'median', expr: { ...expr, args: [{ kind: 'name', table: null, name: 'value', from: expr.from, to: expr.to }] } }], where: null, orderBy: [], limit: null, isOne: true } }
-}
 function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind: 'over' }>, 'name' | 'isDistinct' | 'of'> & Spot): LineHow {
-  const how = name === 'median' ? 'median' : FUNCTIONS[name]!
+  const how = FUNCTIONS[name]!
   if (isDistinct && how !== 'count') return fail('not_allowed', 'DISTINCT goes with count alone.', spot)
   if (of === null && how !== 'count') return fail('wrong_arguments', `${name}(*) means nothing. Name the column.`, spot)
   return isDistinct ? 'count_different' : how
@@ -345,13 +342,13 @@ function madeOfAll(expr: AskedExpr, names: Split['names'], isInside = false): Li
       const [of, ...more] = expr.args
       if (isWorkingDays(expr)) return fail('not_allowed', 'working_days() stands in the SELECT inside, where each line has a time: SELECT avg(per_day) FROM (SELECT sum(net) / working_days() AS per_day … GROUP BY 1).', expr)
       if (expr.name === 'nullif' && more.length === 1 && isZero(more[0]!)) return madeOfAll(of!, names, isInside)
-      if (isInside || !(expr.name === 'median' || Object.hasOwn(FUNCTIONS, expr.name))) return fail('not_allowed', `Around another SELECT stand sum, avg, min, max, median and count, with + - * / and round, and not "${expr.name}".`, expr)
+      if (isInside || !Object.hasOwn(FUNCTIONS, expr.name)) return fail('not_allowed', `Around another SELECT stand sum, avg, min, max, median and count, with + - * / and round, and not "${expr.name}".`, expr)
       // `sum(CASE WHEN place <= 10 THEN turnover END)` says the same as FILTER
       if (of?.kind === 'case' && more.length === 0 && expr.only === null && of.cases.length === 1 && (of.otherwise === null || of.otherwise.kind === 'nothing' || (expr.name === 'sum' && isZero(of.otherwise)))) return madeOfAll({ ...expr, args: [of.cases[0]!.then], only: of.cases[0]!.when }, names)
       const isOfLines = of === undefined || of.kind === 'all'
       const only = expr.only && testOf(expr.only, (one) => madeOfAll(one, names, true))
       if (more.length > 0 || (isOfLines && FUNCTIONS[expr.name] !== 'count')) return fail('wrong_arguments', `"${expr.name}" takes one column of the SELECT inside.`, expr)
-      return { is: 'over', how: howOf({ name: expr.name, isDistinct: expr.isDistinct, of: isOfLines ? null : of, from: expr.from, to: expr.to }), of: isOfLines ? null : madeOfAll(of, names, true), by: [], upTo: null, ...(only && { only }) }
+      return { is: 'over', how: howOf({ name: expr.name, isDistinct: expr.isDistinct, of: isOfLines ? null : of, from: expr.from, to: expr.to }), of: isOfLines ? null : madeOfAll(of, names, true), by: [], upTo: null, ...(only && { only }), ...(expr.share && { share: expr.share }) }
     }
     default: return fail('not_allowed', 'Around another SELECT stand sum, avg, min, max, median and count, with + - * / and round.', expr)
   }
@@ -457,7 +454,7 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         if (one.of === null) return { kind: 'whole', unit: null, tax: null, measure: null }
         const made = madeOf(one.of)
         if (one.how === 'count' || one.how === 'count_different') return { kind: 'whole', unit: null, tax: null, measure: null }
-        if (!NUMBERS.has(made.kind)) return (one.how === 'min' || one.how === 'max') && TIMES.has(made.kind) && one.of.is === 'cell' ? made : fail('wrong_type', `"${one.of.is === 'cell' ? cells[one.of.at]!.column.title : 'This'}" is no number, so there is no ${one.how === 'average' ? 'average' : one.how} of it.`, spot)
+        if (!NUMBERS.has(made.kind)) return (one.how === 'min' || one.how === 'max') && TIMES.has(made.kind) && one.of.is === 'cell' ? made : fail('wrong_type', `"${one.of.is === 'cell' ? cells[one.of.at]!.column.title : 'This'}" is no number, so there is no ${one.how === 'percentile' ? 'median' : one.how} of it.`, spot)
         if (one.how === 'sum' && !isAdded(one.of, cells)) {
           const its = everyFormula(one.of).flatMap((part) => (part.is === 'cell' && !cells[part.at]!.adds ? [cells[part.at]!.column.title] : []))[0] ?? 'This'
           return fail('not_allowed', `The lines of "${its}" cannot be added up: a share and an average are no sums, and who is counted once in each line can stand in several of them. For the whole, ask the same number without GROUP BY.`, spot)
@@ -470,7 +467,7 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
         if (isOpenUnit(made.measure) && !everyFormula(one.of).every((part) => part.is !== 'cell' || cells[part.at]!.measure?.holder == null || one.by.includes(cells[part.at]!.unitAt ?? -1))) return fail('wrong_unit', `Each line of "${made.measure.called}" has a unit of its own, and nobody adds up or compares kilograms and pieces. Choose one unit in WHERE, or take only the lines of one unit together: PARTITION BY the column that names it.`, spot)
         // all lines together are other rows than one of them: what was paid in May and the whole year without the tax do not differ by the tax alone
         const tax = made.tax && { ...made.tax, of: `${made.tax.of} ${JSON.stringify([one.by, one.upTo])}` }
-        return { ...made, kind: one.how === 'average' || one.how === 'median' ? 'number' : made.kind, tax }
+        return { ...made, kind: one.how === 'average' || one.how === 'percentile' ? 'number' : made.kind, tax }
       }
       case 'math': {
         // in its own row the two currencies beside it decide whether it counts, and here nobody sees them any more
@@ -521,7 +518,7 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
   const named = everyFormula(formula).flatMap((part) => (part.is === 'cell' ? [cells[part.at]!.column] : []))
   return {
     title, isOwnTitle: true, how: null, kind: digits !== null && made.kind === 'whole' ? 'number' : made.kind, unit: made.unit, digits, ...saysTax(made.tax), ...saysUnit(made.measure),
-    isPersonal: everyFormula(formula).some((part) => part.is === 'over' && (part.how === 'min' || part.how === 'max' || part.how === 'median' || part.only !== undefined)) && named.some(({ isPersonal }) => isPersonal),
+    isPersonal: everyFormula(formula).some((part) => part.is === 'over' && (part.how === 'min' || part.how === 'max' || part.how === 'percentile' || part.only !== undefined)) && named.some(({ isPersonal }) => isPersonal),
     number: null, from: named.find(({ from }) => 'formula' in from)?.from ?? { formula: { kind: 'literal', type: 'whole', value: '1', from: spot.from, to: spot.to } },
   }
 }
@@ -552,12 +549,16 @@ const isShare = ({ left, right }: Extract<LineFormula, { is: 'math' }>): boolean
 /** There are more lines than one question may take, so what is made of them would be wrong. */
 export class TooManyLines extends Error {
   override readonly name = 'TooManyLines'
-  constructor(lines: number) { super(`This is worked out of all lines of the query, and there are more than ${lines.toLocaleString('en-US')} of them. Take a shorter time or larger groups, such as months in place of days.`) }
+  constructor(lines: number, isOfValues = false) {
+    super(isOfValues ? `The median is found among all different values, and there are more than ${lines.toLocaleString('en-US')} of them, one line for each in each group. Take a shorter time, or fewer groups.`
+      : `This is worked out of all lines of the query, and there are more than ${lines.toLocaleString('en-US')} of them. Take a shorter time or larger groups, such as months in place of days.`)
+  }
 }
 export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string | null>>; more: boolean; notes: string[] }
 
 /** What comes out of the lines. `isCut`: the sources have more of them. Without `over` in the question the lines stay as they are. Throws `TooManyLines`. */
 export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean, next?: AnswerLine): WorkedOn {
+  if (question.over?.groups) { const made = inGroups(question, lines, isCut); return workOnLines(made.question, made.lines, made.isCut, made.next) }
   const { over, ...asked } = question
   if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: [...fromNothing(question, lines), ...sharedPlace(question, lines, next)] }
   // (a source can give fewer lines at once than the query takes)
@@ -587,6 +588,20 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
     }
   }
   return now
+}
+/** The question as it was asked and its lines, as a database would have given them, out of how often each value is there (`value-counts.ts`). Every other question and its lines stay as they are. `next`: the line behind the last one. */
+export function inGroups(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean, next?: AnswerLine): { question: CheckedQuestion; lines: readonly AnswerLine[]; isCut: boolean; next?: AnswerLine } {
+  const { over, ...asked } = question
+  if (!over?.groups) return { question, lines, isCut, ...(next && { next }) }
+  const { by, columns, kept, order, asked: its, nothing } = over.groups
+  if (isCut) throw new TooManyLines(lines.length, true)
+  const made = new Lines(lines.length === 0 && by.length === 0 ? [nothing] : lines, asked)
+  // the lines come in the order of their groups, which is that of the database
+  const isSorted = order.every(({ by: what, isDescending }, at) => what.is === 'cell' && what.at === at && !isDescending)
+  const first = made.firstOfEach(by).filter((at) => kept === undefined || made.passes(kept, at))
+  const rows = (isSorted ? first : made.sorted(order, first)).map((at) => columns.map((one) => made.written(one, at, its.over !== undefined)))
+  const behind = rows[its.limit]
+  return { question: { ...asked, ...its }, lines: rows.slice(0, its.limit), isCut: behind !== undefined, ...(behind && { next: behind }) }
 }
 /** What has changed from 0 or from a loss has no number, and an empty place without a word about it looks like a mistake. Of a number over several sources it is said where it is worked out. */
 export function fromNothing({ columns, across }: CheckedQuestion, rows: readonly AnswerLine[], each?: readonly LineColumn[]): string[] {
@@ -628,10 +643,12 @@ class Lines {
   }
 
   /** `isOnWay`: something is made of it once more, so it keeps its digits. */
-  written({ column: { digits, unit }, from }: LineColumn, at: number, isOnWay = false): string | null {
+  written({ column: { kind, digits, unit }, from }: LineColumn, at: number, isOnWay = false): string | null {
     if (from.is === 'cell') return this.lines[at]![from.at] ?? null
     const found = this.any(from, at)
     if (found === null || typeof found === 'string') return found
+    // the first and the last day of many rows are counted from a fixed one
+    if (kind === 'day') return writeDay(parseDay(FIRST_MONDAY)! + Number(found.num / found.den))
     // more digits than somebody reads come from a division alone
     const text = textOf(round(found, digits ?? Math.max(isOnWay ? ON_WAY : /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4, found.digits < ON_WAY ? found.digits : 0)))
     return digits === null && text.includes('.') ? text.replace(/\.?0+$/, '') : text
@@ -652,6 +669,7 @@ class Lines {
     this.known.set(formula, one)
     return one
   }
+  firstOfEach(by: readonly number[]): number[] { return [...Map.groupBy(this.lines.keys(), (at) => this.groupOf(by, at)).values()].map(([at]) => at!) }
   private groupOf(by: readonly number[], at: number): string { return JSON.stringify(by.map((one) => this.lines[at]?.[one] ?? null)) }
   /** Lines with the same time, or the same number, stand beside each other and count together, as in every database. */
   private growing(formula: Extract<LineFormula, { is: 'over' }>, { at: by, isDescending }: { at: number; isDescending: boolean }, group: string, lines: readonly number[]): Array<readonly [string, string | Exact | null]> {
@@ -668,13 +686,12 @@ class Lines {
   }
   private order(column: number, a: string, b: string): number { return NUMBERS.has(this.kinds[column]!) ? isAbove(parseExact(a) ?? ZERO, parseExact(b) ?? ZERO) : a < b ? -1 : a > b ? 1 : 0 }
   /** The places of the lines in this order. What is empty stands last, as in every answer. */
-  sorted(order: ReadonlyArray<{ by: LineFormula; isDescending: boolean }>): number[] {
-    const all = [...this.lines.keys()]
-    if (order.length === 0) return all
-    const values = order.map((one) => all.map((at) => this.sortedBy(one.by, at)))
-    return all.sort((a, b) => {
+  sorted(order: ReadonlyArray<{ by: LineFormula; isDescending: boolean }>, among: readonly number[] = [...this.lines.keys()]): number[] {
+    if (order.length === 0) return [...among]
+    const values = order.map((one) => new Map(among.map((at) => [at, this.sortedBy(one.by, at)])))
+    return among.toSorted((a, b) => {
       for (const [at, { isDescending }] of order.entries()) {
-        const [first, second] = [values[at]![a]!, values[at]![b]!]
+        const [first, second] = [values[at]!.get(a)!, values[at]!.get(b)!]
         const found = first === null || second === null ? Number(first === null) - Number(second === null) : (isDescending ? -1 : 1) * inOrder(first, second)
         if (found !== 0) return found
       }
@@ -730,7 +747,7 @@ class Lines {
     }
   }
   /** What is empty counts nowhere, as in every database. */
-  private madeOf({ how, of, only }: Extract<LineFormula, { is: 'over' }>, all: readonly number[]): string | Exact | null {
+  private madeOf({ how, of, only, share = MIDDLE, many }: Extract<LineFormula, { is: 'over' }>, all: readonly number[]): string | Exact | null {
     const lines = only === undefined ? all : all.filter((at) => this.passes(only, at))
     if (of === null) return wholeNumber(lines.length)
     if (of.is === 'cell' && !NUMBERS.has(this.kinds[of.at]!)) {
@@ -747,11 +764,7 @@ class Lines {
       case 'average': return values.length === 0 ? null : divide(sumOf(values), wholeNumber(values.length))
       case 'min': return values.length === 0 ? null : values.reduce((best, one) => (isAbove(one, best) < 0 ? one : best))
       case 'max': return values.length === 0 ? null : values.reduce((best, one) => (isAbove(one, best) > 0 ? one : best))
-      case 'median': {
-        if (values.length === 0) return null
-        const sorted = values.toSorted(isAbove), half = sorted.length >> 1
-        return sorted.length % 2 === 1 ? sorted[half]! : divide(add(sorted[half - 1]!, sorted[half]!), wholeNumber(2))
-      }
+      case 'percentile': return valueAt(many === undefined ? values.map((value) => ({ value, many: 1n })) : lines.flatMap((at) => { const value = this.value(of, at); return value === null ? [] : [{ value, many: BigInt(this.lines[at]![many] ?? '0') }] }), share)
     }
   }
   /** Null: something of it is empty, or it is divided by zero. */

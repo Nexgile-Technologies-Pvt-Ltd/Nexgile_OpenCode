@@ -127,7 +127,7 @@ export const unsaidUnit = ({ known, other }: NonNullable<UnitMixed['unsaid']>): 
 export interface UnitProblem { message: string; from: number; to: number; isWarning?: true }
 /** What a column or another number is, where it stands in a formula. */
 export interface UnitLeaf { unit: UnitOf | null; isMoney: boolean }
-const OVER_ROWS: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max'])
+const OVER_ROWS: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'percentile'])
 
 /**
  * In what a formula is counted, by its tree: `sum(quantity, uom == "kg")` in kg. `leaf`: what a column is inside of a function, and what another number is outside of them. `fixed`: what holds in

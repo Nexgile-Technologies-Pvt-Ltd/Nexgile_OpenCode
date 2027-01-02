@@ -123,7 +123,8 @@ function ofExpr(expr: Expr): string {
     case 'compare':
     case 'math': return `(${ofExpr(expr.left)}${expr.op}${ofExpr(expr.right)})`
     case 'logic': return joined('and', sidesOf(expr, 'and'))
-    case 'call': return `${expr.name}(${expr.args.map(ofExpr).join(',')})`
+    // the one in the middle and what nine of ten lie below are two answers
+    case 'call': return `${expr.name}${expr.share ? JSON.stringify(expr.share) : ''}(${expr.args.map(ofExpr).join(',')})`
   }
 }
 /** The conditions of an "and" or an "or", each once. "This month or that month" is one of them, like "this month". */

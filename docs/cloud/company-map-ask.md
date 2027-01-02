@@ -115,6 +115,10 @@ one of its other words. The model hears the same of every other question. When i
 ([out of the lines of an answer](../agents/questions.md#out-of-the-lines-of-an-answer)). When it means the amounts after all, it stays with them. The card says of how many lines its number is made.
 The other way round too: "by how many did our orders change?" asks for a number of orders, and a percentage is no answer to it.
 
+**How it is for most of them.** "How long does an answer usually take?" and "how long do most customers wait?" ask for [the one in the middle](../agents/questions.md#how-it-is-for-most-of-them), and "within how many days do nine of ten
+have their answer?" for a place among all of them. When the model takes `avg(…)` for the first, or anything else for the second, it is told once how `median` and `percentile_cont(0.9)` are written. A number of the company stays: the
+company has said how it counts that. The words are known in eleven languages (`packages/shared/src/databases/model-words.ts`).
+
 **Too many lines, and a shorter way.** "The best product group in each region", with the region that the CRM has for each customer, needs a line for each customer and group from the ERP, and that can be more than one question may
 read. When the map knows a nearer table with the same groups, such as the sales office of the order, the model is told that way once. Otherwise the person reads which limit it was and who can change it.
 

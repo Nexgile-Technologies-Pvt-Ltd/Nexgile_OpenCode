@@ -3,6 +3,7 @@ import { signsOf } from '@nexgile/agent-ontology/questions'
 import { askedTests } from './asked-tests.ts'
 import { byNumberTests } from './by-number-tests.ts'
 import { farDaysTests } from './far-days-tests.ts'
+import { inTheMiddleTests } from './in-the-middle-tests.ts'
 import { keptInTests } from './kept-in-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
@@ -30,3 +31,4 @@ keptInTests('mariadb', () => placeOn('mariadb'))
 rateTests('mariadb', () => placeOn('mariadb'))
 insideTests('mariadb', () => placeOn('mariadb'))
 workingDaysTests('mariadb', () => placeOn('mariadb'))
+inTheMiddleTests('mariadb', () => placeOn('mariadb'))

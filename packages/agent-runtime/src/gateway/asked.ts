@@ -93,10 +93,10 @@ export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, 
   const options = { today, limit: asks.limit, overLines: asks.limit }
   const found = checkQuestion(query.true, askable, options)
   if (!found.ok) return { ok: false, message: wrongIn(query, found.problems, () => checkQuestion(query.shown, askable, options)) }
-  const { question } = found
+  const { question, toAsk } = found
   const operation: AskedOperation = {
     ...asks.others,
-    asks: question,
+    asks: toAsk,
     tables: [...new Set(everyTableOf(question).map(({ id }) => id))].map((id) => {
       const { place, key, fields, zone, seen } = askable.tables.find((one) => one.id === id)!
       // the check lets no question through to a table of which this person sees nothing

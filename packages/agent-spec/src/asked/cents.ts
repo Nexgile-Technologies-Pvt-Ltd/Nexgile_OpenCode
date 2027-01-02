@@ -25,7 +25,7 @@ export function isKeptInCents(name: string, field: ObjectField): boolean {
   return [name, field.title ?? ''].some((one) => !SHARE.test(one) && nameWords(one).some((word) => WORDS.has(word) || (SHORT.has(word) && namesMoney(one)))) || SAID.test(`${field.title ?? ''} ${field.description ?? ''}`)
 }
 
-const MADE: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'median', 'round', 'number', 'decimal'])
+const MADE: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'median', 'percentile', 'round', 'number', 'decimal'])
 /** What a number in a formula says, also as `decimal('100')`. */
 export const numberOf = (expr: Expr): number | null => (expr.kind === 'literal' && expr.type !== 'boolean' && expr.type !== 'text' ? Number(expr.value) : expr.kind === 'call' && expr.args.length > 0 && (expr.name === 'number' || expr.name === 'decimal') && expr.args[0]!.kind === 'literal' ? Number(expr.args[0]!.value) : null)
 /** A hundred, and a hundred thousand for whoever wants thousands. */

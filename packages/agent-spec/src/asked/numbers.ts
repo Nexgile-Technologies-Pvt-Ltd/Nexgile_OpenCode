@@ -9,7 +9,7 @@ import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { type AcrossNumber, type AskedNumber, taxOf, checkAcross, type ChosenRows, columnsIn, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, type LevelOf, mapColumns, mapOfOne, placeId, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings, queryName } from './askable.ts'
-import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
+import type { Checked, CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
 import { withTrees } from './inside.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partOfOwnDay, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
@@ -59,7 +59,7 @@ const bare = (value: unknown): string => JSON.stringify(value, (key, inside: unk
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 
 /** Null: it asks for none of them, and is an ordinary query. */
-export function checkNumbers(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck | null {
+export function checkNumbers(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): Checked | null {
   const { overThings } = askable
   if (!overThings || overThings.numbers.length === 0) return null
   const check = new Numbers(text, query, askable, overThings, options)
@@ -70,7 +70,7 @@ export function checkNumbers(text: string, query: AskedQuery, askable: Askable, 
  * Numbers of several tables beside each other, such as the turnover and the claims of each region. An ordinary query refuses them, because its tables are joined before anything is added up. Here each
  * of them brings its own rows. `plain` is what the ordinary check has said, and stays when this is about something else.
  */
-export function checkBeside(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions, plain: QuestionCheck): QuestionCheck {
+export function checkBeside(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions, plain: Checked): Checked {
   const { overThings } = askable
   if (plain.ok || !overThings) return plain
   const check = new Numbers(text, query, askable, overThings, options)
@@ -254,7 +254,7 @@ class Numbers {
   }
   private isClosed(object: string): boolean { return (this.objects.get(object) ?? { seen: null }).seen === null }
 
-  run(): QuestionCheck {
+  run(): Checked {
     const query = this.attempt(() => withTrees(this.query, this.scope.askable))
     if (query === null) return { ok: false, problems: this.problems }
     this.query = query

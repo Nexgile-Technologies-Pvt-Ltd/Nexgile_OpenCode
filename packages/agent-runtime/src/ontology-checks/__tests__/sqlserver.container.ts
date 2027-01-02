@@ -5,6 +5,7 @@ import { byNumberTests } from './by-number-tests.ts'
 import { farDaysTests } from './far-days-tests.ts'
 import { hiddenTests } from './hidden-tests.ts'
 import { hiddenOnSqlServer } from './hiding-places.ts'
+import { inTheMiddleTests } from './in-the-middle-tests.ts'
 import { keptInTests } from './kept-in-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
@@ -32,4 +33,5 @@ keptInTests('sqlserver', placeOnSqlServer)
 rateTests('sqlserver', placeOnSqlServer)
 insideTests('sqlserver', placeOnSqlServer)
 workingDaysTests('sqlserver', placeOnSqlServer)
+inTheMiddleTests('sqlserver', placeOnSqlServer)
 hiddenTests('sqlserver', hiddenOnSqlServer, { hasMasks: true })

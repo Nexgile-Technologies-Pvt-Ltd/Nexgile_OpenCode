@@ -32,6 +32,9 @@ export type Reference =
   | { root: 'row'; path: string[] }
   | { root: 'person'; field: PersonField }
 
+/** The value below which this share of all values lies. `isOne`: one of the values themselves, and nothing between two of them. */
+export interface Share { at: string; isOne: boolean }
+
 export type CompareOp = '==' | '!=' | '<' | '<=' | '>' | '>='
 export type MathOp = '+' | '-' | '*' | '/'
 export type LogicOp = 'and' | 'or'
@@ -48,7 +51,7 @@ export type Expr = Spot &
     | { kind: 'compare'; op: CompareOp; left: Expr; right: Expr }
     | { kind: 'math'; op: MathOp; left: Expr; right: Expr }
     | { kind: 'logic'; op: LogicOp; left: Expr; right: Expr }
-    | { kind: 'call'; name: string; args: Expr[] }
+    | { kind: 'call'; name: string; args: Expr[]; /** Of `percentile`, which stands in questions alone. */ share?: Share }
   )
 
 /** Words of the language, and those of other languages that people write by mistake. A column with such a name is written as `${row.not}`. */
