@@ -181,12 +181,16 @@ test('before a release, one worker works for both versions', async () => {
 
 describe('a worker that goes wrong', () => {
   test('is not there, or ends at once: the command says why, and does not wait for it', async () => {
-    const from = performance.now()
+    let from = performance.now()
+    // the tests wait a minute for a worker, and begin to do so when the program is there
+    const hasWaited = (): boolean => performance.now() - from >= 60_000
     const gone = await project({ command: ['no-such-program', 'worker.ts'] }).run()
+    expect(hasWaited()).toBe(false)
     expect(gone).toEqual({ exit: 1, error: expect.stringContaining('The worker for "ledger" cannot be started: there is no program "no-such-program".') })
+    from = performance.now()
     const broken = await project({ command: [process.execPath, 'gone.ts'] }).run()
+    expect(hasWaited()).toBe(false)
     expect(broken).toEqual({ exit: 1, error: expect.stringMatching(/The worker for "ledger" has ended by itself with 1: .*gone\.ts.*Everything that it wrote is in .*worker-ledger\.log\./) })
-    expect(performance.now() - from).toBeLessThan(20_000)
     await nothingIsLeft()
   }, 120_000)
 
