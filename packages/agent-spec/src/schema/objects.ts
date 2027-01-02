@@ -6,7 +6,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
 import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
 import { didYouMean } from './unknown-field.ts'
-import { CurrencySchema, ExpressionSchema, TaxSchema } from './values.ts'
+import { CurrencySchema, ExpressionSchema, KeptInSchema, TaxSchema } from './values.ts'
 
 /** How a source writes a day that it does not keep as one. Each puts an earlier day before a later one, so that the source finds the days by its index. */
 export const WRITTEN_DAYS = ['yyyymmdd', 'yyyy-mm-dd'] as const
@@ -24,6 +24,7 @@ export const ObjectFieldSchema = dataSchemaWith({
   ...columnMeaning,
 }, { string: { ...TEXT_MEANING, ...UNIT, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional(),
   tax: TaxSchema.describe('Whether the tax is in this amount: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same.').optional(),
+  kept_in: KeptInSchema.describe('In what the source keeps this number, when it does not keep it in full: "hundredths" for whole cents, so that 4711 is 47.11, "thousands" for 12 that means 12,000, "minor_units" for the smallest coin of the currency of each row, which is a cent of a euro and a whole yen. Every question then has the number in full, and a limit in a question is written in full too. Only with "format: decimal", also where the source keeps whole numbers.').optional(),
   written: z.enum(WRITTEN_DAYS).describe('How the source writes this day, when it does not keep it as a day: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there, such as 0 or 00000000, is an empty field. Only with "format: date".').optional(),
 }, integer: { ...INTEGER_MEANING, ...UNIT } }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
@@ -90,6 +91,10 @@ function meaningProblems(name: string, field: ObjectField, ctx: Report): void {
   if (field.type !== 'string' && field.type !== 'integer') return
   if (field.type === 'string' && field.written !== undefined && field.format !== 'date') say(`Only a day is written so. Say "format: date" for "${name}", or take "written" out.`, 'written')
   if (field.type === 'string' && field.tax !== undefined && field.format !== 'decimal') say(`Only an amount has tax in it. Say "format: decimal" for "${name}", or take "tax" out.`, 'tax')
+  if (field.type === 'string' && field.kept_in !== undefined) {
+    if (field.format !== 'decimal') say(`Only a number is kept in hundredths or thousands. Say "format: decimal" for "${name}", or take "kept_in" out.`, 'kept_in')
+    else if (field.kept_in === 'minor_units' && field.currency === undefined && (field.currency_field === undefined || field.currency_field.includes('.'))) say(`What the smallest coin is depends on the currency. Say it with "currency", or name the field beside "${name}" that holds it with "currency_field".`, 'kept_in')
+  }
   for (const part of ['unit', 'unit_field'] as const) {
     if (field[part] === undefined) continue
     if (field.type === 'string' && field.format !== 'decimal') say(`Only a number is counted in something. Say "format: decimal" for "${name}", or take "${part}" out.`, part)

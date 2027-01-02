@@ -102,6 +102,8 @@ order = business_object(
         "price": data.field(data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True), tax="included"),
         "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
         "vat": data.field(data.decimal("EUR"), tax="alone"),
+        "freight": data.field(data.decimal("EUR"), column="FRACHT_CT", kept_in="hundredths"),
+        "paid": data.field(data.decimal(currency_field="currency"), kept_in="minor_units"),
         "currency": data.text(),
         "weight": data.field(data.decimal(), unit="kg"),
         "quantity": data.field(data.integer(), unit_field="uom"),

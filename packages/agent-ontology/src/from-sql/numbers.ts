@@ -3,10 +3,11 @@
  * when it can be worked out over the table as the map has it. Whether it is what the company means by the word, a person says.
  */
 import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageNumber } from '@nexgile/agent-spec/schema'
+import { PACKAGE_PARTS, readPart, type BusinessObject, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
+import { textInFull } from '../from-models/kept.ts'
 import { placeOf, type DatabaseReader } from './describe.ts'
 import type { NumberGuess } from './model.ts'
 import { fieldForColumn } from './objects.ts'
@@ -15,11 +16,14 @@ import { fieldForColumn } from './objects.ts'
 export function numberFind(reader: Pick<DatabaseReader, 'name'>, guess: NumberGuess, object: EntryContent, at: string): Find | null {
   const day = guess.day === undefined ? undefined : fieldForColumn(object, guess.day)
   if (day === null) return null
+  // the model read what the database keeps, and the map has the amounts in full
+  const fields = (object.fields ?? {}) as Record<string, ObjectField>
+  const [formula, where] = [textInFull(guess.formula, fields), guess.where === undefined ? undefined : textInFull(guess.where, fields)]
   const said = {
-    object: object.id, formula: guess.formula,
-    ...(guess.where === undefined ? {} : { where: guess.where }), ...(guess.unit === undefined ? {} : { unit: guess.unit }), ...(day === undefined ? {} : { day }), ...(guess.also === undefined ? {} : { also: guess.also }),
+    object: object.id, formula,
+    ...(where === undefined ? {} : { where }), ...(guess.unit === undefined ? {} : { unit: guess.unit }), ...(day === undefined ? {} : { day }), ...(guess.also === undefined ? {} : { also: guess.also }),
   }
-  const howIt = `${guess.formula}${guess.where === undefined ? '' : ` where ${guess.where}`}`
+  const howIt = `${formula}${where === undefined ? '' : ` where ${where}`}`
   const content = {
     id: idFrom(guess.title, 'number'), title: guess.title, ...(guess.description === undefined ? {} : { description: guess.description }), ...said,
     source: { kind: 'database' as const, ref: reader.name, place: `${placeOf(guess.table)}: ${howIt}`, read_at: at, found_by: { method: 'model' as const, model: guess.model, prompt: guess.prompt } },

@@ -351,7 +351,7 @@ export function checkAnswer(answer: Record<string, unknown>, part: readonly Tabl
     for (const one of listOf(said.currencies)) {
       const [amount, currency] = [columnOf(table, nameOf(one.amount)), columnOf(table, nameOf(one.currency))]
       if (!amount || !currency) throwAway('invented', `${placeOf(table)}.${nameOf(amount ? one.currency : one.amount)}`)
-      else if (amount.kind !== 'decimal' || currency.kind !== 'text') throwAway('impossible', `${placeOf(table)}: ${amount.name} in ${currency.name}`)
+      else if ((amount.kind !== 'decimal' && amount.kind !== 'integer') || currency.kind !== 'text') throwAway('impossible', `${placeOf(table)}: ${amount.name} in ${currency.name}`)
       else meaning.currencies.set(amount.name, currency.name)
     }
     meanings.set(tableKey(table), meaning)

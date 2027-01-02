@@ -21865,5 +21865,6 @@
   "wrong.rows": "Die Zeilen",
   "wrong.said": "Danke. Wer für die Bedeutung dieser Zahl zuständig ist, erfährt davon.",
   "wrong.time": "Der Zeitraum",
-  "wrong.was": "Falsch: {{what}}"
+  "wrong.was": "Falsch: {{what}}",
+  "agents.change.object_field.kept_in": "Wie diese Zahl in der Quelle steht"
 }

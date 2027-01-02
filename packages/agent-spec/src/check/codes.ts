@@ -1104,6 +1104,7 @@ export const EXPRESSION_CODES = {
   wrong_currency: 'Amounts in two currencies are compared or added.',
   wrong_tax: 'An amount with the tax in it and one without it are put together.',
   wrong_unit: 'Numbers in two units, such as kilograms and pieces, are added or compared.',
+  made_twice: 'A number comes in full, because the map knows that its source keeps cents or thousands, and the formula makes euros of it once more.',
   never_equal: 'A field is compared with a value that it never has.',
   not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',

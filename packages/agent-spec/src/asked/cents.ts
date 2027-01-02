@@ -20,8 +20,8 @@ const SHORT: ReadonlySet<string> = new Set(['ct', 'cts'])
 const SAID = /(?<!\p{L})(?:in|as|whole|als|en|em)\s+(?:(?:whole|full|euro|us|ganzen?|vollen?)[\s-]+)?(?:cents?|ct|pfennig|rappen|centimes?|c(?:e|é|ê)ntimos?|centavos?|centesimi)(?!\p{L})|(?:minor|smallest)\s+(?:currency\s+)?units?(?:\s+of\s+the\s+currency)?(?!\p{L})|セント|센트|(?:单位|單位)\s*[:：为為是]?\s*分|以分为单位/iu
 export function isKeptInCents(name: string, field: ObjectField): boolean {
   if (field.type !== 'integer' && !(field.type === 'string' && field.format === 'decimal')) return false
-  // somebody has said in what it is counted
-  if (('currency' in field && field.currency !== undefined) || field.unit !== undefined || field.unit_field !== undefined) return false
+  // somebody has said in what it is counted, or that it comes in full
+  if (('kept_in' in field && field.kept_in !== undefined) || ('currency' in field && field.currency !== undefined) || field.unit !== undefined || field.unit_field !== undefined) return false
   return [name, field.title ?? ''].some((one) => !SHARE.test(one) && nameWords(one).some((word) => WORDS.has(word) || (SHORT.has(word) && namesMoney(one)))) || SAID.test(`${field.title ?? ''} ${field.description ?? ''}`)
 }
 

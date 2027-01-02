@@ -65,6 +65,8 @@ export interface QuestionSql {
    * that its index is used.
    */
   beside?(name: string, sort: ColumnSort, number: string | null): string | null
+  /** A hundredth of a number, or another part of this kind: `by` is `100`. Not there: `* 0.01`, and nothing of it is rounded. Null: the same for this sort of column. */
+  partOf?(number: string, by: string, sort: ColumnSort): string | null
   /** How many rows have something here. */
   count(what: string): string
   /** For a system that keeps too few digits when it multiplies two numbers as they are. */
@@ -438,6 +440,8 @@ const bigquery: QuestionSql = {
   position: (whole, part) => `strpos(${whole}, ${part})`,
   // a sum of whole numbers with 64 bits would fail at the first one that is too large
   number: (name, { kind, type }) => (/^FLOAT/i.test(type) ? `round(cast(${name} as bignumeric), 10)` : kind === 'boolean' ? `cast(${name} as int64)` : `cast(${name} as bignumeric)`),
+  // 0.01 is a number of 64 bits there, and with it the sum would be one too
+  partOf: (number, by) => `${number} / ${by}`,
   count: (what) => `count(${what})`,
   divided: (left, right) => `cast(${left} as bignumeric) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),

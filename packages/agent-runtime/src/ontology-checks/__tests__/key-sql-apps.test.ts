@@ -3,6 +3,7 @@ import { appRows } from '@nexgile/agent-ontology/checks'
 import type { ColumnDescription, DatabaseReader, SqlConnection, TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { inText } from '../../connectors/sql/apps/text.ts'
 import { asked, duck } from '../../connectors/sql/apps/__tests__/duck.ts'
+import { keptInTests } from './kept-in-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
@@ -32,3 +33,4 @@ const place = async (): Promise<MeaningsServer> => {
 
 keySqlTests('dynamics', place, 600)
 writtenDaysTests('sap', place)
+keptInTests('sap', place)

@@ -5,6 +5,7 @@ import { byNumberTests } from './by-number-tests.ts'
 import { farDaysTests } from './far-days-tests.ts'
 import { hiddenTests } from './hidden-tests.ts'
 import { hiddenOnSqlServer } from './hiding-places.ts'
+import { keptInTests } from './kept-in-tests.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { placeOnSqlServer } from './meanings-servers.ts'
@@ -24,4 +25,5 @@ keySqlTests('sqlserver', placeOnSqlServer, 500, { name: 'varchar', signs: signsO
 storedReaderTests('sqlserver', placeOnSqlServer)
 partsTests('sqlserver', placeOnSqlServer)
 writtenDaysTests('sqlserver', placeOnSqlServer)
+keptInTests('sqlserver', placeOnSqlServer)
 hiddenTests('sqlserver', hiddenOnSqlServer, { hasMasks: true })

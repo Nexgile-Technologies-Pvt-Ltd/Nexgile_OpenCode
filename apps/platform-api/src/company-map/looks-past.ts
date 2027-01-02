@@ -66,7 +66,7 @@ const inCents = (askable: Askable, id: string): OpenPoint[] => {
   const wrong = calledMoney(id, askable)
   return wrong === null ? [] : [{
     kind: 'warning', code: 'in_cents', field: 'unit', risk: 'middle',
-    text: `"${wrong.field}" of "${wrong.table}" is kept in cents, and the unit of this number is "${wrong.unit}". So it reads a hundred times too large. Divide the formula by 100, or write "cents" as the unit.`,
+    text: `"${wrong.field}" of "${wrong.table}" is kept in cents, and the unit of this number is "${wrong.unit}". So it reads a hundred times too large. Say of "${wrong.field}" in the table that it is kept in cents: then every answer has it in full. Or divide the formula by 100, or write "cents" as the unit.`,
   }]
 }
 const ofNumber = (askable: Askable, id: string): OpenPoint[] => [...inCents(askable, id), ...passedBy(id, askable).map(({ table, field, says }): OpenPoint => ({

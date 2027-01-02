@@ -506,6 +506,8 @@ Each of them may have `title`, `description` and `nullable`.
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
   table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
+- A number of an object that its source keeps in cents, in thousands or in millions says so with `kept_in: hundredths`, `kept_in: thousands` and so on. It is `type: string` with `format: decimal`, also where the source has whole numbers, and every
+  question and every number of the company has it in full ([Cents and thousands](questions.md#cents-and-thousands)). A Runtime from before refuses a package with this field, and names it.
 - An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
   never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 - A number of an object that is no money says with `unit: kg` in what it is counted, or with `unit_field: uom` which field names the unit of each row. Two units are then never added up or compared

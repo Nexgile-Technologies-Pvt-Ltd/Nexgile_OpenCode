@@ -21865,5 +21865,6 @@
   "wrong.rows": "The rows",
   "wrong.said": "Thank you. Whoever answers for the meaning of this number hears of it.",
   "wrong.time": "The time",
-  "wrong.was": "Wrong: {{what}}"
+  "wrong.was": "Wrong: {{what}}",
+  "agents.change.object_field.kept_in": "How its source keeps this number"
 }

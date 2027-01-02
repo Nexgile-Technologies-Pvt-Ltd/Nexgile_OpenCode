@@ -460,7 +460,7 @@ export class Rows {
     if (op === '*' && a && b) this.fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
     if (op === '/' && b && !a) this.fail('wrong_type', 'A number is never divided by an amount of money.', expr)
     const money = op === '/' ? (a && b ? (this.sameMoney(a, b, expr), null) : a) : op === '*' ? (a ?? b) : this.sameMoney(a, b, expr)
-    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, column: null }
+    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: this.scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), column: null }
   }
   private isZero(expr: AskedExpr): boolean {
     return expr.kind === 'number' && Number(expr.value) === 0

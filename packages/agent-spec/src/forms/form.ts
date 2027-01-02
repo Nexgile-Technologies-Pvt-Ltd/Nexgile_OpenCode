@@ -13,7 +13,7 @@ import { partOfPath, type PartName } from '../schema/package.ts'
 import { PROTECT_DOES, type ProtectWay, waysFor } from '../protect/index.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
-import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
+import { DecimalSchema, DurationSchema, KEPT_IN, type KeptIn, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
 import { BASE_WAYS } from '../schema/files.ts'
 import { KEY_RULE_FIELDS } from '../schema/key-rules.ts'
@@ -161,7 +161,7 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   if (value.type === 'string') {
     const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes', 'reading']), ...(value.format === 'sql' ? [] : ['database'])]
     if (value.format !== 'date') ofOthers.push('written')
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', 'tax', 'unit', 'unit_field', ...ofOthers]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', 'tax', 'kept_in', 'unit', 'unit_field', ...ofOthers]
     // an amount of money is counted in its currency, and everything else in its unit
     const [one, other] = [['currency', 'currency_field'], ['unit', 'unit_field']].map((names) => names.filter((name) => has(value, name)))
     if (one!.length > 0) return [...['currency', 'currency_field'].filter((name) => !one!.includes(name)), 'unit', 'unit_field', ...ofOthers]
@@ -238,10 +238,15 @@ export function idleInProtect(value: Readonly<Record<string, unknown>>): string[
   ]
 }
 
-/** The choices that what stands around a place leaves of all of them: the kinds of files that fit beside `as`, the questions that a law has. Null: nothing there says it, or this place is another one. */
-function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId | ProtectWay)[] | null {
+/** The choices that what stands around a place leaves of all of them: the kinds of files that fit beside `as`, the questions that a law has, the smallest coin only beside a currency. Null: nothing there says it, or this place is another one. */
+function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId | ProtectWay | KeptIn)[] | null {
   // the format has one list of all ready questions, and each law some of them
   if (part === 'manifest' && path[0] === 'content_rules') return questionsAt(path)?.map(({ id }) => id) ?? null
+  if (part === 'objects' && path.at(-1) === 'kept_in') {
+    const beside = at(file, path.slice(0, -1))
+    // a currency that stands in another table is not one of this row
+    return isFields(beside) && (has(beside, 'currency') || (has(beside, 'currency_field') && !String(beside.currency_field).includes('.'))) ? null : KEPT_IN.filter((one) => one !== 'minor_units')
+  }
   // each thing that the step does has ways of its own
   if (path.at(-1) === 'way') {
     const beside = at(file, path.slice(0, -1))

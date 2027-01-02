@@ -170,6 +170,14 @@ describe('what is not in use', () => {
     expect(text).not.toContain('# Business objects')
   })
 
+  test('an amount that its source keeps in cents is told with it, because a read gives the cents', () => {
+    const told = (more: object) => instructionsOf(changed({ knows: ['object:invoice'] }, ({ objects }) => { objects.invoice!.fields.freight = { type: 'string', format: 'decimal', currency: 'EUR', ...more } as never }))
+    expect(told({ kept_in: 'hundredths', description: 'What the way costs.' })).toContain('What the way costs. Its source keeps it in hundredths, and a read gives it like that.')
+    expect(told({ kept_in: 'minor_units' })).toContain('Its source keeps it in the smallest coin of its currency, and a read gives it like that.')
+    expect(told({ kept_in: 'hundredths' })).not.toContain('kept_in')
+    expect(told({})).not.toContain('Its source keeps it')
+  })
+
   test('the day is the one in the time zone of the workflow', () => {
     // 23:00 in UTC is midnight in Berlin
     expect(requestFor(input(packageWith(), { startedAt: '2026-12-31T23:00:00Z' })).withheld).toEqual([])

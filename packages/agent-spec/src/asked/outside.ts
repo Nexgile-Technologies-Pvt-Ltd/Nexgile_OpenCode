@@ -52,7 +52,7 @@ function isOfItself({ op, left, right }: Extract<AskedExpr, { kind: 'math' }>): 
 }
 
 /** Two of them with a sign between, and what comes out: a currency, a unit, or a mistake. */
-export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside, scope: Pick<Scope, 'tax' | 'unit'>): Outside {
+export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside, scope: Pick<Scope, 'tax' | 'unit' | 'inFull'>): Outside {
   const { op, from, to } = expr
   const [a, b] = [left.money, right.money]
   if (left.isDay || right.isDay) fail('wrong_type', 'With days nothing is worked out here.', expr)
@@ -65,7 +65,7 @@ export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outs
   // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know
   const measure = scope.unit(op, inUnits(left), inUnits(right), expr, false)
   const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null) ?? measure?.unit ?? null
-  return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax, measure }
+  return { expr: scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax, measure }
 }
 
 /** `round(x)` and `round(x, 2)`: so many digits. */

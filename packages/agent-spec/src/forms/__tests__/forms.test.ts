@@ -258,14 +258,26 @@ describe('a field that would say nothing', () => {
     expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
     expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
     const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
-    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'tax', 'types', 'unit', 'unit_field', 'written'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'max_bytes', 'maximum', 'minimum', 'reading', 'sent_as', 'tax', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal')).toEqual(['database', 'max_bytes', 'reading', 'types', 'written'])
     expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field', 'database', 'max_bytes', 'reading', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal, currency_field: b')).toEqual(['currency', 'database', 'max_bytes', 'reading', 'types', 'unit', 'unit_field', 'written'])
     expect(field(', format: decimal, unit: kg')).toEqual(['currency', 'currency_field', 'database', 'max_bytes', 'reading', 'types', 'unit_field', 'written'])
     expect(idle('ontology/objects/x.yaml', 'id: x\nfields:\n  a: { type: integer, unit_field: b }\n', ['fields', 'a'])).toEqual(['unit'])
-    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'maximum', 'minimum', 'sent_as', 'tax', 'unit', 'unit_field', 'written'])
+    expect(field(', format: file')).toEqual(['currency', 'currency_field', 'database', 'kept_in', 'maximum', 'minimum', 'sent_as', 'tax', 'unit', 'unit_field', 'written'])
     expect(field(', format: sql')).not.toContain('database')
+  })
+  test('is not offered: the smallest coin, where no currency says what it is', () => {
+    const offered = (rest: string) => {
+      const { input } = form(new Map([['ontology/objects/x.yaml', bytes(`id: x\nfields:\n  a: { type: string, format: decimal${rest} }\n`)]]), 'ontology/objects/x.yaml', ['fields', 'a', 'kept_in'])
+      return input.kind === 'choice' ? input.options : []
+    }
+    expect(offered(', currency: EUR')).toContain('minor_units')
+    expect(offered(', currency_field: b')).toContain('minor_units')
+    for (const rest of ['', ', unit: kg', ', currency_field: order.currency']) {
+      expect(offered(rest)).not.toContain('minor_units')
+      expect(offered(rest)).toContain('hundredths')
+    }
   })
   test('is not offered: the age of a document counts in one way and by one day', () => {
     const age = (says: string) => idle('ontology/reads/x.yaml', `id: x\ncall: { connection: handbook, search: "\${input.question}", age: {${says}} }\n`, ['call', 'age'])

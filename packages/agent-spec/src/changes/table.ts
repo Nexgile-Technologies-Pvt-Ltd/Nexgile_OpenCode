@@ -169,6 +169,8 @@ const OBJECT_FIELD: NamedShape = {
     written: value(unclear, { ...optional, types: ['string'] }),
     // with it, sums that nobody had refused before are refused, and the other way round
     tax: value(unclear, { ...optional, types: ['string'] }),
+    // every sum and every limit is another number with it
+    kept_in: value(unclear, { ...optional, types: ['string'] }),
     unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
     unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },

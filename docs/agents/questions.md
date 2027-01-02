@@ -57,6 +57,7 @@ fields:
 - `examples` are for the model that puts a question together. Made-up ones are as good as real ones. A column with `personal: true` or `never` can
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
+- A number that its source does not keep in full, such as whole cents or thousands of euros, says so with [`kept_in`](#cents-and-thousands). Every answer then has the amount in full.
 - An amount says with [`tax`](#with-the-tax-or-without-it) whether the tax is in it.
 - Any other number says with [`unit` or `unit_field`](#several-units) in what it is counted.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
@@ -98,6 +99,39 @@ A table that is filled from a file often keeps everything as text, also `1.234,5
 - **When all lines are there, they are put in order by what the numbers are worth**, such as the weeks 1, 2, 10 and 11.
 
 Let the database give a number, for example in a view: in PostgreSQL `replace(replace(net_amount, '.', ''), ',', '.')::numeric`. Then take the view into the map in place of the table.
+
+### Cents and thousands
+
+A shop keeps `4711` for 47.11 euros, controlling keeps `12` for 12,000 euros, and a system in Tokyo keeps `350` for 3,500,000 yen. The digits are right, so nothing looks wrong, and whoever reads them
+is wrong by the hundred or by the thousand. `kept_in` says it once, and everybody has the amount in full:
+
+```yaml
+fields:
+  net_amount: { type: string, format: decimal, currency: EUR, kept_in: hundredths, title: Net amount, column: NETTO_CT, agents_may: [show, add_up] }
+  plan: { type: string, format: decimal, currency: EUR, kept_in: thousands, title: Planned turnover, column: PLAN_TEUR, agents_may: [show, add_up] }
+  paid: { type: string, format: decimal, currency_field: currency, kept_in: minor_units, title: Paid, agents_may: [show, add_up] }
+```
+
+| `kept_in` | In the source stands | It means |
+| --- | --- | --- |
+| `hundredths` | `4711` | 47.11, such as cents, Rappen or centavos |
+| `minor_units` | `4711` | 47.11 euros, 4,711 yen and 4.711 dinars of Kuwait: whole coins of the smallest kind, as payment services keep them. The field needs its `currency`, or a `currency_field` of the same table |
+| `thousands`, `millions`, `billions` | `12` | 12,000, 12,000,000 and 12,000,000,000 |
+| `hundreds`, `ten_thousands`, `hundred_thousands`, `ten_millions`, `hundred_millions` | `12` | 1,200, 120,000 (万), 1,200,000 (lakh), 120,000,000 (crore) and 1,200,000,000 (億) |
+| `thousandths`, `ten_thousandths`, `millionths` | `4711` | 4.711, 0.4711 and 0.004711 (micros) |
+
+- **The field is what comes out.** So it is `type: string` with `format: decimal`, also where the column holds whole numbers.
+- **Nobody divides any more.** `sum(net_amount)` is the turnover in euros. `sum(net_amount) / 100` is refused ([`made_twice`](checks.md#expressions-references-and-decision-tables)), in a question and in a number of the company, and the
+  sentence says what to take out. Whoever really wants a hundredth of it writes `sum(net_amount) * 0.01`, and a share of it is written as ever: `sum(net_amount) * 19 / 100`, `100 * sum(cost) / sum(net_amount)`.
+- **Limits are in full as well.** "More than 10,000 euros" is `net_amount > 10000`, in the rows that count, in a question and in the rows that a role sees. The source is asked for more than `1000000`, so an index of the company is used.
+- Two systems of which one keeps cents and the other one euros are compared, joined and added up as they are.
+- **What the source has stays as it is.** An agent that reads a row with a `read` gets `4711`, and an action writes what it is given. The agent is told with the object in what its source keeps the field.
+- The smallest coins are those of ISO 4217. A payment service can do it another way for a currency or two, such as the crown of Iceland: look into its description, and take `hundredths` when it says so.
+- Without `kept_in` everything is as before: [an amount in cents](#in-a-question) is found by its name, and the answer says `cents` behind it.
+- **When you add it to a field that is used already,** take the division out of each number over it in the same change. Until then the check names each of them. Numbers with a limit, such as `net_ct > 10000`, need a look: nothing can
+  tell whether 100 euros were meant.
+
+[The draft](#draft-from-the-database) finds it in the names and the comments of the columns, and asks you. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
 
 ### With the tax, or without it
 
@@ -351,7 +385,7 @@ FROM customer GROUP BY region
 - **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
 - **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and every answer knows it. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
 - **An explanation that nobody looked at.** The map says of `state`: "void: entered by mistake, it does not count", and `count(*)` takes the void ones too, or a number of the company does that somebody approved before. The answer repeats what the map says and adds "Nothing here looks at that, and every row counts", with how many of these rows have each value. Write `WHERE state <> 'void'`, or put it into the `where` of the number. When all rows are meant, say so in the `description` of the number with the name of the column, such as "All jobs, whatever their state is". An explanation that takes no row away, such as "10: web, 20: shop", is never repeated, and neither is one of which most numbers of the table say it already.
-- **An amount in cents.** `net_ct`, "Net in cents" and "what was billed, in cents" say that the source keeps whole cents, and 11,414,244 looks like eleven million euros. What a question makes of such a column has the unit `cents` until it is divided by 100, as in `sum(net_ct) / 100`, and the answer adds "“net” is an amount in cents" where no unit stands beside it. This holds for a number of the company as well: one over cents with the unit "EUR" is shown in cents, and its page says what is wrong. `visit_ct` is a count, because its name says nothing of money. A limit is held against the same cents: "more than 10,000 euros" as `net_ct > 10000` begins at 100 euros. Ask tells it to the model once, and when it stays so, the answer says "“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself".
+- **An amount in cents.** `net_ct`, "Net in cents" and "what was billed, in cents" say that the source keeps whole cents, and 11,414,244 looks like eleven million euros. What a question makes of such a column has the unit `cents` until it is divided by 100, as in `sum(net_ct) / 100`, and the answer adds "“net” is an amount in cents" where no unit stands beside it. This holds for a number of the company as well: one over cents with the unit "EUR" is shown in cents, and its page says what is wrong. `visit_ct` is a count, because its name says nothing of money. A limit is held against the same cents: "more than 10,000 euros" as `net_ct > 10000` begins at 100 euros. Say in the map that [it is kept in cents](#cents-and-thousands), and none of this is needed any more: every answer has euros. Ask tells it to the model once, and when it stays so, the answer says "“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself".
 - **What is taken off with `CASE`.** `sum(CASE WHEN kind = 'G' THEN -1 ELSE 1 END * net)` is how SQL usually takes credit notes off. It counts as `sum(net) - 2 * sum(net) FILTER (WHERE kind = 'G')`, which is the same also where `kind` is empty. `sum(net, kind = 'G')`, as the map writes the formulas of its numbers, is the sum with `FILTER` too. Several `WHEN` are possible when each holds the same column against another value, so that no row is in two of them.
 - **A split that only the lines have.** "Turnover by product" is refused when the number goes over invoices, because an invoice has several products. The refusal names the table whose rows are parts of an invoice and have one product each (`invoice_line`, whose key begins with the number of the invoice), and writes the whole question with its amount, as far as the links go.
 - **A value that the question forgets.** The map says of `status`: "AN: an offer, no contract yet. ST: cancelled, the machine never went out", and `WHERE status <> 'AN'` keeps the cancelled ones. The answer repeats what the map says of `ST` and adds "Such rows count here too", with how many they are. Write `WHERE status NOT IN ('AN', 'ST')`. The other way round, `WHERE kind = 'R'` leaves out the credit notes, of which the map says "its amount is taken off": a sum then stands there with "Such rows are left out here, and nothing is taken off for them". Take them off, as in `sum(net) FILTER (WHERE kind = 'R') - sum(net) FILTER (WHERE kind = 'G')`. This is read from descriptions that name each value with a colon, a dash or an equals sign, or with "is" or "means", and it is silent about a value that the question names itself.
@@ -1115,6 +1149,7 @@ chooses some, and a draft comes back:
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - whether the tax is in an amount, when a comment or a name says it in one of nine languages: "net, without VAT", `total_ttc`, `price_excl_vat`. `net` and `gross` alone say nothing,
   because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
+- in what an amount is kept when it is not there in full: cents (`net_ct`, `total_cents`, "in whole cents"), the smallest coin of its currency when a column with the currency of each row stands beside it, thousands and millions (`PLAN_TEUR`, "in Tsd. EUR", "en milliers d'euros", 「千円」, 「百万円」), lakhs, crores and micros. Such a field gets [`kept_in`](#cents-and-thousands), and you are asked with an example: "Does 4,711 in net_ct mean 47.11?" A number that a query of your company or a model works out from such a column loses its division by 100, and its limits are changed with it. When the database is read again, a field that the map has already stays as it is, so that no number changes by itself;
 - in what a quantity is counted: in the unit of each row, when a column with units stands beside it (`uom`, `MEINS`, `Mengeneinheit`), or in the one that its comment or its name says ("weight in kg", `weight_kg`). When values of
   the columns may be read and all rows have the same unit, that is the unit of the number, and the draft asks whether it stays so;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is

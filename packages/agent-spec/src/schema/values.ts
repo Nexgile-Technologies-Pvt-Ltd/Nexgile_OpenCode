@@ -64,6 +64,11 @@ export const TAXES = ['included', 'excluded', 'alone'] as const
 export type Tax = (typeof TAXES)[number]
 export const TaxSchema = z.enum(TAXES)
 
+/** How a source keeps a number that it does not keep as somebody would say it: whole cents, thousands of euros, 万 of yen, millionths of a dollar. */
+export const KEPT_IN = ['minor_units', 'millionths', 'ten_thousandths', 'thousandths', 'hundredths', 'hundreds', 'thousands', 'ten_thousands', 'hundred_thousands', 'millions', 'ten_millions', 'hundred_millions', 'billions'] as const
+export type KeptIn = (typeof KEPT_IN)[number]
+export const KeptInSchema = z.enum(KEPT_IN)
+
 export const CurrencySchema = z
   .string()
   .regex(/^[A-Z]{3}$/, { error: ({ input }) => `A currency has three capital letters, as in ISO 4217. ${currencyMeant(String(input))}` })

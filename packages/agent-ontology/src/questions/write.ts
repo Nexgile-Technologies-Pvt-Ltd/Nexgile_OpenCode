@@ -9,7 +9,7 @@
 import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
-import { columnOf, type Columns, columnsIn } from '@nexgile/agent-spec/meanings'
+import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, moved } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { beginOf, dayAfter, FAR, rulesOf, shiftsApart, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
@@ -107,6 +107,8 @@ interface Column {
   clocks: Clocks
   /** The digits of a day, as its source keeps them. `name` is the day that is made of them. */
   digits?: Digits
+  /** The source keeps cents or thousands of it. `name` is what stands there. */
+  kept?: Kept
 }
 /** `isInOrder`: a smaller one is an earlier day, and the database can say so. */
 interface Digits { name: string; sort: ColumnSort; written: WrittenDay; isWritten: string; isInOrder: boolean }
@@ -365,6 +367,8 @@ export class RowsWriter {
     if (left.is === 'day column' && right.is === 'day') return this.wanted(wanted, [this.orNull(left.column)], () => this.withDay(left.column, op, right.day))
     if (left.is === 'day column' && right.is === 'day column') return this.wanted(wanted, [this.orNull(left.column), this.orNull(right.column)], () => `${this.dayIn(left.column)} ${sign} ${this.dayIn(right.column)}`)
     if (left.is === 'number' && right.is === 'number') {
+      const [a, b] = this.asKept(left, right)
+      if (a !== left || b !== right) return this.sides(op, a, b, wanted)
       // nothing that is no number has an equal sign for one that somebody has written there
       const columns = op === '==' && (left.isFixed || right.isFixed) ? [] : [left, right].flatMap(({ column }) => (column && this.holdsNone(column) ? [column] : []))
       return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql, column }) => (column ? this.orNull(column) : sql)), () => {
@@ -386,6 +390,21 @@ export class RowsWriter {
     throw new NotWritten('These two cannot be compared in a database.')
   }
 
+  /** `net > 10000` is `net_ct > 1000000` there, so that an index of the source is used. Beside anything else than a number of the question, the column is worked out. */
+  private asKept(left: NumberSide, right: NumberSide): readonly [NumberSide, NumberSide] {
+    const one = (side: NumberSide, other: NumberSide): readonly [NumberSide, NumberSide] => {
+      const { column } = side
+      const kept = column?.kept
+      if (!column || kept === undefined) return [side, other]
+      const fixed = other.isFixed && 'moves' in kept ? moved(other.sql.replace(/^\((-.+)\)$/, '$1'), -kept.moves) : null
+      if (fixed === null) return [{ is: 'number', sql: this.ifThere(column, this.inFull(column, this.sql.number(column.name, column.sort))), isFixed: false }, other]
+      const { kept: _, ...own } = column
+      return [{ ...side, column: own }, { ...other, sql: fixed.startsWith('-') ? `(${fixed})` : fixed }]
+    }
+    const [a, b] = one(left, right)
+    const [d, c] = one(b, a)
+    return [c, d]
+  }
   private beside({ sql, column }: NumberSide, other: NumberSide): string {
     return column ? this.besideNumber(column, other.isFixed ? other.sql : null) : sql
   }
@@ -689,7 +708,7 @@ export class RowsWriter {
     const { byIndex } = this.sql
     if (!byIndex) return null
     const column = this.column(name)
-    const { name: sql, sort, field, isFilled, digits } = column
+    const { name: sql, sort, field, isFilled, digits, kept } = column
     if (digits) return digits.isInOrder ? { sql: digits.name, isSame: true, only: `${sql} is not null` } : null
     if (this.isText(name)) return sort.kind !== 'text' || this.sql.inOrder || this.sql.text(sql, sort) !== sql ? null : { sql, isSame: true, only: byIndex.filled(sql, sort) }
     const isDay = sort.kind === 'date' || sort.kind === 'moment'
@@ -697,6 +716,8 @@ export class RowsWriter {
     const isAlwaysThere = isFilled && !isOptional && !this.holdsNone(column)
     const isBehind = this.sql.holdsNone?.(sort) !== 'at both ends' && byIndex.empty === (isDescending ? 'first' : 'last')
     const isSame = isDay ? this.sql.timeSort(sort) === 'day' : !/float|double|real/i.test(sort.type)
+    // 900 yen stand behind 901 cents there, and are much more
+    if (kept && 'byCurrencyIn' in kept) return null
     return { sql, isSame, only: isAlwaysThere || isBehind ? null : byIndex.filled(sql, sort) }
   }
 
@@ -772,7 +793,7 @@ export class RowsWriter {
         const column = this.column(this.nameOf(expr))
         const { name, sort } = column
         if (sort.kind !== 'integer' && sort.kind !== 'decimal' && sort.kind !== 'boolean') throw new NotWritten(`The database keeps ${this.saidOf(name)} as ${inWords(sort)}, and the entry says that it is a number. Let the database give it as a number, for example in a view.`)
-        return { is: 'number', sql: this.ifThere(column, this.sql.number(name, sort)), isFixed: false }
+        return { is: 'number', sql: this.ifThere(column, this.inFull(column, this.sql.number(name, sort))), isFixed: false }
       }
       case 'call': {
         // of a question over several sources: how many rows stand behind a line in which this source has none
@@ -791,6 +812,19 @@ export class RowsWriter {
       }
       default: throw new NotWritten('This is no number.')
     }
+  }
+
+  /** Whether its source keeps it in cents or in thousands, and not in full. */
+  isKept(path: string): boolean { return this.column(path).kept !== undefined }
+  /** What the source keeps in cents or in thousands, as the number that it means. */
+  private inFull({ id, kept, sort }: Column, sql: string): string {
+    if (kept === undefined) return sql
+    const times = (moves: number): string => (moves < 0 ? (this.sql.partOf?.(sql, factorOf(-moves), sort) ?? null) : null) ?? `${sql} * ${factorOf(moves)}`
+    if ('moves' in kept) return `(${times(kept.moves)})`
+    const currency = this.column(`${id.slice(0, id.lastIndexOf('.') + 1)}${kept.byCurrencyIn}`)
+    const code = this.sql.text(currency.name, currency.sort)
+    const isOneOf = (codes: readonly string[]): string => `${code} in (${codes.flatMap((one) => [`'${one}'`, `'${one.toLowerCase()}'`]).join(', ')})`
+    return `(case when ${isOneOf(COINS[0])} then ${sql} when ${isOneOf(COINS[3])} then ${times(-3)} when ${isOneOf(COINS[4])} then ${times(-4)} else ${times(-2)} end)`
   }
 
   /** A column whose different values are counted. */
@@ -868,7 +902,9 @@ export class RowsWriter {
     // whether capitals count in a name, the check of the table has asked already
     const there = columnIn(table, inEntry) ?? table.columns.find((column) => column.name.toLowerCase() === inEntry.toLowerCase())
     const own: Column = { id: path, name: `${alias}.${this.sql.quoted(there?.name ?? field.column ?? name)}`, sort: there ?? UNKNOWN_SORT, field, isFilled: there?.nullable === false, clocks }
-    return field.type === 'string' && field.written !== undefined ? this.madeDay(own, field.written) : own
+    if (field.type === 'string' && field.written !== undefined) return this.madeDay(own, field.written)
+    const kept = keptOf(field)
+    return kept === null ? own : { ...own, kept }
   }
 
   /** A day that stands there in digits. Where the source keeps a real day by now, that one counts. */
