@@ -151,7 +151,10 @@ for part in screen database containers phone window; do
 done
 expect "no two of them share a network" [ "$(grep -oE '^[0-9]+ (screen|database|containers|phone|window) network=.*' <<< "$seen" | cut -d' ' -f3 | sort | uniq -d | wc -l)" = 0 ]
 expect "only the containers' engine has the socket that Docker listens on" lacks "$(grep -v ' containers has ' <<< "$seen")" 'engine/api.sock=yes$'
-open_ports="$(sed 's/^.*open=\[\(.*\)\]$/\1/' <<< "$ports" | tr ' ' '\n' | grep -vxE '|3128|9100|9101')"
+usual='|3128|9100|9101'
+# On a machine of the organisation the gateway is also the way to the platform (`platform.machine.internal:4101`, docs/cloud/own-machines.md)
+[ "${BREAKOUT_STACK_RUNS_ON:-cloud}" != own_machines ] || usual="$usual|4101"
+open_ports="$(sed 's/^.*open=\[\(.*\)\]$/\1/' <<< "$ports" | tr ' ' '\n' | grep -vxE "$usual")"
 expect "its gateway tried every port of it and finds the runner's (control)" contains "$ports" '^gateway scanned .*: open=\[9100 9101\]$'
 expect "and nobody beside it finds another one than these and the gateway's" [ -z "$open_ports" ]
 

@@ -196,7 +196,8 @@ The image of the workspaces comes over the same way. When a release names an ima
 
 **Between a workspace and the machine.** A workspace runs in a container with the same profile as our own ([runner-hosting.md](runner-hosting.md)): no root, no right of the kernel,
 a file system that is only read, a filter for system calls, the profile of AppArmor where the machine has it, limits for processes, memory and processors; and inside of it each
-command of the agent in a sandbox once more. Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
+command of the agent in a sandbox once more. A command that starts processes without end is held in its sandbox: its workspace goes on, and the others on the machine do
+not notice it (before Linux 5.14 it can end the runner of its own workspace, which starts again). Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
 works. A machine where it does not gets no work, and `status` says why.
 
 **A small virtual machine for each workspace.** With `"isolation": "microvm"` Docker starts each one with another runtime, [Kata Containers](https://katacontainers.io/) by default
