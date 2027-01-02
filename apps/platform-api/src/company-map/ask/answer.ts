@@ -955,10 +955,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfThrough && stands.theirs !== null) {
           isToldOfThrough = true
-          const { counted, of, looked, by } = stands.theirs
+          const { counted, of, looked, by, over, inside, from } = stands.theirs
           const isItself = looked === counted
-          const way = isItself ? `Hold the one inside against the one that is counted by the key of ${counted}, not by ${of}, and it is the same row` : by === null || by === counted ? `The map has a link between ${counted} and ${looked} itself: begin with ${looked} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}` : `Each ${by} leads to its own ${looked}, and belongs to one ${counted}: begin with ${by} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}`
-          hints.push(`query takes every ${counted} of each ${of} that has ${isItself ? 'one such' : `any ${looked}`} in EXISTS, also those that have nothing to do with it. ${way}. Keep all the rest of query as it is, such as the number of the company. When everything of each ${of} is meant, count again as it is.`)
+          const way = isItself ? `Hold the one inside against the one that is counted by the key of ${counted}, not by ${of}, and it is the same row` : by === null || (by === counted && over.length === 0) ? `The map has a link between ${counted} and ${looked} itself: begin with ${looked} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}` : by === counted ? `Each ${counted} leads to its own ${looked} by way of ${over.join(' and ')}: begin with ${over[0]} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}` : `Each ${by} leads to its own ${looked}${over.length > 0 ? ` by way of ${over.join(' and ')}` : ''}, and belongs to one ${counted}: begin with ${by} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}`
+          hints.push(`query takes every ${counted} of each ${of} that has ${isItself ? 'one such' : `any ${looked}`} in EXISTS, also those that have nothing to do with it. ${way}.${inside === null ? '' : ` ${from === null ? 'Write' : `query does not name ${counted} yet: begin it with ${from}, and write`} ${inside}, with the other tables and the conditions that stand inside of EXISTS now.`} Keep all the rest of query as it is, such as the number of the company. When everything of each ${of} is meant, count again as it is.`)
         }
         const linesOfNumbers = numbers.flatMap((number) => lineOf(map!.text, number) ?? [])
         const said = isToldOfSaid ? null : notWritten(look.question, query, [...linesOfNumbers, ...stands.turned], dayIn(now(), q.timeZone), days)
