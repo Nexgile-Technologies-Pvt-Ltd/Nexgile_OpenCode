@@ -1,9 +1,9 @@
 /**
- * Two customers get the same appointment (#2215), with the real gateway, ledger and approvals on PostgreSQL and the made-up calendar of Google. Each test looks at what
+ * Two customers get the same appointment (#2215), with the real gateway, ledger and approvals on PostgreSQL and the made-up calendars of Google and Microsoft. Each test looks at what
  * stands in the calendar in the end. (docs/agents/appointments.md)
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
+import { DEV_ENTRA, type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
 import { googleOf } from '../../../../../../infra/dev/__tests__/fake-apps/google-help.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -11,7 +11,7 @@ import { DEFAULT_CONTENT_POLICY } from '../../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, RunScope } from '../../../contracts/index.ts'
 import { refundsPackage } from '../../../gateway/__tests__/package.ts'
 import { codeOf, type GatewayWorld, gatewayWorld } from '../../../gateway/__tests__/world.ts'
-import { Appointments } from '../../../gateway/index.ts'
+import { Appointments, Recipients } from '../../../gateway/index.ts'
 import { deleteOldHours } from '../../../store/index.ts'
 import { openConnections } from '../../../store/testing/index.ts'
 import type { WorkingTime } from '../../../work-time/index.ts'
@@ -23,53 +23,64 @@ const OTTO = 'otto@northwind.test'
 const text = { type: 'string', maxLength: 500 }
 
 /** The package `refunds` with a calendar: an agent, and a step of its workflow, make appointments and move them. */
-function calendarPackage(): AgentPackage {
+function calendarPackage(app = 'google-workspace'): AgentPackage {
   const it = refundsPackage()
   const { state, source, owner, valid } = it.actions['book-refund']!
-  const stands = { state, source, owner, valid, object: 'appointment', connection: 'office', check: 'none', because: 'A test.', limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, undo: null, effect: 'final' }
+  const stands = { state, source, owner, valid, object: 'appointment', connection: 'office' }
   const time = { type: 'string', format: 'date-time' }
+  const event = { type: 'object', properties: { event: { type: 'string' }, title: { type: 'string' } }, required: ['event', 'title'] }
+  const all = { ...stands, limit: { max: 'none', reason: 'A test.' }, approval: { when: 'never', reason: 'A test.' }, undo: null, effect: 'final' }
   const make = {
     id: 'make', title: 'Make an appointment', call: { action: 'make-event', version: '1' }, input: { type: 'object', properties: { title: text, from: time, until: time, guests: { type: 'array', items: { type: 'string', format: 'email' } } }, required: ['title', 'from', 'until'] },
-    key: ['${input.title}', '${input.from}'], ...stands,
+    key: ['${input.title}', '${input.from}'], check: { read: 'events', expect: 'len(where(${output}, "title", "==", ${input.title})) > 0', late: '4s' }, ...all,
   }
-  Object.assign(it.objects, { appointment: { id: 'appointment', title: 'An appointment', key: ['event'], fields: { event: { type: 'string' } }, state, source, owner, valid } })
+  Object.assign(it.objects, { appointment: { id: 'appointment', title: 'An appointment', key: ['event'], fields: { event: { type: 'string' }, title: { type: 'string' } }, state, source, owner, valid } })
+  Object.assign(it.reads, {
+    events: { id: 'events', title: 'Find appointments', call: { action: 'find-events', version: '1', limit: 50 }, input: { type: 'object', properties: { from: time, until: time }, required: ['from', 'until'] }, output: { type: 'array', items: event }, ...stands },
+    event: { id: 'event', title: 'Read an appointment', call: { action: 'read-event', version: '1' }, input: { type: 'object', properties: { event: text }, required: ['event'] }, output: event, ...stands },
+  })
   Object.assign(it.actions, {
     make, 'make-asked': { ...make, id: 'make-asked', approval: { when: 'always', by: 'role:finance-lead', deadline: '48h', stand_in: 'role:finance-head' } },
-    move: { ...make, id: 'move', title: 'Move an appointment', call: { action: 'change-event', version: '1' }, input: { type: 'object', properties: { event: text, from: time }, required: ['event', 'from'] }, key: ['${input.event}', '${input.from}'] },
+    move: {
+      id: 'move', title: 'Move an appointment', call: { action: 'change-event', version: '1' }, input: { type: 'object', properties: { event: text, from: time }, required: ['event', 'from'] },
+      key: ['${input.event}', '${input.from}'], check: { read: 'event', expect: 'true', late: '4s' }, ...all,
+    },
   })
   it.workflows.refund!.steps.push(...['make', 'make-asked', 'move'].map((action) => ({ id: action, title: action, kind: 'action', action, with: {} })) as never[])
-  it.agents['refund-agent']!.tools.push('action:make', 'action:make-asked', 'action:move')
-  Object.assign(it.connections!.connections, { office: { kind: 'app', app: 'google-workspace', access: 'itself' } })
+  it.agents['refund-agent']!.tools.push('action:make', 'action:make-asked', 'action:move', 'read:events', 'read:event')
+  Object.assign(it.connections!.connections, { office: { kind: 'app', app, access: 'itself' } })
   return it
 }
 
 let w: GatewayWorld
 let apps: FakeApps
 let scope: RunScope
+let secret = ''
 let working: WorkingTime = {}
+let isMicrosoft = false
 let settings: JsonObject = {}
 /** What stands in the way of each call to the calendar. */
 let onTheWay: (line: string) => void | Response | Promise<void | Response> = () => {}
 const YES = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 beforeAll(async () => {
   w = await gatewayWorld()
-  await w.people.give('otto', 'operator')
   w.package = calendarPackage()
   await openConnections(w.people.t.store, 'finance', w.package)
   const now = () => w.people.clock.now()
   apps = await startFakeApps({ port: 0, now })
   const google = googleOf(() => apps, () => now().getTime())
-  let secret = ''
   const connector = createAppConnector({
-    now, connectionOf: async (_area, name) => {
+    now, connectionOf: async (_area, name): Promise<{ settings: JsonObject; secret: string } | null> => {
       if (name !== 'office') return null
+      const actions = ['make-event', 'change-event', 'find-events', 'read-event', 'find-free-times']
+      if (isMicrosoft) return { settings: { app: 'microsoft-365', sign_in: { program: { client_id: DEV_ENTRA.connections.clientId, acts_for: [MIA] } }, actions, made_up: apps.url, fields: { tenant: DEV_ENTRA.tenantId } }, secret: DEV_ENTRA.connections.clientSecret }
       if (secret === '') {
         await apps.do('google', 'service_account', { delegated_scopes: Object.keys(APPS['google-workspace']!.rights) })
         secret = JSON.stringify(await google.newKey())
       }
-      return { settings: { app: 'google-workspace', sign_in: { service_account: { acts_for: [MIA] } }, actions: ['make-event', 'change-event', 'find-free-times'], made_up: apps.url, ...settings }, secret }
+      return { settings: { app: 'google-workspace', sign_in: { service_account: { acts_for: [MIA] } }, actions, made_up: apps.url, ...settings }, secret }
     },
-    fetch: (async (address: string, init: RequestInit) => (await onTheWay(`${init.method} ${new URL(address).pathname.replace(/^.*\/calendar\/v3/, '')}`)) ?? fetch(address, init)) as unknown as typeof fetch,
+    fetch: (async (address: string, init: RequestInit) => (await onTheWay(`${init.method} ${(new URL(address).pathname + new URL(address).search).replace(/^.*\/calendar\/v3/, '')}`)) ?? fetch(address, init)) as unknown as typeof fetch,
   })
   w.parts.connectors = { of: async (_area, name) => (name === 'office' ? connector : null) }
   w.parts.appointments = new Appointments({ store: w.people.t.store, keys: w.keys, clock: w.people.clock, workingTime: () => working })
@@ -84,9 +95,13 @@ beforeEach(async () => {
   onTheWay = () => {}
   working = {}
   settings = {}
-  // the next day, in the morning
+  isMicrosoft = false
+  apps.reset()
+  secret = ''
+  await w.people.sql`delete from taken_hours`
+  // a week later, in the morning
   const now = w.people.clock.now().getTime()
-  w.people.clock.forward(24 * 60 * MINUTE - (now % (24 * 60 * MINUTE)) + 7 * 60 * MINUTE)
+  w.people.clock.forward(7 * 24 * 60 * MINUTE - (now % (24 * 60 * MINUTE)) + 7 * 60 * MINUTE)
   w.restart()
   scope = await begin()
 })
@@ -102,23 +117,28 @@ function on(hour: string): string {
   while (day.getUTCDay() !== 3) day.setTime(day.getTime() + 24 * 60 * MINUTE)
   return new Date(`${day.toISOString().slice(0, 10)}T${hour}:00Z`).toISOString().replace('.000Z', 'Z')
 }
+/** The same, as a clock on the wall of Berlin shows it. */
+const wall = (hour: string): string => new Date(on(hour)).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })
 const ten = (title = 'Consultation', more: JsonObject = {}): JsonObject => ({ title, from: on('10:00'), until: on('11:00'), ...more })
 let count = 0
 const ask = (id: string, input: JsonObject, more: Partial<ActionRequest> = {}): ActionRequest => ({ scope, requestKey: `work/${++count}`, tool: { kind: 'action', id }, input, agentId: 'refund-agent', forPerson: null, observationIds: [], ...more })
 const act = (id: string, input: JsonObject, more: Partial<ActionRequest> = {}): Promise<ActionResult> => w.gateway.act(ask(id, input, more))
 const other = (from: string, until: string, more: JsonObject = {}) => apps.do('google', 'event', { person: 'mia', summary: 'The Miller divorce', start: on(from), end: on(until), zone: 'UTC', ...more })
 /** What stands in the calendar of Mia on that day. */
-const there = async (): Promise<string[]> => {
+const all = async (): Promise<Array<{ id: string; summary: string; start: { dateTime: string } }>> => {
   const google = googleOf(() => apps, () => w.people.clock.now().getTime())
   const { body } = await google.call(await google.asService(MIA, 'calendar.events'), 'GET', `www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&timeMin=${on('00:00')}&timeMax=${on('23:59')}`)
-  return (body.items as Array<{ summary: string; start: { dateTime: string } }>).map(({ summary, start }) => `${new Date(start.dateTime).toISOString().slice(11, 16)} ${summary}`)
+  return body.items as never
 }
+const there = async (): Promise<string[]> => (await all()).map(({ summary, start }) => `${new Date(start.dateTime).toISOString().slice(11, 16)} ${summary}`)
+const idOf = async (title: string): Promise<string> => (await all()).find(({ summary }) => summary === title)!.id
 const held = (result: ActionResult): string => {
   if (result.kind !== 'waiting') throw new Error(`It should wait: ${JSON.stringify(result)}`)
   return result.approvalId
 }
 const requestOf = async (approvalId: string) => (await w.people.approvals.get('finance', approvalId))!.request
-const decide = (approvalId: string, answer: 'yes' | 'no' = 'yes', person = 'ben') => w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer, reason: answer === 'no' ? 'Another time.' : null })
+/** The owner of the action decides about what a check has found, where the action itself names nobody. */
+const decide = (approvalId: string, { answer = 'yes', person = 'cora' }: { answer?: 'yes' | 'no'; person?: string } = {}) => w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer, reason: answer === 'no' ? 'Another time.' : null })
 const hours = async (): Promise<number> => (await w.people.sql<Array<{ n: number }>>`select count(*)::int as n from taken_hours`)[0]!.n
 
 describe('an agent makes an appointment', () => {
@@ -126,16 +146,15 @@ describe('an agent makes an appointment', () => {
     const lines: string[] = []
     onTheWay = (line) => void lines.push(line)
     expect(codeOf(await act('make', ten()))).toBe('done')
-    expect(lines.filter((line) => line.includes('/events')).map((line) => line.split(' ')[0])).toEqual(['GET', 'POST'])
+    expect(lines.filter((line) => line.includes('/events?')).map((line) => /^POST|singleEvents|timeZone$/.exec(line)?.[0])).toEqual(['timeZone', 'singleEvents', 'timeZone', 'POST', 'singleEvents'])
     expect(await there()).toEqual(['10:00 Consultation'])
   })
   test('where something else stands: it hears when, and when it is free, and nobody else. With a free time it goes on', async () => {
     await other('10:30', '11:30')
     const refused = await act('make', ten())
-    expect(refused).toMatchObject({ kind: 'refused', code: 'odd_time', message: expect.stringMatching(/^The calendar was asked once more.* is taken already\. Busy is member@acme\.test: Wednesday .*, 10:30 to 11:30\. Nothing has happened\./) })
+    expect(refused).toMatchObject({ kind: 'refused', code: 'odd_time', message: expect.stringMatching(new RegExp(`^The calendar was asked once more.* is taken already\\. Busy is member@acme\\.test: Wednesday .*, ${wall('10:30')} to ${wall('11:30')}\\. Nothing has happened\\. All of them are free on .*${wall('11:30')} to ${wall('12:30')} \\(from ".*T${wall('11:30')}:00\\+0[12]:00"\\)`)) })
     // whose appointment that is, is nobody's business
     expect(JSON.stringify(refused)).not.toContain('Miller')
-    expect((refused as { message: string }).message).toContain(`(from "${on('11:30').replace('Z', '+00:00')}")`.replace('+00:00', ''))
     expect(await there()).toEqual(['10:30 The Miller divorce'])
     expect(codeOf(await act('make', { ...ten(), from: on('11:30'), until: on('12:30') }))).toBe('done')
     expect(await there()).toEqual(['10:30 The Miller divorce', '11:30 Consultation'])
@@ -164,8 +183,8 @@ describe('an agent makes an appointment', () => {
     await act('make', ten())
     const request = ask('make', ten())
     const approvalId = held(await w.gateway.act(request))
-    await decide(approvalId, 'no')
-    expect(await w.gateway.act({ ...request, approvalId })).toMatchObject({ kind: 'refused', code: 'said_no' })
+    await decide(approvalId, { answer: 'no' })
+    expect(await w.gateway.act({ ...request, approvalId })).toMatchObject({ kind: 'refused', code: 'approval_refused', message: expect.stringContaining('Another time.') })
     expect(await there()).toEqual(['10:00 The Miller divorce'])
   })
   test('last week, and at three at night: it hears both, and the night is no reason to ask a person', async () => {
@@ -185,6 +204,16 @@ describe('an agent makes an appointment', () => {
     await other('10:00', '11:00', { person: 'eddie' })
     expect(await act('make', ten('With Eddie', { guests: [EDDIE, OTTO] }))).toMatchObject({ code: 'odd_time', message: expect.stringContaining(`Busy is ${EDDIE}: `) })
     expect(codeOf(await act('make', ten('Without Eddie', { guests: [OTTO] })))).toBe('done')
+  })
+  test('and with two customers who see each other: it hears both at once, and a person reads both', async () => {
+    await other('10:00', '11:00')
+    w.parts.recipients = new Recipients({ store: w.people.t.store, said: { together: async () => [] } })
+    const wrong = ten('Consultation', { guests: [OTTO, 'anna@hill.test'] })
+    const refused = await act('make', wrong)
+    expect((refused as { hears?: Array<{ code: string }> }).hears?.map(({ code }) => code).sort()).toEqual(['odd_time', 'strangers'])
+    const { askedBy, alsoBy, appointment, asksFirst } = await requestOf(held(await act('make', wrong, { insists: true })))
+    expect([askedBy, alsoBy, asksFirst]).toEqual(['system-check', ['time-check'], ['strangers']])
+    expect(appointment?.taken).toHaveLength(1)
   })
   test('in a calendar in which several may stand at the same time: nobody hears anything', async () => {
     settings = { fields: { many_at_once: 'own' } }
@@ -219,18 +248,18 @@ describe('while it waits for a yes', () => {
   test('somebody else takes the hour: whoever said yes reads that, and is asked once more', async () => {
     const { request, approvalId } = await waiting()
     expect((await requestOf(approvalId)).appointment).toBeUndefined()
-    await decide(approvalId)
+    await decide(approvalId, { person: 'ben' })
     await other('10:00', '10:45')
     const again = held(await w.gateway.act({ ...request, approvalId }))
     expect(again).not.toBe(approvalId)
     expect(await requestOf(again)).toMatchObject({ askedBy: 'action:make-asked', alsoBy: ['time-check'], appointment: { taken: [{ of: MIA }] } })
     expect(await there()).toEqual(['10:00 The Miller divorce'])
-    await decide(again)
+    await decide(again, { person: 'ben' })
     expect(codeOf(await w.gateway.act({ ...request, approvalId: again }))).toBe('done')
     expect(await there()).toHaveLength(2)
   })
   test('the other one is cancelled: the yes holds', async () => {
-    const { event } = (await other('10:00', '11:00')) as { event: string }
+    const { id: event } = (await other('10:00', '11:00')) as { id: string }
     const request = ask('make', ten(), { agentId: null })
     const approvalId = held(await w.gateway.act(request))
     await decide(approvalId)
@@ -241,8 +270,9 @@ describe('while it waits for a yes', () => {
   test('the hour goes by: nobody is invited to what is over without a word about it', async () => {
     const request = ask('make-asked', ten('Consultation', { guests: [OTTO] }))
     const approvalId = held(await w.gateway.act(request))
-    w.people.clock.forward(Date.parse(on('10:00')) - w.people.clock.now().getTime() + 5 * MINUTE)
-    await decide(approvalId)
+    const begins = on('10:00')
+    w.people.clock.forward(Date.parse(begins) - w.people.clock.now().getTime() + 5 * MINUTE)
+    await decide(approvalId, { person: 'ben' })
     const again = held(await w.gateway.act({ ...request, approvalId }))
     expect((await requestOf(again)).appointment).toMatchObject({ isPast: true })
   })
@@ -299,8 +329,12 @@ describe('two at the same moment', () => {
     expect(codeOf(await act('make', ten('Customer 2')))).toBe('done')
   })
   test('nobody knows whether it was made: it still takes the hour, for some minutes', async () => {
+    let isBroken = false
     onTheWay = async (line) => {
-      if (line.startsWith('POST /calendars')) throw new TypeError('The line broke.')
+      if (isBroken || line.startsWith('POST /calendars')) {
+        isBroken = true
+        throw new TypeError('The line broke.')
+      }
     }
     await act('make', ten('Customer 1'))
     onTheWay = () => {}
@@ -320,9 +354,8 @@ describe('two at the same moment', () => {
     expect(await there()).toEqual(['10:00 Consultation'])
   })
   test('one is moved to where a new one is made', async () => {
-    const made = await act('make', { title: 'Early', from: on('08:00'), until: on('09:00') })
-    const { event } = (made as { output: { event: string } }).output
-    atOnce()
+    expect(codeOf(await act('make', { title: 'Early', from: on('08:00'), until: on('09:00') }))).toBe('done')
+    const event = await idOf('Early')
     onTheWay = async (line) => {
       if (/^(POST|PATCH) \/calendars/.test(line)) await Bun.sleep(300)
     }
@@ -330,6 +363,26 @@ describe('two at the same moment', () => {
     const results = await Promise.all([act('move', { event, from: on('10:00') }), act('make', ten('New'), { scope: second })])
     expect(results.map(codeOf).sort()).toEqual(['done', 'refused odd_time'])
     expect((await there()).filter((one) => one.startsWith('10:00'))).toHaveLength(1)
+  })
+  test('a run of several branches gets its own hour only once in one calendar, and may invite the same guest to two', async () => {
+    atOnce()
+    const own = await Promise.all(['A', 'B'].map((title) => act('make', ten(title))))
+    expect(own.map(codeOf).sort()).toEqual(['done', 'refused odd_time'])
+    expect(await there()).toHaveLength(1)
+  })
+  test('the other agent asks for the same time once more while the first one is still on its way: then a person decides, and nobody else', async () => {
+    const second = await begin()
+    let isFirst = true
+    onTheWay = async (line) => {
+      if (!line.startsWith('POST /calendars') || !isFirst) return
+      isFirst = false
+      expect(codeOf(await act('make', ten('Customer 2'), { scope: second }))).toBe('refused odd_time')
+      const again = ask('make', ten('Customer 2'), { scope: second })
+      expect(await requestOf(held(await w.gateway.act(again)))).toMatchObject({ askedBy: 'time-check', agent: 'refund-agent', appointment: { taken: [{ isOurs: true }] } })
+    }
+    expect(codeOf(await act('make', ten('Customer 1')))).toBe('done')
+    expect(isFirst).toBe(false)
+    expect(await there()).toEqual(['10:00 Customer 1'])
   })
   test('what the ledger keeps of it names nobody, and goes after a day', async () => {
     expect(codeOf(await act('make', ten('Consultation', { guests: [OTTO] })))).toBe('done')
@@ -343,11 +396,26 @@ describe('two at the same moment', () => {
 
 describe('an appointment is moved', () => {
   test('to a time of its own: it is not in the way of itself, and another one is', async () => {
-    const { event } = ((await act('make', ten())) as { output: { event: string } }).output
+    expect(codeOf(await act('make', ten()))).toBe('done')
+    const event = await idOf('Consultation')
     await other('12:00', '13:00')
-    expect(codeOf(await act('move', { event, from: on('10:30') }))).toBe('done')
+    const moved = await act('move', { event, from: on('10:30') })
+    expect(codeOf(moved)).toBe('done')
     expect(await act('move', { event, from: on('11:30') })).toMatchObject({ code: 'odd_time' })
     expect(await there()).toEqual(['10:30 Consultation', '12:00 The Miller divorce'])
+  })
+  test('twice in the same minute: where it was before is no reason', async () => {
+    expect(codeOf(await act('make', ten()))).toBe('done')
+    const event = await idOf('Consultation')
+    for (const to of ['10:30', '10:15', '09:45']) expect([to, codeOf(await act('move', { event, from: on(to) }))]).toEqual([to, 'done'])
+    expect(await there()).toEqual(['09:45 Consultation'])
+  })
+  test('by another piece of work, right after it was made', async () => {
+    expect(codeOf(await act('make', ten()))).toBe('done')
+    const event = await idOf('Consultation')
+    scope = await begin()
+    expect(codeOf(await act('move', { event, from: on('10:30') }))).toBe('done')
+    expect(await there()).toEqual(['10:30 Consultation'])
   })
 })
 
@@ -359,8 +427,46 @@ describe('where the calendar cannot be asked', () => {
     onTheWay = () => {}
     expect(codeOf(await act('make', ten()))).toBe('done')
   })
-  test('that it says no to the question is no reason to hold anything back', async () => {
-    onTheWay = (line) => (line.startsWith('GET /calendars') ? Response.json({ error: { code: 400, message: 'No.', errors: [{ reason: 'invalid' }] } }, { status: 400 }) : undefined)
-    expect(codeOf(await act('make', { ...ten(), zone: undefined } as unknown as JsonObject))).toMatch(/^(done|refused)/)
+  test('that it says no to the question is no reason to hold anything back, and the log says so', async () => {
+    const said: string[] = []
+    const { warn } = w.parts.log
+    w.parts.log.warn = (event, details) => {
+      said.push(event)
+      warn.call(w.parts.log, event, details)
+    }
+    onTheWay = (line) => (line.includes('singleEvents') ? Response.json({ error: { code: 400, message: 'No.', errors: [{ reason: 'invalid' }] } }, { status: 400 }) : undefined)
+    await act('make', ten())
+    w.parts.log.warn = warn
+    onTheWay = () => {}
+    expect(said).toContain('hours_not_known')
+    expect(await there()).toEqual(['10:00 Consultation'])
+  })
+})
+
+describe('the calendar of Microsoft', () => {
+  beforeEach(async () => {
+    isMicrosoft = true
+    w.package = calendarPackage('microsoft-365')
+    w.restart()
+    await apps.do('microsoft', 'app', { application_permissions: ['Calendars.ReadWrite'] })
+  })
+  const meeting = (person: string, from: string, until: string) => apps.do('microsoft', 'meeting', { person, subject: 'The Miller divorce', start: on(from), end: on(until), zone: 'UTC' })
+  const subjects = (person: string): string[] => (apps.state('microsoft').calendars as Record<string, Array<{ subject: string }>>)[person]!.map(({ subject }) => subject)
+  test('the agent hears that Mia is busy, and then that Eddie is. At a free time it goes on', async () => {
+    await meeting('mia', '10:30', '11:00')
+    await meeting('eddie', '12:00', '13:00')
+    expect(await act('make', ten())).toMatchObject({ code: 'odd_time', message: expect.stringMatching(new RegExp(`is taken already\\. Busy is member@acme\\.test: Wednesday .*, ${wall('10:30')} to ${wall('11:00')}\\.`)) })
+    expect(await act('make', { ...ten('With Eddie', { guests: [EDDIE] }), from: on('12:30'), until: on('13:30') })).toMatchObject({ code: 'odd_time', message: expect.stringContaining(`Busy is ${EDDIE}: `) })
+    expect(codeOf(await act('make', { ...ten('With Eddie', { guests: [EDDIE] }), from: on('11:00'), until: on('12:00') }))).toBe('done')
+    for (const person of ['mia', 'eddie']) expect(subjects(person).filter((subject) => subject === 'With Eddie')).toHaveLength(1)
+  })
+  test('two at the same moment: one gets the hour', async () => {
+    const runs = [await begin(), await begin()]
+    onTheWay = async (line) => {
+      if (line.startsWith('POST') && /\/events$/.test(line)) await Bun.sleep(300)
+    }
+    const results = await Promise.all(runs.map((run, n) => act('make', ten(`Customer ${n}`), { scope: run })))
+    expect(results.map(codeOf).sort()).toEqual(['done', 'refused odd_time'])
+    expect(subjects('mia')).toHaveLength(1)
   })
 })

@@ -110,6 +110,8 @@ export interface HourUse {
   /** In whose calendars. `name`: the same for everybody who writes there. Only a digest of it is kept. `isGuest`: this piece of work may invite them twice for the same time. */
   of: ReadonlyArray<{ name: string; isGuest: boolean }>
   dates: ReadonlyArray<{ from: Time; until: Time }>
+  /** When it is until now, of one that is moved: what was done for exactly that time is this appointment itself. */
+  before?: ReadonlyArray<{ from: Time; until: Time }>
   /** When the calendars were asked. What was done long before that, they have shown. */
   lookedAt: Date
   /** Attempts that whoever decides here has heard of. */

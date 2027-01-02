@@ -926,7 +926,7 @@ export class Gateway implements ActionGateway {
 
       const makesUpFor = this.madeUpFor(p, tool, own.key, earlier, who.timeZone)
       // what somebody has said yes to is not added up, and may go where nothing went before
-      const now: Claim = { ...claim, ...(appointment && { hours: { of: calendarsOf(appointment.times, appointment.own), dates: appointment.times.dates, lookedAt: appointment.lookedAt, known: atTheSameTime } }), ...(leaves && { leaves: { ...leaves, isSeen: left !== undefined, agreedAt: approval && back?.inTurns ? this.parts.clock.now() : (left?.turns?.agreedAt ?? null) } }) }
+      const now: Claim = { ...claim, ...(appointment && { hours: { of: calendarsOf(appointment.times, appointment.own), dates: appointment.times.dates, ...(appointment.times.before && { before: appointment.times.before }), lookedAt: appointment.lookedAt, known: atTheSameTime } }), ...(leaves && { leaves: { ...leaves, isSeen: left !== undefined, agreedAt: approval && back?.inTurns ? this.parts.clock.now() : (left?.turns?.agreedAt ?? null) } }) }
       const { part: _, readsAlike, place, ...rest } = now
       const others: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
       const agreed = counted?.rule.over === 'refuse' ? others : withoutMost(others) // and what does not go out does not go out with a yes for something else

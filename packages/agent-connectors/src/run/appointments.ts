@@ -27,6 +27,8 @@ export interface CalendarThen {
 export interface AppointmentTimes {
   /** When it would be. A series has several: those of its first weeks. */
   dates: TimeSpan[]
+  /** When it is until now, of one that is moved. */
+  before?: TimeSpan[]
   /** The clock by which people there read a time. */
   zone: string
   /** Somebody else gets an invitation. */
@@ -129,7 +131,7 @@ export async function appointmentTimes(parts: Pick<AppointmentParts, 'ours'>, fo
   const others = await withoutOurs(parts, found, found.others.filter(({ of }) => of.toLowerCase() !== calendar?.toLowerCase()))
   const inside = (spans: readonly Span[]): TimeSpan[] => spans.filter((span) => isMet(span, looked)).sort(([a], [b]) => a - b).slice(0, MOST_ENTRIES).map(spanOf)
   return {
-    dates: dates.map(spanOf), zone, invites: invited.length > 0, looked: spanOf(looked),
+    dates: dates.map(spanOf), ...(found.before && { before: found.before.map(spanOf) }), zone, invites: invited.length > 0, looked: spanOf(looked),
     calendars: [...(busy === null ? [] : [{ of: calendar, kind: 'calendar' as const, busy: inside(busy) }]), ...others.map(({ of, kind, busy: theirs }) => ({ of, kind, busy: inside(theirs) }))],
     takes: [...(busy === null ? [] : [{ of: calendar, isGuest: false }]), ...(invited.length > MOST_LOOKED_AT ? [] : invited.filter((one) => one.toLowerCase() !== calendar?.toLowerCase()).map((of) => ({ of, isGuest: true })))],
   }

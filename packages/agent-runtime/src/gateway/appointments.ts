@@ -130,7 +130,7 @@ function openOn(day: number, working: WorkingTime, asked: { day: number; minute:
 export interface AppointmentParts {
   store: Store
   keys: RuntimeKeys
-  clock: Clock
+  clock: Pick<Clock, 'now'>
   /** What the area says of its working days and its holidays. */
   workingTime?(areaId: string): WorkingTime
 }

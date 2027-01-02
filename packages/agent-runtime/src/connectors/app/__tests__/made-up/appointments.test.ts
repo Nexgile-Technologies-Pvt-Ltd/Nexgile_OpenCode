@@ -59,7 +59,7 @@ describe('the calendar of Google', () => {
   })
   test('a note for a whole day takes no time, and an end before the beginning is for the action to say', async () => {
     await busy('mia', '24T10:00', '24T11:00')
-    for (const more of [{ isAllDay: true }, { until: TEN.from }]) expect(await seen(more)).toBeNull()
+    for (const more of [{ isAllDay: true }, { until: TEN.from }] as JsonObject[]) expect(await seen(more)).toBeNull()
   })
   test('of a series it looks at the dates of eight weeks, by the clock of the wall', async () => {
     const { dates, looked } = await seen({ every: 'week', zone: 'Europe/Berlin' })
@@ -84,7 +84,7 @@ describe('the calendar of Google', () => {
   test('of a change only what is new: nothing for a title, and who comes to it for more guests', async () => {
     const { event: id } = await w.out('make-event', { title: 'Consultation', ...TEN, guests: [EDDIE], person: MIA })
     await busy('adam', '24T10:00', '24T10:15')
-    for (const more of [{ title: 'Other' }, { ...TEN }, { removeGuests: [EDDIE] }]) expect(await seen({ event: id, person: MIA, ...more }, 'change-event')).toBeNull()
+    for (const more of [{ title: 'Other' }, { ...TEN }, { removeGuests: [EDDIE] }] as JsonObject[]) expect(await seen({ event: id, person: MIA, ...more }, 'change-event')).toBeNull()
     expect((await seen({ event: id, person: MIA, addGuests: [ADAM] }, 'change-event')).calendars).toEqual([{ of: ADAM, kind: 'guest', busy: [inUtc(['24T09:00', '24T09:15'])] }])
   })
   test('of a series that gets other hours, its next dates', async () => {
@@ -164,7 +164,7 @@ describe('the calendar of Microsoft', () => {
     // another room for the same hour: only that one
     await busy('adam', '24T10:00', '24T12:00', { attendees: ['room-new-york@fabrikam.test'] })
     expect((await seen({ event: output.event, rooms: ['room-new-york@fabrikam.test'] }, 'change-event')).calendars).toEqual([{ of: 'room-new-york@fabrikam.test', kind: 'room', busy: [inUtc(['24T09:00', '24T11:00'])] }])
-    for (const more of [{ title: 'Other' }, { rooms: [BERLIN] }, { rooms: [] }]) expect(await seen({ event: output.event, ...more }, 'change-event')).toBeNull()
+    for (const more of [{ title: 'Other' }, { rooms: [BERLIN] }, { rooms: [] }] as JsonObject[]) expect(await seen({ event: output.event, ...more }, 'change-event')).toBeNull()
   })
   test('of a series its dates, and the next ones when its hours change', async () => {
     const weekly = { title: 'Weekly', from: '2027-03-22T09:00:00+01:00', until: '2027-03-22T10:00:00+01:00', every: 'week', lastDay: '2027-04-05' }

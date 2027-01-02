@@ -39,6 +39,8 @@ export interface TimeSpan {
 export interface AppointmentTimes {
   /** A series has several: those of its first weeks. */
   dates: readonly TimeSpan[]
+  /** When it is until now, of one that is moved. */
+  before?: readonly TimeSpan[]
   /** The clock by which people there read a time. */
   zone: string
   /** Somebody else gets an invitation. */
