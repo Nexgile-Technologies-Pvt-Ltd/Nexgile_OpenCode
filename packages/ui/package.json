@@ -55,6 +55,7 @@
     "./send-key": "./src/lib/send-key.ts",
     "./in-brackets": "./src/components/InBrackets.tsx",
     "./look-for": "./src/components/LookFor.tsx",
+    "./day-filter": "./src/components/DayFilter.tsx",
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./ui/styled-dropdown": "./src/components/ui/StyledDropdown.tsx",
     "./context": "./src/context/index.ts",

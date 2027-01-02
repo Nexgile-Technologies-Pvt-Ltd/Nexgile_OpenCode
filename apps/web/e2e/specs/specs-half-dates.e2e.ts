@@ -168,3 +168,28 @@ test('buttons that save beside the one of the form keep the day as well: "Freeze
   await hand.locator('[data-past-hand-add]').click()
   await expect(page.locator('[data-past-versions-said]')).toHaveText('1 entry taken over.')
 })
+
+test('a list that is narrowed by a day waits until the day is whole, and shows everything again once the field is emptied', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await createProject(team, { name: 'Shop', key: KEY, visibility: 'organisation' })
+  const { page } = team.owner
+  const since = page.locator('[data-history-filter="since"]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/history?since=2026-11-01`, page.locator('[data-filters-open]'))
+  await page.locator('[data-filters-open]').click()
+  const days = new Set<string | null>()
+  page.on('framenavigated', (frame) => days.add(new URL(frame.url()).searchParams.get('since')))
+  const at = () => new URL(page.url()).searchParams.get('since')
+
+  // the month alone and the first figure of the day make another whole day; after them comes the 31 February, and then the years 2, 20 and 202
+  await typeDay(page, since, '02312027')
+  await since.blur()
+  await expect(since).toHaveAccessibleDescription(new RegExp(SAYS))
+  expect([...days]).toEqual(['2026-02-01', '2026-02-03'])
+  await typeDay(page, since, '02282027')
+  await expect.poll(at).toBe('2027-02-28')
+  expect([...days].filter((day) => day === null || !/^202[67]-/.test(day))).toEqual([])
+  await emptyDay(page, since)
+  await since.blur()
+  await expect.poll(at).toBeNull()
+  await expect(page.getByText(SAYS)).toHaveCount(0)
+})

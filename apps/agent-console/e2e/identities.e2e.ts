@@ -113,8 +113,8 @@ test('two administrators at the same agent: the second is told, sees what the fi
   const [first, second] = [await open(bench, context, 'bay'), await open(bench, other, 'bay', ['administrator'], 'Emil of access')]
   for (const page of [first, second]) await row(page, 'Books refunds').getByRole('button', { name: /^Change/ }).click()
   await settled(second)
-  await first.getByLabel('Last day').fill(dayAfter(100))
-  await second.getByLabel('Last day').fill(dayAfter(200))
+  await form(first).getByLabel('Last day').fill(dayAfter(100))
+  await form(second).getByLabel('Last day').fill(dayAfter(200))
   await form(first).getByRole('button', { name: 'Save' }).click()
   await expect(form(first)).toHaveCount(0)
   await form(second).getByRole('button', { name: 'Save' }).click()

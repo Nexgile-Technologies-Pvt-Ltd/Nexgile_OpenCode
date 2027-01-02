@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_AREAS, SPEC_ACTIVITY_PROGRAMS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
+import { DayFilter } from '@nexgile/ui/day-filter'
 import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -188,11 +189,11 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     <>
       <label className="flex flex-col gap-1 text-label-sm">
         {t('specs.versions.timeline.since')}
-        <input type="date" className={dateField} value={from.since} onChange={(e) => change({ since: e.target.value })} data-history-filter="since" />
+        <DayFilter className={dateField} value={from.since} onDay={(since) => change({ since })} data-history-filter="since" />
       </label>
       <label className="flex flex-col gap-1 text-label-sm">
         {t('specs.versions.timeline.until')}
-        <input type="date" className={dateField} value={from.until} onChange={(e) => change({ until: e.target.value })} data-history-filter="until" />
+        <DayFilter className={dateField} value={from.until} onDay={(until) => change({ until })} data-history-filter="until" />
       </label>
     </>
   )
