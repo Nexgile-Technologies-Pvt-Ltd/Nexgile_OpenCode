@@ -70,7 +70,7 @@ Take the address for the answer from the field for answers, and let an agent or 
 input: { mail: "${output.mail}", from: "${output.from}", answersTo: "${output.answersTo}", text: "${output.text}" }
 ```
 
-Better still, have the website set the field for answers (`Reply-To`) to the address that somebody has typed. Nearly every form can do that, and then a colleague who presses **Reply** writes to the right person as well.
+Better still, have the website set the field for answers (`Reply-To`) to the address that somebody has typed. Nearly every form can do that, and then a colleague who answers the mail writes to the right person as well.
 
 ## What it does not see
 
