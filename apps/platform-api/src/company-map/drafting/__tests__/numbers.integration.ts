@@ -19,6 +19,8 @@ const drafted = async (order: Parameters<DraftWorld['start']>[0] = {}, who = w.P
 const byPlace = ({ numbers }: Pick<CompanyMapDraftRun, 'numbers'>) => new Map(numbers.map((one): [string, CompanyMapDraftNumber] => [`${one.places[0]!.name?.replace('sales.', '') ?? one.places[0]!.kind}.${one.places[0]!.column ?? '*'}`, one]))
 const numbersOfMap = async () => (await w.entries()).filter(({ key }) => key.startsWith('number/'))
 const same = (value: string, there = value) => ({ ...LAST, value, there, isSame: true, percent: 0 })
+/** March 2027 has 13 of 17 deliveries in time, and 76.47058823529412 % is written with fewer digits. */
+const digits = (value: number, most: number): string => String(Number(value.toFixed(most)))
 
 describe('numbers out of 14 views of two systems', () => {
   test('each one has its place and a try beside it, and what is not proposed says why', async () => {
@@ -31,7 +33,7 @@ describe('numbers out of 14 views of two systems', () => {
       'v_sales_month.UMSATZ_EUR': { state: 'proposed', formula: 'sum(net)', where: real, day: 'ordered_on', tried: same(KNOWN.UMSATZ_EUR), notTried: null, why: null },
       'v_sales_month.AUFTRAEGE': { state: 'proposed', formula: 'count()', where: real, day: 'ordered_on', tried: same(KNOWN.AUFTRAEGE), notTried: null, why: null },
       'v_delivery_month.LIEFERUNGEN': { state: 'proposed', formula: 'count()', where: null, day: 'delivered_on', tried: same(KNOWN.LIEFERUNGEN), notTried: null, why: null },
-      'v_delivery_month.PUENKTLICH_PCT': { state: 'proposed', formula: '100 * count(delivered_on <= promised_on) / count()', where: null, day: 'delivered_on', tried: same(String(KNOWN.PUENKTLICH_PCT)), notTried: null, why: null },
+      'v_delivery_month.PUENKTLICH_PCT': { state: 'proposed', formula: '100 * count(delivered_on <= promised_on) / count()', where: null, day: 'delivered_on', tried: same(digits(KNOWN.PUENKTLICH_PCT, 4), digits(KNOWN.PUENKTLICH_PCT, 6)), notTried: null, why: null },
       'v_tickets_month.TICKETS': { state: 'proposed', formula: 'count()', where: null, day: 'opened_on', tried: same(KNOWN.TICKETS), notTried: null, why: null },
       'v_open_deals.OFFEN_EUR': { state: 'proposed', formula: 'sum(worth)', where: 'stage == "open"', day: null, tried: { from: null, to: null, value: KNOWN.OFFEN_EUR, there: KNOWN.OFFEN_EUR, isSame: true, percent: 0 }, notTried: null, why: null },
       // the view has one line for each seller, and an average of averages is another number
