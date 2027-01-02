@@ -66,6 +66,7 @@ test('a planned release keeps its features and its code while they cannot be rea
   expect(await now()).toMatchObject({ name: 'Autumn 2027', scope: { type: 'features', featureIds: [features[0]!.id] } })
 
   await change.click()
+  await expect(form.locator(isUnread('features'))).toBeVisible()
   await again()
   await retry(page, 'features')
   await expect(form.locator(`[data-release-choice="${features[0]!.id}"]`)).toBeChecked()
@@ -81,6 +82,7 @@ test('a planned release keeps its features and its code while they cannot be rea
   await expect(form).toHaveCount(0)
   expect((await now()).repositories).toMatchObject([{ repositoryId: connected.id, refType: 'branch', ref: 'main' }])
   await change.click()
+  await expect(form.locator(isUnread('repositories'))).toBeVisible()
   await again()
   await retry(page, 'repositories')
   await expect(form.locator(`[data-release-repository="${connected.id}"] input[type="checkbox"]`)).toBeChecked()

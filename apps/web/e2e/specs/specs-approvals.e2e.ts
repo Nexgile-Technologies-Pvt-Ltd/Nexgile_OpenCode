@@ -228,8 +228,10 @@ test('AC3: with 2 approvals needed the first is "1 of 2" and does not lock; the 
     return (await fetch(at, { method: 'POST', headers: { 'x-csrf-token': csrfToken } })).status
   }, path)).toBe(200)
   team.people[ADMIN]!.consoleGuard.allow(/status of 404/)
-  await takeBack.click()
-  await expect(takeBack).toBeHidden()
+  // the page hears of it by itself a moment later and then asks nothing any more ("Nothing left to do here"): what stands there is pressed
+  const nothingLeft = admin.locator('[data-settings-dialog="nothing-left"]')
+  await takeBack.or(nothingLeft.getByRole('button', { name: en('specs.approvals.over.close') })).click()
+  await expect(takeBack.or(nothingLeft)).toHaveCount(0)
   await expect(stepWords(admin, 'requirements')).toHaveText(en('specs.approvals.step.counted', { done: 0, required: 2 }))
   await pressStep(admin, 'requirements', 'approve')
   await dialog.locator('[data-approve-confirm]').click()
