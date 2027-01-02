@@ -58,11 +58,11 @@ test('hears it in each language, and not where nothing is asked for that is not 
   for (const [asking, said] of [
     ['How many buyers never ordered?', 'never'], ['Wie viele Kunden haben seit Juli nichts bestellt?', 'nichts'], ['Wie viele Kunden haben noch nie bestellt?', 'nie'], ["Combien de clients n'ont rien commandé depuis juillet ?", 'rien'],
     ["Combien de clients n'ont jamais commandé ?", 'jamais'], ['¿Cuántos clientes no han comprado nada desde julio?', 'nada'], ['¿Cuántos clientes nunca compraron?', 'nunca'], ['Quanti clienti non hanno ordinato niente da luglio?', 'niente'],
-    ['Quanti clienti non hanno mai ordinato?', 'mai'], ['Quantos clientes nunca compraram?', 'nunca'], ['7月から何も注文していない顧客は何社？', '何も'], ['从未下单的客户有多少？', '从未'], ['7월 이후 아무것도 주문하지 않은 고객은 몇 곳인가요?', '아무것도'],
+    ['Quanti clienti non hanno mai ordinato?', 'mai'], ['Clienti che non ci hanno mai comprato niente', 'mai'], ['Quantos clientes nunca compraram?', 'nunca'], ['7月から何も注文していない顧客は何社？', '何も'], ['从未下单的客户有多少？', '从未'], ['7월 이후 아무것도 주문하지 않은 고객은 몇 곳인가요?', '아무것도'],
     ['कितने ग्राहकों ने कभी नहीं खरीदा?', 'कभी नहीं'], ['كم عميلا لم يطلب أي شيء؟', 'أي شيء'],
   ] as const) expect([asking, left(asking, query)]).toEqual([asking, said])
   // a state can say "not paid", "never missed" says that there is one each time, and a name holds such a word
-  for (const asking of ['How many buyers ordered before July?', 'How many bills are not paid?', 'How many buyers never missed a month?', 'Combien de personnes ont commandé ?', 'How many buyers are in Nevers?', 'Turnover in May', 'Umsatz der Niederlassung', '']) expect([asking, left(asking, query)]).toEqual([asking, null])
+  for (const asking of ['How many buyers ordered before July?', 'How many bills are not paid?', 'How many buyers never missed a month?', 'Combien de personnes ont commandé ?', 'How many buyers are in Nevers?', 'Wie viele Kunden haben im Mai 2026 bestellt?', 'Combien de clients ont commandé en mai ?', 'Kunden mit Auftrag im Mai', 'Turnover in May', 'Umsatz der Niederlassung', '']) expect([asking, left(asking, query)]).toEqual([asking, null])
 })
 test('takes no time over a long question', () => {
   const from = performance.now()

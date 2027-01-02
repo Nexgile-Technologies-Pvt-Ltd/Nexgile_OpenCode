@@ -198,7 +198,7 @@ export const noneFits = (statement: string, count: string): string => {
 }
 
 const SAYS_NOT = new RegExp([
-  String.raw`(?<!\p{L})(?:${['not|never|none|neither|without', 'nicht|nie(?:mals)?|kein\\p{L}*|ohne', 'pas|jamais|aucune?s?|sans', 'nunca|ning[uú]n\\p{L}*|sin', 'non|mai|nessun\\p{L}*|senza', 'não|nenhum\\p{L}*|sem', 'niet|nooit|geen|zonder'].join('|')})(?!\p{L})|n['’]t(?!\p{L})|(?<=(?:which|who|whose|qu[eé]|cu[aá]les|qui[eé]n(?:es)?) (?:\p{L}+ ){0,4})no(?!\p{L}|\.? ?\d| (?:more|less|fewer|later) )`,
+  String.raw`(?<!\p{L})(?:${['not|never|none|neither|without', 'nicht|nie(?:mals)?|kein\\p{L}*|ohne', 'pas|jamais|aucune?s?|sans', 'nunca|ning[uú]n\\p{L}*|sin', 'non|nessun\\p{L}*|senza', 'não|nenhum\\p{L}*|sem', 'niet|nooit|geen|zonder'].join('|')})(?!\p{L})|n['’]t(?!\p{L})|(?<=(?:which|who|whose|qu[eé]|cu[aá]les|qui[eé]n(?:es)?) (?:\p{L}+ ){0,4})no(?!\p{L}|\.? ?\d| (?:more|less|fewer|later) )`,
   'ない|なかった|ません', '[没沒未无無]|不(?!同)', '않|없|(?<!\\p{L})(?:안|못) ', String.raw`(?<![\p{L}\p{M}])(?:नहीं|बिना)(?![\p{L}\p{M}])`, String.raw`(?<!\p{L})(?:لم|لا|ليس|بدون|دون)(?!\p{L})`,
 ].join('|'), 'iu')
 const CHOOSES_NOT = /\bnot\b|<>|!=|=\s*0(?![\d.])|\bis\s+null\b|<|\bexcept\b/i

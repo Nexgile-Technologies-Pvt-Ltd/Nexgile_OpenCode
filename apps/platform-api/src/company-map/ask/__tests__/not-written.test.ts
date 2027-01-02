@@ -151,7 +151,7 @@ describe('which ones did not, and the query shows those that did', () => {
   test('in every language', () => {
     for (const question of [
       'Which product groups did we not sell at all?', "Which customers haven't ordered?", 'Who never complained?', 'Which regions have no open orders?', 'Welche Produktgruppen haben wir gar nicht verkauft?', 'Welche Kunden haben keine Aufträge?', 'Wer hat nie bestellt?',
-      'Quels clients n’ont pas commandé ?', 'Quels clients sont sans commande ?', '¿Qué clientes no compraron nada?', '¿Qué clientes nunca compraron?', 'Quali clienti non hanno ordinato?', 'Quais clientes não compraram?', 'Quais clientes estão sem pedidos?', 'Welke klanten hebben niets besteld, en welke niet?',
+      'Quels clients n’ont pas commandé ?', 'Quels clients sont sans commande ?', '¿Qué clientes no compraron nada?', '¿Qué clientes nunca compraron?', 'Quali clienti non hanno ordinato?', 'Quali clienti non hanno mai ordinato?', 'Quais clientes não compraram?', 'Quais clientes estão sem pedidos?', 'Welke klanten hebben niets besteld, en welke niet?',
       '注文がないのはどの顧客ですか？', '哪些客户没有下单？', '어떤 고객이 주문하지 않았나요?', 'किन ग्राहकों ने ऑर्डर नहीं दिया?', 'أي العملاء لم يطلبوا شيئا؟',
     ]) expect([question, takesThoseThatHave(question, sold)]).toEqual([question, true])
   })
@@ -159,7 +159,7 @@ describe('which ones did not, and the query shows those that did', () => {
     for (const [question, query] of [
       ['Which product groups did we not sell?', 'SELECT name FROM product_group g WHERE NOT EXISTS (SELECT 1 FROM product p WHERE p.group = g.group)'], ['Which product groups did we not sell?', 'SELECT name, turnover FROM product_group GROUP BY name HAVING turnover = 0'],
       ['Which bills are not paid?', "SELECT no FROM bill WHERE state <> 'paid'"], ['Which bills are not paid?', 'SELECT no FROM bill WHERE paid_on IS NULL'], ['Which customers have no more than three orders?', 'SELECT name FROM customer GROUP BY name HAVING orders <= 3'],
-      ['How many customers did not order?', sold], ['Which product is no. 1?', sold], ['Who has no more than three?', sold], ['Which product groups sold best?', sold], ['Which notes came from Norway?', sold], ['Turnover without the North', sold], ['哪些客户购买了不同的产品？', sold], ['', sold],
+      ['How many customers did not order?', sold], ['Which product is no. 1?', sold], ['Who has no more than three?', sold], ['Which product groups sold best?', sold], ['Which notes came from Norway?', sold], ['Turnover without the North', sold], ['Welche Produktgruppen haben sich im Mai verkauft?', sold], ['Quels clients ont commandé en mai ?', sold], ['哪些客户购买了不同的产品？', sold], ['', sold],
     ] as const) expect([question, query, takesThoseThatHave(question, query)]).toEqual([question, query, false])
     expect(takesThoseThatHave('Which ones did not?', "SELECT name FROM t WHERE says = 'is not < here'")).toBe(true)
   })

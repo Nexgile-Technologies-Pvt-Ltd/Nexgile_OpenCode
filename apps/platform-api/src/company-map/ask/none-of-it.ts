@@ -5,9 +5,12 @@
  */
 import { type Askable, type AskedExpr, type AskedQuery, type CheckedQuestion, columnsNamed, conditionsOf, everyTableOf, isMark, parseQuery, usualOf } from '@nexgile/agent-spec/asked'
 
+/** "Non hanno mai ordinato". In German and French the same word is May. */
+const MAI = String.raw`(?<=(?<!\p{L})(?:non|senza|nessuno)\s(?:\p{L}+['’\s]\s?){0,4})mai(?!\p{L})`
 /** Only the words that leave nothing over. "Not paid" can be a state that says so, and "without tax" is a kind of amount. */
 const NONE = new RegExp([
-  String.raw`(?<![\p{L}\p{M}])(?:nothing|never|nobody|no one|nichts|nie(?:mals)?|niemand|rien|jamais|personne n(?:e|['’])|nada|nunca|jam[áa]s|nadie|niente|nulla|mai|nessuno|ningu[ée]m|niets|nooit|कभी नहीं|कुछ (?:भी )?नहीं|أبدا|أبدًا|قط|أي شيء)(?![\p{L}\p{M}])`,
+  String.raw`(?<![\p{L}\p{M}])(?:nothing|never|nobody|no one|nichts|nie(?:mals)?|niemand|rien|jamais|personne n(?:e|['’])|nada|nunca|jam[áa]s|nadie|niente|nulla|nessuno|ningu[ée]m|niets|nooit|कभी नहीं|कुछ (?:भी )?नहीं|أبدا|أبدًا|قط|أي شيء)(?![\p{L}\p{M}])`,
+  MAI,
   '一度も|何も|誰も|从未|從未|从来没|從來沒|什么都没|什麼都沒|한 ?번도|전혀|아무것도|아무도',
 ].join('|'), 'iu')
 /** "Never missed a month" says that there is one in each, and "never mind" says nothing. */
