@@ -97,6 +97,17 @@ describe('the lines of an answer and the different values', () => {
     expect([columnsOfLines(question, askable, [['Otte GmbH', '3'], ['OTTE GMBH', '1']], false), writtenWays(checked('SELECT count(DISTINCT name) AS n FROM customer'), askable)]).toEqual([[], []])
     expect(writtenWays(checked(`${COUNT} name = 'Otte GmbH'`), askable)).toHaveLength(1)
   })
+  test('a column by which a link of the map goes is a key, whatever stands in it', () => {
+    const account = { ...object('account', 'crm', ['id'], { id: field('Id'), name: field('Name') }), title: 'Accounts' }
+    const invoice = { ...object('invoice', 'crm', ['no'], { no: field('Number'), account_id: field('Account'), sent_to: field('Sent to') }), title: 'Invoices' }
+    const link = { from: { object: 'invoice', fields: ['account_id'] }, to: { object: 'account', fields: ['id'] }, many: true }
+    const linked = askableOf({ objects: { account, invoice }, links: { link }, numbers: {}, things: {}, matches: {}, examples: {} } as never, ['account', 'invoice'], () => true, ['sales'])
+    const on = (query: string) => { const found = checkQuestion(query, linked, { today: '2026-12-31', limit: 500 }); if (!found.ok) throw new Error(JSON.stringify(found.problems)); return found.question }
+    const lines = (column: string) => columnsOfLines(on(`SELECT ${column}, count(*) AS n FROM invoice GROUP BY ${column}`), linked, [['aBcDeF', '3'], ['AbCdEf', '1']], false)
+    const beside = (column: string) => [`count(DISTINCT ${column}) AS n FROM invoice`, `count(*) AS n FROM invoice WHERE ${column} = 'aBcDeF'`].map((rest) => writtenWays(on(`SELECT ${rest}`), linked).length)
+    expect([lines('account_id'), beside('account_id')]).toEqual([[], [0, 0]])
+    expect([lines('sent_to').length, beside('sent_to')]).toEqual([1, [1, 1]])
+  })
   test('with too many towns to name them all, or none that is written twice, nothing is put together', () => {
     const column = { object: 'customer', field: 'town', of: '"Town" of "Customers"' }
     expect(alikeOf(column, ['Ulm', 'Bonn'])).toBeNull()

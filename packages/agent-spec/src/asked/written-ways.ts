@@ -7,7 +7,7 @@ import { typeOfData } from '../expr/index.ts'
 import type { Expr } from '../expr/tree.ts'
 import { partsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
-import type { Askable, AskableTable } from './askable.ts'
+import type { Askable, AskableLink, AskableTable } from './askable.ts'
 import { type AskedBeside, both, fieldOf, needsItsTable, ofItsTable, pathOf, type Rows, sideOf } from './asked-beside.ts'
 import type { CheckedKey, CheckedQuestion } from './check.ts'
 import { conditionsIn } from './forgotten-codes.ts'
@@ -81,12 +81,15 @@ function saidOf(expr: Expr): Said | null {
 
 /** A column of texts that people fill in. Where the map lists the values, somebody has looked at them, and a person's name is not read out beside an answer. */
 const isFree = (field: ObjectField | undefined): field is ObjectField => field !== undefined && typeOfData(field).kind === 'text' && !('enum' in field && field.enum) && field.personal !== true
+/** A column by which a link of the map goes is a key, whatever stands in it: "aBcDeF" and "AbCdEf" are two accounts. */
+const isOfLink = (links: readonly AskableLink[], { id }: AskableTable, field: string): boolean => links.some(({ from, to }) => [from, to].some((end) => end.table === id && end.fields.includes(field)))
 /** `isOfMany`: many rows can have the same. Two ways of writing the name of a customer can be two customers (`namesakes.ts`). */
-function columnAt(question: CheckedQuestion, path: string, tables: readonly AskableTable[], isOfMany = false): { table: AskableTable; of: string } | null {
+function columnAt(question: CheckedQuestion, path: string, { tables, links }: Pick<Askable, 'tables' | 'links'>, isOfMany = false): { table: AskableTable; of: string } | null {
   const asked = question.tables.find(({ as }) => as === sideOf(path))
   const table = tables.find(({ id }) => id === asked?.id)
-  const field = table?.fields[fieldOf(path)]
-  return asked && table && isFree(field) && !table.key.includes(fieldOf(path)) && !(isOfMany && namesItsRow(table, fieldOf(path))) ? { table, of: `"${titleOf(fieldOf(path), field)}" of "${table.title}"` } : null
+  const name = fieldOf(path)
+  const field = table?.fields[name]
+  return asked && table && isFree(field) && !table.key.includes(name) && !isOfLink(links, table, name) && !(isOfMany && namesItsRow(table, name)) ? { table, of: `"${titleOf(name, field)}" of "${table.title}"` } : null
 }
 const columnOf = (path: string): Expr => ({ kind: 'reference', reference: { root: 'row', path: [path] }, from: 0, to: 0 })
 const textOf = (value: string): Expr => ({ kind: 'literal', type: 'text', value, from: 0, to: 0 })
@@ -115,7 +118,7 @@ const valuesIn = (rows: Rows): string[] => rows.flatMap(([value]) => (value?.tri
 
 /** What is to be asked beside a question that holds a column of texts against one of them, or counts its different ones. `sums`: as in `mayStandForNothing`. */
 export function writtenWays(question: CheckedQuestion, askable: Askable, sums: readonly CheckedQuestion[] = []): AskedBeside[] {
-  const tables = question.across ? tablesOfSums(askable.tables) : askable.tables
+  const of = { tables: question.across ? tablesOfSums(askable.tables) : askable.tables, links: askable.links }
   const seen = new Set<string>()
   const isNew = (one: CheckedQuestion, path: string): boolean => { const key = `${one.tables.find(({ as }) => as === sideOf(path))?.id} ${fieldOf(path)}`; return !seen.has(key) && seen.add(key) !== undefined }
   return (question.across ? sums.filter(({ isFirstDay }) => !isFirstDay) : [question]).flatMap((one) => {
@@ -123,7 +126,7 @@ export function writtenWays(question: CheckedQuestion, askable: Askable, sums: r
     const among = (conditions: readonly Expr[], beside: Expr | null): AskedBeside[] => {
       const every = conditions.map(saidOf)
       return every.flatMap((said, place): AskedBeside[] => {
-        const column = said && columnAt(one, said.path, tables)
+        const column = said && columnAt(one, said.path, of)
         if (!said || !column) return []
         const asked = every.flatMap((other) => (other?.path === said.path ? other.texts : []))
         // lower(town) = 'frankfurt am main' says nothing of its capitals, so the source looks at the others in the same way
@@ -152,7 +155,7 @@ export function writtenWays(question: CheckedQuestion, askable: Askable, sums: r
       ...calls.flatMap(({ name, args }): AskedBeside[] => {
         const only = args[name === 'count' ? 0 : 1]
         const path = name === 'count_different' ? pathOf(args[0]) : null
-        const column = path === null ? null : columnAt(one, path, tables, true)
+        const column = path === null ? null : columnAt(one, path, of, true)
         return [
           ...(only === undefined ? [] : among(conditionsIn(only), one.where)),
           ...(path === null || column === null || !isNew(one, path) ? [] : [asksValues(one, column.table, path, both([one.where, only]), (rows) => {
@@ -170,7 +173,7 @@ interface ColumnOfLines { object: string; field: string; of: string }
 /** The values by which the lines go: out of the lines themselves, and of a list that was cut a question to the one table that has the column, which is one of `tablesOfSums`. */
 export function columnsOfLines(question: CheckedQuestion, askable: Askable, rows: Rows, isCut: boolean): Array<ColumnOfLines & { values: string[]; asks: CheckedQuestion | null }> {
   return (question.isGrouped ? question.keys : []).flatMap((key, index) => {
-    const column = key.kind === 'field' ? columnAt(question, key.field, askable.tables, true) : null
+    const column = key.kind === 'field' ? columnAt(question, key.field, askable, true) : null
     if (key.kind !== 'field' || column === null) return []
     const place = question.columns.findIndex(({ from }) => 'key' in from && from.key === index)
     const itself = ofItsTable(question, column.table, key.field, question.where)
