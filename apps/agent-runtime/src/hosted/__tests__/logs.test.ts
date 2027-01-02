@@ -70,7 +70,8 @@ test('the oldest file goes, so the log never fills the volume, and a new start g
   for (let n = 0; n < 100; n++) log.info('tick', { n })
   const files = readdirSync(folder)
   expect(files).toHaveLength(3)
-  for (const file of files) expect(statSync(join(folder, file)).mode & 0o777).toBe(0o600)
+  // Windows has no such rights
+  for (const file of files) if (process.platform !== 'win32') expect(statSync(join(folder, file)).mode & 0o777).toBe(0o600)
   expect(files.reduce((sum, file) => sum + statSync(join(folder, file)).size, 0)).toBeLessThan(3_300)
   log.close()
   log = open({ fileBytes: 1_000_000, files: 3 })

@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { markForACopy } from '@nexgile/agent-runtime/recovery'
 import { MAKING_FOLDER } from '@nexgile/agent-runtime/store'
 import type { Bucket } from './bucket.ts'
@@ -160,7 +160,7 @@ export const inFolder = (folder: string): StoredFiles => ({
     for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile() && file.parentPath !== making).map((file) => join(file.parentPath, file.name)).sort()) {
       // one that was deleted in the meantime takes nothing
       const found = await stat(one).catch(() => null)
-      if (found) yield { path: relative(folder, one), bytes: found.size, at: found.mtime, read: () => readFile(one) }
+      if (found) yield { path: relative(folder, one).replaceAll(sep, '/'), bytes: found.size, at: found.mtime, read: () => readFile(one) }
     }
   },
 })

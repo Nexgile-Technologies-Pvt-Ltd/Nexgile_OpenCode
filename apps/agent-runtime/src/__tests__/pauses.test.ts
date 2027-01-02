@@ -10,7 +10,7 @@ test('whoever does something again and again pauses, and does not wait for a tim
   let files = 0
   for (const folder of ['apps/agent-runtime/src', 'packages/agent-runtime/src']) {
     for await (const path of new Glob('**/*.ts').scan(join(ROOT, folder))) {
-      if (/__tests__|testing\//.test(path)) continue
+      if (/__tests__|testing[\\/]/.test(path)) continue
       files++
       const text = await Bun.file(join(ROOT, folder, path)).text()
       if (/waitUntil\(new Date\([\w.]*[cC]lock\.now\(\)/.test(text)) waits.push(`${folder}/${path}`)

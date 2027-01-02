@@ -51,7 +51,7 @@ function refusalsIn(file: string, text: string): Refusal[] {
 }
 
 test('each answer whose general sentence would be a guess names its reason', () => {
-  const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts') && !file.includes('__tests__'))
+  const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.ts') && !file.includes('__tests__'))
   const all = files.flatMap((file) => {
     const text = readFileSync(join(SRC, file), 'utf8')
     return text.includes('new HttpError(') ? refusalsIn(file, text) : []

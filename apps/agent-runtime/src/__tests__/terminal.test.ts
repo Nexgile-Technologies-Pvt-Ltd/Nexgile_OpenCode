@@ -22,7 +22,8 @@ test('an object that a command prints for a program is the same one', () => {
 
 test('the program prints that way on both outputs', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-terminal-'))
-  const path = join(folder, `runtime${SIGNS}.yaml`)
+  // Windows takes no name with a sign of control in it
+  const path = join(folder, process.platform === 'win32' ? `runtime${SIGNS.replaceAll(/[\u0000-\u001f]/g, '')}.yaml` : `runtime${SIGNS}.yaml`)
   writeFileSync(path, SOUND)
   const run = async (...args: string[]) => {
     const child = Bun.spawn(['bun', join(import.meta.dir, '../main.ts'), ...args], { cwd: folder, env: { PATH: process.env.PATH, ...ENV }, stdout: 'pipe', stderr: 'pipe' })
