@@ -22,6 +22,8 @@ One JSON object a line, on the standard output:
 | `at` | The place in our code. Send it along when you ask us for help |
 | `why`, `says`, `hint` | A sentence of ours: what is wrong, or what to do |
 
+**When you ask somebody for help,** give them [the report of `report`](report.md) together with the log: it says how your installation is, in numbers and without a name of yours.
+
 **No line has the text of a request, an answer, a document or a foreign error in it**, because such a text can hold a secret or the data of a person. So you can give the log to somebody who helps you. It has names of areas, connections, agents and documents, ids, and the numbers of people and accounts.
 
 **"Nothing" in the last column** means: the Runtime does it again by itself, usually within a minute, and nothing is lost in between. A single line of that kind needs no look. When it comes again and again for ten minutes, look at its `code`.
