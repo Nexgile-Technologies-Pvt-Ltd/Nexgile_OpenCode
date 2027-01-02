@@ -15,8 +15,8 @@ import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sende
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { letterOf } from '../texts/letter.ts'
+import { inParts, type InParts, noteOlder, wholeText, withoutSeen, type Written } from '../texts/mail.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
-import { textOfPage } from '../texts/page.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
 
 export interface Somebody { emailAddress?: { name?: string; address?: string } }
@@ -184,16 +184,15 @@ async function bytesOf({ ask }: Asks, box: Box, mail: string, file: string, most
 }
 
 const plain = (text: string): string => text.replace(/\r\n?/g, '\n').trim()
-/** The text of a mail in its own form: the plain one, or the page when there is no other. */
-function textOfParts(all: readonly MimePart[]): string {
+/** The text of a mail in its own form. */
+function writtenIn(all: readonly MimePart[]): Written {
   const of = (type: string): string[] => all.filter((one) => one.type === type && one.name === null).map((one) => textFrom(one.bytes, one.line))
-  const text = plain(of('text/plain').join('\n'))
-  return text !== '' ? text : of('text/html').map(textOfPage).join('\n\n').trim()
+  return { plain: plain(of('text/plain').join('\n')), pages: of('text/html') }
 }
 const isText_ = ({ type, name }: MimePart): boolean => name === null && (type === 'text/plain' || type === 'text/html')
 
 /** What a mail holds. A signed one comes from Graph as one file, with the text and the files in it. */
-interface Content { text: string; files: Array<{ about: { name: string; type: string | null; size: number; isLink?: true }; bytes(): Promise<Uint8Array> }> }
+interface Content { written: Written; files: Array<{ about: { name: string; type: string | null; size: number; isLink?: true }; bytes(): Promise<Uint8Array> }> }
 export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, mail: Mail, attached: readonly Attached[]): Promise<Content> {
   const [first] = attached
   if (first && isSealed(first)) parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is encrypted. Only the mail program of whoever got it can read it.`)
@@ -201,13 +200,13 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box:
     parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is signed. Nobody has checked the signature here.`)
     const all = everyPart(partsOf(await bytesOf(parts, box, mail.id, first.id, MOST_SENT * 2)))
     return {
-      text: textOfParts(all),
+      written: writtenIn(all),
       files: all.filter((one) => !isText_(one) && !isSignature(one) && !one.isInline).map(({ name, type, bytes }) => ({ about: { name: name ?? (type === 'message/rfc822' ? 'mail.eml' : 'file'), type, size: bytes.length }, bytes: async () => bytes })),
     }
   }
   const { contentType = 'text', content = '' } = mail.body ?? {}
   return {
-    text: contentType.toLowerCase() === 'html' ? textOfPage(content).trim() : plain(content),
+    written: contentType.toLowerCase() === 'html' ? { plain: '', pages: [content] } : { plain: plain(content), pages: [] },
     files: attached.map((one) => {
       // a mail, an event or a person that was attached. Its name is the subject of it.
       const isItem = typeOf(one) === 'itemAttachment'
@@ -218,20 +217,26 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box:
   }
 }
 
+const nameIn = (mail: Mail): string => `The mail of ${timeOf(mail.receivedDateTime)}`
 function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string, most: number): string {
   if (text.length <= most) return text
-  parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
+  parts.note(`${nameIn(mail)} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
   return text.slice(0, most).toWellFormed()
 }
+/** What the sender has written now, and what stood in the mails before. */
+export const partsIn = (parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): InParts => inParts(written, mail.subject ?? '', most, parts.note, nameIn(mail))
+/** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
+interface Says { sender: boolean; parts: boolean }
+const saidIn = (says: Says, parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): JsonObject => (says.parts ? { ...partsIn(parts, mail, written, most) } : { text: shortened(parts, mail, wholeText(written), most) })
 
 const MOST_FILES = 20
 /** With its page in it a mail can be longer than other answers. */
 export const MOST_PAGE = 40 * MB
-const readMail = (withSender: boolean): AppFunction => async (parts) => {
+const readMail = (says: Says): AppFunction => async (parts) => {
   const { input } = parts
   const box = boxOf(input)
-  const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body${withSender ? `,${PROOF}` : ''}` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
-  const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+  const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body${says.sender ? `,${PROOF}` : ''}` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
+  const { written, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
   const only = textsIn(input.onlyFiles).map((name) => name.trim().toLowerCase())
   const wanted = files.filter(({ about }) => !about.isLink && input.withFiles !== false && (only.length === 0 || only.includes(about.name.toLowerCase())))
   const missing = textsIn(input.onlyFiles).find((name) => !files.some(({ about }) => sameName(about.name, name.trim())))
@@ -251,9 +256,11 @@ const readMail = (withSender: boolean): AppFunction => async (parts) => {
     kept.push({ ...about, file: parts.keep({ name: about.name, type: about.type, bytes }) })
   }
   if (count < wanted.length) parts.note(`This mail has ${files.length} files, and ${count} of them came with it. Name the others in "onlyFiles" to get them.`)
-  const proof = withSender && proofOf(mail, parts.settings.mail_checked_by)
+  const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
-  return { ...shown(mail), ...proof, text: shortened(parts, mail, text, MOST_TEXT), files: kept }
+  const said = saidIn(says, parts, mail, written, MOST_TEXT)
+  noteOlder(parts, [said])
+  return { ...shown(mail), ...proof, ...said, files: kept }
 }
 /** Graph says only that something of Outlook is attached. What it is stands at its beginning: https://learn.microsoft.com/en-us/graph/api/attachment-get */
 function itemIn(bytes: Uint8Array, name: string): { name: string; type: string } | null {
@@ -263,12 +270,12 @@ function itemIn(bytes: Uint8Array, name: string): { name: string; type: string }
 }
 
 const MOST_READ = 100
-const readConversation = (withSender: boolean): AppFunction => async (parts) => {
+const readConversation = (says: Says): AppFunction => async (parts) => {
   const { input } = parts
   const box = boxOf(input)
   // together with an order Graph calls this filter too complex, so they are sorted here
   const { all } = await listed<Mail>(parts, `${box.path}/messages`, MOST_SEARCHED, {
-    values: box.values, query: { $select: `${SHOWN},body${withSender ? `,${PROOF}` : ''}`, $filter: `conversationId eq ${quoted(String(input.conversation))}`, $expand: `attachments($select=${ATTACHED})` }, page: 20, asFile: MOST_PAGE,
+    values: box.values, query: { $select: `${SHOWN},body${says.sender ? `,${PROOF}` : ''}`, $filter: `conversationId eq ${quoted(String(input.conversation))}`, $expand: `attachments($select=${ATTACHED})` }, page: 20, asFile: MOST_PAGE,
   }, (mails) => mails.filter(({ isDraft }) => isDraft !== true))
   all.sort((a, b) => Date.parse(a.receivedDateTime!) - Date.parse(b.receivedDateTime!))
   const last = all.slice(-Math.min(parts.limit, MOST_READ))
@@ -276,11 +283,14 @@ const readConversation = (withSender: boolean): AppFunction => async (parts) => 
   const most = Math.max(2_000, Math.floor((3 * MOST_TEXT) / Math.max(last.length, 1)))
   const mails: JsonObject[] = []
   for (const mail of last) {
-    const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
-    mails.push({ ...shown(mail), ...(withSender && proofOf(mail, parts.settings.mail_checked_by)), text: shortened(parts, mail, text, most), files: files.map(({ about }) => about.name) })
+    const { written, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+    mails.push({ ...shown(mail), ...(says.sender && proofOf(mail, parts.settings.mail_checked_by)), ...saidIn(says, parts, mail, written, most), files: files.map(({ about }) => about.name) })
   }
   noteSenders(parts, mails)
-  return { mails }
+  if (!says.parts) return { mails }
+  const own = withoutSeen(mails as Array<JsonObject & InParts>)
+  noteOlder(parts, own)
+  return { mails: own }
 }
 
 // ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -469,6 +479,8 @@ const markMail: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail(false), 'read-mail-and-sender': readMail(true), 'read-conversation': readConversation(false), 'read-conversation-and-sender': readConversation(true), 'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
+  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true }),
+  'read-conversation': readConversation({ sender: false, parts: false }), 'read-conversation-and-sender': readConversation({ sender: true, parts: false }), 'read-conversation-in-parts': readConversation({ sender: true, parts: true }),
+  'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
   'move-mail': moveMail, 'mark-mail': markMail,
 }

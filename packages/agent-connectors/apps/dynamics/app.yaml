@@ -1160,7 +1160,7 @@ actions:
     look: { code: opportunity-closed, answer: { list: found, fields: { opportunity: id } } }
 
   read-case-messages:
-    version: "1"
+    version: "2"
     title: { en: "Read the mails and notes of a case", de: "Die Mails und Notizen eines Vorgangs lesen" }
     about:
       en: "Mails that were never sent are not among them."
@@ -1184,7 +1184,12 @@ actions:
               message: { type: string, title: Number of the message }
               kind: { type: string, title: Mail or note, enum: [mail, note] }
               subject: { type: string, title: Subject, nullable: true }
-              text: { type: string, title: Text }
+              text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+              older:
+                type: array
+                title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+                items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+              passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
               from: { type: string, title: Name of whoever wrote it, nullable: true }
               mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
               to: { type: string, title: To whom the mail went, nullable: true }
@@ -1192,12 +1197,12 @@ actions:
               isPublic: { type: boolean, title: The customer can see it }
               hasFiles: { type: boolean, title: It has files }
               at: { type: string, title: Written at, format: date-time }
-            required: [message, kind, text, isFromCustomer, isPublic, hasFiles, at]
+            required: [message, kind, text, older, passesOn, isFromCustomer, isPublic, hasFiles, at]
       required: [messages]
     code: read-case-messages
     answer:
       fields:
-        messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: text, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
+        messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: said, older: older, passesOn: passesOn, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
 
   answer-case:
     version: "2"
@@ -1493,7 +1498,7 @@ starts:
     ask: { every: 5m, prepare: case-changed, open_end: true, id: "{case}/{changedAt}", time: changedAt, request: { method: GET, path: /incidents, query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   mail-came:
-    version: "1"
+    version: "2"
     title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
     words:
       en: [when a customer answers, new mail, customer replied]
@@ -1512,11 +1517,16 @@ starts:
         customerKind: { type: string, title: Whether that is a person or a company, enum: [person, company], nullable: true }
         owner: { type: string, title: Number of the person or team that has the case, nullable: true }
         subject: { type: string, title: Subject of the mail, nullable: true }
-        text: { type: string, title: Text of the mail, nullable: true }
+        text: { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers", nullable: true }
+        older:
+          type: array
+          title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
+          items: { type: object, properties: { head: { type: string, title: "What stands above it: who wrote it, and when", nullable: true }, text: { type: string, title: Text } }, required: [head, text] }
+        passesOn: { type: boolean, title: "It passes another mail on. Then text holds that one too, and not all of it is from the sender" }
         mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
         files: { type: integer, title: How many files it has, nullable: true }
         at: { type: string, title: Came at, format: date-time }
-      required: [message, case, at]
+      required: [message, case, older, passesOn, at]
     codes: { customerKind: { person: contact, company: account } }
     fields:
       message: activityid
@@ -1527,7 +1537,9 @@ starts:
       customerKind: [regardingobjectid_incident_email, "_customerid_value@Microsoft.Dynamics.CRM.lookuplogicalname"]
       owner: { linked: regardingobjectid_incident_email._ownerid_value }
       subject: subject
-      text: { plain: description }
+      text: { said: description, subject: subject, page: true }
+      older: { older: description, subject: subject, page: true }
+      passesOn: { passes_on: description, subject: subject, page: true }
       mail: sender
       files: attachmentcount
       at: { time: createdon }
@@ -1712,3 +1724,98 @@ older:
       output: { type: object, properties: { note: { type: string, title: Number of the note } }, required: [note] }
       code: write-note
       answer: { fields: { note: annotationid } }
+
+  # the first ones gave the old mails below an answer in one text with it
+  read-case-messages:
+    - version: "1"
+      title: { en: "Read the mails and notes of a case", de: "Die Mails und Notizen eines Vorgangs lesen" }
+      about:
+        en: "Mails that were never sent are not among them."
+        de: "Mails, die nie gesendet wurden, sind nicht dabei."
+      words:
+        en: [what did the customer write, history of a case, mails of a case, notes of a case, conversation]
+        de: [was hat der Kunde geschrieben, Verlauf eines Vorgangs, Mails eines Vorgangs, Notizen eines Vorgangs, Gespräch]
+      docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities
+      changes: false
+      right: user_impersonation
+      input: { type: object, properties: { case: { type: string, title: Number of the case, maxLength: 36 } }, required: [case] }
+      output:
+        type: object
+        properties:
+          messages:
+            type: array
+            title: "Messages, the oldest first"
+            items:
+              type: object
+              properties:
+                message: { type: string, title: Number of the message }
+                kind: { type: string, title: Mail or note, enum: [mail, note] }
+                subject: { type: string, title: Subject, nullable: true }
+                text: { type: string, title: Text }
+                from: { type: string, title: Name of whoever wrote it, nullable: true }
+                mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
+                to: { type: string, title: To whom the mail went, nullable: true }
+                isFromCustomer: { type: boolean, title: The mail came in }
+                isPublic: { type: boolean, title: The customer can see it }
+                hasFiles: { type: boolean, title: It has files }
+                at: { type: string, title: Written at, format: date-time }
+              required: [message, kind, text, isFromCustomer, isPublic, hasFiles, at]
+        required: [messages]
+      code: read-case-messages
+      answer:
+        fields:
+          messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: text, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
+
+older_starts:
+  # the first ones gave the old mails below an answer in one text with it
+  mail-came:
+    - version: "1"
+      title: { en: A customer has written a mail to a case, de: Ein Kunde hat eine Mail zu einem Vorgang geschrieben }
+      words:
+        en: [when a customer answers, new mail, customer replied]
+        de: [wenn ein Kunde antwortet, neue Mail, Kunde hat geantwortet]
+      docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities
+      right: user_impersonation
+      input: { type: object, properties: {} }
+      output:
+        type: object
+        properties:
+          message: { type: string, title: Number of the message }
+          case: { type: string, title: Number of the case }
+          number: { type: string, title: Number that people see, nullable: true }
+          caseSubject: { type: string, title: Subject of the case, nullable: true }
+          customer: { type: string, title: "Number of the customer, a person or a company", nullable: true }
+          customerKind: { type: string, title: Whether that is a person or a company, enum: [person, company], nullable: true }
+          owner: { type: string, title: Number of the person or team that has the case, nullable: true }
+          subject: { type: string, title: Subject of the mail, nullable: true }
+          text: { type: string, title: Text of the mail, nullable: true }
+          mail: { type: string, title: Mail address of whoever wrote it, nullable: true }
+          files: { type: integer, title: How many files it has, nullable: true }
+          at: { type: string, title: Came at, format: date-time }
+        required: [message, case, at]
+      codes: { customerKind: { person: contact, company: account } }
+      fields:
+        message: activityid
+        case: regardingobjectid_incident_email.incidentid
+        number: { linked: regardingobjectid_incident_email.ticketnumber }
+        caseSubject: { linked: regardingobjectid_incident_email.title }
+        customer: { linked: regardingobjectid_incident_email._customerid_value }
+        customerKind: [regardingobjectid_incident_email, "_customerid_value@Microsoft.Dynamics.CRM.lookuplogicalname"]
+        owner: { linked: regardingobjectid_incident_email._ownerid_value }
+        subject: subject
+        text: { plain: description }
+        mail: sender
+        files: attachmentcount
+        at: { time: createdon }
+      circle: { of: [{ case: case }], by: [answer-case] }
+      ask:
+        every: 5m
+        prepare: mail-came
+        open_end: true
+        id: "{message}"
+        time: at
+        request:
+          method: GET
+          path: /emails
+          query: { $select: "subject,description,sender,attachmentcount,createdon", $expand: "regardingobjectid_incident_email($select=incidentid,ticketnumber,title,_customerid_value,_ownerid_value)", $filter: "${made.filter}", $orderby: createdon asc }
+        answer: { list: value, next: { link: ["@odata.nextLink"] } }

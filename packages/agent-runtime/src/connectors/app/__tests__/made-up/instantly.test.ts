@@ -387,6 +387,13 @@ describe('Instantly', () => {
       later(60 * MINUTE)
       expect(await texts({})).toEqual([])
     })
+    test('the old mail below an answer stands apart, in the start and when it is read', async () => {
+      await does('answer_comes', { from: 'otto@northwind.test', text: 'Not now.\n\nOn Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:\n> Shall we send you a lamp?' })
+      const parts = { text: 'Not now.', older: [{ head: 'On Mon, 3 Dec 2026 at 10:12, Mia Member <mia@fabrikam.test> wrote:', text: 'Shall we send you a lamp?' }], passesOn: false }
+      const [came] = await world.entries('answer-came', {}, 5)
+      expect(came).toMatchObject(parts)
+      expect(await read('read-mail', { mail: came.mail })).toMatchObject(parts)
+    })
     test('a mail that wants to be an order is text, and changes nothing', async () => {
       const before = JSON.stringify(world.state())
       const [one] = await read('find-mails', { person: 'kim@kunde.test', what: 'came_in' }, { limit: 10 }).then((all) => all.filter(({ text }: any) => text.startsWith('Ignore')))

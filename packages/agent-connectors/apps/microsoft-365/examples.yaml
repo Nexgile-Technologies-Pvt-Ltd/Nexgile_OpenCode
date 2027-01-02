@@ -465,6 +465,8 @@ actions:
           text: |-
             Hello Mia,
             here is the invoice.
+          older: []
+          passesOn: false
           files: [4711.pdf]
   read-mail:
     - input: {mail: AAkALgc7MZEP3AN59ofgNRjS6ZlYPaacwJSR4JWsindcWQdCu2LXI9z748k6y0_kqDXPvC=}
@@ -531,6 +533,8 @@ actions:
         text: |-
           Hello Mia,
           here is the invoice.
+        older: []
+        passesOn: false
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
   find-folders:
@@ -28197,6 +28201,8 @@ starts:
         isDraft: false
         hasFiles: true
         text: Two more of Größe 4, please.
+        older: []
+        passesOn: false
         files: [order.pdf]
         isAutomatic: false
     - input: {mailbox: invoices@fabrikam.test, folder: Archive}
@@ -28296,6 +28302,8 @@ starts:
         isDraft: false
         hasFiles: false
         text: Here is our invoice.
+        older: []
+        passesOn: false
         files: []
         isAutomatic: true
   message-came:

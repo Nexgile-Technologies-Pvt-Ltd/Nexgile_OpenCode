@@ -175,6 +175,41 @@ describe('reading', () => {
   })
 })
 
+describe('the old mail below an answer', () => {
+  const as = (action: string, version = '3') => ({ operation: { app: 'microsoft-365', action, version, limit: 100 } })
+  /** As Outlook writes it. */
+  const head = (words: readonly string[]): string => `<div><div style='border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm'><p class=MsoNormal><b>${words[0]}:</b> Mia Member &lt;member@acme.test&gt;<br><b>${words[1]}:</b> Montag, 15. März 2027 09:12<br><b>${words[2]}:</b> Otto<br><b>${words[3]}:</b> Order</p></div></div>`
+  const html = `<html><body><div class=WordSection1><p class=MsoNormal>Now 7, please.</p>${head(['Von', 'Gesendet', 'An', 'Betreff'])}<p class=MsoNormal>You ordered 5 chairs.</p></div></body></html>`
+  const HEAD = 'Von: Mia Member <member@acme.test>\nGesendet: Montag, 15. März 2027 09:12\nAn: Otto\nBetreff: Order'
+  test('stands apart from what the sender wants now, and an agent hears what it is', async () => {
+    const { id } = await mailTo({ subject: 'AW: Order', html })
+    const { output, notes } = (await w.done('read-mail', { mail: id }, as('read-mail'))) as any
+    expect([output.text, output.older, output.passesOn]).toEqual(['Now 7, please.', [{ head: HEAD, text: 'You ordered 5 chairs.' }], false])
+    expect(notes).toEqual([expect.stringMatching(/^"older" holds mails from before/)])
+    const before = (await w.done('read-mail', { mail: id }, as('read-mail', '2'))) as any
+    expect([before.output.text, 'older' in before.output, before.notes]).toEqual([`Now 7, please.\n${HEAD}\n\nYou ordered 5 chairs.`, false, []])
+  })
+  test('of a mail that is passed on stays', async () => {
+    const { id } = await mailTo({ subject: 'WG: Order', html })
+    expect(await w.out('read-mail', { mail: id }, as('read-mail'))).toMatchObject({ text: `Now 7, please.\n${HEAD}\n\nYou ordered 5 chairs.`, older: [], passesOn: true })
+  })
+  test('is left out in a conversation in which it stands itself, and shown where the sender has changed it', async () => {
+    const first = await mailTo({ subject: 'Price', text: 'We pay EUR 500.' })
+    w.later(1_000)
+    await mailTo({ subject: 'Re: Price', html: `<p>So you agree?</p>${head(['From', 'Sent', 'To', 'Subject'])}<p>We pay EUR 500.</p>`, answers: first.id })
+    w.later(1_000)
+    await mailTo({ subject: 'Re: Price', html: `<p>So you owe us this.</p>${head(['From', 'Sent', 'To', 'Subject'])}<p>We pay EUR 5,000.</p>`, answers: first.id })
+    const { output } = (await w.done('read-conversation', { conversation: first.conversation }, as('read-conversation'))) as any
+    expect(output.map((one: any) => [one.text, one.older.map(({ text }: any) => text)])).toEqual([['We pay EUR 500.', []], ['So you agree?', []], ['So you owe us this.', ['We pay EUR 5,000.']]])
+  })
+  test('comes to a workflow on its own, in the version that knows of it', async () => {
+    await mailTo({ subject: 'AW: Order', html })
+    const found = async (version: string) => ((await w.connector.happened({ areaId: 'office', connection: 'desk', app: 'microsoft-365', start: 'mail-came', version, since: new Date(w.now().getTime() - 600_000), until: new Date(w.now().getTime() + 1_000), chosen: {} })) as any).entries.map(({ output }: any) => [output.text.split('\n')[0], output.older, output.passesOn])
+    expect(await found('4')).toEqual([['Now 7, please.', [{ head: HEAD, text: 'You ordered 5 chairs.' }], false]])
+    expect(await found('3')).toEqual([['Now 7, please.', undefined, undefined]])
+  })
+})
+
 describe('whether the sender is proven', () => {
   const as = (version: string, action: string) => ({ operation: { app: 'microsoft-365', action, version, limit: 100 } })
   const read = async (mail: string): Promise<any> => {

@@ -32,6 +32,7 @@ import * as ask from './salesforce/ask.ts'
 import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
 import { htmlIn, isOurs, pageOf } from './texts/letter.ts'
+import { saidApart } from './texts/mail.ts'
 
 // ── A case and its customer ────────────────────────────────────────────────────────────────
 
@@ -69,10 +70,10 @@ const readMessages: AppFunction = async (parts) => {
   if (mails.length + comments.length === 0) await parts.ask({ method: 'GET', path: '/sobjects/Case/{id}', query: { fields: 'Id' } }, { id })
   if (mails.length === MOST_MESSAGES || comments.length === MOST_MESSAGES) parts.note(`This case has very many messages: only the newest ${MOST_MESSAGES} mails and comments are here.`)
   const messages = [
-    ...mails.map((one) => ({ message: one.Id!, kind: 'mail', subject: one.Subject ?? null, text: textOf(one), from: one.FromName ?? null, mail: one.FromAddress ?? null, to: one.ToAddress ?? null, isFromCustomer: one.Incoming === true, isPublic: true, hasFiles: one.HasAttachment === true, at: one.CreatedDate! })),
-    ...comments.map((one) => ({ message: one.Id!, kind: 'comment', subject: null, text: one.CommentBody ?? '', from: (one.CreatedBy as JsonObject | null)?.Name ?? null, mail: null, to: null, isFromCustomer: false, isPublic: one.IsPublished === true, hasFiles: false, at: one.CreatedDate! })),
+    ...mails.map((one) => ({ message: one.Id!, kind: 'mail', subject: one.Subject ?? null, text: textOf(one), given: { plain: one.TextBody, page: one.HtmlBody, subject: one.Subject }, from: one.FromName ?? null, mail: one.FromAddress ?? null, to: one.ToAddress ?? null, isFromCustomer: one.Incoming === true, isPublic: true, hasFiles: one.HasAttachment === true, at: one.CreatedDate! })),
+    ...comments.map((one) => ({ message: one.Id!, kind: 'comment', subject: null, text: one.CommentBody ?? '', given: { plain: one.CommentBody }, from: (one.CreatedBy as JsonObject | null)?.Name ?? null, mail: null, to: null, isFromCustomer: false, isPublic: one.IsPublished === true, hasFiles: false, at: one.CreatedDate! })),
   ]
-  return { messages: messages.sort((a, b) => String(a.at).localeCompare(String(b.at))) }
+  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
 }
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */

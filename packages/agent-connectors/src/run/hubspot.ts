@@ -27,6 +27,7 @@ import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
+import { saidApart } from './texts/mail.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
 export { FIELDS } from './hubspot/kinds.ts'
@@ -113,7 +114,7 @@ const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
 
 interface Thread { id: string; assignedTo?: string | null; latestMessageTimestamp?: string; spam?: boolean; archived?: boolean }
 interface Party { actorId?: string; name?: string; deliveryIdentifier?: { type: string; value: string } }
-interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[] }
+interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[] }
 
 /** The newest first. A ticket can have more than one, when the customer wrote in two ways. */
 async function threadsOf({ input, ask }: Pick<PrepareParts, 'input' | 'ask'>): Promise<Thread[]> {
@@ -138,9 +139,9 @@ const readConversation: AppFunction = async (parts) => {
   const all: Message[] = []
   for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
   return {
-    messages: all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', direction, senders = [] }) => ({
-      id, conversationsThreadId, createdAt, text, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
-    })),
+    messages: saidApart(all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', richText: page, subject, direction, senders = [] }) => ({
+      id, conversationsThreadId, createdAt, text, given: { plain: text, page: page ?? null, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
+    }))),
   }
 }
 

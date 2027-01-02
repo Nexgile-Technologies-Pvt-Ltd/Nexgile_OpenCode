@@ -10,6 +10,7 @@ import { addressesIn, type Asks, each, got, instant, jsonIn, sent, textsIn, time
 import { asAsked, inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
+import { wholeText } from '../texts/mail.ts'
 import { boxOf, listed, quoted, timeOf } from './common.ts'
 import { attachedTo, type Box, contentOf, type Folder, folderNamed, foldersOf, type Mail, mailsOf, MB, MOST_PAGE, moveMail, OF_OUTLOOK, sameName, sendMail, SHOWN, shown, type Somebody } from './mail.ts'
 
@@ -23,12 +24,12 @@ const shownGoingOn: Show = async (parts) => {
   const { input } = parts
   const box = boxOf(input)
   const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
-  const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
+  const { written, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
   const to = [...addressesIn(input.to), ...addressesIn(input.cc), ...addressesIn(input.bcc)]
   const from = mail.from?.emailAddress?.address ?? ''
   const names = files.map(({ about }) => about.name)
   return {
-    parts: [{ to: to.join(', '), title: mail.subject ?? '', text: String(input.text ?? ''), ...(textsIn(input.files).length > 0 && { files: textsIn(input.files) }) }, { title: `${from}, ${timeOf(mail.receivedDateTime)}`, text: text.slice(0, MOST_TEXT).toWellFormed() }],
+    parts: [{ to: to.join(', '), title: mail.subject ?? '', text: String(input.text ?? ''), ...(textsIn(input.files).length > 0 && { files: textsIn(input.files) }) }, { title: `${from}, ${timeOf(mail.receivedDateTime)}`, text: wholeText(written).slice(0, MOST_TEXT).toWellFormed() }],
     people: to.length, ...(names.length > 0 && { facts: [{ kind: 'with_files' as const, value: names.join(', ') }] }),
   }
 }

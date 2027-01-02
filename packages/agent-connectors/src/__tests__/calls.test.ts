@@ -158,6 +158,25 @@ describe('an answer', () => {
     const fields = { body: { plain: 'body' } }
     expect([{ body: '<p>1 &lt; 2 &amp;amp; 3<br>\nyes</p>' }, { body: null }, { body: 7 }, {}].map((one) => entryFrom(one as Json, { fields }, ['body']))).toEqual([{ body: '1 < 2 &amp; 3\nyes' }, { body: null }, { body: 7 }, {}])
   })
+  test('a mail comes in its parts, as a text or as a page, and what says nothing stays as it is', () => {
+    const place = { subject: 'mail.subject' }
+    const fields = { text: { said: 'mail.body', ...place }, older: { older: 'mail.body', ...place }, passesOn: { passes_on: 'mail.body', ...place } } as const
+    const ofPage = { text: { ...fields.text, page: true }, older: { ...fields.older, page: true }, passesOn: { ...fields.passesOn, page: true } } as const
+    const said = (mail: Json, as: typeof fields | typeof ofPage = fields) => entryFrom({ mail }, { fields: as }, ['text', 'older', 'passesOn'])
+    const [head, old] = ['On Mon, 3 Dec 2026 at 10:12, Kim <kim@kunde.test> wrote:', 'Shall we come?']
+    expect(said({ subject: 'Re: A visit', body: `Yes.\r\n\r\n${head}\r\n> ${old}\r\n` })).toEqual({ text: 'Yes.', older: [{ head, text: old }], passesOn: false })
+    expect(said({ subject: 'Re: A visit', body: `<div>Yes.</div><div class="gmail_quote"><div class="gmail_attr">${head.replace('<', '&lt;').replace('>', '&gt;')}<br></div><blockquote class="gmail_quote">${old}</blockquote></div>` }, ofPage))
+      .toEqual({ text: 'Yes.', older: [{ head, text: old }], passesOn: false })
+    // signs in a text are signs, and in a page they are written in another way
+    expect(said({ subject: null, body: 'Ask Kim <kim@kunde.test> for the <b>, &lt; is no sign' })).toEqual({ text: 'Ask Kim <kim@kunde.test> for the <b>, &lt; is no sign', older: [], passesOn: false })
+    expect(said({ body: 'Second call &lt;today&gt;.' }, ofPage)).toEqual({ text: 'Second call <today>.', older: [], passesOn: false })
+    expect(said({ body: '' })).toEqual({ text: '', older: [], passesOn: false })
+    expect(said({ body: null })).toEqual({ text: null, older: [], passesOn: false })
+    // passed on: that other mail is what it is about
+    expect(said({ subject: 'Fwd: A visit', body: `See below.\n\n---------- Forwarded message ---------\nFrom: Kim <kim@kunde.test>\nSubject: A visit\n\n${old}` })).toMatchObject({ text: expect.stringContaining(old), older: [], passesOn: true })
+    // what the account may not see stays away
+    expect(said({ subject: 'Re: A visit' })).toEqual({})
+  })
   test('a number that is a name comes as a text, and nothing stays nothing', () => {
     const fields = { status: { as_text: 'status' } }
     expect([{ status: 3 }, { status: 0 }, { status: '4' }, { status: null }, { status: true }, {}].map((one) => entryFrom(one as Json, { fields }, ['status']))).toEqual([{ status: '3' }, { status: '0' }, { status: '4' }, { status: null }, { status: true }, {}])
