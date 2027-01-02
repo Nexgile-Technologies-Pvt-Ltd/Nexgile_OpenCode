@@ -16,7 +16,7 @@
  */
 import { watchMovedUnder } from '@nexgile/ui/moved-under'
 import { watchSecondClick } from '@nexgile/ui/second-click'
-import { Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react'
+import { Suspense, useEffect, useLayoutEffect, type ReactElement, type ReactNode } from 'react'
 import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
 import { DictationFields } from '../dictation/DictationFields'
 import { webCrashReporter } from '../host/shell-host'
@@ -37,7 +37,7 @@ import { NewerApp } from './NewerApp'
 import { ReauthNotice } from './ReauthNotice'
 import { RouteAnnouncer } from './RouteAnnouncer'
 import { matchShellRoute, retainedWorkspacePath, trackWorkspaceEntry, useShellPath, useShellRoute, type ShellRoute } from './router'
-import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
+import { SHELL_ROUTES, type ShellPageProps, type ShellRouteDefinition } from './routes'
 import { useKnownSession } from './session'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'
@@ -45,6 +45,7 @@ import { SignedInRoute } from './SignedInRoute'
 import { bySlug } from './slug-of-today'
 import { useShellTheme } from './theme'
 import { ROUTE_TITLE_KEYS, ShellTitle } from './titles'
+import { useDrawnEachMinute } from './use-now'
 
 /** The prefix of every organisation page (#367, "Web routes"). */
 export const ORG_PATTERN_PREFIX = '/o/:orgSlug'
@@ -69,6 +70,15 @@ export function guardPage(definition: ShellRouteDefinition, params: Record<strin
   return content
 }
 
+/**
+ * A page that is left open goes on with the time: "2 hours ago" and "today" are drawn again each minute, and when somebody comes back to it, also where
+ * nothing else changes. A part that remembers what it drew (`memo`), or that is drawn apart from its page, asks for it itself (`use-now.ts`).
+ */
+function PageOfNow({ of: Page, params }: ShellPageProps & { of: ShellRouteDefinition['page'] }): ReactElement {
+  useDrawnEachMinute()
+  return <Page params={params} />
+}
+
 export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRouteDefinition[] }) {
   const route = useShellRoute(routes)
   // Nexgile's light palette where an account is entered
@@ -78,7 +88,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   function renderPage(target: ShellRoute, visible = true) {
     const row = routes.find(item => item.name === target.name)
     const Page = row?.page
-    const page = Page && row ? guardPage(row, target.params, <Page params={target.params} />, visible) : <NotFoundPage />
+    const page = Page && row ? guardPage(row, target.params, <PageOfNow of={Page} params={target.params} />, visible) : <NotFoundPage />
     const fallback = (target.name === 'cowork' || target.name === 'workspace') && session && membership && !membership.suspended
       ? <CoworkFallback orgId={membership.orgId} userId={session.user.id} />
       : <LoadingScreen />

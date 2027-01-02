@@ -2,12 +2,14 @@
  * Browser fixture of ../titles-and-announcer.test.tsx (WEB-12): the shell with three still pages in place of pages
  * that call the platform: All workspaces and New workspace (each with its heading, focused as WEB-01's pages do, and a
  * button; their titles come from the route), a settings page that sets its own title, as OrgSettingsPage does, and a
- * workspace: its name in the title, or, at `?creation=`, a title that the page writes to the tab itself.
+ * workspace: its name in the title, or, at `?creation=`, a title that the page writes to the tab itself. The settings page also says
+ * in a part of it how long ago it was opened.
  */
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { setupI18n } from '@nexgile/shared/i18n'
+import { formatRelative } from '../../../format'
 import { usePageHeadingFocus } from '../../page-heading'
 import { ShellApp } from '../../ShellApp'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../../routes'
@@ -25,9 +27,12 @@ function StillPage({ heading }: { heading: string }) {
   )
 }
 
+const OPENED = Date.now()
+const OpenedAgo = () => <p data-opened-ago="">{formatRelative(OPENED)}</p>
+
 function SettingsStub() {
   useShellTitle('web.titles.settings', { page: 'Members' })
-  return <StillPage heading="Members" />
+  return <><StillPage heading="Members" /><OpenedAgo /></>
 }
 
 function WorkspaceStub() {

@@ -14,9 +14,9 @@ import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { useSettled } from '../settings/components/use-settled'
-import { serverNow } from '../server-clock'
 import { nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
+import { useNow } from '../shell/use-now'
 import { lineName, REPORT_KEYS, reportMonths } from './groups-model'
 import { usd } from './model'
 import { BOX } from './parts'
@@ -36,7 +36,8 @@ export function ReportCard({ orgId, timeZone, isPersonal }: { orgId: string; tim
   const [month, setMonth] = useState('')
   const [search, setSearch] = useState('')
   const q = useSettled(search.trim(), 250)
-  const months = useMemo(() => reportMonths(serverNow(), timeZone, locale), [timeZone, locale])
+  const [now] = useNow()
+  const months = useMemo(() => reportMonths(now, timeZone, locale), [now, timeZone, locale])
   const [snapshot, list] = usePagedList<BudgetReportLine, BudgetReport>(
     `budget-report:${orgId}:${by}:${month}:${q}`,
     cursor => platform.call('budgets.report', { params: { orgId }, query: { by, ...(month ? { month } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),

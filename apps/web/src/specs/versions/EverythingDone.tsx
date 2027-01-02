@@ -11,9 +11,9 @@ import { useTranslation } from 'react-i18next'
 import type { ProgramWork, SpecActivityEntry } from '@nexgile/platform-client'
 import { CalendarDays, History } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
-import { serverNow } from '../../server-clock'
 import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
+import { useNow } from '../../shell/use-now'
 import { activityRows, activityWords, type ActivityLookup } from '../components/ActivityList'
 import { ActivityPlaceLine } from '../components/ActivityPlaceLine'
 import { placeKey } from '../components/activity-place'
@@ -86,7 +86,8 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
 
   const [taking, setTaking] = useState<string | null>(null)
   const [taken, setTaken] = useState<ProgramWork | null>(null)
-  const pieces = useMemo(() => piecesOf(mayTakeBack ? list.items : [], serverNow()), [list.items, mayTakeBack])
+  const [now] = useNow()
+  const pieces = useMemo(() => piecesOf(mayTakeBack ? list.items : [], now), [list.items, mayTakeBack, now])
 
   const isSettled = useSettled(isNamed, list.status !== 'loading')
 
