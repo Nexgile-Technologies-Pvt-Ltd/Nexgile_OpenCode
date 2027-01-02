@@ -42,8 +42,11 @@ export interface ConsoleOptions {
   connection?: Pick<ConnectionOptions, 'now' | 'firstMs' | 'longestMs'>
 }
 
-/** Nothing else on a page is another one after these: a file goes to the Runtime in many small pieces, and what somebody types is looked at while they type. */
-const PIECES: ReadonlySet<RouteId> = new Set<RouteId>(['files.go_on', 'knowledge_bases.go_on_with_file', 'event_addresses.look', 'schedules.look'])
+/**
+ * Nothing else on a page is another one after these, and nobody has pressed for each of them: a file goes to the Runtime in many small pieces, what somebody types is looked at while they type,
+ * and a page that opens asks a server what it offers today.
+ */
+const PIECES: ReadonlySet<RouteId> = new Set<RouteId>(['files.go_on', 'knowledge_bases.go_on_with_file', 'event_addresses.look', 'schedules.look', 'start_lists.check', 'mcp_servers.look_again', 'other_agents.look_again'])
 
 export function createConsole({ base, build, memory = createMemory(), ...options }: ConsoleOptions): Console {
   const address = new Address({ base: new URL(base).pathname, window: options.window })

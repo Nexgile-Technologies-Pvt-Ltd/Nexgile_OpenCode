@@ -605,12 +605,15 @@ describe('what the Runtime answered last', () => {
     expect(asked).toEqual(['POST look'])
     // what somebody types is looked at while they type
     await client('schedules.look', { params: { area: 'a' }, body: { name: 'n', value: null } })
+    // and a page that opens asks a server what it offers, without a press
+    await client('mcp_servers.look_again', { params: { area: 'a', connection: 'c' } })
+    await client('start_lists.check', { params: { area: 'a' }, body: { start: 's', columns: ['c'], lines: [{ line: 2, cells: ['1'] }] } })
     await Bun.sleep(1_200)
-    expect(asked).toEqual(['POST look', 'POST look'])
+    expect(asked).toEqual(['POST look', 'POST look', 'POST look', 'POST check'])
     // a press is another thing: at once, and a second later
     await client('sign_in.end')
     await Bun.sleep(1_200)
-    expect(asked).toEqual(['POST look', 'POST look', 'POST sign-out', 'POST look', 'POST look'])
+    expect(asked).toEqual(['POST look', 'POST look', 'POST look', 'POST check', 'POST sign-out', 'POST look', 'POST look'])
   })
   test('every request says for whom the page is drawn, except the question who is signed in: also after somebody else has signed in', async () => {
     // an id with such letters is one that no header takes as it is
