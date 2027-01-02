@@ -456,7 +456,8 @@ export class IdentityStore {
         }
         const join = async (person: { id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }) => {
           // two people whom the company knows by one address can come at the same moment: the second one waits, and looks again
-          await tx.sql`select 1 from users where id = ${person.id} for update`
+          // (`no key`: a large write that names them, as an import, holds their account against `for update` until it is done)
+          await tx.sql`select 1 from users where id = ${person.id} for no key update`
           if (word && (await isSomebodyElse(tx, person.id, word))) throw new SignInRaced()
           const identityId = Bun.randomUUIDv7()
           await tx.sql`
@@ -493,7 +494,7 @@ export class IdentityStore {
           // Another organisation has proved the domain of their address since: this one's provider speaks for it no longer.
           if (existing.domain_moved) return { kind: 'domain_not_allowed', userId } as FinishResult
           const [before] = await tx.sql<{ name: string | null }>`
-            with b as (select id, display_name from users where id = ${userId} for update)
+            with b as (select id, display_name from users where id = ${userId} for no key update)
             update users u set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, u.display_name) from b where u.id = b.id returning b.display_name as name`
           await queueRenamed(this.db, tx, { userId, was: before?.name ?? null, now: displayName }, now)
           await tx.sql`update user_identities set email = ${email}, issued_by = ${issuedBy} where id = ${existing.identity_id}`
@@ -740,7 +741,7 @@ export class IdentityStore {
       userId,
       async (tx) => {
         const rows = await tx.named('identity.update_profile')<{ was: string | null; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean; language: string | null }>`
-          with b as (select id, display_name from users where id = ${userId} for update)
+          with b as (select id, display_name from users where id = ${userId} for no key update)
           update users u
           set display_name = coalesce(${change.displayName ?? null}, u.display_name),
               work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end,
