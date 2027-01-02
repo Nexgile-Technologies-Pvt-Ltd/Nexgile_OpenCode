@@ -252,8 +252,8 @@ test('a person connects an account of their own, and nobody without the role can
   await bench.signInAs(context, 'Adam Admin', { foundry: ['administrator'] })
   await page.reload()
   await used.getByRole('link', { name: 'Give access' }).click()
-  // where the identities of agents are on, the link opens the form that gives the access, at its first field
-  await expect(ALL_ON ? page.getByRole('form').getByRole('combobox').first() : page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
+  // the link opens the form that gives the access, at its first field. Before its list is there, the heading of the page has the keyboard for a moment
+  await expect(page.getByRole('form').getByRole('combobox').first()).toBeFocused()
 })
 
 test('a release that does more than the settings of its connection allow: its page says so before a run fails, and so does the page of the connection', async ({ page, context, bench }) => {
