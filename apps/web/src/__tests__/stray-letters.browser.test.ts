@@ -21,7 +21,7 @@ afterAll(async () => {
 })
 
 const PAGE = `<div id="document" contenteditable="true">The basket</div><textarea id="answer"></textarea><input id="name"><input id="all" type="checkbox">
-<ul id="menu" role="menu" tabindex="-1"><li role="menuitem">Open</li></ul><button id="again">Open it again</button>`
+<ul id="menu" role="menu" tabindex="-1"><li role="menuitem">Open</li></ul><button id="again">Open it again</button><input id="pair-note"><section id="pair" tabindex="-1">Are these the same?</section>`
 
 /** `heard`: each key that a shortcut of the page would have taken. */
 const open = async (browser: Browser, isInstalled = true): Promise<Page> => {
@@ -34,6 +34,8 @@ const open = async (browser: Browser, isInstalled = true): Promise<Page> => {
       if (!event.defaultPrevented && !isInText && event.key.length === 1 && !event.ctrlKey) heard.push(event.key)
     })
     document.getElementById('again')!.addEventListener('click', () => heard.push('pressed'))
+    // a card whose letters decide, and which does not ask whether anybody has dealt with the key
+    for (const kind of ['keydown', 'keyup'] as const) document.getElementById('pair')!.addEventListener(kind, (event) => heard.push(`${kind} ${event.key}`))
   })
   if (isInstalled) {
     const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../stray-letters.ts')], format: 'esm', target: 'browser' })
@@ -116,6 +118,15 @@ for (const engine of ENGINES) {
       await page.evaluate(() => { document.getElementById('answer')!.remove(); document.getElementById('again')!.focus() })
       await page.keyboard.type(' eight of ')
       expect(await heard(page)).toBe('')
+      // a card that got the focus and decides with a letter hears nothing, nor of the keys of an input method; after a pause it does
+      await type(page, 'pair-note', 'Free')
+      await page.evaluate(() => { document.getElementById('pair-note')!.remove(); document.getElementById('pair')!.focus() })
+      await page.keyboard.type('yes no')
+      await page.evaluate(() => { for (const key of ['Process', 'Dead']) document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyY', bubbles: true, cancelable: true })) })
+      expect(await heard(page)).toBe('')
+      await page.waitForTimeout(1_700)
+      await page.keyboard.press('y')
+      expect(await heard(page)).toBe('keydown yykeyup y')
       // a tick is no text
       await page.waitForTimeout(1_700)
       await page.locator('#all').focus()
