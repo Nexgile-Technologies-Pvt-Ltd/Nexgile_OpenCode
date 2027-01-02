@@ -15,7 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import type { OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
 import { RUNNER_ACCESS_TOKEN_TYP } from '@nexgile/platform-client/internal'
-import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
+import { BUN_WS_MAX_MESSAGE_BYTES, maxAttachmentBytes, PROTOCOL_VERSION } from '@nexgile/shared/protocol'
 import { WsRpcClient, type Principal } from '@nexgile/server-core/transport'
 import { runAdmin } from '../src/admin/cli.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
@@ -303,6 +303,25 @@ describe('a token connection', () => {
       client.destroy()
     }
   })
+
+  test('three files of the largest size that the box takes arrive one behind the other: the client waits as the gateway says, and nothing closes (#2305)', async () => {
+    const owner = ctx.members.A.owner
+    const wsId = await runningWorkspace()
+    const { token } = await tokenFor(owner)
+    tr.handle('file:storeAttachment', (_session, file) => (file as { base64: string }).base64.length)
+    const client = new WsRpcClient(`${gw.url}${rpcPath(A(), wsId)}?auth=token`, { token, autoReconnect: false, mode: 'remote', connectTimeout: 8_000 })
+    try {
+      client.connect()
+      await client.invoke('sessions:get', 's-1')
+      expect(client.getConnectionState().maxMessageBytes).toBe(BUN_WS_MAX_MESSAGE_BYTES)
+      const base64 = 'A'.repeat(Math.ceil((maxAttachmentBytes(BUN_WS_MAX_MESSAGE_BYTES) * 4) / 3))
+      const all = ['one.pdf', 'two.pdf', 'three.pdf'].map((name) => client.invoke('file:storeAttachment', 's-1', { name, base64 }))
+      expect(await Promise.all(all)).toEqual([base64.length, base64.length, base64.length])
+      expect(client.getConnectionState().status).toBe('connected')
+    } finally {
+      client.destroy()
+    }
+  }, 30_000)
 
   test('tokens of /mcp or /api, a /gateway token without workspaces:connect, an expired or unknown token: 4106, and the runner never hears of them', async () => {
     const person = await newEditor()

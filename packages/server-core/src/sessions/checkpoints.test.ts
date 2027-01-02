@@ -51,8 +51,9 @@ describe('session checkpoints', () => {
       getModel: () => 'claude-sonnet-4-6',
       setAllSources: () => {},
       getSessionId: () => 'sdk-1',
-      chat: async function* (message: string, attachments?: Array<{ name: string; text?: string }>) {
-        given.push((attachments ?? []).map(({ name, text }) => `${name}: ${text}`))
+      chat: async function* (message: string, attachments?: Array<{ name: string; storedPath?: string }>) {
+        // what an agent gets of a text is its place
+        given.push((attachments ?? []).map(({ name, storedPath }) => `${name}: ${storedPath && readFileSync(storedPath, 'utf8')}`))
         const [verb, name, content] = message.split(' ')
         if (verb === 'write' && name) {
           await captureCheckpointForToolUse(id, 'Write', { file_path: name, content })

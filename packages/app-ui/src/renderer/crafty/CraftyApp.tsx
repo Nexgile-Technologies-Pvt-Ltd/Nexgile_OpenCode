@@ -4,7 +4,7 @@ import { Markdown, Spinner } from '@nexgile/ui'
 import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { Button, IconButton } from '@/components/ui/button'
 import { ipcErrorMessage } from '@/lib/ipc-error'
-import type { FileAttachment, StoredAttachment } from '../../shared/types'
+import { toSend, toStore, type FileAttachment, type StoredAttachment } from '../../shared/types'
 import type {
   CraftyCreateSessionResult,
   CraftyEvent,
@@ -113,15 +113,8 @@ function frameStyle(placement: Placement): CSSProperties {
 /** Screenshots ready for `sendMessage`: stored in the session, as App.tsx sends them. */
 async function attachScreenshots(sessionId: string, screenshots: CraftyScreenshot[]): Promise<{ attachments?: FileAttachment[]; stored?: StoredAttachment[] }> {
   if (screenshots.length === 0) return {}
-  const stored = await Promise.all(screenshots.map(shot => window.electronAPI.storeAttachment(sessionId, shot.attachment)))
-  // The stored path for the agent, the normalized image for the model
-  const attachments = screenshots.map((shot, i) => ({
-    ...shot.attachment,
-    storedPath: stored[i].storedPath,
-    mimeType: stored[i].mimeType,
-    base64: stored[i].resizedBase64 ?? shot.attachment.base64,
-  }))
-  return { attachments, stored }
+  const stored = await Promise.all(screenshots.map(shot => window.electronAPI.storeAttachment(sessionId, toStore(shot.attachment))))
+  return toSend(screenshots.map(shot => shot.attachment), stored)
 }
 
 /** Over something of the window's (the panel, its menus), not the empty page around it. */

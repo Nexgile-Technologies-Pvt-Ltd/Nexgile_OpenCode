@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getSessionFilePath } from '../../../shared/src/sessions/storage.ts'
@@ -35,15 +35,15 @@ describe('message admission', () => {
     // Named, so the first message doesn't start title generation.
     const managed = createManagedSession({ id, name: 'admission test' }, workspace as never, { messagesLoaded: true })
     ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(id, managed)
-    const turns: Array<{ message: string; release: () => void }> = []
+    const turns: Array<{ message: string; attachments: unknown[] | undefined; release: () => void }> = []
     const agent = {
       getModel: () => 'claude-sonnet-4-6',
       setAllSources: () => {},
       getSessionId: () => 'sdk-session',
-      chat: async function* (message: string) {
+      chat: async function* (message: string, attachments?: unknown[]) {
         let release!: () => void
         const held = new Promise<void>(resolve => { release = resolve })
-        turns.push({ message, release })
+        turns.push({ message, attachments, release })
         await held
         yield { type: 'complete' }
       },
@@ -470,6 +470,35 @@ describe('message admission', () => {
     turns[1]!.release()
     await waitFor(() => events.some(e => e.type === 'complete'), 'complete')
     expectNoQueuedAfterProcessing()
+  })
+
+  it('a message that waited over a restart still has its files: a picture is shown, and a text is named with its place (#2305)', async () => {
+    const { managed, turns } = idleSession('recovered')
+    const folder = mkdtempSync(join(tmpdir(), 'kept-files-'))
+    writeFileSync(join(folder, 'board.png'), 'a picture')
+    writeFileSync(join(folder, 'notes.txt'), 'a text')
+    managed.messages = [{
+      id: 'saved-queued', role: 'user', content: 'sent before the restart', timestamp: Date.now() - 1000, isQueued: true,
+      attachments: [
+        { id: 'a', type: 'image', name: 'board.png', mimeType: 'image/png', size: 9, storedPath: join(folder, 'board.png') },
+        { id: 'b', type: 'text', name: 'notes.txt', mimeType: 'text/plain', size: 6, storedPath: join(folder, 'notes.txt') },
+      ],
+    }]
+    ;(sm as any).persistSession(managed)
+    await (sm as any).flushSession('recovered')
+    managed.messages = []
+    managed.messagesLoaded = false
+    await sm.admitMessage('recovered', 'sent after')
+    await waitFor(() => turns.length === 1, 'the recovered message to replay')
+    expect(turns[0]!.attachments).toMatchObject([
+      { type: 'image', name: 'board.png', storedPath: join(folder, 'board.png'), base64: Buffer.from('a picture').toString('base64') },
+      { type: 'text', name: 'notes.txt', storedPath: join(folder, 'notes.txt') },
+    ])
+    turns[0]!.release()
+    await waitFor(() => turns.length === 2, 'the new message to replay')
+    expect(turns[1]!.attachments ?? []).toEqual([])
+    turns[1]!.release()
+    rmSync(folder, { recursive: true, force: true })
   })
 
   it('admits later sends after a recovered replay fails before it starts its turn', async () => {

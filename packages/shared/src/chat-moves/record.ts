@@ -214,7 +214,7 @@ export function engineRecordOf(messages: readonly StoredMessage[], { id, cwd, no
     at = message.timestamp ?? at
     if (message.type === 'user' && !message.isQueued) {
       close()
-      const files = (message.attachments ?? []).map(file => `[Attached: ${file.name}${file.storedPath ? ` at ${file.storedPath}` : ''}]`)
+      const files = (message.attachments ?? []).map(file => `[Attached: ${file.name}${file.storedPath ? ` at ${file.originalPath ?? file.storedPath}` : ''}]`)
       const text = [message.content, ...files].filter(Boolean).join('\n')
       if (text) add({ role: 'user', content: [{ type: 'text', text }] }, at)
     } else if (message.type === 'assistant' || message.type === 'plan') {

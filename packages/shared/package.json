@@ -13,6 +13,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent": "./src/agent/index.ts",
+    "./agent/pdf-inline": "./src/agent/pdf-inline.ts",
     "./agent/claude-context": "./src/agent/claude-context.ts",
     "./agent/modes": "./src/agent/mode-types.ts",
     "./agent/mode-types": "./src/agent/mode-types.ts",
@@ -546,6 +547,7 @@
     "./utils/give-way": "./src/utils/give-way.ts",
     "./utils/glob-match": "./src/utils/glob-match.ts",
     "./utils/text-file": "./src/utils/text-file.ts",
+    "./utils/attached-file": "./src/utils/attached-file.ts",
     "./telemetry/otlp": "./src/telemetry/otlp/index.ts",
     "./telemetry/log-schema": "./src/telemetry/log-schema.ts",
     "./office": "./src/office/index.ts",

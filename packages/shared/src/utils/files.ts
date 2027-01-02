@@ -152,6 +152,10 @@ export interface FileAttachment {
   storedPath?: string;
   /** Path to converted markdown version (for office files) */
   markdownPath?: string;
+  /** The file as it was given, where `storedPath` holds what a model is shown of it */
+  originalPath?: string;
+  /** What is in it beside what `storedPath` shows: pictures of the further pages of a scan, the files attached to an email */
+  inside?: string[];
 }
 
 // Supported image types for Claude API
@@ -168,6 +172,7 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   '.icns': 'image/x-icns',
   '.heic': 'image/heic',
   '.heif': 'image/heif',
+  '.avif': 'image/avif',
   '.svg': 'image/svg+xml',
 };
 
@@ -205,7 +210,6 @@ const AUDIO_EXTENSIONS: Record<string, string> = {
 };
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB limit
-const MAX_TEXT_SIZE = 100 * 1024; // 100KB for text files
 
 // Claude API image limits - images exceeding these will fail silently
 // See: https://docs.anthropic.com/en/docs/build-with-claude/vision
@@ -407,8 +411,7 @@ export function getFileType(filePath: string): 'image' | 'text' | 'pdf' | 'offic
     return 'text';
   }
 
-  // For unknown extensions, default to 'text' - we'll try to read it as text
-  // Binary files will show garbled content but at least they'll attach
+  // For unknown extensions, default to 'text': `readFileAttachment` looks at the bytes
   return 'text';
 }
 
@@ -440,6 +443,16 @@ export function getMimeType(filePath: string): string {
   }
 
   return 'application/octet-stream';
+}
+
+/** Null when the bytes are not text in UTF-8. */
+function textIn(bytes: Uint8Array): string | null {
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -475,34 +488,17 @@ export function readFileAttachment(filePath: string, readFrom: string = resolveP
       size: stats.size,
     };
 
-    if (type === 'image') {
-      // Read as base64 for images
-      const buffer = readFileSync(readFrom);
-      attachment.base64 = buffer.toString('base64');
-    } else if (type === 'text') {
-      // Read as text for text files (with size limit)
-      if (stats.size > MAX_TEXT_SIZE) {
-        // Read only first part of large text files
-        const buffer = readFileSync(readFrom);
-        attachment.text = buffer.toString('utf-8').slice(0, MAX_TEXT_SIZE) +
-          `\n\n[File truncated - showing first ${MAX_TEXT_SIZE / 1024}KB of ${Math.round(stats.size / 1024)}KB]`;
-      } else {
-        attachment.text = readFileSync(readFrom, 'utf-8');
+    const buffer = readFileSync(readFrom);
+    if (type === 'text') {
+      const text = textIn(buffer);
+      if (text !== null) attachment.text = text;
+      else {
+        // In another encoding, or no text at all: whoever reads it gets its bytes, not what is left of them as letters
+        attachment.base64 = buffer.toString('base64');
+        if (!TEXT_EXTENSIONS.has(extname(resolved).toLowerCase())) attachment.type = 'unknown';
       }
-    } else if (type === 'pdf') {
-      // Read PDF as base64
-      const buffer = readFileSync(readFrom);
-      attachment.base64 = buffer.toString('base64');
-    } else if (type === 'office') {
-      // Read Office files as base64 (will be converted to markdown later)
-      const buffer = readFileSync(readFrom);
-      attachment.base64 = buffer.toString('base64');
-    } else if (type === 'audio') {
-      // Read audio as base64 — backends that recognize 'audio' decide how to
-      // forward it (transcription, native audio input, etc). Backends that
-      // don't recognize 'audio' fall through to their existing 'unknown'
-      // branches so the attachment is at least visible.
-      const buffer = readFileSync(readFrom);
+    } else {
+      // Office files are converted to markdown later. Backends that do not take audio say that it is there.
       attachment.base64 = buffer.toString('base64');
     }
 

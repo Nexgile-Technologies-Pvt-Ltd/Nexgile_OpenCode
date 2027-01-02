@@ -49,6 +49,38 @@ export function bitmapAsPng(given: Uint8Array): Uint8Array | null {
   return out
 }
 
+const PNG = [0x89, 0x50, 0x4e, 0x47]
+
+/** The largest picture of an icon of Windows (`.ico`), such as of the small one that a browser shows for a page. Null: it is none. */
+export function iconAsPng(given: Uint8Array): Uint8Array | null {
+  const view = viewOf(given)
+  const count = given.length > 6 && view.getUint32(0, true) === 0x10000 ? view.getUint16(4, true) : 0
+  if (count === 0 || given.length < 6 + count * 16) return null
+  // a side of 256 dots is written as 0
+  const all = Array.from({ length: count }, (_, i) => 6 + i * 16).map((at) => ({ side: given[at] || 256, bits: view.getUint16(at + 6, true), size: view.getUint32(at + 8, true), from: view.getUint32(at + 12, true) }))
+  const largest = all.sort((a, b) => b.side - a.side || b.bits - a.bits)[0]!
+  // a copy, since its height is written anew
+  const picture = new Uint8Array(given.subarray(largest.from, largest.from + largest.size))
+  if (PNG.every((value, i) => picture[i] === value)) return picture
+  if (picture.length < 40) return null
+  const own = viewOf(picture)
+  // it says twice its height: below the picture stands which of its dots are seen
+  const height = own.getInt32(8, true) / 2
+  own.setInt32(8, height, true)
+  if (own.getUint16(14, true) === 32) onWhite(picture.subarray(own.getUint32(0, true)).subarray(0, own.getInt32(4, true) * Math.abs(height) * 4))
+  return bitmapAsPng(picture)
+}
+
+/** Dots of which each says how much of it is seen: what shines through is white, and not the black that stands there. */
+function onWhite(dots: Uint8Array): void {
+  // an old one says 0 for all of them
+  if (!dots.some((value, i) => i % 4 === 3 && value > 0)) return
+  for (let at = 0; at + 3 < dots.length; at += 4) {
+    const seen = dots[at + 3]! / 255
+    for (let of = at; of < at + 3; of++) dots[of] = Math.round(dots[of]! * seen + 255 * (1 - seen))
+  }
+}
+
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(data.length + 12)
   viewOf(out).setUint32(0, data.length)

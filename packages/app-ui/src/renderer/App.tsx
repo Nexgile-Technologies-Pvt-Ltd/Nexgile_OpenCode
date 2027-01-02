@@ -10,7 +10,7 @@ import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredA
 import type { SessionDraft, DraftAttachmentRef } from '@nexgile/shared/config'
 import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOptions'
 import { defaultSessionOptions, mergeSessionOptions, withReportedPermissionMode } from './hooks/useSessionOptions'
-import { generateMessageId } from '../shared/types'
+import { generateMessageId, toSend, toStore } from '../shared/types'
 import { useEventProcessor } from './event-processor'
 import { timestampAtEnd } from './event-processor/helpers'
 import type { AgentEvent, Effect } from './event-processor'
@@ -1628,7 +1628,7 @@ export default function App() {
         // Store each attachment to disk (generates thumbnails, converts Office→markdown)
         // Use allSettled so one failure doesn't kill all attachments
         const storeResults = await Promise.allSettled(
-          attachments.map(a => window.electronAPI.storeAttachment(sessionId, a))
+          attachments.map(a => window.electronAPI.storeAttachment(sessionId, toStore(a)))
         )
 
         // No connection: the message goes back into the box with its files, instead of on without them
@@ -1660,33 +1660,10 @@ export default function App() {
           }))
         }
 
-        // Step 2: Create processed attachments for Claude
-        // - Office files: Convert to text with markdown content
-        // - Others: Use original FileAttachment
-        // - All: Include storedPath so agent knows where files are stored
-        // - Resized images: Use resizedBase64 instead of original large base64
-        processedAttachments = await Promise.all(
-          successfulAttachments.map(async (att, i) => {
-            const stored = storedAttachments?.[i]
-            if (!stored) {
-              console.error(`Missing stored attachment at index ${i}`)
-              return att // Fall back to original
-            }
-            // Include storedPath and markdownPath for all attachment types
-            // Agent will use Read tool to access text/office files via these paths
-            // If image was resized/normalized, use the stored base64 + mimeType for Claude API
-            return {
-              ...att,
-              storedPath: stored.storedPath,
-              markdownPath: stored.markdownPath,
-              // Reflect any server-side normalization (e.g. HEIC/HEIF → JPEG) so the
-              // model receives a supported media type instead of silently dropping the image.
-              mimeType: stored.mimeType,
-              // Use resized/normalized base64 when the store produced one
-              base64: stored.resizedBase64 ?? att.base64,
-            }
-          })
-        )
+        // Step 2: what the message says of them: where each lies (the agent reads them there) and what it became
+        const sent = toSend(successfulAttachments, storedAttachments)
+        processedAttachments = sent.attachments
+        storedAttachments = sent.stored
       }
 
       // Step 3: Extract badges from mentions (sources/skills) with embedded icons
@@ -2492,8 +2469,14 @@ export default function App() {
     onOpenUrl: handleOpenUrl,
     onImageContextAction: async (action: ImageContextAction, image: ImageContextSource): Promise<boolean> => {
       try {
-        const localPath = image.filePath && /^(\/|[a-z]:[\\/]|\\\\)/i.test(image.filePath) ? image.filePath : undefined
         const name = image.name.split(/[\\/]/).pop() || 'image.png'
+        if (image.originalPath && action === 'download') {
+          const { downloadBytes } = await import('@/lib/browser-download')
+          downloadBytes(await window.electronAPI.readFileBinary(image.originalPath), name)
+          return true
+        }
+        const filePath = action === 'reveal' ? image.originalPath ?? image.filePath : image.filePath
+        const localPath = filePath && /^(\/|[a-z]:[\\/]|\\\\)/i.test(filePath) ? filePath : undefined
         const dataUrl = localPath ? await window.electronAPI.readFileDataUrl(localPath) : image.src
         const data = dataUrl?.match(/^data:(image\/[\w.+-]+);base64,([\s\S]+)$/)
         if (!data || !dataUrl) throw new Error(t('appNotices.theImageCouldNotBeRead'))

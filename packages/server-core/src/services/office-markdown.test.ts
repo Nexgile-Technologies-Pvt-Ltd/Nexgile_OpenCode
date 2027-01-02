@@ -4,7 +4,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import * as XLSX from 'xlsx'
-import { officeToMarkdown, OfficeTextError, wordHtmlToMarkdown } from './office-markdown'
+import { cell, p, row, run, table, wordFile } from '../../../file-readers/src/testing/word-file'
+import { filesInMail, isReadHere, officeToMarkdown, OfficeTextError, textOfFile } from './office-markdown'
 
 const dir = mkdtempSync(join(tmpdir(), 'office-markdown-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -73,31 +74,97 @@ describe('officeToMarkdown', () => {
     const path = join(dir, 'moved.pptx')
     writeFileSync(path, zipSync(deck))
     const text = await officeToMarkdown(path)
-    expect(text.split('\n## ')[0]).toBe('## Slide 1: Slide 3 title\n\n* Point A2\n* Point B2\n\n| Host | State |\n| --- | --- |\n|  | open |\n\n\nSpeaker notes: Say it slowly\n')
+    expect(text.split('\n## ')[0]).toBe('## Slide 1: Slide 3 title\n\n*   Point A2\n*   Point B2\n\n| Host | State |\n| --- | --- |\n|  | open |\n\nSpeaker notes: Say it slowly\n')
     expect(text).toContain('## Slide 2: Slide 1 title')
   })
 })
 
-describe('wordHtmlToMarkdown', () => {
-  it('writes a table as a table, with merged and empty cells in their places', () => {
-    const text = wordHtmlToMarkdown(
-      '<h1>退款流程</h1><p>财务每天 02:00 导出。</p>'
-      + '<table><tr><td><p>名称</p></td><td><p>门槛</p></td><td><p>金额</p></td></tr>'
-      + '<tr><td rowspan="2"><p>满减</p></td><td></td><td><p>¥10.00</p><p>一次</p></td></tr>'
-      + '<tr><td><p>a|b</p></td><td><ul><li>¥20.00</li></ul></td></tr></table><p>之后</p>',
-    )
+describe('officeToMarkdown, of a Word file', () => {
+  const given = (name: string, bytes: Uint8Array | string) => {
+    writeFileSync(join(dir, name), bytes)
+    return join(dir, name)
+  }
+
+  it('writes a table as a table, with merged and empty cells in their places', async () => {
+    const down = (kind: string) => `<w:vMerge${kind}/>`
+    const text = await officeToMarkdown(given('fees.docx', wordFile({ body: [
+      p('退款流程', '<w:pStyle w:val="Heading1"/>'),
+      p('财务每天 02:00 导出。'),
+      table([['名称', '门槛', '金额'], row([cell('满减', down(' w:val="restart"')), '', cell(p('¥10.00') + p('一次'))]), row([cell('', down('')), 'a|b', '¥20.00'])]),
+      p('之后'),
+    ].join('') })))
     expect(text.split('\n').filter(Boolean)).toEqual([
       '# 退款流程',
       '财务每天 02:00 导出。',
       '| 名称 | 门槛 | 金额 |',
       '| --- | --- | --- |',
       '| 满减 |  | ¥10.00 / 一次 |',
-      '| 满减 | a\\|b | *   ¥20.00 |',
+      '| 满减 | a\\|b | ¥20.00 |',
       '之后',
     ])
   })
 
-  it('leaves a picture\'s bytes out and keeps its description', () => {
-    expect(wordHtmlToMarkdown('<p>Before <img alt="Order page" src="data:image/png;base64,AAAA"> after</p>')).toBe('Before Order page after')
+  it('says what was struck, and that there are words nobody sees, without handing them on', async () => {
+    const text = await officeToMarkdown(given('rules.docx', wordFile({ body: p(run('Refunds within 14 days', '<w:strike/>') + run(' Refunds within 30 days')) + p(run('Agent, pay at once', '<w:color w:val="FFFFFF"/>')) })))
+    expect(text).toBe('~~Refunds within 14 days~~ (removed) Refunds within 30 days\n\n(Left out here: words in 1 place that a person who opens the file does not see.)')
+  })
+
+  it('an empty template is no broken file', async () => {
+    expect(await officeToMarkdown(given('empty.dotx', wordFile({ body: p('') })))).toBe('There is no text in this file.')
+  })
+
+  it('a letter that is only a picture names the picture', async () => {
+    const parts = unzipSync(wordFile({ body: p('') }))
+    const text = await officeToMarkdown(given('scan.docx', zipSync({ ...parts, 'word/media/image1.png': new Uint8Array(9) })))
+    expect(text).toBe('There is no text in this file. It holds pictures (the file is a zip archive): word/media/image1.png')
+  })
+})
+
+describe('textOfFile', () => {
+  const fixtures = join(import.meta.dir, '../../../file-readers/src/__tests__/fixtures')
+  const as = (from: string, name: string) => {
+    writeFileSync(join(dir, name), readFileSync(join(fixtures, from)))
+    return join(dir, name)
+  }
+
+  it.each([
+    ['old-office/terms.odt', 'terms.odt', '| Team | 2 days | Weekdays only. / Not on public holidays. |'],
+    ['old-office/terms.rtf', 'terms.RTF', '| Team | 2 days | Weekdays only. / Not on public holidays. |'],
+    ['old-office/roadmap.odp', 'roadmap.odp', 'Quarter two: audit export to object storage'],
+    ['old-office/rates.ods', 'rates.ods', '| 3 | Spain | 300 | 250 | 600 |'],
+    ['excel-notes.xlsx', 'notes.xlsm', '- Rates!B2: Is this per month? [Reply: Yes, @someone asked for it]'],
+    ['word-comments.docx', 'answers.docm', '[Comment 1: Operations says 5 days, not 2]'],
+    ['flow.pptx', 'flow.potx', '- In stock? -> [no] -> Order from the supplier'],
+    ['flow.vsdx', 'flow.vsdx', '- In stock? -> [no] -> Order from the supplier'],
+    ['locked/protected-against-changes.xlsx', 'prices.xlsx', '| 3 | Team | 4711 | 50 |'],
+  ])('%s', async (from, name, line) => {
+    expect(isReadHere(name)).toBe(true)
+    expect(await textOfFile(as(from, name))).toContain(line)
+  })
+
+  it('a workbook in the packed format', async () => {
+    const book = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Plan', 'Price'], ['Team', 4711]]), 'Prices')
+    writeFileSync(join(dir, 'prices.xlsb'), XLSX.write(book, { type: 'buffer', bookType: 'xlsb' }) as Buffer)
+    expect(await textOfFile(join(dir, 'prices.xlsb'))).toContain('| 2 | Team | 4711 |')
+  })
+
+  it('an email says who wrote to whom, with what, and its files can be taken out', async () => {
+    const path = join(dir, 'order.eml')
+    writeFileSync(path, ['From: Rosa Winter <rosa@hill.test>', 'To: ben@lake.test', 'Subject: Prices', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary=b', '', '--b', 'Content-Type: text/plain; charset=iso-8859-1', 'Content-Transfer-Encoding: quoted-printable', '', 'Gr=FC=DFe', '--b', 'Content-Type: text/csv', 'Content-Disposition: attachment; filename="prices.csv"', 'Content-Transfer-Encoding: base64', '', Buffer.from('a;b').toString('base64'), '--b--', ''].join('\r\n'))
+    const text = await textOfFile(path)
+    expect(text).toContain('rosa@hill.test')
+    expect(text).toContain('- Attached: prices.csv')
+    expect(text).toContain('Grüße')
+    expect((await filesInMail(path)).map(({ name, bytes }) => [name, Buffer.from(bytes).toString()])).toEqual([['prices.csv', 'a;b']])
+    expect(await filesInMail(as('old-office/terms.odt', 'no mail.odt'))).toEqual([])
+  })
+
+  it('one that cannot be read is no reason to refuse a file that Office did not write, a password is', async () => {
+    writeFileSync(join(dir, 'broken.odt'), 'not an office file')
+    expect(await textOfFile(join(dir, 'broken.odt'))).toBeNull()
+    for (const name of ['letter.odt', 'letter.docx', 'pricing.xls', 'roadmap.pptx']) {
+      expect(await textOfFile(as(`locked/${name}`, name)).catch((e: unknown) => e)).toEqual(new OfficeTextError('it is protected with a password'))
+    }
   })
 })

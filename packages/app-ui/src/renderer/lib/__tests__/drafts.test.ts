@@ -125,6 +125,16 @@ describe('attachmentFromContentRef', () => {
     })
   })
 
+  it('a text that has its bytes is kept once, and comes back as it was', () => {
+    const text = 'Zeile für Zeile\n'
+    const given: FileAttachment = { type: 'text', path: 'log.txt', name: 'log.txt', mimeType: 'text/plain', size: 17, base64: Buffer.from(text).toString('base64'), text }
+    const ref = toDraftRef(given)!
+    expect(ref.content).not.toHaveProperty('text')
+    expect(attachmentFromContentRef(ref)).toMatchObject(given)
+    // one that an older app kept
+    expect(attachmentFromContentRef({ ...ref, content: { ...ref.content!, text: 'as it was' } })!.text).toBe('as it was')
+  })
+
   it('returns null for refs without content (Track P case — caller must use RPC instead)', () => {
     const restored = attachmentFromContentRef({ path: '/Users/me/a.png', name: 'a.png' })
     expect(restored).toBeNull()

@@ -9,7 +9,8 @@
  * is dropped.
  *
  * Ack: `registeredChannels` keeps the channels the policy allows for this connection's role, and `maxMessageBytes`
- * is the smaller of the runner's and GATEWAY_MAX_MESSAGE_BYTES. `member` names the connection's person and their role:
+ * is the smaller of the runner's and GATEWAY_MAX_MESSAGE_BYTES. `maxBytesPerSecond` is GATEWAY_BYTES_PER_SECOND: the app
+ * waits with a large message instead of being closed 4105. `member` names the connection's person and their role:
  * the desktop app (HND-05) has no page around it that knows them, and needs both to tell the person's own messages,
  * empty chats and returned words from a colleague's.
  */
@@ -85,12 +86,13 @@ export function rewriteHandshake(envelope: Envelope, runnerToken: string, allowe
 }
 
 /** The runner's `handshake_ack` as the browser gets it (see the module comment). */
-export function filterHandshakeAck(ack: Envelope, member: ConnectionMember & PersonPlace, gatewayMaxMessageBytes: number, table?: ChannelTable): string {
+export function filterHandshakeAck(ack: Envelope, member: ConnectionMember & PersonPlace, { maxMessageBytes: gatewayMaxMessageBytes, bytesPerSecond }: { maxMessageBytes: number; bytesPerSecond: number }, table?: ChannelTable): string {
   const runnerMax = typeof ack.maxMessageBytes === 'number' && Number.isFinite(ack.maxMessageBytes) && ack.maxMessageBytes > 0 ? ack.maxMessageBytes : gatewayMaxMessageBytes
   return JSON.stringify({
     ...ack,
     registeredChannels: filterRegisteredChannels(ack.registeredChannels, member, table),
     maxMessageBytes: Math.min(runnerMax, gatewayMaxMessageBytes),
+    maxBytesPerSecond: bytesPerSecond,
     member,
   })
 }

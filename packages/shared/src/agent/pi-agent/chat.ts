@@ -20,6 +20,7 @@ import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
 import { delegatedTurnsLeft } from '../session-scoped-tool-callback-registry.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
+import { aboutAttached } from '../../utils/attached-file.ts'
 import { messageRulesOf } from '../../message-rules/index.ts'
 import { SMALL_CONTEXT_WINDOW } from '../../mcp-config/tool-settings.ts'
 import { chatContextWindow } from './subprocess.ts'
@@ -226,23 +227,16 @@ export async function* chatImpl(
     const attachmentParts: string[] = [];
     const images: Array<{ type: string; data: string; mimeType: string }> = [];
     for (const att of attachments || []) {
-      if (att.mimeType?.startsWith('image/') && att.base64) {
+      const isImage = att.mimeType?.startsWith('image/') === true;
+      if (isImage && att.base64) {
         images.push({
           type: 'image',
           data: att.base64,
           mimeType: att.mimeType,
         });
-      } else if (att.mimeType?.startsWith('image/') && (att.storedPath || att.path)) {
-        attachmentParts.push(`[Attached image: ${att.name}]\n[Stored at: ${att.storedPath || att.path}]`);
-      } else if (att.mimeType === 'application/pdf' && att.storedPath) {
-        attachmentParts.push(`[Attached PDF: ${att.name}]\n[Stored at: ${att.storedPath}]`);
-      } else if (att.storedPath) {
-        let pathInfo = `[Attached file: ${att.name}]\n[Stored at: ${att.storedPath}]`;
-        if (att.markdownPath) {
-          pathInfo += `\n[Markdown version: ${att.markdownPath}]`;
-        }
-        attachmentParts.push(pathInfo);
       }
+      const about = aboutAttached(isImage && !att.storedPath && !att.base64 ? { ...att, storedPath: att.path } : att, { isShown: isImage && Boolean(att.base64) });
+      if (about) attachmentParts.push(about);
     }
 
     // System prompt carries only stable context (issue #862): the system block

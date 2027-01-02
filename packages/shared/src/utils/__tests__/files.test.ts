@@ -97,4 +97,18 @@ describe('readFileAttachment — audio fixture', () => {
     expect(att?.text).toBe('hello world')
     expect(att?.base64).toBeUndefined()
   })
+
+  test('a long log comes whole, and what is no text keeps its bytes', () => {
+    const dir = makeTmp()
+    const given = (name: string, bytes: string | Uint8Array) => {
+      writeFileSync(join(dir, name), bytes)
+      return readFileAttachment(join(dir, name))!
+    }
+    const long = 'line\n'.repeat(60_000) + 'the last one'
+    expect(given('long.log', long).text).toBe(long)
+    const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0, 0xff, 0xfe])
+    expect(given('files.zip', zip)).toMatchObject({ type: 'unknown', base64: Buffer.from(zip).toString('base64') })
+    const latin = Buffer.from('K\xf6ln', 'latin1')
+    expect(given('cities.csv', latin)).toMatchObject({ type: 'text', base64: latin.toString('base64') })
+  })
 })

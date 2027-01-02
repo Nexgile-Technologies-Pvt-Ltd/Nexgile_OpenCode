@@ -1,4 +1,5 @@
 export * from './async.ts';
+export { aboutAttached, type AttachedFile } from './attached-file.ts';
 export * from './debug.ts';
 export * from './files.ts';
 export * from './redaction.ts';

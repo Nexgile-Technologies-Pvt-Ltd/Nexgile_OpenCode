@@ -3,7 +3,7 @@
  * from before it, a Windows resource file in UTF-16). Pi's own tools take every file as UTF-8: the model reads `Pr�fung`,
  * and an edit of one line writes the whole file back with every such character lost.
  *
- * - `read` gives the text in the file's own character set, and names the set.
+ * - `read` gives the text in the file's own character set, and names the set. Of a file without text it says what it is and what reads it (`no-text.ts`).
  * - `edit` writes the file back in the set it was in. It refuses what would lose something: a character the set does not
  *   have, a file whose characters are broken already, and a file that is no text.
  * - `write` over such a file keeps the set too. Over any file it keeps the byte order mark and the Windows line endings,
@@ -27,6 +27,7 @@ import {
 import { isFileClosedToTools, isFolderClosedToTools, makeProjectFolder, readProjectFile, readProjectFolder, readProjectPieces, withProjectFile, writeProjectFile } from '../../../shared/src/agent/core/project-files.ts';
 import { isSandboxForced } from '../../../shared/src/sandbox/settings.ts';
 import { isWrittenByEditor } from '../through-editor.ts';
+import { aboutNoText, HEAD_BYTES, isNoText } from './no-text.ts';
 import type { SeenFiles } from './seen-files.ts';
 import { expandPath } from '../../../shared/src/utils/paths.ts';
 import { formLabel, missingCharacters, readTextBytes, writeTextBytes, type TextFileRead } from '../../../shared/src/utils/text-file.ts';
@@ -174,6 +175,7 @@ export function createTextReadTool(cwd: string, seen?: SeenFiles): ToolDefinitio
           readFile: async (path) => {
             const bytes = await bytesOf(path);
             looked = { path, bytes };
+            await refuseNoText(path, bytes);
             const read = bytes && readTextBytes(bytes);
             // Pi reads everything else itself: pictures, and large files as a stream
             if (!read || isPlainUtf8(read)) throw new NotOurs();
@@ -186,7 +188,7 @@ export function createTextReadTool(cwd: string, seen?: SeenFiles): ToolDefinitio
       try {
         result = isSeen(await own.execute(id, input, signal, onUpdate, ctx));
       } catch (error) {
-        if (found) throw error;
+        if (found || error instanceof NoText) throw error;
         return isSeen(await pi.execute(id, input, signal, onUpdate, ctx));
       }
       const note = `\n\n[The file is in ${formLabel(found!.form)}, not in UTF-8. The edit tool keeps that; a script has to name it.]`;
@@ -207,3 +209,23 @@ export function createFolderTool(cwd: string): ToolDefinition<any, any> {
 
 /** The file is one that Pi's own tool reads. */
 class NotOurs extends Error {}
+/** The file is none that this tool reads; the message says what does. */
+class NoText extends Error {}
+
+/** Throws `NoText`. `bytes`: null for a large file. A picture is shown by Pi's own tool. */
+async function refuseNoText(path: string, bytes: Buffer | null): Promise<void> {
+  const head = bytes?.subarray(0, HEAD_BYTES) ?? await beginningOf(path);
+  if (!isNoText(head) || await withProjectFile(path, detectSupportedImageMimeTypeFromFile, isFileClosedToTools)) return;
+  throw new NoText(aboutNoText(head, path, bytes?.length ?? (await stat(path)).size));
+}
+
+async function beginningOf(path: string): Promise<Buffer> {
+  const pieces: Buffer[] = [];
+  let length = 0;
+  for await (const piece of readProjectPieces(path, isFileClosedToTools)) {
+    pieces.push(Buffer.from(piece as Buffer));
+    length += (piece as Buffer).length;
+    if (length >= HEAD_BYTES) break;
+  }
+  return Buffer.concat(pieces).subarray(0, HEAD_BYTES);
+}

@@ -17,6 +17,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { RequestSpan } from '../../observability/tracing.ts'
 import type { WebSocketData } from '../../server.ts'
 import type { CameFrom } from '../address-lists/came-from.ts'
+import { BUN_WS_MAX_MESSAGE_BYTES } from '@nexgile/shared/protocol'
 import type { RunningRunner } from '../runners/index.ts'
 import type { ChannelTable, NotAllowed } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, GOING_AWAY, INTERNAL_ERROR, NORMAL_CLOSE } from './close-codes.ts'
@@ -61,8 +62,11 @@ export type GatewaySocket = ServerWebSocket<WebSocketData<GatewayData>>
 
 /** Browser messages kept while the runner connection opens. */
 export const CONNECTING_QUEUE_MAX = 64
-/** Bytes queued toward the runner before the connection is closed 4107 (the runner is not keeping up). */
-export const UPSTREAM_QUEUE_MAX_BYTES = 8 * 1024 * 1024
+/**
+ * Bytes queued toward the runner before the connection is closed 4107 (the runner is not keeping up). One message may be as large as
+ * GATEWAY_MAX_MESSAGE_BYTES, and all of it waits here at first: a file of 7 MB closed the connection while this was 8 MiB (#2305).
+ */
+export const UPSTREAM_QUEUE_MAX_BYTES = BUN_WS_MAX_MESSAGE_BYTES + 8 * 1024 * 1024
 /** One message in RELAY_SAMPLE has its relay time measured (`gateway_relay_latency_seconds`). */
 const RELAY_SAMPLE = 100
 /** OPS-04: task starts one connection waits on at once (`gateway_task_start_seconds`); more are not measured. */
@@ -574,7 +578,7 @@ export class GatewayConnection {
         this.state = 'open'
         this.reachedOpen = true
         this.ackAtMs = Date.now()
-        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, ...this.data.place }, this.ctx.config.maxMessageBytes, this.ctx.table))) return
+        if (!this.sendBrowser(filterHandshakeAck(env, { id: this.data.userId, ...this.data.place }, this.ctx.config, this.ctx.table))) return
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'handshake_ack' })
         this.ctx.opened(this)
         const queued = this.queue

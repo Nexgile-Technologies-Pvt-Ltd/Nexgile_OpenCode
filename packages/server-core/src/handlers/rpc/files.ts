@@ -1,19 +1,20 @@
 import { writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
-import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
+import { extname, isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
 import { randomUUID } from 'crypto'
 import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult, type FileStat, type OpenFileDialogOptions } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
-import { readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
+import { getMimeType, readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
 import { getSessionAttachmentsPath, validateSessionId } from '@nexgile/shared/sessions'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
-import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
+import { resizeImageForAPI, inspectImageBuffer } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { readAllowedAttachment, readAllowedFile } from '../allowed-files'
 import { findFiles } from '../../services/find-files'
-import { officeToMarkdown } from '../../services/office-markdown'
+import { filesInMail, isReadHere, textOfFile } from '../../services/office-markdown'
+import { pictureAsShown, shownKindOf } from '../../services/shown-picture'
 import { isHostEntry } from '../../services/explorer'
 import { previewOfficeFile, OfficePreviewError } from '../../services/office-preview'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -274,9 +275,11 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.GENERATE_THUMBNAIL, async (_ctx, base64: string, _mimeType: string): Promise<string | null> => {
     try {
       const buffer = Buffer.from(base64, 'base64')
-      const thumbBuffer = await deps.platform.imageProcessor.process(buffer, {
-        resize: { width: 200, height: 200 },
-        format: 'png',
+      const small = (picture: Buffer) => deps.platform.imageProcessor.process(picture, { resize: { width: 200, height: 200 }, format: 'png' })
+      const thumbBuffer = await small(buffer).catch(async (error: unknown) => {
+        const shown = await pictureAsShown(buffer)
+        if (!shown) throw error
+        return small(shown.bytes)
       })
       return thumbBuffer.toString('base64')
     } catch (error) {
@@ -326,38 +329,35 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       let wasResized = false
       let finalSize = attachment.size
       let resizedBase64: string | undefined
-      // May change below: HEIC/HEIF is transcoded to JPEG (nothing downstream can read HEIC).
+      // May change below: a picture that no model and no page shows becomes one that they do
       let finalMimeType = attachment.mimeType
+      let finalType = attachment.type
+      let originalPath: string | undefined
+      let inside: string[] | undefined
 
       // 1. Save the file (with image validation and resizing)
       if (attachment.base64) {
         // Images, PDFs, Office files - decode from base64
-        let decoded: Buffer = Buffer.from(attachment.base64, 'base64')
+        const given: Buffer = Buffer.from(attachment.base64, 'base64')
+        let decoded = given
         // Validate decoded size matches expected (allow small variance for encoding overhead)
         if (Math.abs(decoded.length - attachment.size) > 100) {
           throw new Error(`Attachment corrupted: size mismatch (expected ${attachment.size}, got ${decoded.length})`)
         }
 
+        const shown = attachment.type === 'image' ? await pictureAsShown(given) : null
+        if (attachment.type === 'image' && !shown) {
+          if (/^image\/(?:png|jpeg|gif|webp|hei[cf])$/.test(attachment.mimeType)) throw new Error('it is damaged, or not the kind of file its name says')
+          // A picture that nothing here can show, such as the icons of macOS: the agent gets it as it gets any other file
+          finalType = 'unknown'
+          finalMimeType = 'application/octet-stream'
+        }
+
         // For images: validate and resize if needed for Claude API compatibility
-        if (attachment.type === 'image') {
-          // HEIC/HEIF (iOS photos/screenshots) can't be decoded by Chromium, the
-          // model API, or our thumbnailer — transcode to JPEG up front so every
-          // downstream step (validate, resize, thumbnail, upload) sees plain JPEG.
-          if (isHeicMime(attachment.mimeType) || isHeicBuffer(decoded)) {
-            try {
-              decoded = await decodeHeicToJpeg(decoded)
-            } catch (heicError) {
-              const reason = heicError instanceof Error ? heicError.message : String(heicError)
-              throw new Error(`Could not decode HEIC/HEIF image "${attachment.name}": ${reason}`)
-            }
-            finalMimeType = 'image/jpeg'
-            finalSize = decoded.length
-            resizedBase64 = decoded.toString('base64')
-            // Store with a .jpg name so re-reads and the agent's Read tool see JPEG.
-            const jpegName = `${safeName.replace(/\.[^.]+$/, '')}.jpg`
-            storedFileName = `${id}_${jpegName}`
-            storedPath = join(attachmentsDir, storedFileName)
-          }
+        if (shown) {
+          // HEIC of a telephone, a scan in TIFF, a logo in SVG: every step from here on (resize, preview, upload) sees what a model takes
+          decoded = shown.bytes
+          finalMimeType = shown.mimeType
 
           const imageInspection = await inspectImageBuffer(decoded, deps.platform.imageProcessor)
           const imageSize = imageInspection.status === 'ok'
@@ -443,13 +443,28 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
             }
 
             deps.platform.logger.info(`Image resized: ${attachment.size} -> ${finalSize} bytes (${Math.round((1 - finalSize / attachment.size) * 100)}% reduction)`)
-
-            // Store resized base64 to return to renderer
-            // This is used when sending to Claude API instead of original large base64
-            resizedBase64 = decoded.toString('base64')
           }
         }
 
+        if (!decoded.equals(given)) {
+          // What is shown says in its name what it is now, and the file lies beside it as it was given: the agent puts that one into the project
+          finalMimeType = shownKindOf(decoded) ?? finalMimeType
+          finalSize = decoded.length
+          resizedBase64 = decoded.toString('base64')
+          originalPath = join(attachmentsDir, `${id}_original_${safeName}`)
+          const stem = safeName.replace(/\.[^.]+$/, '')
+          const ending = getMimeType(safeName) === finalMimeType ? extname(safeName) : `.${finalMimeType === 'image/jpeg' ? 'jpg' : finalMimeType.slice('image/'.length)}`
+          storedFileName = `${id}_${stem}${ending}`
+          storedPath = join(attachmentsDir, storedFileName)
+          await writeFile(originalPath, given)
+          filesToCleanup.push(originalPath)
+          for (const [at, page] of (shown?.morePages ?? []).entries()) {
+            const pagePath = join(attachmentsDir, `${id}_${stem}-page-${at + 2}.png`)
+            await writeFile(pagePath, page)
+            filesToCleanup.push(pagePath)
+            ;(inside ??= []).push(pagePath)
+          }
+        }
         await writeFile(storedPath, decoded)
         filesToCleanup.push(storedPath)
       } else if (attachment.text) {
@@ -480,22 +495,30 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
         deps.platform.logger.info('Thumbnail generation failed (using fallback):', thumbError instanceof Error ? thumbError.message : thumbError)
       }
 
-      // 3. Convert Office files to markdown (for sending to Claude)
-      // This is required for Office files - Claude can't read raw Office binary
+      // 3. The text of what a model cannot read itself: Office files, emails, rich text, files of LibreOffice, drawings
       let markdownPath: string | undefined
-      if (attachment.type === 'office') {
-        const mdFileName = `${id}_${safeName}.md`
-        const mdPath = join(attachmentsDir, mdFileName)
+      if (attachment.type === 'office' || isReadHere(safeName)) {
         try {
-          await writeFile(mdPath, await officeToMarkdown(storedPath), 'utf-8')
-          markdownPath = mdPath
-          filesToCleanup.push(mdPath)
-          deps.platform.logger.info(`Converted Office file to markdown: ${mdPath}`)
+          const markdown = await textOfFile(storedPath)
+          if (markdown !== null) {
+            markdownPath = join(attachmentsDir, `${id}_${safeName}.md`)
+            await writeFile(markdownPath, markdown, 'utf-8')
+            filesToCleanup.push(markdownPath)
+          } else {
+            deps.platform.logger.info('No text found in an attached file, the agent gets it as it is:', extname(safeName))
+          }
         } catch (convertError) {
           // The agent cannot read the file itself, so one without its text is not sent, and the person is told why
-          const errorMsg = convertError instanceof Error ? convertError.message : String(convertError)
-          deps.platform.logger.error('Office to markdown conversion failed:', errorMsg)
+          deps.platform.logger.error('Reading the text of an attached file failed:', convertError instanceof Error ? convertError.message : String(convertError))
           throw convertError
+        }
+        if (markdownPath) {
+          for (const [at, { name, bytes }] of (await filesInMail(storedPath)).entries()) {
+            const path = join(attachmentsDir, `${id}_attached-${at + 1}_${sanitizeFilename(name)}`)
+            await writeFile(path, bytes)
+            filesToCleanup.push(path)
+            ;(inside ??= []).push(path)
+          }
         }
       }
 
@@ -504,17 +527,20 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       // Include resizedBase64 so renderer uses the resized/normalized image for Claude API
       return {
         id,
-        type: attachment.type,
+        type: finalType,
         name: attachment.name,
         mimeType: finalMimeType, // May differ from input (HEIC/HEIF normalized to JPEG)
         size: finalSize, // Use final size (may differ if resized)
         originalSize: wasResized ? attachment.size : undefined, // Track original if resized
         storedPath,
+        originalPath,
+        inside,
         thumbnailPath,
         thumbnailBase64,
         markdownPath,
         wasResized,
         resizedBase64, // Set when image was resized or format-normalized (HEIC→JPEG); used for Claude API
+        holdsContent: true,
       }
     } catch (error) {
       // Clean up any files we've written before the error

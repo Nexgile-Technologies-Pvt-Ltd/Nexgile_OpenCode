@@ -18,6 +18,7 @@ import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { AgentEvent } from '@nexgile/shared/agent'
+import { aboutAttached } from '@nexgile/shared/utils/attached-file'
 import type { ManagedSession } from './managed-session'
 import { processIsGone, thisProcess, type ProcessMark, type ProcessProbe } from './process-mark'
 import { outsideNoteOf } from './turn-helpers'
@@ -161,7 +162,7 @@ function stoppedNote(missed: Message[]): string | null {
 }
 
 function inFull(m: Message): string {
-  const files = (m.attachments ?? []).map(file => `[Attached file: ${file.name}]\n[Stored at: ${file.storedPath}]`)
+  const files = (m.attachments ?? []).flatMap(file => aboutAttached({ ...file, mimeType: undefined }) ?? [])
   const note = outsideNoteOf(m)
   return [
     '<earlier_message>',

@@ -47,12 +47,12 @@ import type {
   SessionCheckpointFile,
 } from '@nexgile/shared/protocol'
 import { generateMessageId, type Message, type MessageAuthor } from '@nexgile/core/types'
-import type { FileAttachment } from '@nexgile/shared/protocol'
-import { readStoredAttachment } from '../../handlers/allowed-files'
 import { sessionLog } from './runtime'
 import { getClaudeTurnAnchor, getPiTurnAnchor, isClaudeMessageUuid } from './turn-anchors'
 import { findPiCutBeforePrompt } from './pi-session-cut'
+import { filesOf } from './stored-files'
 import type { ManagedSession } from './managed-session'
+import { isStoredFileThere } from '../../handlers/allowed-files'
 import { assertPersonsPrompt } from '../persons-prompt'
 import type { SessionManager } from '../SessionManager'
 import { writeProjectFile } from '@nexgile/shared/agent/project-files'
@@ -333,13 +333,11 @@ export async function editCheckpointMessage(this: SessionManager, sessionId: str
   // A reply stays a reply to the same message once edited
   const replyTo = original?.replyTo
   const outcome = await restoreCheckpoint.call(this, sessionId, messageId, { prompt: false, stopReply: true })
-  const files = (await Promise.all(stored.map(async ({ storedPath, name }): Promise<FileAttachment[]> => {
-    const file = await readStoredAttachment(storedPath)
-    return file ? [{ ...file, name }] : []
-  }))).flat()
-  if (files.length < stored.length) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${stored.length - files.length} attachment(s) could not be read again`)
+  const there = await Promise.all(stored.map(({ storedPath }) => isStoredFileThere(storedPath)))
+  const files = filesOf(stored.filter((_, at) => there[at]))
+  if (there.includes(false)) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${there.filter(one => !one).length} attachment(s) could not be read again`)
   const options = replyTo || author ? { ...(replyTo ? { replyTo } : {}), ...(author ? { author } : {}) } : undefined
-  void this.sendMessage(sessionId, words, files.length ? files : undefined, files.length ? stored : undefined, options).catch(error =>
+  void this.sendMessage(sessionId, words, files, files && stored, options).catch(error =>
     sessionLog.error(`Edit of ${messageId} in ${sessionId}: the edited message failed to send:`, error))
   return outcome
 }

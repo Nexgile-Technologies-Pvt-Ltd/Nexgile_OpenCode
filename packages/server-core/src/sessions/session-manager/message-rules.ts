@@ -15,6 +15,7 @@ import { type AskAboutText, ASKED_FOR_MS, type LookedAt, type MessageRulesInForc
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import type { FileAttachment } from '@nexgile/shared/utils/files'
+import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { isRefused, namesOf, refusalOf, underRules } from '../../message-rules/words'
 import type { SessionManager } from '../SessionManager'
 import { isBackgroundSubtask } from './delegation'
@@ -181,7 +182,7 @@ async function lookAtFiles(rules: MessageRulesInForce, managed: ManagedSession, 
       if ((one.storedPath ?? one.name) !== key) return one
       const next = { ...one, name: ofName.text }
       if (instead === null) return 'text' in next && next.text ? { ...next, text: ofText.text } : next
-      const { markdownPath: _, base64: __, thumbnailBase64: ___, thumbnailPath: ____, resizedBase64: _____, ...rest } = next as T & StoredAttachment & FileAttachment
+      const { markdownPath: _, base64: __, thumbnailBase64: ___, thumbnailPath: ____, resizedBase64: _____, originalPath: ______, inside: _______, ...rest } = next as T & StoredAttachment & FileAttachment
       const storedPath = one.storedPath ? putBeside(managed, one.storedPath, instead) : undefined
       return { ...rest, type: 'text', mimeType: 'text/plain', size: Buffer.byteLength(instead), ...(storedPath && { storedPath, path: storedPath }), ...('text' in next && { text: instead }) } as unknown as T
     }
@@ -197,17 +198,26 @@ function textOf({ type, text, storedPath, markdownPath }: { type: string; text?:
   const path = markdownPath ?? (type === 'text' || type === 'unknown' ? storedPath : undefined)
   if (!path || isClosedInCloud(path)) return ''
   try {
-    const bytes = Buffer.alloc(Math.min(statSync(path).size, MOST_OF_A_FILE))
+    // A text that somebody gave is looked at whole: what a service changes in it takes its place
+    const { size } = statSync(path)
+    const bytes = Buffer.alloc(type === 'text' ? size : Math.min(size, MOST_OF_A_FILE))
     const file = openSync(path, 'r')
     try {
       readSync(file, bytes, 0, bytes.length, 0)
     } finally {
       closeSync(file)
     }
-    return bytes.subarray(0, 8_000).includes(0) ? '' : bytes.toString('utf8')
+    // also one that a spreadsheet saved in UTF-16, or an older program in the letters of its country
+    return readTextBytes(bytes.length < size ? wholeLines(bytes) : bytes)?.text ?? ''
   } catch {
     return ''
   }
+}
+
+/** Half a letter at the end would say that it is in another character set. */
+function wholeLines(bytes: Buffer): Buffer {
+  const end = bytes.lastIndexOf(0x0a)
+  return end < 0 ? bytes : bytes.subarray(0, bytes.subarray(0, 8_000).includes(0) ? end - (end % 2) : end)
 }
 
 const insteadOf = (path: string): string => `${path}.looked-at.txt`
@@ -221,10 +231,10 @@ function putBeside(managed: ManagedSession, path: string, text: string): string 
 
 /** The copy that the chat had of a file which it may not keep goes. */
 export function dropGivenFiles(managed: ManagedSession, given: MessageWords, kept: MessageWords): void {
-  const stay = new Set([...(kept.attachments ?? []), ...(kept.storedAttachments ?? [])].flatMap(({ storedPath, markdownPath }) => [storedPath, markdownPath]))
-  for (const { storedPath, markdownPath, ...one } of [...(given.attachments ?? []), ...(given.storedAttachments ?? [])]) {
+  const stay = new Set([...(kept.attachments ?? []), ...(kept.storedAttachments ?? [])].flatMap(({ storedPath, markdownPath, originalPath, inside = [] }) => [storedPath, markdownPath, originalPath, ...inside]))
+  for (const { storedPath, markdownPath, originalPath, inside = [], ...one } of [...(given.attachments ?? []), ...(given.storedAttachments ?? [])]) {
     const { thumbnailPath } = one as { thumbnailPath?: string }
-    for (const path of [storedPath, markdownPath, ...(storedPath && !stay.has(storedPath) ? [thumbnailPath] : [])]) if (path && !stay.has(path) && isOfChat(managed, path)) rmSync(path, { force: true })
+    for (const path of [storedPath, markdownPath, originalPath, ...inside, ...(storedPath && !stay.has(storedPath) ? [thumbnailPath] : [])]) if (path && !stay.has(path) && isOfChat(managed, path)) rmSync(path, { force: true })
   }
 }
 

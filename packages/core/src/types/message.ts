@@ -245,12 +245,16 @@ export interface StoredAttachment {
   mimeType: string;
   size: number;                  // Final size (after any resize)
   originalSize?: number;         // Original size before resize (if applicable)
-  storedPath: string;            // Full path to copied file on disk
+  storedPath: string;            // Full path to copied file on disk: what a model is shown, where that is not the file itself
+  originalPath?: string;         // The file as it was given, where storedPath holds a smaller copy or a picture of it
+  inside?: string[];             // What is in it beside what storedPath shows: pictures of the further pages of a scan, the files attached to an email
   thumbnailPath?: string;        // Path to OS-generated thumbnail (images/PDFs/Office)
   thumbnailBase64?: string;      // Base64-encoded thumbnail PNG (for renderer display)
   markdownPath?: string;         // For Office files: converted markdown for Claude
   wasResized?: boolean;          // True if image was auto-resized for Claude API limits
   resizedBase64?: string;        // Base64 of resized image (only when wasResized=true, for Claude API)
+  /** From `storeAttachment` alone: the message need not bring the bytes again, they are read from `storedPath` (`toSend` of the protocol). */
+  holdsContent?: true;
 }
 
 /** What the organisation's rules for what goes to a model did with a message or with what a tool answered (CTL-13). */

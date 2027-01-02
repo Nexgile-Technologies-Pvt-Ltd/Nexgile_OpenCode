@@ -37,6 +37,21 @@ describe("the agent's file tools on a file that is not UTF-8", () => {
     await expect(read({ path: 'messages.properties', offset: 90 })).rejects.toThrow('beyond end of file');
   });
 
+  test('read says what a file without text is, and what reads it, in place of broken signs', async () => {
+    const no = async (name: string, bytes: Buffer | string) => {
+      file(name, Buffer.from(bytes as Buffer));
+      return read({ path: name }).then(text => `READ ${text}`, (error: Error) => error.message.replaceAll(`${root}/`, ''));
+    };
+    expect(await no("bill's.pdf", '%PDF-1.7\n1 0 obj')).toContain("it is a PDF file (16 bytes). To see what is in it, use the bash tool: pdf-tool extract 'bill'\\''s.pdf'");
+    expect(await no('plan.xlsm', 'PK\x03\x04\0\0')).toContain("it is an Excel file (6 bytes). To see what is in it, use the bash tool: markitdown 'plan.xlsm'");
+    expect(await no('site.zip', 'PK\x03\x04\0\0')).toContain("unzip -l 'site.zip'");
+    expect(await no('data.bin', Buffer.alloc(2048, 7).fill(0, 9, 10))).toBe("data.bin has no lines of text to read: it is a file of bytes (2 KB). The bash tool can look for words in it: strings 'data.bin' | head");
+    // also one that is too large to look into as a whole
+    expect(await no('shop.db', Buffer.concat([Buffer.from('SQLite format 3\0'), Buffer.alloc(6 * 1024 * 1024)]))).toContain('it is an SQLite database (6.0 MB)');
+    expect(await no('long.log', 'line\n'.repeat(1_200_000))).toStartWith('READ line\n');
+    expect(await no('wide.txt', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('größer', 'utf16le')]))).toStartWith('READ größer');
+  });
+
   test('edit changes only what it was asked to', async () => {
     const bytes = file('labels.properties', latin('a=Pr\xfcfung\r\nb=Gr\xf6\xdfe\r\nc=x\r\n'));
     await edit('labels.properties', 'c=x', 'c=Höhe');

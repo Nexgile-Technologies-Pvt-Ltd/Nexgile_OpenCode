@@ -17,6 +17,8 @@ import type { SendMessageKey } from '../lib/send-key'
 export type ImageContextAction = 'open-tab' | 'add-to-chat' | 'copy' | 'reveal' | 'download'
 export interface ImageContextSource {
   filePath?: string
+  /** The file as it was given, where `filePath` is a smaller copy or a picture of it: this one is downloaded and shown in its folder */
+  originalPath?: string
   src?: string
   name: string
 }

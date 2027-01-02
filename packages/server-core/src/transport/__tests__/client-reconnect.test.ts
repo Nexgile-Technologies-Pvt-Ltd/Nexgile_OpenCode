@@ -27,10 +27,10 @@ class FakeSocket {
     this.readyState = 3
   }
   /** Opens and answers the client's handshake, as a server that accepts it. */
-  accept(clientId: string): void {
+  accept(clientId: string, limits: { maxMessageBytes?: number; maxBytesPerSecond?: number } = {}): void {
     this.readyState = 1
     this.onopen?.()
-    this.onmessage?.({ data: JSON.stringify({ id: 'ack', type: 'handshake_ack', clientId }) })
+    this.onmessage?.({ data: JSON.stringify({ id: 'ack', type: 'handshake_ack', clientId, ...limits }) })
   }
   /** The server closes it with `code`. */
   closedBy(code: number, reason = ''): void {
@@ -172,6 +172,63 @@ describe('requestPace', () => {
     expect(sent()).toEqual(['a', 'b'])
     await Bun.sleep(60)
     expect(sent()).toEqual(['a', 'b', 'c', 'd'])
+  })
+})
+
+describe('WsRpcClient at a server that closes a connection which sends too much at once (#2305)', () => {
+  const sentBy = (socket: FakeSocket) => socket.sent.map(text => JSON.parse(text) as { type: string; channel?: string }).filter(m => m.type === 'request').map(m => m.channel)
+
+  test('large messages wait their turn, and what is asked after them comes after them', async () => {
+    const c = client()
+    c.connect()
+    const socket = FakeSocket.made[0]!
+    // 90 % of it is used: 9,000 bytes at once, then 90 in each hundredth of a second
+    socket.accept('c1', { maxMessageBytes: 10_000, maxBytesPerSecond: 9_000 })
+    void c.invoke('first', 'x'.repeat(8_000)).catch(() => {})
+    void c.invoke('second', 'x'.repeat(1_500)).catch(() => {})
+    void c.invoke('small').catch(() => {})
+    await Bun.sleep(1)
+    expect(sentBy(socket)).toEqual(['first'])
+    await Bun.sleep(150)
+    expect(sentBy(socket)).toEqual(['first', 'second', 'small'])
+  })
+
+  test('a server that says nothing of it gets everything at once', async () => {
+    const c = client()
+    c.connect()
+    const socket = FakeSocket.made[0]!
+    socket.accept('c1', { maxMessageBytes: 1_000_000 })
+    for (const channel of ['a', 'b', 'c']) void c.invoke(channel, 'x'.repeat(900_000)).catch(() => {})
+    await Bun.sleep(1)
+    expect(sentBy(socket)).toEqual(['a', 'b', 'c'])
+  })
+
+  test('the next connection counts anew, and a call that waited when the line broke says so', async () => {
+    const c = client()
+    c.connect()
+    FakeSocket.made[0]!.accept('c1', { maxMessageBytes: 10_000, maxBytesPerSecond: 1_000 })
+    void c.invoke('first', 'x'.repeat(8_000)).catch(() => {})
+    const waits = c.invoke('second', 'x'.repeat(1_200)).then(() => 'sent', (error: Error) => error.message)
+    FakeSocket.made[0]!.closedBy(1006)
+    await Bun.sleep(60)
+    const next = FakeSocket.made.at(-1)!
+    next.accept('c2', { maxMessageBytes: 10_000, maxBytesPerSecond: 1_000 })
+    void c.invoke('third', 'x'.repeat(8_000)).catch(() => {})
+    await Bun.sleep(1)
+    expect(sentBy(next)).toContain('third')
+    c.destroy()
+    expect(await waits).toMatch(/connect|destroyed/i)
+  })
+
+  test('a call is given the time that its bytes need, and no small one more than it had', async () => {
+    const c = new WsRpcClient('ws://127.0.0.1:1/rpc', { requestTimeout: 30 })
+    clients.push(c)
+    c.connect()
+    FakeSocket.made[0]!.accept('c1', { maxMessageBytes: 16 * 1024 * 1024 })
+    const said = (call: Promise<unknown>) => call.then(() => 'answered', (error: Error) => error.message)
+    const large = said(c.invoke('large', 'x'.repeat(200_000)))
+    expect(await said(c.invoke('small'))).toContain('small (30ms)')
+    expect(await Promise.race([large, Bun.sleep(100).then(() => 'still waits')])).toBe('still waits')
   })
 })
 

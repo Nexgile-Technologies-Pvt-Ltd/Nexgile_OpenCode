@@ -65,6 +65,8 @@ export interface MessageEnvelope {
   serverVersion?: string
   /** Largest message the server accepts, in bytes (handshake_ack); a bigger one closes the connection. See message-limits.ts. */
   maxMessageBytes?: number
+  /** How many bytes a second one connection may send over time (handshake_ack); one that sends more is closed. Absent: no such limit. */
+  maxBytesPerSecond?: number
   /**
    * Whose connection this is and what their role in the workspace allows, sent in handshake_ack by the runner gateway of
    * a workspace that several people share. Absent on this computer's own server and from an older gateway.

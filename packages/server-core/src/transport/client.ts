@@ -94,7 +94,7 @@ export interface RequestPace {
   burst: number
 }
 
-/** Gives each call its turn: 0 while the burst lasts, then one every 1/`perSecond` seconds, in the order asked. */
+/** Gives each call its turn: 0 while the burst lasts, then one every 1/`perSecond` seconds, in the order asked. With a `cost` it counts that, such as bytes. */
 export class RequestPacer {
   private tokens: number
   private at: number
@@ -105,14 +105,19 @@ export class RequestPacer {
   }
 
   /** How long (ms) the next call waits. Its place is taken: the one after it comes later. */
-  turn(): number {
+  turn(cost = 1): number {
     const at = this.now()
     this.tokens = Math.min(this.pace.burst, this.tokens + (Math.max(0, at - this.at) / 1000) * this.pace.perSecond)
     this.at = at
-    this.tokens -= 1
+    this.tokens -= cost
     return this.tokens >= 0 ? 0 : Math.ceil((-this.tokens / this.pace.perSecond) * 1000)
   }
 }
+
+/** Below what the server allows: what was sent apart may arrive closer together. */
+const PART_OF_THE_PACE = 0.9
+/** The slowest line that a call waits for: a file of 11 MB over a weak mobile line takes minutes, and it is on its way. */
+const SLOWEST_LINE_BYTES_PER_SECOND = 64 * 1024
 
 export interface WsRpcClientOptions {
   /** Workspace ID sent on handshake. */
@@ -219,6 +224,8 @@ export class WsRpcClient implements RpcClient {
   private readonly clientCapabilities: string[]
   private readonly requestTimeout: number
   private readonly pacer: RequestPacer | null
+  /** In bytes, for a server that closes a connection which sends more a second than it says in its handshake. */
+  private bytePacer: RequestPacer | null = null
   private readonly maxReconnectDelay: number
   private readonly autoReconnect: boolean
   private readonly connectTimeout: number
@@ -268,31 +275,31 @@ export class WsRpcClient implements RpcClient {
       await this.ensureConnected(channel)
     }
 
+    const id = crypto.randomUUID()
+    const data = serializeEnvelope({ id, type: 'request', channel, args })
+    // The server ends the connection on a message over its limit, which fails every call in flight with "connection
+    // lost": say what is wrong with this one instead. A server that names no limit is not second-guessed.
+    const limit = this.connectionState.maxMessageBytes
+    const bytes = limit === undefined ? data.length : encodedBytes(data, limit)
+    if (limit !== undefined && bytes > limit) {
+      throw new CodedError('TRANSFER_TOO_LARGE',
+        `This is too large to send: one message can carry ${formatAttachmentBytes(limit)}.`, { size: bytes, limit })
+    }
+    const hold = this.bytePacer?.turn(bytes) ?? 0
+    if (hold > 0) {
+      await new Promise(resolve => setTimeout(resolve, hold))
+      await this.ensureConnected(channel)
+    }
+
     return await new Promise((resolve, reject) => {
       if (!this.connected || !this.ws) {
         reject(new Error(`Not connected (channel: ${channel})`))
         return
       }
 
-      const id = crypto.randomUUID()
-      const envelope: MessageEnvelope = {
-        id,
-        type: 'request',
-        channel,
-        args,
-      }
-      const data = serializeEnvelope(envelope)
-      // The server ends the connection on a message over its limit, which fails every call in flight with "connection
-      // lost": say what is wrong with this one instead. A server that names no limit is not second-guessed.
-      const limit = this.connectionState.maxMessageBytes
-      const bytes = limit === undefined ? 0 : encodedBytes(data, limit)
-      if (limit !== undefined && bytes > limit) {
-        reject(new CodedError('TRANSFER_TOO_LARGE',
-          `This is too large to send: one message can carry ${formatAttachmentBytes(limit)}.`, { size: bytes, limit }))
-        return
-      }
-
-      const timeoutMs = requestTimeoutMs(channel, args, this.requestTimeout)
+      // What is on its way before it takes its time too
+      const onTheLine = Math.floor((bytes + (this.ws.bufferedAmount || 0)) / SLOWEST_LINE_BYTES_PER_SECOND)
+      const timeoutMs = requestTimeoutMs(channel, args, this.requestTimeout) + onTheLine * 1000
       const timeout = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`Request timeout: ${channel} (${timeoutMs}ms)`))
@@ -695,6 +702,11 @@ export class WsRpcClient implements RpcClient {
           clearTimeout(this.connectTimer)
           this.connectTimer = null
         }
+        // The server counts each connection anew
+        this.bytePacer = envelope.maxBytesPerSecond === undefined ? null : new RequestPacer({
+          perSecond: envelope.maxBytesPerSecond * PART_OF_THE_PACE,
+          burst: Math.max(envelope.maxBytesPerSecond, envelope.maxMessageBytes ?? 0) * PART_OF_THE_PACE,
+        })
         this.setConnectionState({
           status: 'connected',
           attempt: 0,

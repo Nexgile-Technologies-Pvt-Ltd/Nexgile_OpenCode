@@ -84,11 +84,20 @@ export async function readAllowedAttachment(filePath: string, additionalAllowedD
   }
 }
 
-/** An attachment again that a message has already: whoever sent the message said where its file is. Null when it is gone, or one that the runner keeps. */
+/** The file of a message that was sent, whose sender said where it is. Null when it is gone, or one that the runner keeps to itself. */
+const openStored = (storedPath: string) => openJudged(storedPath, (place) => {
+  if (isClosedInCloud(place)) throw new Error('Access denied')
+}).catch(() => null)
+
+export async function isStoredFileThere(storedPath: string): Promise<boolean> {
+  const file = await openStored(storedPath)
+  await file?.close()
+  return file !== null
+}
+
+/** An attachment again that a message has already. Null where there is none for it (`openStored`). */
 export async function readStoredAttachment(storedPath: string): Promise<FileAttachment | null> {
-  const file = await openJudged(storedPath, (place) => {
-    if (isClosedInCloud(place)) throw new Error('Access denied')
-  }).catch(() => null)
+  const file = await openStored(storedPath)
   if (!file) return null
   try {
     return readFileAttachment(storedPath, pathOf(file, storedPath))

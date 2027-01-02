@@ -84,6 +84,7 @@ import { beginTurnSecrets, turnSecretsNote } from './own-secrets'
 import { beginTurnGit, turnGitNote } from './person-git'
 import { printedAnswerNote } from './printed-answer'
 import { beginTurnShell } from './shell-env'
+import { filesOf, withContent } from './stored-files'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 import { showError, showWarning } from './turn-errors'
@@ -743,6 +744,9 @@ export async function sendAdmittedMessage(
   // CTL-13: what a rule asks about in these messages goes on as it was given, or it stays hidden
   if (!_isAuthRetry && !activationResend) ({ message, attachments, storedAttachments, options } = await askAboutMessages.call(this, managed, sentMessageIds, { message, attachments, storedAttachments, options }, () => (managed.stopEpoch ?? 0) !== turnStopEpoch))
 
+  // One that waited while the runner started again comes from its chat, which only keeps how its files are shown
+  attachments ??= filesOf(storedAttachments)
+
   // Store message/attachments for potential retry after auth refresh
   // (SDK subprocess caches token at startup, so if it expires mid-session,
   // we need to recreate the agent and retry the message)
@@ -990,7 +994,7 @@ export async function sendAdmittedMessage(
     const modelRoute = autoModelRoute ? await autoModelRoute : null
     if (modelRoute) messageBackendContext.resolvedModel = modelRoute.model
     const modelInputAttachments = filterAttachmentsForModelInput(
-      attachments,
+      await withContent(attachments),
       messageBackendContext.connection,
       messageBackendContext.resolvedModel,
     )

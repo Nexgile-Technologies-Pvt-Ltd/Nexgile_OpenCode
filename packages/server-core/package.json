@@ -68,6 +68,7 @@
     "@nexgile/agent-resources": "workspace:*",
     "@nexgile/code-graph": "workspace:*",
     "@nexgile/core": "workspace:*",
+    "@nexgile/file-readers": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/shared": "workspace:*",

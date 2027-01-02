@@ -561,11 +561,11 @@ export function UserMessageBubble({
                 className="shrink-0 cursor-pointer transition-opacity duration-micro ease-out-subtle hover:opacity-80 hover:duration-instant"
                 onClick={() => {
                   if (isImage && att.storedPath && onOpenImages) {
-                    const images = attachments!.filter(item => item.type === 'image' && item.storedPath)
-                    onOpenImages(
-                      images.map(item => ({ src: item.storedPath!, label: item.name })),
-                      images.indexOf(att),
-                    )
+                    // A scan of several pages is opened with all of them
+                    const pages = attachments!.flatMap(item => item.type === 'image' && item.storedPath
+                      ? [item.storedPath, ...(item.inside ?? [])].map((src, page, all) => ({ src, label: all.length > 1 ? `${item.name} · ${page + 1}/${all.length}` : item.name, item }))
+                      : [])
+                    onOpenImages(pages.map(({ src, label }) => ({ src, label })), pages.findIndex(({ item }) => item === att))
                   } else if (att.storedPath) {
                     onFileClick?.(att.storedPath)
                   }
@@ -574,7 +574,7 @@ export function UserMessageBubble({
               >
                 {isImage ? (
                   /* IMAGE: Square thumbnail only */
-                  <ImageContextMenu image={{ filePath: att.storedPath, name: att.name }}>
+                  <ImageContextMenu image={{ filePath: att.storedPath, originalPath: att.originalPath, name: att.name }}>
                   <div className="size-14 overflow-hidden rounded-md bg-raised shadow-elev-1">
                     {hasThumbnail ? (
                       <img

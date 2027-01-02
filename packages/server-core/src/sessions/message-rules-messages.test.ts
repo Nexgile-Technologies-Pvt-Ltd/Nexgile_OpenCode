@@ -304,6 +304,31 @@ describe('what a message brings along', () => {
     turns[0]!.end()
   })
 
+  it('with a file that is left out goes all that was made of it: the file as it was given, and its pages', async () => {
+    const { managed, turns } = chat('chat', { name: 'n' })
+    const fax = { ...file('fax.vault', 'secret stuff'), type: 'image' as const, mimeType: 'image/png', originalPath: file('original_fax.vault', 'secret stuff').storedPath, inside: [file('fax-page-2.png', 'secret stuff').storedPath] }
+    await sm.admitMessage('chat', 'read it', undefined, [fax])
+    await until(() => turns.length)
+    expect(await kept()).not.toContain('secret stuff')
+    const [shown] = managed.messages.at(-1)!.attachments!
+    expect([shown!.originalPath, shown!.inside]).toEqual([undefined, undefined])
+    expect(JSON.stringify(turns[0]!.attachments)).not.toContain('page-2')
+    expect([fax.storedPath, fax.originalPath, ...fax.inside].filter((path) => existsSync(path))).toEqual([])
+    turns[0]!.end()
+  })
+
+  it('a text is looked at whole, and in the letters in which it was saved', async () => {
+    const { managed, turns } = chat('chat', { name: 'n' })
+    const [wide, old, long] = [file('wide.csv', ''), file('old.txt', ''), file('long.log', '')]
+    writeFileSync(wide.storedPath, Buffer.from('\ufeffon the PLANET', 'utf16le'))
+    writeFileSync(old.storedPath, Buffer.from('\xfcber dem PLANET', 'latin1'))
+    writeFileSync(long.storedPath, `${'nothing in this line\n'.repeat(120_000)}on the PLANET`)
+    await sm.admitMessage('chat', 'read them', undefined, [wide, old, long])
+    await until(() => turns.length)
+    expect(managed.messages.at(-1)!.attachments!.map(({ storedPath }) => readFileSync(storedPath, 'utf8'))).toEqual(['[subject]', '[subject]', '[subject]'])
+    turns[0]!.end()
+  })
+
   it('a place that the runner keeps to itself is not read for a message that names it', async () => {
     const { managed, turns } = chat('chat', { name: 'n' })
     const saved = process.env.NEXGILE_SANDBOX_REQUIRED

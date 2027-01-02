@@ -42,10 +42,25 @@ export function sanitizeFilename(name: string): string {
     .replace(/\.{2,}/g, '.')
     // Remove leading/trailing dots and spaces (Windows issues)
     .replace(/^[.\s]+|[.\s]+$/g, '')
-    // Limit length (200 chars is safe for all filesystems)
-    .slice(0, 200)
+    // Limit length, keeping the ending: it says what kind of file it is
+    .replace(/^.*$/u, withinFolder)
     // Fallback if name is empty after sanitization
     || 'unnamed'
+}
+
+/** A name in a folder has at most 255 bytes, and a letter of Chinese has three. What is written in front of it and behind it needs room too. */
+const NAME_MAX_BYTES = 180
+function withinFolder(name: string): string {
+  if (Buffer.byteLength(name) <= NAME_MAX_BYTES) return name
+  const ending = /\.[A-Za-z0-9]{1,10}$/.exec(name)?.[0] ?? ''
+  let stem = ''
+  let room = NAME_MAX_BYTES - ending.length
+  for (const letter of name) {
+    room -= Buffer.byteLength(letter)
+    if (room < 0) break
+    stem += letter
+  }
+  return stem + ending
 }
 
 /**

@@ -61,13 +61,23 @@ right, above and below, with the size and the triangles. The workspace draws the
 colours. The file must lie in a folder of the chat or be uploaded, and the files that are kept from the agent (`.env`, keys,
 the ignore files) stay closed. The most is 100 MB and 2 million triangles. A model that sees no pictures gets the numbers.
 
-## An Office file in a chat
+## A file in a chat
 
-A Word, Excel or PowerPoint file attached to a message reaches the agent as text beside the file. An Excel workbook has each
-value in its column, with Excel's own letters and row numbers, so an answer can name the cell; an empty cell leaves its place
-empty, days and money read as Excel shows them, and an empty or hidden sheet says so. A table of a Word document stays a table.
-A PowerPoint deck has its slides in the order they are shown, with their tables and speaker notes. A `.doc` or `.ppt` (the older
-formats), a damaged file, one with a password and one without any text are not sent, and a warning in the chat says why.
+The agent gets each file of a message in a folder of its chat, just as it was given, with its path. What a model cannot read itself gets
+a text beside it (`packages/server-core/src/services/office-markdown.ts`):
+
+| Given | What the agent gets |
+| --- | --- |
+| Word, PowerPoint, with their templates and the files with macros (`.docx` `.dotx` `.docm`, `.pptx` `.potx` `.ppsx` `.pptm`) | The text with its tables, comments, tracked changes, struck words, headers and footers, and where the arrows of a drawing go. The slides of a deck are in the order they are shown, with the speaker's notes |
+| Excel, and spreadsheets of LibreOffice (`.xlsx` `.xltx` `.xlsm` `.xls` `.xlsb` `.ods`) | Each value in its column, with Excel's own letters and row numbers, so an answer can name the cell. An empty cell leaves its place empty, days and money read as Excel shows them, an empty or hidden sheet says so, and the notes on cells follow |
+| Texts and presentations of LibreOffice, rich text, drawings (`.odt` `.odp` `.odg`, `.rtf`, `.vsdx` `.drawio`) | The text, with the tables and the arrows |
+| An email (`.eml` `.msg`) | Who wrote to whom and what, and every attached file as a file of its own |
+| A picture | It is shown to the model: at most 8,000 pixels wide or high, and a smaller copy of a large one. SVG, AVIF, BMP, ICO, HEIC and TIFF are shown as a PNG or JPEG copy, up to 20 pages of a scan or a fax as one picture each. The picture as it was given lies beside the copy, and a download gives that one |
+| Anything else | The file. Asked to read a PDF, an archive, a database or a film line by line, the agent is told what the file is and which command reads it |
+
+Words that a person who opens the file does not see, such as white ones on white, are left out, and the text says that there were some. A
+`.doc` or `.ppt` (the older formats), a damaged Office file or picture, and a file with a password are not sent, and a warning in the chat
+says why. A file without any text is sent: its text says so, and names the pictures in it.
 
 ## Unsaved changes
 

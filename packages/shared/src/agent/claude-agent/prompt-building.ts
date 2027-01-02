@@ -7,6 +7,7 @@
 
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { largePdfNote, shouldInlinePdf } from '../pdf-inline.ts'
+import { aboutAttached } from '../../utils/attached-file.ts'
 import type { FileAttachment } from '../../utils/files.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionPlansPath } from '../../sessions/storage.ts'
@@ -53,14 +54,8 @@ export function buildTextPrompt(this: ClaudeAgent, text: string, attachments?: F
   // Text files are NOT embedded inline to prevent context overflow from large files
   if (attachments) {
     for (const attachment of attachments) {
-      if (attachment.storedPath) {
-        let pathInfo = `[Attached file: ${attachment.name}]`;
-        pathInfo += `\n[Stored at: ${attachment.storedPath}]`;
-        if (attachment.markdownPath) {
-          pathInfo += `\n[Markdown version: ${attachment.markdownPath}]`;
-        }
-        parts.push(pathInfo);
-      }
+      const pathInfo = aboutAttached(attachment, { isShown: false });
+      if (pathInfo) parts.push(pathInfo);
     }
   }
 
@@ -103,30 +98,20 @@ export function buildSDKUserMessage(this: ClaudeAgent, text: string, attachments
     for (const attachment of attachments) {
       // Add path info text block so the agent knows where the file is stored
       // This enables the agent to use the Read tool to access text/office files
-      if (attachment.storedPath) {
-        let pathInfo = `[Attached file: ${attachment.name}]\n[Stored at: ${attachment.storedPath}]`;
-        if (attachment.markdownPath) {
-          pathInfo += `\n[Markdown version: ${attachment.markdownPath}]`;
-        }
-        contentBlocks.push({
-          type: 'text',
-          text: pathInfo,
-        });
-      }
+      const mediaType = attachment.type === 'image' && attachment.base64 ? this.mapImageMediaType(attachment.mimeType) : null;
+      const pathInfo = aboutAttached(attachment, { isShown: mediaType !== null });
+      if (pathInfo) contentBlocks.push({ type: 'text', text: pathInfo });
 
       // Only images and PDFs are uploaded inline (agent cannot read these with Read tool)
-      if (attachment.type === 'image' && attachment.base64) {
-        const mediaType = this.mapImageMediaType(attachment.mimeType);
-        if (mediaType) {
-          contentBlocks.push({
-            type: 'image',
-            source: {
-              type: 'base64',
-              media_type: mediaType,
-              data: attachment.base64,
-            },
-          });
-        }
+      if (mediaType && attachment.base64) {
+        contentBlocks.push({
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: mediaType,
+            data: attachment.base64,
+          },
+        });
       } else if (attachment.type === 'pdf' && attachment.base64) {
         if (attachment.storedPath && !shouldInlinePdf(attachment)) {
           // Too big for the request (32 MB API limit, re-sent every turn): read from disk

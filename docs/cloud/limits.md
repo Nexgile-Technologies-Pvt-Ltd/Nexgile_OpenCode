@@ -3691,7 +3691,7 @@ The browser's WebSocket to a workspace (PLT-08; [runner-gateway.md](runner-gatew
 | Messages from one person's connections on one instance | person | 200, bursts of 800 | 1 s | 4105 `user_messages` | PLT-08 |
 | One message, either way | message | 16 MiB (`GATEWAY_MAX_MESSAGE_BYTES`) | — | the connection ends (1006); the message is not relayed | PLT-08 |
 | Bytes waiting for a browser that does not read | connection | 16 MiB (`GATEWAY_MAX_OUTBOUND_QUEUE_BYTES`) | — | 4107 `browser_too_slow` | PLT-08 |
-| Bytes waiting for a runner that does not read | connection | 8 MiB | — | 4107 `runner_too_slow` | PLT-08 |
+| Bytes waiting for a runner that does not read | connection | 24 MiB | — | 4107 `runner_too_slow` | PLT-08 |
 | Messages sent before the runner connection is open | connection | 64 | — | 4104 `queue_full` | PLT-08 |
 | Calls the gateway refuses | connection | 20 | 1 min | 4104 `too_many_refusals` | PLT-08 |
 | Calls from the runner waiting for the browser's answer | connection | 1,024 | at once | the oldest is dropped | PLT-08 |

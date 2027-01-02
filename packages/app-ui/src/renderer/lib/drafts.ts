@@ -47,7 +47,8 @@ function buildContent(a: FileAttachment): DraftAttachmentContent {
     mimeType: a.mimeType,
     size: a.size,
     ...(a.base64 !== undefined ? { base64: a.base64 } : {}),
-    ...(a.text !== undefined ? { text: a.text } : {}),
+    // A text that is there as bytes is not kept twice: the draft goes to the server with every pause in typing
+    ...(a.text !== undefined && a.base64 === undefined ? { text: a.text } : {}),
     ...(a.thumbnailBase64 !== undefined ? { thumbnailBase64: a.thumbnailBase64 } : {}),
   }
 }
@@ -75,14 +76,15 @@ export function toDraftRef(a: FileAttachment): DraftAttachmentRef | null {
  */
 export function attachmentFromContentRef(ref: DraftAttachmentRef): FileAttachment | null {
   if (!ref.content) return null
+  const { type, base64, text } = ref.content
   return {
-    type: ref.content.type,
+    type,
     path: ref.path,
     name: ref.name,
     mimeType: ref.content.mimeType,
     size: ref.content.size,
-    base64: ref.content.base64,
-    text: ref.content.text,
+    base64,
+    text: text ?? (type === 'text' && base64 ? new TextDecoder().decode(Uint8Array.from(atob(base64), sign => sign.charCodeAt(0))) : undefined),
     thumbnailBase64: ref.content.thumbnailBase64,
   }
 }

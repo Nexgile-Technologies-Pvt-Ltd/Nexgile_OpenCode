@@ -20,6 +20,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { bitmapAsPng, iconAsPng } from '@nexgile/file-readers/bitmap'
 import { createLogger } from '@nexgile/shared/utils'
 
 const log = createLogger('heic')
@@ -128,13 +129,16 @@ export async function decodeHeicWithLibheif(buffer: Buffer, quality = 0.92): Pro
 /**
  * Normalize an image-processor input so downstream decoders (sharp /
  * nativeImage) can read it: HEIC/HEIF inputs are transcoded to a JPEG buffer,
+ * a bitmap or an icon of Windows (which sharp does not read either) to a PNG,
  * everything else is returned untouched. Accepts a Buffer or a file path.
  */
 export async function ensureDecodableImage(input: Buffer | string): Promise<Buffer | string> {
   if (typeof input === 'string') {
-    if (!isHeicExtension(input)) return input
-    return decodeHeicToJpeg(await readFile(input))
+    if (!isHeicExtension(input) && !/\.(?:bmp|ico)$/i.test(input)) return input
+    const bytes = await readFile(input)
+    return isHeicExtension(input) ? decodeHeicToJpeg(bytes) : ensureDecodableImage(bytes)
   }
-  if (!isHeicBuffer(input)) return input
-  return decodeHeicToJpeg(input)
+  if (isHeicBuffer(input)) return decodeHeicToJpeg(input)
+  const plain = bitmapAsPng(input) ?? iconAsPng(input)
+  return plain ? Buffer.from(plain) : input
 }

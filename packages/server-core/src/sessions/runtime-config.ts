@@ -2,7 +2,7 @@ import type { AgentProvider, LlmAuthType } from '@nexgile/shared/agent/backend'
 import { extraCommandEnvKey } from '@nexgile/shared/agent/extra-env'
 import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
 import { isCompatProvider, modelSupportsImages, toCustomEndpointModel, type LlmConnection } from '@nexgile/shared/config'
-import type { FileAttachment } from '@nexgile/shared/protocol'
+import type { FileAttachment, SentAttachment } from '@nexgile/shared/protocol'
 
 export interface BackendRuntimeSignatureInput {
   connection: LlmConnection | null
@@ -159,6 +159,9 @@ export function filterAttachmentsForModelInput(
   for (const attachment of attachments) {
     if (isImageAttachment(attachment)) {
       omittedImages.push(attachment)
+      // The agent is told that there is one, and where: it can still put it into the project, or read the words in it with a program
+      const { base64: _, ...place } = attachment as FileAttachment & Partial<SentAttachment>
+      if (place.storedPath) modelAttachments.push(place)
     } else {
       modelAttachments.push(attachment)
     }
