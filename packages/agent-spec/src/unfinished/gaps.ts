@@ -112,7 +112,7 @@ export const withoutCode = (text: string): string =>
 const lineAround = (text: string, at: number): string => text.slice(text.lastIndexOf('\n', at - 1) + 1, text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at))
 
 /** `Your letter says "Dear [Name]"`: whoever writes that speaks of a gap. */
-function isQuoted(text: string, start: number, end: number): boolean {
+export function isQuoted(text: string, start: number, end: number): boolean {
   const line = lineAround(text, start)
   const from = text.lastIndexOf('\n', start - 1) + 1
   const [before, behind] = [line.slice(Math.max(0, start - from - 200), start - from), line.slice(end - from, end - from + 200)]
