@@ -8,7 +8,7 @@
  * - A requirement that says "3 April 2027" while the letter that it names says "03/04/2027" asks which one is meant, in **Checks** and in **Sources**: a
  *   person says it, by pointer or by keyboard, and both pages of two people know it at once. Said otherwise, the requirement is wrong, and **Replace**
  *   suggests the other day. Two people who answer differently; a refused request; who may not say it; dark, 320 px, axe.
- * - Corner cases: a table, a German and an Arabic document, the kill switch, dark, 320 px, axe.
+ * - Corner cases: a table, a number in bold, a range of days, a German and an Arabic document, the kill switch, dark, 320 px, axe.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -164,6 +164,20 @@ test('the document settles it itself while somebody types; other languages, dark
       await expect.poll(async () => page.locator('[data-check-replace]').evaluateAll((all) => all.map((one) => one.textContent))).toEqual([...expected])
     })
   }
+
+  await test.step('a number in bold stays bold, and a range has both of its days', async () => {
+    const fresh = await openNew('TWB', '# Requirements\n\nThe price list of the shop holds from 03/04/2027-05/06/2027, and an order above **1.500** EUR waits for the head of purchasing.\n')
+    await expect(findings(page)).toHaveCount(3)
+    await expect(editorContent(page).locator('[data-check-code~="SPEC_TWO_WAYS"]')).toHaveText(['03/04/2027', '05/06/2027', '1.500'])
+    await choice(page, '1,500').click()
+    const documentId = fresh.documents.requirements!
+    const client = clientOf(team)
+    await expect.poll(async () => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items.length).toBe(1)
+    const [suggestion] = (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
+    await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion!.id }, body: {} })
+    await untilStored(team, documentId, (text) => text.includes('above **1,500** EUR'), 'the amount, still in bold')
+    await expect(findings(page)).toHaveCount(2)
+  })
 
   await test.step('with the switch off nobody hears of it', async () => {
     await setFlag('specs.two_ways', '--deny-org', team.orgSlug)
