@@ -9,7 +9,7 @@ import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import { askThree, dice, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
-import type { DataConnection, DataConnectionBody, DataSystem } from '@nexgile/platform-client'
+import type { DataConnection, DataConnectionBody, DataRowsTable, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { type AnyShop, bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
@@ -37,6 +37,8 @@ export interface ChanceShop {
   make(id: string, fields: Fields, rows: Rows): Promise<unknown>
   /** What the map says about a table, and about a field whose column has another name. */
   lies(id: string, field?: string): string | undefined
+  /** The name of the column itself. */
+  column(id: string, field: string): string
   connect(a: AcrossWorld, name: string): Promise<DataConnection>
   close(): Promise<unknown>
 }
@@ -61,6 +63,7 @@ const ofSql = (shop: SqlShop): ChanceShop => ({
     await shop.grant(placeOf(id))
   },
   lies: (id, field) => (field === undefined ? placeOf(id) : undefined),
+  column: (_, field) => columnIn(shop.system, field),
   connect: (a, name) => a.x.connected(shop.body(name), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } }),
   close: () => shop.close(),
 })
@@ -117,6 +120,11 @@ function withoutFilled(rows: Lines, differs: readonly string[], { tables, keys, 
   return rows.map((row) => row.map((value, at) => (isName[at] && value?.startsWith('Debtor ') ? null : value)))
 }
 
+/** What somebody sees who gets only some rows: those with one of these values, and no row without a value. All rows of the others. */
+const SEEN: Readonly<Record<string, readonly [field: string, values: readonly string[]]>> = {
+  account: ['region', ['North', "L'Aquila", '100%', 'a_b', "'; DROP TABLE x; --"]], debtor: ['country', ['DE', 'AT']], invoice: ['state', ['open', 'waiting', '/* no */']], client: ['language', ['de', 'fr']], ticket: ['company', ['10']],
+}
+
 export type OpenShops = () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>
 export interface Company {
   a: AcrossWorld
@@ -124,6 +132,8 @@ export interface Company {
   rows: Record<string, Rows>
   /** The connections to which `Open` and `open` are one state. */
   anyCapitals: string[]
+  /** From now on whoever asks gets only some rows of each source, and these are them. */
+  seesSome(): Promise<Record<string, Rows>>
   close(): Promise<void>
 }
 /** An organisation with these three sources, and with this map approved in it. `given`: the rows of each table, by the name that it has in `world.ts`. */
@@ -138,14 +148,34 @@ export async function openCompany(own: MapEntries, given: Readonly<Record<string
     rows[id] = shop.held?.(id, fields, all) ?? all
     await shop.make(id, fields, rows[id]!)
   }
-  for (const [name, shop] of Object.entries(shops)) await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
+  const connections: Record<string, DataConnection> = {}
+  for (const [name, shop] of Object.entries(shops)) connections[name] = await a.limits(await shop.connect(a, name[0]!.toUpperCase() + name.slice(1)), { rows: LINES + 1 } as never)
   await takeInWhatIsNew(sourcesEnv(a.deps))
   for (const [key, content] of Object.entries(entriesOf(own, shops))) { await a.write(key, content); await a.approve(key) }
-  return { a, rows, anyCapitals, close: async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() } }
+  const seesSome = async (): Promise<Record<string, Rows>> => {
+    await a.fields(a.editor, Object.fromEntries(Object.entries(SEEN).map(([id, [, values]]) => [`of ${id}`, [...values]])))
+    for (const [name, connection] of Object.entries(connections)) {
+      const shop = shops[name]!
+      const there = (await a.x.call(a.admin, 'GET', `${a.x.at(connection.id)}/tables?limit=100`, undefined, 200)).items as Array<{ schema: string; name: string }>
+      const rules = Object.entries(own.objects).filter(([, { questions: asked }]) => asked!.connection === name).map(([id]): DataRowsTable => {
+        const place = there.find((one) => `${one.schema}.${one.name}`.toLowerCase() === shop.lies(id)!.toLowerCase())!
+        const field = SEEN[id]?.[0]
+        return { schema: place.schema, name: place.name, ...(field === undefined ? { sees: 'all', column: null, is: null, field: null } : { sees: 'own', column: shop.column(id, field), is: 'field', field: `of ${id}` }) }
+      })
+      await a.set(connection, { rows: { by: 'column', tables: rules } })
+    }
+    return Object.fromEntries(Object.entries(rows).map(([id, all]) => {
+      const [field, values] = SEEN[id] ?? []
+      if (field === undefined) return [id, all]
+      const [at, isAny] = [Object.keys(own.objects[id]!.fields).indexOf(field), anyCapitals.includes(own.objects[id]!.questions!.connection)]
+      return [id, all.filter((row) => values!.some((value) => (isAny ? value.toLowerCase() === row[at]?.toLowerCase() : value === row[at])))]
+    }))
+  }
+  return { a, rows, anyCapitals, seesSome, close: async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() } }
 }
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean } = {}): void {
+export function chanceTests(title: string, open: OpenShops, questions: number, { kind = 'plain', isSmall = false, seesSome = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean; /** Whoever asks gets only some rows of each source. */ seesSome?: boolean } = {}): void {
   const own = inCowork(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
   const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
@@ -161,7 +191,8 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
     afterAll(() => company?.close(), 60_000)
 
     test('each has the lines of one database that has all tables', async () => {
-      const { a, rows, anyCapitals } = company
+      const { a, anyCapitals } = company
+      const rows = seesSome ? await company.seesSome() : company.rows
       const isAny = anyCapitals.length > 0
       const askable = askableOf(own, tables, () => true, ['boss'], { things: Object.keys(own.things!), connections: THREE_ACROSS.connections.map(keyOf) })
       const found: Array<{ text: string; question: CheckedQuestion }> = []

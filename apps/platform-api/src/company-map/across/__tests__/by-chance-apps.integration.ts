@@ -75,6 +75,7 @@ function appShop(system: DataApp, zone = 'Europe/Berlin'): ChanceShop {
       return Promise.resolve()
     },
     lies: (id, field) => (field === undefined ? `${schema}.${made!.names[TABLES[id]!.name] ?? TABLES[id]!.name}` : made!.names[nameOf(id, field)] ?? nameOf(id, field)),
+    column: (id, field) => made!.names[nameOf(id, field)] ?? nameOf(id, field),
     async connect(a, name) {
       made = await way({ apps, business }, { time_zone: zone }, tables)
       const { settings, stop: close } = behindDoors(made)
@@ -96,6 +97,7 @@ for (const [crm, support] of BOTH) chanceTests(`${crm}, ${support} and a Postgre
 for (const system of DATA_APPS) {
   const beside = async () => ({ crm: appShop(system), support: await postgresShop(), close: async () => undefined })
   chanceTests(`${system} and two PostgreSQL`, beside, QUESTIONS)
+  chanceTests(`${system} and two PostgreSQL, for somebody who gets only some rows of each`, beside, QUESTIONS, { seesSome: true })
   // an amount has two digits there, and a rate more
   numberTests(`${system} and two PostgreSQL`, beside, Math.ceil(QUESTIONS / 2), { ratesAt: 'desk', ignoresCase: system !== 'sap' })
 }

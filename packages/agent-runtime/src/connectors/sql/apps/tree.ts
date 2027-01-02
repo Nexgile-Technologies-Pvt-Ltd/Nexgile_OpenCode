@@ -37,7 +37,7 @@ let ready: Promise<unknown> | null = null
 export async function treeOf(text: string): Promise<Part> {
   await (ready ??= init())
   const not = (why: string) => new SqlFailure('refused', 'bad_query', why)
-  if (text.length > MOST_LETTERS || isTangled(text)) throw new SqlFailure('refused', 'too_long', text.length > MOST_LETTERS ? `The statement has more than ${MOST_LETTERS.toLocaleString('en-US')} letters, with its values.` : TANGLED)
+  if (text.length > MOST_LETTERS || isTangled(text, { endsAtQuotes: true })) throw new SqlFailure('refused', 'too_long', text.length > MOST_LETTERS ? `The statement has more than ${MOST_LETTERS.toLocaleString('en-US')} letters, with its values.` : TANGLED)
   try {
     const all = JSON.parse(Parser.parseToJson(text, 'duckdb')) as Part[]
     const [kind, query] = only(all[0])
