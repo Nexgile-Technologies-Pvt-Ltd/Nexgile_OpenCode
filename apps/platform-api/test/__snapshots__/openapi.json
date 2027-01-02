@@ -307741,6 +307741,7 @@
                               "away",
                               "paused",
                               "full",
+                              "disk",
                               "too_small",
                               "no_card",
                               "not_trusted",
