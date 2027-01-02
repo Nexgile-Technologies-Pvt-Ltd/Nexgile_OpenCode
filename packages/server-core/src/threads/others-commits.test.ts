@@ -121,6 +121,17 @@ describe('somebody wrote the history anew', () => {
     push(mine)
   })
 
+  it('rebased onto what is new on the base: that is nobody\'s work on the branch, also when the base was not fetched here', async () => {
+    sh(desk, 'switch', '-q', 'main')
+    commit(desk, 'main.ts', 'main\n', 'Somebody else on main')
+    sh(desk, 'push', '-q', 'origin', 'main')
+    sh(desk, 'switch', '-q', branch)
+    sh(desk, 'rebase', '-q', 'main')
+    push(desk, '--force')
+    expect(await take()).toEqual({ kind: 'rewritten', commits: [], count: 0 })
+    expect(existsSync(join(mine, 'main.ts'))).toBe(true)
+  })
+
   it('with a commit that nobody else has nothing moves, and the command that it is told puts that one alone on top', async () => {
     commit(mine, 'logout.ts', 'logout\n', 'Add the logout')
     rebaseOntoNewMain()

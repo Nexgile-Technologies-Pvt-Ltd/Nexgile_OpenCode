@@ -38,6 +38,8 @@ export async function takeOthersCommits(worktree: string, { branch, base, keepUn
   const isRewritten = !(await isIn(pushed, now)) && await isIn(pushed, here)
   // somebody who took a commit away leaves the branch at one that is here too
   if (!isRewritten && await isIn(now, here)) return undefined
+  // a rebase brings in what is new on the base; here that would look like the work of whoever did it
+  if (base) await git(worktree, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`], { timeoutMs: FETCH_MS })
   const onBase = base && await line('rev-parse', '--verify', '--quiet', `refs/remotes/origin/${base}`) ? [`^refs/remotes/origin/${base}`] : []
   // of a new history only what is new in it: its other commits are the thread's own, made again
   const commits = await commitsOf(worktree, [...(isRewritten ? ['--cherry-pick', '--right-only', '--no-merges', `${here}...${now}`] : [`${here}..${now}`]), ...onBase])

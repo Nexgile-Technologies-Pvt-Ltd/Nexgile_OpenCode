@@ -237,14 +237,19 @@ export function statusJson(c: CommitStatus, b: Bases) {
 }
 
 /**
- * `GET /repos/:owner/:repo/activity?ref=` (PRQ-9): who moved a branch, the newest first. Its pages have a cursor, not a number.
+ * `GET /repos/:owner/:repo/activity?ref=` (PRQ-9): who moved a branch, the newest first; without `ref` every branch that is there. Its pages have a cursor, not a number.
  * https://docs.github.com/en/rest/repos/repos#list-repository-activities
  */
 export function activityJson(s: FakeState, repo: string, url: URL, b: Bases): { page: unknown[]; link: string | null } {
   const ref = (url.searchParams.get('ref') ?? '').replace(/^refs\/heads\//, '')
   const dir = s.gitDir(repo)
-  const all = branchMoves(dir, ref).map((m, i, moves) => ({
-    id: moves.length - i, node_id: nodeId('PSH', moves.length - i), before: m.before ?? '0'.repeat(40), after: m.after, ref: `refs/heads/${ref}`, timestamp: m.at.toISOString(),
+  const moves = (ref ? [ref] : s.branches(repo).map((branch) => branch.name))
+    .flatMap((branch) => branchMoves(dir, branch).map((m, i, all) => ({ ...m, branch, step: all.length - i })))
+    .sort((one, other) => other.at.getTime() - one.at.getTime() || one.branch.localeCompare(other.branch) || other.step - one.step)
+  // the number of a change stays when another branch gets one, or goes: the watcher of scheduled tasks knows it by that
+  const numberOf = (i: number): number => moves[i]!.at.getTime() + moves.slice(i + 1).filter((m) => m.at.getTime() === moves[i]!.at.getTime()).length
+  const all = moves.map((m, i) => ({
+    id: numberOf(i), node_id: nodeId('PSH', numberOf(i)), before: m.before ?? '0'.repeat(40), after: m.after, ref: `refs/heads/${m.branch}`, timestamp: m.at.toISOString(),
     activity_type: m.before === null ? 'branch_creation' : isAncestor(dir, m.before, m.after) ? 'push' : 'force_push', actor: m.by === null ? null : authorJson(s, m.by, b),
   }))
   const most = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page')) || 30))
