@@ -38,6 +38,7 @@ import { savePiTurnAnchor, isClaudeMessageUuid, saveClaudeTurnAnchor } from './t
 import { resolveToolDisplayMeta } from './tool-display-meta'
 import type { ManagedSession } from './managed-session'
 import { goOnWithOwnTurn } from './own-turns'
+import { showError, showTypedError } from './turn-errors'
 import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
@@ -624,15 +625,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         break
       }
 
-      // AgentEvent uses `message` not `error`
-      const errorMessage: Message = {
-        id: generateMessageId(),
-        role: 'error',
-        content: event.message,
-        timestamp: this.monotonic()
-      }
-      managed.messages.push(errorMessage)
-      this.sendEvent({ type: 'error', sessionId, error: event.message, timestamp: errorMessage.timestamp }, workspaceId)
+      showError.call(this, managed, event.message)
       break
     }
 
@@ -670,36 +663,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       const ownedError = isOrgConnectionSlug(managed.llmConnection) ? sharedConnectionError(event.error) : event.error
       const shownError = getAgentKeyBroker() ? cloudConnectionError(ownedError) : ownedError
 
-      // Build rich error message with all diagnostic fields for persistence and UI display
-      const typedErrorMessage: Message = {
-        id: generateMessageId(),
-        role: 'error',
-        // Combine title and message for content display (handles undefined gracefully)
-        content: [shownError.title, shownError.message].filter(Boolean).join(': ') || 'An error occurred',
-        timestamp: this.monotonic(),
-        // Rich error fields for diagnostics and retry functionality
-        errorCode: shownError.code,
-        errorTitle: shownError.title,
-        errorDetails: shownError.details,
-        errorOriginal: shownError.originalError,
-        errorCanRetry: shownError.canRetry,
-      }
-      managed.messages.push(typedErrorMessage)
-      // Send typed_error event with full structure for renderer to handle
-      this.sendEvent({
-        type: 'typed_error',
-        sessionId,
-        error: {
-          code: shownError.code,
-          title: shownError.title,
-          message: shownError.message,
-          actions: shownError.actions,
-          canRetry: shownError.canRetry,
-          details: shownError.details,
-          originalError: shownError.originalError,
-        },
-        timestamp: typedErrorMessage.timestamp,
-      }, workspaceId)
+      showTypedError.call(this, managed, shownError)
       break
 
     case 'task_backgrounded':

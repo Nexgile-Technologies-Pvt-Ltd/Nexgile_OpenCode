@@ -493,6 +493,8 @@ describe('message admission', () => {
     void sm.admitMessage('replay-throws', 'loads the session')
     await waitFor(() => thrown, 'the failing replay')
     await waitFor(() => events.some(e => e.type === 'typed_error'), 'the replay failure')
+    // and it stands in the chat for somebody who was away
+    expect(managed.messages.find(m => m.role === 'error')).toMatchObject({ errorCode: 'queued_message_replay_failed', errorActions: [{ label: 'Retry', action: 'retry' }] })
     // Nothing stays reserved: the message that loaded the session runs, and so does a later one.
     await waitFor(() => turns.length === 1, 'the next message to run')
     expect(turns[0]!.message).toBe('loads the session')
