@@ -54,6 +54,15 @@
           "maxLength": 40,
           "description": "What it is counted in: a currency such as \"EUR\", \"days\", \"%\"."
         },
+        "tax": {
+          "type": "string",
+          "enum": [
+            "included",
+            "excluded",
+            "alone"
+          ],
+          "description": "Whether the tax is in this amount: \"included\", \"excluded\", or \"alone\" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19."
+        },
         "rates": {
           "type": "object",
           "properties": {

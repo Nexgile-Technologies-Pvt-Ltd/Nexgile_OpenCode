@@ -1,7 +1,7 @@
 /** The names of a query: which table, column or number each of them is. A name that is two things is a question back, and never a guess. */
 import { closest } from '../expr/problem.ts'
-import type { Expr, Spot } from '../expr/tree.ts'
-import { isNever, rightsOf } from '../meanings/index.ts'
+import type { Expr, MathOp, Spot } from '../expr/tree.ts'
+import { isNever, mixedTax, rightsOf, type TaxOf, type TaxSaid, unsaidTax } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
@@ -70,12 +70,35 @@ export class Scope {
   readonly askable: Askable
   /** Nobody reads the lines, and only how many there are is wanted: there a line may also stand for a number of a customer, which the map lets nobody group by because each has a line of its own. */
   isCounted = false
+  /** Of what was worked out of an amount with the tax or without it, and of one of which nobody has said it. */
+  readonly unsaidTax = new Set<string>()
   /** So many tables of the query have a name already. */
   private readonly before: number
 
   constructor(askable: Askable, before = 0) {
     this.askable = askable
     this.before = before
+  }
+
+  /** What comes out of two amounts, or a sentence about one with the tax in it and one without. */
+  tax(op: MathOp | 'compare', a: TaxOf | null, b: TaxOf | null, spot: Spot, isRate = false): TaxOf | null {
+    const { tax, wrong, unsaid } = mixedTax(op, a, b, isRate)
+    if (wrong !== undefined) return fail('wrong_tax', `${wrong} ${this.sameTax(a!, b!)}`, spot)
+    if (unsaid) this.unsaidTax.add(unsaidTax(unsaid))
+    return tax
+  }
+  /** What the map has of the other kind, in place of each of the two. */
+  private sameTax(a: TaxOf, b: TaxOf): string {
+    const { numbers, overThings } = this.askable
+    const has = (one: TaxOf, tax: TaxSaid | null): string[] => {
+      const used = this.used.filter(({ as, table }) => one.of.split(' ').some((of) => of === as || of === table.id))
+      return [
+        ...[...numbers, ...(overThings?.numbers ?? []).filter(({ number }) => number !== null)].filter((other) => ('number' in other ? other.number!.tax : other.tax) === tax && (other.table === null || used.length === 0 || used.some(({ table }) => table.id === other.table))).map(({ name }) => name),
+        ...used.flatMap(({ called, table }) => Object.entries(table.fields).filter(([, field]) => field.type === 'string' && field.tax === tax && rightsOf(field).includes('add_up')).map(([name]) => `${called}.${name}`)),
+      ]
+    }
+    const ways = ([[a, b.tax], [b, a.tax]] as const).flatMap(([one, tax]) => { const all = tax === null || tax === 'alone' ? [] : has(one, tax); return all.length === 0 ? [] : [`${listOf(all, 4)} in place of "${one.called}"`] })
+    return ways.length > 0 ? `Take two of one kind: ${ways.join(', or ')}.` : 'The map has no other amount for one of them. Show both beside each other, each in a column of its own, and say that one has the tax in it.'
   }
 
   tableNamed({ name, from, to }: Pick<AskedTableName, 'name'> & Spot): AskableTable {
@@ -202,7 +225,7 @@ export class Scope {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
     const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. A condition over it stands in HAVING.${this.whom(number)}`, spot)
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${this.whom(number)}`, spot)
     const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))

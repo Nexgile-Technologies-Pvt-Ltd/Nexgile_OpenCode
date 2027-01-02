@@ -135,7 +135,7 @@ export function ChoosePair({ newest, pair, onCompare }: { newest: number; pair: 
   const [typed, setTyped] = useState<Record<'from' | 'to', number | undefined>>(pair)
   return (
     <form
-      className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap rounded-xl border border-border bg-sunken p-3 sm:p-4"
+      className="grid min-w-0 grid-cols-2 items-start gap-3 sm:flex sm:flex-wrap rounded-xl border border-border bg-sunken p-3 sm:p-4"
       onSubmit={(event) => {
         event.preventDefault()
         const { from, to } = typed
@@ -146,12 +146,13 @@ export function ChoosePair({ newest, pair, onCompare }: { newest: number; pair: 
       data-choose-versions=""
     >
       {(['from', 'to'] as const).map((end) => (
-        <div key={end} className="flex min-w-0 flex-col gap-1">
+        <div key={end} className="flex min-w-0 flex-col gap-1 sm:w-40">
           <label htmlFor={`${id}-${end}`} className="text-label-sm font-medium">{end === 'from' ? t('studio.changes.versions.from') : t('studio.changes.versions.to')}</label>
-          <NumberInput id={`${id}-${end}`} isWhole least={1} most={newest} required value={typed[end]} onChange={(number) => setTyped({ ...typed, [end]: number })} className={`h-9 w-full min-w-0 rounded-lg sm:w-32 border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-version={end} />
+          <NumberInput id={`${id}-${end}`} isWhole least={1} most={newest} required value={typed[end]} onChange={(number) => setTyped({ ...typed, [end]: number })} className={`h-9 w-full min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-version={end} />
         </div>
       ))}
-      <PrimaryButton type="submit" className="col-span-full h-9" data-compare="">{t('studio.changes.versions.compare')}</PrimaryButton>
+      {/* beside the fields, also when a sentence stands below one of them */}
+      <PrimaryButton type="submit" className="col-span-full h-9 sm:mt-5.5" data-compare="">{t('studio.changes.versions.compare')}</PrimaryButton>
     </form>
   )
 }

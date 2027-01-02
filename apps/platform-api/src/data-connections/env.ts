@@ -27,7 +27,7 @@ export interface DataEnv {
   now: () => number
   log: Logger
   queue: JobQueue
-  audit: Pick<AuditSink, 'record'>
+  audit: AuditSink
   encryptForOrg: EncryptForOrg
   decryptForOrg: DecryptForOrg
   rules: LineRules

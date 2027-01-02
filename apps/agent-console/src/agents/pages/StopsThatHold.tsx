@@ -7,6 +7,7 @@ import { Answers } from '../../state/answers.ts'
 import { useAnswer, useConsole, type Shown } from '../../state/console.tsx'
 import type { OpenStop } from '../words.ts'
 import type { StopsProps } from './HeldList.tsx'
+import type { LeftOverProps } from './LeftOver.tsx'
 
 const EVERY_MS = 5000
 /** While an action is still at work, somebody waits for its end. */
@@ -23,7 +24,11 @@ export function useStops(area: string): Shown<Answer<'stops.list'>> {
   return useAnswer('stops.list', input, { every: isRunning ? QUICK_MS : EVERY_MS })
 }
 
-const HELD = { path: 'agents/held', load: async () => (await withLateTexts(import('./HeldList.tsx'), 'agents.lift', 'agents.problem', 'agents.stop')).HeldList }
+const HELD = { path: 'agents/held', load: async () => (await withLateTexts(import('./HeldList.tsx'), 'agents.lift', 'agents.problem', 'agents.stop', 'stopped.version')).HeldList }
+const OVER = { path: 'agents/held/over', load: async () => (await withLateTexts(import('./LeftOver.tsx'), 'agents.lift', 'agents.stop')).LeftOver }
 
 /** Their code comes when something is stopped. */
 export const StopsThatHold = (props: StopsProps & { stops: readonly OpenStop[] }) => <OpenPage<StopsProps & { stops: readonly OpenStop[] }> page={HELD} {...props} />
+
+/** Those that somebody has taken away, and at which cases still wait. */
+export const StopsLeftOver = (props: LeftOverProps) => (props.over.length === 0 ? null : <OpenPage<LeftOverProps> page={OVER} {...props} />)

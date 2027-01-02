@@ -19,10 +19,12 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { settingsPath } from '../../settings/registry'
+import { useOpened, type Opened } from '../../shell/opened'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
 import { JobTrouble } from '../agent/JobTrouble'
 import { agentProblem, isActive, jobErrorKey } from '../agent/model'
 import { ShellLink } from '../components/parts'
+import { changedTo } from '../meanwhile'
 import type { SpecsProblem } from '../specs-errors'
 import { KNOWLEDGE_POLL_MS } from './model'
 
@@ -67,7 +69,8 @@ export interface PictureItemProps {
   canManage: boolean
   busy: boolean
   problem: SpecsProblem | null
-  onSave(text: string): void
+  /** `seen`: the words that a person had confirmed when this one began. */
+  onSave(text: string, seen: Opened<{ text: string | null }>): void
   onRemove(): void
 }
 
@@ -92,13 +95,19 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
   // colleague's description comes while somebody writes them
   const sent = useRef<string | null>(null)
   const now = `${state} ${stored}`
+  const confirmed = description?.state === 'confirmed' ? description.text : null
+  const seen = useOpened({ text: confirmed })
   const [known, setKnown] = useState(now)
   if (now !== known) {
     setKnown(now)
     const words = draft?.trim() ?? stored
-    const isKept = words !== stored && words !== sent.current
+    // what was refused is not stored: it stays too
+    const isKept = words !== stored && (problem !== null || words !== sent.current)
     sent.current = null
-    if (!isKept) setDraft(null)
+    if (!isKept) {
+      setDraft(null)
+      seen.saw({ text: confirmed })
+    }
     setWriting(isKept)
   }
   const send = (change: () => void) => {
@@ -152,7 +161,7 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
           {state !== 'none' && !proposed && draft === null && !description!.inText && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.pictures.onItsWay')}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {(proposed || text.trim() !== stored) && (
-              <PrimaryButton onClick={() => send(() => onSave(text.trim()))} disabled={busy || over || !text.trim()} data-knowledge-picture-confirm="">
+              <PrimaryButton onClick={() => send(() => onSave(text.trim(), seen))} disabled={busy || over || !text.trim()} data-knowledge-picture-confirm="">
                 {t(proposed ? (text.trim() === stored ? 'specs.knowledge.pictures.confirm' : 'specs.knowledge.pictures.confirmCorrected') : 'specs.knowledge.pictures.save')}
               </PrimaryButton>
             )}
@@ -287,14 +296,17 @@ export function FilePicturesDialog({ orgId, orgSlug, file, canManage, client, pr
       if (live.current) setBusy(false)
     }
   }
-  const changePicture = (key: string, change: () => Promise<KnowledgePicture['description']>) =>
+  const changePicture = (key: string, change: () => Promise<KnowledgePicture['description']>, heard?: (error: unknown) => boolean) =>
     run(
       async () => {
         const description = await change()
         changes.current++
         if (live.current) setData((d) => d && { ...d, pictures: d.pictures.map((p) => (p.key === key ? { ...p, description } : p)) })
       },
-      (error) => setPictureProblem({ key, problem: problemOf(error) }),
+      (error) => {
+        setPictureProblem({ key, problem: changedTo(error, 'text') ?? problemOf(error) })
+        if (heard?.(error)) void load().catch(() => undefined)
+      },
     )
   const describe = () =>
     run(
@@ -342,7 +354,7 @@ export function FilePicturesDialog({ orgId, orgSlug, file, canManage, client, pr
                 canManage={canManage}
                 busy={busy}
                 problem={pictureProblem?.key === picture.key ? pictureProblem.problem : null}
-                onSave={(text) => void changePicture(picture.key, async () => (await client.call('specs.knowledge.pictures.confirm', { params: { ...params, key: picture.key }, body: { text } })).picture.description)}
+                onSave={(text, { opened, heard }) => void changePicture(picture.key, async () => (await client.call('specs.knowledge.pictures.confirm', { params: { ...params, key: picture.key }, body: { text, was: opened } })).picture.description, heard)}
                 onRemove={() => void changePicture(picture.key, async () => (await client.call('specs.knowledge.pictures.forget', { params: { ...params, key: picture.key } }), null))}
               />
             ))}

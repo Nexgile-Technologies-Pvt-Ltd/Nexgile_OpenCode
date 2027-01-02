@@ -31,7 +31,7 @@ function codesIn(text: string, file: string): string[] {
 
 describe('what an agent can do after a call that did not go through', () => {
   test('somebody has thought about each code that a connector can give', async () => {
-    const files = [...new Glob('connectors/**/*.ts').scanSync(SOURCE)].filter((file) => !FOR_PEOPLE.test(file))
+    const files = [...new Glob('connectors/**/*.ts').scanSync(SOURCE)].map((file) => file.replaceAll('\\', '/')).filter((file) => !FOR_PEOPLE.test(file))
     const missing = new Map<string, string>()
     const all = new Set<string>()
     for (const file of files) {

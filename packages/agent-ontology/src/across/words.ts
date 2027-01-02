@@ -4,7 +4,7 @@
  * Inside one database `names.ts` compares names strictly, because a wrong word there makes a wrong link. Here a name only says which tables are worth a look: what makes two
  * of them the same are their keys and their rows. So the lists are wider, and hold more languages.
  */
-import { isShortFor, meaningsOf, sameWord, wordsOf } from '../from-sql/names.ts'
+import { GENERAL_WORDS, ID_WORDS, isShortFor, meaningsOf, PLAIN_WORDS, sameWord, wordsOf } from '../from-sql/names.ts'
 
 /** What a table can be about. The first word is how it is called. */
 const THINGS: readonly (readonly string[])[] = [
@@ -193,6 +193,20 @@ export function pointsTo(name: string): number[] {
   for (const [at, word] of words.entries()) for (const { group, phrase } of thingsWith(word)) if (endsIn(words.slice(0, at + 1), phrase) && (best === null || at + 0.1 * phrase.length > best.end)) best = { group, end: at + 0.1 * phrase.length }
   return best === null ? [] : [best.group]
 }
+
+/** A name without the word for a number: `meter_no`, `MeterId` and `meter` are all "meter". Nothing when what is left could be in any table: a name, a kind, a position. */
+function ownWords(name: string): readonly string[] {
+  const words = folded(name).filter((word) => !ID_WORDS.has(word) && !/^\d+$/.test(word))
+  return words.every((word) => PLAIN_WORDS.has(word) || GENERAL_WORDS.has(word)) || fieldOf(words.join(' ')) !== null ? [] : words
+}
+/**
+ * What a table is called by the company itself, where no list above knows it: the meters of a power supplier, the wards of a hospital. It is the column of its key without the word for a number, or
+ * the name of the table. Nothing for a table that the lists know: its own words find it.
+ */
+export const calledBy = ({ things: known, words }: About, [key, ...more]: readonly string[]): (readonly string[])[] =>
+  known.length > 0 ? [] : [more.length === 0 && key !== undefined ? ownWords(key) : [], ownWords(words.join(' '))].filter((phrase) => phrase.length > 0)
+/** Whether a column names it in the same words: `old_meter` and `METER_ID` name a meter, and `metering_point` another thing. */
+export const isCalled = (column: string, phrases: readonly (readonly string[])[]): boolean => { const words = ownWords(column); return phrases.some((phrase) => endsIn(words, phrase)) }
 
 /** How much two tables are about the same by what they are called: 1 the same thing, 0 another one, and between them when nobody knows. */
 export function sameAbout(left: About, right: About): number {

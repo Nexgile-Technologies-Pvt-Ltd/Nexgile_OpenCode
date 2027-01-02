@@ -172,7 +172,7 @@ export class Placement {
 
   /** Where a new workspace of a person goes. `chosen`: what they asked for; without it the rules say. */
   async destination(tx: OrgTx, work: Work, chosen: { runsOn?: 'cloud' | 'own_machines' | undefined; poolId?: string | undefined; resourceClass?: ResourceClassName | undefined }, hasCloud: boolean): Promise<Destination> {
-    const places = placesFor(await rulesOf(tx), work)
+    const places = placesFor(await rulesOf(tx, work.repositoryIds), work)
     if (places.conflict) throw onlyOnMachines(places)
     const inPool = (pool: PoolRule): Destination => {
       this.deps.requireOn(tx.orgId)
@@ -216,7 +216,7 @@ export class Placement {
    */
   async places(tx: OrgTx, repositoryIds: readonly string[], of: For, cloud: CloudPlace | null): Promise<WorkspacePlaces> {
     const hasCloud = cloud !== null
-    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId, system: of.system })
+    const places = placesFor(await rulesOf(tx, repositoryIds), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId, system: of.system })
     const seen = await this.lookAtAll(tx, of)
     const systems = this.deps.enabled(tx.orgId) ? MACHINE_SYSTEMS.filter((s) => s === 'linux' || seen.some(({ m }) => m.system === s)) : []
     const ofSystem = systems.length > 1 ? { systems } : {}
@@ -293,7 +293,7 @@ export class Placement {
 
   /** Where a new workspace of the organisation's agents goes: to our cloud as ever, unless a rule forbids it or there is none. */
   async destinationOfAgent(tx: OrgTx, work: Omit<Work, 'userId' | 'system'>): Promise<Destination> {
-    const places = placesFor(await rulesOf(tx), { ...work, userId: null, system: 'linux' })
+    const places = placesFor(await rulesOf(tx, work.repositoryIds), { ...work, userId: null, system: 'linux' })
     if (places.conflict) throw onlyOnMachines(places)
     if (places.cloud && this.deps.hasCloud()) return { kind: 'cloud' }
     this.deps.requireOn(tx.orgId)
@@ -318,10 +318,9 @@ export class Placement {
    * Where this workspace has to get a machine before it starts. `cloud`: nowhere, it runs in ours. `there`: it has its machine. Throws when a rule forbids the place where it lies, or when the pool that it waited for is gone.
    */
   async needs(tx: OrgTx, workspaceId: string): Promise<'cloud' | 'there' | Wanted> {
-    const rules = await rulesOf(tx)
     const [ws] = await placedWorkspaces(tx, [workspaceId])
     if (!ws) return 'cloud'
-    return this.needsOf(tx, rules, ws)
+    return this.needsOf(tx, await rulesOf(tx, ws.repositoryIds), ws)
   }
 
   async needsOf(tx: OrgTx, rules: readonly PoolRule[], ws: PlacedWorkspace, machines?: readonly MachineRow[]): Promise<'cloud' | 'there' | Wanted> {

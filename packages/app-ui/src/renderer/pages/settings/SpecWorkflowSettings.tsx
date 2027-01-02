@@ -43,7 +43,7 @@ export function SpecWorkflowSettings() {
   return (
     <SettingsSection title={t('settings.specWorkflow.title')} description={t('settings.specWorkflow.description')}>
       <div data-testid="spec-workflow-setting" data-value={workflow ?? ''}>
-        <SettingsRadioGroup value={workflow ?? 'ask'} onValueChange={value => void change(value as Workflow)}>
+        <SettingsRadioGroup label={t('settings.specWorkflow.title')} value={workflow ?? 'ask'} onValueChange={value => void change(value as Workflow)}>
           {OPTIONS.map(option => (
             <SettingsRadioCard
               key={option.value}

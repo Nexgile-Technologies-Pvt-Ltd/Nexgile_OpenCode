@@ -3,9 +3,9 @@
  * What the settings give, only the settings and the sign-in service take away, or an administrator who says that the person has left.
  */
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
-import { VISITORS_ROLE } from '@nexgile/agent-runtime/people'
+import { endedRole, VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { type AreaTx, changedAt, countRoles, type EndedRole, endSignInsOfLeaver, findPeople, forgetUsagePerson, getArea, getPerson, giveRole, hasOtherEverywhere, holdLeaver, listAreaPeople, listLeavers, listRoleTimes, namesOfIds, pageOf, ROLE_ENDS, ROLES, rolesOf, rolesOfOthers, takeEveryRole, takeRole } from '@nexgile/agent-runtime/store'
+import { type AreaTx, changedAt, countRoles, endSignInsOfLeaver, findPeople, forgetUsagePerson, getArea, getPerson, giveRole, hasOtherEverywhere, holdLeaver, listAbsences, listAreaPeople, listLeavers, listRoleTimes, namesOfIds, pageOf, ROLE_ENDS, ROLES, rolesOf, rolesOfOthers, takeEveryRole, takeRole, todayOf } from '@nexgile/agent-runtime/store'
 import { forgetRunsOfLeavers } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import type { Caller, PersonCaller } from '../http/caller.ts'
@@ -14,6 +14,7 @@ import { Cursor, cursorOf, Day, Id, reason, RoleName, Search, Time } from '../ht
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { packagesForTitles } from '../runs/workflow-titles.ts'
+import { Absence, absenceOf } from './absence.ts'
 import { namedRoles } from './roles-named.ts'
 
 const PAGE = 500
@@ -42,29 +43,41 @@ export async function namesIn({ store }: Pick<Runtime, 'store'>, area: string, i
   return new Map(Object.entries(people))
 }
 
-/** Who gave a role that has ended, for the record: a role that has gone stands nowhere else. */
-const endOf = ({ role, source, through, since, givenBy, reason: givenReason }: EndedRole) => ({ role, source, since: since.toISOString(), ...(through !== null && { through }), ...(givenBy !== null && { givenBy }), ...(givenReason !== null && { givenReason }) })
+interface Given {
+  personId: string
+  role: string
+  by: { kind: 'person'; id: string }
+  why: string | null
+  /** The last day of it, by the time zone of the area. Null: until somebody takes it. */
+  untilDay: string | null
+}
 
-async function give(runtime: Runtime, area: string, { personId, role, by, why }: { personId: string; role: string; by: { kind: 'person'; id: string }; why: string | null }): Promise<void> {
+async function give(runtime: Runtime, area: string, { personId, role, by, why, untilDay }: Given): Promise<void> {
   const { store, clock } = runtime
   const person = await store.asAdministrator((tx) => getPerson(tx, personId))
   if (!person || person.deactivatedAt) throw new HttpError('not_found', 'Nobody with this id has signed in here.')
   await store.inArea(area, async (tx) => {
-    const isNew = await giveRole(tx, { personId: person.id, role, by: by.id, at: clock.now(), reason: why })
-    if (isNew) await addAreaEvent(tx, clock, { type: 'role.given', v: 1, actor: by, details: { person: person.id, role, source: 'hand', ...(why !== null && { reason: why }) } })
+    const at = clock.now()
+    if (untilDay !== null && untilDay < (await todayOf(tx, at))) throw new HttpError('bad_request', 'The last day is over already.', { reason: 'day_over' })
+    const given = await giveRole(tx, { personId: person.id, role, by: by.id, at, reason: why, untilDay })
+    if (given === 'last') throw new HttpError('conflict', 'This is the last administrator of the area who stays. Give somebody else the role without an end first.', { reason: 'last_administrator' })
+    if (given === 'same') return
+    await addAreaEvent(tx, clock, {
+      type: 'role.given', v: 1, actor: by, details: { person: person.id, role, source: 'hand', ...(untilDay !== null && { untilDay }), ...(given === 'other_end' && { isOtherEnd: true }), ...(why !== null && { reason: why }) },
+    })
   }, 'people.give_role')
 }
 
 async function take(runtime: Runtime, area: string, { personId, role, by, why }: { personId: string; role: string; by: { kind: 'person'; id: string }; why: string | null }): Promise<{ staysThroughSettings: boolean }> {
   return await runtime.store.inArea(area, async (tx) => {
     const ended = await takeRole(tx, { personId, role })
-    if (ended === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.', { reason: 'last_administrator' })
+    if (ended === 'last') throw new HttpError('conflict', 'This is the last administrator of the area who stays. Give somebody else the role first, without an end.', { reason: 'last_administrator' })
     const staysThroughSettings = (await rolesOf(tx, personId)).some((one) => one.role === role && one.source === 'group')
     if (ended === 'not_there') {
       if (!staysThroughSettings) throw new HttpError('not_found', 'This person does not have this role.')
       throw new HttpError('conflict', 'This role comes from the settings of the Runtime, through a group of the sign-in service or an address. It ends there.', { reason: 'from_settings' })
     }
-    await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor: by, details: { person: personId, ...endOf(ended), ...(why !== null && { reason: why }) } })
+    await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor: by, details: { person: personId, ...endedRole(ended), ...(why !== null && { reason: why }) } })
     return { staysThroughSettings }
   }, 'people.take_role')
 }
@@ -77,6 +90,8 @@ const RoleReason = {
   givenBy: ChangedBy.nullable(),
   reason: z.string().nullable(),
 }
+/** Of a role that was given until a day. Null: until somebody takes it. */
+const UntilDay = Day.nullable()
 const whoIs = (id: string | null, name: string | null) => (id === null ? null : { id, name })
 const zoneOf = async (tx: AreaTx): Promise<string> => (await getArea(tx))!.timeZone
 
@@ -96,7 +111,7 @@ export const peopleRoutes = [
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     answer: z.object({
-      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), /** Since when somebody else signs in with this address, when this person was not here since then. They get no email any more. */ addressTakenAt: Time.nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, ...RoleReason })) })),
+      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), /** Since when somebody else signs in with this address, when this person was not here since then. They get no email any more. */ addressTakenAt: Time.nullable(), lastSeenAt: Time.nullable(), /** They are away, or will be: what waits goes to those who are here. */ absence: Absence.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, untilDay: UntilDay, ...RoleReason })) })),
       /** There are more people than this list has. */
       more: z.boolean(),
       next: Id.nullable(),
@@ -104,7 +119,8 @@ export const peopleRoutes = [
     handle: async ({ runtime, area, query }) => {
       const found = await runtime.store.inArea(area, (tx) => listAreaPeople(tx, { ...query, limit: query.limit + 1 }), 'people.list')
       const [page, more] = [found.slice(0, query.limit), found.length > query.limit]
-      const people = page.map((person) => ({ ...person, roles: person.roles.map(({ givenBy, givenByName, ...role }) => ({ ...role, givenBy: whoIs(givenBy, givenByName) })) }))
+      const absences = await runtime.store.inArea(area, (tx) => listAbsences(tx, page.map(({ id }) => id), runtime.clock.now()), 'people.absences')
+      const people = page.map((person) => ({ ...person, absence: absences.has(person.id) ? absenceOf(person.id, absences.get(person.id)!) : null, roles: person.roles.map(({ givenBy, givenByName, ...role }) => ({ ...role, givenBy: whoIs(givenBy, givenByName) })) }))
       return { people, more, next: more ? people.at(-1)!.id : null }
     },
   }),
@@ -142,10 +158,10 @@ export const peopleRoutes = [
     method: 'PUT',
     path: '/api/v1/areas/:area/people/:person/roles/:role',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'Gives a person a role in the area by hand. The person has to have signed in once.',
+    summary: 'Gives a person a role in the area by hand, until somebody takes it. The person has to have signed in once.',
     params: z.object({ area: z.string(), person: Id, role: RoleName }),
     answer: null,
-    handle: async ({ runtime, area, caller, params }) => await give(runtime, area, { personId: params.person, role: params.role, by: personOf(caller), why: null }),
+    handle: async ({ runtime, area, caller, params }) => await give(runtime, area, { personId: params.person, role: params.role, by: personOf(caller), why: null, untilDay: null }),
   }),
   route({
     id: 'people.take_role',
@@ -164,18 +180,25 @@ export const peopleRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/people/:person/roles',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays.',
+    summary: 'Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. With `untilDay` the role ends by itself after that day; given again it has the other end, or none. The last administrator of an area stays.',
     params: z.object({ area: z.string(), person: Id }),
-    body: z.strictObject({ role: RoleName, do: z.enum(['give', 'take']), reason: reason('say why') }),
+    body: z.strictObject({
+      role: RoleName, do: z.enum(['give', 'take']), reason: reason('say why'),
+      /** The last day of a role that is given, by the time zone of the area. Without it, the role stays until somebody takes it. */
+      untilDay: Day.optional(),
+    }),
     /** `last_administrator`, `from_settings`: the settings give this role, and only they take it. */
     errors: ['conflict'],
     /** `staysThroughSettings`: the settings give the person the same role, so they keep it. */
     answer: z.object({ staysThroughSettings: z.boolean() }),
     example: { body: { role: 'finance-lead', do: 'give', reason: 'Leads the team for refunds from today on.' }, answer: { staysThroughSettings: false } },
-    handle: async ({ runtime, area, caller, params: { person: personId }, body: { role, do: what, reason: why } }) => {
+    handle: async ({ runtime, area, caller, params: { person: personId }, body: { role, do: what, reason: why, untilDay } }) => {
       const change = { personId, role, by: personOf(caller), why }
-      if (what === 'take') return await take(runtime, area, change)
-      await give(runtime, area, change)
+      if (what === 'take') {
+        if (untilDay !== undefined) throw new HttpError('bad_request', 'A role that is taken ends at once. Give it again with its last day instead.')
+        return await take(runtime, area, change)
+      }
+      await give(runtime, area, { ...change, untilDay: untilDay ?? null })
       return { staysThroughSettings: false }
     },
   }),
@@ -231,9 +254,11 @@ export const peopleRoutes = [
         ...RoleReason,
         /** Null: they have it now. */
         until: Time.nullable(),
+        untilDay: UntilDay,
         /**
          * `taken`: an administrator took it. `left`: one said that the person has left. `settings`: the settings or the group give it no more. `away`: the
-         * person was not here for so long that nobody knows their groups. `closed`: the sign-in service has closed the account.
+         * person was not here for so long that nobody knows their groups. `closed`: the sign-in service has closed the account. `over`: it
+         * was given until a day, and that day is over.
          */
         end: z.enum(ROLE_ENDS).nullable(),
         takenBy: ChangedBy.nullable(),
@@ -255,7 +280,7 @@ export const peopleRoutes = [
           timeZone,
           times: page.map((one) => ({
             person: { id: one.personId, name: one.personName, email: one.personEmail }, role: one.role, since: one.since, source: one.source, through: one.through, givenBy: whoIs(one.givenBy, one.givenByName), reason: one.reason,
-            until: one.until, end: one.end, takenBy: whoIs(one.takenBy, one.takenByName), takenReason: one.takenReason,
+            until: one.until, untilDay: one.untilDay, end: one.end, takenBy: whoIs(one.takenBy, one.takenByName), takenReason: one.takenReason,
           })),
           next: found.length > limit && last ? cursorOf(changedAt(last)!, last.key) : null,
         }
@@ -276,9 +301,9 @@ export const peopleRoutes = [
       const at = runtime.clock.now()
       await runtime.store.inArea(area, async (tx) => {
         const roles = await takeEveryRole(tx, params.person)
-        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.', { reason: 'last_administrator' })
+        if (roles === 'last') throw new HttpError('conflict', 'This is the last administrator of the area who stays. Give somebody else the role first, without an end.', { reason: 'last_administrator' })
         if (roles.length === 0) throw new HttpError('not_found', 'This person has no role in the area.')
-        for (const role of roles) await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, ...endOf(role), hasLeft: true } })
+        for (const role of roles) await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, ...endedRole(role), hasLeft: true } })
         // the reports of the use name them no more from this moment on
         await forgetUsagePerson(tx, params.person, at)
       })

@@ -35,6 +35,6 @@ const MODELS_NAMED = 3
 /** What a tool says in place of a picture that the model of the answer cannot look at. */
 export function cannotSeeText({ model, others }: TurnSight): string {
   const names = [...new Set(others.map((m) => m.model))]
-  const can = names.length === 0 ? 'No model of this project can: an administrator adds one under Settings, AI models' : `${names.slice(0, MODELS_NAMED).join(', ')}${names.length > MODELS_NAMED ? ` and ${names.length - MODELS_NAMED} more` : ''} can: the person chooses it under the question box`
+  const can = names.length === 0 ? 'No model of this project can: an Owner or Admin adds one under Settings, AI' : `${names.slice(0, MODELS_NAMED).join(', ')}${names.length > MODELS_NAMED ? ` and ${names.length - MODELS_NAMED} more` : ''} can: the person chooses it under the question box`
   return `this model${model ? ` (${model})` : ''} cannot look at pictures. ${can}. Say that first, in one sentence, and write nothing about what the picture may show`
 }

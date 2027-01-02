@@ -51,6 +51,8 @@ export const SetupHandover = z.strictObject({
   acceptedAt: Timestamp.nullable(),
   finishedAt: Timestamp.nullable(),
   note: z.string().max(SETUP_HANDOVER_NOTE_MAX).nullable(),
+  /** Nobody opened the link yet, and its newest email did not go out, or came back. */
+  notArrived: z.literal(true).optional(),
 })
 export type SetupHandover = z.infer<typeof SetupHandover>
 

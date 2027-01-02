@@ -2,6 +2,8 @@
 
 A shop, an ERP or a script wants to start a run, wait until it is over, and use what comes out. It can do that with a few HTTP requests ([over the API](starts.md#a-person-or-a-program-over-the-api)). But then it has to know by itself when a request may be sent again, how long to wait, and where to go on after a line has broken. These libraries know it. There is one for **Python**, **TypeScript**, **Java** and **C#**, with the same words in each, and none of them needs a package of somebody else.
 
+For another language, [a generator makes a client](programs-from-the-api.md) from the description of the API.
+
 They are for programs that **use** agents. To **write** an agent package, take the kit for [TypeScript](kit-typescript.md) or [Python](../../sdks/python/README.md).
 
 ## Six lines

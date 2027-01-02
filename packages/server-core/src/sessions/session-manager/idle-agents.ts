@@ -176,10 +176,14 @@ export function bookTurn(this: SessionManager, { isJob = false, settleMs }: Book
   return true
 }
 
-/** Where only so many may work at once, such as the threads of a project. `of`: those with the same name share their places. */
+/**
+ * Where only so many may work at once, such as the threads of a project. `of`: those with the same name share their places. `look` says for each of them, by its
+ * `id`, whether it may go on: one that has its place already may, also when no other place is free.
+ */
 export interface Places {
   of: string
-  isFree(): boolean
+  id: string
+  look(): (id: string) => boolean
 }
 
 interface InLine { managed: ManagedSession; begins: () => void; places?: Places }
@@ -200,16 +204,16 @@ export function whenThereIsRoom(this: SessionManager, managed: ManagedSession, b
     if (!before.some(one => one.managed === managed)) before.push({ managed, begins, ...(places && { places }) })
     return
   }
-  if ((places?.isFree() ?? true) && isRoom()) return begins()
+  if ((!places || places.look()(places.id)) && isRoom()) return begins()
   const line: InLine[] = [{ managed, begins, ...(places && { places }) }]
   lines.set(this, line)
   sessionLog.info(`Session ${managed.id} goes on when there is room for it`)
   void (async () => {
     for (let last = now(); line.length > 0 && !this.quitting;) {
-      const free = new Map<string, boolean>()
+      const looks = new Map<string, ReturnType<Places['look']>>()
       const hasPlace = ({ places }: InLine): boolean => {
-        if (places && !free.has(places.of)) free.set(places.of, places.isFree())
-        return !places || free.get(places.of)!
+        if (places && !looks.has(places.of)) looks.set(places.of, places.look())
+        return !places || looks.get(places.of)!(places.id)
       }
       const ready = line.filter(hasPlace)
       if ((ready.length === 0 || !isRoom()) && now() - last < WAIT_FOR_ROOM_MS) {

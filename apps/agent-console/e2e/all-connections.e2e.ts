@@ -679,8 +679,12 @@ test('a test that takes long, one without an answer, and a secret of which nobod
   // the sign-in ends while somebody types
   await field(page, 'What a test reads').fill('/customers?limit=3')
   const cookies = await context.cookies()
+  await settled(page)
+  await button(page, 'Save').click()
+  await dialog(page).getByLabel(REASON).fill('After a break')
+  // at the last moment: the page asks for the stops now and then, and hears of it there too
   await context.clearCookies()
-  await confirmOnly(page, 'Save', 'After a break')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
   await expect(page.getByRole('dialog').last()).toContainText(/[Ss]ign/)
   await context.addCookies(cookies)
   await dialog(page).getByRole('button', { name: 'Save now' }).click()

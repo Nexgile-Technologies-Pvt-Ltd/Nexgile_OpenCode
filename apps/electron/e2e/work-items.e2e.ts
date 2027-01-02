@@ -103,8 +103,19 @@ test('sign in, list the assigned items, start NEX-2 as a thread, and keep a stat
   const section = window.getByTestId('cloud-section')
   await expect(section.getByRole('textbox', { name: 'Cloud address' })).toHaveValue(address)
 
-  // An answer with another sign-in's state: no code is exchanged, nothing is signed in
+  // An answer with another sign-in's state is anybody's: no code is exchanged, and the app goes on waiting for its own, until the person stops it
   cloud.authorizeOverride = { state: 'another-sign-in' }
+  await section.getByTestId('cloud-sign-in').click()
+  await expect.poll(() => browser.opened().length).toBe(1)
+  await expect.poll(() => cloud.authorizeOverride).toBeNull()
+  await expect(section.getByTestId('cloud-status')).toContainText('Waiting for your browser')
+  expect(cloud.exchanges).toHaveLength(0)
+  await section.getByRole('button', { name: 'Cancel' }).click()
+  await expect(section.getByTestId('cloud-status')).toContainText('Not signed in')
+  await expect(section.getByTestId('cloud-error')).toHaveCount(0)
+
+  // Its own state, and another server that says it sent it: no code is exchanged either, and the person reads why
+  cloud.authorizeOverride = { iss: 'https://another.example.test' }
   await section.getByTestId('cloud-sign-in').click()
   await expect(section.getByTestId('cloud-error')).toContainText('The sign-in answer did not match. Try again.')
   expect(cloud.exchanges).toHaveLength(0)

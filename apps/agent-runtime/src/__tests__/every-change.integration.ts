@@ -88,6 +88,11 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'quality_rounds.stop': 'quality.round_stopped',
   'questions.add_file': 'file.refused',
   'releases.activate': 'release.activated',
+  'rechecks.again': 'recheck.opened_again',
+  'rechecks.change': 'recheck.changed',
+  'rechecks.decide': 'recheck.decided',
+  'rechecks.end': 'recheck.ended',
+  'rechecks.take_more': 'recheck.more',
   'runs.ask_lower_class': 'case.class_asked',
   'runs.give_computer_back': 'computer.given_back',
   'runs.give_workbench_back': 'workbench.given_back',
@@ -103,6 +108,8 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.use_computer': 'computer.acted',
   'runs.use_workbench': 'workbench.did',
   'secrets.test': 'secret.new_tested',
+  'stops.cases_by_hand': 'stop.cases_by_hand',
+  'stops.cases_go': 'stop.cases_go_on',
   'studio.agree_key': 'studio.key_trusted',
   'studio.ask_key': 'studio.key_asked',
   'studio.connect': 'studio.connected',
@@ -144,6 +151,7 @@ const STANDS_IN_THE_ROW: Record<string, `${string}.${string}`> = {
   'quality.mark': 'run_marks.person_id',
   'quality.unmark': 'run_marks.person_id',
   'quality_rounds.change': 'quality_rounds.made_by',
+  'rechecks.next': 'recheck_runs.held_by',
   'runs.tag': 'run_tags.person_id',
   'sign_in.end': 'sign_ins.person_id',
   'troubles.note': 'troubles.noted_by',
@@ -151,6 +159,7 @@ const STANDS_IN_THE_ROW: Record<string, `${string}.${string}`> = {
 }
 /** A person arranges what only they see. */
 const THEIR_OWN: Record<string, string[]> = {
+  'when they are away: others see it while it holds, and afterwards nobody can count how often somebody was away. What it brought to the stand-in says so (`passed_on`)': ['me.set_absence', 'me.end_absence'],
   'their own conversation': ['conversations.stop', 'conversations.end', 'conversations.rename'],
   'how the lists look to them': ['run_look.choose', 'run_views.add', 'run_views.change', 'run_views.delete', 'my_tours.keep'],
   'what they asked about runs, and the tables that they had made': ['run_questions.forget', 'run_files.delete'],
@@ -163,8 +172,9 @@ const ON_THE_WAY: Record<string, string[]> = {
   'the same address asks for the notices again that somebody has set up': ['knowledge_bases.ask_for_notices'],
   'the one reminder that goes out by itself goes out now': ['outside_people.remind'],
   'counts what a rule would have found in the last days, and changes no rule': ['rule_measures.go'],
+  'the browser says that a page broke: it stands in the log, and nothing is changed': ['broken_pages.tell'],
 }
-/** A question, a look or a try: afterwards everything is as it was. What it costs stands in the costs of the area. */
+/** A question, a look or a try: afterwards everything is as it was. What it costs stands in the costs of the area. A page that broke in a browser stands in the log. */
 const ONLY_ASKS = new Set([
   'actions.look', 'case_sets.look', 'changes.check_seal', 'channels.test', 'checks.compare', 'checks.test', 'connections.check.account',
   'connections.questions.draft', 'connections.questions.look', 'connections.test', 'connections.try', 'event_addresses.look', 'kept.look',
@@ -172,7 +182,7 @@ const ONLY_ASKS = new Set([
   'knowledge_facts.test_graph', 'knowledge_groups.search', 'mcp_servers.for_package', 'mcp_servers.look', 'mcp_servers.look_again', 'memory.look',
   'memory.service_talks', 'memory.service_tools', 'memory.try', 'memory.try_service', 'models.look_again', 'models.look_at_maker', 'models.run_tests',
   'models.test', 'models.test_search', 'models.try_model', 'other_agents.for_package', 'other_agents.look', 'other_agents.look_again',
-  'outside_places.try', 'page_reading.try', 'pages.find', 'quality_rounds.look', 'ready_tool.agent', 'ready_tool.workflow', 'schedules.look',
+  'outside_places.try', 'page_reading.try', 'pages.find', 'quality_rounds.look', 'ready_tool.agent', 'ready_tool.workflow', 'rechecks.look', 'schedules.look',
 ])
 
 const REASONS = [...[LINE_WHEN_THERE_IS_SOMETHING, STANDS_IN_THE_ROW].flatMap((list) => Object.keys(list)), ...[THEIR_OWN, ON_THE_WAY].flatMap((list) => Object.values(list).flat()), ...ONLY_ASKS]

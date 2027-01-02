@@ -75,3 +75,6 @@ export function samePaths(paths: Iterable<string>): { path: string; other: strin
   return same
 }
 
+
+/** What stands beside the files of a package in a repository. Git on Windows is set to change the ends of lines, and then a checkout there has another digest. */
+export const GIT_ATTRIBUTES = { path: '.gitattributes', text: '# The same bytes on every computer: a release is signed for them.\n* text=auto eol=lf\n' } as const

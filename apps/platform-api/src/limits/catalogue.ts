@@ -32,7 +32,7 @@ import { THREAD_STARTS_PER_WORKSPACE_HOUR } from '../modules/runners/threads/han
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
-import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
+import { REGISTRATIONS_OF_EACH_ADDRESS, REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { START_MESSAGES, WRONG_ADDRESSES } from '../cowork/task-starts/limits.ts'
@@ -361,7 +361,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   {
     route: 'oauth.register',
     action: 'oauth_registrations',
-    what: 'OAuth client registrations of everyone together',
+    what: `OAuth client registrations of everyone together, without the first ${REGISTRATIONS_OF_EACH_ADDRESS} of each address`,
     key: 'global',
     limit: REGISTRATIONS_PER_DAY,
     windowSeconds: 86_400,

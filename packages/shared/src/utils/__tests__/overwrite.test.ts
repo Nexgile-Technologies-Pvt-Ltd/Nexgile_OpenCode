@@ -5,7 +5,7 @@ import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { saveFileSync } from '../files.ts';
-import { overwrite, overwriteFileSync } from '../overwrite.ts';
+import { overwrite, overwriteFile, overwriteFileSync } from '../overwrite.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'overwrite-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -19,6 +19,7 @@ const POSIX = process.platform !== 'win32';
 
 const WAYS: Record<string, (path: string, text: string) => void | Promise<void>> = {
   overwriteFileSync,
+  overwriteFile,
   saveFileSync,
   overwrite: async (path, text) => {
     const file = await open(path, 'r+');

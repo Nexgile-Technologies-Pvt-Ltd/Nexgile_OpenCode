@@ -11,12 +11,12 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
-  lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  addApproval, addDecision, addQuestion, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
+  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
-import { stopIn } from '../stops/index.ts'
+import { stopIn, untilWords } from '../stops/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
-import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, hasYes, needsInside, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
+import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { askedUntil, OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { harmRefused } from './harm.ts'
 import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
@@ -28,7 +28,7 @@ import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
-import { nextStep, planHandedOver, planOf } from './times.ts'
+import { planOf } from './times.ts'
 import { mayDecide, whoOf, type MayDecide } from './who.ts'
 
 /** How often people can ask back about one approval. */
@@ -116,8 +116,7 @@ export class PostgresApprovals implements Approvals {
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, until.deadline, now))
       // Somebody outside answers alone where one yes is enough. Half of the time later, people of the area hear of it too
-      if (!isOutside || needsInside(row)) await askFirst(this.deps, tx, 'approval', row, now)
-      return { row, votes: [] }
+      return { row: !isOutside || needsInside(row) ? await askFirst(this.deps, tx, 'approval', row, now) : row, votes: [] }
     }, 'approvals.ask')
     if (found.row.state === 'withdrawn' && found.row.signalDue) await tellRun(this.deps, areaId, 'approval', found.row.id)
     return await this.toApproval(areaId, found)
@@ -154,7 +153,8 @@ export class PostgresApprovals implements Approvals {
       if (!may.may || (written && !written.note)) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
       // A no changes nothing outside, so a stop does not stand in its way. What takes an action back goes on while its run is stopped
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
-      if (stop) return refused('stopped', `This is stopped now, so it cannot be approved. The reason: ${stop.reason}`)
+      // who reads that in the night of a planned maintenance knows when to come back
+      if (stop) return refused('stopped', `This is ${stop.until == null ? 'stopped now, so it cannot be approved' : `paused until ${untilWords(stop.until, (await getArea(tx))?.timeZone ?? 'UTC')}, so it cannot be approved before then`}. The reason: ${stop.reason}`)
       const before = votesOf(await listDecisions(tx, row.id))
       const mine = before.find(d => d.person === input.person)
       // Only a yes can be here: the first of two, or one for a later time. Every other decision ends the approval
@@ -260,8 +260,7 @@ export class PostgresApprovals implements Approvals {
       if (moreNeeded === 0) return { kind: 'taken', row: await this.allSaidYes(tx, row, goesAtOf(before, now), now) }
       // One yes from outside counts. What is missing now comes from people of the area
       await closeOutside(this.deps, tx, row, 'not_needed', now)
-      await askFirst(this.deps, tx, 'approval', row, now)
-      return { kind: 'taken', row }
+      return { kind: 'taken', row: await askFirst(this.deps, tx, 'approval', row, now) }
     })
   }
 
@@ -274,10 +273,7 @@ export class PostgresApprovals implements Approvals {
       if (row.state !== 'open' || row.goesAt !== null) return { kind: 'late', row }
       if (row.standIn === null) return refused('no_stand_in', 'The package names nobody who stands in here.')
       if (row.standInAskedAt !== null) return { kind: 'taken', row }
-      const handed: ApprovalRow = { ...row, ...planHandedOver(row, now, timesIn(this.deps, tx.area)(row.clock)), lastStep: 'stand_in', standInAskedAt: now, handedOverBy: input.person }
-      await moveApproval(tx, row.id, { ...handed, nextAt: nextStep(handed, 'stand_in')!.at, at: now, handedOverBy: input.person })
-      await askStandIn(this.deps, tx, 'approval', handed, now)
-      return { kind: 'taken', row: handed }
+      return { kind: 'taken', row: await passOn(this.deps, tx, 'approval', row, input.person, now) }
     })
   }
 
@@ -451,7 +447,7 @@ export class PostgresApprovals implements Approvals {
   }
 
   private async mayDecide(tx: AreaTx, row: ApprovalRow, personId: string): Promise<MayDecide> {
-    const person: PersonInArea | null = await personIn(tx, personId)
+    const person: PersonInArea | null = await personIn(tx, personId, this.deps.clock.now())
     return person === null ? { may: false, why: 'not_here' } : mayDecide(askedOf(row), person)
   }
 

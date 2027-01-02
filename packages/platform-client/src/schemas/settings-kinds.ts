@@ -293,7 +293,7 @@ export const SETTINGS_VALUES = {
   wiki: z.strictObject(orgWiki),
   'repository-wikis': z.strictObject(wiki),
   'repository-templates': SaveRepositoryTemplateBody,
-  'repository-names': RepositoryNameRuleBody,
+  'repository-names': RepositoryNameRuleBody.omit({ was: true }),
   'signing-keys': z.strictObject({
     account: SigningAccountBody,
     /** A key of one's own. Left out: the platform makes one. */
@@ -374,7 +374,7 @@ export const SETTINGS_VALUES = {
     onlyProjects: z.array(Id).max(1_000).nullable(),
   }),
   'person-sources': z.strictObject({ mode: z.enum(['own', 'both']), unattended: z.boolean(), client: UpdatePersonSourceBody.shape.client }),
-  'outside-actions': OutsideActionKindsBody,
+  'outside-actions': OutsideActionKindsBody.omit({ was: true }),
   'publish-targets': z.strictObject({
     kind: z.enum(PUBLISH_TARGET_KINDS),
     name: z.string().min(1).max(200),

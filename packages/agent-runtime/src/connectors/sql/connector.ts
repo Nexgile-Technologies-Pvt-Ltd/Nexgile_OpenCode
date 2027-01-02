@@ -4,17 +4,20 @@
  * What is read stands in the package: a table with its columns and conditions, or a query that a person wrote. Of a model come only values,
  * and they reach the database beside the text. (docs/agents/databases.md)
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { KnownReaches } from '@nexgile/agent-ontology/questions'
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import { type AskedDatabase, type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AskedDatabase, type ConnectionTest, isBusy, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import type { Fetch, MayCall } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
-import { notNamed, whyNoSettings } from '../failure.ts'
+import { dayShareOf } from '../day-share.ts'
+import { CallFailure, notNamed, whyNoSettings } from '../failure.ts'
+import { type DayBook, type DayCall, SALESFORCE_SAYS, usedOfDay } from '../http/day.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
@@ -60,6 +63,8 @@ export interface SqlConnectorOptions {
   fetch?: Fetch
   /** `OpenNetwork.mayCall` of the program, for the systems that have a line of their own. Without it, every machine is called. */
   mayCall?: MayCall
+  /** Counts the calls to a system that takes so many in a day for the whole company, such as Salesforce. */
+  days?: DayBook
 }
 
 export interface SqlConnector extends ToolConnector {
@@ -130,13 +135,35 @@ class OverError extends Error {
   }
 }
 
-export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init), mayCall = () => true }: SqlConnectorOptions): SqlConnector {
+export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init), mayCall = () => true, days }: SqlConnectorOptions): SqlConnector {
   const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; reaches: KnownReaches; signedOut: () => void }>()
   const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
 
-  const aroundOf = (area: string): Around => ({ fetch, now, kept: new Map(), area })
+  /** A session belongs to whoever asks at the moment, and its calls to that run. */
+  const whoAsks = new AsyncLocalStorage<Pick<DayCall, 'runId' | 'isNeeded'>>()
+  const NOBODY: Pick<DayCall, 'runId' | 'isNeeded'> = { runId: null, isNeeded: false }
+  /** What a person tries with a button always goes, and is counted. */
+  const byPerson = <T>(work: () => Promise<T>): Promise<T> => whoAsks.run({ runId: null, isNeeded: true }, work)
+
+  function aroundOf(areaId: string, connection: string, settings: SqlSettings): Around {
+    const share = days ? dayShareOf({ kind: 'sql', settings }) : null
+    return {
+      fetch, now, kept: new Map(), area: areaId,
+      ...(days && share && {
+        day: {
+          begin: () => days.begin({ areaId, connection, ...(whoAsks.getStore() ?? NOBODY) }, share).catch((error: unknown) => {
+            throw error instanceof CallFailure && error.kind === 'not_sent' ? new SqlFailure('not_sent', error.code, error.message) : error
+          }),
+          said(headers) {
+            const use = settings.system === 'salesforce' ? usedOfDay(SALESFORCE_SAYS, headers) : null
+            if (use) days.said({ areaId, connection }, use)
+          },
+        },
+      }),
+    }
+  }
 
   async function settingsOf(areaId: string, name: string): Promise<Usable> {
     let connection: SqlConnection | null
@@ -176,7 +203,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const before = pools.get(key)
     if (before?.digest === digest) return { pool: before.pool, tables: before.tables, reaches: before.reaches, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
     // what a system keeps for a while, such as a token, belongs to one of the two secrets
-    const [around, aroundOld] = [aroundOf(areaId), aroundOf(areaId)]
+    const [around, aroundOld] = [aroundOf(areaId, name, settings), aroundOf(areaId, name, settings)]
     const open = (isOld: boolean, signal: AbortSignal) => {
       const [own, its] = isOld && old ? [old.secret, aroundOld] : [secret, around]
       return isForCheck ? systemOf(settings).open(settings, own, signal, its) : openChecked(settings, own, signal, its)
@@ -233,7 +260,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     return address
   }
 
-  async function read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
+  const read = (call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> => whoAsks.run({ runId: call.from?.runId ?? null, isNeeded: call.isNeeded === true }, () => readNow(call, signal))
+  async function readNow(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     const asks = isAskedOperation(call.operation) ? (call.operation as unknown as AskedOperation) : null
     const operation = asks ? null : operationOf(call.operation)
     const schema = outputSchemaOf(call.outputSchema)
@@ -358,10 +386,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     }
   }
 
-  async function test(areaId: string, find: () => Usable | Promise<Usable>, mayWrite: boolean): Promise<ConnectionTest> {
+  async function test(areaId: string, name: string, find: () => Usable | Promise<Usable>, mayWrite: boolean): Promise<ConnectionTest> {
     try {
       const { settings, secret, secrets, old } = await find()
-      const result = await testConnection(settings, secret, aroundOf(areaId), { old: old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })), mayWrite })
+      const around = () => aroundOf(areaId, name, settings)
+      const result = await testConnection(settings, secret, around(), { old: old && (async () => ({ works: await takesSecret(settings, old.secret, around()), until: old.from.until ?? null })), mayWrite })
       const { message } = result
       return { ...result, ...(message !== undefined && { message: withoutSecrets(message, secrets) }), steps: result.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
     } catch (error) {
@@ -405,11 +434,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       if (!isAskedOperation(call.operation)) operationOf(call.operation)
       return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A database is only read. Changes go through the system that owns the data.' })
     },
-    async inspect(areaId, name) {
+    inspect: (areaId, name) => byPerson(async () => {
       const signal = AbortSignal.timeout(10_000)
       try {
         const { settings, secret } = await settingsOf(areaId, name)
-        const session = await systemOf(settings).open(settings, secret, signal, aroundOf(areaId))
+        const session = await systemOf(settings).open(settings, secret, signal, aroundOf(areaId, name, settings))
         try {
           const found = await session.inspect(signal)
           const report = { ...found, refusal: refusalOf(settings, found) }
@@ -422,14 +451,15 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         if (signal.aborted) return { ok: false, code: 'timeout', message: 'The database did not answer within 10 seconds.' }
         throw error
       }
-    },
+    }),
     test({ areaId, connection: name, byItself = false }) {
       const key = JSON.stringify([areaId, name, byItself])
-      const running = tests.get(key) ?? test(areaId, () => settingsOf(areaId, name), !byItself).finally(() => tests.delete(key))
+      const ask = () => test(areaId, name, () => settingsOf(areaId, name), !byItself)
+      const running = tests.get(key) ?? (byItself ? ask() : byPerson(ask)).finally(() => tests.delete(key))
       tests.set(key, running)
       return running
     },
-    tryOut: ({ areaId, name, settings, secret }) => test(areaId, () => usable(name, { settings, password: secret }), true),
+    tryOut: ({ areaId, name, settings, secret }) => byPerson(() => test(areaId, name, () => usable(name, { settings, password: secret }), true)),
     async look(areaId, name, questions, outer) {
       const time = AbortSignal.timeout(LOOK_MS)
       const signal = outer ? AbortSignal.any([outer, time]) : time
@@ -462,7 +492,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         await found.pool.use(signal, (session) => session.inspect(signal), 0)
         return { ok: true }
       } catch (error) {
-        if (error instanceof SqlFailure) return error.code === 'too_many_calls' ? null : { ok: false, code: error.code }
+        if (error instanceof SqlFailure) return isBusy(error.code) ? null : { ok: false, code: error.code }
         if (signal.aborted) return { ok: false, code: 'timeout' }
         throw error
       }

@@ -290,9 +290,9 @@ const NOT_FOUND = /^Failed to load resource: the server responded with a status 
 const FORBIDDEN = /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/
 /** The workspace that an address is about: in its path, or as a question (`?workspaceId=`). */
 const WORKSPACE_OF_ADDRESS = /(?:\/workspaces\/|[?&]workspaceId=)([\w-]+)(?:[/?&]|$)/
-/** The workspaces that a test takes away at its end. Its page is still open then, and asks about what it shows until it is closed. */
+/** The workspaces, and the organisation, that are taken away at the end of a test. Its page is still open then, and asks about what it shows until it is closed. */
 const takenAway = new Set<string>()
-export const noteTakenAway = (workspaceId: string): void => { takenAway.add(workspaceId) }
+export const noteTakenAway = (id: string): void => { takenAway.add(id) }
 /** `workbench.fileError.connection`: what a call says that was on its way to the workspace when its connection ended. */
 export const CUT_OFF = 'The connection to the workspace was interrupted. Try again in a moment.'
 const ORG_OF_ADDRESS = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/([\w-]+)(?:[/?]|$)/
@@ -333,8 +333,8 @@ export class ConsoleGuard {
     source.on('console', (message) => {
       if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
-      // From the moment on in which the test itself deletes the workspace, and not before
-      if (NOT_FOUND.test(message.text()) && takenAway.has(WORKSPACE_OF_ADDRESS.exec(where ?? '')?.[1] ?? '')) return
+      // From the moment on in which the test itself deletes the workspace or the organisation, and not before
+      if (NOT_FOUND.test(message.text()) && [WORKSPACE_OF_ADDRESS, ORG_OF_ADDRESS].some(of => takenAway.has(of.exec(where ?? '')?.[1] ?? ''))) return
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
     source.on('pageerror', (error) => {

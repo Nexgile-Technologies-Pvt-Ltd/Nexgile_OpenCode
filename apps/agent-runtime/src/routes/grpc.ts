@@ -109,7 +109,7 @@ export function grpcRoutes(routes: () => readonly Route[]): Route[] {
       path: '/api/v1/runtime.proto',
       who: { kind: 'anyone', why: 'the description of the gRPC interface is public like that of REST, and has nothing of this installation in it' },
       summary: 'The file from which programs make their client for the gRPC interface.',
-      answer: { own: 'The .proto file' },
+      answer: { own: 'The .proto file', type: 'text/plain' },
       handle: async () => new Response(protoFile(), { headers: { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="runtime.proto"' } }),
     }),
   ]

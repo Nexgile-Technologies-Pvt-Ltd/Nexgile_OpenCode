@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { wordsOf } from '@nexgile/agent-spec/files'
-import { filePath } from '@nexgile/agent-spec/schema'
+import { filePath, filesForTemplates } from '@nexgile/agent-spec/schema'
 import { kindOfTemplate, NO_DATA, placesNeeded, templateIn } from '@nexgile/agent-spec/template-places'
 import { InAndOut } from '../files/NoText'
 import { howToChange, howUsed } from './TemplatePlaces'
@@ -20,7 +20,7 @@ export function TemplateOfFile({ editing: { files, isLocked, run }, name }: { ed
   return (
     <div className="flex min-w-0 flex-col gap-3 text-label-sm" data-template={name}>
       <p className="text-secondary">{t(howToChange(name))}</p>
-      <InAndOut path={file} words={wordsOf(bytes)} accept={`.${kindOfTemplate(name)}`} onReplace={isLocked ? undefined : (words) => void run({ do: 'setField', file, path: [], value: words }, t('studio.edit.did.replaced', { title: name }))} />
+      <InAndOut path={file} words={wordsOf(bytes)} accept={filesForTemplates([kindOfTemplate(name)!])} onReplace={isLocked ? undefined : (words) => void run({ do: 'setField', file, path: [], value: words }, t('studio.edit.did.replaced', { title: name }))} />
       <section aria-label={t('studio.edit.places.title')} className="flex min-w-0 flex-col gap-1">
         <h4 className="font-semibold">{t('studio.edit.places.title')}</h4>
         {places.needed.length === 0 ? <p className="text-secondary">{t('studio.edit.places.none', { example: '{{order}}' })}</p> : (

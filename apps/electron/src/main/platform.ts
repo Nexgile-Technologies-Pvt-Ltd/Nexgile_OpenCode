@@ -5,8 +5,10 @@
  * without duplicating construction logic.
  */
 
+import { readFile } from 'node:fs/promises'
 import type { PlatformServices } from '../runtime/platform'
 import { ensureDecodableImage } from '@nexgile/server-core/services'
+import { turnOf, uprightDots } from '@nexgile/shared/utils/photo'
 import { openAddress, openFileOutside } from './open-outside'
 
 export interface ElectronPlatformOptions {
@@ -45,7 +47,9 @@ export function createElectronPlatform(opts: ElectronPlatformOptions): PlatformS
           : nativeImage.createFromBuffer(decodable)
         if (img.isEmpty()) return null
         const { width, height } = img.getSize()
-        return (width && height) ? { width, height } : null
+        if (!width || !height) return null
+        const turn = turnOf(buffer)
+        return { ...(turn > 4 ? { width: height, height: width } : { width, height }), ...(turn > 1 && { isTurned: true }) }
       },
       async process(input, processOpts = {}) {
         const decodable = await ensureDecodableImage(input)
@@ -54,9 +58,11 @@ export function createElectronPlatform(opts: ElectronPlatformOptions): PlatformS
           : nativeImage.createFromBuffer(decodable)
         if (img.isEmpty()) throw new Error('Invalid image input')
 
+        // nativeImage shows the dots as they are saved, and a photo from a telephone is often saved on its side
+        const turn = turnOf(typeof decodable === 'string' ? await readFile(decodable) : decodable)
         let result = img
         if (processOpts.resize) {
-          const { width: tw, height: th } = processOpts.resize
+          const { width: tw, height: th } = turn > 4 ? { width: processOpts.resize.height, height: processOpts.resize.width } : processOpts.resize
           const fit = processOpts.fit ?? 'inside'
           if (fit === 'inside') {
             const { width: sw, height: sh } = result.getSize()
@@ -68,6 +74,10 @@ export function createElectronPlatform(opts: ElectronPlatformOptions): PlatformS
           } else {
             result = result.resize({ width: tw, height: th })
           }
+        }
+        if (turn > 1) {
+          const { data, ...size } = uprightDots({ data: result.toBitmap(), ...result.getSize() }, turn)
+          result = nativeImage.createFromBitmap(Buffer.from(data.buffer), size)
         }
         return (processOpts.format === 'jpeg')
           ? result.toJPEG(processOpts.quality ?? 90)

@@ -118,10 +118,13 @@ describe.skipIf(!!skip)('a program that starts through agent-view', () => {
     expect((await new Response(child.stdout).text()).trim().split('\n')).toEqual([String(child.pid), work, '0', '0', 'stays', 'a variable'])
   })
 
-  it('reads nothing of the variables of a process beside it', () => {
+  it('reads nothing of the variables of a process beside it', async () => {
     const beside = Bun.spawn(['sleep', '30'], { env: env({ SECRET: 'of-somebody' }) })
     try {
-      expect(readFileSync(`/proc/${beside.pid}/environ`, 'utf8')).toContain('of-somebody')
+      // it has none yet in the moment in which it starts
+      const isThere = () => readFileSync(`/proc/${beside.pid}/environ`, 'utf8').includes('of-somebody')
+      for (let n = 0; n < 200 && !isThere(); n++) await Bun.sleep(10)
+      expect(isThere()).toBe(true)
       const { out, code } = shell(`cat /proc/${beside.pid}/environ`)
       expect(code).not.toBe(0)
       expect(out).not.toContain('of-somebody')

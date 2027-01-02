@@ -32,6 +32,8 @@ export const TROUBLES = [
   'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
+  'connection.share_nearly_used_up',
+  'connection.share_used_up',
   'content.harm',
   'content.rule',
   'event.refused',
@@ -44,6 +46,7 @@ export const TROUBLES = [
   'identity.shared_account',
   'identity.sponsor_gone',
   'key.ends_soon',
+  'mail.not_reached',
   'mail.not_sent',
   'map.ends_soon',
   'map.no_look',
@@ -151,7 +154,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   // a new secret is one that somebody gave on a page, and there it has the name of its connection
   const connection = group === 'connection' || group === 'worker' ? about.connection : code === 'secret.new_refused' ? about.secret : undefined
   if (connection !== undefined) return { parts: ['connections', 'all', connection], text: 'problems.to.connection', feature: 'connections' }
-  if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
+  if (group === 'key' || code === 'mail.not_reached') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   // the page of the companies whose people may be asked. The question or approval itself is asked inside, and stands in the inbox

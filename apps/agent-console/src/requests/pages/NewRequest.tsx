@@ -58,7 +58,8 @@ function Form({ area, laws: before, today }: { area: AreaOfMe; laws: readonly La
   }
   const say = (problems: Partial<Record<Wrong, string>>): void => {
     setWrong(problems)
-    const field = (['name', 'contact', 'what', 'came', 'texts'] as const).find((one) => problems[one] !== undefined)
+    // in the order of the page
+    const field = (['what', 'name', 'contact', 'texts', 'came'] as const).find((one) => problems[one] !== undefined)
     if (field) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, textarea)`))
   }
   useEffect(() => {

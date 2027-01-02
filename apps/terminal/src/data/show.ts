@@ -96,7 +96,7 @@ const NOTHING = '–'
 export function amount(value: string | null, unit: string | null): string {
   if (value === null) return NOTHING
   if (!/^-?\d+(?:\.\d+)?$/.test(value)) return line(value)
-  const isMoney = unit !== null && unitBeside(unit) === null && /^[A-Z]{3}$/.test(unit)
+  const isMoney = unit !== null && unitBeside(unit, 'en') === null && /^[A-Z]{3}$/.test(unit)
   if (!isMoney) return numberInWords(value, unit, 'en')
   const parts = new Intl.NumberFormat('en', { style: 'currency', currency: unit, currencyDisplay: 'code' }).formatToParts((isSafe(value) ? Number(value) : value) as Intl.StringNumericLiteral)
   return parts.filter(({ type }) => type !== 'currency' && type !== 'literal').map((part) => part.value).join('')
@@ -158,7 +158,7 @@ export function textOf(shown: Shown, { cells, now, hasStatement = false, hasHint
   const { value, unit, period, table, number, counted, check, checkedIn, sources, askedAt, as, says, statements, facts } = shown
   const ways = checkOf({ state: check, sources: checkedIn.map(line) }, 'en')
   const words = (text: string, tone?: Tone): Line[] => wrap([piece(line(text), tone)], cells, [piece('  ')])
-  const beside = unit === null ? null : unitBeside(unit)
+  const beside = unit === null ? null : unitBeside(unit, 'en')
   const what = number ? `${line(number.title)}${table && unit !== null && !/^(?:%|percent)$/i.test(unit) ? ` in ${line(unit)}` : ''} (${t('dataAnswer.checkedNumber').toLowerCase()})` : table && unit !== null ? `In ${line(unit)}` : null
   const source = sources.map(line).filter(Boolean).join(', ')
   const foot = [

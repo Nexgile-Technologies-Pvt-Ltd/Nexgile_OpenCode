@@ -26,7 +26,7 @@ export const waitingFor = async (tx: AreaTx, { about, aboutId }: { about: InboxK
   about === 'approval' ? await getApproval(tx, aboutId, how) : await getQuestion(tx, { id: aboutId }, how)
 
 /** People of the area are asked as soon as those outside who can still answer are not enough any more. Who was asked already hears nothing twice. */
-export async function askInstead(deps: Pick<PeopleDeps, 'classes'>, tx: AreaTx, row: Waiting, now: Date): Promise<void> {
+export async function askInstead(deps: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, row: Waiting, now: Date): Promise<void> {
   await lookWhetherEnough(tx, row)
   if (row.state === 'open' && !(await isOpenOutside(tx, row))) await askFirst(deps, tx, kindOf(row), row, now)
 }

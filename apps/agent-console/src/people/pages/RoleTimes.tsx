@@ -12,7 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
-import { momentIn } from '../../ui/time.ts'
+import { dayIn, momentIn } from '../../ui/time.ts'
 import { type AskedTimes, pathToTimes, timesAsked, timesQuery } from '../asked.ts'
 import { endWords, givenWords, roleName, type RoleTime, RUNTIME_ROLES } from '../words.ts'
 
@@ -108,6 +108,7 @@ function TimesTable({ times, timeZone }: { times: readonly RoleTime[]; timeZone:
           <Cell of="until">
             {one.until === null ? <Pill tone="good">{t('access.times.now')}</Pill> : moment(one.until)}
             {one.until !== null && <span className="block text-secondary">{endWords(texts, one)}</span>}
+            {one.until === null && one.untilDay !== null && <span className="block text-secondary">{t('access.times.planned', { day: dayIn(texts.language, one.untilDay) })}</span>}
             <Reason text={one.takenReason} />
           </Cell>
         </Row>

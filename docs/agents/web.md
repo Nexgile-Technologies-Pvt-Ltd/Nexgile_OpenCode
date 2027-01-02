@@ -58,6 +58,7 @@ areas:
 | `programs`, `packages` | For agents with a [workbench](workbench.md#turn-it-on): whether their commands may reach `sites` too, and from where the packages come that they may install |
 | `hide` | What never goes out, whatever the rules of the area say: `card`, `iban`, `us_ssn`, `email`, `secret`, `phone` and the other [shapes](content-checks.md). Without this field, the first five. An empty list leaves it to the rules of the area alone |
 | `at_once`, `per_second` | How many searches run at the same time and begin within a second |
+| `per_day` | [So many searches in a day](connections.md#the-calls-of-a-day) at most, for a plan that the whole company shares |
 
 **3. Try it.** `try-read --connection web.yaml` asks the search once with your key, and `--read` shows what a read of a package gives.
 

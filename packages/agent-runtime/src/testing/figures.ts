@@ -146,7 +146,7 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     if (format === 'date') return engine === 'sqlserver' ? `'${value}'` : `date '${value}'`
     if (format === 'date-time') return timeIn(engine, String(value).replace('T', ' ').replace('Z', ''), LOCAL.has(name))
     const text = String(value)
-    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`
     const own = `'${(BACKSLASH_BEGINS.includes(engine) ? text.replaceAll('\\', '\\\\') : text).replaceAll("'", "''")}'`
     return engine === 'sqlserver' ? `N${own}` : own
   }

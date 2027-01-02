@@ -975,7 +975,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     },
 
     async account(areaId, connection, forPerson, signal, { withinMs = ACCOUNT_MS, asksForEach = false } = {}): Promise<AppAccount> {
-      const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: withinMs }, async (system) => {
+      const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: withinMs, isNeeded: true }, async (system) => {
         const done = { kind: 'done', at: now().toISOString(), version: null, more: false, notes: [] as string[] } as const
         const { app, sign_in, way: signsIn, acts_for = [] } = system.settings
         if (signsIn === 'service_account') return { ...done, output: await telling(system.as(inNameOf(system.settings, acts_for[0]!, [])), { needs: [] }, () => accountOfService(system, asksForEach)) }

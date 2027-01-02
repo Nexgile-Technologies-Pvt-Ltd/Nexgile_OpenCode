@@ -33,6 +33,22 @@ function world(newest: (isLater: boolean, until: string) => string[] | Error) {
 }
 
 describe('up to when a table goes', () => {
+  test('a list that keeps a row for each time is not late when nobody has moved since', async () => {
+    const day = field({ type: 'string', format: 'date' })
+    const addresses = { ...objects.orders, id: 'addresses', title: 'addresses', table: 'shop.addresses', key: ['partner_no', 'valid_from'], fields: { partner_no: field({ type: 'string' }), branch: field({ type: 'string' }), valid_from: day, valid_until: day, entered_on: day } }
+    const over = { ...(asks as object), map: { objects: { addresses }, links: {}, numbers: {}, examples: {} }, ids: ['addresses'] } as unknown as Asks
+    const { asked, ask } = world(() => ['2026-07-01'])
+    const now = (day: string) => {
+      const query = `select branch, count(*) as n from addresses where ${day} <= today() and (valid_until is null or valid_until >= today()) group by branch`
+      const made = askedOperation(over, askableFor(over, new Set(), ['all'], '2027-01-20'), { true: query, shown: query }, { id: 'mia@acme.test', email: 'mia@acme.test', roles: ['all'] }, () => '2027-01-20')
+      if (!made.ok) throw new Error(made.message)
+      return ask(made.operation as unknown as AskedOperation)
+    }
+    expect(await now('valid_from')).toEqual([])
+    expect(asked).toEqual([])
+    // the day on which somebody wrote it down says up to when the list goes, as everywhere
+    expect(await now('entered_on')).toEqual([expect.stringContaining('The newest "entered_on" of the rows of "addresses" is 2026-07-01')])
+  })
   test('a question without a day, and one of long ago, ask nothing more', async () => {
     const { asked, ask } = world(() => [])
     for (const query of ['select count(*) as n from orders', "select count(*) as n from orders where ordered_at < '2025-01-01'"]) expect(await ask(operation(query))).toEqual([])

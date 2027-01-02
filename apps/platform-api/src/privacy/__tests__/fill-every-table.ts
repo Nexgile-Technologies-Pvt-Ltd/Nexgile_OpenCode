@@ -96,12 +96,14 @@ export interface FillOptions {
   only?: ReadonlySet<string>
 }
 
+/** No two rows of a test have a word in common, also where it fills tables more than once. */
+let count = 0
+
 export class Filler {
   readonly words = new Map<string, Word>()
   readonly refused = new Map<string, string>()
   private readonly made = new Map<string, Row>()
   private readonly rows: Array<{ table: Table; row: Row }> = []
-  private count = 0
 
   constructor(private readonly admin: SQL, readonly tables: Map<string, Table>, private readonly options: FillOptions) {}
 
@@ -152,7 +154,7 @@ export class Filler {
   }
 
   private word(table: Table, column: Column, row: Row): string {
-    const word = `zq${(++this.count).toString(36)}qz`
+    const word = `zq${(++count).toString(36)}qz`
     this.words.set(word, { table: table.name, column: column.name, row })
     return word
   }
@@ -164,7 +166,7 @@ export class Filler {
       return type.endsWith('[]') ? [one] : one
     }
     if (/^(text|character varying|citext)$/.test(type)) {
-      if (column.hex !== null) return Bun.SHA256.hash(`${table.name} ${column.name} ${variant} ${this.count++}`, 'hex').slice(0, column.hex).padEnd(column.hex, '0')
+      if (column.hex !== null) return Bun.SHA256.hash(`${table.name} ${column.name} ${variant} ${count++}`, 'hex').slice(0, column.hex).padEnd(column.hex, '0')
       const word = this.word(table, column, row)
       return /email/.test(column.name) ? `${word}@example.test` : word
     }

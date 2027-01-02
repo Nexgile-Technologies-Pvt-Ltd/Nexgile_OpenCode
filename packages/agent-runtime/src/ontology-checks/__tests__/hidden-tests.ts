@@ -103,6 +103,13 @@ export function hiddenTests(engine: Engine, start: () => Promise<HidingPlace>, {
       expect(allHidden(described)).toEqual({ sales: masked(MASKED.sales), v_sales: masked(MASKED.v_sales), calls: { rows: true, masked: [] }, v_calls: { rows: true, masked: [] }, stock: { rows: false, masked: [] } })
     })
 
+    test('the catalogue alone says the same, and of what a view works out that it can be so', async () => {
+      const light = await opened.reader.hides?.(TABLES.map(placeIn))
+      const masked = (names: readonly string[]) => ({ rows: false, masked: hasMasks ? names.map((name) => `${name} shown`) : [] })
+      const found = light && Object.fromEntries(TABLES.map((table, at) => [table, { rows: light[at]!.someRows, masked: light[at]!.masked.map(({ name, masked: how }) => `${name.toLowerCase()} ${how}`) }]))
+      expect(found).toEqual(engine === 'oracle' ? undefined : { sales: masked(MASKED.sales), v_sales: { rows: false, masked: hasMasks ? ['total maybe', 'email shown'] : [] }, calls: { rows: true, masked: [] }, v_calls: { rows: true, masked: [] }, stock: { rows: false, masked: [] } })
+    })
+
     test('a number of a table with rules is about the rows that they let through, and says so', async () => {
       const minutes = ROWS.filter(({ branch }) => branch === 'north').reduce((sum, row) => sum + row.minutes, 0)
       for (const table of ['calls', 'v_calls']) {

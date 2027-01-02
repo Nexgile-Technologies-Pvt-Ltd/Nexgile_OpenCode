@@ -92,6 +92,7 @@ function conversationsPart(areas: () => readonly string[], onChange: (hear: () =
       const all = areas()
       const waits = new Set(await where.among(all))
       for (const area of all) {
+        if (signal.aborted) break
         try {
           if (waits.has(area)) await conversations.endStopped(area)
           if (round % FOLD_EVERY === 0) while (!signal.aborted && (await conversations.foldEvents(area)) > 0);

@@ -225,7 +225,12 @@ test('more ways of using the project chat commands, and a thread that tries to s
   // the levels under "Extended reasoning depth", as in a chat
   const chip = window.getByTestId('project-chat-coordinator-model')
   await expect(chip).toContainText('Low')
+  // The notice with the goals stands where this menu opens. It waits until the menu is closed: over it, the entry below it could not be pressed
+  await run(window, '/goal')
+  const goals = toast(window, 'Goals').first()
+  await expect(goals).toHaveCSS('opacity', '1')
   await run(window, '/effort')
+  await expect(goals).toHaveCSS('opacity', '0')
   await window.getByRole('menuitem', { name: /Extended reasoning depth/ }).click()
   await expect(window.getByRole('menuitem', { name: /^High/ })).toBeVisible()
   await shot(window, 's05-effort-open')
@@ -234,6 +239,7 @@ test('more ways of using the project chat commands, and a thread that tries to s
   // Closed before the next message: a closing menu gives the keyboard back to its chip, and on the Windows runner
   // that came after the next message's Enter, which then stayed in the box (Tests run 49020576818, attempt 2)
   await expect(window.getByRole('menu')).toHaveCount(0)
+  await expect(goals).toHaveCSS('opacity', '1')
   await shot(window, 's06-effort-changed')
 
   // ── 6. A thread's agent tries switch_mode ──────────────────────────────────────────────────

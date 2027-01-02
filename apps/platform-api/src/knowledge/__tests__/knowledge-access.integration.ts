@@ -1255,8 +1255,8 @@ describe('a file of a source that is shared with another project alone', () => {
   }
 
   for (const [what, { ask }] of Object.entries(ELSEWHERE)) {
-    // of the organisation and not of this project: who has a role on the other project reads it there
-    const ofOrganisation = what.includes('stored object') || what.startsWith("the organisation's")
+    // of the organisation and not of this project: who has a role on the other project reads it there, and the log names a file to the Owner and the Admins, who may open it
+    const ofOrganisation = what.includes('stored object') || what === 'the audit log' || what.startsWith("the organisation's")
     test(`${what}: names it to nobody${ofOrganisation ? ' without a role there' : ''}`, async () => {
       const ids = Object.values(secret).map((t) => t.id)
       for (const asker of ofOrganisation ? outside() : everybody()) {

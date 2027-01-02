@@ -662,15 +662,20 @@ test('@speed a year of 300 people opens in under a second and a half', async ({ 
   const times = await pressed(page, org, 'tr[data-benefit-line], [data-benefit-tile], [data-benefit-chart]', 15)
   const shown = page.locator('[data-benefit]')
   const year: number[] = []
+  await page.locator('[data-benefit-time]').selectOption('3m')
+  await expect(page.locator('[data-benefit-time]')).toHaveValue('3m')
+  await expect(shown).toHaveAttribute('aria-busy', 'false')
+  const quarter = (await shown.getAttribute('data-benefit'))!
   for (let i = 0; i < 20; i++) {
-    await page.locator('[data-benefit-time]').selectOption('3m')
-    await expect(shown).toHaveAttribute('aria-busy', 'false')
-    const before = (await shown.getAttribute('data-benefit'))!
     const from = Date.now()
     await page.locator('[data-benefit-time]').selectOption('12m')
-    await expect(shown).not.toHaveAttribute('data-benefit', before, { timeout: 5_000 })
+    await expect(shown).not.toHaveAttribute('data-benefit', quarter, { timeout: 5_000 })
     await expect(shown).toHaveAttribute('aria-busy', 'false')
     year.push(Date.now() - from)
+    // right after the choice the page still shows the year, and is not busy yet
+    await page.locator('[data-benefit-time]').selectOption('3m')
+    await expect(shown).toHaveAttribute('data-benefit', quarter)
+    await expect(shown).toHaveAttribute('aria-busy', 'false')
   }
   console.log(`[benefit] a year of 300 people: the page p50 ${percentile(times, 0.5)} ms, p95 ${percentile(times, 0.95)} ms; from the choice of 12 months to its numbers p50 ${percentile(year, 0.5)} ms, p95 ${percentile(year, 0.95)} ms`)
   if (await budgetCounts(page)) {

@@ -3,11 +3,13 @@
  * databases, a map that has only the names of these columns, and a model that is made up: the sources themselves say what stands there.
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { AS_IT_STANDS } from '@nexgile/agent-spec/asked'
 import type { DataAnswerCard, MapAskLine } from '@nexgile/platform-client'
 import { ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
 import type { WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
+import { askAcross } from '../../across/ask.ts'
 import { type AcrossWorld, acrossWorld, COMPLAINTS, ENTRIES, INVOICES } from '../../across/__tests__/across-world.ts'
 import { askTheMap } from '../answer.ts'
 import { type Call, first, MODEL } from './ask-world.ts'
@@ -24,14 +26,14 @@ beforeAll(async () => {
   w = await acrossWorld(async ({ crmShop, erpShop }) => {
     await crmShop.admin.query(`alter table sales.complaints add column kind text, add column sort text, add column code text, add column note_kind text;
       update sales.complaints set kind = (array['damage', 'late delivery', 'repair', 'recall'])[1 + id % 4], sort = (array['Reparatur', 'Wartung'])[1 + id % 2], code = (array['R', 'W'])[1 + id % 2], note_kind = 'note ' || id`)
-    await erpShop.admin.query(`alter table sales.invoices add column net_ct int, add column currency text, add column home text, add column rate numeric(9, 4);
-      update sales.invoices set net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', rate = case when no % 10 = 0 then 1.05 else 1 end;
+    await erpShop.admin.query(`alter table sales.invoices add column net_ct int, add column currency text, add column home text, add column half text, add column rate numeric(9, 4);
+      update sales.invoices set net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', half = case when no % 3 = 0 then '' when no % 3 = 1 then 'EUR' end, rate = case when no % 10 = 0 then 1.05 else 1 end;
       create table sales.invoice_items (no int, pos int, item_ct int, primary key (no, pos));
       insert into sales.invoice_items select no, pos, 100 * pos from sales.invoices, generate_series(1, 2) pos;
       grant select on sales.invoice_items to ${erpShop.reader}`)
   })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
-  env = dataEnv(app.deps)
+  env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
   expect(made.status).toBe(201)
 }, 180_000)
@@ -74,6 +76,19 @@ test('a word of the question stands in a column that the query never looks at: t
   // the same for rows that are only looked for, and for those that are counted as rows
   const inside = 'SELECT count(*) AS n FROM customer c WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = c.account_no)'
   expect((await ask('How many customers had a repair?', inside, inside)).card.says).toEqual(['"Kind" of "Complaint" can be "repair", and all the others count here too.'])
+})
+test('the word is a part of the name of the table: "repairs" are not every "repair case", and whoever says the whole name means what it is', async () => {
+  await w.change('object/complaint', { title: 'Repair case', fields: { ...fieldsOf('object/complaint'), kind: field('Kind') } })
+  const says = ['"Kind" of "Repair case" can be "repair", and all the others count here too.']
+  const { told, rounds, card } = await ask('How many repairs did we have?', EACH, EACH)
+  expect([told[0]!.includes("The question says so: kind of complaint has the value 'repair'"), rounds, card.value, card.says]).toEqual([true, 2, ALL, says])
+  expect((await ask('How many repair cases did we have?', EACH, EACH)).card.says ?? []).toEqual([])
+  // no other word is needed
+  expect((await ask('Repairs?', EACH, EACH)).card.says).toEqual(says)
+  // nor does the name that the query gives its own number say it
+  await w.change('object/complaint', { title: 'Complaint', fields: { ...fieldsOf('object/complaint'), kind: field('Kind') } })
+  const named = 'SELECT count(*) AS repairs FROM complaint'
+  expect((await ask('How many repairs did we have?', named, named)).card.says).toEqual(['"Kind" of "Complaint" can be "repair", and all the others count here too.'])
 })
 test('a question that says it in another language: the model hears the values once, and nothing stands on the card', async () => {
   await complaints({ sort: field('Type') })
@@ -132,8 +147,24 @@ test('amounts that are all in one currency say nothing', async () => {
   await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), home: field('Currency') } })
   const { rounds, card } = await ask('What did we invoice?', NET)
   expect([rounds, Number(card.value), card.says ?? []]).toEqual([1, sumOf(1), []])
-  expect(await howMany('(what stands there)')).toBeGreaterThan(0)
   // and nothing of the second way to count it either
   const twice = await ask('What did we invoice in all?', count(NET, { no_check: undefined, check_query: 'SELECT sum(i.net_ct) / 100 AS net FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no', checked_how: 'Over the debtors.' }))
   expect([twice.rounds, twice.card.check.state, twice.card.says ?? []]).toEqual([1, 'same', []])
+})
+test('whoever asks by another door hears it too, and only when there are two', async () => {
+  const notes = async (fields: object): Promise<string[]> => {
+    await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), net_ct: cents('Net amount'), ...fields } })
+    const { answer, question } = await askAcross(env, { orgId: w.x.A, id: Bun.randomUUIDv7(), userId: w.editor.userId, workspaceId: null, sessionId: null, title: 'All', question: NET }, AbortSignal.timeout(30_000))
+    if (!answer) throw new Error(question.message ?? '')
+    return answer.notes.filter((one) => one.includes(AS_IT_STANDS))
+  }
+  expect(await notes({ currency: field('Currency') })).toEqual([note()])
+  expect(await notes({ home: field('Currency') })).toEqual([])
+  // rows without one are in no other currency
+  expect(await notes({ half: field('Currency') })).toEqual([])
+  // nobody may look which ones there are, so nobody can say that there is one alone
+  expect(await notes({ home: field('Currency', { agents_may: ['show'] }) })).toEqual([note()])
+  // and what it asked beside is no part of the question
+  const [last] = await w.sql`select parts from data_questions_across order by asked_at desc limit 1`
+  expect((last!.parts as unknown[]).length).toBe(1)
 })

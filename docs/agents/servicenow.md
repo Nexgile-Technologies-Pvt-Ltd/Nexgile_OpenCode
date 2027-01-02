@@ -19,6 +19,7 @@ areas:
           sign_in: { basic: { user: svc.agents } }   # one of the four below
           at_once: 10                           # calls at the same time; without it, 10
           per_second: 20                        # calls that begin within a second; without it, no limit
+          per_day: 20000                        # calls in a day; connections.md#the-calls-of-a-day
           attempt_column: correlation_id        # where a new record gets the number of its attempt; without it, this one
         secret: { env: DESK_PASSWORD }          # or a file or a key service: secrets.md
 ```

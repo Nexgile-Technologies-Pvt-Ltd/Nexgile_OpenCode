@@ -4,14 +4,14 @@
  */
 import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  addNotices, endApproval, endQuestion, findConversationOfRun, listDecisions, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listAbsent, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { closeOutside, isOpenOutside } from './outside/invite.ts'
 import { isInTime, MISSED, NOT_THEIRS_NOW } from './later.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
-import { stepDue } from './times.ts'
+import { nextStep, planHandedOver, stepDue } from './times.ts'
 import { mayDecide, type Asked } from './who.ts'
 
 export const askedOf = (row: Pick<ApprovalRow, 'role' | 'standIn' | 'standInAskedAt' | 'notBy' | 'ownAllowed' | 'wantedBy'>): Asked => ({
@@ -62,12 +62,50 @@ export const insideNeeded = (row: { effect: ApprovalRow['effect'] | null; people
 /** For so long somebody who talks with an agent in the Console is taken to be there. */
 const LEFT_THE_TALK_MS = 10 * 60_000
 
-/** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
-export async function askFirst(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+/** Those of them who are not away today (docs/agents/approvals.md#when-somebody-is-away). The others are asked too, and hear it when they are back. */
+async function hereOf<Person extends Pick<PersonInArea, 'id'>>(tx: AreaTx, people: Person[], now: Date): Promise<Person[]> {
+  if (people.length === 0) return people
+  const absent = await listAbsent(tx, now)
+  return people.filter(({ id }) => !absent.has(id))
+}
+
+/** Waiting for the deadline brings nobody back: with too few of those who are asked first, and somebody of them away, the stand-in is asked now. */
+export const goesOnAtOnce = ({ standIn, standInAskedAt }: Pick<ApprovalRow, 'standIn' | 'standInAskedAt'>, { can, here, needed }: { can: number; here: number; needed: number }): boolean =>
+  standIn !== null && standInAskedAt === null && here < needed && here < can
+
+/** The stand-in is asked before the deadline. The last end stays. `by`: the person who hands it over. Null: too few of those who are asked first are here. */
+export async function passOn<Row extends ApprovalRow | QuestionRow>(deps: SeesClasses & Pick<PeopleDeps, 'workTimes'>, tx: AreaTx, kind: InboxKind, row: Row, by: string | null, now: Date): Promise<Row> {
+  const handed: Row = { ...row, ...planHandedOver(row, now, timesIn(deps, tx.area)(row.clock)), lastStep: 'stand_in', standInAskedAt: now, passedOn: by === null, ...('handedOverBy' in row && by !== null && { handedOverBy: by }) }
+  const moved = { ...handed, nextAt: nextStep(handed, 'stand_in')!.at, at: now }
+  if (kind === 'approval') await moveApproval(tx, row.id, { ...moved, handedOverBy: by })
+  else await moveQuestion(tx, row.id, moved)
+  await askStandIn(deps, tx, kind, handed, now)
+  return handed
+}
+
+/**
+ * The same for something that waits already, after somebody of those who are asked first has gone away. Gives the row as it is then: without a change, the
+ * stand-in has been asked meanwhile, or enough are here.
+ */
+export async function passOnIfAway<Row extends ApprovalRow | QuestionRow>(deps: PeopleDeps, tx: AreaTx, kind: InboxKind, row: Row, now: Date): Promise<Row> {
+  if (row.state !== 'open' || ('goesAt' in row && row.goesAt !== null) || row.role === TESTER_ROLE) return row
+  const people = await firstOf(deps, tx, row)
+  const found = { can: people.length, here: (await hereOf(tx, people, now)).length, needed: await stillNeeded(tx, row) }
+  return goesOnAtOnce(row, found) ? await passOn(deps, tx, kind, row, null, now) : row
+}
+
+const firstOf = async (deps: SeesClasses, tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<PersonInArea[]> =>
+  'peopleNeeded' in row ? await canDecide(deps, tx, row, [row.role]) : await answerers(deps, tx, row, row.role === null ? [] : [row.role])
+
+/**
+ * The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: when somebody is only away, the stand-in is asked at once,
+ * and where there is none, the operators hear it.
+ */
+export async function askFirst<Row extends ApprovalRow | QuestionRow>(deps: SeesClasses & Pick<PeopleDeps, 'workTimes'>, tx: AreaTx, kind: InboxKind, row: Row, now: Date): Promise<Row> {
   // whoever tries the draft looks at it, and no operator has to look for somebody
-  if (row.role === TESTER_ROLE) return
+  if (row.role === TESTER_ROLE) return row
   const on = { about: kind, id: row.id }
-  const people = 'peopleNeeded' in row ? await canDecide(deps, tx, row, [row.role]) : await answerers(deps, tx, row, row.role === null ? [] : [row.role])
+  const people = await firstOf(deps, tx, row)
   const needed = await stillNeeded(tx, row)
   // it stands before the eyes of whoever talks with the agent in the Console. The email comes when they have gone away, and so it does to the others
   // whom nobody needs while they are there. In a chat program nobody sees it before this tells them
@@ -77,7 +115,11 @@ export async function askFirst(deps: SeesClasses, tx: AreaTx, kind: InboxKind, r
   const later = new Date(now.getTime() + LEFT_THE_TALK_MS)
   await addNotices(tx, on, 'asked', others.map(p => p.id), there.length >= Math.max(1, needed) ? later : now)
   await addNotices(tx, on, 'asked', there.map(p => p.id), later)
-  if (people.length < needed) await tellOperators(tx, on, 'nobody', now)
+  // whoever talks with the agent is there, whatever they have said before
+  const here = there.length + (await hereOf(tx, others, now)).length
+  if (goesOnAtOnce(row, { can: people.length, here, needed })) return await passOn(deps, tx, kind, row, null, now)
+  if (here < needed) await tellOperators(tx, on, 'nobody', now)
+  return row
 }
 
 async function answerers(deps: SeesClasses, tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
@@ -98,24 +140,49 @@ async function stillNeeded(tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<
   return insideNeeded({ ...row, saidYes: votesOf(await listDecisions(tx, row.id)).map(({ person }) => person), isOutsideOpen })
 }
 
-/** The stand-in is asked. When that brings nobody new (the same person, or nobody has the role), or fewer than are needed, the operators hear it. */
+/** The stand-in is asked. When that brings nobody new who is here (the same person, or nobody has the role), or fewer than are needed, the operators hear it. */
 export async function askStandIn(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   const on = { about: kind, id: row.id }
   const who = (name: string | null) => (name === null ? Promise.resolve([]) : 'peopleNeeded' in row ? canDecide(deps, tx, row, [name]) : answerers(deps, tx, row, [name]))
   const standIns = await who(row.standIn)
-  const before = new Set((await who(row.role)).map(p => p.id))
+  const first = await who(row.role)
   await addNotices(tx, on, 'stand_in', standIns.map(p => p.id), now)
-  if (standIns.every(p => before.has(p.id))) await tellOperators(tx, on, 'nobody_else', now)
-  else if (before.union(new Set(standIns.map(p => p.id))).size < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
+  const ids = async (people: PersonInArea[]): Promise<Set<string>> => new Set((await hereOf(tx, people, now)).map(p => p.id))
+  const [before, more] = [await ids(first), await ids(standIns)]
+  const isShort = before.union(more).size < (await stillNeeded(tx, row))
+  // both are away: that says more than that the stand-in brings nobody new
+  if (isShort && before.size < first.length) await tellOperators(tx, on, 'nobody', now)
+  else if (more.isSubsetOf(new Set(first.map(p => p.id)))) await tellOperators(tx, on, 'nobody_else', now)
+  else if (isShort) await tellOperators(tx, on, 'nobody', now)
 }
 
 /** Who has not answered hears it once more. When fewer are left than are needed, such as after somebody has gone, the operators hear it too. */
 async function remind(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   const on = { about: kind, id: row.id }
+  const { people, needed } = await whoCan(deps, tx, row)
+  await addNotices(tx, on, 'remind', people.map(p => p.id), now)
+  if (row.role !== TESTER_ROLE && (await hereOf(tx, people, now)).length < needed) await tellOperators(tx, on, 'nobody', now)
+}
+
+/** Who can answer it now, of those who are asked by now, and how many of them have to. */
+async function whoCan(deps: SeesClasses, tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<{ people: PersonInArea[]; needed: number }> {
   const names = [row.role, row.standInAskedAt === null ? null : row.standIn].filter(name => name !== null)
   const people = 'peopleNeeded' in row ? await canDecide(deps, tx, row, names) : await answerers(deps, tx, row, names)
-  await addNotices(tx, on, 'remind', people.map(p => p.id), now)
-  if (row.role !== TESTER_ROLE && people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
+  return { people, needed: await stillNeeded(tx, row) }
+}
+
+/** Enough people who can answer it are here, and too few of them know: no email reaches the others. */
+export async function isTooFewReached(deps: SeesClasses, tx: AreaTx, row: ApprovalRow | QuestionRow, now: Date): Promise<boolean> {
+  const { people, needed } = await whoCan(deps, tx, row)
+  const here = await hereOf(tx, people, now)
+  const unreached = new Set((await listNotReached(tx, row.id)).map(({ person }) => person))
+  return here.length >= needed && here.filter(({ id }) => !unreached.has(id)).length < needed
+}
+
+/** An email to somebody who was asked did not arrive. When too few others know of it, waiting changes nothing: the operators hear it at once. */
+export async function notReached(deps: SeesClasses, tx: AreaTx, on: { about: InboxKind; id: string }, now: Date): Promise<void> {
+  const row = on.about === 'approval' ? await getApproval(tx, on.id) : await getQuestion(tx, { id: on.id })
+  if (row?.state === 'open' && row.role !== TESTER_ROLE && (await isTooFewReached(deps, tx, row, now))) await tellOperators(tx, on, 'nobody', now)
 }
 
 /** What becomes of those outside who have not answered yet. */
@@ -184,7 +251,7 @@ export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRo
 /** Everybody said yes for a later time, so there is nobody to remind. When it has come, the yes counts, if it still is one. */
 async function stepPutOff(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, goesAt: Date, now: Date): Promise<ApprovalRow> {
   if (now < goesAt) return row
-  const why = !isInTime(goesAt, now) ? MISSED : (await areStillAsked(tx, row)) ? null : NOT_THEIRS_NOW
+  const why = !isInTime(goesAt, now) ? MISSED : (await areStillAsked(tx, row, now)) ? null : NOT_THEIRS_NOW
   if (why === null) return await finishApproval(deps, tx, row, 'given', null, now)
   const ended = await finishApproval(deps, tx, row, 'withdrawn', why, now, true)
   await tellYes(tx, row, now)
@@ -192,10 +259,10 @@ async function stepPutOff(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, goesAt
 }
 
 /** Whoever has left since, or has another role now, could not say yes to it today. */
-async function areStillAsked(tx: AreaTx, row: ApprovalRow): Promise<boolean> {
+async function areStillAsked(tx: AreaTx, row: ApprovalRow, at: Date): Promise<boolean> {
   for (const { person } of votesOf(await listDecisions(tx, row.id))) {
     if (outsideIdOf(person) !== null) continue
-    const now = await personIn(tx, person)
+    const now = await personIn(tx, person, at)
     if (now === null || !mayDecide(askedOf(row), now).may) return false
   }
   return true

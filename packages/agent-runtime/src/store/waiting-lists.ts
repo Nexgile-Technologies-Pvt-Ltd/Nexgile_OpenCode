@@ -5,7 +5,9 @@
  * while another program does it. It must never be false when something could, because then it waits until each area is looked at without this question.
  */
 import type { FragmentTag, SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import { awayMark } from './away.ts'
 import { type AdminTx, partOf, sqlOf } from './internal.ts'
+import { hasNewAddresses } from './reached.ts'
 
 type Condition = (part: FragmentTag, now: Date) => SqlFragment
 /** `a.id` is the area. */
@@ -45,7 +47,7 @@ const LISTS = {
   inbox: (part, now) => part`(exists (select 1 from approvals w where w.area_id = a.id and w.next_at <= ${now}) or exists (select 1 from questions w where w.area_id = a.id and w.next_at <= ${now})
     or exists (select 1 from outside_people w where w.area_id = a.id and w.next_at <= ${now}))`,
   answered: (part) => part`(exists (select 1 from approvals w where w.area_id = a.id and w.signal_due) or exists (select 1 from questions w where w.area_id = a.id and w.signal_due))`,
-  emails: (part, now) => part`(exists (select 1 from notices w where w.area_id = a.id and w.next_at <= ${now}) or exists (select 1 from outside_mails w where w.area_id = a.id and w.next_at <= ${now}))`,
+  emails: (part, now) => part`(exists (select 1 from notices w where w.area_id = a.id and w.next_at <= ${now}) or exists (select 1 from outside_mails w where w.area_id = a.id and w.next_at <= ${now}) or ${hasNewAddresses(part, part`a.id`)})`,
   // those that nobody ends are few, and whoever stopped one ends it a moment later
   stoppedAnswers: (part, now) => part`exists (select 1 from conversation_events e join conversation_turns w on w.area_id = e.area_id and w.conversation_id = e.conversation_id and w.number = e.turn
     where e.area_id = a.id and e.type = 'turn.ended' and w.stopped_at < ${now} and w.over_at is null)`,
@@ -82,9 +84,9 @@ export async function areasWhereWaits(tx: AdminTx, { lists, areas, now }: { list
 }
 
 /** What `rolesMark` says of each area that has people, asked once: as long as it is what it was at the last look, nobody has come, left or changed their job there. */
-export async function rolesMarks(tx: AdminTx): Promise<Map<string, string>> {
+export async function rolesMarks(tx: AdminTx, now: Date): Promise<Map<string, string>> {
   const rows = await sqlOf(tx)<{ area: string; mark: string }>`
-    select r.area_id as area, md5(string_agg(r.person_id || ' ' || r.role || ' ' || coalesce(p.email, ''), chr(10) order by r.person_id, r.role, r.source)) as mark
-    from area_roles r join people p on p.id = r.person_id where p.deactivated_at is null group by r.area_id`
+    select r.area_id as area, md5(string_agg(r.person_id || ' ' || r.role || ' ' || coalesce(p.email, '') || ${awayMark(tx, now)}, chr(10) order by r.person_id, r.role, r.source)) as mark
+    from area_roles r join people p on p.id = r.person_id join areas a on a.id = r.area_id left join absences x on x.area_id = r.area_id and x.person_id = r.person_id where p.deactivated_at is null group by r.area_id`
   return new Map(rows.map(({ area, mark }) => [area, mark]))
 }

@@ -73,10 +73,11 @@ export function ConflictView({ file, choice, onChange, disabled = false }: { fil
                 disabled={disabled}
                 onChange={(event) => onChange({ kind: 'edit', text: event.target.value })}
                 aria-invalid={hasConflictMarkers(choice.text) ? true : undefined}
+                aria-describedby={hasConflictMarkers(choice.text) ? `${id}-text-problem` : undefined}
                 className="rounded-md border border-border bg-background px-2 py-1 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 data-conflict-text=""
               />
-              {hasConflictMarkers(choice.text) && <p className="text-label-sm text-destructive" data-conflict-markers="">{t('specs.repo.conflict.markers')}</p>}
+              {hasConflictMarkers(choice.text) && <p id={`${id}-text-problem`} className="text-label-sm text-destructive" data-conflict-markers="">{t('specs.repo.conflict.markers')}</p>}
             </div>
           )
         : regions.map((region, index) => (

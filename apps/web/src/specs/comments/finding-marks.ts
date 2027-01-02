@@ -17,6 +17,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Decoration } from '@tiptap/pm/view'
 import type { FindingKind } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { KIND_LOOK } from '../components/KindChip'
 import { kindIcon } from '../components/kind-icons'
 import { langOf } from '../text-lang'
@@ -35,7 +36,7 @@ export interface PlacedFinding {
 }
 
 /** What a chip says to a screen reader: the word that it shows first. */
-export const chipLabel = (kind: FindingKind, n: number, of: number, t: Translate, decided = false): string => t('specs.comments.kinds.mark', { kind: chipWord(kind, decided, t), n, of })
+export const chipLabel = (kind: FindingKind, n: number, of: number, t: Translate, decided = false): string => t('specs.comments.kinds.mark', { kind: chipWord(kind, decided, t), n: formatNumber(n), of })
 /** The word on a chip: "Differs", and "Differs, decided" once a person said which side is right. */
 const chipWord = (kind: FindingKind, decided: boolean, t: Translate): string => {
   const word = t(KIND_LOOK[kind].word)

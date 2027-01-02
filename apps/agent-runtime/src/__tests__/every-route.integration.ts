@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type KeyMemory, type ProgramGrant, ROLES, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
+import { isDescribedType } from '../http/openapi.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
@@ -141,6 +142,9 @@ describe('every route', () => {
         // an address for clients of JSON-RPC says the same in their form: the HTTP status as the number, and the code in `data`
         if (answer.status !== entry.status && route.errorsAs === 'json-rpc') expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: answer.status, message: expect.any(String), data: { code: expect.any(String) } } })
         else if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
+        // a program that somebody makes of the description reads what comes as the type that stands there
+        const type = answer.headers.get('content-type')
+        expect({ status: answer.status, type, isDescribed: isDescribedType(route, answer.status, type) }).toEqual({ status: answer.status, type, isDescribed: true })
         expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
         expect(answer.headers.get('cache-control')).toBe(entry.cache ?? 'no-store')
       }

@@ -22,7 +22,7 @@ export interface CallToAsk {
   lastsMs: number
   /** It has waited before. */
   hasWaited: boolean
-  /** Whoever cannot wait for longer than this is refused at once. Left out: it waits for as long as it takes. */
+  /** Whoever cannot wait for longer than this is refused at once. Left out: it waits for as long as it takes. Zero: it never waits, not for its turn either. */
   patienceMs?: number
 }
 

@@ -59,3 +59,21 @@ describe('attachmentOf', () => {
     expect((error as ChatProblem).problem).toEqual({ key: 'cloud.start.files.unreadable', values: { name: 'moved.txt' } })
   })
 })
+
+describe('the photo of a telephone', () => {
+  const MB = 1024 * 1024
+  const photo = (name: string, type: string, size: number) => new File([new Uint8Array(size)], name, { type })
+
+  test('of an iPhone is a picture, also where the system knows no such type', async () => {
+    expect([kindOf({ name: 'IMG_1.HEIC', type: '' }), kindOf({ name: 'IMG_1.HEIC', type: 'image/heic' }), kindOf({ name: 'notes', type: '' })]).toEqual(['image', 'image', 'unknown'])
+    const sent = await attachmentOf(photo('IMG_1.HEIC', '', 10))
+    expect([sent.type, sent.mimeType, sent.name]).toEqual(['image', 'image/heic', 'IMG_1.HEIC'])
+  })
+
+  test('that is too large for one message is taken, because it is made smaller; two of them too', () => {
+    const large = [photo('a.jpg', 'image/jpeg', 19 * MB), photo('b.jpg', 'image/jpeg', 19 * MB)]
+    expect(addFiles([], large)).toEqual({ files: large, problem: null })
+    expect(addFiles([], [photo('film.mov', 'video/quicktime', 19 * MB)]).problem?.key).toBe('cloud.start.files.tooLarge')
+    expect(addFiles([], [photo('scan.tiff', 'image/tiff', 19 * MB)]).problem?.key).toBe('cloud.start.files.tooLarge')
+  })
+})

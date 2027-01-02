@@ -6,7 +6,7 @@
  * it gives is kept for a while, and when it gives nothing, the answer stands as it is.
  */
 import { KnownReaches, type Reach, reachesOf, saidOfReach } from '@nexgile/agent-ontology/questions'
-import type { AskableTable, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type AskableTable, type CheckedQuestion, saysHowLong } from '@nexgile/agent-spec/asked'
 import type { PlanPart } from '@nexgile/data-across/plan'
 import type { DataEnv } from '../../data-connections/env.ts'
 
@@ -50,7 +50,7 @@ export async function untilWhen(env: Pick<DataEnv, 'now'>, { questions, tables, 
   const until = AbortSignal.any([signal, AbortSignal.timeout(UNTIL_MS)])
   const said = await Promise.all(reachesIn(questions).map(async (reach) => {
     const table = tables.find(({ id }) => id === reach.id)
-    if (!table) return []
+    if (!table || saysHowLong(table, reach.field)) return []
     const { fields, zone, title } = table
     const found = await knownIn(env).missingOf([{ ...reach, fields, zone: zone ?? 'UTC', key }], today, (question) => ask(question, until))
     return found.map(({ missing }) => saidOfReach({ id: title, field: fields[reach.field]?.title ?? reach.field }, missing, { isPartly: seesSome(table) }))

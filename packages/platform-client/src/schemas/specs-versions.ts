@@ -129,7 +129,11 @@ export const CreateDocumentVersionBody = z.strictObject({ name: VersionName })
 export type CreateDocumentVersionBody = z.input<typeof CreateDocumentVersionBody>
 
 /** Name or rename a version; `null` removes the name of an `auto` or `named` version. */
-export const RenameDocumentVersionBody = z.strictObject({ name: VersionName.nullable() })
+export const RenameDocumentVersionBody = z.strictObject({
+  name: VersionName.nullable(),
+  /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+  was: z.strictObject({ name: z.string().max(1000).nullable() }).optional(),
+})
 export type RenameDocumentVersionBody = z.input<typeof RenameDocumentVersionBody>
 
 /** A version of the document, or `current` (its Markdown copy now). */

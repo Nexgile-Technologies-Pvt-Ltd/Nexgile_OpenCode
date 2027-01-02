@@ -543,6 +543,18 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect((await call(P.admin, 'PATCH', `${org()}/spec-projects/${p.id}/feedback-form`, { allowAnonymous: false })).status).toBe(200)
     expect((await auditRows(w.t.admin, A, 'feedback.form_changed')).filter((r) => r.details.project_id === p.id).length).toBe(2)
   })
+
+  test('#2523: two people write the words of the form from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const p = await project()
+    const say = (who: Parameters<typeof call>[0], body: object) => call(who, 'PATCH', `${org()}/spec-projects/${p.id}/feedback-form`, body)
+    for (let i = 0; i < 2; i++) expect((await say(P.editor, { intro: ' Tell us more. ', was: { intro: null } })).status).toBe(200)
+    const late = await say(P.admin, { intro: 'Write to us.', allowAnonymous: false, was: { intro: null } })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { intro: 'Tell us more.' } }])
+    expect((await call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/feedback-form`)).body).toMatchObject({ intro: 'Tell us more.', allowAnonymous: true })
+    expect((await say(P.admin, { intro: 'Write to us.', was: { intro: 'Tell us more.' } })).body.intro).toBe('Write to us.')
+    expect((await say(P.editor, { intro: '' })).body.intro).toBeNull()
+    expect((await say(P.editor, { was: { intro: null } })).status).toBe(400)
+  })
 })
 
 // ---- triage ----

@@ -211,6 +211,9 @@ interface AreaRowProps {
 
 const NOBODY = 'nobody'
 
+/** Where it stands which features still need somebody: under all of them. */
+const SHORT_PROBLEM = 'send-checks-short-problem'
+
 function AreaRow({ id, title, level, rules, value, inherited, proposed, people, needed, busy, short, onChange }: AreaRowProps) {
   const { t, i18n } = useTranslation()
   const [more, setMore] = useState(false)
@@ -250,6 +253,7 @@ function AreaRow({ id, title, level, rules, value, inherited, proposed, people, 
             key={i}
             aria-label={t(i === 0 ? 'specs.ruleChecks.send.whoFor' : 'specs.ruleChecks.send.whoElseFor', { feature: title })}
             aria-invalid={short && !chosen[i] ? true : undefined}
+            aria-describedby={short && !chosen[i] ? SHORT_PROBLEM : undefined}
             value={value !== null && value.length === 0 && i === 0 ? NOBODY : (chosen[i] ?? '')}
             disabled={busy}
             onChange={(event) => set(i, event.target.value)}
@@ -383,7 +387,7 @@ export function SendChecksDialog({ areas, only = null, onRetry, onSend, onClose,
       )}
       <div aria-live="polite" className="flex min-w-0 flex-col gap-1 text-label-sm">
         {plan?.tooMany && <p className="text-destructive" data-send-too-many="">{t('specs.ruleChecks.errors.tooMany', { max: n(RULE_CHECK_LIMITS.rulesPerSend) })}</p>}
-        {short.length > 0 && <p className="text-destructive wrap-anywhere" data-send-short="">{t('specs.ruleChecks.send.short', { features: plan?.short.map((a) => a.title).join(', ') })}</p>}
+        {short.length > 0 && <p id={SHORT_PROBLEM} className="text-destructive wrap-anywhere" data-send-short="">{t('specs.ruleChecks.send.short', { features: plan?.short.map((a) => a.title).join(', ') })}</p>}
         {ready && plan.left > 0 && <p className="text-foreground/70" data-send-left={plan.left}>{t('specs.ruleChecks.send.left', { count: plan.left })}</p>}
       </div>
       <SpecsProblemNotice problem={problem} />

@@ -22,6 +22,7 @@ import {
   type CoworkThreadWorkspaceChoice,
   type IncidentReport,
 } from '@nexgile/platform-client'
+import type { InWorkspace } from '../../modules/runners/access.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 
@@ -434,6 +435,16 @@ export async function followedOf(tx: OrgTx, userIds: readonly string[]): Promise
   return tx.named('cowork.threads.followed_of')<{ userId: string; workspaceId: string }>`
     select distinct acts_for::text as "userId", workspace_id::text as "workspaceId" from cowork_threads
     where org_id = ${tx.orgId} and acts_for = any(${uuidArray(userIds)}::uuid[]) and workspace_id is not null and (is_followed or state in ('queued', 'starting', 'working', 'needs_you')) order by 1, 2`
+}
+
+/** Of these, whoever has such threads in that workspace. */
+export async function followedAt(tx: OrgTx, those: readonly InWorkspace[]): Promise<InWorkspace[]> {
+  if (those.length === 0) return []
+  return tx.named('cowork.threads.followed_at')<InWorkspace>`
+    select distinct t.acts_for::text as "userId", t.workspace_id::text as "workspaceId"
+    from unnest(${uuidArray(those.map((o) => o.workspaceId))}::uuid[], ${uuidArray(those.map((o) => o.userId))}::uuid[]) l(workspace_id, user_id)
+      join cowork_threads t on t.org_id = ${tx.orgId} and t.workspace_id = l.workspace_id and t.acts_for = l.user_id
+    where t.is_followed or t.state in ('queued', 'starting', 'working', 'needs_you') order by 1, 2`
 }
 
 /** The threads in a workspace that have not ended. */

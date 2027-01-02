@@ -30,6 +30,7 @@ export const order = object('order', {
     orderId: uri({ title: 'Number', description: 'The number.', nullable: false, oneOf: ['a', 'b'], minLength: 1, maxLength: 20 }),
     price: decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' }),
     other: decimal({ currencyField: 'currency' }),
+    vat: decimal({ currency: 'EUR' }),
     currency: 'text',
     line: integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 }),
     open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
@@ -45,6 +46,7 @@ export const order = object('order', {
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
   written: { placed: 'yyyymmdd', promised: 'yyyy-mm-dd' },
+  tax: { price: 'included', other: 'excluded', vat: 'alone' },
   questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
   ...OF_2028,
   source: [

@@ -25,6 +25,7 @@ export function endWords({ t }: Pick<Texts, 't'>, { end, takenBy }: Pick<RoleTim
     case 'settings': return t('access.times.settings')
     case 'away': return t('access.times.away')
     case 'closed': return t('access.times.closed')
+    case 'over': return t('access.times.over')
     case null: return null
     default: return plainWord(end)
   }

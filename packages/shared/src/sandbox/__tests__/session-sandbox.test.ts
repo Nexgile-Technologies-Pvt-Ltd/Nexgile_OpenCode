@@ -12,7 +12,7 @@ import { join } from 'path'
 import { bypassesUpstream, startEgressProxy } from '../egress-proxy.ts'
 import { detectSandboxBackend } from '../backends.ts'
 import { OWN_SYSTEM_ENV } from '../own-system.ts'
-import { PRLIMIT_PATHS, removeAbandonedFolders, SANDBOX_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
+import { PRLIMIT_PATHS, removeAbandonedFolders, SANDBOX_NPROC_ENV, SANDBOX_OWN_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 import { McpClientPool } from '../../mcp/mcp-pool.ts'
 
@@ -308,6 +308,33 @@ describe.skipIf(process.platform === 'win32')('the process cap in front of bubbl
     } finally {
       if (saved === undefined) delete process.env[SANDBOX_NPROC_ENV]
       else process.env[SANDBOX_NPROC_ENV] = saved
+    }
+  })
+
+  withPrlimit('puts the cap of a sandbox by itself inside of it, in front of its bridge and its command, whoever caps the outside', async () => {
+    const saved = process.env[SANDBOX_OWN_NPROC_ENV]
+    const sandbox = stand(() => undefined)
+    const limited = new SessionSandbox({
+      sessionId: 'own-nproc', homeDir: mkdtempSync('/var/tmp/nx-sbx-own-nproc-'), nproc: () => 4_194_304,
+      loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'limited' }),
+      detectBackend: async () => ({ kind: 'bwrap', supportsLimitedNetwork: true }),
+    })
+    try {
+      process.env[SANDBOX_OWN_NPROC_ENV] = '1536'
+      const inside = ({ args }: { args: string[] }) => args.slice(args.indexOf('--') + 1)
+      const wrapped = await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())
+      expect(wrapped.file).toBe('bwrap')
+      expect(inside(wrapped)).toEqual([prlimit!, '--nproc=1536:1536', 'bash', '-c', 'true'])
+      const bridged = await limited.wrapSpawn('bash', ['-c', 'true'], tmpdir())
+      expect(bridged.args[0]).toBe('--nproc=4194304:4194304')
+      expect(inside(bridged).slice(0, 2)).toEqual([prlimit!, '--nproc=1536:1536'])
+      expect(inside(bridged).length).toBeGreaterThan(5)
+      process.env[SANDBOX_OWN_NPROC_ENV] = 'all'
+      await expect(sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).rejects.toThrow('NEXGILE_SANDBOX_OWN_NPROC must be a whole number from 1')
+    } finally {
+      if (saved === undefined) delete process.env[SANDBOX_OWN_NPROC_ENV]
+      else process.env[SANDBOX_OWN_NPROC_ENV] = saved
+      await Promise.all([sandbox.dispose(), limited.dispose()])
     }
   })
 

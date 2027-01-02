@@ -7,10 +7,12 @@ import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableNumber, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
-import type { AskedQuery } from './parse.ts'
+import { everyTime } from './histories.ts'
+import { calledIn, insideAll } from './numbers.ts'
+import type { AskedExpr, AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { placeOf, saysWhichRow } from './things.ts'
-import { asItStandsIn, unexplainedIn } from './unexplained.ts'
+import { asItStandsIn, overToo, unexplainedIn } from './unexplained.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
 
 /**
@@ -22,6 +24,29 @@ export function chosenByNothing({ having, groupBy }: AskedQuery): QueryProblem |
     code: 'not_allowed', from: having.from, to: having.to,
     message: 'HAVING chooses among groups, and without GROUP BY there is only one, of everything: it gives the total of all rows or nothing. To count only some rows, choose them in WHERE: a condition, or EXISTS (SELECT 1 FROM … WHERE …) for those with a row in another table. To choose groups, name them in GROUP BY.',
   }
+}
+
+/** With this begins the note of lines that stand there because of a number that has conditions of its own. */
+export const CHOSEN_BY = 'What is found here is decided by'
+/**
+ * "Who owes more than their limit?" with a number that only counts what is overdue: `HAVING overdue > max(credit_limit)`. Whoever reads "2 customers" sees nothing of that, and a small model takes the
+ * number whose name comes near. One that is held against a number that somebody writes, `HAVING turnover > 1000`, is the number that the question is about.
+ */
+export function chosenBy({ having, items }: AskedQuery, { used }: CheckedQuestion, { numbers, overThings }: Askable): string[] {
+  if (having === null) return []
+  const ofMap = [...numbers, ...(overThings?.numbers ?? [])].filter(({ id, written }) => used.numbers.includes(id) && written.where !== null)
+  // also by the name that it has behind AS, which may stand for another one
+  const inFull = (expr: AskedExpr, depth = 0): AskedExpr[] => insideAll(expr).flatMap((part) => {
+    const item = part.kind === 'name' && part.table === null && depth < 5 ? items.find(({ as }) => as !== null && as.toLowerCase() === part.name.toLowerCase()) : undefined
+    return item ? inFull(item.expr, depth + 1) : [part]
+  })
+  return [...new Set(insideAll(having).filter(({ kind }) => kind === 'compare' || kind === 'between').flatMap((held) => {
+    const parts = inFull(held)
+    const field = parts.flatMap((part) => (part.kind === 'call' && (part.name === 'max' || part.name === 'min') && part.args[0]?.kind === 'name' ? [`${part.name}(${part.args[0].name})`] : []))[0]
+    const names = new Set(parts.flatMap((part) => calledIn(part) ?? (part.kind === 'name' && part.table === null ? part.name : [])).map((name) => name.toLowerCase()))
+    return field === undefined ? [] : ofMap.filter(({ id, name, title }) => [id, name, title].some((one) => names.has(one.toLowerCase()))).map(({ name, title, written: { formula, where } }) =>
+      `${CHOSEN_BY} "${title}", which counts only the rows with ${where}. When the question means others too, work it out yourself: ${formula} of the rows that are meant, with GROUP BY, and ${field} in HAVING, in one query without ${name}.`)
+  }))]
 }
 
 /** With this begins the note of a number that was counted over all days, although the query names a time. */
@@ -51,7 +76,7 @@ function isOfSomeDay({ where, tables, keys, columns, having, across }: CheckedQu
     || (across?.asked ?? []).some(({ wanted }) => wanted.where !== null && columnsOf(beyondMissing(wanted.where.expr)).some(([object, field]) => isDay(overThings?.map.objects[object!]?.fields[field!])))
 }
 /** The numbers of a question that have a day of their own, and so are another number in each month. */
-const withDays = ({ used }: CheckedQuestion, { numbers, overThings }: Askable): Array<Pick<AskableNumber, 'title' | 'written'>> => used.numbers.flatMap((id): Array<Pick<AskableNumber, 'title' | 'written'>> => {
+const withDays = ({ used }: CheckedQuestion, { numbers, overThings }: Askable): Array<Pick<AskableNumber, 'id' | 'name' | 'title' | 'written'>> => used.numbers.flatMap((id): Array<Pick<AskableNumber, 'id' | 'name' | 'title' | 'written'>> => {
   const one = numbers.find((number) => number.id === id)
   if (one) return one.day === null ? [] : [one]
   const over = overThings?.numbers.find((number) => number.id === id)
@@ -101,6 +126,32 @@ function orderedByOtherDays(question: CheckedQuestion, askable: Askable): string
   if (!by.some(Boolean) || titles.length === 0) return null
   const what = [by[0] && 'the order of the lines', by[1] && 'which lines there are'].filter(Boolean).join(' and ')
   return `${COUNTED_ALWAYS}: the time in this query chooses only ${what}, and ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'has' : 'have'} none here.`
+}
+/** A time in the words of a query: `during('2026-12')`, or a day beside a column. */
+const namesDays = (expr: AskedExpr | null): boolean => expr !== null && insideAll(expr).some((part) => (part.kind === 'call' && part.name === 'during') || part.kind === 'day' || (part.kind === 'text' && /^\d{4}-\d\d/.test(part.value)))
+/**
+ * The same the other way round: "For which regions is the turnover of December above a million?" with December only behind the number that is shown, `SELECT region, turnover FILTER (WHERE
+ * during('2026-12')) … HAVING turnover > 1000000`. Each region stands there that ever sold so much, beside a December that is far below (#2478).
+ */
+export function byAllDays({ items, where, having, orderBy }: AskedQuery, question: CheckedQuestion, askable: Askable): string[] {
+  if (namesDays(where)) return []
+  const dated = withDays(question, askable).filter(({ written }) => !written.where?.includes('today()'))
+  /** The numbers in these expressions. `isOf`: those with a time behind them, or those without any. */
+  const inThese = (of: readonly AskedExpr[], isOf: 'days' | 'all'): string[] => of.flatMap(insideAll).flatMap((part) => {
+    const only = part.kind === 'call' ? part.only : null
+    const name = part.kind === 'name' && part.table === null ? part.name : calledIn(part)
+    return name === null || namesDays(only) !== (isOf === 'days') ? [] : dated.filter((one) => [one.id, one.name, one.title].some((own) => own.toLowerCase() === name.toLowerCase())).map(({ title }) => title)
+  })
+  const shown = items.map(({ expr }) => expr)
+  const [ofDays, ofAll] = [inThese(shown, 'days'), inThese(shown, 'all')]
+  // a name that stands behind AS is what it names: ORDER BY goes by the column then
+  const named = new Set(items.flatMap(({ as }) => (as === null ? [] : [as.toLowerCase()])))
+  const places = [orderBy.flatMap(({ expr }) => (expr.kind === 'name' && named.has(expr.name.toLowerCase()) ? [] : [expr])), having === null ? [] : [having]]
+  const [orders, chooses] = places.map((of) => inThese(of, 'all').filter((title) => ofDays.includes(title) && !ofAll.includes(title)))
+  const titles = [...new Set([...orders!, ...chooses!])]
+  if (titles.length === 0) return []
+  const what = [orders!.length > 0 && 'the order of the lines', chooses!.length > 0 && 'which lines there are'].filter(Boolean).join(' and ')
+  return [`${COUNTED_ALWAYS}: ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'decides' : 'decide'} ${what} by all days, and what is shown has a time.`]
 }
 
 /** With this begins the note of an answer that counts numbers of a source, of which one customer can have two. */
@@ -240,5 +291,5 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
-  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...asItStandsIn(text, question, askable).map(({ note }) => note), ...unexplainedIn(text, question, askable), ...leftOut(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...everyTime(question, askable.tables), ...ownNamesElsewhere(question, askable), ...asItStandsIn(text, question, askable).map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...leftOut(question, askable)].filter((one) => one !== null)
 }

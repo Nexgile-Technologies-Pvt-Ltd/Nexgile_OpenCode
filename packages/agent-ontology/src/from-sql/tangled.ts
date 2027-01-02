@@ -5,7 +5,8 @@
  * three rows of 24,000 end it for everybody until the program starts again. The brackets it counts itself. What follows one another in a row it does not, so that is done here.
  *
  * Nothing but the signs is looked at, so it holds for each kind of SQL. Where two kinds disagree about what is a text and what is not (`'\'`, `$$`, `#`), everything behind
- * that place counts as one row.
+ * that place counts as one row. With `endsAtQuotes` they do not: in the SQL of DuckDB, in which Salesforce, SAP, ServiceNow and Dynamics are asked, a text and a name between quotes end at
+ * the next quote that is not written twice. `'''t Hart'` is a text there and `'\'` too.
  */
 
 /** Words that put something around what stands before them. The others of a row are names, or clauses beside each other. */
@@ -27,8 +28,10 @@ interface Level {
 const level = (): Level => ({ all: 0, around: 0, behindComma: 0, queries: 0 })
 const costOf = ({ all, around, behindComma, queries }: Level): number => behindComma * around + all * queries
 
+interface Reads { endsAtQuotes?: boolean }
+
 /** About what the tree of the statement takes: one is between 10 and 70 letters of it. */
-export function tangleOf(text: string): number {
+export function tangleOf(text: string, { endsAtQuotes = false }: Reads = {}): number {
   const open: Level[] = [level()]
   let cost = 0
   const add = (count: number): void => { const last = open.at(-1)!; last.all += count; last.behindComma += count }
@@ -69,7 +72,7 @@ export function tangleOf(text: string): number {
       add(1)
       wordIn(word.toLowerCase(), last)
     } else if (quote !== undefined) {
-      const end = behindQuote(text, at, quote)
+      const end = behindQuote(text, at, quote, endsAtQuotes)
       if (end === null) return unsure(at)
       add(1)
       at = end
@@ -105,15 +108,15 @@ export function tangleOf(text: string): number {
 }
 
 /** Behind the end of a text or a name, or null where the kinds of SQL disagree about it. */
-function behindQuote(text: string, from: number, quote: string): number | null {
+function behindQuote(text: string, from: number, quote: string, endsAtQuotes: boolean): number | null {
   // BigQuery has texts between three of them
-  if (text.startsWith(quote.repeat(3), from)) return null
+  if (!endsAtQuotes && text.startsWith(quote.repeat(3), from)) return null
   for (let at = from + 1; ; at += 2) {
     at = text.indexOf(quote, at)
     if (at < 0) return null
     let slashes = 0
     while (text[at - 1 - slashes] === '\\') slashes++
-    if (slashes % 2 === 1) return null
+    if (!endsAtQuotes && slashes % 2 === 1) return null
     if (text[at + 1] !== quote) return at + 1
   }
 }
@@ -124,5 +127,5 @@ const isEven = (inside: string): boolean => {
 
 /** A row of 700 additions, or of 350 conditions. Its tree has 50 MB at the most, and is read in a third of a second. */
 const MOST_TANGLED = 1_000_000
-export const isTangled = (text: string): boolean => tangleOf(text) > MOST_TANGLED
+export const isTangled = (text: string, reads?: Reads): boolean => tangleOf(text, reads) > MOST_TANGLED
 export const TANGLED = 'The statement puts too many things into one row, such as more than 350 conditions behind each other. Write them as one list with IN, or ask in several questions.'

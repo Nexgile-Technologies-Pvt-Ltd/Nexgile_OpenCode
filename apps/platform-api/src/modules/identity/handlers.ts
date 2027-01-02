@@ -175,7 +175,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       authz: { public: "the identity provider's redirect back, before the person has a session" },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 1_200, windowSeconds: 60 },
+        { key: 'global', limit: 1_200, windowSeconds: 60, eachAddress: 30 },
       ],
       audit: null,
       async handle(ctx, { query }) {

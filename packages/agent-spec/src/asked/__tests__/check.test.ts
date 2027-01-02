@@ -124,7 +124,7 @@ describe('names', () => {
   })
 
   test('a number of the company inside of a sum or a condition is named as one, so that the next query has it alone', () => {
-    const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. A condition over it stands in HAVING.`
+    const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${name} > 1000. A condition over it stands in HAVING.`
     expect(said('select avg(turnover) from order')).toEqual([words('turnover')])
     expect(said('select region from order where turnover > 100')).toEqual([words('turnover')])
     expect(said('select region, turnover from order group by region having turnover > 100')).toEqual([])

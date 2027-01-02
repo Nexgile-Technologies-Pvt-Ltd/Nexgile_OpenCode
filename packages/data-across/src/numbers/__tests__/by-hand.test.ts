@@ -8,7 +8,7 @@ import { planQuestion } from '../../plan/index.ts'
 import { MadeUpSources } from '../../run/__tests__/made-up-sources.ts'
 import { runPlan } from '../../run/index.ts'
 import { asking, isAcross } from '../index.ts'
-import { aroundItsEnd, ByHand, conditionBy, FIELDS, mapWith, moneyBy, NotPossible, numberBy, numbersIn, rowsBy, seenBySales, shownField, type Wanted, whereText, type Written } from './counted-by-hand.ts'
+import { aroundItsEnd, ByHand, conditionBy, FIELDS, mapWith, moneyBy, NotPossible, numberBy, numbersIn, rowsBy, seenBySales, shownField, type Wanted, whereText, type Written } from '../../../bench/numbers/counted-by-hand.ts'
 
 const NUMBERS = Number(process.env.NUMBERS_BY_CHANCE ?? 30)
 /** `SEEDS=7,8,9 NUMBERS_BY_CHANCE=80`: others, and more of them. */

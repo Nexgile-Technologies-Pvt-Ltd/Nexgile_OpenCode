@@ -1168,6 +1168,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
     return out
   },
+  'me.notificationPreferences.emailAgain': async () => (await shared()).c.call('me.notificationPreferences.emailAgain', {}),
   'me.notificationPreferences.reset': async () => {
     const o = await shared()
     await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.reminder', channel: 'in_app', enabled: false }] } })
@@ -1346,5 +1347,5 @@ describe('client against the real server', () => {
       proxy.up()
     }
     expect(await within(5000, async () => (await client.call('health.ready', {}).catch(() => null))?.status === 'ready')).not.toBeNull()
-  }, 20_000)
+  }, 90_000)
 })

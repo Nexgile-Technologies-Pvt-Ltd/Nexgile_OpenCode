@@ -47,11 +47,11 @@ export class ByHand {
   /** What the systems say about a customer. Null: nobody knows whose it is. */
   private customer(at: number | null, name: string): Key {
     if (at === null) return null
-    const { known, town, country, branch } = this.company.customers[at]!
-    // the ERP is right about countries, and the CRM alone has regions and branches
+    const { known, town, country, branch, name: called } = this.company.customers[at]!
+    // the ERP is right about countries, and the CRM about names, and alone has regions and branches
     if (name === 'customer.country') return known === 'crm' ? null : country
     if (known === 'erp') return null
-    return name === 'customer.region' ? town.region : name === 'customer.branch' ? branch : null
+    return name === 'customer.region' ? town.region : name === 'customer.branch' ? branch : name === 'customer.name' ? called.full : null
   }
   /** What a parcel or a return says of its order, and of its customer. Its region is the one of the customer in the CRM. */
   private parcel(order: number, name: string): Key {
@@ -136,6 +136,17 @@ export class ByHand {
   overdue(splits: readonly string[]): Map<string, bigint> {
     const { paid, due } = this.company.invoices
     return this.invoices(splits, () => null, (at, order) => (paid[at]! < 0 && due[at]! < dayOf(this.today) ? this.euros(order, this.company.orders.cents[order]!) : null))
+  }
+  /** The largest limit in each group, of those whom the ERP knows. */
+  highestLimit(splits: readonly string[]): Map<string, bigint> {
+    const all = new Map<string, bigint>()
+    for (const [at, { known, creditLimit }] of this.company.customers.entries()) {
+      if (known === 'crm') continue
+      const key = JSON.stringify(this.keys(splits, { day: null, fields: (name) => this.customer(at, name) }))
+      const limit = BigInt(creditLimit) * ONE
+      if (limit > (all.get(key) ?? -1n)) all.set(key, limit)
+    }
+    return all
   }
   paid(splits: readonly string[], isLate: boolean): Map<string, bigint> {
     const { paid, due } = this.company.invoices

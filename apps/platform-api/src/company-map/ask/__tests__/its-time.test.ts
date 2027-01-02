@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isOfSomeTime, isOneAtTimes, looksInAllDays } from '../its-time.ts'
+import { isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce } from '../its-time.ts'
 
 const TWO = "SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints, december / complaints AS each, 100 * (december - complaints) FROM customer GROUP BY region"
 
@@ -82,4 +82,12 @@ describe('two times in a question, and one of them in the query', () => {
     // the time of the number itself is missing: another sentence says so
     expect(always(withInside(" AND during(t.opened_on, '2026')", 'c.no > 0'))).toBeNull()
   })
+})
+
+test('two times in which one row cannot lie at once', () => {
+  const both = (where: string) => twoAtOnce(`SELECT count(DISTINCT v.patient_no) AS n FROM visit v WHERE ${where}`)
+  expect([both("during(v.held_on, '2024') AND during(v.held_on, '2025') AND NOT v.is_test"), both("during('2026-Q1') AND during('2026-Q2')"), both("during(v.held_on, '2026-03') AND during(v.held_on, '2026-04')")]).toEqual([['2024', '2025'], ['2026-Q1', '2026-Q2'], ['2026-03', '2026-04']])
+  for (const where of ["during(v.held_on, '2026')", "during(v.held_on, '2026') AND during(v.held_on, '2026-03')", "during('2026-Q1') AND during('2026-03')", "during(v.held_on, '2024') OR during(v.held_on, '2025')", "during(v.held_on, '2025') AND NOT during(v.held_on, '2024')",
+    "during(v.held_on, '2025') AND during(v.paid_on, '2026')", "during(v.held_on, '2025') AND EXISTS (SELECT 1 FROM bill b WHERE b.visit = v.no AND during(b.sent_on, '2026'))", "v.note = 'during(2024) and during(2025)'", 'NOT v.is_test']) expect([where, both(where)]).toEqual([where, null])
+  expect(twoAtOnce("SELECT visits FILTER (WHERE during('2025')) AS a, visits FILTER (WHERE during('2026')) AS b FROM visit WHERE during('2026')")).toBeNull()
 })

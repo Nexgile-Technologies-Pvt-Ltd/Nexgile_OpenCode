@@ -22,6 +22,8 @@ export interface AskedFile {
   form: FileForm
   /** What it is called when somebody saves it. */
   name: string
+  /** The filter in the words in which it was asked for. Files from before 2 January 2027 do not have it. */
+  filter?: Record<string, string>
 }
 export const askedFile = (json: Json): AskedFile => {
   const asked = json as unknown as AskedFile

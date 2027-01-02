@@ -38,6 +38,13 @@ function closedAt(text: string, from: number): number {
   }
   return text.length
 }
+/** What a query looks for with EXISTS or IN, and the rest of it. */
+function looksOf(query: string): { inside: string[]; outside: string } {
+  const inside = [...query.matchAll(LOOKS_IN)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.indexOf('('))))
+  return { inside, outside: inside.reduce((text, one) => text.replace(one, ' '), query) }
+}
+/** A query without what it looks for. */
+export const withoutLooks = (query: string): string => looksOf(query).outside
 /** So many times does this part of a query choose: `during('2026-12')` and `during('2025-12')` are two, and so are two years in one of them. */
 function manyTimes(part: string): number {
   const days = daysIn(part)
@@ -51,11 +58,26 @@ export function looksInAllDays(tables: ReadonlyArray<Pick<TableNames, 'name' | '
   const many = timesIn(question).length
   if (many < 2) return null
   const query = withPlainNames(asked)
-  const inside = [...query.matchAll(LOOKS_IN)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.indexOf('('))))
-  const outside = inside.reduce((text, one) => text.replace(one, ' '), query)
+  const { inside, outside } = looksOf(query)
   if (manyTimes(outside) === 0 || manyTimes(outside) + inside.reduce((sum, one) => sum + manyTimes(one), 0) >= many) return null
   const names = inside.filter((one) => !namesDays(one)).flatMap((one) => /\bfrom\s+"?([\p{L}\p{N}_]+)/iu.exec(one)?.[1]?.toLowerCase() ?? [])
   return tables.find(({ name, hasDays }) => hasDays && names.includes(name.toLowerCase()))?.name ?? null
+}
+
+const CHOOSES_BY = /\bduring\s*\(\s*(?:([\w".]+)\s*,\s*)?'((?:19|20)\d\d(?:-(?:Q[1-4]|\d\d(?:-\d\d)?))?)'\s*\)/gi
+/**
+ * "Who ordered in 2024, in 2025 and in 2026?" asked as one order of all three years: no row has its day in two years, and the 0 looks like an answer. The two times. Null: no row has to lie in two
+ * times at once, or nobody can tell. What stands inside of FILTER or EXISTS is a row of its own.
+ */
+export function twoAtOnce(asked: string): [string, string] | null {
+  const query = withPlainNames(asked)
+  const alone = [...query.matchAll(/\b(?:filter|exists|in)\s*\(/gi)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.length - 1))).reduce((text, one) => text.replace(one, ' '), query)
+  if (/\b(?:or|case)\b|\bnot\s+(?:\(\s*)*during\b/i.test(alone)) return null
+  const times = [...alone.matchAll(CHOOSES_BY)].map(([, column = '', time]) => ({ column: column.toLowerCase(), time: time!.toUpperCase() }))
+  // a quarter and a month of one year can lie in each other
+  const isApart = (one: string, other: string): boolean => one.slice(0, 4) !== other.slice(0, 4) || (one.includes('Q') === other.includes('Q') && !one.startsWith(other) && !other.startsWith(one))
+  for (const [at, one] of times.entries()) for (const other of times.slice(at + 1)) if (one.column === other.column && isApart(one.time, other.time)) return [one.time, other.time]
+  return null
 }
 
 /** Days and the words of a time, as they stand in a query: `during('2026-12-31')`, `>= '2026-10-01'`. */

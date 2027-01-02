@@ -597,9 +597,8 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
   once after each boot). platform-api gets `RUNNER_PROVIDER=docker`,
   `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
   `RUNNER_DOCKER_NETWORK=nexgile-runners`, `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`,
-  `WORKSPACE_VOLUME_RETENTION_DAYS=0` (the volume of a deleted workspace, about 0.4 GB, goes at once and is not kept
-  for seven days) and `RUNNERS_ON_ONE_HOST=12` (the kernel counts the processes of all runners of a machine together;
-  without it the browser of the seventh or eighth workspace ends by itself). A value you set in `infra/.env.local` wins. PLT-07's pull request changes the default in
+  and `WORKSPACE_VOLUME_RETENTION_DAYS=0` (the volume of a deleted workspace, about 0.4 GB, goes at once and is not kept
+  for seven days). A value you set in `infra/.env.local` wins. PLT-07's pull request changes the default in
   `infra/.env.example` to `provider` once its Docker provider passes WEB-11's smoke tests.
 
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress

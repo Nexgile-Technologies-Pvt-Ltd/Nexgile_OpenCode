@@ -1,9 +1,9 @@
 /** Only one `dev` works in a folder. The lock is a socket: the system lets go of it when its program ends, however that happens. */
-import { rmSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileError } from '../exit.ts'
+import { takeFile } from '../take-away.ts'
 
 const TRIES = 3
 
@@ -24,7 +24,7 @@ export async function hold(id: string, windows: boolean): Promise<(() => void) |
     if (wrong.code !== 'EADDRINUSE') throw fileError(wrong, path, 'write')
     if (windows || left === 0 || (await answers(path))) return null
     // left behind by a program that was killed
-    rmSync(path, { force: true })
+    takeFile(path)
   }
 }
 

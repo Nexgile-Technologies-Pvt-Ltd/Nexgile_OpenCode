@@ -26,6 +26,7 @@ areas:
               scope: ledger.write               # when the service wants one; audience is there too
           at_once: 10                           # calls at the same time; without it, 10
           per_second: 20                        # calls that begin within a second; without it, no limit
+          per_day: 20000                        # calls in a day, which the whole company shares; connections.md#the-calls-of-a-day
           test_path: /customers?limit=1         # what the test of the connection reads; without it, the test cannot say that the account may read
           openapi: /openapi.json                # where the service describes itself; without it, nobody looks whether it has changed
           number_header: X-Correlation-ID       # the system hears our number in it; without it, nothing of ours goes along

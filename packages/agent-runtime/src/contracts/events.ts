@@ -123,6 +123,7 @@ export type RunEvent =
   | CaseClassAsked
   | CaseClassDecided
   | RunStopped
+  | RunPausedUntil
   | RunContinued
   | RunFinished
 
@@ -1983,10 +1984,21 @@ interface RunStopped {
   reason: string
 }
 
+/** A pause that ends by itself. Every other stop is written as version 1. */
+interface RunPausedUntil extends Omit<RunStopped, 'v' | 'form'> {
+  v: 2
+  form: 'pause'
+  /** As it was said at that moment: somebody can change it. */
+  until: Time
+  /** Somebody had planned it for this time. */
+  planned: boolean
+}
+
 interface RunContinued {
   type: 'run.continued'
   v: 1
   stopId: string
+  /** `system`: its time was over, or nothing was left that it could stop. */
   person: string
   reason: string
 }
@@ -2103,7 +2115,7 @@ export const RUN_EVENTS = {
   'case.classed': [1],
   'case.class_asked': [1],
   'case.class_decided': [1],
-  'run.stopped': [1],
+  'run.stopped': [1, 2],
   'run.continued': [1],
   'run.finished': [1, 2],
 } as const satisfies { [T in RunEventType]: ReadonlyArray<Extract<RunEvent, { type: T }>['v']> }

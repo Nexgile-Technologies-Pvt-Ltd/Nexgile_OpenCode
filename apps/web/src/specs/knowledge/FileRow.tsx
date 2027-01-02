@@ -18,7 +18,8 @@ import { FileReadersLine } from './FileReaders'
 import { FileMeeting } from './arrivals/FileMeeting'
 import { FileRecording } from './FileRecording'
 import { FileSource } from './FileSource'
-import { FileLanguage } from './FileLanguage'
+import type { Opened } from '../../shell/opened'
+import { FileLanguage, type SeenLanguage } from './FileLanguage'
 import { FileName } from './FileName'
 import { FilePassword } from './FilePassword'
 import { FileState, type FindFiles } from './FileState'
@@ -26,7 +27,7 @@ import { FileLabels, type FileLabelsProps } from './FileLabels'
 import { FileTrust } from './FileTrust'
 import { FileOwner, type FileOwnerProps } from './FileOwner'
 import { FileValidity } from './FileValidity'
-import { FileWithdrawn } from './FileWithdrawn'
+import { FileWithdrawn, type SeenWithdrawal } from './FileWithdrawn'
 import { MoveToFolder } from './KnowledgeFolders'
 import { foundWords } from '../personal-data/model'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
@@ -100,9 +101,9 @@ export interface FileRowProps {
   onMove?(folderId: string | null): void
   onCancelMove?(): void
   /** KB-3: gives the file another name; answers why it failed, or null. */
-  onRename?(name: string): Promise<string | null>
+  onRename?(name: string, seen: Opened<{ name: string }>): Promise<string | null>
   /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
-  onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
+  onLanguage?(language: KnowledgeLanguage | null, seen: SeenLanguage): Promise<string | null>
   /** REG-3: says what the file is; absent while that is switched off. */
   onState?(body: KnowledgeStateBody): Promise<string | null>
   findFiles?: FindFiles
@@ -113,7 +114,7 @@ export interface FileRowProps {
   /** SRC-16: an Owner or Admin of the organisation, who gives Approved. */
   canApprove?: boolean
   /** TRC-3: says that an uploaded file does not count any more, or counts again; absent while that is switched off. */
-  onWithdraw?(body: KnowledgeMarkWithdrawnBody): Promise<string | null>
+  onWithdraw?(body: KnowledgeMarkWithdrawnBody, seen?: SeenWithdrawal): Promise<string | null>
   /** TRC-4: says from which and until which day the file holds; absent while that is switched off. */
   onDays?(body: KnowledgeValidityBody): Promise<string | null>
   /** TRC-5: says who keeps the file, and where the people are read whom somebody may name; absent while that is switched off. */
@@ -185,7 +186,7 @@ export function DescriptionForm(p: { name: string; initial: string | null; busy:
         {t('specs.knowledge.describe.hint', { used: text.length, max: KNOWLEDGE_DESCRIPTION_MAX_CHARS })}
       </p>
       {(over || p.error) && (
-        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-describe-error="">
+        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-knowledge-describe-error="">
           {over ? t('specs.knowledge.describe.tooLong', { max: KNOWLEDGE_DESCRIPTION_MAX_CHARS }) : p.error}
         </p>
       )}

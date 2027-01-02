@@ -219,7 +219,7 @@ export class Pool {
       return !goal || here.has(this.leadOf(goal)) || this.isInThing(this.refIn(to))
     })
     const sources = [...this.sources.values()].map(({ name, connection }): DraftedSource => ({ name, connection, tables: this.insides.get(connection)?.drafts.tables ?? [], asks: true }))
-    const across = draftsAcross({ things: chosen, links, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at, language: this.language })
+    const across = draftsAcross({ things: chosen, links, known: this.linksAcross, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at, language: this.language })
     for (const find of across.finds) {
       if (find.kind === 'link') { addLink(find); continue }
       const [first] = [find.content.source].flat()
@@ -237,7 +237,8 @@ export class Pool {
    */
   private opensWays(found: PooledFind[]): AcrossFind[] {
     const wanted = new Map<string, Set<string>>()
-    for (const { find } of found) for (const [object, fields] of joinedBy(find)) wanted.set(object, new Set([...(wanted.get(object) ?? []), ...fields]))
+    const things = new Map([...this.map.entries, ...found.map(({ find }) => find)].flatMap(({ kind, content }) => (kind === 'thing' ? [[content.id!, Object.values((content.in ?? {}) as Record<string, { object?: string }>)] as const] : [])))
+    for (const { find } of found) for (const [object, fields] of joinedBy(find, things)) wanted.set(object, new Set([...(wanted.get(object) ?? []), ...fields]))
     for (const one of found) {
       const open = one.find.kind === 'object' ? withJoins(one.find.content, wanted.get(one.find.content.id!)) : null
       if (open) { one.find = { ...one.find, content: open }; wanted.delete(open.id!) }
@@ -279,10 +280,12 @@ export class Pool {
   get openThings(): ThingProposal[] { return this.things.filter((thing) => this.isWhole(thing) && !this.hasThing(thing)) }
 }
 
-/** The fields by which a link or a thing brings tables together, by the object that has them. */
-function joinedBy({ kind, content }: AcrossFind): Array<[object: string, fields: string[]]> {
-  const { from, to, in: parts } = content as { from?: { object?: string; fields?: string[] }; to?: { object?: string; fields?: string[] }; in?: Record<string, { object?: string; key?: string | string[] }> }
-  const ends = kind === 'link' ? [from, to].map((end) => [end?.object, end?.fields] as const) : kind === 'thing' ? Object.values(parts ?? {}).map(({ object, key }) => [object, key === undefined ? [] : [key].flat()] as const) : []
+/** The fields by which a link or a thing brings tables together, by the object that has them. `things`: the parts of each, for a link by a field of one that is a single table. */
+function joinedBy({ kind, content }: AcrossFind, things: ReadonlyMap<string, readonly { object?: string }[]>): Array<[object: string, fields: string[]]> {
+  interface End { object?: string; thing?: string; fields?: string[] }
+  const { from, to, in: parts } = content as { from?: End; to?: End; in?: Record<string, { object?: string; key?: string | string[] }> }
+  const objectOf = (end?: End): string | undefined => { const [one, more] = end?.thing === undefined ? [] : things.get(end.thing) ?? []; return end?.object ?? (more === undefined ? one?.object : undefined) }
+  const ends = kind === 'link' ? [from, to].map((end) => [objectOf(end), end?.fields] as const) : kind === 'thing' ? Object.values(parts ?? {}).map(({ object, key }) => [object, key === undefined ? [] : [key].flat()] as const) : []
   return ends.flatMap(([object, fields]) => (object !== undefined && fields !== undefined ? [[object, fields]] : []))
 }
 /** The same object, whose tables agents may bring together by these fields. Null: they may already, or nobody may. */

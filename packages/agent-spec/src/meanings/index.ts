@@ -5,6 +5,8 @@
 export { ROW_FUNCTIONS, ROW_HELP, allOf, checkRows, columnOf, columnsIn, fixedIn, isKept, isNever, partsOf, rightsOf, rowTypes } from './rows.ts'
 export type { AskedTable, CheckedRows, Columns, RowsOptions } from './rows.ts'
 export { NUMBER_FUNCTIONS, NUMBER_HELP, checkFormula, checkNumber } from './number.ts'
+export { differByTax, HAS, looksLikeRate, mixedTax, taxOf, taxOfField, taxOfTree, unsaidTax } from './tax.ts'
+export type { TaxMixed, TaxOf, TaxSaid } from './tax.ts'
 export type { CheckedFormula, CheckedNumber, NumberFunction, NumberProblem } from './number.ts'
 export { DAY_SPLITS, DEEPEST_NUMBER, MOST_LINES_BACK, MOST_PARTS, Reach, backFrom, checkAcross, daysOfPart, fieldOfThing, idOfName, isObjectPlace, isWay, linesBack, mapOfOne, mapColumns, nameOfId, namesInNumber, namesInText, objectPlace, placeId, splitsOf, thingPlace, whyIn, whyNotSplit, WHOLE } from './across/index.ts'
 export type { AcrossNumber, AskedNumber, ChangedWith, CheckedAcross, ChosenRows, DaySpan, DaySplit, FieldAt, MapForNumbers, MapForReach, NameAt, NumberPart, Place, Split, Splits, Step, WantedOf } from './across/index.ts'

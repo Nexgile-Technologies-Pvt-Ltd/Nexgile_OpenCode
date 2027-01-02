@@ -17,7 +17,7 @@ import { keyText } from '../studio/ontology/place'
 import type { ColumnTitles } from '../studio/words'
 import { USUAL } from './matches/match-fields'
 import { fieldsIn, type ReadEntries } from './read'
-import { casesInWords } from './rule-words'
+import { ruleCode } from './rule-code'
 
 type Fields = Readonly<Record<string, Json | undefined>>
 type Content = Readonly<Record<string, unknown>>
@@ -135,7 +135,7 @@ const number: Sentences = (about) => {
   const titles = titlesOfNumber(about, object, ofThing)
   const say = { ...speakerOf(t, 'action'), titles }
   const [day, back] = [textOf(content.day), textOf(content.looks_back)]
-  const rates = textOf(fieldsOf(content.rates).object)
+  const [rates, tax] = [textOf(fieldsOf(content.rates).object), textOf(content.tax)]
   const inIt = namedInNumber(content)
   const of = { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }
   // made of other numbers alone, it goes over no rows of its own
@@ -147,6 +147,7 @@ const number: Sentences = (about) => {
     : t(ofThing === null ? 'companyMap.plain.number' : isOfNumbers ? 'companyMap.plain.numberOfNumbers' : ofTables ? 'companyMap.plain.numberOfTables' : 'companyMap.plain.numberOfThing', of),
     inIt !== null && inIt.numbers.length > 0 && t('companyMap.plain.numberByItself'),
     textOf(content.where) !== null && t(ofThing === null ? 'companyMap.plain.numberWhere' : 'companyMap.plain.numberOnly', { condition: v.rowsCondition(content.where as Json, say) }),
+    tax !== null && t(`companyMap.plain.numberTax.${tax}`),
     rates !== null && t(isShort ? 'companyMap.plain.numberRatesShort' : 'companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
     day !== null && t(isShort ? 'companyMap.plain.numberDayShort' : 'companyMap.plain.numberDay', { day: titles.columns.get(day) ?? day }),
     back !== null && t(isShort ? 'companyMap.plain.numberLooksBackShort' : 'companyMap.plain.numberLooksBack', { time: lengthInWords(back, activeLanguage()) }),
@@ -198,7 +199,7 @@ const rule: Sentences = ({ t, content }) => {
   return [
     needs.length > 0 && gives.length > 0 && t('companyMap.plain.rule', { needs: formatList(needs), gives: formatList(gives) }),
     content.decided_by !== undefined && t('companyMap.plain.ruleBy', { who: v.who(content.decided_by as Json, say) }),
-    ...(rows > 0 ? casesInWords(t, content) ?? [t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) })] : []),
+    ...(rows > 0 ? ruleCode.now?.casesInWords(t, content) ?? [t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) })] : []),
     ...expressions.map(([name, value]) => t('companyMap.plain.ruleSays', { name, value: v.condition(value, say) })),
   ]
 }

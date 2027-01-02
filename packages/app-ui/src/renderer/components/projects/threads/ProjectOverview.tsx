@@ -25,7 +25,7 @@ import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
 import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
 import { LiveFileGalleryCard } from '@/components/artifacts/LiveFileGalleryCard'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -873,6 +873,7 @@ function useFieldFromMenu() {
 /** **Rename…**: the title as a text field. Enter saves, Escape leaves it as it was. */
 function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSave: (title: string) => Promise<boolean>; onSaved: () => void; onCancel: () => void }) {
   const { t } = useTranslation()
+  const id = useId()
   const [value, setValue] = useState(title)
   const [invalid, setInvalid] = useState(false)
   const ref = useFieldFromMenu()
@@ -899,11 +900,12 @@ function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSa
         }}
         aria-label={t('threads.overview.rename.label', { title })}
         aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
         className="h-7"
         data-testid="overview-rename-input"
       />
       {invalid && (
-        <div className="text-label-sm text-destructive" role="alert" data-testid="overview-rename-error">{t('threads.overview.rename.invalid')}</div>
+        <div id={`${id}-error`} className="text-label-sm text-destructive" role="alert" data-testid="overview-rename-error">{t('threads.overview.rename.invalid')}</div>
       )}
     </div>
   )

@@ -233,3 +233,38 @@ describe('a column with another name in a database that answers', () => {
     } finally { await admin.query('drop table if exists sales.people; drop table if exists sales.people_of_2027') }
   }, 60_000)
 })
+
+describe('a column that can hold only some words', () => {
+  test('a new word changes nothing; of one with another name the owner is asked, and the entry gives answers until somebody said it', async () => {
+    await x.shop.admin.query(`
+      create type sales.parcel_state as enum ('packed', 'sent');
+      create table sales.parcels (id int primary key, state sales.parcel_state);
+      insert into sales.parcels select n, (case when n <= 3 then 'packed' else 'sent' end)::sales.parcel_state from generate_series(1, 10) n;
+      grant select on sales.parcels to ${x.shop.reader}`)
+    const name = 'parcels'
+    const shop = await x.connected(x.shop.body({ name }), { seen: { schemas: ['sales'], tables: [] } })
+    await takeInWhatIsNew(sourcesEnv(x.app.deps))
+    await approved('object', {
+      id: 'parcel', title: 'Parcel', table: 'sales.parcels', key: ['id'], source: { kind: 'database', ref: name, place: 'sales.parcels' }, questions: { connection: name, rows: [{ who: 'role:sales', all: true }] },
+      fields: { id: { type: 'integer', title: 'Number' }, state: { type: 'string', title: 'State', enum: ['packed', 'sent'], agents_may: ['show', 'group'] } },
+    })
+    const readAgain = async () => {
+      x.w.clock.now += 61_000
+      await x.call(x.P.admin, 'POST', `${x.x.at(shop.id)}/check`, {}, 202)
+      await x.work()
+      await lookAfterRead(watchEnv(x.app.deps), x.A, shop.id)
+      return changesOf(name)
+    }
+    await readAgain()
+    await x.shop.admin.query(`alter type sales.parcel_state add value 'lost'`)
+    expect(await readAgain()).toMatchObject({ changes: [] })
+    await x.shop.admin.query(`alter type sales.parcel_state rename value 'packed' to 'ready'`)
+    const { changes: [change, ...more], mark } = await readAgain()
+    expect(more).toEqual([])
+    expect(change).toMatchObject({ code: 'type', column: 'state', was: `enum('packed', 'sent', 'lost')`, is: `enum('ready', 'sent', 'lost')`, state: 'asked', fits: [], until: expect.any(String) })
+    const asked = await entry('object/parcel')
+    expect([asked.state, asked.counts, asked.open.map(({ text }) => text).filter((text) => text.includes('State'))]).toEqual(['approved', true, [expect.stringContaining('can also hold "ready" and "lost" in the source now')]])
+    await call(x.P.admin, 'POST', `/source-changes/${name}`, { mark, answers: [{ id: change!.id, is: 'right' }] })
+    expect(await readAgain()).toMatchObject({ changes: [] })
+  }, 60_000)
+})

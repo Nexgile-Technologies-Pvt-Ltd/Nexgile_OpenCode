@@ -8,6 +8,9 @@
  * - A record that was deleted, and a task or an event that is archived after a year, is in no answer.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { DAY_USED_UP } from '../../../contracts/index.ts'
+import { SALESFORCE_SAYS, usedOfDay } from '../../http/day.ts'
+import { KEPT_FOR_OTHERS } from '../../settings.ts'
 import type { AccountReport } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
@@ -21,8 +24,6 @@ const DATA = `/services/data/${VERSION}`
 const PAGE = 2_000
 /** The address of a call may have 16,384 letters, and the rest of it needs some of them. */
 const MOST_LETTERS = 14_000
-/** So much of a day's calls stays for the other programs of the company. */
-const KEPT_FOR_OTHERS = 0.1
 
 const refused = (code: string, message: string): SqlFailure => new SqlFailure('refused', code, message)
 
@@ -54,17 +55,20 @@ export class Salesforce implements App {
       },
     })
     this.now = () => around.now().getTime()
+    this.isCountedOutside = around.day !== undefined
   }
   private readonly now: () => number
+  /** Whoever opened this counts the calls of all programs together, and knows how many are left for us. */
+  private readonly isCountedOutside: boolean
 
   private look(headers: Headers | undefined): void {
-    const [, used, all] = /\bapi-usage=(\d+)\/(\d+)/.exec(headers?.get('sforce-limit-info') ?? '') ?? []
-    if (used !== undefined && Number(all) > 0) this.used = Number(used) / Number(all)
+    const said = headers && usedOfDay(SALESFORCE_SAYS, headers)
+    if (said) this.used = said.used / said.all
   }
 
   /** Before something that can take several calls. */
   private leavesSome(): void {
-    if (this.used >= 1 - KEPT_FOR_OTHERS) throw new SqlFailure('not_sent', 'too_many_calls', `Your organisation has used ${Math.floor(this.used * 100)}% of the calls that Salesforce takes in 24 hours. The rest is left to your other programs, so nothing more is asked today.`)
+    if (!this.isCountedOutside && this.used >= 1 - KEPT_FOR_OTHERS / 100) throw new SqlFailure('not_sent', DAY_USED_UP, `Your organisation has used ${Math.floor(this.used * 100)}% of the calls that Salesforce takes in 24 hours. The rest is left to your other programs, so nothing more is asked today.`)
   }
 
   // --- what there is ---
@@ -280,7 +284,7 @@ function failureOf(said: Said): SqlFailure | null {
     }
     case 'INVALID_SESSION_ID': case 'INVALID_LOGIN': case 'invalid_grant': return no('no_login', 'Salesforce does not take the sign-in of this connection any more.')
     case 'API_DISABLED_FOR_ORG': case 'INSUFFICIENT_ACCESS': case 'FUNCTIONALITY_NOT_ENABLED': return no('no_access', 'The account may not ask Salesforce over its API. It needs the right "API Enabled".')
-    case 'REQUEST_LIMIT_EXCEEDED': return new SqlFailure('not_sent', 'too_many_calls', 'Your organisation has used all the calls that Salesforce takes in 24 hours, so this question was not asked.')
+    case 'REQUEST_LIMIT_EXCEEDED': return new SqlFailure('not_sent', DAY_USED_UP, 'Your organisation has used all the calls that Salesforce takes in 24 hours, so this question was not asked.')
     case 'QUERY_TIMEOUT': return no('timeout', 'Salesforce stopped this question, because it took too long. Say more in WHERE, such as a shorter time.')
     case 'EXCEEDED_ID_LIMIT': return no('too_many_groups', 'This sum has more groups than Salesforce gives in one answer.')
     case 'OPERATION_TOO_LARGE': case 'QUERY_TOO_COMPLICATED': return no('needs_calls', 'Salesforce finds this question too large. Say more in WHERE, or ask for fewer fields.')

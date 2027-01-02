@@ -130,6 +130,22 @@ describe('the store of a meeting', () => {
     store.clearProblem()
     expect(store.snapshot().problem).toBeNull()
   })
+  test('two people answer the same question: the card says what the other one answered, and reads again (#2523)', async () => {
+    const { calls, store, ids } = await ready()
+    const answering = store.answer(question().id, { answer: 'other', words: 'Ten days', was: { answer: null } })
+    expect(calls[1]!.input.body).toEqual({ answer: 'other', words: 'Ten days', was: { answer: null } })
+    calls[1]!.refuse(refusal(409, 'conflict', { reason: 'changed_meanwhile', now: { answer: '14 days' } }))
+    expect(await answering).toBe(false)
+    expect(store.snapshot().problem).toEqual({ key: 'specs.knowledge.meeting.needs.answeredMeanwhile', values: { words: '14 days' } })
+    expect(ids().at(-1)).toBe('meetings.get')
+    calls[2]!.answer(meeting([a, b]))
+    await settle()
+    // and the other one took it back
+    const again = store.answer(question().id, { answer: 'skip', was: { answer: '14 days' } })
+    calls[3]!.refuse(refusal(409, 'conflict', { reason: 'changed_meanwhile', now: { answer: null } }))
+    expect(await again).toBe(false)
+    expect(store.snapshot().problem?.key).toBe('specs.meanwhile.takenBack')
+  })
   test('another place sets the tick with it', async () => {
     const { calls, store } = await ready()
     const place = store.place(a.id, { type: 'new', title: 'Returns', folder: ['Shop'] })

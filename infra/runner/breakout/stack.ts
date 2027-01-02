@@ -245,6 +245,8 @@ async function prepare(args: string[]): Promise<void> {
   if (WITH_ALL_PARTS) {
     try {
       for (const flag of PART_FLAGS) {
+        // It was on before, or there would be no machine: the end of this run does not send the machine away
+        if (ON_OWN_MACHINES && flag === 'cloud.own_machines') continue
         setFlag(flag, '--enabled', 'true', '--allow-org', STACK_ORG)
         state.flags.push(flag)
         saveState(dir, state)

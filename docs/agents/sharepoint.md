@@ -45,6 +45,7 @@ areas:
               client_in: body
           at_once: 20                         # calls at the same time; without it, 10
           per_second: 20                      # calls that begin within a second; without it, no limit
+          per_day: 20000                      # calls in a day; connections.md#the-calls-of-a-day
         secret: { env: HANDBOOK_CLIENT }      # the secret of the application; or a file or a key service: secrets.md
 ```
 

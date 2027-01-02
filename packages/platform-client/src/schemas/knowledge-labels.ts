@@ -137,6 +137,8 @@ export const KnowledgeLabelUpdateBody = z
     /** Its place in the order, from 0. */
     position: z.number().int().min(0).max(KNOWLEDGE_LABELS_MAX).optional(),
     takesContentsOf: TakesContentsOf.optional(),
+    /** What the person saw: when somebody else gave another name or rule since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(1000).optional(), rule: KnowledgeLabelRule.nullable().optional(), connections: z.array(z.string().max(200)).max(500).optional() }).optional(),
   })
   .refine((b) => b.rule !== undefined || b.name !== undefined || b.position !== undefined || b.asks !== undefined, { message: 'must change something' })
   .refine(needsConnections, CONNECTIONS_RULE)

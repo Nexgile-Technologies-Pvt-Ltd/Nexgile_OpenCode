@@ -4,9 +4,10 @@
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
 import { startOf } from '../cut/index.ts'
-import { rightsOf, splitsOf } from '../meanings/index.ts'
+import { rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import { sayHistory } from './histories.ts'
 import { columnsIn, type Meaning, type Meant } from './meant.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
@@ -161,7 +162,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
   const usual = usualOf(askable, table.id)
   return [
     `## ${table.name}: ${table.title}`,
-    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
+    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${sayHistory(table)}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
@@ -172,11 +173,14 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
 const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
 const hasTime = ({ fields }: AskableTable): boolean => Object.values(fields).some((field) => field.type === 'string' && field.format === 'date-time')
 
+const TAX_IN = { included: ', with the tax in it', excluded: ', without the tax', alone: ', the tax alone' } as const
+const taxIn = (tax: TaxSaid | null | undefined): string => (tax ? TAX_IN[tax] : '')
+
 function kindOf(field: ObjectField): string {
   if (field.type === 'string') {
     if (field.format === 'date') return 'day'
     if (field.format === 'date-time') return 'time, counted by its day'
-    if (field.format === 'decimal') return field.currency !== undefined ? `amount in ${field.currency}` : field.currency_field !== undefined ? `amount in the currency that ${field.currency_field} names` : 'number'
+    if (field.format === 'decimal') return `${field.currency !== undefined ? `amount in ${field.currency}` : field.currency_field !== undefined ? `amount in the currency that ${field.currency_field} names` : field.tax ? 'amount' : 'number'}${taxIn(field.tax)}`
     return 'text'
   }
   return { integer: 'whole number', number: 'number', boolean: 'TRUE or FALSE', object: 'several values', array: 'several values' }[field.type]
@@ -201,8 +205,8 @@ function whereNames(askable: Askable, table: AskableTable, name: string): string
   return names ? ` What people call each of them stands in ${names.table.name}: ${sayNames(names, table.name, name)}` : ''
 }
 
-const numberLine = ({ name, title, description, unit, day, also: words, written: { formula, where } }: AskableNumber): string =>
-  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}${day === null ? ', and it has no day of its own.' : `, by ${day}.`}`
+const numberLine = ({ name, title, description, unit, tax, day, also: words, written: { formula, where } }: AskableNumber): string =>
+  `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}${day === null ? ', and it has no day of its own.' : `, by ${day}.`}`
 
 /** The numbers of a thing that are made of several sources. */
 const acrossOf = ({ overThings }: Askable, table: string | null): AskableAcross[] => (overThings?.numbers ?? []).filter((one) => one.table === table)
@@ -237,7 +241,7 @@ const backLine = (askable: Askable, one: AskableAcross): string => {
 }
 function acrossLine(askable: Askable, one: AskableAcross): string {
   const { name, title, description, unit, also: words, written: { formula, where } } = one
-  return `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}`
+  return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}`
 }
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */

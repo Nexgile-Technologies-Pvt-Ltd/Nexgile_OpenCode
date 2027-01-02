@@ -94,6 +94,38 @@ describe('a time that only puts the lines in order, or chooses them', () => {
   })
 })
 
+describe('a time that only the number has that is shown', () => {
+  const always = starting(COUNTED_ALWAYS)
+  const then = "turnover FILTER (WHERE during('2025'))"
+  const by = (what: string) => [`Counted over all days: "Turnover" decides ${what} by all days, and what is shown has a time.`]
+  test('is said, because all days decide which lines there are, or their order', () => {
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING turnover > 50`)).toEqual(by('which lines there are'))
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region ORDER BY turnover DESC LIMIT 3`)).toEqual(by('the order of the lines'))
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING turnover > 50 ORDER BY turnover DESC`)).toEqual(by('the order of the lines and which lines there are'))
+    expect(always(`SELECT c.region, 100 * ${then} / 7 AS share FROM customer c GROUP BY c.region HAVING 2 * turnover > 50`)).toEqual(by('which lines there are'))
+    expect(always(`SELECT c.name, ${then} AS before FROM invoice i JOIN customer c ON i.customer_no = c.account_no GROUP BY c.name HAVING turnover > 50`, ONE)).toEqual(by('which lines there are'))
+  })
+  test('and not when it chooses by the same time, or the number of all days stands there too, or another one chooses', () => {
+    for (const query of [
+      `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING ${then} > 50`, `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING before > 50 ORDER BY before`, `SELECT c.region, turnover, ${then} AS before FROM customer c GROUP BY c.region HAVING turnover > 50`,
+      `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING claims > 2`, "SELECT c.region, turnover FROM customer c WHERE during('2025') GROUP BY c.region HAVING turnover > 50", 'SELECT c.region, turnover FROM customer c GROUP BY c.region HAVING turnover > 50',
+    ]) expect([query, always(query)]).toEqual([query, []])
+  })
+  test('in HAVING a name that stands behind AS is what it names, also when a number of the company is called so', () => {
+    const asks = (query: string) => {
+      const found = checkQuestion(query, ALL, { today: '2026-12-31', limit: 500 })
+      return found.ok ? found.question.across?.asked.map(({ number, wanted }) => [number.id, wanted.days]) : found.problems
+    }
+    const same = asks(`SELECT c.region, ${then} AS turnover FROM customer c GROUP BY c.region HAVING turnover > 50`)
+    expect(same).toEqual(asks(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING ${then} > 50`))
+    expect(same).toEqual([['turnover', expect.any(Array)]])
+    expect(always(`SELECT c.region, ${then} AS turnover FROM customer c GROUP BY c.region HAVING turnover > 50`)).toEqual([])
+    // one number below the name of another one is refused before anybody asks which of them HAVING means (misread.ts)
+    expect(asks('SELECT c.region, claims AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([expect.objectContaining({ code: 'two_meanings' })])
+    expect(asks('SELECT c.region, round(turnover) AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([['turnover', null]])
+  })
+})
+
 describe('rows that the query leaves out by something that they have', () => {
   const left = starting(LEFT_OUT)
   const account = COMPANY.objects['account']!

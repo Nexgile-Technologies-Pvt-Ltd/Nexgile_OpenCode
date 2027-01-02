@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { VIEW_LIMITS, type UpdateWorkItemPhaseBody, type WorkItemPhase } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { formatDate } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -199,7 +200,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
           }),
         ).then((ok) => ok && setDraft({ name: '', startDate: '', targetDate: '' }))
       }}
-      actions={<SecondaryButton onClick={leave} aria-disabled={isLeaving || undefined} data-phases-done="">{isLeaving ? t('common.saving') : t('specs.views.phases.done')}</SecondaryButton>}
+      actions={<SecondaryButton onClick={({ currentTarget }) => saysHalfDate(currentTarget.closest('dialog')) || leave()} aria-disabled={isLeaving || undefined} data-phases-done="">{isLeaving ? t('common.saving') : t('specs.views.phases.done')}</SecondaryButton>}
     >
       <div className="flex flex-col gap-4">
         {help.card}

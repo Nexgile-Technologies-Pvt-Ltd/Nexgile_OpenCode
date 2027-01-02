@@ -7,6 +7,6 @@ import { OTHER_EXAMPLES } from './others.ts'
 import { SAFETY_EXAMPLES } from './safety.ts'
 
 export { EXAMPLE_APPS } from './apps.ts'
-export { copy, filesWith, swap, write, type Change, type Example } from './example.ts'
+export { copy, filesWith, inOffice, swap, write, type Change, type Example } from './example.ts'
 export { EXPRESSION_EXAMPLES, FILE_EXAMPLES, MAP_EXAMPLES, OTHER_EXAMPLES, SAFETY_EXAMPLES, searchOf }
 export const EXAMPLES: readonly Example[] = [...SAFETY_EXAMPLES, ...OTHER_EXAMPLES, ...MAP_EXAMPLES, ...FILE_EXAMPLES, ...EXPRESSION_EXAMPLES]

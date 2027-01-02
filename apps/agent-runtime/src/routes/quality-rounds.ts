@@ -640,7 +640,7 @@ export const qualityRoundRoutes = [
       /** What the spreadsheet of the person takes between two cells, by the region of their computer. Without it, `semicolon` for `de` and else `comma`. */
       separator: z.enum(CSV_SEPARATORS).optional(),
     }),
-    answer: { own: `The file. Without a language it has these columns: ${COLUMNS.join(', ')}` },
+    answer: { own: `The file. Without a language it has these columns: ${COLUMNS.join(', ')}`, type: 'text/csv' },
     async handle({ runtime, area, caller, params: { round }, query: { language = null, separator = separatorFor(language) } }) {
       const row = await runtime.qualityRounds.get(area, round)
       if (!row) throw noSuchRound()

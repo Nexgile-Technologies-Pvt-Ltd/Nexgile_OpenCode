@@ -75,7 +75,8 @@ export interface Shape {
 }
 export interface PlainMail {
   to: string
-  lines: Array<{ id: string; word: Word; until: number | null }>
+  /** `unreached`: a `nobody` of which enough people can answer, and no email reaches them. */
+  lines: Array<{ id: string; word: Word | 'unreached'; until: number | null }>
 }
 
 /** People work from Monday to Friday, from 9 to 17, by the clock of UTC. An hour of theirs is one of ours from its beginning to its end. */
@@ -109,6 +110,9 @@ const middle = (from: number, to: number, clock: Shape['clock']): number => {
   while (!counts(at, clock)) at = nextHour(at)
   return Math.min(at, Math.max(from, to))
 }
+
+/** What asks somebody to do something. */
+const WAITS: Word[] = ['asked', 'remind', 'stand_in']
 
 export class PlainInbox {
   now = 0
@@ -458,10 +462,35 @@ export class PlainInbox {
     return mine.filter(({ state, nextAt }) => state === 'waits' && nextAt <= this.now)
   }
 
-  /** What a mail server gets that answers. */
-  mails(): PlainMail[] {
+  /** The newest word of the Runtime about this thing has not reached them: nobody takes their email. What still waits to go out can. */
+  private isUnreached(thing: Thing, person: string): boolean {
+    const told = this.notices.filter((one) => one.about === thing.id && one.person === person && WAITS.includes(one.word) && one.state !== 'not_needed')
+    const newest = told.reduce<PlainNotice | undefined>((last, one) => (last && (last.endedAt ?? Infinity) >= (one.endedAt ?? Infinity) ? last : one), undefined)
+    return newest !== undefined && ['refused', 'no_address', 'given_up'].includes(newest.state)
+  }
+
+  /** Enough people can answer it, and too few of them know of it. */
+  private isTooFewReached(thing: Thing): boolean {
+    const [people, needed] = [this.answerers(thing, [thing.role, thing.standInAsked ? thing.standIn : null]), thing.needs - thing.yes.length]
+    return people.length >= needed && people.filter((id) => !this.isUnreached(thing, id)).length < needed
+  }
+
+  /** These did not arrive. When too few others know of it, the operators hear it at once. */
+  didNotArrive(notices: PlainNotice[]): void {
+    for (const { word, about } of notices) {
+      const thing = this.thing(about)
+      if (WAITS.includes(word) && thing.state === 'open' && this.isTooFewReached(thing)) this.tellOperators(thing, 'nobody')
+    }
+  }
+
+  /**
+   * What a mail server gets that answers. `order`: who was tried, one after the other. It matters when an email that does not arrive is something that somebody
+   * else has to hear: they read it in the same email, or, when they have just got one, in the next.
+   */
+  mails(order: string[]): PlainMail[] {
     const mails: PlainMail[] = []
-    for (const { id: to, mail } of this.people) {
+    for (const to of [...order, ...this.people.map(({ id }) => id)]) {
+      const { mail } = this.person(to)
       const due = this.dueOf(to)
       const needed = due.filter((one) => this.isNeeded(one))
       for (const one of due) {
@@ -469,13 +498,14 @@ export class PlainInbox {
         one.endedAt = this.now
         one.state = !needed.includes(one) ? 'not_needed' : mail === 'none' ? 'no_address' : mail === 'refused' ? 'refused' : 'sent'
       }
+      if (mail !== 'takes') this.didNotArrive(needed)
       if (needed.length === 0 || mail !== 'takes') continue
       const lines = new Map<string, PlainMail['lines'][number]>()
       // the last word about a thing
       for (const { leadsTo, word } of needed) {
         const { standInAsked, turn, end } = this.thing(leadsTo)
         const until = word === 'not_done' ? null : standInAsked || word === 'nobody' || word === 'nobody_else' ? end : turn
-        lines.set(leadsTo, { id: leadsTo, word, until })
+        lines.set(leadsTo, { id: leadsTo, word: word === 'nobody' && this.isTooFewReached(this.thing(leadsTo)) ? 'unreached' : word, until })
       }
       mails.push({ to, lines: [...lines.values()] })
     }

@@ -66,7 +66,7 @@ With a deadline of 48 hours:
 
 | After | What happens |
 | --- | --- |
-| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline |
+| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline. When too few of them [are here](#when-somebody-is-away), the stand-in is asked now |
 | 24 hours | Who has not answered is reminded. When fewer are left than are needed, because somebody has gone or lost the role, the operators hear it |
 | 48 hours | The stand-in is asked, and has the time until the end. When that is the same person, or nobody, or still too few, the operators hear it |
 | 72 hours | The stand-in is reminded, and the operators hear it when too few are left |
@@ -124,6 +124,28 @@ areas:
 - **When the clock changes**, a working day is an hour shorter or longer, and the hours of work stay the same.
 
 The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
+
+### When somebody is away
+
+Whoever goes on holiday opens the [inbox](console.md#inbox), presses **I am away…** and chooses the last day. For somebody who is ill and cannot say it, an administrator does it on the page [People and keys](console.md#people-and-keys), for their area. Nobody is asked why.
+
+| While somebody is away | |
+| --- | --- |
+| Something new waits, and enough others with the role are here | They are asked, as always |
+| Fewer are here than have to say yes | **The stand-in is asked at once**, and not after the deadline. Nothing else changes: the first ones can still decide, and the last end stays. The page says "Not enough of those who are asked first are here" |
+| There is no stand-in, or too few of them are here either | The operators hear it at once. They give somebody the role, or wait |
+| Something waited already when they said it | The same, within 10 seconds |
+| Something that only this person can answer: what was [asked back](#what-a-person-can-say) of the one who started the run | It goes to the operators at once |
+| Messages | None comes to them: no email, no card in a [chat program](channels.md), no reminder. The first round on the day after the last one sends what still waits, all of it in one email. They can come back earlier with **I am back** |
+
+- **Nobody gets a right by it.** The stand-in is the role that the package names, and has it already. Where two people have to agree it takes two, whoever started a run does not say yes to it, and a role that nobody has stays one that nobody has.
+- **Whoever is away can still decide.** They keep their roles, their sign-in and their inbox.
+- **A warning that somebody may be in danger** ([harmful content](harmful-content.md)) goes to them all the same. What nobody else would hear does too: when every operator of an area is away, they hear that something waits for nobody.
+- **[Alerts](alerts.md) and reports** to an address go on, because they go to an address and not to a person.
+- **The days** are those of the area, by its time zone, up to 400 days ahead. What the person says holds in every area in which they have a role. What an administrator says holds in theirs, and the person reads that an administrator has said it and can end it.
+- **What stays of it.** The row goes as soon as the last day is over, so nobody can count later how often somebody was away. What an administrator says stands in the [record of the area](record.md) without the days (`person.away`, `person.here_again`), because it can bring a decision to somebody else. What people say of themselves does not stand there. Administrators and auditors see on the page of the people who is away and until when.
+
+For programs: `PUT /api/v1/me/absence` with `lastDay`, and `firstDay` when it is a later one than today, and `DELETE`. The same of somebody else: `/api/v1/areas/<area>/people/<person>/absence`. `passedOn` of an approval and of a question says that the stand-in was asked before the deadline.
 
 ## What a person can say
 
@@ -206,7 +228,7 @@ A package can bring [words of its own](outside-answers.md#an-email-in-your-own-w
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.
 - **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.
-- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again. What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words. From the second try on, the operators of the area have the entry `mail.not_sent` with this code.
+- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again, and [others hear of it](#when-an-email-reaches-somebody-never). What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words. From the second try on, the operators of the area have the entry `mail.not_sent` with this code.
 - **After a repair, start the program.** When the mail server takes emails then, everything that did not go out before goes out within a minute, also what was given up, if it is still needed. So [another password of the mailbox](change-secrets.md#the-login-of-the-mail-server) costs no email.
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
@@ -221,6 +243,17 @@ People answer all the same, with "Yes, that is fine", and then wait. So every em
 - **With `replyTo`** ([settings](runtime.md#settings)) the reply goes to this address, and the email says that too, and that the reply does not count as the answer. Take a mailbox that somebody reads each day, such as the one of the team to which the area belongs: `areas.<id>.replyTo`. `mail.replyTo` is for all areas that name none.
 
 The Runtime reads no mailbox by itself, and never this one.
+
+### When an email reaches somebody never
+
+Ben has left, and the mail server knows his address no more. His mailbox has been full for a day. Or the sign-in service gives no address for him, or one that [belongs to somebody else by now](runtime.md#when-somebody-leaves). What waits for him then stands only in an inbox that nobody opens, so the others hear of it:
+
+- **Who looks at it.** The page of the approval or question says: "No email about this reaches Ben Brandt". He reads the same there, in words of his own, when he opens it. In a [conversation](conversations.md#approvals-and-questions) the person who waits for the answer reads it once the emails have reached nobody at all.
+- **The operators, at once.** When too few others were reached who can answer, each operator gets an email, and not only at the end of the time. When enough others know of it, nobody is disturbed.
+- **The page [Problems](console.md#problems)** has one entry for each such person, `mail.not_reached`: who it is, and whether the mail server refuses the address, the mailbox took nothing for ten hours, or there is no address. The name is looked up when somebody reads the page, and stands neither in the entry nor in the log.
+- **When the address is right again.** Once Ben signs in and the sign-in service gives another address, what still waits for him goes there by itself, and the entry is gone. It is gone too as soon as any email has reached him. Or take the role from him and give it to somebody else, who then [hears what waits](#time).
+
+Three things the Runtime does not know. An email that the mail server takes and that comes back an hour later goes to the mailbox in `from`, and nobody reads it there for you. An email in the folder for spam has arrived. And the stand-in is not asked earlier because of it: an operator, or whoever decides, can ask the stand-in on the page of the approval.
 
 ### When an email does not go out
 
@@ -239,7 +272,8 @@ The log says `mail_server_does_not_take_emails` at the start of the program, wit
 | `535` and others that begin with it | The login is wrong. In the address, `#`, `/` and `@` of the password are written `%23`, `%2F` and `%40` |
 | `530` and others that begin with it | The server wants a login. At the start the program does not see that, only when the first email goes out |
 | `554_5_7_1`, `553_5_7_1`, `550_5_7_60` and others with `_5_7_` | The server does not send this for you. It wants a login and the settings have none, the address in `from` does not belong to the login, or your machine may not send to people outside |
-| `550_5_1_1`, `550_5_1_10`, `550_5_4_1` | The server does not know the address of this person |
+| `550_5_1_1`, `550_5_1_10`, `550_5_4_1` | The server does not know the address of this person. [Who hears of it](#when-an-email-reaches-somebody-never) |
+| `452_4_2_2`, `552_5_2_2` and others with `_2_` in the middle | The mailbox of this person is full or closed. The emails to everybody else arrive, so this is no `mail.not_sent` |
 | `550` without more | One of the two, and only the log of the mail server says which |
 | Another number | What the server said, with its own number |
 

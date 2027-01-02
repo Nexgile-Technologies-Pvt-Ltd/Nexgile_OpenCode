@@ -30,7 +30,7 @@ afterAll(async () => {
 /** A chat that ends 100 px above the lower edge, where its message box stands, and is scrolled down but for so many pixels. */
 async function counted(atTheEnd: string, left = 0): Promise<string[]> {
   await page.setContent(`<!doctype html><style>* { margin: 0; box-sizing: border-box } button { height: 30px } .row { height: 40px } main { height: 500px; overflow-y: auto }</style>
-    <main><div style="height:900px">An answer</div>${atTheEnd}</main><div data-message-box style="height:100px"><button>Send</button></div><script>${HELPER}; window.near = buttonsNear</script>`)
+    <main><div style="height:900px">An answer</div>${atTheEnd}</main><div data-message-box style="height:100px"><button>Send</button></div><script>{${HELPER}; window.near = buttonsNear}</script>`)
   return page.evaluate((rest) => {
     const main = document.querySelector('main')!
     main.scrollTop = main.scrollHeight - main.clientHeight - rest
@@ -54,5 +54,59 @@ describe.skipIf(typeof browser === 'string')('the buttons that notices keep free
   test('are not those that nobody sees, or that have only a picture, such as Copy', async () => {
     expect(await counted(`<div class="row"><button aria-label="Copy"><svg width="16" height="16"></svg></button><button style="opacity:0">Later</button><button hidden>Off</button><span role="button">Merge</span></div>`))
       .toEqual(['Merge'])
+  })
+})
+
+/** The list of the toasts as the library draws it: a line at the edge from which they come, 356 px wide and 16 px from it. */
+const toasts = (at: 'top' | 'bottom', each: readonly { state?: string; style?: string }[] = [{}]) =>
+  `<ol data-sonner-toaster data-y-position="${at}" style="position:fixed;list-style:none;padding:0;left:10px;width:356px;${at}:16px">${each.map(({ state = '', style = '' }) =>
+    `<li data-sonner-toast ${state} style="position:absolute;${at}:0;left:0;width:356px;height:60px;${style}">Saved</li>`).join('')}</ol>`
+const at = (left: number, top: number, width = 200, height = 300) => `style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px"`
+
+async function isOver(html: string): Promise<boolean> {
+  await page.setContent(`<!doctype html><style>* { margin: 0; box-sizing: border-box }</style>${html}<script>{${HELPER}; window.over = menuOverToasts}</script>`)
+  return page.evaluate(() => (window as unknown as { over(): boolean }).over())
+}
+
+describe.skipIf(typeof browser === 'string')('the toasts wait under a menu', () => {
+  // the toast in front takes 524 to 584, and the edges of those behind it reach up to 476
+  const low = at(50, 280)
+
+  test('of every kind that is open where they stand', async () => {
+    expect(await isOver(`${toasts('bottom')}<div role="menu" ${low}></div>`)).toBe(true)
+    expect(await isOver(`${toasts('bottom')}<div class="popover-styled" role="listbox" ${low}></div>`)).toBe(true)
+    expect(await isOver(`${toasts('bottom')}<div data-radix-popper-content-wrapper><div role="listbox" ${low}></div></div>`)).toBe(true)
+    expect(await isOver(`${toasts('bottom')}<div data-inline-menu ${low}></div>`)).toBe(true)
+  })
+
+  test('not when it is elsewhere, and not when it closes', async () => {
+    expect(await isOver(`${toasts('bottom')}<div role="menu" ${at(400, 280)}></div>`)).toBe(false)
+    expect(await isOver(`${toasts('bottom')}<div role="menu" ${at(50, 100)}></div>`)).toBe(false)
+    expect(await isOver(`${toasts('bottom')}<div role="menu" data-state="closed" ${low}></div>`)).toBe(false)
+    expect(await isOver(`${toasts('bottom')}<div role="menu" data-state="open" ${low}></div>`)).toBe(true)
+  })
+
+  test('not for a list that belongs to the page, which nobody closes', async () => {
+    expect(await isOver(`${toasts('bottom')}<div role="listbox" ${low}></div>`)).toBe(false)
+  })
+
+  test('not without a toast that somebody sees', async () => {
+    const menu = `<div role="menu" ${low}></div>`
+    expect(await isOver(menu)).toBe(false)
+    expect(await isOver(toasts('bottom', []) + menu)).toBe(false)
+    expect(await isOver(toasts('bottom', [{ state: 'data-visible="false"' }]) + menu)).toBe(false)
+  })
+
+  test('also one that is still on its way, and a pile that is open', async () => {
+    const outside = [{ style: 'transform:translateY(200%)' }]
+    expect(await isOver(`${toasts('bottom', outside)}<div role="menu" ${low}></div>`)).toBe(true)
+    const pile = [{}, { style: 'transform:translateY(-74px)' }, { style: 'transform:translateY(-148px)' }]
+    expect(await isOver(`${toasts('bottom', pile)}<div role="menu" ${at(50, 100, 200, 320)}></div>`)).toBe(true)
+    expect(await isOver(`${toasts('bottom')}<div role="menu" ${at(50, 100, 200, 320)}></div>`)).toBe(false)
+  })
+
+  test('on a phone, where they come from above', async () => {
+    expect(await isOver(`${toasts('top')}<div role="menu" ${at(50, 50)}></div>`)).toBe(true)
+    expect(await isOver(`${toasts('top')}<div role="menu" ${at(50, 280)}></div>`)).toBe(false)
   })
 })

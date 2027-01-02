@@ -4,12 +4,14 @@
  *
  * Here each stays as long as its words take to read. One that says what went wrong stays until the person has had that time and has gone on, which they do with a
  * press or a key somewhere else: whoever comes back to the computer finds it still there. Nothing goes while somebody reads it, with the pointer or the keyboard on
- * it, or while the page is not seen. In a pile only the one in front can be read, so a notice behind it that matters waits for its turn.
+ * it, while the page is not seen, or while a menu lies over the notices. In a pile only the one in front can be read, so a notice behind it that matters waits for
+ * its turn.
  *
  * A notice with a `duration` of its own keeps that, and the library looks after it.
  */
 import { useEffect, useRef } from 'react'
 import { toast, useSonner } from 'sonner'
+import { TOASTS_WAIT } from './toast-place'
 
 /** `Toaster` gets it as its `duration`: what is counted here, the library does not count too. */
 export const COUNTED_HERE = Number.POSITIVE_INFINITY
@@ -71,6 +73,8 @@ const inList = (target: EventTarget | null): boolean => target instanceof Elemen
 /** With the pointer on it or after Alt+T the pile is open; whoever came with Tab has the focus in it. */
 const isRead = (): boolean => inList(document.activeElement) || document.querySelector(`${LIST} [data-expanded="true"], ${LIST} [data-swiping="true"]`) !== null
 
+const isUnderMenu = (): boolean => document.querySelector(`${LIST}.${TOASTS_WAIT}`) !== null
+
 /** For the one place of an application that shows the notices. */
 export function useToastTimes(): void {
   const { toasts } = useSonner()
@@ -89,7 +93,7 @@ export function useToastTimes(): void {
       const now = performance.now()
       const ms = Math.min(LONGEST_STEP_MS, now - before)
       before = now
-      if (document.visibilityState === 'hidden' || isRead()) return
+      if (document.visibilityState === 'hidden' || isRead() || isUnderMenu()) return
       for (const id of times.after(ms, latest.current, hasGoneOn)) toast.dismiss(id)
       hasGoneOn = false
     }, STEP_MS)

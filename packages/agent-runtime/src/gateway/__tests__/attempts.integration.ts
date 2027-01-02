@@ -215,6 +215,35 @@ describe('a stop', () => {
     expect(codeOf(await act({ ...request, requestKey: 'work/again' }))).toBe('refused stopped')
   })
 
+  test('a pause with an end: the answer says until when, on the clock of the area, and the record has a refusal unless whoever asks waits for this end', async () => {
+    const until = '2026-12-06T05:00:00.000Z'
+    const stop = { ...STOP, covers: 'connection' as const, id: 'finance', until, plan: 'night' }
+    w.stop = () => stop
+    const told = { kind: 'refused', code: 'stopped', pause: { covers: 'connection', id: 'finance', until } }
+    // nobody waits for it, and a run that is over before this end, or exactly then
+    for (const more of [{}, { waitsForPause: '2026-12-06T04:59:59.999Z' }, { waitsForPause: until }]) {
+      const request = { ...book(scope), ...more }
+      expect(await act(request)).toMatchObject({ ...told, message: expect.stringMatching(/^This is paused, as it was planned, until Sunday,? 6 December 2026 at 06:00 \(Europe\/Berlin\)\./) })
+      expect(await endsOf(request)).toMatchObject([{ type: 'action.refused', problem: { code: 'stopped', details: { until } } }])
+    }
+    for (const waitsForPause of [null, '2026-12-06T05:00:00.001Z']) {
+      const request = { ...book(scope), waitsForPause }
+      expect(await act(request)).toMatchObject(told)
+      expect([await endsOf(request), await askedOf(request)]).toEqual([[], 1])
+      w.stop = () => null
+      expect(codeOf(await act(request))).toBe('done')
+      expect([(await endsOf(request)).map(({ type }) => type), await askedOf(request)]).toEqual([['action.done'], 1])
+      w.stop = () => stop
+    }
+    // a person set it, and somebody takes away a stop without an end: nobody can wait for that
+    w.stop = () => ({ ...stop, plan: null })
+    expect(await act({ ...book(scope), waitsForPause: null })).toMatchObject({ message: expect.stringMatching(/^A person paused this until Sunday,? 6 December 2026 at 06:00/) })
+    w.stop = () => ({ ...STOP, covers: 'connection', id: 'finance' })
+    const request = { ...book(scope), waitsForPause: null }
+    expect(await act(request)).toEqual({ kind: 'refused', code: 'stopped', message: 'A person stopped this. Do not try it another way.' })
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.refused'])
+  })
+
   describe('while the answer to a call is missing', () => {
     /** Of a system that takes our key, so that the ledger may send it again. */
     const withKey = () => book(scope, { amount: '10.00', tool: { kind: 'action', id: 'personal-refund' }, forPerson: 'sam' })

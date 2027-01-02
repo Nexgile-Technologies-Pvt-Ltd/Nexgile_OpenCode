@@ -26,6 +26,7 @@ import {
   type QuestionSetState,
   type QuestionSetSummary,
 } from '@nexgile/platform-client'
+import { amountText, readAmount } from '../typed-numbers'
 import { codeOf, detailsOf, invalidFields, invalidPaths, reasonOf } from '../../shell/errors'
 import { datesApart } from '../by-name'
 import { guestsProblem } from '../guests/model'
@@ -250,23 +251,13 @@ export const answerForm = (q: Pick<MyQuestion, 'given' | 'note'>): AnswerForm =>
   chosen: [...(q.given?.chosen ?? [])],
   isOther: q.given?.other != null,
   other: q.given?.other ?? '',
-  number: q.given?.number == null ? '' : String(q.given.number),
+  number: q.given?.number == null ? '' : amountText(q.given.number),
   words: q.given?.words ?? '',
   note: q.note ?? '',
 })
 
-/**
- * A number as a person types it, in any language: "1,5" is 1.5, "1 000" is a thousand. Null when it could be read in two
- * ways ("1.000" is a thousand in one language and one in another) or is no number.
- */
-export function numberOf(typed: string): number | null {
-  const text = typedNumber(typed).replace(/[\s\u00a0\u202f'’]/g, '')
-  if (!/^[+-]?(\d+([.,]\d+)?|[.,]\d+)$/.test(text)) return null
-  // one to three digits, a sign and three digits: a thousand and more in some language
-  if (/^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(text)) return null
-  const value = Number(text.replace(',', '.'))
-  return Number.isFinite(value) ? value : null
-}
+/** A number as a person types it, in any language: "1,5" is 1.5, "1 000" is a thousand. Null when it could be read in two ways, or is no number. */
+export const numberOf = readAmount
 
 /** The answer of the form, or what is missing in it. */
 export function answerOf(q: Pick<MyQuestion, 'kind'>, form: AnswerForm): { body: AnswerQuestionBody } | { fault: Fault; field: 'chosen' | 'other' | 'number' | 'words' | 'note' } {

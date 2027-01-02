@@ -30,10 +30,10 @@ export async function handIn(program: Program, name: string, bytes: Uint8Array, 
   return files.whenLookedAt(areaId, received.file, 5_000)
 }
 
-/** The release that they begin with, installed once: whoever asks while it is being installed waits for the same one. */
+/** The release that they begin with, installed once: whoever asks while it is being installed waits for the same one. Its name is no other package's: `letters` keeps values. */
 const active = new WeakMap<Program, Promise<void>>()
 async function activateLetters(program: Program): Promise<void> {
-  const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'letters') })
+  const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'handed-in-letters') })
   const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
 }

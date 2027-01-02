@@ -242,7 +242,7 @@ export interface ISessionManager {
    */
   onNotice?(
     taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean,
-    places?: (workspaceId: string, sessionId: string) => { of: string; isFree(): boolean } | null,
+    places?: (workspaceId: string, sessionId: string) => { of: string; id: string; look(): (id: string) => boolean } | null,
   ): () => void
   /** The card of a sign-in that is missing, by the person whom it is for. */
   answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>

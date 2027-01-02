@@ -15,6 +15,7 @@ import {
   TEST_BUG_LIMITS,
 } from '@nexgile/platform-client'
 import { outOfItsPlace } from '@nexgile/ui/from-right'
+import { amountText, twoWays, wholeWithin } from '../../typed-numbers'
 import { formatList, formatNumber, typedNumber } from '../../../format'
 import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
 import { limitWords } from '../../refusal-words'
@@ -159,7 +160,7 @@ export function ruleForm(from: { field?: string; when?: RunRuleWhen; groups?: re
     field: from.field ?? '',
     kind: when?.kind ?? 'values',
     places: when?.kind === 'rounded' ? String(when.places) : '2',
-    amount: when && 'amount' in when ? when.amount : '0.05',
+    amount: amountText(when && 'amount' in when ? when.amount : '0.05'),
     old: linesOf(values?.old ?? null),
     new: linesOf(values?.new ?? null),
     oldNone: values?.old?.includes('') ?? false,
@@ -216,7 +217,6 @@ export type RuleField = 'field' | 'places' | 'amount' | 'old' | 'new' | 'groups'
 export type Fault = { key: string; values?: Record<string, unknown> }
 const listOf = (text: string, none = false): string[] => [...new Set([...text.split('\n').map((l) => l.trim()).filter((l) => l !== ''), ...(none ? [''] : [])])]
 const AMOUNT = /^\d{1,12}(\.\d{1,6})?$/
-const PLACES = /^[0-6]$/
 
 /** What the form says, as the API takes it; and what is wrong with it, field by field in the order of the form. */
 export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<Record<RuleField, Fault>> } {
@@ -226,7 +226,7 @@ export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<R
   const field = f.field.trim()
   if (field === '') faults.field = { key: 'specs.parityRuns.rule.fieldMissing' }
   else if (field.length > L.fieldChars) faults.field = tooLong(L.fieldChars)
-  // a decimal comma is as good as a point here: one amount has no thousands
+  // as text: an amount here may have more digits than a number keeps
   const amount = typedNumber(f.amount).replace(',', '.')
   const [old, now] = [listOf(f.old, f.oldNone), listOf(f.new, f.newNone)]
   const list = (name: 'old' | 'new' | 'groups', values: readonly string[], most: number, chars: number) => {
@@ -235,10 +235,13 @@ export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<R
   }
   let when: RunRuleWhen
   if (f.kind === 'rounded') {
-    if (!PLACES.test(f.places.trim())) faults.places = { key: 'specs.parityRuns.rule.placesWrong' }
-    when = { kind: 'rounded', places: Number(f.places) }
+    const places = wholeWithin(f.places, 0, 6)
+    if (places === null) faults.places = { key: 'specs.parityRuns.rule.placesWrong' }
+    when = { kind: 'rounded', places: places ?? 0 }
   } else if (hasAmount(f.kind)) {
-    if (!AMOUNT.test(amount) || !/[1-9]/.test(amount)) faults.amount = { key: 'specs.parityRuns.rule.amountWrong' }
+    const two = twoWays(f.amount)
+    if (two) faults.amount = two
+    else if (!AMOUNT.test(amount) || !/[1-9]/.test(amount)) faults.amount = { key: 'specs.parityRuns.rule.amountWrong' }
     when = { kind: f.kind, amount }
   } else if (f.kind === 'values') {
     list('old', old, L.ruleValues, L.valueChars)

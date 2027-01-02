@@ -27,6 +27,7 @@ import { DiagramDrawer, type Diagram } from './diagrams.ts'
 import { NoFont } from './fonts.ts'
 import { NO_PLACE, placesOf } from './items.ts'
 import { NotOnePage } from './one-page.ts'
+import { pagesOf } from './pdf-finish.ts'
 import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
 import type { TemplateFound } from './word-template.ts'
@@ -114,16 +115,21 @@ async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'n
   const job = JSON.parse(await Bun.file(join(folder, 'job.json')).text()) as DocFileJob
   const drawer = new DiagramDrawer()
   try {
-    const items = job.items.map((item) => {
+    const read = (item: DocFileItem) => {
       const document = new FolderDocument(folder, item, drawer)
       return { ...item, blocks: document.blocks, parts: document.parts }
-    })
+    }
     const template = job.template === null ? null : await Bun.file(join(folder, job.template)).bytes()
     // each format brings much code of its own
     const makeAs = { docx: async () => (await import('./word.ts')).makeWord, pdf: async () => (await import('./pdf.ts')).makePdf }[job.format]
-    const { bytes, headings, comments } = await (await makeAs())(job.head, items, template)
-    await Bun.write(join(folder, 'out'), bytes)
-    return { ok: { headings, comments } }
+    const makeFile = await makeAs()
+    let made = await makeFile(job.head, job.items.map(read), template)
+    for (const file of job.shorter ?? []) {
+      if (pagesOf(made.bytes) <= 1) break
+      made = await makeFile(job.head, [read({ ...job.items[0]!, file })], template)
+    }
+    await Bun.write(join(folder, 'out'), made.bytes)
+    return { ok: { headings: made.headings, comments: made.comments } }
   } catch (err) {
     if (err instanceof NoFont) return { refused: 'no_font' }
     if (err instanceof NotOnePage) return { refused: 'not_one_page' }

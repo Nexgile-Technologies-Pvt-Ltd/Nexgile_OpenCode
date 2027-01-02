@@ -42,7 +42,7 @@ export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedO
   const sees = may && sightOfApproval(may, reader, row.notBy.includes(reader.id) || hasSaid)
   const why = state !== 'open' || goesAt !== null ? 'closed' : may?.may === false ? may.why : hasSaid ? 'said_yes' : null
   return {
-    id, call, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), ...whom(row, [], names), effect, amount: sees === 'shown' ? amount : null, state, goesAt, peopleNeeded, at, until, endedAt,
+    id, call, action, title: action === null ? null : (pkg?.actions[action]?.title ?? action), ...whom(row, [], names), isUnreached: row.isUnreached, effect, amount: sees === 'shown' ? amount : null, state, goesAt, peopleNeeded, at, until, endedAt,
     decisions: mine.map(({ person, personName, answer, at: when }) => ({ person: personName, isMine: person === reader?.id, answer, at: when })),
     you: may && { may: why === null, why, sees },
   }
@@ -55,7 +55,7 @@ export function questionPart(row: TurnQuestion, { names, reader }: AskedOfTurns)
   const why = state !== 'open' ? 'closed' : may?.may === false ? may.why : null
   return {
     // whoever waits for their answer reads why. The title has only the agent and two numbers in it
-    id, call, title: sees === 'shown' || kindOfTitle(title) === 'sentences' ? title : null, ...whom(row, toPeople ?? [], names), state, about, answeredBy: answeredBy?.name ?? null, at, until, endedAt,
+    id, call, title: sees === 'shown' || kindOfTitle(title) === 'sentences' ? title : null, ...whom(row, toPeople ?? [], names), isUnreached: row.isUnreached, state, about, answeredBy: answeredBy?.name ?? null, at, until, endedAt,
     you: may && { may: why === null, why, sees },
   }
 }

@@ -26,7 +26,7 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, type ConversationToDelete, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -875,6 +875,8 @@ export class Conversations {
     return store.inArea(areaId, async (tx) => {
       const held = await holdConversation(tx, id)
       if (!held || held.state === 'deleting' || !(await mayGo(held, tx))) return null
+      // what a service outside has of it goes too, and whoever turns that service off holds the area before it
+      if (await isTalkOutside(tx, id)) await holdArea(tx)
       await emptyConversation(tx, id)
       await addAreaEvent(tx, clock, { type: 'conversation.deleted', v: 1, actor, details: { conversation: id, person: held.personId, package: held.package, agent: held.agent, messages: held.turns, reason } })
       return held

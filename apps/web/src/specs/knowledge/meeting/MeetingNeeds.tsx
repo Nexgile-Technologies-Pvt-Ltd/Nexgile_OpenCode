@@ -139,10 +139,14 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
   const other = useRef<HTMLButtonElement>(null)
   const [words, setWords] = useState<string | null>(null)
   const [isMissing, setMissing] = useState(false)
+  /** What the answer was when this person began to write one. Once they heard of another, it is the one that stands on the card. */
+  const [seen, setSeen] = useState<{ answer: string | null } | null>(null)
   const isSettled = q.state === 'answered' || q.state === 'skipped'
   const send = async (body: AnswerMeetingQuestionBody) => {
     // what was typed stays until the server has it
-    if (!(await onAnswer(body))) return
+    const isSaved = await onAnswer({ ...body, was: seen ?? { answer: q.answer } })
+    setSeen(null)
+    if (!isSaved) return
     setWords(null)
     focusSoon(() => box.current, { preventScroll: true })
   }
@@ -155,8 +159,10 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
   }
   const close = () => {
     setWords(null)
+    setSeen(null)
     setMissing(false)
-    focusSoon(() => other.current)
+    // what opened the form is gone when somebody else has answered meanwhile
+    focusSoon(() => other.current ?? box.current)
   }
   return (
     <li ref={box} tabIndex={-1} aria-labelledby={`${id}-question`} aria-busy={isOnItsWay || undefined} className={`flex min-w-0 flex-col gap-1.5 rounded-lg border px-2.5 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent ${isSettled ? 'border-border' : 'border-info/50'}`} data-meeting-question={q.id} data-meeting-question-state={q.state}>
@@ -171,11 +177,11 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
           {q.answers.map((a, choice) => (
             <SecondaryButton key={a.answer} onClick={() => void send({ answer: 'chosen', choice })} disabled={isBusy} title={a.text} className={SMALL} data-meeting-choice={choice}><span dir="auto">{a.answer}</span></SecondaryButton>
           ))}
-          <SecondaryButton ref={other} onClick={() => (words === null ? (setWords(''), focusSoon(() => document.getElementById(`${id}-words`))) : close())} disabled={isBusy} aria-expanded={words !== null} className={SMALL} data-meeting-other="">{t('specs.knowledge.meeting.needs.other')}</SecondaryButton>
+          <SecondaryButton ref={other} onClick={() => (words === null ? (setWords(''), setSeen({ answer: q.answer }), focusSoon(() => document.getElementById(`${id}-words`))) : close())} disabled={isBusy} aria-expanded={words !== null} className={SMALL} data-meeting-other="">{t('specs.knowledge.meeting.needs.other')}</SecondaryButton>
           <SecondaryButton onClick={() => void send({ answer: 'skip' })} disabled={isBusy} className={SMALL} data-meeting-skip="">{t('specs.knowledge.meeting.needs.skip')}</SecondaryButton>
         </div>
       )}
-      {mayAnswer && !isSettled && words !== null && (
+      {mayAnswer && words !== null && (
         <form
           onSubmit={sendWords}
           onKeyDown={(event) => {

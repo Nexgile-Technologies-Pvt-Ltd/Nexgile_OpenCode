@@ -58,6 +58,7 @@ When the company lets people answer them there, the bot writes to you as soon as
 - **Some things you can only read and answer in the Console**, and the card says so: what needs a file, a form with more than ten fields, more text than a chat takes, and values that you may not see in a chat.
 - **When you do not answer**, the card comes once more at the time of the reminder, and the old one says that it stands further down now. When the time is over, the card says that too. It also comes once more when the database [came back from a backup](restore.md), because an answer since the backup is lost.
 - **In Telegram you hear only that something waits**, with a button that leads to the Console: the values of a case do not go to another company.
+- **While you are [away](approvals.md#when-somebody-is-away), no card comes.** What still waits then comes as cards on the day after your last one, or when you say in the Console that you are back. A card that you have already can still be answered.
 - **You get no email for what you have a card for.** Whoever has not linked themselves gets the email as before. So do you when the card is not there after two minutes, when more than 20 come in ten minutes, and when you end your link.
 
 Whom you are linked with stands on the page **Channels** of the Console, under **Your own links**. **Undo** ends it at once. From then on you get no answers there, also none that are on their way.

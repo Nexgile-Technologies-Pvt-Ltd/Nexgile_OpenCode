@@ -11,6 +11,7 @@ import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { useLate } from '../../shell/late-code'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
 import { SECTION_TITLE } from '../../studio/layout'
@@ -26,6 +27,7 @@ import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, typ
 import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { Sentences } from '../EntryCard'
 import { fieldsOfOthers, namedIn, plainOf } from '../plain'
+import { ruleCode } from '../rule-code'
 import type { CompanyFilters } from '../place'
 import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
@@ -134,7 +136,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content, names) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
-  const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
+  const cases = useLate(ruleCode, kind === 'rule')
+  const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text, cases]) // eslint-disable-line react-hooks/exhaustive-deps -- `plainOf` says more of a rule once its words are there
   const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
   // a kind without files in a package is a form as soon as this page draws its fields
   const hasForm = draft !== null || DRAWN[kind] !== undefined

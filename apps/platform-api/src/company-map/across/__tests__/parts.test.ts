@@ -20,7 +20,7 @@ const tables = askable.tables.map((table) => ({ ...table, seen: { where: null } 
 
 const COLUMNS: Record<string, Array<[string, string]>> = { accounts: [['account_no', 'text'], ['name', 'text'], ['region', 'text'], ['email', 'text']], invoices: [['no', 'int'], ['customer_no', 'text'], ['amount', 'numeric(20,2)'], ['sent_on', 'date']] }
 const describe_ = (name: string) => describeTable({ schema: 'sales', name, kind: 'table', columns: COLUMNS[name]!.map(([column, type]) => ({ name: column, type, about: null, isNullable: true })), hidden: {}, primaryKey: null, references: [], isPartOf: '', about: null, rows: null } as never, 'postgresql')!
-const connection = (name: string, rows: number): ConnectionRow => ({ id: name, name: name.toUpperCase(), system: 'postgresql', limits: { rows } }) as unknown as ConnectionRow
+const connection = (name: string, rows: number): ConnectionRow => ({ id: name, name: name.toUpperCase(), system: 'postgresql', settings: {}, limits: { rows } }) as unknown as ConnectionRow
 
 const AT = new Date('2026-12-31T08:12:00Z')
 

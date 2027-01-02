@@ -65,6 +65,20 @@ describe('a thing as a table', () => {
     expect(Object.keys(customerOf(world({ objects: both })).fields)).not.toContain('credit_limit')
     expect(customerOf(world({ objects: both, ...thing({ leads: { ...COMPANY.things!.customer!.leads, currency: 'erp' } }) })).fields.credit_limit).toMatchObject({ currency_field: 'currency' })
   })
+  test('an amount with the tax and one without it are two amounts, and nobody holds them against each other', () => {
+    const { client, account, kna1 } = COMPANY.objects
+    const worth = (object: typeof client, tax?: string) => ({ ...object!, fields: { ...object!.fields, worth: { type: 'string', format: 'decimal', currency: 'EUR', title: 'Worth', agents_may: ['show'], ...(tax !== undefined && { tax }) } } })
+    const own = (crm?: string, erp?: string, support?: string, leads = {}) =>
+      customerOf(world({ objects: { ...COMPANY.objects, account: worth(account, crm), kna1: worth(kna1, erp), client: worth(client, support) } as unknown as MapEntries['objects'], ...thing({ leads: { ...COMPANY.things!.customer!.leads, ...leads } }) })).thing!
+    const parts = (of: ReturnType<typeof own>) => [of.open.worth, of.shared.worth?.map(({ part }) => part)]
+    expect(parts(own('excluded', 'excluded', 'excluded'))).toEqual([['crm', 'erp', 'support'], ['crm', 'erp', 'support']])
+    expect(parts(own('excluded', 'included', 'excluded'))).toEqual([['crm', 'support'], ['crm', 'support']])
+    expect(parts(own('excluded', 'included', 'included'))).toEqual([undefined, undefined])
+    // the part that counts says which amount it is
+    expect(parts(own('excluded', 'included', 'included', { worth: 'erp' }))).toEqual([undefined, ['erp', 'support']])
+    // what nobody has said is held against each of them, as before
+    expect(parts(own(undefined, 'included', 'excluded'))).toEqual([['crm', 'erp', 'support'], ['crm', 'erp', 'support']])
+  })
   test('a part whose partners a match finds is none of a package', () => {
     const { crm, erp } = COMPANY.things!.customer!.in
     expect(customerOf(world(thing({ in: { crm, erp, support: { object: 'client', key: 'ref', match: 'by-name' } } }))).thing!.parts.map(({ name }) => name)).toEqual(['crm', 'erp'])

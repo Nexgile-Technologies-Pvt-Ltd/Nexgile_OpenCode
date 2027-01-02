@@ -52,6 +52,8 @@ export interface AuditEventInput<A extends AuditAction = AuditAction> {
 
 export interface AuditSink {
   record<A extends AuditAction>(event: AuditEventInput<A>, tx?: Tx): Promise<void>
+  /** The same as `record` for each of them, for a change that is thousands of entries: their rows are written in one go. */
+  recordAll<A extends AuditAction>(events: ReadonlyArray<AuditEventInput<A>>, tx: Tx): Promise<void>
 }
 
 /** A details object that does not match its action's schema (development and test only; see the file comment). */
@@ -146,66 +148,81 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
   const metrics = auditMetricsFor(options.registry ?? new MetricsRegistry())
   const lenient = options.env === 'staging' || options.env === 'production'
   const writeActivityRow = options.activity ?? ((tx: Tx, input: ActivityInput) => recordActivity(tx, input, metrics.activityWritten))
+  /** Checks an event; answers its row, and what else it writes beside it (null: nothing). */
+  const prepared = (event: AuditEventInput): { row: Parameters<AuditWriter['record']>[0]; beside: ((t: Tx) => Promise<void>) | null } => {
+    if (!isAuditAction(event.action)) throw new TypeError(`audit action is not in the catalogue: ${JSON.stringify(event.action)}`)
+    if (!AUDIT_ACTOR_TYPES.includes(event.actor?.type)) throw new TypeError(`unknown audit actor type: ${String(event.actor?.type)}`)
+    if (!OUTCOMES.includes(event.outcome)) throw new TypeError(`unknown audit outcome: ${String(event.outcome)}`)
+    const spec: AuditActionSpec = AUDIT_ACTIONS[event.action]
+    const target = event.target ? { type: cleanText(event.target.type), id: cleanText(event.target.id) } : undefined
+    const actor = auditedAs(event.actor, event.orgId)
+    let details = cleanValue(event.details ?? {}) as Record<string, unknown>
+    const problems = auditEventProblems(spec, { details, target, outcome: event.outcome })
+    if (problems.length > 0) {
+      if (!lenient) throw new AuditDetailsInvalidError(event.action, problems)
+      metrics.detailsInvalid.inc({ action: event.action })
+      options.logger?.warn('Audit details do not match the catalogue', { event: 'audit_details_invalid', action: event.action, problems })
+      details = { invalidDetails: true }
+    }
+    const detailsInvalid = problems.length > 0
+    const row = {
+      orgId: event.orgId,
+      actorType: actor.type,
+      actorId: cleanNullable(actor.id),
+      action: event.action,
+      targetType: target?.type ?? null,
+      targetId: target?.id ?? null,
+      outcome: event.outcome,
+      requestId: cleanNullable(event.requestId),
+      ip: event.ip ?? null,
+      userAgent: cleanNullable(event.userAgent),
+      details,
+    }
+    const activity = spec.activity && event.outcome === 'success' && event.orgId !== null ? spec.activity : null
+    const summary = activity ? summaryFromDetails(activity.verb, details) : null
+    // Details already replaced with { invalidDetails: true } (lenient) give no summary: the activity row is left out.
+    let writeActivity = activity !== null && !detailsInvalid
+    if (activity && writeActivity && !ACTIVITY_VERBS[activity.verb].safeParse(summary).success) {
+      if (!lenient) throw new AuditDetailsInvalidError(event.action, [`activity summary of ${activity.verb} does not match its schema`])
+      metrics.detailsInvalid.inc({ action: event.action })
+      options.logger?.warn('Activity summary does not match its verb', { event: 'activity_summary_invalid', action: event.action, verb: activity.verb })
+      writeActivity = false
+    }
+    const orgId = event.orgId
+    const told = event.outcome === 'success' && orgId !== null && event.feed !== null && !detailsInvalid ? toldInProject(event.action, details, target?.id ?? null) : []
+    if (told.length === 0 && !writeActivity) return { row, beside: null }
+    const beside = async (t: Tx) => {
+      for (const one of told) await writeProjectFeed(t, orgId!, one, { actor: { type: actor.type, id: row.actorId }, target: target ?? { type: 'spec_project', id: one.projectId }, details, feed: event.feed ?? undefined })
+      if (writeActivity && activity && event.orgId !== null) {
+        await writeActivityRow(t, {
+          orgId: event.orgId,
+          actor: { type: actor.type, id: row.actorId },
+          verb: activity.verb,
+          object: target ?? { type: 'organization', id: event.orgId },
+          visibility: activity.visibility,
+          summary: summary ?? {},
+        })
+      }
+    }
+    return { row, beside }
+  }
   return {
     async record(event, tx) {
-      if (!isAuditAction(event.action)) throw new TypeError(`audit action is not in the catalogue: ${JSON.stringify(event.action)}`)
-      if (!AUDIT_ACTOR_TYPES.includes(event.actor?.type)) throw new TypeError(`unknown audit actor type: ${String(event.actor?.type)}`)
-      if (!OUTCOMES.includes(event.outcome)) throw new TypeError(`unknown audit outcome: ${String(event.outcome)}`)
-      const spec: AuditActionSpec = AUDIT_ACTIONS[event.action]
-      const target = event.target ? { type: cleanText(event.target.type), id: cleanText(event.target.id) } : undefined
-      const actor = auditedAs(event.actor, event.orgId)
-      let details = cleanValue(event.details ?? {}) as Record<string, unknown>
-      const problems = auditEventProblems(spec, { details, target, outcome: event.outcome })
-      if (problems.length > 0) {
-        if (!lenient) throw new AuditDetailsInvalidError(event.action, problems)
-        metrics.detailsInvalid.inc({ action: event.action })
-        options.logger?.warn('Audit details do not match the catalogue', { event: 'audit_details_invalid', action: event.action, problems })
-        details = { invalidDetails: true }
-      }
-      const detailsInvalid = problems.length > 0
-      const row = {
-        orgId: event.orgId,
-        actorType: actor.type,
-        actorId: cleanNullable(actor.id),
-        action: event.action,
-        targetType: target?.type ?? null,
-        targetId: target?.id ?? null,
-        outcome: event.outcome,
-        requestId: cleanNullable(event.requestId),
-        ip: event.ip ?? null,
-        userAgent: cleanNullable(event.userAgent),
-        details,
-      }
-      const activity = spec.activity && event.outcome === 'success' && event.orgId !== null ? spec.activity : null
-      const summary = activity ? summaryFromDetails(activity.verb, details) : null
-      // Details already replaced with { invalidDetails: true } (lenient) give no summary: the activity row is left out.
-      let writeActivity = activity !== null && !detailsInvalid
-      if (activity && writeActivity && !ACTIVITY_VERBS[activity.verb].safeParse(summary).success) {
-        if (!lenient) throw new AuditDetailsInvalidError(event.action, [`activity summary of ${activity.verb} does not match its schema`])
-        metrics.detailsInvalid.inc({ action: event.action })
-        options.logger?.warn('Activity summary does not match its verb', { event: 'activity_summary_invalid', action: event.action, verb: activity.verb })
-        writeActivity = false
-      }
-      const orgId = event.orgId
-      const told = event.outcome === 'success' && orgId !== null && event.feed !== null && !detailsInvalid ? toldInProject(event.action, details, target?.id ?? null) : []
+      const { row, beside } = prepared(event)
       const both = async (t: Tx) => {
         await writer.record(row, t)
-        for (const one of told) await writeProjectFeed(t, orgId!, one, { actor: { type: actor.type, id: row.actorId }, target: target ?? { type: 'spec_project', id: one.projectId }, details, feed: event.feed ?? undefined })
-        if (writeActivity && activity && event.orgId !== null) {
-          await writeActivityRow(t, {
-            orgId: event.orgId,
-            actor: { type: actor.type, id: row.actorId },
-            verb: activity.verb,
-            object: target ?? { type: 'organization', id: event.orgId },
-            visibility: activity.visibility,
-            summary: summary ?? {},
-          })
-        }
+        await beside?.(t)
       }
       if (tx) await both(tx)
-      else if ((writeActivity || told.length > 0) && orgId !== null) await options.db.withOrg(orgId, both, { name: 'audit.insert' })
+      else if (beside && event.orgId !== null) await options.db.withOrg(event.orgId, both, { name: 'audit.insert' })
       else await writer.record(row)
       metrics.written.inc({ outcome: event.outcome })
+    },
+    async recordAll(events, tx) {
+      const all = events.map((event) => prepared(event))
+      await writer.recordAll(all.map((one) => one.row), tx)
+      for (const { beside } of all) await beside?.(tx)
+      for (const { outcome } of events) metrics.written.inc({ outcome })
     },
   }
 }

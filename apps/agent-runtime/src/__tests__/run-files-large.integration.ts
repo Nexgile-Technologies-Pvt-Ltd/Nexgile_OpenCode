@@ -105,6 +105,28 @@ test.skipIf(process.platform !== 'linux')(`100,000 of ${RUNS} rows are a file in
   await killProcess(program, 'SIGTERM')
 }, 300_000)
 
+test.skipIf(process.platform !== 'linux')(`25 of ${RUNS} runs are drawn by lot in less than a minute, out of all of them, and they are those that the word gives`, async () => {
+  const program = await startProcess(t, settings)
+  const before = await memoryOf(program)
+  const began = performance.now()
+  const { id } = await ask(program, 'POST', '', { columns: ['name'], lot: { count: 25, word: 'spring tide 7' } })
+  let [file, most] = [await ask(program, 'GET', `/${id}`), before]
+  for (; file.state !== 'done'; file = await ask(program, 'GET', `/${id}`), most = Math.max(most, await memoryOf(program))) {
+    expect(file.state).not.toBe('failed')
+    await Bun.sleep(50)
+  }
+  const ms = performance.now() - began
+  console.log(`[speed] 25 of ${RUNS} runs by lot: ${(ms / 1000).toFixed(1)} s, ${(most - before).toFixed(0)} MB more memory at most`)
+  const all = Array.from({ length: RUNS }, (_, n) => `run-${String(n + 1).padStart(7, '0')}`)
+  const sha = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+  expect(file.lot).toMatchObject({ count: 25, of: RUNS, digest: sha(all.map((one) => `${one}\n`).join('')) })
+  const drawn = all.map((one) => [sha(`spring tide 7:${one}`), one] as const).sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, 25).map(([, one]) => one)
+  expect((await linesOf(program, id)).map((line) => line.split(',')[0]!).sort()).toEqual(drawn.sort())
+  expect(ms).toBeLessThan(60_000)
+  expect(most - before).toBeLessThan(220)
+  await killProcess(program, 'SIGTERM')
+}, 120_000)
+
 test(`a file is whole, with no line lost and none twice, when the program that makes it is killed ${KILLS} times`, async () => {
   const { below } = randomFrom(2195)
   let program = await startProcess(t, settings)

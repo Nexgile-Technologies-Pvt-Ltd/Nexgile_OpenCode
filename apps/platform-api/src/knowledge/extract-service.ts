@@ -31,7 +31,7 @@
  *   it before (`recordings/protocol.ts`); 200 with one JSON object a line, each stretch as soon as it is heard, and an empty
  *   line now and then. 503 without the models in KNOWLEDGE_SPEECH_MODEL_DIR.
  * - `POST /v1/picture` with the key of a picture in `x-nexgile-picture` (DRD-8): 200 with the picture, 204 when the file
- *   has none with it.
+ *   has none with it. With the photo of an iPhone (`image/heic`) and the key `page-1`: that photo as a JPEG.
  * - `POST /v1/attachments` with a saved email (DRD-11) or a PDF: 200 with the files attached to it (`attached-files.ts`).
  * - `GET /healthz`: 200 `{ ok, oldOffice, recordings }`; `oldOffice` says whether LibreOffice is there for old Office files
  *   (without it one of those is answered 415), `recordings` whether the models of speech are.
@@ -54,6 +54,7 @@ import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, PART_HEADER, PICTU
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { PASSWORD_FRAME_BYTES, splitPassword } from './password-frame.ts'
 import type { FileReading } from './parts-run.ts'
+import { PHOTO_TYPE } from './pictures/phone-photo.ts'
 import { isPageNumber, parsePageNumbers, type PageResult } from './recognise/pages.ts'
 import { REQUEST_MAX_BYTES } from './recordings/protocol.ts'
 import { answerTranscribe } from './recordings/service.ts'
@@ -156,7 +157,9 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
     }
     if (url.pathname === '/v1/transcribe') return answerTranscribe(req, options.transcriber ?? null)
     const contentType = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
-    if (!isKnowledgeContentType(contentType) || !(await options.extractor.reads(contentType))) {
+    // no file of Knowledge, and it becomes one: the photo of an iPhone that came with an email
+    const isPhoto = url.pathname === '/v1/picture' && contentType === PHOTO_TYPE
+    if (!isPhoto && (!isKnowledgeContentType(contentType) || !(await options.extractor.reads(contentType)))) {
       await req.body?.cancel().catch(() => undefined)
       return json(415, { error: 'unsupported_media_type' })
     }

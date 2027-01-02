@@ -103,6 +103,7 @@ areas:
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
 | `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
+| `per_day`, `kept_for_others` | How many calls it gets [in a day](connections.md#the-calls-of-a-day), and how many of a hundred stay for the other programs of the company where the system says how many are used |
 | `number_header` | A header in which the system hears [our number of the call](http.md#our-number-in-their-log), such as `X-Correlation-ID`. Without it, nothing of it goes along |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
@@ -747,6 +748,8 @@ A system that refuses with a line of plain text has no code, and `unless` with `
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
 Some systems count a part of their calls for itself, such as posts beside everything else. Give this part an address of its own in `addresses`, also when it is the same one, and name it: `pace: { own_day: [publish] }`. Then only these calls rest when their day is used up. `own_limit: [mails]` says the same for a shorter time: when the system asks for a pause with one of these calls, such as after 20 in a minute, the others go on.
+
+Some say with each answer how many calls of the day the whole company has used. `pace: { says_day: { header: sforce-limit-info, name: api-usage } }` reads `api-usage=10018/100000` in this header, and `says_day: { all: X-HubSpot-RateLimit-Daily, left: X-HubSpot-RateLimit-Daily-Remaining }` two headers with a number each. Then the Runtime [leaves a part to the other programs](connections.md#the-calls-of-a-day).
 
 #### One pace for the whole Runtime
 

@@ -18,7 +18,7 @@ import { ApiError } from '../../http/errors.ts'
 import { retire } from '../runners/agent-workspace.ts'
 import { repositoriesOf } from '../runners/store.ts'
 import { insertPool, placedWorkspaces, poolOf, poolsOf, removePool, rulesOf, updatePool, type PlacedWorkspace } from './pools.ts'
-import { mayStayAt, placesFor, type PoolRule } from './rules.ts'
+import { mayStayAt, placesFor, type Place, type PoolRule } from './rules.ts'
 import type { Asker } from './service.ts'
 
 export interface PoolAdminDeps {
@@ -32,8 +32,11 @@ export interface PoolAdminDeps {
 
 type What = AffectedWorkspaces['workspaces'][number]['what']
 
+type Lies = Pick<PlacedWorkspace, 'repositoryIds' | 'userId' | 'system' | 'place' | 'waitsFor'>
+const PLAIN = { repositoryIds: [], userId: null, system: 'linux', place: 'cloud', waitsFor: null } as const satisfies Lies
+
 /** What keeps the workspace from starting, as far as pools go; null: nothing. */
-function troubleOf(rules: readonly PoolRule[], withMachines: ReadonlySet<string>, ws: PlacedWorkspace): What | null {
+export function troubleOf(rules: readonly PoolRule[], withMachines: ReadonlySet<string>, ws: Lies): What | null {
   if (ws.place) return mayStayAt(rules, ws, ws.place) ? null : 'cannot_start'
   const places = placesFor(rules, ws)
   if (places.conflict) return 'cannot_start'
@@ -44,11 +47,20 @@ function troubleOf(rules: readonly PoolRule[], withMachines: ReadonlySet<string>
   return places.cloud || withMachines.has(places.usual!.id) ? null : 'waits_on'
 }
 
+interface Troubles {
+  /** Of those that are more than plain (`placedWorkspaces`). */
+  of: Map<string, { ws: PlacedWorkspace; what: What | null }>
+  /** Of every other one: a workspace for Linux that no rule names, in our cloud or not started yet. */
+  plain(place: Place | null): What | null
+  /** The same of all there are, each by itself. */
+  ofAll(): Promise<Troubles['of']>
+}
+
 export class PoolAdmin {
   constructor(private readonly deps: PoolAdminDeps) {}
 
   async create(tx: OrgTx, who: Asker, body: MachinePoolInput): Promise<MachinePool> {
-    if ((await rulesOf(tx)).length >= MACHINE_LIMITS.pools) throw new ApiError('limit_reached', `The organisation has ${MACHINE_LIMITS.pools} pools, the most there can be.`, { details: { limit: MACHINE_LIMITS.pools, what: 'pools' } })
+    if ((await rulesOf(tx, [])).length >= MACHINE_LIMITS.pools) throw new ApiError('limit_reached', `The organisation has ${MACHINE_LIMITS.pools} pools, the most there can be.`, { details: { limit: MACHINE_LIMITS.pools, what: 'pools' } })
     await this.nameIsFree(tx, body.name, null)
     await this.areOurs(tx, body)
     const id = Bun.randomUUIDv7()
@@ -97,9 +109,15 @@ export class PoolAdmin {
     const before = await this.troubles(tx)
     await change()
     const after = await this.troubles(tx)
-    const worse = [...after.values()].filter(({ ws, what }) => what !== null && before.get(ws.id)?.what !== what)
+    const was = (ws: PlacedWorkspace) => (before.of.has(ws.id) ? before.of.get(ws.id)!.what : before.plain(ws.place))
+    // nearly all workspaces of a large company are plain, and a rule for everybody is the one that changes something for them. Only then are all of them read
+    const isForAll = ([PLAIN.place, null] as const).some((place) => after.plain(place) !== null && after.plain(place) !== before.plain(place))
+    const now = isForAll ? await after.ofAll() : after.of
+    // one that a rule named before and none names now
+    for (const [id, { ws }] of before.of) if (!now.has(id)) now.set(id, { ws, what: after.plain(ws.place) })
+    const worse = [...now.values()].filter(({ ws, what }) => what !== null && was(ws) !== what)
     // the machine of a thread belongs to a workspace, which is named itself
-    const named = worse.filter(({ ws }) => ws.kind === 'interactive')
+    const named = worse.filter(({ ws }) => ws.kind === 'interactive').sort((a, b) => a.ws.name.localeCompare(b.ws.name))
     if (named.length > 0 && !accepted) {
       const details: AffectedWorkspaces = {
         reason: 'affects_workspaces',
@@ -110,7 +128,7 @@ export class PoolAdmin {
     }
     await this.retireAgents(tx, who, worse.filter(({ ws, what }) => ws.userId === null && what !== 'waits_on').map(({ ws }) => ws.id), 'other_place')
     // whoever waits for a machine looks again
-    for (const { ws } of after.values()) if (ws.place === null && ws.isRunning) await this.deps.reconcile(tx, ws.id)
+    for (const { ws } of after.of.values()) if (ws.place === null && ws.isRunning) await this.deps.reconcile(tx, ws.id)
   }
 
   /** Workspaces of agents that lie where they cannot stay, or on a machine that is gone. */
@@ -121,11 +139,16 @@ export class PoolAdmin {
     }
   }
 
-  private async troubles(tx: OrgTx): Promise<Map<string, { ws: PlacedWorkspace; what: What | null }>> {
+  private async troubles(tx: OrgTx): Promise<Troubles> {
     const rules = await rulesOf(tx)
     const rows = await tx.named('machines.pools_with_machines')<{ id: string }>`select distinct pool_id::text as id from own_machines where org_id = ${tx.orgId} and pool_id is not null and removed_at is null`
     const withMachines = new Set(rows.map((r) => r.id))
-    return new Map((await placedWorkspaces(tx)).map((ws) => [ws.id, { ws, what: troubleOf(rules, withMachines, ws) }]))
+    const each = (list: readonly PlacedWorkspace[]): Troubles['of'] => new Map(list.map((ws) => [ws.id, { ws, what: troubleOf(rules, withMachines, ws) }]))
+    return {
+      of: each(await placedWorkspaces(tx, { notPlain: rules })),
+      plain: (place) => troubleOf(rules, withMachines, { ...PLAIN, place }),
+      ofAll: async () => each(await placedWorkspaces(tx)),
+    }
   }
 
   private async one(tx: OrgTx, poolId: string): Promise<MachinePool> {
@@ -135,7 +158,7 @@ export class PoolAdmin {
   }
 
   private async nameIsFree(tx: OrgTx, name: string, except: string | null): Promise<void> {
-    if ((await rulesOf(tx)).some((p) => p.id !== except?.toLowerCase() && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError('conflict', 'Another pool has this name.', { details: { reason: 'name_taken' } })
+    if ((await rulesOf(tx, [])).some((p) => p.id !== except?.toLowerCase() && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError('conflict', 'Another pool has this name.', { details: { reason: 'name_taken' } })
   }
 
   /** Repositories that are connected, and members. */

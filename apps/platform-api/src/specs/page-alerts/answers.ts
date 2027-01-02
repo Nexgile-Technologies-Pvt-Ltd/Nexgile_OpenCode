@@ -38,7 +38,7 @@ export async function answersOf(tx: OrgTx, documentIds: readonly string[], userI
   return tx.named('specs.alerts.answers')<AnswerRow>`
     select a.id, a.document_id as "documentId", a.kind, a.user_id as "userId", left(u.display_name, 200) as "byName", coalesce(a.user_id, a.said_by) as "byId", a.answer, a.causes, a.cause_count as "causeCount",
       a.until, a.told_name as "toldName", a.created_at as "createdAt", a.ended_at as "endedAt", left(e.display_name, 200) as "endedByName"
-    from spec_alert_answers a left join users u on u.id = coalesce(a.user_id, a.said_by) left join users e on e.id = a.ended_by
+    from spec_alert_answers a left join users u on u.id = case when a.user_id is null then a.said_by else a.user_id end left join users e on e.id = a.ended_by
     where a.org_id = ${tx.orgId} and a.document_id = any(${uuidArray(documentIds)}::uuid[]) and (a.user_id is null or a.user_id = ${userId})
       and (a.ended_at is null or (${opts.all === true}::boolean and a.user_id is null and a.ended_by is not null))
     order by a.created_at desc, a.id desc limit ${documentIds.length === 1 ? 200 : 5000}`

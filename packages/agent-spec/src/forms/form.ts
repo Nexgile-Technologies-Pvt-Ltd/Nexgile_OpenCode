@@ -161,7 +161,7 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   if (value.type === 'string') {
     const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes', 'reading']), ...(value.format === 'sql' ? [] : ['database'])]
     if (value.format !== 'date') ofOthers.push('written')
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', 'tax', ...ofOthers]
     return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
   }
   if (value.kind === 'wait') {

@@ -238,7 +238,9 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   useEffect(() => {
     if (foundSoon.current === null) return
     const timer = setTimeout(() => {
-      if (foundSoon.current !== null) show(foundSoon.current)
+      // whoever is on a step by now has gone on with the keyboard or a press, and would lose sight of it
+      if (stage.current?.contains(document.activeElement)) foundSoon.current = null
+      else if (foundSoon.current !== null) show(foundSoon.current)
     }, STOPPED_TYPING_MS)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps

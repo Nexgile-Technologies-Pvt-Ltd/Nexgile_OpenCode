@@ -1,7 +1,7 @@
 /** When people of an area work, in words. */
 import { type Weekday, WEEKDAYS, type WorkWeek } from '@nexgile/agent-spec/work-times'
 import type { Texts } from '../i18n/index.ts'
-import { dayName } from '../schedules/when.ts'
+import { dayName } from '../schedules/days.ts'
 
 type Words = Pick<Texts, 't' | 'language'>
 

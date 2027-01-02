@@ -5,7 +5,7 @@ import type { JsonObject } from '../../../contracts/index.ts'
 import { randomFrom } from '../../../testing/random.ts'
 import { comparedBy } from '../mysql.ts'
 import { openDatabase } from '../catalogue.ts'
-import { acrossByChance, besidePostgres } from './across-by-chance.ts'
+import { acrossByChance, besidePostgres, numbersByChance } from './across-by-chance.ts'
 import { askedReadTests, askedShopOf } from './asked-read-tests.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { reachTests } from './reach-tests.ts'
@@ -23,7 +23,10 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
   askedReadTests(system, openAsked)
   reachTests(system, openAsked)
   acrossByChance(`${system} and a PostgreSQL`, besidePostgres(openAsked))
+  acrossByChance(`${system} and a PostgreSQL, with strange values`, besidePostgres(openAsked), { odd: 'plain' })
+  acrossByChance(`${system} and a PostgreSQL, with amounts of 14 digits`, besidePostgres(openAsked), { odd: 'large' })
   acrossByChance(`${system} and a PostgreSQL, with customers who have an old and a new number`, besidePostgres(openAsked), { kind: 'moved' })
+  numbersByChance(`${system} and a PostgreSQL`, besidePostgres(openAsked), { ignoresCase: true })
   const isMariaDb = system === 'mariadb'
   const accountOf = (shop: SystemShop) => shop.run(`select id from information_schema.processlist where user = '${shop.reader}'`)
   systemTests(

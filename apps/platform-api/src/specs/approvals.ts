@@ -76,7 +76,7 @@ import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, p
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import { guestDocument, type GuestDocument } from '../authz/guest.ts'
-import { standingOfRow } from '../authz/own-roles.ts'
+import { standingOfEveryRow } from '../authz/own-roles.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -296,7 +296,7 @@ export async function projectPeople(tx: OrgTx, projectId: string): Promise<Proje
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   const rows = await tx.named('specs.approvals.people')<{ userId: string; displayName: string | null; who: MemberStanding; projectRole: SpecsRole | null }>`
-    select m.user_id::text as "userId", u.display_name as "displayName", ${standingOfRow(tx)} as who, pm.role as "projectRole"
+    select m.user_id::text as "userId", u.display_name as "displayName", ${standingOfEveryRow(tx)} as who, pm.role as "projectRole"
     from memberships m
     join organizations o on o.id = m.org_id
     left join users u on u.id = m.user_id

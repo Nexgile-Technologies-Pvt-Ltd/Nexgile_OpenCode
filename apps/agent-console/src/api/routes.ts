@@ -41,6 +41,12 @@ export interface ApiRoutes {
         }>
         isCheck?: true
         isForTests?: true
+        absence?: {
+          firstDay: string
+          lastDay: string
+          isNow: boolean
+          saidBy: "self" | "administrator"
+        }
       }>
       version: string
       development: boolean
@@ -600,6 +606,48 @@ export interface ApiRoutes {
         hasStudio: boolean
       }
     }
+  }
+  /** You are away for some days, in every area in which you have a role: what waits goes to those who are here, and you hear of it when you are back. It takes the place of what was said before. Nobody is asked why. */
+  'me.set_absence': {
+    params: undefined
+    query: undefined
+    body: {
+      firstDay?: string
+      lastDay: string
+    }
+    answer: {
+      areas: Array<string>
+    }
+  }
+  /** You are back, in every area, also when an administrator said that you are away. What still waits for you comes now. */
+  'me.end_absence': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Somebody is away for some days, such as somebody who is ill and cannot say it: what waits goes to those who are here. It gives nobody a right. They can end it themselves. */
+  'people.set_absence': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: {
+      firstDay?: string
+      lastDay: string
+    }
+    answer: null
+  }
+  /** Somebody is here again in this area, or will not be away after all. */
+  'people.end_absence': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
   'connections.list': {
@@ -1255,6 +1303,41 @@ export interface ApiRoutes {
     }
     body: undefined
     answer: null
+  }
+  /** How many calls a connection made today and on the days before, by the clock of the area, which workflows made those of today, how many it may make in a day, and what the system said last about the calls of the whole company. It is counted for a system that is called over HTTP. A call that began in the last seconds can be missing. */
+  'connections.calls': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      isCounted: boolean
+      perDay: number | null
+      keptForOthers: number | null
+      company: {
+        used: number
+        all: number
+        at: string
+      } | null
+      days: Array<{
+        day: string
+        calls: number
+        company: {
+          used: number
+          all: number
+          at: string
+        } | null
+      }>
+      today: Array<{
+        package: string | null
+        workflow: string | null
+        title: string | null
+        calls: number
+      }>
+    }
   }
   /** The names of packages behind which the area has several connections: which ones, where each leads, who may choose it, and the one that a start without a choice gets. With what a form for a new choice offers. An administrator changes them with `settings.set`. */
   'connection_choices.list': {
@@ -3575,9 +3658,16 @@ export interface ApiRoutes {
         email: string | null
         addressTakenAt: string | null
         lastSeenAt: string | null
+        absence: {
+          firstDay: string
+          lastDay: string
+          isNow: boolean
+          saidBy: "self" | "administrator"
+        } | null
         roles: Array<{
           role: string
           since: string
+          untilDay: string | null
           source: "group" | "hand"
           through: string | null
           givenBy: {
@@ -3622,7 +3712,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Gives a person a role in the area by hand. The person has to have signed in once. */
+  /** Gives a person a role in the area by hand, until somebody takes it. The person has to have signed in once. */
   'people.give_role': {
     params: {
       area: string
@@ -3646,7 +3736,7 @@ export interface ApiRoutes {
       staysThroughSettings: boolean
     }
   }
-  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays. */
+  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. With `untilDay` the role ends by itself after that day; given again it has the other end, or none. The last administrator of an area stays. */
   'people.change_role': {
     params: {
       area: string
@@ -3657,6 +3747,7 @@ export interface ApiRoutes {
       role: string
       do: "give" | "take"
       reason: string
+      untilDay?: string
     }
     answer: {
       staysThroughSettings: boolean
@@ -3714,7 +3805,8 @@ export interface ApiRoutes {
         } | null
         reason: string | null
         until: string | null
-        end: "taken" | "left" | "settings" | "away" | "closed" | null
+        untilDay: string | null
+        end: "taken" | "left" | "settings" | "away" | "closed" | "over" | null
         takenBy: {
           id: string
           name: string | null
@@ -9782,6 +9874,7 @@ export interface ApiRoutes {
         id: string
         code: string
         about: Record<string, string>
+        person: string | null
         message: string
         severity: "low" | "medium" | "high" | "critical" | null
         firstAt: string
@@ -9822,6 +9915,12 @@ export interface ApiRoutes {
         reason: string
         by: string
         at: string
+        until: string | null
+        plan: string | null
+        release: {
+          package: string
+          version: string
+        } | null
         byName: string | null
         openRuns: number | null
         waitingRuns: number | null
@@ -9832,6 +9931,18 @@ export interface ApiRoutes {
           unknown: number
         } | null
         remindedAt: string | null
+      }>
+      over: Array<{
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
+        id: string | null
+        release: {
+          package: string
+          version: string
+        } | null
+        endedAt: string
+        waiting: number
+        stuck: number
       }>
     }
   }
@@ -9847,6 +9958,7 @@ export interface ApiRoutes {
       form: "pause" | "end"
       allowsReserve?: boolean
       reason: string
+      until?: string | null
     }
     answer: {
       stop: {
@@ -9858,6 +9970,8 @@ export interface ApiRoutes {
         reason: string
         by: string
         at: string
+        until: string | null
+        plan: string | null
       }
       covered: boolean | null
       message: string | null
@@ -9867,7 +9981,33 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** Takes a stop away. What waited goes on by itself, unless another stop covers it. */
+  /** A pause ends by itself at another time than it said: later or earlier, or with null not any more, so that somebody takes it away. */
+  'stops.until': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      until: string | null
+      reason: string
+    }
+    answer: {
+      stop: {
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area" | "runtime"
+        id: string | null
+        form: "pause" | "end"
+        allowsReserve: boolean
+        reason: string
+        by: string
+        at: string
+        until: string | null
+        plan: string | null
+      }
+    }
+  }
+  /** Takes a stop away. What waited goes on by itself, unless another stop covers it: with the release that it began with, or with "waiting": "today" each case as a new run with the release that new runs take, at the step at which it waits. */
   'stops.lift': {
     params: {
       area: string
@@ -9876,8 +10016,228 @@ export interface ApiRoutes {
     query: undefined
     body: {
       reason: string
+      waiting?: "same" | "today"
     }
     answer: null
+  }
+  /** The pauses that are planned in the area, the next one first: the hours in which a system is down as somebody knows before. Whoever has only a role that a package names gets those of the whole area. */
+  'planned_pauses.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      plans: Array<{
+        planId: string
+        covers: "connection" | "tool" | "model" | "workflow" | "agent" | "area"
+        id: string | null
+        allowsReserve: boolean
+        reason: string
+        once: {
+          from: string
+          to: string
+        } | null
+        eachWeek: {
+          days: Array<number>
+          from: string
+          to: string
+          weeks: Array<"first" | "second" | "third" | "fourth" | "last"> | null
+        } | null
+        timeZone: string
+        by: string
+        byName: string | null
+        at: string
+        next: Array<{
+          from: string
+          to: string
+        }>
+        stopId: string | null
+        stopUntil: string | null
+        endedEarly: boolean
+      }>
+    }
+  }
+  /** Plans a pause of a connection, a tool, a model, a workflow, an agent or the area, once or for each week. It begins and ends by itself: what comes to it in the meantime waits, and goes on afterwards. */
+  'planned_pauses.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      covers: "connection" | "tool" | "model" | "workflow" | "agent" | "area"
+      id?: string | null
+      allowsReserve?: boolean
+      reason: string
+      once?: {
+        from: string
+        to: string
+      } | null
+      eachWeek?: {
+        days: Array<number>
+        from: string
+        to: string
+        weeks?: Array<"first" | "second" | "third" | "fourth" | "last"> | null
+      } | null
+    }
+    answer: {
+      plan: {
+        planId: string
+        covers: "connection" | "tool" | "model" | "workflow" | "agent" | "area"
+        id: string | null
+        allowsReserve: boolean
+        reason: string
+        once: {
+          from: string
+          to: string
+        } | null
+        eachWeek: {
+          days: Array<number>
+          from: string
+          to: string
+          weeks: Array<"first" | "second" | "third" | "fourth" | "last"> | null
+        } | null
+        timeZone: string
+        by: string
+        byName: string | null
+        at: string
+        next: Array<{
+          from: string
+          to: string
+        }>
+        stopId: string | null
+        stopUntil: string | null
+        endedEarly: boolean
+      }
+      covered: boolean | null
+      message: string | null
+      didYouMean: {
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
+        id: string
+      } | null
+    }
+  }
+  /** A planned pause comes no more. When it holds now, that is over too. */
+  'planned_pauses.delete': {
+    params: {
+      area: string
+      plan: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
+  /** The cases that wait at a stop, the oldest first, or with "late" those whose time was over while they waited there, the newest first. Also of a stop that is over: what was late there can still begin again. */
+  'stops.cases': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: {
+      list?: "waiting" | "late"
+      run?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      stop: {
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area" | "runtime"
+        id: string | null
+        release: {
+          package: string
+          version: string
+        } | null
+        form: "pause" | "end"
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        until: string | null
+      }
+      holds: "all" | "old" | null
+      counts: {
+        waiting: number
+        old: number
+        line: number
+        talks: number
+        firstEndsAt: string | null
+        late: number
+      }
+      today: Array<{
+        package: string
+        version: string
+      }>
+      cases: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        version: string
+        isOld: boolean
+        startedAt: string
+        since: string
+        deadline: string | null
+        said: {
+          release: "same" | "today"
+          passes: boolean
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string
+          state: "on_its_way" | "done" | "not_possible"
+          again: string | null
+          problem: string | null
+          step: string | null
+        } | null
+      }>
+      next: string | null
+    }
+  }
+  /** Cases at a stop go on: these ones, the first ones, or all of them. With "passes" the stop holds them no longer and all others still wait. Without it they wait on with their whole time again. Those of the list "late" begin again at the step at which they stood. A program does it within moments. */
+  'stops.cases_go': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      list: "waiting" | "late"
+      runs?: Array<string>
+      first?: number
+      all?: true
+      release: "same" | "today"
+      passes: boolean
+      reason: string
+    }
+    answer: {
+      asked: number
+    }
+  }
+  /** Somebody has done these cases by hand, so they end, and say so. The agent does not do them a second time. */
+  'stops.cases_by_hand': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      reason: string
+    }
+    answer: {
+      ended: number
+    }
   }
   /** In a Runtime that Nexgile runs for its customer: who of its support asks to look inside, who may at the moment, and who could within the last 30 days. The newest first. Every other Runtime has nothing here. */
   'help_doors.list': {
@@ -10328,7 +10688,7 @@ export interface ApiRoutes {
       changes: Array<{
         number: number
         at: string
-        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
+        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "person_away" | "person_here_again" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
         by: {
           kind: "person" | "access_key" | "studio" | "server" | "program"
           name: string | null
@@ -16408,7 +16768,7 @@ export interface ApiRoutes {
         one?: "from" | "to" | "both" | null
         about?: string
       }>
-      trusted?: Array<"hand" | string>
+      trusted?: Array<string>
       kindsVersion: number
     }
     answer: {
@@ -16535,7 +16895,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      sources?: Array<"hand" | string> | null
+      sources?: Array<string> | null
       documents?: Array<string> | null
       again?: boolean
       mostUsd: number
@@ -26671,6 +27031,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -26703,6 +27064,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -26814,6 +27176,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -26846,6 +27209,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27136,6 +27500,7 @@ export interface ApiRoutes {
           role: string | null
           said: number
           isStandInAsked: boolean
+          isUnreached: boolean
         }>
       } | {
         type: "again"
@@ -27308,6 +27673,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27340,6 +27706,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27451,6 +27818,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27483,6 +27851,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27789,6 +28158,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27821,6 +28191,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27932,6 +28303,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -27964,6 +28336,7 @@ export interface ApiRoutes {
           role: string | null
           to: Array<string>
           standIn: string | null
+          isUnreached: boolean
           at: string
           until: string
           endedAt: string | null
@@ -28426,7 +28799,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
           id: string
           role: string | null
           people: Array<string>
@@ -28494,7 +28867,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
         id: string
         role: string | null
         people: Array<string>
@@ -29283,6 +29656,525 @@ export interface ApiRoutes {
       }
     }
   }
+  /** How many runs a recheck would have in it, before somebody begins it: those that a filter finds or that are named, without tests and without those whose data is deleted. */
+  'rechecks.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+    }
+    answer: {
+      found: number
+      able: number
+      working: number
+      elsewhere: number
+      leftOut: {
+        test: number
+        deleted: number
+      }
+      most: number
+      filter: Record<string, string> | null
+    }
+  }
+  /** Begins a recheck: up to 10,000 runs at which people look again, because an agent was wrong for a while. Nothing happens to the runs themselves. */
+  'rechecks.begin': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+      id?: string
+      name: string
+      why: string
+    }
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** The rechecks of the area, the newest first, with how many of their runs are open and what came of the others. */
+  'rechecks.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "ended"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      rechecks: Array<{
+        id: string
+        name: string
+        why: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+        }
+        runs: number
+        hidden: number
+        counts: {
+          open: number
+          working: number
+          fine: number
+          repaired: number
+          stays: number
+        }
+        revision: number
+        ended: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string | null
+        } | null
+        may: Array<"look" | "change" | "more" | "end" | "again">
+      }>
+      timeZone: string
+      next: string | null
+    }
+  }
+  /** In which rechecks a run is, and what somebody said came of it, the newest first. */
+  'rechecks.of_run': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      rechecks: Array<{
+        id: string
+        name: string
+        isOver: boolean
+        run: {
+          run: string
+          caseKey: string
+          subject: string | null
+          package: string
+          workflow: string
+          workflowTitle: string | null
+          version: string
+          startedAt: string
+          endedAt: string | null
+          place: number
+          state: "open" | "working" | "fine" | "repaired" | "stays"
+          note: string | null
+          words: "shown" | "hidden" | "others_data"
+          decided: {
+            by: {
+              id: string
+              name: string | null
+            }
+            at: string
+          } | null
+          held: {
+            id: string
+            name: string | null
+          } | null
+          repeat: {
+            run: string
+            state: string
+          } | null
+        }
+      }>
+    }
+  }
+  /** One recheck: why it was begun, how many of its runs are open, what came of the others, and who has looked at how many. */
+  'rechecks.get': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      recheck: {
+        id: string
+        name: string
+        why: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+        }
+        runs: number
+        hidden: number
+        counts: {
+          open: number
+          working: number
+          fine: number
+          repaired: number
+          stays: number
+        }
+        revision: number
+        ended: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string | null
+        } | null
+        may: Array<"look" | "change" | "more" | "end" | "again">
+      }
+      people: Array<{
+        person: {
+          id: string
+          name: string | null
+        }
+        decided: number
+        holds: string | null
+      }>
+      timeZone: string
+    }
+  }
+  /** Gives an open recheck another name, or says in other words what to look at. When somebody else has changed it since, nothing is overwritten. */
+  'rechecks.change': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      name: string
+      why: string
+    }
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** The runs of a recheck, the oldest first: what somebody said came of each, who has it before them now, and the run that repeats it. */
+  'rechecks.runs': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: {
+      state?: "open" | "working" | "fine" | "repaired" | "stays"
+      by?: string
+      run?: string
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      runs: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        version: string
+        startedAt: string
+        endedAt: string | null
+        place: number
+        state: "open" | "working" | "fine" | "repaired" | "stays"
+        note: string | null
+        words: "shown" | "hidden" | "others_data"
+        decided: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        held: {
+          id: string
+          name: string | null
+        } | null
+        repeat: {
+          run: string
+          state: string
+        } | null
+      }>
+      next: number | null
+    }
+  }
+  /** Gives the caller the next run that is open and that nobody else has before them, and keeps it for them for half an hour. What they had before is free again. Null: none is left for them now. */
+  'rechecks.next': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      after?: string
+      run?: string
+    }
+    answer: {
+      run: string | null
+    }
+  }
+  /** Says what came of up to 100 runs of a recheck: nothing was to be done, it was put right, or it cannot be put right. What somebody else has said in the meantime stays, and the answer says so. Nothing happens to the runs themselves. */
+  'rechecks.decide': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      outcome: "fine" | "repaired" | "stays" | null
+      was?: "fine" | "repaired" | "stays" | null
+      note?: string
+    }
+    answer: {
+      decided: Array<string>
+      others: Array<{
+        run: string
+        outcome: "fine" | "repaired" | "stays" | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+      }>
+      working: Array<string>
+    }
+  }
+  /** How many runs the filter of a recheck finds now that are not in it: an agent can go on with its mistake after somebody has begun to look. Null: nobody can say it, because runs were named, or somebody had searched for words, which are not kept. */
+  'rechecks.look_more': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      more: {
+        able: number
+        working: number
+      } | null
+    }
+  }
+  /** Takes the runs into a recheck that its filter finds now and that are not in it. They stand behind the others. */
+  'rechecks.take_more': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      more: number
+      recheck: {
+        id: string
+        name: string
+        why: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+        }
+        runs: number
+        hidden: number
+        counts: {
+          open: number
+          working: number
+          fine: number
+          repaired: number
+          stays: number
+        }
+        revision: number
+        ended: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string | null
+        } | null
+        may: Array<"look" | "change" | "more" | "end" | "again">
+      }
+    }
+  }
+  /** Ends a recheck. When runs of it are still open, it needs a reason. What was said stays, and somebody can open it again. */
+  'rechecks.end': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      why?: string
+    }
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** Opens a recheck again that was ended. */
+  'rechecks.again': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** A recheck as a file with commas: a line for each run, with what came of it, who said so and when. What somebody wrote stands in it only where the caller may read it. That somebody has taken it out stands in the record of the area. */
+  'rechecks.file': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: {
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: unknown
+  }
   /** The runs that a filter finds, as rows of a table: each for itself, or those of a conversation or of a case together with their sums, by time or by one of their numbers. The filter is that of `runs.list`. The pages show what there was when the first one was read, so none of them skips a row or shows it twice when new runs begin. */
   'runs.rows': {
     params: {
@@ -29353,7 +30245,7 @@ export interface ApiRoutes {
           endedAt: string | null
           deadlineAt: string | null
           waitsFor: Array<{
-            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
             id: string
             role: string | null
             people: Array<string>
@@ -29491,7 +30383,15 @@ export interface ApiRoutes {
         written: number
         bytes: number
         endsAt: string | null
+        filter: Record<string, string> | null
+        timeZone: string
         columns: Array<string>
+        lot: {
+          count: number
+          word: string
+          of: number | null
+          digest: string | null
+        } | null
       }>
     }
   }
@@ -29510,6 +30410,10 @@ export interface ApiRoutes {
       format?: "csv" | "jsonl"
       language?: "en" | "de" | null
       separator?: "comma" | "semicolon" | "semicolon_point" | null
+      lot?: {
+        count: number
+        word?: string | null
+      } | null
     }
     answer: {
       id: string
@@ -29523,7 +30427,46 @@ export interface ApiRoutes {
       written: number
       bytes: number
       endsAt: string | null
+      filter: Record<string, string> | null
+      timeZone: string
       columns: Array<string>
+      lot: {
+        count: number
+        word: string
+        of: number | null
+        digest: string | null
+      } | null
+    }
+  }
+  /** How far a file with runs is. */
+  'run_files.get': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      format: "csv" | "jsonl"
+      rowsBy: "run" | "conversation" | "case"
+      state: "waiting" | "working" | "done" | "failed"
+      askedAt: string
+      rows: number | null
+      isCut: boolean
+      written: number
+      bytes: number
+      endsAt: string | null
+      filter: Record<string, string> | null
+      timeZone: string
+      columns: Array<string>
+      lot: {
+        count: number
+        word: string
+        of: number | null
+        digest: string | null
+      } | null
     }
   }
   /** Deletes a file with runs, or stops the work on it. The runs stay as they are. */
@@ -29543,6 +30486,165 @@ export interface ApiRoutes {
       file: string
     }
     query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** The rows that were drawn by lot, in the order of their lots, with what the table of the runs shows of each one now. */
+  'run_files.drawn': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      rows: Array<{
+        id: string
+        number: string
+        runs: Array<string>
+        row: {
+          id: string
+          caseId: string
+          run: {
+            id: string
+            caseKey: string
+            subject: string | null
+            package: string
+            workflow: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            startedBy: {
+              kind: "person" | "api" | "schedule" | "event" | "workflow"
+              id: string
+              name: string | null
+            }
+            isTest: boolean
+            createdAt: string
+            endedAt: string | null
+            deadlineAt: string | null
+            waitsFor: Array<{
+              about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+              id: string
+              role: string | null
+              people: Array<string>
+              name: string | null
+              key: string | null
+              since: string
+              until: string | null
+              pages: {
+                read: number
+                of: number
+              } | null
+            }>
+            door: {
+              agent: string
+              namedCase: boolean
+            } | null
+            connections?: Array<{
+              name: string
+              nameTitle: string | null
+              key: string
+              title: string | null
+            }>
+          }
+          isAgain: boolean
+          conversation: {
+            id: string
+            package: string
+            agent: string
+            agentTitle: string
+            title: string | null
+            person: string | null
+            isMine: boolean
+          } | null
+          runs: number
+          of: number
+          errors: number
+          firstAt: string
+          lastAt: string
+          numbers: {
+            worked: number | null
+            waited: number | null
+            first_word: number | null
+            tokens: number | null
+            tokens_in: number | null
+            tokens_cached: number | null
+            tokens_out: number | null
+            tokens_thinking: number | null
+            tool_calls: number | null
+          }
+          costUsd: string | null
+          savedUsd: string | null
+          score: number | null
+          severity: "low" | "medium" | "high" | "critical" | null
+          marks: {
+            good: number
+            bad: number
+          } | null
+          untold: Array<"worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "severity" | "runs" | "errors">
+          packages: Array<{
+            id: string
+            title: string | null
+          }>
+          workflows: Array<{
+            id: string
+            title: string | null
+            package: string
+          }>
+          versions: Array<{
+            package: string
+            version: string
+          }>
+          agents: Array<{
+            id: string
+            title: string | null
+            package: string
+          }>
+          tools: Array<{
+            id: string
+            title: string | null
+            package: string
+            tookMs: number
+          }>
+          models: Array<string>
+          errorCodes: Array<string>
+          startedBy: Array<{
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }>
+          people: Array<{
+            id: string
+            name: string | null
+          }>
+          tags: Array<string>
+          costCentres: Array<{
+            id: string
+            title: string | null
+          }>
+          choices: Array<{
+            name: string
+            nameTitle: string | null
+            key: string
+            title: string | null
+            package: string
+          }>
+          channels: Array<string>
+          languages: Array<string>
+          files: number
+        } | null
+      }>
+    }
+  }
+  /** The whole records of all runs that were drawn by lot, in one archive: each as `runs.export` gives it, the results of their checks, the list, and how to draw the same again. */
+  'run_files.records': {
+    params: {
+      area: string
+      file: string
+    }
+    query: {
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
     body: undefined
     answer: unknown
   }
@@ -30464,7 +31566,13 @@ export interface ApiRoutes {
       isTheirsAlone: boolean
       standIn: string | null
       standInAskedAt: string | null
+      passedOn: boolean
       handedOverBy: string | null
+      notReached: Array<{
+        name: string
+        isYou: boolean
+        because: "refused" | "no_address" | "given_up"
+      }>
       askedAt: string
       until: string
       endsAt: string
@@ -31041,7 +32149,13 @@ export interface ApiRoutes {
         isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
+        passedOn: boolean
         handedOverBy: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         askedAt: string
         until: string
         endsAt: string
@@ -31526,7 +32640,13 @@ export interface ApiRoutes {
         isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
+        passedOn: boolean
         handedOverBy: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         askedAt: string
         until: string
         endsAt: string
@@ -32009,7 +33129,13 @@ export interface ApiRoutes {
         isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
+        passedOn: boolean
         handedOverBy: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         askedAt: string
         until: string
         endsAt: string
@@ -32377,7 +33503,13 @@ export interface ApiRoutes {
       }>
       role: string | null
       standIn: string | null
+      notReached: Array<{
+        name: string
+        isYou: boolean
+        because: "refused" | "no_address" | "given_up"
+      }>
       standInAskedAt: string | null
+      passedOn: boolean
       to: Array<string>
       outside: Array<{
         id: string
@@ -32563,7 +33695,13 @@ export interface ApiRoutes {
         }>
         role: string | null
         standIn: string | null
+        notReached: Array<{
+          name: string
+          isYou: boolean
+          because: "refused" | "no_address" | "given_up"
+        }>
         standInAskedAt: string | null
+        passedOn: boolean
         to: Array<string>
         outside: Array<{
           id: string
@@ -34644,10 +35782,15 @@ export interface OtherRoutes {
       parts: Record<string, "ok" | "full" | "down">
     }
   }
-  /** The description of this API in OpenAPI 3.1. */
+  /** The description of this API in OpenAPI, for a program that makes a client from it, a gateway or an automation tool. */
   'api.describe': {
     params: undefined
-    query: undefined
+    query: {
+      version?: "3.1" | "3.0" | "2.0"
+      for?: "everybody" | "programs"
+      words?: "fixed" | "open"
+      groups?: string
+    }
     body: undefined
     answer: unknown
   }
@@ -34751,7 +35894,7 @@ export interface OtherRoutes {
       place: string
     }
     query: undefined
-    body: Blob
+    body: Record<string, unknown>
     answer: unknown
   }
   /** You say that the person whom the bot gave this link is you. The answer is a page with a number that you write to the bot: until then nothing is linked. It is the target of a form, not of a script. */
@@ -35654,29 +36797,6 @@ export interface OtherRoutes {
     body: undefined
     answer: unknown
   }
-  /** How far a file with runs is. */
-  'run_files.get': {
-    params: {
-      area: string
-      file: string
-    }
-    query: undefined
-    body: undefined
-    answer: {
-      id: string
-      name: string
-      format: "csv" | "jsonl"
-      rowsBy: "run" | "conversation" | "case"
-      state: "waiting" | "working" | "done" | "failed"
-      askedAt: string
-      rows: number | null
-      isCut: boolean
-      written: number
-      bytes: number
-      endsAt: string | null
-      columns: Array<string>
-    }
-  }
   /** The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person. */
   'runs.decision': {
     params: {
@@ -36116,6 +37236,10 @@ export const API_ROUTES: { readonly [Id in RouteId]: ApiRoute } = readRoutes(`
 sign_in.end +0/sign-out -
 me.get 1api/v1/me -
 area.get 0~ bpoua
+me.set_absence =0/api/v1/me/absence -
+.end_absence !5 -
+people.set_absence =0~/people/{person}/absence a
+.end_absence !4 a
 connections.list 1connections boua
 .forms 1connection-forms a
 .get 1connections/{connection} oua
@@ -36128,6 +37252,7 @@ connections.list 1connections boua
 .put_secret =3secret a
 .set_secret_end =4end a
 .end_old_secret !4old a
+.calls 3* boua
 connection_choices.list 1connection-choices boua
 secrets.list 1secrets boua
 .make +2 a
@@ -36324,7 +37449,14 @@ troubles.list 1troubles boua
 .note +2{trouble}/* o
 stops.list 1stops
 .set +2 o
-.lift !2{stop} o
+.until =2{stop}/* o
+.lift !3 o
+planned_pauses.list 1planned-pauses
+.add +2 o
+.delete !2{plan} o
+stops.cases 1stops/{stop}/* bpoua
+.cases_go +4go o
+.cases_by_hand +4by-hand o
 help_doors.list 1help-doors au
 .looks 2{door}/* au
 .open +3* a
@@ -36673,11 +37805,28 @@ run_views.list 1run-views
 .delete !3
 run_look.get 1run-look
 .choose =2
+rechecks.look +1rechecks/* oa
+.begin +2 oa
+.list 2 bpoua
+.of_run 1runs/{run}/rechecks bpoua
+.get 1rechecks/{recheck} bpoua
+.change %3 oa
+.runs 3* bpoua
+.next +3* opa
+.decide +3* opa
+.look_more 3more bpoua
+.take_more +4 oa
+.end +3* oa
+.again +3* oa
+.file 3* bpoua
 runs.rows 1runs/*
 run_files.list 1run-files
 .make +2
-.delete !2{file}
+.get 2{file}
+.delete !3
 .content 3*
+.drawn 3*
+.records 3*
 run_questions.list 1run-questions
 .ask +2
 .forget !2

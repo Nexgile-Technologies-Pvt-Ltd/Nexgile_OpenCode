@@ -17,6 +17,7 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { htmlNetworkReaches, inspectAttachment } from '../attachment-inspect.ts'
 import type { SpecsChangeActor, SpecsContext, SpecsLimitName } from '../store.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { findDrawing, requireDrawing, type DrawingRow } from './store.ts'
 
 export const DRAWINGS_FLAG = 'specs.drawings'
@@ -201,8 +202,9 @@ export async function dropVersion(tx: OrgTx, actor: SpecsChangeActor, id: string
   return (await findDrawing(tx, actor.userId, id)) !== null
 }
 
-export async function renameDrawing(tx: OrgTx, c: DrawingsContext, actor: SpecsChangeActor, id: string, title: string): Promise<void> {
+export async function renameDrawing(tx: OrgTx, c: DrawingsContext, actor: SpecsChangeActor, id: string, title: string, was?: { title: string }): Promise<void> {
   const row = await requireDrawing(tx, actor.userId, id, { lock: true })
+  refuseOverwriting({ title: row.title }, { title }, was)
   if (row.title === title) return
   await tx.named('specs.drawings.rename')`update spec_drawings set title = ${title}, updated_at = ${new Date(c.now())} where org_id = ${tx.orgId} and id = ${id}`
   if (!(row.isDraft && row.version === 1)) await record(tx, c, actor, 'specs.drawing.changed', row, row.version, false)

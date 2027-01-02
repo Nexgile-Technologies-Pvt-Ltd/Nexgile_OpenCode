@@ -9,7 +9,7 @@ import { yearOf, yearsDiffer, yearsSaid } from '../asked/business-year.ts'
 import { startOf } from '../cut/index.ts'
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
-import { isNever, rightsOf } from '../meanings/index.ts'
+import { differByTax, HAS, isNever, rightsOf } from '../meanings/index.ts'
 import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type Match, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -234,13 +234,16 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
   const undecided: string[] = []
   for (const [common, all] of shared) {
     if (all.length < 2 || keys.has(common)) continue
-    const odd = all.find(({ field }) => ![kindOf(all[0]!.field), 'unknown'].includes(kindOf(field)) && kindOf(all[0]!.field) !== 'unknown')
+    const byTax = all.find(({ field }) => differByTax(all[0]!.field, field))
+    const odd = all.find(({ field }) => ![kindOf(all[0]!.field), 'unknown'].includes(kindOf(field)) && kindOf(all[0]!.field) !== 'unknown') ?? byTax
     if (odd !== undefined) {
       const { name, part, field } = odd
       const isNamed = part.fields !== undefined && Object.hasOwn(part.fields, common)
       add({
         code: 'FIELD_TWO_KINDS', file, path: ['in', name, ...(isNamed ? ['fields', common] : [])],
-        message: `"${common}" is ${sayType(typeOfData(all[0]!.field))} in "${all[0]!.name}" and ${sayType(typeOfData(field))} in "${name}", so the two hardly say the same.`,
+        message: odd === byTax
+          ? `"${common}" ${taxIn(all[0]!.field)} in "${all[0]!.name}", and ${taxIn(field)} in "${name}". So these are two amounts, and nobody holds them against each other.`
+          : `"${common}" is ${sayType(typeOfData(all[0]!.field))} in "${all[0]!.name}" and ${sayType(typeOfData(field))} in "${name}", so the two hardly say the same.`,
         fix: `Say under "fields" of the part "${name}" which of its fields means the same ${HERE}, or give this field another name in ${filePath('objects', part.object)}.`,
       })
     } else if (thing.leads === undefined || !Object.hasOwn(thing.leads, common)) undecided.push(common)
@@ -254,6 +257,7 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
     fix: `Write under "leads" ${thing.leads === undefined ? `in ${file}` : HERE} which part counts, such as ${one}: ${names.includes(leadingPart(thing)) ? leadingPart(thing) : names[0]}.`,
   })
 }
+const taxIn = (field: ObjectField): string => (field.type === 'string' && field.tax !== undefined ? HAS[field.tax] : 'is an amount')
 const kindOf = (field: ObjectField): string => {
   const { kind } = typeOfData(field)
   return kind === 'whole' || kind === 'decimal' || kind === 'money' ? 'number' : kind === 'time' ? 'date' : kind
@@ -298,7 +302,10 @@ function checkThingLinks(known: Known, add: Add): void {
       const lead = partsOf(known, target).find(([name]) => name === leadingPart(target))
       if (lead === undefined) continue
       const types = end.fields.map((name) => (own !== undefined ? typeOfField(known, own, name) : object && fieldIn(object, name)))
-      const why = notAlike(keyOf(lead[1], lead[2]), withKey(end.fields, types, end.key_rule ?? {}, []))
+      // a link that goes by other fields of the thing is compared with those, by their own rule
+      const { fields: others, key_rule: rule = {} } = link[other]
+      if (others !== undefined && side === 'to') continue
+      const why = notAlike(others === undefined ? keyOf(lead[1], lead[2]) : withKey(others, others.map((name) => typeOfField(known, target, name)), rule, []), withKey(end.fields, types, end.key_rule ?? {}, []))
       if (why === null) continue
       add({
         code: 'KEYS_NOT_ALIKE', file, path: end.key_rule === undefined || why.at[0] === 'key' ? [side, 'fields'] : [side, 'key_rule', ...why.at],

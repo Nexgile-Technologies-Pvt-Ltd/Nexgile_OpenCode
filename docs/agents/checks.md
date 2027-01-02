@@ -1887,11 +1887,11 @@ A number is worked out over an object that agents are not asked about, or a read
 
 **A warning.** Two words of the map say different things about when the business year of the company begins, or after which year people call it. A company has one business year. With two of them no agent can say which days "this business year" are, so every question about it is refused.
 
-`ontology/words/fiscal-year.yaml`, where `-` is wrong and `+` is right:
+`ontology/words/geschaeftsjahr.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
--id: fiscal-year
--title: Fiscal year
+-id: geschaeftsjahr
+-title: Geschäftsjahr
 -description: The twelve months by which we count.
 -business_year: { begins_in: 4 }
 -state: approved
@@ -1900,7 +1900,7 @@ A number is worked out over an object that agents are not asked about, or a read
 -valid: { from: 2027-01-01, until: null }
 ```
 
-- **The check says:** The words of the map say different things about the business year: "Fiscal year" says that it begins in April, and "Geschäftsjahr" says that it begins in October.
+- **The check says:** The words of the map say different things about the business year: "Fiscal year" says that it begins in October and is called after the year in which it ends, and "Geschäftsjahr" says that it begins in April.
 - **Repair:** Write the same month and the same "called_after" in line 4 of ontology/words/geschaeftsjahr.yaml and in ontology/words/fiscal-year.yaml, or take "business_year" out of the one that means another year, such as that of the tax office.
 
 ### NUMBER_WITHOUT_ANSWER
@@ -2141,7 +2141,7 @@ Of several rows that are one thing the first one counts, and the field by which 
 
 ### FIELD_TWO_KINDS
 
-**A warning.** Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day. They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.
+**A warning.** Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day, or one has the tax in it and the other one does not. They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.
 
 `ontology/objects/client.yaml`, where `-` is wrong and `+` is right:
 
@@ -2687,6 +2687,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_type` | A value has another type than the one that receives it, or the result is not true or false. | `${input.invoiceId}` | The result has to be true or false, and it is a text. Compare it with something. At "approval.when" in ontology/actions/book-refund.yaml: compare it with something. |
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
+| `wrong_tax` | An amount with the tax in it and one without it are put together. | `formula: sum(paid) + sum(net_amount)` | "Paid" has the tax in it, and "Net amount" is without the tax. They are never added up, taken from each other, divided or compared: what comes out is wrong by the tax. At "formula" in ontology/numbers/turnover.yaml: use amounts that all have the tax in them, or amounts that are all without it. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
 | `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
@@ -3533,6 +3534,20 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
+
+### GOES_ALONG
+
+**A warning.** Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge. The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.
+
+`templates/claim.docx`, where `-` is wrong and `+` is right:
+
+```diff
+-<w:r><w:t>{{supplier.name}}</w:t></w:r><w:fldSimple w:instr=" MERGEFIELD Contact "><w:r><w:t>«Contact»</w:t></w:r></w:fldSimple>
++<w:r><w:t>{{supplier.name}}</w:t></w:r>
+```
+
+- **The check says:** “Contact” is a field of a mail merge. Nobody fills it, and the files have what stands there now.
+- **Repair:** Write a place with two braces in its stead, such as {{contact}}.
 
 ### TAKEN_OUT_OF_PAGE
 

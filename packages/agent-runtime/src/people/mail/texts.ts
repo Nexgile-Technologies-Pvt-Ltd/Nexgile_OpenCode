@@ -17,6 +17,8 @@ export interface Line {
   /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
   until: Date | null
   link: string
+  /** Of `nobody`: enough people can answer it, and no email reaches them. */
+  isUnreached?: boolean
   /** The words of the package. */
   own?: { subject: string; text: string }
   /** The entries whose source has changed. */
@@ -59,8 +61,9 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
-  nobody: thing => `${upper(thing)} waits, and too few people can answer it. Give somebody the role, or it ends without an answer.`,
+  nobody: thing => `${upper(thing)} waits, and too few people who can answer it are here. Give somebody the role, or it ends without an answer.`,
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
+  cases_end: () => 'Cases wait at a stop, and the time of the first one is over within a day. Then it ends, and nobody does its work. Look at them: give them more time, let them go on, or say that somebody has done them by hand.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
   changed: () => CHANGED,
@@ -72,6 +75,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
 /** What the subject says about one thing that does not wait for an answer. */
 const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   still_stopped: thing => `${thing} still holds`,
+  cases_end: () => 'the time of cases at a stop is over soon',
   not_done: thing => `${thing} led to nothing`,
   changed: thing => (thing === THING.page ? 'approved documents need you' : thing === THING.base ? 'a knowledge base needs you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
@@ -143,6 +147,7 @@ export function wordsOfMail(input: InMail): DesignedWords {
 function partsOf({ area, lines, hasMore }: InMail): { subject: string; /** What kind of area it comes from, where that is not for real work. */ first: string[]; name: string; said: string[]; /** With the address of each. */ shown: string[] } {
   const when = new Intl.DateTimeFormat('en-GB', { timeZone: area.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
   const sentence = (line: Line) => {
+    if (line.isUnreached) return `${upper(THING[line.about])} waits, and no email reaches enough of the people who can answer it. The page Problems says who they are. Have their address put right, or give somebody else the role. Otherwise it ends without an answer.`
     const dated = line.about === 'map' && line.kind === 'changed' ? (line.entries ?? []).filter(({ kind }) => kind === 'dates').length : 0
     if (dated === 0) return WORDS[line.kind](THING[line.about])
     return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`

@@ -17,7 +17,7 @@ const Shape = z.record(z.string(), z.unknown())
 const nothing = (): HttpError => new HttpError('not_found', 'There is no such agent and no such workflow here, or it is not for you.')
 
 const TOOL_ANSWER = {
-  own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.',
+  own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.', type: ['application/json', 'text/event-stream'],
   or: {
     202: 'Nothing: the message was a notification, and a notification gets no answer', 400: 'An error of JSON-RPC: no message, or a version of the protocol that nobody knows', 406: 'An error of JSON-RPC: the client does not take the form of the answer',
     413: `An error of JSON-RPC: the message has more than ${MOST_BODY_BYTES} bytes`, 415: 'An error of JSON-RPC: the message is not JSON',

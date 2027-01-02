@@ -330,6 +330,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },
   { type: 'case.class_decided', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', decision: 'approved', askedBy: 'person-1', person: 'person-4', note: 'Ada Example has said so too.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-4', reason: 'Ada Example called: the prices are wrong today.' },
+  { type: 'run.stopped', v: 2, stopId: 'stop-2', form: 'pause', person: 'person-4', reason: 'Ada Example installs the new version of Ledgerly.', until: '2026-12-04T22:00:00.000Z', planned: true },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-4', reason: 'Ada Example has the right price now.' },
   { type: 'run.finished', v: 1, result: 'done', output: { paid: '300.00', to: 'Ada Example' }, problem: null, costUsd: '0.012630' },
   { type: 'run.finished', v: 2, result: 'canceled', output: null, problem: { code: 'canceled', by: null, message: 'Ada Example took the order back.' }, costUsd: '0.012630' },

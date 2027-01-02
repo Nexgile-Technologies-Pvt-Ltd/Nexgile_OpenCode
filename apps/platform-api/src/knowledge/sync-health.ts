@@ -9,7 +9,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Gauge } from '../observability/metrics.ts'
-import { KNOWLEDGE_SOURCE_RESOURCE } from './authz.ts'
+import { peopleToTell } from '../specs/authz.ts'
 
 /** Failed runs in a row after which the organisation's Owners and Admins are told. */
 export const SYNC_FAILED_RUNS_TOLD = 3
@@ -26,21 +26,23 @@ async function placeOf(tx: OrgTx, sourceId: string): Promise<NotificationPayload
   return { sourceId: row.sourceId, sourceName: row.sourceName, projectId: row.projectId, projectKey: row.projectKey }
 }
 
+/** Who owns the organisation's connections. */
+const connectors = async (tx: OrgTx): Promise<string[]> =>
+  (await tx.named('knowledge.sync.owners')<{ user_id: string }>`select m.user_id from memberships m where m.org_id = ${tx.orgId} and ${memberMay(tx, 'knowledge.connect')} order by m.user_id`).map((p) => p.user_id)
+
 /** Step 8: a source failed for the third time in a row. To the organisation's Owners and Admins, who own its connections. */
 export async function tellFailing(tx: OrgTx, notifier: Notifier, sourceId: string, runId: string): Promise<void> {
   const payload = await placeOf(tx, sourceId)
   if (!payload) return
-  const people = await tx.named('knowledge.sync.owners')<{ user_id: string }>`
-    select m.user_id from memberships m where m.org_id = ${tx.orgId} and ${memberMay(tx, 'knowledge.connect')} order by m.user_id`
-  await notifier.notify(tx, { type: 'specs.knowledge_source.failing', orgId: tx.orgId, recipients: people.map((p) => p.user_id), payload, dedupeKey: `knowledge-source-failing:${runId}` })
+  await notifier.notify(tx, { type: 'specs.knowledge_source.failing', orgId: tx.orgId, recipients: await connectors(tx), payload, dedupeKey: `knowledge-source-failing:${runId}` })
 }
 
 /** Step 7: a sync stopped before a mass withdrawal. To everyone who may answer: the Admins of the project, or of the organisation. */
 export async function tellWithdrawal(tx: OrgTx, notifier: Notifier, sourceId: string, runId: string): Promise<void> {
   const payload = await placeOf(tx, sourceId)
   if (!payload) return
-  const resource = { type: KNOWLEDGE_SOURCE_RESOURCE, id: sourceId, orgId: tx.orgId }
-  await notifier.notify(tx, { type: 'specs.knowledge_source.withdrawal', orgId: tx.orgId, recipients: { resource }, payload, dedupeKey: `knowledge-source-withdrawal:${runId}` })
+  const people = payload.projectId === null ? await connectors(tx) : await peopleToTell(tx, payload.projectId, 'project.manage')
+  await notifier.notify(tx, { type: 'specs.knowledge_source.withdrawal', orgId: tx.orgId, recipients: people, payload, dedupeKey: `knowledge-source-withdrawal:${runId}` })
 }
 
 /**

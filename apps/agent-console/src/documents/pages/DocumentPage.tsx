@@ -255,7 +255,7 @@ function Decide({ name: { area, connection, page }, document, owners, before, at
           {(['from', 'until'] as const).map((field) => (
             <label key={field} className="basis-40 text-label">
               <span className="mb-1 block font-medium">{t(`documents.form.${field}`)}</span>
-              <input type="date" value={written[field]} aria-invalid={missing === field || (field === 'until' && (missing === 'order' || missing === 'over'))} onChange={(event) => change({ [field]: event.target.value })} className={FIELD} />
+              <input type="date" value={written[field]} aria-invalid={missing === field || (field === 'until' && (missing === 'order' || missing === 'over'))} aria-describedby={missing === null ? undefined : `${id}-missing`} onChange={(event) => change({ [field]: event.target.value })} className={FIELD} />
             </label>
           ))}
         </div>
@@ -284,7 +284,7 @@ function Decide({ name: { area, connection, page }, document, owners, before, at
           <textarea rows={2} maxLength={2000} value={written.note} onChange={(event) => change({ note: event.target.value })} className={FIELD} />
         </label>
         <div role="alert" className="space-y-3 empty:hidden">
-          {missing !== null && <p className="text-label font-medium text-destructive">{t(MISSING[missing])}</p>}
+          {missing !== null && <p id={`${id}-missing`} className="text-label font-medium text-destructive">{t(MISSING[missing])}</p>}
           {state instanceof Lost && !isThere && <NoAnswer text="documents.unsure" at={at} lost={state} />}
           {state instanceof ApiError && <Refused error={state} area={area} connection={connection} />}
           {state instanceof ApiError && state.reason === 'changed' && <Button onClick={readAgain}>{t('documents.readNew')}</Button>}

@@ -26,7 +26,7 @@ function isImageProcessorUnavailableError(error: unknown): boolean {
 }
 
 export type ImageBufferInspection =
-  | { status: 'ok'; width: number; height: number }
+  | { status: 'ok'; width: number; height: number; isTurned?: boolean }
   | { status: 'invalid_image'; error?: Error }
   | { status: 'processor_unavailable'; error?: Error }
 
@@ -41,7 +41,7 @@ export async function inspectImageBuffer(
   try {
     const metadata = await processor.getMetadata(buffer)
     if (metadata?.width && metadata?.height) {
-      return { status: 'ok', width: metadata.width, height: metadata.height }
+      return { status: 'ok', width: metadata.width, height: metadata.height, ...(metadata.isTurned && { isTurned: true }) }
     }
   } catch (error) {
     if (isImageProcessorUnavailableError(error)) {

@@ -91,6 +91,11 @@ describe('what nobody may hear', () => {
     expect((await ask("select name, country from customer where no = 'C-0002'", { isOpen: (object, columns) => object !== 'debtor' || !columns.includes('name1') })).said).toEqual(['Country of "Lind AG": ERP says "DE", and CRM says "FR" and Shop says "AT". ERP counts.'])
     expect((await ask("select name from customer where no = 'C-0002'", { isOpen: (object, columns) => object !== 'account' || !columns.includes('no') })).beside).toBeNull()
   })
+  test('a column of which the answer itself has a part alone is held against nothing', async () => {
+    const { said, asked } = await ask("select name, country from customer where no = 'C-0002'", { isOpen: (object, columns) => object !== 'account' || !columns.includes('name') })
+    expect(said).toEqual(['Country of "Lind AG": ERP says "DE", and CRM says "FR" and Shop says "AT". ERP counts.'])
+    expect(asked.length).toBe(2)
+  })
 })
 
 describe('several records', () => {

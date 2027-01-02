@@ -4,6 +4,7 @@ description: 'What the freight company gets for our parcels. An amount in francs
 thing: order-line
 formula: sum(cost)
 unit: EUR
+tax: excluded
 rates: { object: rate, day: sent_on }
 day: sent_on
 known: { from: 2026-10-01, to: 2026-12-31, is: "31000.00" }

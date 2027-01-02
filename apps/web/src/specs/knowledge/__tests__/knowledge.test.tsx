@@ -106,13 +106,14 @@ describe('the rules and words', () => {
     expect(KNOWLEDGE_ACCEPT).toContain('application/pdf')
   })
 
-  test('KB-1: PNG, JPEG, GIF and WebP by type or extension; SVG, HEIC, TIFF and BMP are not images knowledge takes', () => {
+  test('KB-1: PNG, JPEG, GIF and WebP by type or extension; the photo of an iPhone goes as a JPEG; SVG, TIFF and BMP are not images knowledge takes', () => {
     expect(knowledgeContentTypeOf({ name: 'checkout.png', type: 'image/png' })).toBe('image/png')
     expect(knowledgeContentTypeOf({ name: 'Whiteboard.JPG', type: '' })).toBe('image/jpeg')
     expect(knowledgeContentTypeOf({ name: 'photo.jpeg', type: 'application/octet-stream' })).toBe('image/jpeg')
     expect(knowledgeContentTypeOf({ name: 'diagram.gif', type: '' })).toBe('image/gif')
     expect(knowledgeContentTypeOf({ name: 'wireframe.webp', type: '' })).toBe('image/webp')
-    for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.svg', ''], ['phone.heic', 'image/heic'], ['scan.tiff', 'image/tiff'], ['old.bmp', 'image/bmp']] as const) {
+    for (const type of ['', 'image/heic', 'image/heif']) expect(knowledgeContentTypeOf({ name: 'IMG_0001.HEIC', type })).toBe('image/jpeg')
+    for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.svg', ''], ['scan.tiff', 'image/tiff'], ['old.bmp', 'image/bmp']] as const) {
       expect(knowledgeContentTypeOf({ name, type })).toBeNull()
     }
     for (const accept of ['image/png', 'image/webp', '.png', '.jpg', '.jpeg', '.gif', '.webp']) expect(KNOWLEDGE_ACCEPT.split(',')).toContain(accept)
@@ -209,14 +210,15 @@ describe('the rules and words', () => {
 })
 
 describe('the upload', () => {
-  test('what cannot be sent is known before anything is asked: another type, nothing in it, a name that cannot be used, an image over 20 MB', () => {
+  test('what cannot be sent is known before anything is asked: another type, nothing in it, a name that cannot be used, an image that is too large to be made smaller', () => {
     const reason = (f: PickedFile) => reasonAgainst(f, false)
     expect(reason(picked('ok.md', 1))).toBeNull()
     expect(reason(picked('setup.exe', 10, 'application/x-msdownload'))).toBe('type')
     expect(reason(picked('empty.md', 0))).toBe('empty')
     expect(reason(picked('a/b.md', 1))).toBe('name')
-    // KB-1: exactly 20 MB and a 30 MB PDF are not refused
-    expect(reason(picked('huge.png', 20 * 1024 * 1024 + 1))).toBe('imageSize')
+    // KB-1: a photo over 20 MB is made smaller, up to what a browser can open; exactly 20 MB and a 30 MB PDF are not refused
+    expect(reason(picked('photo.jpg', 20 * 1024 * 1024 + 1))).toBeNull()
+    expect(reason(picked('huge.png', 81 * 1024 * 1024))).toBe('imageSize')
     expect(reason(picked('edge.webp', 20 * 1024 * 1024))).toBeNull()
     expect(reason(picked('big.pdf', 30 * 1024 * 1024, 'application/pdf'))).toBeNull()
     expect(reason(picked('empty.png', 0))).toBe('empty')

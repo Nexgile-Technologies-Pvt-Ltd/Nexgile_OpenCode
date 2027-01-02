@@ -94,6 +94,19 @@ describe('proposals become drafts', () => {
     )
   })
 
+  test('what is closed in one system and open in another one is told to the person who approves, and only then', () => {
+    const said = (access: Record<string, unknown>): string[] => {
+      const open = draftsAcross(proposals, { sources: sources.map((one) => ({ ...one, asks: true })), map: EMPTY_MAP, at: AT }).finds
+      const map = { ...EMPTY_MAP, entries: open.filter(({ kind }) => kind === 'object').map(({ kind, content }) => ({ kind, content: { ...content, fields: Object.fromEntries(Object.entries(content.fields as Record<string, object>).map(([name, field]) => [name, { ...field, personal: undefined, agents_may: ['show'], ...(access[`${content.id}.${name}`] as object) }])) }, state: 'draft', writtenBy: program })) } as unknown as BusinessMap
+      return draftsAcross(proposals, { sources, map, at: LATER }).finds.find(({ kind, content }) => kind === 'thing' && content.id === 'customer')!.open!.flatMap(({ code, risk, text }) => (code === 'closed_in_one' ? [`${risk}: ${text}`] : []))
+    }
+    const closed = { personal: true, agents_may: 'never' }
+    expect(said({ 'kna1.NAME1': closed })).toEqual(['middle: Agents may show "name (accounts of CRM)" and "client_name (clients of Support)", and the same is kept back from them as personal in another system: "NAME1 (KNA1 of ERP)". Close it in both, or open it in both when it is not about people.'])
+    expect(said({ 'kna1.NAME1': closed, 'account.name': closed, 'client.town': closed })[0]!.match(/Agents may show [^.]+\./g)).toEqual([expect.stringMatching(/^Agents may show "client_name \(clients of Support\)", .*"NAME1 \(KNA1 of ERP\)"/), expect.stringMatching(/: "town \(clients of Support\)"\.$/)])
+    // closed everywhere, closed nowhere, and closed for another reason than a person
+    for (const access of [{}, { 'kna1.NAME1': closed, 'account.name': closed, 'client.client_name': closed }, { 'kna1.NAME1': { agents_may: 'never' } }]) expect(said(access)).toEqual([])
+  })
+
   test('a link goes to the thing and says how its column becomes the common key', () => {
     expect(contentOf2(drafts, 'link', 'ticket-order')).toMatchObject({ title: 'Ticket → Order', from: { object: 'ticket', fields: ['order_ref'], key_rule: { strip: '#' } }, to: { thing: 'order-as-one' }, many: 'from' })
     // only the ERP has orders. The thing says what their common key is
@@ -248,6 +261,18 @@ describe('a thing that a person wrote', () => {
     const { finds, not } = draft(written({ in: parts }))
     expect(ids({ finds, not })).toEqual(['thing order-as-one', 'link ticket-order'])
     expect(not.map(sayNotDrafted)).toEqual(['accounts of CRM, clients of Support, and KNA1 of ERP: The map has them already as "buyer".'])
+  })
+
+  test('has one key for each system, and a link goes by that of its own one', () => {
+    const [{ parts: [lead] }, [link]] = [proposals.things.find(({ name }) => name === 'customer')!, proposals.links]
+    const to = (columns: readonly string[]) => ({ source: lead!.source, table: lead!.table, columns: [...columns], rule: lead!.rule })
+    // the map has only the part of the ERP, whose key is written in another way
+    const drafted = (columns: readonly string[]) => draft(written({ in: { erp: parts.erp! }, leading: 'erp' }), { links: [{ ...link!, to: to(columns) }] })
+    expect(drafted(lead!.key).finds.find(({ kind }) => kind === 'link')!.content.to).toEqual({ thing: 'buyer' })
+    // a name fits too, and no number of a customer would be found by it
+    const { finds, not } = drafted(['name'])
+    expect(finds.filter(({ kind }) => kind === 'link')).toEqual([])
+    expect(not).toContainEqual({ why: 'other_rule', tables: ['accounts of CRM'], things: ['buyer'] })
   })
 
   test('with another rule is not touched, because nobody tried whether the two rules meet', () => {

@@ -12,6 +12,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/specs-styles'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
+import { useOpened } from '../../shell/opened'
 import { describedBy, Field } from '../parity/parts'
 import { criteriaDocumentOf } from '../tests/draft-with-agent'
 import { drawingProblem, kindOfPage, nameOfFile, PAGE_FAULT_KEYS, readPage, type PageFault } from './model'
@@ -188,6 +189,7 @@ export function NewVersionDialog({ client, params, drawing, onClose, onDone }: D
 export function RenameDrawingDialog({ client, params, title, onClose, onDone }: DialogProps & { title: string; onDone(): Promise<void> }) {
   const { t } = useTranslation()
   const id = useId()
+  const { opened, send: sendKnowing } = useOpened({ title })
   const [name, setName] = useState(title)
   const [touched, setTouched] = useState(false)
   const { busy, problem, send } = useSendOf(drawingProblem, () => void onDone())
@@ -195,9 +197,9 @@ export function RenameDrawingDialog({ client, params, title, onClose, onDone }: 
   const submit = () => {
     setTouched(true)
     if (name.trim() === '') return
-    if (name.trim() === title) return onClose()
+    if (name.trim() === opened.title) return onClose()
     void send(async () => {
-      await client.call('specs.drawings.update', { params, body: { title: name.trim() } })
+      await sendKnowing((was) => client.call('specs.drawings.update', { params, body: { title: name.trim(), was } }))
       await onDone()
       onClose()
     })

@@ -427,7 +427,7 @@ export const firstOfMonth = (month: unknown): string | null => (typeof month ===
 export const businessYear: Phrase = (value, say) => {
   const { begins_in: month, called_after: after } = fieldsOf(value)
   const begins = firstOfMonth(month) ?? raw(month)
-  return after === 'start' || after === 'end' ? say.t(`studio.changes.value.businessYear.${after}`, { begins }) : begins
+  return after === 'start' || after === 'end' ? say.t(after === 'start' ? 'studio.changes.value.businessYear.start' : 'studio.changes.value.businessYear.end', { begins }) : begins
 }
 
 /** A condition of a row: a value, one of several, a range, or an expression. */

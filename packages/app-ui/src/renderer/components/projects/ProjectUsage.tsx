@@ -146,6 +146,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
               placeholder={t('projectUsage.noLimit')}
               inputMode="decimal"
               aria-invalid={!!problem}
+              aria-describedby="project-cost-limit-problem"
               className="w-40"
             />
             <Button type="submit" variant="secondary" disabled={saving || !!problem || !changed}>
@@ -158,8 +159,8 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
             )}
           </FieldsForRole>
           {problemText
-            ? <div role="alert" className="text-label-sm text-destructive">{problemText}</div>
-            : <div className="text-label-sm text-tertiary">{t('projectUsage.costLimitHint')}</div>}
+            ? <div id="project-cost-limit-problem" role="alert" className="text-label-sm text-destructive">{problemText}</div>
+            : <div id="project-cost-limit-problem" className="text-label-sm text-tertiary">{t('projectUsage.costLimitHint')}</div>}
         </form>
 
         {reached && usage?.limitUsd !== undefined && (

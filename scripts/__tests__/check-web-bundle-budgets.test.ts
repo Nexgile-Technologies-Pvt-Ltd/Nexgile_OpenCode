@@ -84,7 +84,7 @@ describe('apps/web/quality/budgets.json', () => {
   it('holds the issue\'s budgets (the locale chunk at start 160 KB, with the strings split: docs/quality.md), and no accessibility targets', () => {
     const { mapPagesInitialJsGzipKb, ...first } = file.bundle
     expect(first).toEqual(BUDGETS)
-    expect(mapPagesInitialJsGzipKb).toEqual({ EntriesPage: 125, 'open-entry': 760, DraftsPage: 210, QualityPage: 225, SourcesPage: 170 })
+    expect(mapPagesInitialJsGzipKb).toEqual({ EntriesPage: 125, 'open-entry': 330, NumberAtWork: 240, LeadingFields: 210, MatchOfEntry: 280, DraftsPage: 210, QualityPage: 225, SourcesPage: 170 })
     expect(file.runtime).toEqual({ signInReadyMs: 3000, workspaceComposerReadyMs: 10000, keystrokeToPaintMs: 50 })
     expect(file.accessibility).toBeUndefined()
   })

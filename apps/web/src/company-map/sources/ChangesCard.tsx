@@ -52,6 +52,7 @@ export function Changes({ read, onChanged }: { read: Read<CompanyMapSourceChange
   if (read.error !== null) return <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={changesProblem} />
   return (
     <div className="flex min-w-0 flex-col gap-4 empty:hidden" data-source-changes={items.length}>
+      {!read.value && <div data-answer-waits="" />}
       <DoneNote done={done} />
       {items.map((one) => (
         <ChangesCard

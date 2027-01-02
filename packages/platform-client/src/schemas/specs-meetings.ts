@@ -277,9 +277,11 @@ export type SuggestMeetingPointsBody = z.input<typeof SuggestMeetingPointsBody>
 export const MeetingCasesBody = z.strictObject({ points: z.array(Id).min(1).max(L.suggest).optional() })
 export type MeetingCasesBody = z.input<typeof MeetingCasesBody>
 
+/** The answer that the person saw, null for none: when somebody else gave another one since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and the `answer` of `now`. */
+const SeenAnswer = { was: z.strictObject({ answer: z.string().max(10_000).nullable() }).optional() }
 /** `chosen`: one of `answers`, from 0. `other`: in the person's own words. `none`: the question is open again. */
 export const AnswerMeetingQuestionBody = z.discriminatedUnion('answer', [
-  z.strictObject({ answer: z.literal('chosen'), choice: z.number().int().min(0).max(L.answers - 1) }),
+  z.strictObject({ answer: z.literal('chosen'), choice: z.number().int().min(0).max(L.answers - 1), ...SeenAnswer }),
   z.strictObject({
     answer: z.literal('other'),
     words: z
@@ -289,9 +291,10 @@ export const AnswerMeetingQuestionBody = z.discriminatedUnion('answer', [
       .max(L.answerChars)
       .regex(/^[^\u0000-\u001f\u007f]*$/, 'must be one line')
       .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
+    ...SeenAnswer,
   }),
-  z.strictObject({ answer: z.literal('skip') }),
-  z.strictObject({ answer: z.literal('none') }),
+  z.strictObject({ answer: z.literal('skip'), ...SeenAnswer }),
+  z.strictObject({ answer: z.literal('none'), ...SeenAnswer }),
 ])
 export type AnswerMeetingQuestionBody = z.input<typeof AnswerMeetingQuestionBody>
 

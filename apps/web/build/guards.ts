@@ -148,7 +148,9 @@ function cssOf(bundle: Rolldown.OutputBundle, chunks: Iterable<string>): string[
   return css
 }
 
-const MAP_PAGES = ['company-map/EntriesPage.tsx', 'company-map/open-entry.ts', 'company-map/drafts/DraftsPage.tsx', 'company-map/quality/QualityPage.tsx', 'company-map/sources/SourcesPage.tsx'] as const
+/** Of an open entry, what each one needs and what only a number, a thing or a match needs beside it (`company-map/entry-code.ts`). */
+const OPEN_ENTRY = ['company-map/open-entry.ts', 'company-map/watched/NumberAtWork.tsx', 'company-map/leads/LeadingFields.tsx', 'company-map/matches/MatchOfEntry.tsx'] as const
+const MAP_PAGES = ['company-map/EntriesPage.tsx', ...OPEN_ENTRY, 'company-map/drafts/DraftsPage.tsx', 'company-map/quality/QualityPage.tsx', 'company-map/sources/SourcesPage.tsx'] as const
 
 /**
  * The bundle report. `appModule` is the shared app's root module (`AppRoot.tsx`): the lazy chunk

@@ -71,7 +71,7 @@ export async function deliveriesOf(tx: OrgTx, projectId: string, demandIds: read
     from demand_requirements r
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
     left join spec_feature_links f on d.spec_id is null and f.org_id = d.org_id and f.document_id = d.id
-    join specs s on s.org_id = d.org_id and s.id = coalesce(d.spec_id, f.spec_id) and s.deleted_at is null
+    join specs s on s.org_id = d.org_id and s.id = case when d.spec_id is null then f.spec_id else d.spec_id end and s.deleted_at is null
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.demand_id = any(${uuidArray(demandIds)}::uuid[]) and r.status = 'accepted' and r.anchor_gone_at is null`
   if (links.length === 0) return out
   const works = await worksOf(tx, links.map((l) => l.specId))

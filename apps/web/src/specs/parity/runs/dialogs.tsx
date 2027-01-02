@@ -6,8 +6,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { PARITY_RUN_LIMITS, TEST_BUG_LIMITS, type DecidedRunGroups, type DecideRunGroupsBody, type ImportedRun, type ParityItem, type ParityRun, type ParityRunRow, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
+import { numberField, readWhole, twoWays, wholeWithin } from '../../typed-numbers'
 import { unlessGone } from '../../specs-errors'
-import { formatBytes, formatNumber, typedNumber } from '../../../format'
+import { formatBytes, formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { reasonOf } from '../../../shell/errors'
@@ -95,10 +96,11 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
   const [touched, setTouched] = useState(false)
   const [asked, setAsked] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const count = /^\d{1,9}$/.test(typedNumber(cases)) ? Number(typedNumber(cases)) : null
+  const count = readWhole(cases)
+  const two = twoWays(cases, { isWhole: true })
   const faults = {
     day: day === '' ? t('specs.parityRuns.import.dayMissing') : null,
-    cases: count === null || count > PARITY_RUN_LIMITS.cases ? t('specs.parityRuns.import.casesMissing', { max: formatNumber(PARITY_RUN_LIMITS.cases) }) : null,
+    cases: two ? t(two.key, two.values) : count === null || count < 0 || count > PARITY_RUN_LIMITS.cases ? t('specs.parityRuns.import.casesMissing', { max: formatNumber(PARITY_RUN_LIMITS.cases) }) : null,
     file: !file ? t('specs.parityRuns.import.fileMissing') : file.size === 0 ? t('specs.tableFile.empty') : file.size > PARITY_RUN_LIMITS.bytes ? t('specs.parityRuns.import.fileTooLarge', { max: formatBytes(PARITY_RUN_LIMITS.bytes) }) : null,
   }
   const wrong = (['day', 'cases', 'file'] as const).find((f) => faults[f] !== null)
@@ -172,7 +174,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
           <input id={`${id}-day`} type="date" min="2000-01-01" max={dayOf(now)} className={SPECS_FIELD} value={day} disabled={busy} onChange={(event) => setDay(event.target.value)} aria-invalid={shown('day') ? true : undefined} aria-describedby={describedBy(`${id}-day`, true, shown('day') !== null)} data-runs-day="" />
         </Field>
         <Field id={`${id}-cases`} label={t('specs.parityRuns.import.cases')} hint={t('specs.parityRuns.import.casesHint')} fault={shown('cases')}>
-          <input id={`${id}-cases`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={cases} disabled={busy} onChange={(event) => setCases(event.target.value)} aria-invalid={shown('cases') ? true : undefined} aria-describedby={describedBy(`${id}-cases`, true, shown('cases') !== null)} data-runs-cases="" />
+          <input id={`${id}-cases`} {...numberField(cases, setCases, { isWhole: true, most: PARITY_RUN_LIMITS.cases })} className={SPECS_FIELD} disabled={busy} aria-invalid={shown('cases') ? true : undefined} aria-describedby={describedBy(`${id}-cases`, true, shown('cases') !== null)} data-runs-cases="" />
         </Field>
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -325,12 +327,12 @@ function RuleFields({ id, client, params, form, faults, busy, fixed, autoFocus =
       )}
       {form.kind === 'rounded' && (
         <Field id={`${id}-places`} label={t('specs.parityRuns.rule.places')} fault={fault('places')}>
-          <input {...props('places', false)} type="number" min={0} max={6} className={SPECS_FIELD} value={form.places} onChange={set('places')} />
+          <input {...props('places', false)} {...numberField(form.places, (places) => onChange({ places }), { isWhole: true, most: 6 })} className={SPECS_FIELD} />
         </Field>
       )}
       {hasAmount(form.kind) && (
         <Field id={`${id}-amount`} label={t('specs.parityRuns.rule.amount')} fault={fault('amount')}>
-          <input {...props('amount', false)} inputMode="decimal" className={SPECS_FIELD} value={form.amount} onChange={set('amount')} />
+          <input {...props('amount', false)} {...numberField(form.amount, (amount) => onChange({ amount }))} className={SPECS_FIELD} />
         </Field>
       )}
       <Field id={`${id}-groups`} label={t('specs.parityRuns.rule.groups')} hint={t('specs.parityRuns.rule.groupsHint')} fault={fault('groups')}>
@@ -602,8 +604,8 @@ export function GoalDialog({ client, params, goal, onClose, onStale, onSaved }: 
   const { busy, problem, run } = useSave(onStale)
   const [text, setText] = useState(String(goal))
   const [touched, setTouched] = useState(false)
-  const count = /^\d{1,3}$/.test(text.trim()) ? Number(text) : 0
-  const fault = count >= 1 && count <= PARITY_RUN_LIMITS.goal ? null : t('specs.parityRuns.goal.wrong', { max: PARITY_RUN_LIMITS.goal })
+  const count = wholeWithin(text, 1, PARITY_RUN_LIMITS.goal)
+  const fault = count !== null ? null : t('specs.parityRuns.goal.wrong', { max: PARITY_RUN_LIMITS.goal })
   return (
     <SettingsDialog
       name="runs-goal"
@@ -613,13 +615,13 @@ export function GoalDialog({ client, params, goal, onClose, onStale, onSaved }: 
       onClose={onClose}
       onSubmit={() => {
         setTouched(true)
-        if (fault) return focusOn(`${id}-goal`)
+        if (count === null) return focusOn(`${id}-goal`)
         void run(async () => onSaved(await client.call('specs.parityRuns.setGoal', { params, body: { goal: count } })))
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.parity.form.save')} />}
     >
       <Field id={`${id}-goal`} label={t('specs.parityRuns.goal.label')} fault={touched ? fault : null}>
-        <input id={`${id}-goal`} type="number" min={1} max={PARITY_RUN_LIMITS.goal} autoFocus className={SPECS_FIELD} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} aria-invalid={touched && fault ? true : undefined} aria-describedby={describedBy(`${id}-goal`, false, touched && fault !== null)} data-runs-goal="" />
+        <input id={`${id}-goal`} {...numberField(text, setText, { isWhole: true, least: 1, most: PARITY_RUN_LIMITS.goal })} autoFocus className={SPECS_FIELD} disabled={busy} aria-invalid={touched && fault ? true : undefined} aria-describedby={describedBy(`${id}-goal`, false, touched && fault !== null)} data-runs-goal="" />
       </Field>
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

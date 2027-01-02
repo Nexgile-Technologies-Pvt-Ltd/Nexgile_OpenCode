@@ -22,7 +22,7 @@ import { placeFor } from '../runners/access.ts'
 import { budgetsFor, decide, endedOf, stateOf, toUsd, type BudgetRow, type GroupBudgetRow, type Raise, type Standing } from './budget-rules.ts'
 import { spanOf, type Span } from './local-days.ts'
 import type { UsageMetrics } from './metrics.ts'
-import { keepName, placeOf, readGroupBudgets, type Place } from './spend-groups.ts'
+import { keepName, NOWHERE, placeOf, placesOfAll, readGroupBudgets, type Place } from './spend-groups.ts'
 import { budgetsVersion, ensureGroups, ensureHistory, groupSubject, hasHistory, lockSpend, ORG_SUBJECT, personSubject, recordGap, sumsOf, type SumAsked } from './spend.ts'
 
 export const BUDGETS_FLAG = 'cloud.person_budgets'
@@ -138,6 +138,8 @@ export interface Rules {
   groups: readonly GroupBudgetRow[]
   raises: readonly Raise[]
   placeOf(userId: string | null): Promise<Place>
+  /** Reads where all of these people count in one question, before `placeOf` is asked for each. */
+  readPlaces(userIds: readonly string[]): Promise<void>
 }
 
 /** `rows`: those of the organisation, of each person, and the exceptions that matter. */
@@ -153,6 +155,12 @@ export async function rulesWith(tx: OrgTx, rows: readonly BudgetRow[], now: Date
       const place = places.get(userId) ?? (await placeOf(tx, userId, groups))
       places.set(userId, place)
       return place
+    },
+    async readPlaces(userIds) {
+      const all = [...new Set(userIds)].filter((id) => !places.has(id))
+      if (all.length === 0) return
+      const read = await placesOfAll(tx, groups, all)
+      for (const id of all) places.set(id, read.get(id) ?? NOWHERE)
     },
   }
 }
@@ -218,7 +226,7 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   // The machine of a thread (MCH-1) works for the people of its workspace
   const [workspace] = await tx.named('spend.payer_workspace')<{ id: string; kind: string; ownerId: string }>`
     select home.id::text as id, home.kind, home.owner_user_id::text as "ownerId"
-    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = case when w.thread_of is null then w.id else w.thread_of end
     where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
   let named = payer
   if (payer?.startsWith('run:')) {

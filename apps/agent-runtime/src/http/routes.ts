@@ -60,6 +60,8 @@ export interface RouteContext<Params = Record<string, string>, Query = unknown, 
 
 export interface OwnAnswer {
   own: string
+  /** What it sends, when that is a file, a page or the JSON of another protocol: a program that somebody makes from the description saves it then. Beside `json`: what else can come. */
+  type?: string | readonly string[]
   /** The status of what `own` describes (200). */
   status?: 200 | 204 | 302 | 303
   /** What else it can be, by status: a page for a person who came too late, or what the server of a protocol at this address answers itself. */

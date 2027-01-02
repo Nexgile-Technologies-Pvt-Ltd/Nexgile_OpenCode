@@ -31,8 +31,8 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, report, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, keys, settings, recovery, areas, people, rules, studio, report, test, simulate, improve, boxes, office, draft-map, check-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
     for (const args of [['migrate', 'x'], ['migrate', '--indexes', '--settings'], ['migrate', '--indexes', '--indexes']]) expect(await run(args)).toMatchObject({ code: 2, err: ['Usage: migrate [--indexes] [--settings <file>]'] })
     expect(await run(['check', '--indexes'])).toMatchObject({ code: 2, err: ['Usage: check [--settings <file>]'] })
@@ -60,9 +60,13 @@ describe('the program', () => {
       ['set', '--area', 'finance', '--form', 'pause', '--reason', '  '], ['set', '--area', 'finance', '--tool', 'a', '--run', 'b', ...why], ['set', '--area', 'finance', '--tool', '', ...why],
       ['set', '--everything', '--area', 'finance', ...why], ['set', '--everything', '--tool', 'a', ...why], ['set', '--everything', '--allows-reserve', ...why],
       ['lift', '--reason', 'x'], ['lift', '--stop', 's'], ['lift', 's', '--reason', 'x'], ['lift', '--stop', 's', '--reason', 'x', '--area', 'finance'],
+      // an end is a moment, and one without its zone could be anybody's
+      ...['', 'tomorrow', '2027-01-10', '2027-01-10T06:00', '06:00'].map((until) => ['set', '--area', 'finance', '--until', until, ...why]), ['lift', '--stop', 's', '--reason', 'x', '--until', '2027-01-10T06:00:00Z'],
     ]
     for (const args of wrong) expect([args, await run(['stops', ...args])]).toEqual([args, { code: 2, out: [], err: [STOPS_USAGE] }])
-    expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x' } })
+    expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x', until: null } })
+    expect(readStopsCommand(['set', '--area', 'finance', '--connection', 'ledger', '--until', '2027-01-10T06:00:00+01:00', ...why])).toMatchObject({ stop: { covers: 'connection', until: new Date('2027-01-10T05:00:00Z') } })
+    expect(readStopsCommand(['set', '--everything', '--until', '2027-01-10T06:00:00Z', ...why])).toMatchObject({ everything: true, until: new Date('2027-01-10T06:00:00Z') })
     expect(readStopsCommand(['set', '--area', 'finance', '--release', 'r-1', '--by', 'Otto', ...why])).toMatchObject({ stop: { covers: 'release', id: 'r-1' } })
     expect(readStopsCommand(['set', '--area', 'finance', ...why])).toMatchObject({ stop: { covers: 'area', id: null, allowsReserve: false }, by: expect.stringMatching(/./) })
   })

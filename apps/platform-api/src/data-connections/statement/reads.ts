@@ -8,13 +8,18 @@ import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { type DatabaseEngine, isTangled } from '@nexgile/agent-ontology/from-sql'
 import { WRITING, type SystemKind } from './systems.ts'
 
+/** `shown`: it comes out as it is, one line for each row. `compared`: it only says which rows count. `made`: something is made of it, such as a sum or a group, or nobody can say more. */
+export type Use = 'shown' | 'compared' | 'made'
+
 export interface StatementReads {
   /** The parts of each name as the database takes them: capitals and small letters count where they do there. */
   tables: string[][]
   /** Columns with the tables in which each can lie, by their place in `tables`: one when it is written with its table, or when there is no other. */
-  columns: Array<{ name: string; of: number[] }>
+  columns: Array<{ name: string; of: number[]; use: Set<Use> }>
   /** The tables of which the statement takes all columns (`select *`). */
   whole: number[]
+  /** Those of `whole` whose columns come out as they are. */
+  wholeShown: number[]
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -32,6 +37,8 @@ const isIdent = (value: Json | undefined): value is Part & { value: string } => 
 const NO_COLUMNS = new Set(['data_type', 'field_type', 'type', 'alias', 'window_name', 'named_window', 'span', 'token', 'hints', 'settings', 'format_clause'])
 /** They take the part of a date as if it were a column: `datediff(day, …)`. */
 const TAKES_PART_OF_DATE = /^(?:date_?(?:diff|add|sub|part|name|trunc|bucket)(?:_big)?|timestamp_?(?:diff|add|sub|trunc)|time_?(?:diff|add|slice|trunc)|last_day|next_day|extract)$/i
+
+const ADDS = /^(?:count|sum|avg|mean|median|mode|min|max|every|any_value|stdevp?|varp?|grouping|sumif|countif|count_if|(?:\w+_)?agg|listagg|(?:approx|percentile|stddev|var|variance|covar|corr|regr|bit|bool|logical|array|string|json|object|min|max)(?:_\w+)?)$/i
 
 const dialectOf = (engine: DatabaseEngine): string | null => {
   if (engine === 'oracle' || engine === 'mysql') return engine
@@ -66,13 +73,16 @@ export function readsOf(engine: DatabaseEngine, statement: string): StatementRea
 
 class Reading {
   private readonly tables = new Map<string, { parts: string[]; at: number }>()
-  private readonly columns = new Map<string, { name: string; of: number[] }>()
+  private readonly columns = new Map<string, { name: string; of: number[]; use: Set<Use> }>()
   private readonly whole = new Set<number>()
+  private readonly wholeShown = new Set<number>()
+  /** What the part that is being read does with a column. */
+  private use: Use = 'made'
 
   constructor(private readonly engine: DatabaseEngine) {}
 
   found(): StatementReads {
-    return { tables: [...this.tables.values()].map(({ parts }) => parts), columns: [...this.columns.values()], whole: [...this.whole] }
+    return { tables: [...this.tables.values()].map(({ parts }) => parts), columns: [...this.columns.values()], whole: [...this.whole], wholeShown: [...this.wholeShown] }
   }
 
   /** PostgreSQL makes a name without quotes small, Oracle and Snowflake write it in capitals, and the others do not tell the two apart. */
@@ -87,7 +97,19 @@ class Reading {
     return all.every((one) => one !== null) ? all : null
   }
 
+  private as(use: Use, work: () => void): void {
+    const before = this.use
+    this.use = use
+    work()
+    this.use = before
+  }
+
   query(query: Part, outer: Scope | null): void {
+    // what a query inside of a condition gives is made of its columns all the same
+    this.as('made', () => this.parts(query, outer))
+  }
+
+  private parts(query: Part, outer: Scope | null): void {
     const { with: withs, body, order_by: order, ...rest } = query
     const own = new Set(outer?.own)
     if (isPart(withs)) {
@@ -124,13 +146,15 @@ class Reading {
       this.walk(inside, scope)
       return scope
     }
-    const { projection, from, group_by: groups, having, qualify, ...rest } = inside
+    const { projection, from, group_by: groups, having, qualify, selection, ...rest } = inside
+    const isOutside = scope.outer === null && !this.isGrouped(inside)
     const own: Scope = { ...scope, tables: [] }
     for (const one of (from as Part[] | null) ?? []) this.joined(one, own)
     for (const one of (projection as Part[] | null) ?? []) {
-      if (isPart(one) && 'Wildcard' in one) for (const { table } of own.tables) if (table !== null) this.whole.add(table)
-      this.walk(one, own)
+      if (isPart(one) && 'Wildcard' in one) for (const { table } of own.tables) if (table !== null) this.all(table, isOutside)
+      this.as(isOutside && isPlain(one) ? 'shown' : 'made', () => this.walk(one, own))
     }
+    this.as('compared', () => this.walk(selection ?? null, own))
     this.walk(rest, own)
     const given = new Set(((projection as Part[] | null) ?? []).flatMap((one) => (isPart(one) && isPart(one.ExprWithAlias) && isIdent(one.ExprWithAlias.alias) ? [this.nameOf(one.ExprWithAlias.alias as unknown as Ident).toLowerCase()] : [])))
     const named = { ...own, given }
@@ -138,11 +162,25 @@ class Reading {
     return named
   }
 
+  /** One line stands for several rows then, and each column beside a number is a group. */
+  private isGrouped({ distinct, group_by: groups, projection }: Part): boolean {
+    const isList = isPart(groups) && Array.isArray(groups.Expressions) && Array.isArray(groups.Expressions[0]) && groups.Expressions[0].length === 0
+    return (distinct ?? null) !== null || ((groups ?? null) !== null && !isList) || this.adds(projection ?? null)
+  }
+
+  /** A sum, a count and their like, outside of a query of its own. */
+  private adds(value: Json): boolean {
+    if (Array.isArray(value)) return value.some((one) => this.adds(one))
+    if (!isPart(value) || isQuery(value)) return false
+    if (isPart(value.Function) && ADDS.test(this.identsIn(value.Function.name)?.at(-1) ?? '')) return true
+    return Object.values(value).some((one) => this.adds(one))
+  }
+
   private joined({ relation, joins, ...rest }: Part, scope: Scope): void {
     this.factor(relation!, scope)
     for (const join of (joins as Part[] | null) ?? []) this.factor(join.relation!, scope)
     // what two tables are joined by can name each of them
-    for (const { relation: _, ...join } of (joins as Part[] | null) ?? []) this.walk(join, scope)
+    for (const { relation: _, ...join } of (joins as Part[] | null) ?? []) this.as('compared', () => this.walk(join, scope))
     this.walk(rest, scope)
   }
 
@@ -193,7 +231,7 @@ class Reading {
       if (key === 'Identifier') this.column([inside], scope)
       else if (key === 'CompoundIdentifier') this.column(inside as Json[], scope)
       else if (key === 'Using' && Array.isArray(inside)) for (const one of inside) this.alone(this.identsIn(one)?.at(-1), scope)
-      else if (key === 'QualifiedWildcard') this.all(inside as Json[], scope)
+      else if (key === 'QualifiedWildcard') this.allOf(inside as Json[], scope)
       else if (key === 'Function' && isPart(inside)) this.called(inside, scope)
       else this.walk(inside, scope)
     }
@@ -237,21 +275,34 @@ class Reading {
     if (of.length > 0) this.needs(name, [...new Set(of)])
   }
 
-  private all([of]: Json[], scope: Scope): void {
+  private all(table: number, isShown: boolean): void {
+    this.whole.add(table)
+    if (isShown) this.wholeShown.add(table)
+  }
+
+  private allOf([of]: Json[], scope: Scope): void {
     const parts = isPart(of) ? this.identsIn(of.ObjectName) : null
     for (let now: Scope | null = scope; parts && now; now = now.outer) {
       const named = now.tables.find(({ as, written }) => (parts.length === 1 && same(as, parts[0]!)) || (written.length > 0 && JSON.stringify(written) === JSON.stringify(parts)))
       if (!named) continue
-      if (named.table !== null) this.whole.add(named.table)
+      if (named.table !== null) this.all(named.table, this.use === 'shown')
       return
     }
   }
 
   private needs(name: string, of: number[]): void {
-    this.columns.set(JSON.stringify([name, of]), { name, of })
+    const key = JSON.stringify([name, of])
+    const known = this.columns.get(key) ?? { name, of, use: new Set<Use>() }
+    known.use.add(this.use)
+    this.columns.set(key, known)
   }
 }
 
+/** `o.amount`, `amount as total` and `o.*`: nothing is made of it. */
+const isPlain = (one: Part): boolean => {
+  const inside = isPart(one.ExprWithAlias) ? one.ExprWithAlias.expr : (one.UnnamedExpr ?? null)
+  return 'QualifiedWildcard' in one || (isPart(inside) && ('Identifier' in inside || 'CompoundIdentifier' in inside))
+}
 const same = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase()
 const PARTS_OF_DATE = /^(?:y|yy|yyyy|year|iso_?year|q|qq|quarter|m|mm|mon|month|w|wk|ww|week|iso_?week|isowk|d|dd|day|days|dayofyear|dy|doy|dayofweek|dow|weekday|dw|h|hh|hour|hours|mi|n|minute|minutes|s|ss|second|seconds|ms|millisecond|milliseconds|us|mcs|microsecond|microseconds|ns|nanosecond|epoch|century|decade)$/i
 const isPartOfDate = (name: string): boolean => PARTS_OF_DATE.test(name)

@@ -2,55 +2,104 @@
  * What most numbers of a table say of the rows that count: that an order was not cancelled, and that its customer is no test. It stands in the numbers alone, and whoever counts there without one
  * forgets it. So it is said of the table before a question is written (tell.ts), and of an answer that leaves it out (check.ts).
  */
-import { openColumns, type Askable, type AskableAcross, type AskableNumber } from './askable.ts'
+import { openColumns, type Askable, type AskableTable } from './askable.ts'
 import type { CheckedChoice } from './check.ts'
+import { inOwnWords } from './in-titles.ts'
+import { NAME, NO_COLUMN, WORD } from './names-in-text.ts'
 
 /** So many numbers of a table say the same of its rows, at least: then it holds for the table. */
 const FEWEST_ALIKE = 2
 /** And so many of other tables that look at its rows on the way, as the numbers of orders look at their customer. They speak of it beside their own rows, so it takes one more. */
 const FEWEST_BESIDE = 3
 
-/** The numbers of a table, and those of a thing that are made of several sources. */
-export const numbersOf = ({ numbers, overThings }: Askable, table: string | null): Array<AskableNumber | AskableAcross> =>
-  [...numbers.filter((one) => one.table === table), ...(overThings?.numbers ?? []).filter((one) => one.table === table)]
+/** What a number says of the rows that it counts, with the table in front of each column. */
+interface Said {
+  /** The table to which it belongs. */
+  table: string | null
+  /** The table of which its formula names every column: `count_different(job.job_no)` belongs to the customer and counts jobs. */
+  counts: string | null
+  conditions: string[]
+  /** How it wrote each of them. */
+  written: ReadonlyMap<string, string>
+}
+const saidBy = new WeakMap<Askable, Said[]>()
+function saidIn(askable: Askable): Said[] {
+  const known = saidBy.get(askable)
+  if (known) return known
+  const names = new Map(askable.tables.map(({ id, name }) => [id, name]))
+  const all = [...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ table, written }): Said => {
+    const own = table === null ? undefined : names.get(table)
+    const counted = new Set(columnsOf(withTable(written.formula, own)).map((one) => one.slice(0, one.lastIndexOf('.'))))
+    const as = new Map(conditionsOf(written.where ?? '').map((one) => [withTable(one, own), one]))
+    return { table, counts: counted.size === 1 ? [...counted][0]! : null, conditions: [...as.keys()], written: as }
+  })
+  saidBy.set(askable, all)
+  return all
+}
 
 /** The conditions that most of them have, each as a question writes it. */
 export function usualOf(askable: Askable, table: string): string[] {
-  const numbers = numbersOf(askable, table)
+  const own = askable.tables.find(({ id }) => id === table)
+  const all = saidIn(askable)
+  const numbers = all.filter((one) => one.table === table || (own !== undefined && one.counts === own.name))
+  // `count_different(customer.no)` of the orders that are not cancelled counts customers. That an order is not cancelled says nothing of a customer, who can have none or many
+  const reach = own === undefined ? null : ledFrom(askable, table)
+  const of = countsOf(numbers.map((one) => (one.table === table || reach === null ? one : { ...one, conditions: one.conditions.filter((condition) => [...tablesIn(condition)].every((name) => reach.has(name))) })))
+  const usual = [...of].filter(([one, many]) => many * 2 >= numbers.length && (many >= FEWEST_ALIKE || isOfCompany(one, own?.name, all))).map(([one]) => one)
+  // what its own numbers say is said as they write it. What others say of it has to be something that a question can write
+  const asWritten = (one: string): string | undefined => numbers.find((number) => number.table === table && number.written.has(one))?.written.get(one)
+  return [...new Set([...usual, ...besideOf(all, table, own)])].flatMap((one) => asWritten(one) ?? (isOpen(one, askable) ? [own ? withoutTable(one, own.name) : one] : [])).map(inAQuestion)
+}
+/** The names of a table, and of those of which each of its rows has one: a line has an order, and the order has a customer. */
+function ledFrom({ tables, links }: Askable, table: string): Set<string> {
+  const found = new Set([table])
+  // a set goes on with what is added to it meanwhile
+  for (const id of found) for (const { from, to, many } of links) {
+    if (from.table === id && (many === 'from' || many === 'none')) found.add(to.table)
+    if (to.table === id && (many === 'to' || many === 'none')) found.add(from.table)
+  }
+  return new Set(tables.flatMap(({ id, name }) => (found.has(id) ? [name] : [])))
+}
+/** How many of these numbers say each condition. */
+function countsOf(numbers: readonly Said[]): Map<string, number> {
   const of = new Map<string, number>()
-  for (const { written } of numbers) for (const one of new Set(conditionsOf(written.where ?? ''))) of.set(one, (of.get(one) ?? 0) + 1)
-  const own = [...of].filter(([, many]) => many >= FEWEST_ALIKE && many * 2 >= numbers.length).map(([one]) => one)
-  return [...new Set([...own, ...besideOf(askable, table)])].map(inAQuestion)
+  for (const { conditions } of numbers) for (const one of conditions) of.set(one, (of.get(one) ?? 0) + 1)
+  return of
 }
 /** A condition of the map as a question writes it. */
 export const inAQuestion = (condition: string): string => condition.replace(/"((?:[^"\\]|\\.)*)"/g, (_, text: string) => `'${text.replaceAll("'", "''")}'`).replaceAll(' == ', ' = ')
+/**
+ * A table with one number of its own, whose condition is about another table, such as `not customer.is_test` of a contract: one number is no habit, and it is one of the company when most of its
+ * numbers that say anything about the customer say this.
+ */
+function isOfCompany(condition: string, own: string | undefined, all: readonly Said[]): boolean {
+  const tables = tablesIn(condition)
+  if (tables.size !== 1 || own === undefined || tables.has(own)) return false
+  const [table] = tables
+  const speak = all.filter(({ conditions }) => conditions.some((one) => tablesIn(one).has(table!)))
+  const many = speak.filter(({ conditions }) => conditions.includes(condition)).length
+  return many >= FEWEST_BESIDE && many * 2 >= speak.length
+}
 /** What most numbers of other tables say of the rows of this one, when they say anything of them: `not customer.is_test` is `not is_test` of a customer. */
-function besideOf(askable: Askable, table: string): string[] {
-  const own = askable.tables.find(({ id }) => id === table)
+function besideOf(all: readonly Said[], table: string, own: AskableTable | undefined): string[] {
   if (!own) return []
-  const open = new Set(openColumns(own))
-  const of = new Map<string, number>()
-  let speak = 0
-  for (const { table: its, written } of [...askable.numbers, ...(askable.overThings?.numbers ?? [])]) {
-    if (its === table) continue
-    const said = new Set(conditionsOf(written.where ?? '').flatMap((one) => ownConditions(one, own.name, open) ?? []))
-    if (said.size > 0) speak++
-    for (const one of said) of.set(one, (of.get(one) ?? 0) + 1)
-  }
-  return [...of].filter(([, many]) => many >= FEWEST_BESIDE && many * 2 >= speak).map(([one]) => one)
+  const speak = all.filter((one) => one.table !== table && one.counts !== own.name).map((one) => ({ ...one, conditions: one.conditions.filter((condition) => { const tables = tablesIn(condition); return tables.size === 1 && tables.has(own.name) }) })).filter(({ conditions }) => conditions.length > 0)
+  return [...countsOf(speak)].filter(([, many]) => many >= FEWEST_BESIDE && many * 2 >= speak.length).map(([one]) => one)
 }
-/** A condition of another table as this one says it itself. Null: it names a column of any other table, or one that no question may touch. */
-function ownConditions(condition: string, table: string, open: ReadonlySet<string>): string | null {
-  let isOwn = false
-  const text = condition.replace(WORD, (word) => {
-    if (/^["']/.test(word) || NO_COLUMN.has(word.toLowerCase())) return word
-    const column = word.startsWith(`${table}.`) ? word.slice(table.length + 1) : ''
-    if (!open.has(column)) return '\0'
-    isOwn = true
-    return column
+/** Whether a question may touch every column in it. */
+function isOpen(condition: string, { tables }: Askable): boolean {
+  return columnsOf(condition).every((column) => {
+    const at = column.lastIndexOf('.')
+    const table = tables.find(({ name }) => name === column.slice(0, at))
+    return table !== undefined && openColumns(table).includes(column.slice(at + 1))
   })
-  return isOwn && !text.includes('\0') ? text : null
 }
+/** A name that is no text in quotes, no word of the language, and no function. */
+const isColumn = (word: string, at: number, text: string): boolean => !/^["']/.test(word) && !NO_COLUMN.has(word.toLowerCase()) && !/^\s*\(/.test(text.slice(at + word.length))
+const columnsOf = (text: string): string[] => [...text.matchAll(WORD)].flatMap(({ 0: word, index }) => (isColumn(word, index, text) ? [word] : []))
+const tablesIn = (condition: string): Set<string> => new Set(columnsOf(condition).map((one) => one.slice(0, one.lastIndexOf('.'))))
+const withTable = (text: string, table: string | undefined): string => text.replace(WORD, (word: string, at: number) => (isColumn(word, at, text) && !word.includes('.') ? `${table ?? ''}.${word}` : word))
+const withoutTable = (text: string, table: string): string => text.replace(WORD, (word: string, at: number) => (isColumn(word, at, text) && word.slice(0, word.lastIndexOf('.')) === table ? word.slice(table.length + 1) : word))
 /** The conditions that all have to hold, each as it is written. None when it is a choice between several. */
 export function conditionsOf(where: string): string[] {
   const found: string[] = []
@@ -64,10 +113,6 @@ export function conditionsOf(where: string): string[] {
   return [...found, where.slice(begin).trim()].filter((one) => one !== '')
 }
 
-export const NAME = /'(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_.]*/gu
-/** The same in a formula, where a text stands in double quotes. */
-const WORD = /"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_.]*/gu
-export const NO_COLUMN = new Set(['not', 'and', 'or', 'in', 'is', 'null', 'true', 'false', 'is_missing', 'between', 'like'])
 /** The columns that a text names, without the table in front of them. A text in quotes names none. */
 export const columnsNamed = (text: string): Set<string> =>
   new Set([...text.matchAll(NAME)].flatMap(([word]) => { const name = word.startsWith("'") ? '' : word.slice(word.lastIndexOf('.') + 1).toLowerCase(); return name === '' || NO_COLUMN.has(name) ? [] : [name] }))
@@ -95,8 +140,8 @@ export function sayUnusual(askable: Askable, tables: ReadonlyArray<{ id: string;
     const open = usualOf(askable, id).filter((one) => !told.has(whole(one)) && (![...columnsNamed(one)].some((column) => said.has(column)) || leavesOutAnother(one, question)) && !around.some((outside) => [...one.matchAll(NAME)].some(([word]) => word.startsWith(`${outside}.`))))
     for (const one of open) told.add(whole(one))
     if (open.length === 0) return []
-    return [begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${name} with ${open.join(' and ')}, and this question says nothing about that.`
-      : `${begin} of ${name}: most numbers of the company take only those with ${open.join(' and ')}, and this question says nothing about that.`]
+    const where = open.join(' and ')
+    return [`${begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${name} with ${where}` : `${begin} of ${name}: most numbers of the company take only those with ${where}`}, and this question says nothing about that.${inOwnWords({ id, name }, where, askable)}`]
   })
 }
 

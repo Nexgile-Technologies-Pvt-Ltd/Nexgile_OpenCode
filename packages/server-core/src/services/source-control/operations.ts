@@ -157,7 +157,7 @@ export async function getStatus(dir: string): Promise<SourceControlStatusResult>
     return { kind: 'not-a-repo', ...(repositories.length > 0 ? { repositories } : {}) }
   }
   const program = gitProgramOf(root)
-  if (program) return { kind: 'unavailable', reason: gitRestsText(program) }
+  if (program) return { kind: 'unavailable', reason: gitRestsText(program), toTrust: { folder: root, program } }
   return { kind: 'repo', status: await readStatus(root) }
 }
 

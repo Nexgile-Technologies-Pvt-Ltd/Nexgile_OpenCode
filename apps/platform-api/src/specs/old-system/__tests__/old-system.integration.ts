@@ -1050,6 +1050,33 @@ describe('a group of repositories', () => {
     const now = (await get(s)).system!
     expect([now.name, now.repositories.length]).toEqual(['New name', 2])
   })
+
+  test('#2523: two people change it from the same moment: both repositories are in it, and a name that somebody else gave is not overwritten', async () => {
+    const s = await scene('alpha', 'beta', 'gamma')
+    const { alpha, beta, gamma } = s.repositories as Record<'alpha' | 'beta' | 'gamma', string>
+    const system = await create(s, { name: 'One', repositoryIds: [alpha] })
+    const was = { name: 'One', repositoryIds: [alpha] }
+    const names = async () => (await get(s)).system!.repositories.map((r) => r.fullName).toSorted()
+    await change(s, system.id, { name: 'Ledger', repositoryIds: [alpha, beta], was }, P.editor)
+    const late = await patch(s, system.id, { name: 'Accounts', repositoryIds: [alpha, gamma], was }, P.second)
+    expect([...answered(late), late.body.error.details.now]).toEqual([409, 'conflict', 'changed_meanwhile', { name: 'Ledger' }])
+    expect(await names()).toEqual(['acme/alpha', 'acme/beta'])
+    await change(s, system.id, { repositoryIds: [alpha, gamma], was: { repositoryIds: [alpha] } }, P.second)
+    expect(await names()).toEqual(['acme/alpha', 'acme/beta', 'acme/gamma'])
+    // each takes others out, and together they would leave none
+    await change(s, system.id, { repositoryIds: [alpha], was: { repositoryIds: [alpha, beta, gamma] } }, P.editor)
+    const none = await patch(s, system.id, { repositoryIds: [beta], was: { repositoryIds: [alpha, beta, gamma] } }, P.second)
+    expect([...answered(none), none.body.error.details.now]).toEqual([409, 'conflict', 'changed_meanwhile', { repositoryIds: [alpha] }])
+    expect(await names()).toEqual(['acme/alpha'])
+    const handbookId = await handbook(s)
+    await change(s, system.id, { handbookId, was: { handbookId: null } }, P.editor)
+    await change(s, system.id, { handbookId: null, was: { handbookId } }, P.second)
+    await change(s, system.id, { handbookId, was: { handbookId: null } }, P.editor)
+    await change(s, system.id, { handbookId, was: { handbookId: null } }, P.second)
+    // who does not say what they saw goes on as before, and what was seen alone is no change
+    expect((await change(s, system.id, { name: 'Accounts', repositoryIds: [gamma] })).repositories.map((r) => r.fullName)).toEqual(['acme/gamma'])
+    expect((await patch(s, system.id, { was })).status).toBe(400)
+  })
 })
 
 describe('who may', () => {

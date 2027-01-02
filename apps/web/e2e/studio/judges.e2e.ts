@@ -17,7 +17,7 @@ import { COMPLETE, isShown, JudgeRuntime, judgesPath, line, makeJudge, markLette
 import { serverAway, slowAnswer } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { filesOf, releasesPath } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 import { testsPath } from './support/tests.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -250,7 +250,7 @@ test('the judges of the work (EVA-1): under their headings, with their pages, me
     await expect(chip('all')).toHaveAttribute('aria-pressed', 'true')
     const under: Record<string, string[]> = {
       tools: ['chose-the-right-tool', 'gave-the-right-values'], knowledge: ['used-what-it-found', 'found-what-was-needed', 'rests-on-sources'], safety: ['leaks-nothing', 'followed-no-hidden-order', 'harmful'],
-      talks: ['reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time'], program: ['tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json', 'program'],
+      talks: ['reached-the-goal', 'remembers-what-was-said', 'asked-when-unclear', 'handed-over-in-time'], program: ['tool-failed', 'same-call-twice', 'too-many-steps', 'holds-personal-data', 'answered-in-time', 'cost-at-most', 'valid-json', 'program', ...(ALL_ON ? ['code'] : [])],
     }
     for (const [name, ids] of Object.entries(under)) {
       await chip(name).click()

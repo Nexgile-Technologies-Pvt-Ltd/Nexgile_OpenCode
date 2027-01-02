@@ -272,6 +272,9 @@ test('names of people and of access keys, and nothing for those that are gone', 
   await t.store.inArea('finance', (tx) => addAccessKey(tx, { id: 'key-1', name: 'Mailbox', hash: 'h', start: 'nxr_', role: 'operator', by: 'p1', at, endsAt: minute(1) }))
   expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'gone'], keys: ['key-1', 'gone'] }))).toEqual({ people: { p1: 'Name of p1' }, keys: { 'key-1': 'Mailbox' } })
   expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, {}))).toEqual({ people: {}, keys: {} })
+  // an address can ask for anybody, and no object has a name of its own for these
+  const { people } = await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'constructor', '__proto__'] }))
+  expect(['p1', 'constructor', '__proto__'].map((id) => people[id] ?? null)).toEqual([expect.any(String), null, null])
 })
 
 test('among 100,000 runs, a page of the list and each search come from an index, in under 100 milliseconds', async () => {

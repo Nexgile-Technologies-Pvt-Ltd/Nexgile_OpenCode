@@ -108,7 +108,7 @@ export async function mapFeatures(tx: OrgTx, projectId: string, reader: MapReade
 
 // ── what stands behind one box, or one feature ──────────────────────────────
 
-const ids = (tx: OrgTx, values: readonly string[]) => tx.fragment`(select v::uuid from jsonb_array_elements_text((${{ v: [...values] }}::jsonb) -> 'v') as v)`
+const ids = (tx: OrgTx, values: readonly string[]) => tx.fragment`array(select v::uuid from jsonb_array_elements_text((${{ v: [...values] }}::jsonb) -> 'v') as v)`
 const MAX = MAP_FEATURE_LIMITS.about
 
 /** The open findings on the pages of these features, as `openFindingCounts` counts them, the newest first. */
@@ -116,7 +116,7 @@ async function flagsOf(tx: OrgTx, features: readonly string[]): Promise<MapAbout
   const rows = await tx.named('specs.map_features.flags')<{ threadId: string; documentId: string; kind: FindingKind; words: string | null; at: Date; count: number }>`
     select t.id as "threadId", t.document_id as "documentId", t.kind, t.created_at as at, count(*) over ()::int as count,
       (select left(c.body, 2000) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null order by c.seq limit 1) as words
-    from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id in ${ids(tx, features)} and t.status = 'open' and t.kind is not null
+    from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = any(${ids(tx, features)}) and t.status = 'open' and t.kind is not null
     order by t.created_at desc, t.id limit ${MAX}`
   return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, words, at, ...r }) => ({ ...r, words: shortened(plainHeading(words ?? ''), MAP_FEATURE_LIMITS.wordChars), at: at.toISOString() })) }
 }
@@ -127,10 +127,10 @@ async function workOf(tx: OrgTx, projectId: string, features: readonly string[],
   const rows = await tx.named('specs.map_features.work')<DesignMapWork & { count: number }>`
     with tied as (
       select i.id from spec_feature_links l join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null join work_items i on i.org_id = l.org_id and i.spec_id = l.spec_id
-      where l.org_id = ${tx.orgId} and l.document_id in ${ids(tx, features)}
+      where l.org_id = ${tx.orgId} and l.document_id = any(${ids(tx, features)})
       union
       select i.id from work_item_context_links l join work_items i on i.org_id = l.org_id and i.id = l.item_id and i.spec_id is null
-      where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.document_id in ${ids(tx, features)}
+      where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.document_id = any(${ids(tx, features)})
     ), run as (
       select x.item, (array_agg(x.status order by x.at desc))[1] as status from (
         select r.work_item_id as item, r.status, r.created_at as at from work_item_runs r where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.work_item_id is not null and r.status = any(${running})
@@ -149,10 +149,10 @@ async function testsOf(tx: OrgTx, features: readonly string[]): Promise<NonNulla
   const rows = await tx.named('specs.map_features.tests')<{ id: string; number: number; title: string; last: LastResult | null; count: number }>`
     with tied as (
       select t.case_id from test_case_rules t join feature_rules r on r.org_id = t.org_id and r.id = t.rule_id and r.gone_at is null
-      where t.org_id = ${tx.orgId} and t.status = 'accepted' and r.document_id in ${ids(tx, features)}
+      where t.org_id = ${tx.orgId} and t.status = 'accepted' and r.document_id = any(${ids(tx, features)})
       union
       select t.case_id from spec_feature_links l join specs s on s.org_id = l.org_id and s.id = l.spec_id and s.deleted_at is null join test_case_criteria t on t.org_id = l.org_id and t.spec_id = l.spec_id
-      where l.org_id = ${tx.orgId} and l.document_id in ${ids(tx, features)}
+      where l.org_id = ${tx.orgId} and l.document_id = any(${ids(tx, features)})
     )
     select x.*, count(*) over ()::int as count from (select c.id, c.number, left(c.title, 300) as title, ${lastTelling(tx)} as last from tied join test_cases c on c.org_id = ${tx.orgId} and c.id = tied.case_id and c.deleted_at is null) x
     order by case x.last ->> 'result' when 'fail' then 0 when 'blocked' then 1 when 'pass' then 3 else 2 end, x.number limit ${MAX}`

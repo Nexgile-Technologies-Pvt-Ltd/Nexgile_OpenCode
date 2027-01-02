@@ -24,6 +24,7 @@ import { connectionProofRoutes } from './connection-proofs.ts'
 import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionChoiceRoutes } from './connection-choices.ts'
+import { connectionCallRoutes } from './connection-calls.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -46,6 +47,7 @@ import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { absenceRoutes } from './absences.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
@@ -83,6 +85,7 @@ import { caseTestRoutes } from './case-tests.ts'
 import { runClassRoutes } from './run-class.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
+import { recheckRoutes } from './rechecks.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { secretRoutes } from './secrets.ts'
@@ -104,6 +107,7 @@ import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
 import { helpDoorRoutes } from './help-doors.ts'
+import { heldCaseRoutes } from './held-cases.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
@@ -130,7 +134,9 @@ export const ROUTES: readonly Route[] = [
   apiFileRoute(() => ROUTES),
   ...signInRoutes,
   ...meRoutes,
+  ...absenceRoutes,
   ...connectionRoutes,
+  ...connectionCallRoutes,
   ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,
@@ -170,6 +176,7 @@ export const ROUTES: readonly Route[] = [
   ...triesRoutes,
   ...troubleRoutes,
   ...stopRoutes,
+  ...heldCaseRoutes,
   ...helpDoorRoutes,
   ...recoveryRoutes,
   ...organizationRulesRoutes,
@@ -227,6 +234,7 @@ export const ROUTES: readonly Route[] = [
   ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...recheckRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,

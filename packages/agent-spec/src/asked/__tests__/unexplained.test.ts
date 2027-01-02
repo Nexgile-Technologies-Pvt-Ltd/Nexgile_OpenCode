@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, UNEXPLAINED } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, OVER_TOO, UNEXPLAINED } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title: string, more: Field = {}): Field => ({ type: 'string', title, agents_may: ['show', 'group'], ...more })
@@ -64,6 +64,17 @@ describe('a number that looks at none of the codes that nobody explained', () =>
     expect(said('select m.typ, count(*) from rental r join machine m on r.eqnr = m.eqnr group by m.typ')).toEqual([note('"Status"', 'Rentals')])
     expect(said('select m.typ, sum(r.price) from rental r join machine m on r.eqnr = m.eqnr group by m.typ')).toEqual([note('"Status"', 'Rentals')])
     expect(said('select count(distinct r.kunnr), count(distinct c.name) from rental r join customer c on r.kunnr = c.kunnr')).toEqual([note('"Status"', 'Rentals'), CUSTOMERS])
+  })
+  test('speaks of the rows that only choose others: whoever has an open rental has a cancelled one too', () => {
+    const plain = { customer: { ...CUSTOMER, kdgrp: key('Group'), gesperrt: key('B'), loekz: key('D') } }
+    const inside = (more = '') => `exists (select 1 from rental r where r.kunnr = c.kunnr${more})`
+    for (const query of [`select count(*) from customer c where ${inside()}`, `select name from customer c where not ${inside()}`, `select count(*) from customer c where c.land = 'DE' and ${inside(" and r.begda > '2026-01-01'")}`]) {
+      expect([query, said(query, world(plain))]).toEqual([query, [note('"Status"', 'Rentals')]])
+    }
+    expect(said(`select count(*) from customer c where ${inside(" and r.status <> 'ST'")}`, world(plain))).toEqual([])
+    // what is counted comes first, and each table once
+    expect(said(`select count(*) from customer c where ${inside()}`)).toEqual([CUSTOMERS, note('"Status"', 'Rentals')])
+    expect(said(`select count(*) from customer c where ${inside()} and not ${inside(" and r.begda > '2026-01-01'")}`, world(plain))).toEqual([note('"Status"', 'Rentals')])
   })
   test('speaks of two tables at most', () => {
     const query = 'select count(distinct r.vnr), count(distinct c.name), count(distinct m.bought) from rental r join customer c on r.kunnr = c.kunnr join machine m on r.eqnr = m.eqnr'
@@ -143,5 +154,41 @@ describe('a column is named', () => {
     const ofTwo = { c: { ...link('c', 'machine', 'typ', 'customer', 'kunnr'), when: { field: 'art', equals: 'K' } } } as MapForNumbers['links']
     expect(said('select count(*) from machine', world({ machine: { art: code('Art') }, links: ofTwo }))).toEqual([])
     expect(isNamed('internal_price', { type: 'string', format: 'decimal', agents_may: ['show', 'add_up'] })).toBe(false)
+  })
+})
+
+describe('the day of an end that the map explains, and nobody looked at', () => {
+  const END = { abgdat: text('Disposal date', { format: 'date', description: 'The day on which the machine was sold.' }) }
+  const over = (query: string, machine: Record<string, Field> = { ...MACHINE, ...END }, more: Given = {}): string[] => {
+    const askable = world({ ...more, machine })
+    const found = checkQuestion(query, askable, { today: '2026-12-31', limit: 500 })
+    if (!found.ok) throw new Error(`${query}: ${found.problems.map(({ message }) => message).join(' ')}`)
+    return found.question.notes.filter((note) => note.endsWith(OVER_TOO))
+  }
+  const NOTE = ['"Disposal date" of "Machines" says which ones are gone or over, and they count here too.']
+  test('is named when everything is counted that there ever was', () => {
+    for (const query of ['select count(*) from machine', 'select typ, count(*) from machine group by typ', "select count(*) from machine where typ = 'A'"]) expect([query, over(query), said(query, world({ machine: { ...MACHINE, ...END } }))]).toEqual([query, NOTE, []])
+    expect(over('select count(*) from machine where abgdat = 0', { ...MACHINE, abgdat: whole('Outgoing date', { description: '0: still there.' }) })).toEqual([])
+    expect(over('select count(*) from machine', { ...MACHINE, abgdat: whole('Outgoing date', { description: '0: still there.' }) })).toEqual(['"Outgoing date" of "Machines" says which ones are gone or over, and they count here too.'])
+  })
+  test('and not when the query looks there, or names a time: of those bought in 2025 some are gone by now, and they count', () => {
+    for (const query of ['select count(*) from machine where abgdat is null', 'select count(*) from machine where bought is null', 'select count(distinct m.typ) from rental r join machine m on r.eqnr = m.eqnr where r.begda <= today()', "select count(*) from machine where bought < '2026-01-01'", "select count(*) from machine where during(bought, '2025')", 'select count(*) from machine where days_between(bought, today()) < 30', 'select eqnr from machine',
+      'select count(*) from machine m where exists (select 1 from rental r where r.eqnr = m.eqnr)',
+      "select count(distinct m.typ) from rental r join machine m on r.eqnr = m.eqnr where r.begda <= '2026-12-31'", 'select r.vnr from rental r join machine m on r.eqnr = m.eqnr group by r.vnr having max(r.price) > count(distinct m.typ)',
+    ]) expect([query, over(query)]).toEqual([query, []])
+  })
+  test('and not of a table that only gives a name to what is counted', () => {
+    expect(over('select m.typ, count(*) from rental r join machine m on r.eqnr = m.eqnr group by m.typ')).toEqual([])
+  })
+  test('and not when nobody has explained it, which is said already, or it is no end', () => {
+    expect(over('select count(*) from machine', { ...MACHINE, abgdat: text('Disposal date', { format: 'date' }) })).toEqual([])
+    for (const field of Array.of<Record<string, Field>>({ bought: text('Bought on', { format: 'date', description: 'x' }) }, { abgdat: text('Disposal date', { format: 'date', description: 'x', agents_may: 'never' }) }, { abgdat: text('Disposal', { description: 'x' }) }, { abgdat: text('Disposal date', { format: 'date', description: 'x', personal: true }) })) {
+      expect([field, over('select count(*) from machine', field)]).toEqual([field, []])
+    }
+  })
+  test('and not when a number of the company decides it', () => {
+    const numbers = { stock: number('stock', { title: 'In stock', object: 'machine', where: 'is_missing(abgdat)' }), machines: number('machines', { title: 'Machines', object: 'machine' }) }
+    expect(over('select stock from machine', { ...MACHINE, ...END }, { numbers })).toEqual([])
+    expect(over('select machines from machine', { ...MACHINE, ...END }, { numbers })).toEqual(NOTE)
   })
 })

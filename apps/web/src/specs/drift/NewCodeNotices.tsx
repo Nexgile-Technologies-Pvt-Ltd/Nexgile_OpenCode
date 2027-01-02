@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NEW_CODE_LIMITS, SUGGESTED_NEW_CODE_ALERT, type NewCode, type NewCodeSettings, type SpecProjectDetail } from '@nexgile/platform-client'
+import { numberField, wholeWithin } from '../typed-numbers'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -35,16 +36,11 @@ const valuesOf = (s: NewCodeSettings): Values => {
   return { weekly: s.weekly, alerts: s.alert !== null, files: String(alert.files), days: String(alert.days) }
 }
 
-const wholeNumber = (value: string, min: number, max: number): number | null => {
-  const text = value.trim()
-  return /^\d{1,4}$/.test(text) && Number(text) >= min && Number(text) <= max ? Number(text) : null
-}
-
 /** The settings the form says, or the fields that are wrong. */
 export function noticesOf(v: Values): { settings: NewCodeSettings; faults: [] } | { settings: null; faults: Array<'files' | 'days'> } {
   if (!v.alerts) return { settings: { weekly: v.weekly, alert: null }, faults: [] }
-  const files = wholeNumber(v.files, 0, NEW_CODE_LIMITS.alertFiles)
-  const days = wholeNumber(v.days, 1, NEW_CODE_LIMITS.alertDays)
+  const files = wholeWithin(v.files, 0, NEW_CODE_LIMITS.alertFiles)
+  const days = wholeWithin(v.days, 1, NEW_CODE_LIMITS.alertDays)
   if (files === null || days === null) return { settings: null, faults: [...(files === null ? (['files'] as const) : []), ...(days === null ? (['days'] as const) : [])] }
   return { settings: { weekly: v.weekly, alert: { files, days } }, faults: [] }
 }
@@ -89,16 +85,11 @@ export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: 
   const number = (name: 'files' | 'days', min: number, max: number) => (
     <TextField
       id={`${id}-${name}`}
-      type="number"
-      inputMode="numeric"
-      min={min}
-      max={max}
       className="w-28"
       label={t(name === 'files' ? 'specs.newCode.notices.files' : 'specs.newCode.notices.days')}
-      value={values[name]}
+      {...numberField(values[name], (typed) => set({ [name]: typed }), { isWhole: true, least: min, most: max })}
       disabled={disabled}
       error={(checked.faults as readonly string[]).includes(name) ? t('specs.newCode.notices.range', { min, max }) : null}
-      onChange={event => set({ [name]: event.target.value })}
       data-new-code-notice={name}
     />
   )

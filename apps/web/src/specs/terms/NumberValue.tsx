@@ -1,12 +1,13 @@
 /** "Ask for its value" beside a number of the company map, and what came back (USE-5): in the card of a word, and on the page of what was measured. */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { notesInWords } from '@nexgile/shared/databases/answer-notes'
 import type { NumberTarget } from '@nexgile/spec-model/number-targets'
-import { formatList } from '../../format'
+import { activeLanguage, formatList } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { amountWords, askNumber, monthWords, type NumberToday, reached, valueProblem, type ValueProblem } from './number-today'
+import { amountWords, askNumber, daysWords, type NumberToday, reached, valueProblem, type ValueProblem } from './number-today'
 
 type State = { is: 'not_asked' } | { is: 'asking' } | { is: 'here'; today: NumberToday } | { is: 'refused'; problem: ValueProblem }
 /** More of what the source says about its answer is on the page of the map. */
@@ -32,7 +33,7 @@ export function NumberValue({ api, orgId, id, title, target, isLarge = false }: 
     pressed.current = true
     setState({ is: 'asking' })
     try {
-      const today = await askNumber(api, orgId, id, serverNow())
+      const today = await askNumber(api, orgId, id, serverNow(), target)
       if (mine === round.current) setState({ is: 'here', today })
     } catch (error) {
       if (mine === round.current) setState({ is: 'refused', problem: valueProblem(error) })
@@ -55,14 +56,14 @@ export function NumberValue({ api, orgId, id, title, target, isLarge = false }: 
       </div>
     )
   }
-  const { answer, month } = state.today
+  const { answer, days } = state.today
   const amount = amountWords(answer)
-  const isThere = target ? reached(target, answer) : null
+  const isThere = target ? reached(target, state.today) : null
   return (
     <div ref={said} tabIndex={-1} role="status" className="flex min-w-0 flex-col gap-1 outline-none" data-number-value={answer.value ?? ''}>
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className={`${isLarge ? 'text-xl' : 'text-label'} font-semibold wrap-anywhere`} dir="auto">{amount ?? t('specs.terms.map.value.none')}</span>
-        <span className="text-label-sm text-muted-foreground">{month ? t('specs.terms.map.value.month', { month: monthWords(month) }) : t('specs.terms.map.value.all')}</span>
+        <span className="text-label-sm text-muted-foreground">{days ? t('specs.terms.map.value.month', { month: daysWords(days) }) : t('specs.terms.map.value.all')}</span>
       </p>
       {target && (
         <p className="text-label-sm" data-number-target={isThere === null ? 'unknown' : isThere ? 'reached' : 'missed'}>
@@ -72,7 +73,7 @@ export function NumberValue({ api, orgId, id, title, target, isLarge = false }: 
           {t('specs.terms.map.target.wanted', { target: target.text })}
         </p>
       )}
-      {answer.notes.slice(0, MAX_NOTES).map((note) => <p key={note} className="text-label-sm text-muted-foreground wrap-anywhere" dir="auto">{note}</p>)}
+      {notesInWords(answer.notes, activeLanguage(), (key, values) => t(key, values)).slice(0, MAX_NOTES).map((note) => <p key={note} className="text-label-sm text-muted-foreground wrap-anywhere" dir="auto">{note}</p>)}
       {answer.sources.length > 0 && <p className="sr-only">{t('specs.terms.map.outOf', { sources: formatList(answer.sources) })}</p>}
     </div>
   )

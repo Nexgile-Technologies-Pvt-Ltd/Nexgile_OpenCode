@@ -57,6 +57,7 @@ export interface SayNoProps {
 }
 export function SayNo({ view, isOff, onSend }: SayNoProps) {
   const { t, language } = useTexts()
+  const id = useId()
   const reason = useNeeded('reason')
   const [bad, setBad] = useState<{ name: string; isUnclear: boolean } | null>(null)
   const written = useRef<Record<string, unknown>>({})
@@ -85,11 +86,11 @@ export function SayNo({ view, isOff, onSend }: SayNoProps) {
             {fields.map(([name]) => (
               <label key={name} className="min-w-0 text-label">
                 <span className="mb-1 block break-words text-secondary">{visible(nameOf([name], view.inputFields))}</span>
-                <Wanted value={shownOf(name) as string | number | boolean} isBad={bad?.name === name} onChange={(next) => (written.current[name] = next)} />
+                <Wanted value={shownOf(name) as string | number | boolean} problemId={bad?.name === name ? `${id}-problem` : undefined} onChange={(next) => (written.current[name] = next)} />
               </label>
             ))}
           </div>
-          {bad && <p className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('inbox.field.unclear')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
+          {bad && <p id={`${id}-problem`} className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('inbox.field.unclear')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
         </details>
       )}
       <Button type="submit" disabled={isOff}>
@@ -100,8 +101,9 @@ export function SayNo({ view, isOff, onSend }: SayNoProps) {
 }
 
 /** A value of the same kind as the one that is there. */
-function Wanted({ value, isBad, onChange }: { value: string | number | boolean; isBad: boolean; onChange(value: string | number | boolean): void }) {
+function Wanted({ value, problemId, onChange }: { value: string | number | boolean; /** Where it stands why it is wrong. */ problemId: string | undefined; onChange(value: string | number | boolean): void }) {
   const { t } = useTexts()
+  const wrong = { 'aria-invalid': problemId !== undefined, 'aria-describedby': problemId }
   if (typeof value === 'boolean')
     return (
       <select defaultValue={String(value)} onChange={(event) => onChange(event.target.value === 'true')} className={FIELD}>
@@ -109,6 +111,6 @@ function Wanted({ value, isBad, onChange }: { value: string | number | boolean; 
         <option value="false">{t('runs.no')}</option>
       </select>
     )
-  if (typeof value === 'number') return <input inputMode="decimal" defaultValue={String(value)} aria-invalid={isBad} onChange={(event) => onChange(event.target.value.trim() === '' ? Number.NaN : Number(event.target.value))} className={FIELD} />
-  return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} aria-invalid={isBad} onChange={(event) => onChange(event.target.value)} className={FIELD} />
+  if (typeof value === 'number') return <input inputMode="decimal" defaultValue={String(value)} {...wrong} onChange={(event) => onChange(event.target.value.trim() === '' ? Number.NaN : Number(event.target.value))} className={FIELD} />
+  return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} {...wrong} onChange={(event) => onChange(event.target.value)} className={FIELD} />
 }

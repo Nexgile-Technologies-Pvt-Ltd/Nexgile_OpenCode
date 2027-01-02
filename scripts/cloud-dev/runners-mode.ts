@@ -85,8 +85,6 @@ export function applyRunnersMode(input: Record<string, string>, docker: DockerHo
     RUNNER_PHONES_ON_TRIAL: 'made-up',
     // A deleted workspace's volume goes at once: each holds about 0.4 GB, so the browser tests would fill the disk in an hour
     WORKSPACE_VOLUME_RETENTION_DAYS: '0',
-    // The runners of one machine share a user id, and the kernel counts the processes of all of them against the cap of each
-    RUNNERS_ON_ONE_HOST: '12',
   }
   for (const [key, value] of Object.entries(defaults)) if (!env[key]) env[key] = value
 

@@ -68,7 +68,7 @@ export function OneConnection({ area, me, name, all, above, list }: OneConnectio
   }
   if (!mayConnect(area)) {
     return (
-      <ReadPage {...shared}>
+      <ReadPage {...shared} me={me}>
         {(data) => withAccount(data, <Settings area={area} name={name} data={data} now={null} />)}
       </ReadPage>
     )

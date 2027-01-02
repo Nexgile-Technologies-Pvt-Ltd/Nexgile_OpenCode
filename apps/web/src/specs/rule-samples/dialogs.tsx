@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, RULE_SAMPLE_LIMITS, type RuleSample, type RuleSamplePlan } from '@nexgile/platform-client'
 import { formatNumber, formatPercent } from '../../format'
+import { useOpened, writtenMeanwhile } from '../../shell/opened'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { Loaded } from '../../settings/components/use-loaded'
@@ -210,13 +211,24 @@ export function PeopleDialog({ client, params, sample, onClose, onStale, onSaved
   const { state: areas, reload } = useAreas(client, params.orgId, params.projectId, true)
   const { busy, problem, send } = useSendOf(sampleProblem, onStale)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(sample.people.filter((p) => p.mayGrade).map((p) => p.id)))
+  const { opened, heard } = useOpened({ personIds: [...chosen] })
   const [isOutside, setOutside] = useState(chosen.size === 0)
   const [touched, setTouched] = useState(false)
   const who = touched ? peopleFault(chosen, isOutside) : null
   const save = () => {
     setTouched(true)
     if (peopleFault(chosen, isOutside)) return void document.getElementById(`${id}-people`)?.focus()
-    void send(async () => onSaved(await client.call('specs.ruleSamples.update', { params: { ...params, sampleId: sample.id }, body: { personIds: isOutside ? [] : [...chosen] } })))
+    void send(async () => {
+      try {
+        // whom somebody else put in or took out meanwhile, stays so
+        onSaved(await client.call('specs.ruleSamples.update', { params: { ...params, sampleId: sample.id }, body: { personIds: isOutside ? [] : [...chosen], was: opened } }))
+      } catch (error) {
+        // together it would be too many: the list shows all of them, and the person chooses
+        const now = (writtenMeanwhile(error) as { personIds?: string[] } | null)?.personIds
+        if (heard(error) && now) setChosen(new Set([...chosen, ...now]))
+        throw error
+      }
+    })
   }
   return (
     <SettingsDialog

@@ -5,6 +5,7 @@ import type { Graph, GraphBox, GraphEntry, GraphKind, GraphLine, GroupBy } from 
 import type { IconName } from '@nexgile/agent-picture/map'
 import { written } from '@nexgile/agent-spec/signs'
 import { COMPANY_MAP_OWNER_GONE as GONE } from '@nexgile/platform-client'
+import { unitInWords } from '@nexgile/shared/databases/answer-words'
 import { activeLanguage, formatList, numberFormat, startSentence } from '../../format'
 import type { GraphState } from './address'
 
@@ -17,6 +18,8 @@ export const kindWord = (t: TFunction, kind: GraphKind): string => t(`companyMap
 export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving' | 'proposed'>): string => t(`companyMap.state.${state === 'approved' ? (of?.leaving ? 'leaving' : of?.proposed ? 'proposed' : state) : state}`)
 /** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
 export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
+/** What a number is counted in. */
+export const unitWord = (unit: string): string => written(unitInWords(unit, activeLanguage()))
 const FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
 /** A name in a line of several. One that is written from right to left would take the number behind it to its other side ("متجر, 2 links"), so it stands by itself. */
 export const among = (name: string): string => (FROM_RIGHT.test(name) ? `\u2068${name}\u2069` : name)

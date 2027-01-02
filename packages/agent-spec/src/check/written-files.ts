@@ -45,10 +45,11 @@ export class WrittenFiles {
   /** Runs after every place was seen. */
   check(): void {
     const templates = new Map(Object.entries(this.known.pkg.templates).map(([id, words]) => [id, this.template(id, words)]))
-    for (const [id, { problems }] of templates) {
+    for (const [id, { problems, along }] of templates) {
       for (const { where, message } of problems) {
         this.add({ code: 'TEMPLATE_BROKEN', file: filePath('templates', id), path: [], message: `${where === '' ? '' : `In “${where}”: `}${message}`, fix: `Open ${filePath('templates', id)} in ${PROGRAMS[kindOfTemplate(id)!]}, correct it there and save it.` })
       }
+      for (const { message, fix } of along()) this.add({ code: 'GOES_ALONG', file: filePath('templates', id), path: [], message, fix })
     }
     const used = new Set<string>()
     for (const workflow of Object.values(this.known.pkg.workflows)) {

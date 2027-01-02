@@ -7,7 +7,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import ownPaths, { dirname, join, resolve, sep } from 'node:path'
 import { StoreError } from './errors.ts'
 
 export interface ObjectStore {
@@ -82,6 +82,18 @@ async function syncNames(folder: string): Promise<void> {
   }
 }
 
+/**
+ * The folders whose names have to be on the disk for a file in `folder`: this one, and those above it up to the one that was there before. `made` is the first
+ * folder that `mkdir` has made, in its own words: Windows can say it in the long form, `\\?\D:\objects`. The way up ends at the top of the disk in any case.
+ */
+export function foldersWithNames(folder: string, made: string | undefined, { dirname, toNamespacedPath }: Pick<typeof ownPaths, 'dirname' | 'toNamespacedPath'> = ownPaths): string[] {
+  const folders = [folder]
+  if (made === undefined) return folders
+  const before = toNamespacedPath(dirname(made))
+  for (let at = folder; toNamespacedPath(at) !== before && dirname(at) !== at; folders.push(at)) at = dirname(at)
+  return folders
+}
+
 /** In the folder of the values: the files that are being written. No key begins with a dot, so nobody finds one as a value. */
 export const MAKING_FOLDER = '.making'
 const TIDY_MS = 60 * 60_000
@@ -136,11 +148,7 @@ export class FolderObjects implements ObjectStore {
       }
       await rename(making, path)
       // a loss of power takes away a name that only the memory knows, also that of a new folder, and the bytes with it
-      const top = made === undefined ? dirname(path) : dirname(made)
-      for (let folder = dirname(path); ; folder = dirname(folder)) {
-        await this.keepNames(folder)
-        if (folder === top) break
-      }
+      for (const folder of foldersWithNames(dirname(path), made)) await this.keepNames(folder)
     } catch (err) {
       await rm(making, { force: true }).catch(() => {})
       throw err

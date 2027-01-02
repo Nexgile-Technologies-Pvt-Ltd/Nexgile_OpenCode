@@ -112,7 +112,7 @@ export default function Proposal({ entry, ahead, editing, mayAsk, mayApprove, so
       )}
       {mayApprove && (
         <Decisions
-          ref={decisions} key={`decide ${key} ${shown.revision}`} entry={shown} sending={sending} calls={calls} client={client} orgId={orgId} roles={[]} may={{ write: false, approve: true }} sure={sure} small={{ ...(onChange && { change: { says: t('companyMap.graph.decide.changeFirst'), open: onChange } }) }}
+          ref={decisions} key={`decide ${key} ${shown.revision}`} entry={shown} sending={sending} calls={calls} client={client} orgId={orgId} roles={[]} formOf={null} may={{ write: false, approve: true }} sure={sure} small={{ ...(onChange && { change: { says: t('companyMap.graph.decide.changeFirst'), open: onChange } }) }}
           onDecide={(body) => void decide(body)} onChange={() => undefined} onLater={onLater}
         />
       )}

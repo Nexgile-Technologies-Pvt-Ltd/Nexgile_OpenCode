@@ -9,7 +9,9 @@ import { costWords } from '../agent/model'
 import { usePress } from '../compare-systems/parts'
 import { WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useOpened, writtenMeanwhile } from '../../shell/opened'
 import { bodyOf, formOf, formProblems, forksProblem, lostBy, startable, type ForkForm, type NamedFork } from './model'
 
 /** The form, apart from its state (unit tests render it with `react-dom/server`). */
@@ -64,11 +66,20 @@ export function ForkFields({ form, data, busy, tried, onChange }: { form: ForkFo
   )
 }
 
+type ForksSeen = NonNullable<SetForksBody['was']>
+
 export function EditForksDialog({ data, onSave, onClose }: { data: ProductForks; onSave(body: SetForksBody): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
+  const opened = useOpened(() => ({ baseId: data.base?.id ?? null, forks: data.forks.map((f) => ({ repositoryId: f.repository.id, name: f.name })) }))
   const [form, setForm] = useState(() => formOf(data))
   const [tried, setTried] = useState(false)
-  const { busy, problem, press } = usePress(() => {}, forksProblem)
+  const [theirs, setTheirs] = useState<Partial<ForksSeen> | null>(null)
+  const { busy, problem, press } = usePress(() => {}, (error) => {
+    const now = writtenMeanwhile(error)
+    setTheirs(now)
+    return now ? CHANGED_MEANWHILE : forksProblem(error)
+  })
+  const repository = (id: string | null) => data.repositories.find((r) => r.id === id)?.fullName ?? t('specs.forks.edit.noBase')
   const fields = useRef<HTMLDivElement>(null)
   return (
     <SettingsDialog
@@ -81,7 +92,7 @@ export function EditForksDialog({ data, onSave, onClose }: { data: ProductForks;
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (formProblems(form).size === 0) return void press(() => onSave(bodyOf(form)))
+        if (formProblems(form).size === 0) return void press(() => opened.send((was) => onSave({ ...bodyOf(form), was })))
         // the first name that is wrong, once it says so
         requestAnimationFrame(() => fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       }}
@@ -96,6 +107,14 @@ export function EditForksDialog({ data, onSave, onClose }: { data: ProductForks;
         <ForkFields form={form} data={data} busy={busy} tried={tried} onChange={setForm} />
       </div>
       <SpecsProblemNotice problem={problem} />
+      {theirs && (
+        <BothChanged
+          fields={[
+            theirs.baseId !== undefined && [t('specs.forks.edit.base'), repository(theirs.baseId)],
+            theirs.forks !== undefined && [t('specs.forks.edit.forks'), theirs.forks.map((f) => `${f.name} (${repository(f.repositoryId)})`).join(', ') || t('specs.meanwhile.empty')],
+          ]}
+        />
+      )}
     </SettingsDialog>
   )
 }

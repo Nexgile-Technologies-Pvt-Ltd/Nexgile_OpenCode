@@ -1,0 +1,9 @@
+id: fiscal-year
+title: Fiscal year
+description: The twelve months by which we count, from the first of October to the end of September.
+also: [business year, FY]
+business_year: { begins_in: 10, called_after: end }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

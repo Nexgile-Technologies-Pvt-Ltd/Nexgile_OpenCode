@@ -69,6 +69,15 @@ Digits in full width, and those of Arabic, Persian, Hindi, Bengali and Thai keyb
 number or a code. An email or web address that is written in full-width letters is the plain address
 (`packages/ui/src/lib/usual-digits.ts`). A name or a text stays as it was written.
 
+## Numbers
+
+A number can be typed with a comma or a point: "2,50" and "2.50" are the same amount, and "1 000" and "1'000" are a
+thousand. "1,500" is a thousand and a half in one language and one and a half in another, so an amount asks which one is
+meant. What is typed stays as it is until it is saved, also what
+is no number. So no form uses the browser's own field for a number (`type="number"`), which in an English Chrome makes 250
+of "2,50" and elsewhere hands on nothing: `packages/ui/src/lib/typed-number.ts` reads the text, and
+`scripts/__tests__/number-fields.test.ts` is red for a new one.
+
 ## Keyboards that are not American
 
 A shortcut of a letter goes by the letter on the key: on a French keyboard Ctrl+A is where "A" is printed. On a keyboard of

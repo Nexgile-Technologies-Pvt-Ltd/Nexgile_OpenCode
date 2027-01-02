@@ -6,6 +6,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PERSONAL_DATA_REASON_MAX_CHARS, type KnowledgePersonalData, type PersonalDataCount, type PersonalDataKind } from '@nexgile/platform-client'
+import { formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { LoadingStatus } from '../../../shell/LoadingState'
@@ -108,7 +109,7 @@ export function DecideForAllDialog({ line, orgId, entries, locale, onClose, onDe
         <>
           <SecondaryButton onClick={onClose} disabled={isBusy}>{t('specs.knowledge.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={isBusy || how === null || possible(how) === 0} data-knowledge-decide-all="">
-            {work ? t('specs.knowledge.adding.decide.working', { now: work.done, count: work.of }) : t('specs.knowledge.adding.decide.go', { count: how === null ? files.length : possible(how) })}
+            {work ? t('specs.knowledge.adding.decide.working', { now: formatNumber(work.done), count: work.of }) : t('specs.knowledge.adding.decide.go', { count: how === null ? files.length : possible(how) })}
           </PrimaryButton>
         </>
       }

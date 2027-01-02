@@ -628,7 +628,7 @@ export const knowledgeBaseRoutes = [
     summary: 'The file of a document as somebody gave it, to be saved. For whoever searches in the base and may read this document.',
     params: BasePath,
     query: ofDocument,
-    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name', type: 'application/octet-stream' },
     errors: ['conflict'],
     async handle(ctx) {
       const file: FileRow | null = await asked(ctx.runtime.bases.file(...at(ctx), ctx.query.name, ctx.query.version))

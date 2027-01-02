@@ -43,8 +43,8 @@ beforeAll(async () => {
     'number/sold': { title: 'Sold', object: 'daily', formula: 'sum(total)', unit: 'EUR', day: 'sold_on' },
   } })
   app = a.x.w.app({ deps: { flags: a.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
-  env = dataEnv(app.deps)
-  expect((await app.call(a.admin, 'POST', `/api/v1/orgs/${a.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up', baseUrl: model.url })).status).toBe(201)
+  env = a.quiet(dataEnv(app.deps))
+  expect((await app.call(a.admin, 'POST', `/api/v1/orgs/${a.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up' })).status).toBe(201)
 }, 180_000)
 afterAll(async () => { model.close(); env?.sessions.close(); await a?.close() }, 60_000)
 beforeEach(async () => { model.reset(); await a.reset(); await a.sql`delete from company_map_asked` })
@@ -100,8 +100,14 @@ describe('without one word that counts', () => {
   })
 
   test('one that somebody stopped gives no answer, and where there is none the person is asked', async () => {
+    const [{ at }] = (await a.sql`select version_at as at from company_maps where org_id = ${a.x.A}`) as unknown as [{ at: Date }]
+    a.x.w.clock.now += 60_000
     await decide('word/fiscal-year', 'stop')
-    try { expect(await messageOf()).toMatch(/"Fiscal year" gives no answer now|The map does not say when the business year of the company begins/) } finally { await a.approve('word/fiscal-year') }
+    try {
+      expect(await messageOf()).toContain("The map does not say when the business year of the company begins, so nobody knows these days. Ask the person from when to when it goes, and write its days then, such as '2025-10 to 2026-09'.")
+      // whoever tries the map as it was before counts as it was said then
+      expect((await a.ask(REFUSED, { mapAt: at.toISOString() })).answer?.rows).toEqual([[soldIn('2026-10-01', '2026-12-30')]])
+    } finally { await a.approve('word/fiscal-year') }
   })
 })
 

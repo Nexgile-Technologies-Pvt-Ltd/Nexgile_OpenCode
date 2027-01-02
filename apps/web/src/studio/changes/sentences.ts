@@ -285,6 +285,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['object.questions.rows', { as: v.rowsOfRole }],
   ['object_field.agents_may', { as: v.rights }],
   ...all('object_field.written', { as: v.word('writtenDay') }),
+  ...all('number.tax object_field.tax', { as: v.word('tax') }),
   ['object_field.value_words', { as: v.wordOfValues }],
   ['object_field', { as: v.dataType }],
   ['read', { facts: { connection: inside('connection', v.plain) } }],

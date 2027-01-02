@@ -148,13 +148,16 @@ describe('a conversation on a page', () => {
   test('does not read again for a state that says nothing new', async () => {
     const page = made({ messages: turn(1, { state: 'waits', parts: [approval({ id: 'a1' })] }), events: 2 })
     await until(() => page.talk.get().at !== null)
-    const state = { type: 'state', turn: 1, state: 'waits', asks: [{ kind: 'approval', id: 'a1', role: 'employee', said: 0, isStandInAsked: false }] }
+    const state = { type: 'state', turn: 1, state: 'waits', asks: [{ kind: 'approval', id: 'a1', role: 'employee', said: 0, isStandInAsked: false, isUnreached: false }] }
     await page.tells(state)
     await Bun.sleep(40)
     expect(page.asked).toHaveLength(1)
     // one of two people has said yes
     await page.tells({ ...state, asks: [{ ...state.asks[0], said: 1 }] })
     await until(() => page.asked.length === 2)
+    // no email about it has reached anybody
+    await page.tells({ ...state, asks: [{ ...state.asks[0], isUnreached: true }] })
+    await until(() => page.asked.length === 3)
   })
 
   test('shows what was added at another place, until a message has taken it along', async () => {

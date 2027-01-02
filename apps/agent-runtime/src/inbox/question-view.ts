@@ -3,11 +3,12 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { askedIn, stepDue } from '@nexgile/agent-runtime/people'
 import type { AnswerTimes } from '@nexgile/agent-runtime/work-time'
 import { ANSWER_CLOCKS, type AnswerClock } from '@nexgile/agent-spec/schema'
-import { askedOnComputer, connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
+import { askedOnComputer, connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listNotReached, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
+import { NotReached, notReachedView } from './not-reached.ts'
 import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { atTheirPlaces, sentencesOfQuestion, SentencesView } from './sentences-view.ts'
@@ -44,7 +45,11 @@ export const QuestionView = z.object({
   files: z.array(File),
   role: z.string().nullable(),
   standIn: z.string().nullable(),
+  /** Those who were asked and whom no email about it reaches, while it is open. */
+  notReached: z.array(NotReached),
   standInAskedAt: Time.nullable(),
+  /** The stand-in was asked before the deadline, because too few of those who are asked first were here. */
+  passedOn: z.boolean(),
   /** The persons who are asked in place of a role. */
   to: z.array(z.string()),
   /** People outside the company who were asked too. The first answer that fits counts, whoever gives it, unless `outsideRule` wants several of them. Empty while the values are not `shown`. */
@@ -90,7 +95,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     if (!run || !facts) return null
     return {
       row: asOf(kept, clock.now(), (way) => runtime.questions.times(area, way ?? undefined)), person, run: await runOf(tx, run, person), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
-      names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, valuesDeleted: facts.valuesDeleted, connects: await connectionAskedFor(tx, id), computer: await askedOnComputer(tx, { runId: kept.runId, questionId: id }),
+      names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, notReached: kept.state === 'open' ? notReachedView(await listNotReached(tx, id), personId) : [], valuesDeleted: facts.valuesDeleted, connects: await connectionAskedFor(tx, id), computer: await askedOnComputer(tx, { runId: kept.runId, questionId: id }),
     }
   }, 'inbox.question')
   if (!found) return null
@@ -118,8 +123,9 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     id, state: row.state, values, title: shows || values === 'other_person' ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
     answer, answeredBy, answeredIn: row.answeredIn,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
-    role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
+    role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
     outside, outsideRule,
+    notReached: isOpen ? found.notReached : [],
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
     connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null,
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,

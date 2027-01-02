@@ -14,7 +14,7 @@ export interface ClientOptions {
   title: string
   /** `https://acme.my.salesforce.com`, without a slash at the end. */
   base: string
-  around: Pick<Around, 'fetch' | 'now'>
+  around: Pick<Around, 'fetch' | 'now' | 'day'>
   signIn(refused: boolean): Promise<Record<string, string>>
   /** What the system says when it does not answer, in our words. Null: it is an answer all the same. */
   failure(said: Said): SqlFailure | null
@@ -39,10 +39,15 @@ export class Client {
   private readonly caller: Caller
 
   constructor(private readonly options: ClientOptions) {
-    const { title, base, around: { fetch, now }, signIn, mayPass, isSignedOut, read = (text, asJson) => asJson(text) } = options
+    const { title, base, around: { fetch, now, day }, signIn, mayPass, isSignedOut, read = (text, asJson) => asJson(text) } = options
     this.caller = new Caller({
       base, title, now, signIn, ...(mayPass && { mayPass }), ...(isSignedOut && { isSignedOut }),
-      fetch,
+      fetch: day === undefined ? fetch : async (input, init) => {
+        await day.begin()
+        const answer = await fetch(input, init)
+        day.said(answer.headers)
+        return answer
+      },
       read: (text: string) => {
         this.bytes += text.length
         // an amount has more digits than a number of this language holds

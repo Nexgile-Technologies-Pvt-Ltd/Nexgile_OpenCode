@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
+import { type Absence, cardsAnew, isGivenOn, putAbsence, type SaidAway, takeAbsences, todayIn } from './away.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
@@ -95,19 +96,28 @@ export interface PersonRow {
  * the service had closed is back with all roles that were given by hand.
  */
 export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; /** In the directory of Microsoft Entra: `<tenant>/<object>`. */ directoryId?: string | null; at: Date }): Promise<PersonRow> {
-  // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
-  // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
-  await sqlOf(tx)`
-    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
-    on conflict do nothing`
-  const [row] = await sqlOf(tx)<PersonRow>`
-    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
-    on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
-      email_since = case when lower(people.email) is distinct from lower(excluded.email) then excluded.email_since else people.email_since end,
-      directory_id = coalesce(${person.directoryId ?? null}, people.directory_id),
-      deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
-    returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
-  return row!
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const { id, issuer, subject, email, name, directoryId = null, at } = person
+  const known = async (): Promise<PersonRow | undefined> =>
+    (await sql<PersonRow>`
+      update people set name = ${name}, last_seen_at = ${at}, directory_id = coalesce(${directoryId}::text, directory_id),
+        email = ${email}, email_since = case when lower(email) is distinct from lower(${email}::text) then ${at}::timestamptz else email_since end,
+        deactivated_at = case when closed_by_service then null else deactivated_at end, closed_by_service = false
+      where issuer = ${issuer} and subject = ${subject}
+      returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`)[0]
+  const make = (orNot: SqlFragment) => sql`
+    insert into people (id, issuer, subject, email, email_since, name, directory_id, created_at, last_seen_at)
+    values (${id}, ${issuer}, ${subject}, ${email}, ${at}, ${name}, ${directoryId}, ${at}, ${at}) ${orNot}`
+  const before = await known()
+  if (before) return before
+  // Whoever comes for the first time in two transactions at once: the second one waits here for the first, and finds them then. It is not done with one
+  // `on conflict (issuer, subject) do update`: while somebody else changes the row, PostgreSQL can miss it there, and then the rule of the id refuses them
+  await make(part`on conflict do nothing`)
+  const now = await known()
+  if (now) return now
+  // the id belongs to somebody else, and the database says so
+  await make(part``)
+  return (await known())!
 }
 
 /**
@@ -215,11 +225,38 @@ export async function keepTour(tx: AdminTx, { personId, tour, step, address, qui
     on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
 }
 
-/** What a person may do in every area: one of the five roles, or one that packages name. */
-export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: string }>> {
+/** What a person may do in every area at this moment: one of the five roles, or one that packages name. One whose last day is over counts no more, also before it is taken. */
+export async function rolesInAreas(tx: AdminTx, personId: string, now: Date): Promise<Array<{ area: string; areaName: string; role: string }>> {
   return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`
     select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
-    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
+    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} order by 1, 3`)
+}
+
+/** Where this person is away or will be, by area. */
+export async function absencesOf(tx: AdminTx, personId: string, now: Date): Promise<Map<string, Absence>> {
+  const rows = await sqlOf(tx)<Absence & { area: string }>`
+    select x.area_id as area, x.first_day::text as "firstDay", x.last_day::text as "lastDay", x.said_by as "saidBy", x.first_day <= ${todayIn(tx, now)} as "isNow" from absences x join areas a on a.id = x.area_id
+    where x.person_id = ${personId} and x.last_day >= ${todayIn(tx, now)}`
+  return new Map(rows.map(({ area, ...absence }) => [area, absence]))
+}
+
+/** The person says it themselves, for every area in which they have a role, in place of what was said before. The areas: in one where that day is over already, nothing is said. */
+export async function sayAwayEverywhere(tx: AdminTx, said: SaidAway): Promise<string[]> {
+  await sqlOf(tx)`delete from absences where person_id = ${said.personId}`
+  const areas = await putAbsence(tx, said)
+  await cardsAnew(tx, [said.personId], said.at)
+  return areas
+}
+
+/** And they are back. */
+export async function endAbsenceEverywhere(tx: AdminTx, personId: string, now: Date): Promise<string[]> {
+  return takeAbsences(tx, personId, now)
+}
+
+/** Where a role is still there whose last day is over. */
+export async function areasWithRolesOver(tx: AdminTx, now: Date): Promise<string[]> {
+  return (await sqlOf(tx)<{ area: string }>`
+    select distinct r.area_id as area from area_roles r join areas a on a.id = r.area_id where r.until_day is not null and r.until_day < ${todayIn(tx, now)} order by 1`).map(({ area }) => area)
 }
 
 /** A role that the settings give: through a group of the sign-in service (`group:<group>`), or an address (`email`). */
@@ -484,8 +521,8 @@ export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, a
 }
 
 /** Stops the whole Runtime: every area sees it. */
-export async function addRuntimeStop(tx: AdminTx, stop: { id: string; form: Stop['form']; reason: string; by: string; at: Date }): Promise<void> {
-  await sqlOf(tx)`insert into stops (id, area_id, covers, target, form, reason, set_by, set_at) values (${stop.id}, null, 'runtime', '', ${stop.form}, ${stop.reason}, ${stop.by}, ${stop.at})`
+export async function addRuntimeStop(tx: AdminTx, stop: { id: string; form: Stop['form']; reason: string; by: string; at: Date; until?: Date | null }): Promise<void> {
+  await sqlOf(tx)`insert into stops (id, area_id, covers, target, form, reason, set_by, set_at, until) values (${stop.id}, null, 'runtime', '', ${stop.form}, ${stop.reason}, ${stop.by}, ${stop.at}, ${stop.until ?? null})`
 }
 
 export async function endRuntimeStop(tx: AdminTx, stopId: string, end: { by: string; reason: string; at: Date }): Promise<boolean> {
@@ -494,7 +531,7 @@ export async function endRuntimeStop(tx: AdminTx, stopId: string, end: { by: str
 
 export async function listRuntimeStops(tx: AdminTx): Promise<StopRow[]> {
   return all(await sqlOf(tx)<StopRow>`
-    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason", until, planned_id as "plannedId"
     from stops where area_id is null and ended_at is null order by set_at, id`)
 }
 
@@ -504,16 +541,34 @@ export async function remindRuntimeStop(tx: AdminTx, stopId: string, at: Date): 
 
 /**
  * The areas in which a stop has something to do now, so that the program looks only at those: runs to end, runs that have to hear that a stop
- * is over, a stop whose runs are over, a stop that nobody was reminded of since `remindBefore`, and any stop while a workbench has a box.
+ * is over, a stop whose runs are over, a stop that nobody was reminded of since `remindBefore`, a case that goes on in another way, and any stop while a workbench has a box.
  */
-export async function areasWithStops(tx: AdminTx, remindBefore: Date): Promise<string[]> {
+export async function areasWithStops(tx: AdminTx, remindBefore: Date, now: Date): Promise<string[]> {
   return all(await sqlOf(tx)<{ id: string }>`
     select a.id from areas a
-    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers in ('run', 'release') or (s.reminded_at is null and s.set_at <= ${remindBefore})))
+    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers in ('run', 'release') or (s.reminded_at is null and s.until is null and s.set_at <= ${remindBefore})))
       or exists (select 1 from stopped_runs w join stops s on s.id = w.stop_id where w.area_id = a.id and w.told_at is null and s.ended_at is not null)
+      or exists (select 1 from stops s where s.area_id = a.id and s.old_releases is not null)
+      or exists (select 1 from held_runs h where h.area_id = a.id and h.next_at <= ${now})
       or (exists (select 1 from workbenches b where b.area_id = a.id and b.ended_at is null and b.box is not null)
         and exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null))
     order by a.id`).map((row) => row.id)
+}
+
+/** The areas in which a run waits at a stop now. */
+export async function areasWithStoppedRuns(tx: AdminTx): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select distinct area_id as id from stopped_runs where told_at is null order by area_id`).map((row) => row.id)
+}
+
+/**
+ * The areas in which a pause is over by itself, or a planned one begins or is over, so that the program looks only at those. Another time zone of an area moves its plans.
+ */
+export async function areasWithPausesDue(tx: AdminTx, now: Date): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`
+    select distinct area_id as id from stops where area_id is not null and ended_at is null and until <= ${now}
+    union
+    select p.area_id from planned_pauses p join areas a on a.id = p.area_id where a.closed_at is null and (p.next_at <= ${now} or p.time_zone <> a.time_zone)
+    order by id`).map((row) => row.id)
 }
 
 /**

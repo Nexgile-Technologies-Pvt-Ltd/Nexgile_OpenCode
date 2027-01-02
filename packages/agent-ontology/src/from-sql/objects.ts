@@ -4,6 +4,7 @@ import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
+import { taxesIn } from '../columns/tax.ts'
 import { codesIn, type CodeWord } from './codes.ts'
 import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
@@ -122,6 +123,9 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     const other = fieldNames.get(currency)
     if (field?.type === 'string' && field.format === 'decimal' && other !== undefined) field.currency_field = other
   }
+  const ofColumn = new Map([...fieldNames].map(([column, name]) => [name, column]))
+  const { taxes, guess: ofTax } = taxesIn(fields, (name) => ofColumn.get(name) ?? name)
+  for (const [name, tax] of Object.entries(taxes)) fields[name]!.tax = tax
   const keyFields = key?.columns.map((column) => fieldNames.get(column)).filter((name) => name !== undefined) ?? []
   const hasKey = key !== null && keyFields.length === key.columns.length
   if (!hasKey) open.push({ kind: 'question', code: 'no_key', field: 'key', risk: 'high', text: `"${place}" has no key. Which fields together make one row different from all others?` })
@@ -137,6 +141,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
   const noticed = noticedIn(table, fieldNames)
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
+  if (ofTax !== null) open.push({ kind: 'guess', code: 'tax', field: 'fields', risk: 'middle', ...ofTax })
   const days = writtenDaysIn(table, fieldNames)
   if (days !== null) open.push({ kind: 'warning', code: 'written_days', field: 'fields', risk: 'low', text: days })
   if (ask !== undefined) {

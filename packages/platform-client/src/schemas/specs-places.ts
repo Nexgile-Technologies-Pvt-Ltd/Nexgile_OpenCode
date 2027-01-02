@@ -177,11 +177,14 @@ export type AddPlacesBody = z.infer<typeof AddPlacesBody>
 export const ChangePlacesBody = z
   .strictObject({
     word: line(PLACE_LIMITS.wordChars).nullable().optional(),
+    /** As in `RenamePlaceBody`: the word that the person saw. */
+    was: z.strictObject({ word: z.string().max(1000).nullable() }).optional(),
     group: z.strictObject({ places: ids(PLACE_LIMITS.places), name: Group.nullable() }).optional(),
   })
   .refine((b) => b.word !== undefined || b.group !== undefined, { message: 'names nothing to change' })
 export type ChangePlacesBody = z.infer<typeof ChangePlacesBody>
-export const RenamePlaceBody = z.strictObject({ name: Name })
+/** `was`: what the person saw. When somebody else gave another name since, nothing changes: 409 `conflict` with the reason `changed_meanwhile` and the name of `now`. */
+export const RenamePlaceBody = z.strictObject({ name: Name, was: z.strictObject({ name: z.string().max(1000) }).optional() })
 export type RenamePlaceBody = z.infer<typeof RenamePlaceBody>
 
 /** Every one of `features` gets the state in every one of `places`. */

@@ -74,25 +74,28 @@ export function CopyButton({ words, label, copiedLabel, codeOf, isPrimary = fals
  * Words that show in the live example while they are typed, and are saved when the field is left or with Enter. Escape brings back
  * what is saved. What somebody else changes meanwhile does not take away what is typed.
  */
-export function WordsField({ label, hint, value, placeholder, maxLength, error, onType, onDone, area = false, ...data }: {
+export function WordsField({ label, hint, value, stored = value, placeholder, maxLength, error, onType, onDone, area = false, ...data }: {
   label: string
   hint?: string
   /** As it is saved, or was typed last. */
   value: string
+  /** As it is saved, where `value` may be something that was refused. */
+  stored?: string
   placeholder?: string
   maxLength: number
   error?: string | null
   onType?(typed: string): void
-  /** The field was left with something else in it than before. */
-  onDone(typed: string): void
+  /** The field was left with something else in it than before; `from` is what was saved when the person began to type. */
+  onDone(typed: string, from: string): void
   area?: boolean
 } & Record<`data-${string}`, string>) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const before = useRef(value)
+  const from = useRef(stored)
   const done = () => {
     if (typed === null) return
-    if (typed !== before.current) onDone(typed)
+    if (typed !== before.current) onDone(typed, from.current)
     setTyped(null)
   }
   const props = {
@@ -104,10 +107,12 @@ export function WordsField({ label, hint, value, placeholder, maxLength, error, 
     autoComplete: 'off',
     'aria-invalid': error ? (true as const) : undefined,
     'aria-describedby': [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
-    onFocus: () => {
-      before.current = value
-    },
     onChange: (event: { target: { value: string } }) => {
+      // news of a colleague may change it until the first key, and not any more after it
+      if (typed === null) {
+        before.current = value
+        from.current = stored
+      }
       setTyped(event.target.value)
       onType?.(event.target.value)
     },
@@ -117,7 +122,6 @@ export function WordsField({ label, hint, value, placeholder, maxLength, error, 
       if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
         event.preventDefault()
         done()
-        before.current = typed ?? value
       } else if (event.key === 'Escape' && typed !== null) {
         event.stopPropagation()
         onType?.(before.current)

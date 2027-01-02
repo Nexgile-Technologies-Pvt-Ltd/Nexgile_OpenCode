@@ -24,6 +24,7 @@ const NOT_COUNTED: Readonly<Record<string, string>> = {
   quality_round_scores: OF_THE_CASE,
   quality_scores: OF_THE_CASE,
   read_pages: OF_THE_CASE,
+  recheck_runs: OF_THE_CASE,
   run_events: OF_THE_CASE,
   run_marks: OF_THE_CASE,
   workbench_repositories: OF_THE_CASE,

@@ -44,6 +44,7 @@ export const isOpen = (handover: SetupHandover, now: number) => handover.finishe
 /** What a step says of one colleague. `isDone`: the step is, whoever did it, so the link that still works stands for nothing that is left (QAL-1). */
 export function handedWords(handover: SetupHandover, now: number, isDone = false): Words {
   const state = handoverState(handover, now)
+  if (handover.notArrived && state === 'sent' && !isDone) return { key: 'web.setup.handed.notArrived', values: { email: handover.email } }
   return { key: `web.setup.handed.${isDone && (state === 'sent' || state === 'opened') ? 'notNeeded' : state}`, values: { email: handover.email, date: formatDate(handover.finishedAt ?? handover.expiresAt) } }
 }
 

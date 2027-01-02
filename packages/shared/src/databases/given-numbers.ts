@@ -112,7 +112,8 @@ const WORD_NUMBERS: Readonly<Record<string, number>> = {
   due: 2, tre: 3, quattro: 4, cinque: 5, sette: 7, otto: 8, nove: 9, dieci: 10, dodici: 12, venti: 20, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60, settanta: 70, ottanta: 80, novanta: 90,
   twee: 2, drie: 3, vijf: 5, zes: 6, zeven: 7, negen: 9, tien: 10, twaalf: 12, twintig: 20, dertig: 30, veertig: 40, vijftig: 50, zestig: 60, zeventig: 70, tachtig: 80, negentig: 90,
 };
-const TIMES: Readonly<Record<string, number>> = { hundred: 100, hundert: 100, cent: 100, cents: 100, honderd: 100, thousand: 1e3, tausend: 1e3, mille: 1e3, duizend: 1e3, million: 1e6, millionen: 1e6, millones: 1e6, billion: 1e9, milliarde: 1e9, milliarden: 1e9, milliard: 1e9, milliards: 1e9 };
+const TIMES: Readonly<Record<string, number>> = { hundred: 100, hundert: 100, cent: 100, cents: 100, honderd: 100, thousand: 1e3, tausend: 1e3, mille: 1e3, duizend: 1e3, million: 1e6, millionen: 1e6, millones: 1e6, billion: 1e9, milliarde: 1e9, milliarden: 1e9, milliard: 1e9, milliards: 1e9,
+  millón: 1e6, millon: 1e6, milione: 1e6, milioni: 1e6, milhão: 1e6, milhões: 1e6, miljoen: 1e6, miliardo: 1e9, miliardi: 1e9, miljard: 1e9, bilhão: 1e9, bilhões: 1e9 };
 /** What is English and a number somewhere else. "Due" is a word before a day, and "Elf" and "Acht" may begin a name. */
 const ALSO_A_WORD: ReadonlySet<string> = new Set(['due', 'tre', 'cent', 'cents', 'otto', 'nove', 'seize', 'quince', 'zes', 'dos', 'elf', 'sette']);
 const NUMBER_WORD = new RegExp(String.raw`(?<!\p{L})(?:${[...Object.keys(WORD_NUMBERS), ...Object.keys(TIMES)].sort((a, b) => b.length - a.length).join('|')})(?!\p{L})`, 'giu');
@@ -142,7 +143,7 @@ const romanOf = (text: string): number => [...text].reduce((sum, sign, at, all) 
 
 const SPACES = '\\u00a0\\u2007\\u2009\\u202f';
 const RUN = new RegExp(String.raw`\d(?:[\d.,'’_${SPACES}]| (?=\d{3}(?!\d)))*\d|\d`, 'gu');
-const TIMES_BEHIND = /^(?:\s?(?:(thousand|tausend|tsd\.?|mille|mila|mil|duizend|ألف|آلاف|الاف|हज़ार|हजार)|(million(?:en|s|es)?|millones|milioni|milhões|miljoen|مليون|ملايين|मिलियन|mio\.?|mill\.?|mn)|(billion(?:s)?|milliarden?|milliards?|miliardi|miljard|مليارات?|अरब|mrd\.?|mrds?\.?|bn))(?!\p{L})|\s?(k|K)(?![\p{L}])|\s?(M)(?![\p{L}])|\s?(B)(?![\p{L}])|\s?([万萬만])|\s?([億亿억])|\s?(लाख|lakhs?)(?![\p{L}\p{M}])|\s?(करोड़|crores?)(?![\p{L}\p{M}]))/iu;
+const TIMES_BEHIND = /^(?:\s?(?:(thousand|tausend|tsd\.?|mille|mila|mil|duizend|ألف|آلاف|الاف|हज़ार|हजार)|(million(?:en|s|es)?|mill[oó]n|millones|milion[ei]|milh(?:ão|ões)|miljoen|مليون|ملايين|मिलियन|mio\.?|mill\.?|mn)|(billion(?:s)?|milliarden?|milliards?|miliard[oi]|miljard|bilh(?:ão|ões)|مليارات?|अरब|mrd\.?|mrds?\.?|bn))(?!\p{L})|\s?(k|K)(?![\p{L}])|\s?(M)(?![\p{L}])|\s?(B)(?![\p{L}])|\s?([万萬만])|\s?([億亿억])|\s?(लाख|lakhs?)(?![\p{L}\p{M}])|\s?(करोड़|crores?)(?![\p{L}\p{M}]))/iu;
 const SHARE_BEHIND = /^\s?(?:%|percent(?:age points?)?|per cent|prozent(?:punkte?n?)?|pour cent|por ciento|procent|pp\b|‰)/iu;
 const OVER = /(?:(?<!\p{L})(?:over|more than|at least|above|just over|über|mehr als|mindestens|gut|plus de|más de|oltre|ruim|au moins)|[>≥])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*$/iu;
 const UNDER = /(?:(?<!\p{L})(?:under|less than|fewer than|at most|up to|below|almost|nearly|just under|unter|weniger als|höchstens|bis zu|knapp|fast|près de|presque|moins de|casi|menos de|bijna)|[<≤])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*$/iu;
@@ -276,7 +277,9 @@ export class GivenNumbers {
     if (!text) return this;
     this.name(text);
     // "5,000 euros" gives five thousand, and not five as well
-    for (const { ways } of numbersIn(daysOf(asItLooks(text)).rest.replace(ZONE, ' \u0000 ').replace(CLOCK, ' \u0000 '))) for (const { value } of ways.at(-1) ?? []) if (!without?.numbers.has(value)) this.number(value);
+    const found = numbersIn(daysOf(asItLooks(text)).rest.replace(ZONE, ' \u0000 ').replace(CLOCK, ' \u0000 '));
+    // whoever says "half a million" gives 500,000
+    for (const value of [...found.flatMap(({ ways }) => (ways.at(-1) ?? []).map((one) => one.value)), ...shortIn(found).flatMap(({ values }) => values)]) if (!without?.numbers.has(value)) this.number(value);
     return this;
   }
   /** How the work went, as the platform says it: "3.2 GB read", "1.2 s". Each number only with the word behind it, so nobody has 5 customers because 5 bytes were read. */
@@ -480,6 +483,31 @@ function numbersIn(whole: string): Found[] {
   for (const { 0: sign, index: at } of text.matchAll(/[\p{No}\p{Nl}]/gu)) add(at, sign, [[reading(Number.NaN, 1, 1)]]);
   return found;
 }
+/** What stands before a million and makes another number of it: "half a million", "drei viertel Millionen", "un cuarto de millón". */
+const PART_OF: ReadonlyArray<readonly [RegExp, number]> = [
+  [/(?<!\p{L})(?:(?:one|an?|eine?) and a half|anderthalb|eineinhalb|ein(?:e|en)? und eine halbe)[\s-]{1,3}$/iu, 1.5],
+  [/(?<!\p{L})(?:three quarters of an?|three[- ]quarter|drei ?viertel(?: einer)?|trois quarts? d(?:e |['’]un )|tres cuartos de(?: un)?|tre quarti di(?: un)?|três quartos de(?: um)?)[\s-]{0,3}$/iu, 0.75],
+  [/(?<!\p{L})(?:(?:an? )?quarter(?: of an?)?|(?:eine )?viertel|un quart d(?:e |['’]un )|un cuarto de(?: un)?|un quarto di(?: un)?|um quarto de(?: um)?)[\s-]{0,3}$/iu, 0.25],
+  [/(?<!\p{L})(?:half an?|(?:eine[rnms]? )?halbe[nr]?|(?:un )?demi|medio|mezzo|meio)[\s-]{1,3}$/iu, 0.5],
+];
+/** "un million et demi", "un millón y medio" */
+const HALF_MORE = /^\s(?:and a half|et demie?|y medio|e mezzo|e meio)(?!\p{L})/iu;
+/**
+ * The numbers from a thousand on that a text says with a word or a sign for the noughts: "1 million", "2,5 Mio.", "15k", "a hundred thousand", "half a million", "1万5千". `values`: the ways to read it, and
+ * for a part of a million also the whole one.
+ */
+export function writtenShort(text: string): Array<{ written: string; values: number[] }> {
+  // "B2B" and "X1K" are names
+  return shortIn(numbersIn(daysOf(asItLooks(text)).rest.replace(/(?<![\p{L}\p{N}])\p{Script=Latin}+[-_]?\d[\p{L}\p{N}_-]*/gu, ' ')));
+}
+const shortIn = (found: readonly Found[]): Array<{ written: string; values: number[] }> => found.flatMap(({ written, ways, before, behind }) => {
+  const values = (ways.at(-1) ?? []).map(({ value }) => value);
+  if (!/\p{L}/u.test(written) || /^[MDCLXVI]+$/.test(written) || !values.some((value) => value >= 1000)) return [];
+  for (const [pattern, part] of PART_OF) { const said = pattern.exec(before); if (said) return [{ written: said[0] + written, values: values.flatMap((value) => [value * part, value]) }]; }
+  const more = HALF_MORE.exec(behind);
+  // two millions and a half are 2.5 of them
+  return [more ? { written: written + more[0], values: values.flatMap((value) => [value + 10 ** (Math.floor(Math.log10(value) / 3) * 3) / 2, value]) } : { written, values }];
+});
 /** A number word that is another word here: "due on Monday", "Otto", "100 cents", "a million" stays one. */
 function isPlainWord(text: string, { at, word }: { at: number; word: string }): boolean {
   const small = word.toLowerCase();

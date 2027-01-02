@@ -13,6 +13,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
+import { useNumberInput } from '@nexgile/ui/typed-number'
 import { DangerButton, LOCKED, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
 import { folded, holdsWords } from '../../shell/find-words'
@@ -41,8 +42,11 @@ const EARLIER_KEYS: Record<EarlierApprovals, string> = {
   keep: 'specs.approvals.policy.earlier.keep',
 }
 
+/** A draft has no number (`NaN`) where nothing is entered. */
+const usePolicyNumber = (value: number | null, most: number, onChange: (value: number) => void) =>
+  useNumberInput({ value: value === null || Number.isNaN(value) ? undefined : value, onChange: (next) => onChange(next ?? Number.NaN), isWhole: true, least: 1, most })
+
 const toggled = <T extends string>(list: readonly T[], item: T, on: boolean): T[] => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item))
-const numberOf = (value: string) => (value === '' ? Number.NaN : Number(value))
 
 export interface PolicyFieldsProps {
   draft: PolicyDraft
@@ -438,21 +442,17 @@ function RequiredField({ value, onChange, busy, label, hint }: { value: number; 
   const { t } = useTranslation()
   const id = useId()
   const ok = Number.isInteger(value) && value >= APPROVAL_LIMITS.requiredMin && value <= APPROVAL_LIMITS.requiredMax
+  const { input } = usePolicyNumber(value, APPROVAL_LIMITS.requiredMax, onChange)
   const words = hint ?? (ok ? null : t(FAULT_KEYS.required, { min: APPROVAL_LIMITS.requiredMin, max: APPROVAL_LIMITS.requiredMax }))
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`${id}-required`} className="text-label-sm font-medium">{label}</label>
       <input
+        {...input}
         id={`${id}-required`}
-        type="number"
-        inputMode="numeric"
-        min={APPROVAL_LIMITS.requiredMin}
-        max={APPROVAL_LIMITS.requiredMax}
-        value={Number.isFinite(value) ? value : ''}
         disabled={busy}
         aria-invalid={ok ? undefined : true}
         aria-describedby={words ? `${id}-required-hint` : undefined}
-        onChange={(event) => onChange(numberOf(event.target.value))}
         className={`${FIELD} w-24 ${ok ? 'border-border' : 'border-destructive'}`}
         data-policy-required=""
       />
@@ -546,6 +546,7 @@ function StepRulesFields({ draft, onChange, busy }: { draft: PolicyDraft; onChan
   const id = useId()
   const reminded = draft.remindAfterDays !== null
   const ok = remindersOk(draft)
+  const days = usePolicyNumber(draft.remindAfterDays, APPROVAL_LIMITS.reminderDaysMax, (remindAfterDays) => onChange({ ...draft, remindAfterDays }))
   return (
     <fieldset className="flex flex-col gap-3" data-policy-step-rules="">
       <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.policy.stepRules')}</legend>
@@ -567,16 +568,11 @@ function StepRulesFields({ draft, onChange, busy }: { draft: PolicyDraft; onChan
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-days`} className="text-label-sm">{t('specs.approvals.policy.remindDays')}</label>
           <input
+            {...days.input}
             id={`${id}-days`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={APPROVAL_LIMITS.reminderDaysMax}
-            value={Number.isFinite(draft.remindAfterDays) ? draft.remindAfterDays! : ''}
             disabled={busy}
             aria-invalid={ok ? undefined : true}
             aria-describedby={ok ? undefined : `${id}-days-fault`}
-            onChange={(event) => onChange({ ...draft, remindAfterDays: numberOf(event.target.value) })}
             className={`${FIELD} w-24 ${ok ? 'border-border' : 'border-destructive'}`}
             data-policy-remind-days=""
           />

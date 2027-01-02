@@ -9,7 +9,9 @@ import type { TextKey } from '../../i18n/index.ts'
 import { useWasSignedOut } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { useTimes } from '../../runs/pages/useTimes.ts'
 import { canEnd, effectOf, stopCommand, type OpenStop, type StopTarget } from '../words.ts'
+import { NO_END, PauseEnd } from './PauseEnd.tsx'
 
 /** Whoever stops something does not wait long for an answer: there is a command on the server. */
 const LONGEST_MS = 8000
@@ -36,9 +38,14 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
   const target = targets[chosen] ?? targets[0]
   const form = canEnd(target) ? wanted : 'pause'
   const allowsReserve = target.covers === 'model' && mayAnswer
+  const { timeZone } = useTimes(undefined, undefined)
+  const [end, setEnd] = useState(NO_END)
+  const [tried, setTried] = useState(0)
+  const { until, isWrong } = form === 'pause' ? end : NO_END
 
-  const send = (reason: string): Promise<unknown> => client('stops.set', { params: { area }, body: { covers: target.covers, id: target.id, form, allowsReserve, reason } }, { timeoutMs: LONGEST_MS })
-  const hasArrived = (): boolean => stops.data?.stops.some((stop) => stop.by === me.id && stop.covers === target.covers && stop.id === target.id && stop.form === form && stop.allowsReserve === allowsReserve) ?? false
+  const send = (reason: string): Promise<unknown> => client('stops.set', { params: { area }, body: { covers: target.covers, id: target.id, form, allowsReserve, reason, until } }, { timeoutMs: LONGEST_MS })
+  const hasArrived = (): boolean =>
+    stops.data?.stops.some((stop) => stop.by === me.id && stop.covers === target.covers && stop.id === target.id && stop.form === form && stop.allowsReserve === allowsReserve && stop.until === until) ?? false
 
   return (
     <ReasonDialog
@@ -47,13 +54,21 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
       title={t('agents.stop.title', { what: target.name })}
       confirm={t('agents.stop.now')}
       reasonLabel={t('agents.stop.reason')}
+      isReady={() => {
+        setTried(tried + 1)
+        return !isWrong
+      }}
       send={send}
-      failed={(failure) => <NotStopped failure={failure} command={stopCommand(area, target, { form, allowsReserve, reason: failure.reason })} />}
+      failed={(failure) => <NotStopped failure={failure} command={stopCommand(area, target, { form, allowsReserve, until, reason: failure.reason })} />}
       refresh={() => void stops.refresh()}
       at={stops.at}
       hasArrived={hasArrived}
       said={() => `${t(`agents.stop.held.${form}`, { what: target.name })}.`}
-      onDone={onStopped}
+      onDone={() => {
+        setEnd(NO_END)
+        setTried(0)
+        onStopped()
+      }}
     >
       {targets.length > 1 && (
         <label className="block text-label">
@@ -78,6 +93,7 @@ export function StopButton({ area, me, targets, note, stops, onStopped }: StopBu
           ))}
         </fieldset>
       )}
+      {form === 'pause' && <PauseEnd first={null} timeZone={timeZone} tried={tried} onChange={setEnd} />}
       {target.covers === 'model' && (
         <label className="flex min-h-8 items-center gap-2 text-label pointer-coarse:min-h-11">
           <input type="checkbox" checked={mayAnswer} onChange={(event) => setMayAnswer(event.target.checked)} />

@@ -16,7 +16,7 @@ import {
   addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, ownIndexIsGone, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readParts, readSearchDocuments, sayHowOwnIndexIs,
   oneWritten, ownIndexIsMade, setOwnIndexState, settleTroubles, sizeOfVectors, startOwnIndexAnew, stateOfOwnIndex, type Store, takeOwnIndex, type ToWrite, type Written,
 } from '../store/index.ts'
-import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { SearchLog } from './indexer.ts'
 import { OwnFilesWay } from './own-files.ts'
 import type { OwnIndexPlace, OwnIndexPlaces } from './own-index.ts'
@@ -100,6 +100,8 @@ export interface OwnIndexNow extends OwnIndexCounts {
 export class OwnIndexWriter {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private bell = Promise.withResolvers<void>()
   private readonly where: WhereWaits
   private readonly heldMs: number
@@ -157,7 +159,7 @@ export class OwnIndexWriter {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoOwnIndexes(tx, this.holder), 'own_index.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoOwnIndexes(tx, this.holder), 'own_index.let_go'))
   }
   private async timed(areaId: string, signal: AbortSignal): Promise<void> {
     const begun = performance.now()
@@ -232,7 +234,7 @@ export class OwnIndexWriter {
   /** Written down first. Null: no document has a vector yet, or another program has just begun. */
   private async begin(areaId: string, base: string, place: OwnIndexPlace, { shelf, model }: { shelf: string; model: string }): Promise<string | null> {
     const { store, clock } = this.parts
-    return store.inArea(areaId, async (tx) => {
+    return this.had.take(areaId, store.inArea(areaId, async (tx) => {
       await lockOwnIndexesOf(tx, base)
       if ((await listOwnIndexes(tx, base)).some((row) => row.place === place.place && row.shelf === shelf && row.model === model && row.texts === place.texts)) return null
       const size = await sizeOfVectors(tx, { shelf, model })
@@ -242,14 +244,14 @@ export class OwnIndexWriter {
       const name = ownName(place, { area: areaId, base, chance: chance() })
       await addOwnIndex(tx, { id, base, shelf, connection: place.connection, place: place.place, whose: place.whose, name, model, size, texts: place.texts }, { holder: this.holder, at, until: new Date(at.getTime() + this.heldMs) })
       return id
-    }, 'own_index.begin')
+    }, 'own_index.begin'))
   }
 
   /** Works on an index as long as no other program does, and writes down how it went. */
   private async held(areaId: string, place: OwnIndexPlace, id: string, outer: AbortSignal, work: (row: OwnIndexRow, signal: AbortSignal) => Promise<void>): Promise<void> {
     const { store, clock, log } = this.parts
     const until = () => new Date(clock.now().getTime() + this.heldMs)
-    const row = await store.inArea(areaId, (tx) => takeOwnIndex(tx, id, { holder: this.holder, at: clock.now(), until: until() }), 'own_index.take')
+    const row = await this.had.take(areaId, store.inArea(areaId, (tx) => takeOwnIndex(tx, id, { holder: this.holder, at: clock.now(), until: until() }), 'own_index.take'))
     if (!row) return
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])

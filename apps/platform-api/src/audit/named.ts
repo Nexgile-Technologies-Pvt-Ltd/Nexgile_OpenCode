@@ -9,8 +9,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditNamed } from '@nexgile/platform-client'
+import { memberMay } from '../authz/own-roles.ts'
+import { READER } from '../specs/activity-about.ts'
 import { AUDIT_ACTIONS, isAuditAction } from './catalogue.ts'
-import { calledInSpecs, openProjects, untoldInSpecs } from './named-in-specs.ts'
+import { calledInSpecs, openProjects, untoldInSpecs, type OfAToken } from './named-in-specs.ts'
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** An entry can count hundreds of projects in its details. The page names the first of them. */
@@ -48,16 +50,19 @@ interface Found {
 }
 
 /** The names of before, and of what is gone, that the reader may see: those of Specs belong to a project that they may open. */
-export const calledBefore = (tx: OrgTx) => tx.fragment`org_id = ${tx.orgId} and (spec_project_id is null or spec_project_id in (${openProjects(tx)}))`
+export const calledBefore = (tx: OrgTx, token?: OfAToken) => tx.fragment`org_id = ${tx.orgId} and (spec_project_id is null or spec_project_id in (${openProjects(tx, token)}))`
 
 /** What people, groups, units and the things of Studio and Specs are called now: those with these ids, or all that the reader may see. What is in the bin is gone, and has its name. */
-export const calledNow = (tx: OrgTx, ids: readonly string[] | null) => tx.fragment`
+export const calledNow = (tx: OrgTx, ids: readonly string[] | null, token?: OfAToken) => tx.fragment`
       select x.id, x.name, false as is_gone, null::uuid as project_id, null::text as kind from (${calledInStudio(tx, ids)}) x
-      union all ${calledInSpecs(tx, ids)}`
+      union all ${calledInSpecs(tx, ids, token)}`
 
 const calledInStudio = (tx: OrgTx, ids: readonly string[] | null) => {
   const org = tx.orgId
   const these = ids === null ? tx.fragment`true` : tx.fragment`x.id = any(${`{${ids.join(',')}}`}::uuid[])`
+  // of what is not approved in the app store only its author and whoever decides about it know (studio/store/service.ts, studio/given/service.ts): nobody, for a service token
+  const decides = tx.fragment`exists (select 1 from memberships m where m.org_id = ${org} and m.user_id = ${READER(tx)} and ${memberMay(tx, 'studio.store.approve')})`
+  const inItsUnit = tx.fragment`(x.unit_id is null or exists (select 1 from org_unit_rights(${org}, ${READER(tx)}) r where r.unit_id = x.unit_id and r.may >= 3))`
   return tx.fragment`
       select x.id, x.display_name as name from users x where ${ids === null ? tx.fragment`x.id in (select m.user_id from memberships m where m.org_id = ${org})` : these}
       union all select x.id, x.name::text from org_groups x where x.org_id = ${org} and ${these}
@@ -77,19 +82,19 @@ const calledInStudio = (tx: OrgTx, ids: readonly string[] | null) => {
       union all select x.id, coalesce((select v.title from studio_text_versions v where v.org_id = x.org_id and v.text_id = x.id order by (v.state = 'open') desc, v.version desc limit 1), x.name) from studio_texts x where x.org_id = ${org} and ${these}
       union all select x.id, coalesce((select v.title from studio_decision_table_versions v where v.org_id = x.org_id and v.table_id = x.id order by (v.state = 'open') desc, v.version desc limit 1), x.name) from studio_decision_tables x where x.org_id = ${org} and ${these}
       union all select x.id, coalesce((select v.title from studio_judge_versions v where v.org_id = x.org_id and v.judge_id = x.id order by (v.state = 'open') desc, v.version desc limit 1), x.name) from studio_judges x where x.org_id = ${org} and ${these}
-      union all select x.id, (select v.title from studio_store_versions v where v.org_id = x.org_id and v.entry_id = x.id order by (v.state = 'approved') desc, v.number desc limit 1) from studio_store_entries x where x.org_id = ${org} and ${these}
-      union all select x.id, (select v.title from studio_given_versions v where v.org_id = x.org_id and v.given_id = x.id order by v.number desc limit 1) from studio_given_projects x where x.org_id = ${org} and ${these}`
+      union all select x.id, (select v.title from studio_store_versions v where v.org_id = x.org_id and v.entry_id = x.id and (v.state = 'approved' or v.put_in_by = ${READER(tx)} or ${decides} and ${inItsUnit}) order by (v.state = 'approved') desc, v.number desc limit 1) from studio_store_entries x where x.org_id = ${org} and ${these}
+      union all select x.id, (select v.title from studio_given_versions v where v.org_id = x.org_id and v.given_id = x.id and (v.state in ('approved', 'ended') or v.sent_by = ${READER(tx)} or ${decides}) order by v.number desc limit 1) from studio_given_projects x where x.org_id = ${org} and ${these}`
 }
 
 /** What the entries of one page are about: for each of them the names of its ids, where there is one that the reader may see. */
-export async function namesIn<Row extends NamedRow>(tx: OrgTx, rows: readonly Row[], ids: (row: Row) => string[] = idsIn): Promise<(row: Row) => Record<string, AuditNamed>> {
+export async function namesIn<Row extends NamedRow>(tx: OrgTx, rows: readonly Row[], token: OfAToken, ids: (row: Row) => string[] = idsIn): Promise<(row: Row) => Record<string, AuditNamed>> {
   const idsOf = new Map(rows.map((row) => [row, ids(row)]))
   const all = [...new Set([...idsOf.values()].flat())]
   if (all.length === 0) return () => ({})
   const found = await tx.named('audit.names')<Found>`
-    select n.id::text as id, n.name, null::timestamptz as until, n.is_gone, n.kind, n.project_id::text as project_id from (${calledNow(tx, all)}) n where btrim(n.name) <> ''
+    select n.id::text as id, n.name, null::timestamptz as until, n.is_gone, n.kind, n.project_id::text as project_id from (${calledNow(tx, all, token)}) n where btrim(n.name) <> ''
     union all
-    select id::text, name, until, is_gone, null, null from audit_names where ${calledBefore(tx)} and id = any(${`{${all.join(',')}}`}::uuid[])
+    select id::text, name, until, is_gone, null, null from audit_names where ${calledBefore(tx, token)} and id = any(${`{${all.join(',')}}`}::uuid[])
     order by 1, 3 nulls last`
   const untold = await untoldInSpecs(tx, found.map(({ id, kind, project_id }) => ({ id, kind, projectId: project_id })))
   const now = new Map<string, string>()
@@ -119,9 +124,9 @@ export async function namesIn<Row extends NamedRow>(tx: OrgTx, rows: readonly Ro
 }
 
 /** For a table of an export: what the target of an entry was called when the entry was written. */
-export async function targetNamesIn<Row extends NamedRow>(tx: OrgTx, rows: readonly Row[]): Promise<(row: Row) => string | null> {
+export async function targetNamesIn<Row extends NamedRow>(tx: OrgTx, rows: readonly Row[], token: OfAToken): Promise<(row: Row) => string | null> {
   const targetOf = ({ target_id }: Row): string[] => idsIn({ target_id, details: null })
-  const namesOf = await namesIn(tx, rows, targetOf)
+  const namesOf = await namesIn(tx, rows, token, targetOf)
   return (row) => {
     const [named] = Object.values(namesOf(row))
     return named ? (named.was ?? named.name) : null

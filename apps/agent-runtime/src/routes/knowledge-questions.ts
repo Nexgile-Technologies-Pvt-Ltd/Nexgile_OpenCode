@@ -293,7 +293,7 @@ export const knowledgeQuestionRoutes = [
     summary: 'All known questions as a table that a spreadsheet opens, and that can be brought again. A text that the caller may not read is left out.',
     params: BasePath,
     query: z.object({ language, separator }),
-    answer: { own: 'The table as CSV in UTF-8' },
+    answer: { own: 'The table as CSV in UTF-8', type: 'application/octet-stream' },
     async handle(ctx) {
       const { questions } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state: 'known', limit: MOST_QUESTIONS }))
       return new Response(questionTable(questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${ctx.params.base}-questions.csv`) })
@@ -445,7 +445,7 @@ export const knowledgeQuestionRoutes = [
     summary: `A measurement as a table that a spreadsheet opens: a row for each question in each of the settings, with the place of its right part, the time and the first ${AMONG} parts. Whoever counts the rows gets the numbers of the measurement.`,
     params: MeasurementPath,
     query: z.object({ language, separator }),
-    answer: { own: 'The table as CSV in UTF-8' },
+    answer: { own: 'The table as CSV in UTF-8', type: 'application/octet-stream' },
     async handle(ctx) {
       const { number, base } = ctx.params
       const { measurement, questions } = await asked(ctx.runtime.measurements.questions(...at(ctx), number, { limit: MOST_QUESTIONS }))

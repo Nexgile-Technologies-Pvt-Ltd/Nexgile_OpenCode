@@ -118,7 +118,11 @@ export const UpdateRepositoryTemplateBody = SaveRepositoryTemplateBody.extend({ 
 export const SavedRepositoryTemplate = RepositoryTemplate.extend({ check: z.enum(TEMPLATE_CHECKS) })
 export type SavedRepositoryTemplate = z.infer<typeof SavedRepositoryTemplate>
 
-export const RepositoryNameRuleBody = z.strictObject({ nameRule: RepositoryNameRule.nullable() })
+export const RepositoryNameRuleBody = z.strictObject({
+  nameRule: RepositoryNameRule.nullable(),
+  /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+  was: z.strictObject({ nameRule: z.string().max(1000).nullable() }).optional(),
+})
 export const RepositoryNameRuleAnswer = z.strictObject({ nameRule: z.string().max(REPOSITORY_NAME_LIMITS.ruleChars).nullable() })
 
 const newRepository = { templateId: Id, installationId: Id, owner: RepositoryOwner, name: NewRepositoryName }

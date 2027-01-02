@@ -249,6 +249,8 @@ class Translation {
         if (frame.call === null) frame.isInFrom = false
         return void this.out.push(word)
       case 'as': {
+        // `try_cast(a as date)`: a function here, told by the nothing behind it what to make
+        if (frame.call === 'try_cast') return void this.out.push(`, null::${this.type().pg}`)
         this.out.push('as')
         if (frame.call === 'cast') return void this.out.push(this.type().pg)
         // here every word is a name, also one like "last"

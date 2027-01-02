@@ -7,7 +7,7 @@ import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObjec
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { asPutOff, filesShown, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
-  getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
+  getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listNotReached, listQuestionsAbout, listRuns, namesOfIds,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
 import type { AnswerTimes } from '@nexgile/agent-runtime/work-time'
@@ -28,6 +28,7 @@ import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOfRequest, inOrder, readable } from './fields.ts'
+import { NotReached, notReachedView } from './not-reached.ts'
 import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
@@ -145,7 +146,11 @@ export const ApprovalView = z.object({
   standIn: z.string().nullable(),
   /** Since when the stand-in is asked too. */
   standInAskedAt: Time.nullable(),
+  /** The stand-in was asked before the deadline, because too few of those who are asked first were here. */
+  passedOn: z.boolean(),
   handedOverBy: z.string().nullable(),
+  /** Those who were asked and whom no email about it reaches, while it waits. */
+  notReached: z.array(NotReached),
   askedAt: Time,
   /** When the stand-in is asked, or when it is over. */
   until: Time,
@@ -205,6 +210,7 @@ interface Found {
   release: string
   valuesDeleted: boolean
   names: Record<string, string>
+  notReached: z.input<typeof NotReached>[]
 }
 
 /** The approval with what is due by now: nobody reads that they can still answer because the clockwork is a second late. */
@@ -232,6 +238,7 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     return {
       row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), connections: run.connections, release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
       names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
+      notReached: row.state === 'open' && row.goesAt === null ? notReachedView(await listNotReached(tx, id), personId) : [],
     }
   }, 'inbox.approval')
 }
@@ -283,7 +290,8 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
-    peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
+    peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
+    notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),

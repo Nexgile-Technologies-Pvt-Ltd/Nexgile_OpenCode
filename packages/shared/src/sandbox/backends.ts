@@ -132,6 +132,8 @@ export interface SandboxPlanInput {
   services?: { folder: string; database: string };
   /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
   system?: SystemTree;
+  /** Runs in the sandbox in front of everything else there: a limit that counts this sandbox alone (`SANDBOX_OWN_NPROC_ENV`). */
+  limit?: readonly string[];
   /** Devices of the machine, as they are: the workspace's graphics card (MCH-10, `graphics.ts`), or the processor's virtualisation for a phone (MCH-8). */
   devices?: readonly string[];
 }
@@ -313,7 +315,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   } else {
     args.push('--unsetenv', SANDBOX_INBOUND_ENV);
   }
-  args.push('--chdir', mapPath(input.cwd), '--', ...inner);
+  args.push('--chdir', mapPath(input.cwd), '--', ...(input.limit ?? []), ...inner);
   return { args, env };
 }
 

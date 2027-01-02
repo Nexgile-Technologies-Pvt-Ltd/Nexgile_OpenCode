@@ -7,6 +7,7 @@ import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatList } from '../format'
 import { Notice } from '../pages/page-parts'
+import { useLate } from '../shell/late-code'
 import { ShellLink } from '../shell/ShellLink'
 import { CARD } from '../studio/layout'
 import { rowsOf } from '../studio/ontology/entry-words'
@@ -20,10 +21,11 @@ import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
 import { GivenFrom } from './GivenFrom'
-import { ownerWord } from './graph/words'
+import { ownerWord, unitWord } from './graph/words'
 import { KeyTable } from './KeyTable'
 import { fieldsOfOthers, isOnlyMeaning, namedIn, plainOf, type Named } from './plain'
 import { useRead } from './read'
+import { ruleCode } from './rule-code'
 import { useSourceName } from './sources'
 
 interface Fact { name: string; label: string; value: ReactNode }
@@ -71,7 +73,8 @@ export const useNamed = (entry: MapEntry, calls: Pick<MapCalls, 'get'>): Named =
 function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>, isShort = false) {
   const t = useMapText()
   const { read, named } = useOthers(entry, calls)
-  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort]) }
+  const cases = useLate(ruleCode, entry.kind === 'rule')
+  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort, cases]) } // eslint-disable-line react-hooks/exhaustive-deps -- `plainOf` says more of a rule once its words are there
 }
 /** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
 const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
@@ -124,7 +127,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const waitsFor = entry.state === 'approved' ? entry.names.filter(({ counts }) => counts === false) : []
   const valid = (content.valid ?? {}) as { from?: unknown; until?: unknown }
   const facts: Fact[] = [
-    ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
+    ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: unitWord(words.unit) }] : []),
     ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(nameOf))]) }] : []),
     ...(entry.from ? [{ name: 'given', label: t('companyMap.card.given'), value: <GivenFrom {...entry.from} /> }] : []),
     { name: 'owner', label: t('studio.map.field.owner'), value: entry.ownerPerson?.name ?? (entry.owner?.startsWith('person:') ? t('companyMap.card.ownerGone') : ownerWord(t, entry.owner ?? undefined)) },

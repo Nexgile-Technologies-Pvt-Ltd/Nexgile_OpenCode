@@ -19,7 +19,7 @@ import {
   type AreaActor, type AreaTx, beginKindJob, countWithoutKind, endKindJob, type EntryWithoutKind, getKindJob, giveKinds, holdKindJob, holdKindMoney, type KindFound, type KindJob, type KindPause, letGoKindJob, lettersWithoutKind,
   listWithoutKind, newHolder, noteKindJob, noteKindsGiven, pauseKindJob, restKindJob, resumeKindJob, settleKindMoney, stopKindJob, takeKindJob,
 } from '../store/index.ts'
-import { whereWaits } from '../waiting/index.ts'
+import { HeldIn, whereWaits } from '../waiting/index.ts'
 import { type ENTRY_KINDS, type MemoryRules } from './owners.ts'
 import { kindByWords, kindsOfArea } from './kinds.ts'
 import type { AgentMemoryOptions } from './memory.ts'
@@ -226,6 +226,8 @@ export type SortEnd = 'done' | 'rests' | 'paused' | 'stopped' | null
 
 export class KindSorter {
   private readonly holder = newHolder()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly heldMs: number
   private readonly rounds = new AreaRounds()
 
@@ -243,7 +245,7 @@ export class KindSorter {
     await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas, where: whereWaits(this.parts, 'memory.kinds_where', ['memoryKindJobs']) }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.sort(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_kinds_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoKindJob(tx, this.holder), 'memory.kinds_let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoKindJob(tx, this.holder), 'memory.kinds_let_go'))
   }
 
   /** Goes on with the work of this area, when there is some. */
@@ -251,7 +253,7 @@ export class KindSorter {
     const { store, clock, isStopped, log } = this.parts
     const until = () => new Date(clock.now().getTime() + this.heldMs)
     if (await isStopped(areaId)) return null
-    const job = await store.inArea(areaId, (tx) => takeKindJob(tx, this.holder, { now: clock.now(), until: until() }), 'memory.kinds_take')
+    const job = await this.had.take(areaId, store.inArea(areaId, (tx) => takeKindJob(tx, this.holder, { now: clock.now(), until: until() }), 'memory.kinds_take'))
     if (!job) return null
     let end: SortEnd = null
     await whileHeld({ clock, heldMs: this.heldMs }, signal, {

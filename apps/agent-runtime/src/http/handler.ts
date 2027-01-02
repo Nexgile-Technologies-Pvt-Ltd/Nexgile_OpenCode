@@ -14,7 +14,7 @@ import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
 import { inForm } from './newer-words.ts'
-import { isDescribed } from './openapi.ts'
+import { isDescribed, isDescribedType } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
 import { theirNumbers } from './their-number.ts'
 
@@ -257,6 +257,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     }
     // a defect of ours: the route lacks an error in `errors`. In the tests it is a mistake
     if (asked !== null && !isDescribed(asked, response.status)) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status })
+    else if (asked !== null && !isDescribedType(asked, response.status, response.headers.get('content-type'))) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status, type: response.headers.get('content-type') })
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller

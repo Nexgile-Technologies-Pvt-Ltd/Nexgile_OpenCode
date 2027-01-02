@@ -1,8 +1,9 @@
 /** Files that are written whole or not at all: a full disk or Ctrl+C in between leaves what was there before. */
-import { closeSync, constants, copyFileSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, fsyncSync, mkdirSync, openSync, renameSync, statSync, writeSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { CommandError, EXIT, fileError } from './exit.ts'
+import { takeFile } from './take-away.ts'
 
 export interface NewFile {
   path: string
@@ -37,7 +38,7 @@ function writeBeside({ path, bytes, secret }: NewFile): string {
     fsyncSync(file)
   } catch (err) {
     closeSync(file)
-    rmSync(beside, { force: true })
+    takeFile(beside)
     throw err
   }
   closeSync(file)
@@ -77,10 +78,10 @@ export async function writeWhole(files: readonly NewFile[], existing: Existing, 
       }
     }
   } catch (err) {
-    for (const path of placed) rmSync(path, { force: true })
+    for (const path of placed) takeFile(path)
     throw fileError(err, show(now), 'write')
   } finally {
-    for (const { from } of beside) rmSync(from, { force: true })
+    for (const { from } of beside) takeFile(from)
     // a signal that came in the meantime is told now
     await new Promise((resolve) => setImmediate(resolve))
     for (const signal of SIGNALS) signals.off(signal, stop)

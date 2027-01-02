@@ -2,7 +2,9 @@
  * "How many claims came within 14 days after the order had left us?" counted as all claims, and "L-20: pieces in stock?" as the whole stock: a small model leaves out a condition now and then, and the
  * number looks right (#2478). What a question says in digits is found again in the query, or in the line of the map about a number of the company that the query uses.
  */
-import { plainDigits } from '@nexgile/shared/databases/given-numbers'
+import { monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
+import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
+import { countriesIn, hasCountry } from './countries.ts'
 
 /** `L-20`, `C4711`, `INV-2026-001`. Not the quarter, the half, the week or the year of somebody who counts in such, and no "B2B". */
 const A_CODE = /(?<![\p{L}\p{N}._-])(?!(?:[qhtsw]|[kcs]w|[fgc][yj])[-_]?\d)\p{L}{1,6}(?:[-_]\d|\d\d)[\p{L}\p{N}]*(?:[-_][\p{L}\p{N}]+)*/giu
@@ -20,13 +22,36 @@ const A_SPAN = new RegExp(`(?<![\\p{L}\\p{N}.,-])(\\d{1,3}|${IN_WORDS.flat().joi
 const digitsIn = (text: string): Set<string> => new Set((text.replace(/(?<=\d)[.,’' ](?=\d{3}(?!\d))/g, '').match(/\d+/g) ?? []).map((one) => one.replace(/^0+(?=\d)/, '')))
 const dayOf = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000
 
-/** What the question says and the query does not, as it was said. `lines`: what the map says of the numbers of the company that the query uses. Null: nothing. */
-export function notWritten(asked: string, query: string, lines: readonly string[], today: string): { said: string; is: 'code' | 'number' | 'span' } | null {
+const A_LINE_EACH = /\b(?:date_trunc\s*\(\s*'(?:day|week|month|quarter)'|(?:year_)?month\s*\(|extract\s*\(\s*(?:month|day|week)\b)/i
+/**
+ * "avg order value dec" was the average of all orders that there ever were, and nobody was told (#2481). `days`: the days that the words of a time in the query stand for. From the first day to the last one
+ * counts as chosen: rather one month too many than somebody who is asked about a right query. Where each month has its line, the one that is meant stands there.
+ */
+function monthLeftOut(question: string, query: string, days: string): string | null {
+  const quarter = quarterIn(question)
+  const named = [...monthsIn(question), ...(quarter ? [{ said: quarter.said, month: quarter.quarter * 3 }] : [])]
+  if (named.length === 0 || A_LINE_EACH.test(query)) return null
+  const all = `${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g)?.map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1) ?? []
+  // a year stands beside it: that a query has no time at all is said elsewhere, also when it is about today
+  if (all.length === 0 && timeIn(question) !== null) return null
+  const [first, last] = [Math.min(...all), Math.max(...all)]
+  const alone = new Set([...query.matchAll(/(?<![\d.'-])(\d{1,2})(?![\d.'-])/g)].map(([, one]) => Number(one)))
+  // months that are counted from the year 0 on: the 12th one after this one is the same of the next year
+  const isBetween = (month: number): boolean => all.length > 0 && first + ((((month - 1 - first) % 12) + 12) % 12) <= last
+  return named.find(({ month }) => !alone.has(month) && !isBetween(month))?.said ?? null
+}
+
+/** What the question says and the query does not, as it was said. `lines`: what the map says of the numbers of the company that the query uses, `days`: the days that the words of a time in it stand for. Null: nothing. */
+export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'month' } | { said: string; is: 'country'; code: string } | null {
   const question = plainDigits(asked).replace(/\s+/g, ' ')
   const written = digitsIn([query, ...lines].join('\n'))
   for (const [is, pattern] of [['code', A_CODE], ['number', A_LONG_NUMBER]] as const) {
     for (const [said] of question.matchAll(pattern)) if (![...digitsIn(said)].every((one) => written.has(one))) return { said, is }
   }
+  // "above 2 million" is 2000000 in the query. What a number of the company counts for each thousand can stand in its line in words
+  const given = new GivenNumbers().text(lines.join('\n'))
+  for (const [one] of query.matchAll(/\d+(?:\.\d+)?/g)) given.number(one)
+  for (const { written: said, values } of writtenShort(question)) if (!values.some(given.gave)) return { said, is: 'number' }
   // the days of a query can be worked out already: `during('2026-07-05 to 2026-12-31')` are the last 180 days
   const days = [today, ...(query.match(/\d{4}-\d\d-\d\d/g) ?? [])].map(dayOf).filter(Number.isFinite)
   const spans = days.flatMap((one, at) => days.slice(at + 1).map((other) => Math.abs(one - other)))
@@ -38,5 +63,15 @@ export function notWritten(asked: string, query: string, lines: readonly string[
       || spans.some((span) => span >= many * least - 1 && span <= many * most + 1)
     if (!isWritten) return { said, is: 'span' }
   }
-  return null
+  const country = countriesIn(asked).find(({ code }) => !hasCountry(code, query, lines))
+  if (country) return { said: country.name, is: 'country', code: country.code }
+  const month = monthLeftOut(asked, query, daysOfQuery)
+  return month === null ? null : { said: month, is: 'month' }
 }
+
+/**
+ * "For which regions is the turnover above a million?" and for none of them: no line comes back, and "none" is the answer. A model that only reads that there is no number leaves the condition out and
+ * shows all of them, or says that the sources know nothing about it. Empty: nothing in the statement chooses among lines.
+ */
+export const noneFits = (statement: string, count: string): string => (!/\bhaving\b/i.test(statement.replace(/'(?:[^']|'')*'/g, "''")) ? ''
+  : ` No line passes HAVING, and that can be the answer: there is none. When each condition says what the question says, also in the unit of its number, ${count}, and say in unit what one line stands for, such as "regions": the card then says 0. Never leave the condition out in place of that: the card would show those that do not fit.`)

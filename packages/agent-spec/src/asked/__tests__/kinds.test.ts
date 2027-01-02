@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, kindsIn, valueSaid, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title?: string, more: Field = {}): Field => ({ type: 'string', ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -37,9 +37,9 @@ describe('a column that says of which kind a row is', () => {
   })
   test('is known by its name or its title, in the languages of this product', () => {
     const named = (name: string, field: Field): boolean => kinds('select count(*) from job', world({ job: { kind: text('Kind', { agents_may: 'never' }), [name]: field } })).length > 0
-    for (const name of ['type', 'job_type', 'category', 'kategorie', 'art', 'klasse', 'tipo', 'categoría', 'catégorie', 'soort', 'reason', 'grund', 'group']) expect([name, named('zz', text(`The ${name.replaceAll('_', ' ')}`))]).toEqual([name, true])
+    for (const name of ['type', 'job_type', 'category', 'kategorie', 'art', 'klasse', 'tipo', 'categoría', 'catégorie', 'soort', 'reason', 'grund', 'group', 'article', 'Artikel', 'produit']) expect([name, named('zz', text(`The ${name.replaceAll('_', ' ')}`))]).toEqual([name, true])
     for (const name of ['type', 'job_type', 'category', 'art']) expect([name, named(name, text())]).toEqual([name, true])
-    for (const name of ['name', 'city', 'party', 'article', 'note']) expect([name, named(name, text(name))]).toEqual([name, false])
+    for (const name of ['name', 'city', 'party', 'artist', 'note']) expect([name, named(name, text(name))]).toEqual([name, false])
     for (const more of [{ format: 'date' }, { personal: true }, { agents_may: ['show'] }, { agents_may: ['group'] }, { agents_may: 'never' }, { agents_may: ['show', 'group', 'join'] }]) expect([more, named('type', text('Type', more))]).toEqual([more, false])
     expect(named('type', { type: 'integer', title: 'Type', agents_may: ['show', 'group'] })).toBe(false)
   })
@@ -88,6 +88,36 @@ describe('the words of a question that nothing in the query says', () => {
   })
 })
 
+describe('the words of a question that stand only in a name that says more', () => {
+  const apart = (asking: string, query = 'select count(*) from job', askable = world()): string[] => wordsApart(asking, query, checked(query, askable), askable)
+  const repairs = (more: Given = {}) => world({ ...more, job: { kind: text('Kind'), ...more.job } })
+  test('are a part of the name of a table or of a number, and the question has not all of it', () => {
+    expect(apart('How many jobs did the workshop open?')).toEqual([])
+    expect(apart('What does the workshop cost?')).toEqual(['workshop'])
+    expect(apart('How many workshop jobs are there?')).toEqual([])
+    const opened = repairs({ numbers: { repairs_begun: number('repairs_begun', { title: 'Repairs begun', object: 'job', description: 'How many repairs were begun.' }) } })
+    expect(apart('How many repairs?', 'select repairs_begun from job', opened)).toEqual(['repairs'])
+    expect(apart('How many repairs were begun?', 'select repairs_begun from job', opened)).toEqual([])
+    // one that the query does not use says nothing
+    expect(apart('How many repairs?', 'select count(*) from job', opened)).toEqual([])
+    expect(apart('How many repairs?', 'select REPAIRS_BEGUN from JOB', opened)).toEqual(['repairs'])
+    expect(apart('Machines of the workshop', 'select count(*) from machine')).toEqual([])
+    expect(apart('Orders of the workshop', 'select count(*) from job', world({ also: ['order'] }))).toEqual(['workshop'])
+    expect(apart('Orders of the workshop', 'select count(*) from job', world({ also: ['order', 'workshop'] }))).toEqual([])
+  })
+  test('are what the query itself calls its number, or a table', () => {
+    for (const query of ['select sum(cost) as repair_cost from job', 'select sum(cost) AS "repair cost" from job', 'select count(*) from job as repair']) expect([query, apart('The repairs of 2026', query)]).toEqual([query, ['repairs']])
+  })
+  test('are no word that stands in the query as well, as a value or a column', () => {
+    expect(apart('The repairs of 2026', "select sum(cost) as repair_cost from job where kind = 'repair'")).toEqual([])
+    expect(apart('What did repairs cost?', 'select sum(cost) as repair_cost from job')).toEqual(['repairs'])
+    expect(apart('the id', 'select id as its_id from job')).toEqual([])
+    expect(valueSaid('Erlöse aus Transport', ['transport'], [{ value: 'V', word: 'Transportversicherung' }])).toBe(null)
+  // two letters are in every second sentence
+    expect(apart('what is on hand', 'select count(*) as on_hand from job')).toEqual(['hand'])
+  })
+})
+
 test('a value is said when all its words stand in the question, and one of them nowhere else', () => {
   const values = ['damage', 'repair', 'spare part', 'late delivery', 'on', 'no'].map((value) => ({ value, word: value }))
   const said = (asking: string, words = asking.toLowerCase().split(' ')): string | null => valueSaid(asking, words, values)?.value ?? null
@@ -100,7 +130,11 @@ test('a value is said when all its words stand in the question, and one of them 
   // what the query says already is not missing in it
   expect(said('how many repairs', ['how', 'many'])).toBe(null)
   expect(said('how many spare parts', ['parts'])).toBe('spare part')
-  expect(said('the repairing of it')).toBe(null)
+  // German writes words together, and the value is at the begin or at the end of one
+  expect([said('Reparaturkosten', ['reparaturkosten']), valueSaid('Mieterlöse 2026', ['mieterlose'], [{ value: 'MIETE', word: 'MIETE' }])?.value]).toEqual([null, 'MIETE'])
+  expect(valueSaid('Kosten der Kranmiete', ['kranmiete'], [{ value: 'MIETE', word: 'MIETE' }])?.value).toBe('MIETE')
+  // a part of a value is not the value, and three letters are in many words
+  expect([said('the repair'), valueSaid('the rep', ['rep'], [{ value: 'report', word: 'report' }]), valueSaid('Artikel', ['artikel'], [{ value: 'ART', word: 'art' }])]).toEqual(['repair', null, null])
   // two letters are in every second sentence
   expect(said('what is on hand')).toBe(null)
   expect(valueSaid('orders by phone', ['phone'], [{ value: '30', word: 'phone' }])).toEqual({ value: '30', word: 'phone' })

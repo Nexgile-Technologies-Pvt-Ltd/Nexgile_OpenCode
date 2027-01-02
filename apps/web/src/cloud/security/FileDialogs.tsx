@@ -113,7 +113,7 @@ export function TakeFile({ client, orgId, repositoryId, onClose, onTaken }: { cl
           <RightsNote orgId={orgId} onLooked={readRepositories} />
           {repositories?.length === 0 ? <Notice tone="info">{t(forThem?.sentence ?? 'web.security.take.noRepository')}</Notice> : (
             <Labelled id={`${id}-repository`} label={t('web.security.take.repository')} hint={repositories === null && !notRead ? t('web.security.take.reading') : undefined} problem={problems.repository}>
-              <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={busy || repositories === null} aria-invalid={problems.repository ? true : undefined} onChange={({ target }) => setChosen(target.value)} className={`${FIELD} h-9 w-full`} data-take-repository="">
+              <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={busy || repositories === null} aria-invalid={problems.repository ? true : undefined} aria-describedby={problems.repository ? `${id}-repository-problem` : undefined} onChange={({ target }) => setChosen(target.value)} className={`${FIELD} h-9 w-full`} data-take-repository="">
                 <option value="">{t('web.security.take.choose')}</option>
                 {repositories?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
               </select>

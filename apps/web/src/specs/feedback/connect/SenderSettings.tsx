@@ -28,8 +28,8 @@ export interface SenderSettingsProps {
   /** A name that was not saved, because another sender has it. */
   takenName: string | null
   saving: 'saving' | 'saved' | null
-  /** A change that shows at once; `save` is false while it is typed. */
-  onChange(change: Draft, save: boolean): void
+  /** A change that shows at once; `save` is false while it is typed. `from`: the name that it had when the person began to type another one. */
+  onChange(change: Draft, save: boolean, from?: string): void
   onAsk(what: Asked): void
 }
 
@@ -71,13 +71,14 @@ export function SenderSettings({ sender, takenName, saving, onChange, onAsk }: S
             label={t('specs.feedback.connect.settings.name')}
             hint={t('specs.feedback.connect.settings.nameHint')}
             value={name ?? takenName ?? sender.name}
+            stored={sender.name}
             maxLength={FEEDBACK_SENDER_LIMITS.nameChars}
             error={nameProblem}
             onType={(typed) => setName(typed === sender.name ? null : typed)}
-            onDone={(typed) => {
+            onDone={(typed, from) => {
               const said = wordsOrNone(typed)
               setName(said ? null : typed)
-              if (said) onChange({ name: said }, true)
+              if (said) onChange({ name: said }, true, from)
             }}
             data-connect-name=""
           />

@@ -13,7 +13,7 @@
  * taken after authorization, from the path, so people outside the organisation cannot use up its allowance.
  */
 import type { ROUTES } from '@nexgile/platform-client'
-import { isServiceToken, memberIdOf, orgScope } from '../authz/authorize.ts'
+import { callerOf, isServiceToken, memberIdOf, orgScope } from '../authz/authorize.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -71,7 +71,7 @@ export function auditHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         const filters = auditFilters(query, new Date(deps.now()), 'query')
         await orgQuota('audit.list', tx.orgId, AUDIT_LIST_PER_ORG_MINUTE, 60)
-        const page = await listAuditEvents(tx, filters, { limit: query.limit, cursor: decodeCursor(query.cursor) })
+        const page = await listAuditEvents(tx, filters, { limit: query.limit, cursor: decodeCursor(query.cursor) }, callerOf(ctx.principal)?.serviceRole)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return page
       },
@@ -99,7 +99,7 @@ export function auditHandlers(deps: AppDeps): {
       async handle(ctx, { query }) {
         const { tx } = orgScope(ctx)
         await orgQuota('audit.things', tx.orgId, AUDIT_LIST_PER_ORG_MINUTE, 60)
-        const items = await thingsCalled(tx, query.q)
+        const items = await thingsCalled(tx, query.q, callerOf(ctx.principal)?.serviceRole)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items }
       },
@@ -130,6 +130,7 @@ export function auditHandlers(deps: AppDeps): {
           filters,
           actor: actorOf(ctx),
           reader: { userId: memberIdOf(ctx.principal) ?? undefined, isServiceToken: isServiceToken(ctx.principal) },
+          token: callerOf(ctx.principal)?.serviceRole,
           request: { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId },
           version: deps.config.version,
           now: deps.now,

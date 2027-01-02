@@ -20,7 +20,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaTx, documentsToMatch, dropNamed, forgetRecords, getArea, holdRecordKind, keepBase, letGoRecordKinds, noteRecordKind, noteRecordProblem, putDocumentRecords, type RecordKindRow, type RecordRow, type Store, sureRecords, takeRecordKind,
 } from '../store/index.ts'
-import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { isNone, type RecordDoor } from './door.ts'
 import type { RecordSeals } from './seals.ts'
 import { headOf, type RecordSource } from './source.ts'
@@ -83,6 +83,8 @@ interface Compared {
 
 export class RecordKeeper {
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private bell = Promise.withResolvers<void>()
   private readonly where: WhereWaits
   private readonly heldMs: number
@@ -114,7 +116,7 @@ export class RecordKeeper {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoRecordKinds(tx, this.holder), 'records.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoRecordKinds(tx, this.holder), 'records.let_go'))
   }
 
   private readonly later = (ms: number): Date => new Date(this.parts.clock.now().getTime() + ms)
@@ -123,7 +125,7 @@ export class RecordKeeper {
   async compareAll(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, isStopped, log } = this.parts
     while (!signal.aborted && !(await isStopped(areaId))) {
-      const one = await store.inArea(areaId, (tx) => takeRecordKind(tx, this.holder, clock.now(), this.later(this.heldMs)), 'records.take')
+      const one = await this.had.take(areaId, store.inArea(areaId, (tx) => takeRecordKind(tx, this.holder, clock.now(), this.later(this.heldMs)), 'records.take'))
       if (!one) return
       // a source that is slow holds it as long as its rows come
       const over = new AbortController()

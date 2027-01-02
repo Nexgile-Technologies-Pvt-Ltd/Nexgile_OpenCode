@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { notWritten } from '../not-written.ts'
+import { noneFits, notWritten } from '../not-written.ts'
 
 const TODAY = '2026-12-31'
 const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
@@ -19,6 +19,20 @@ describe('what the question says in digits, and the query does not', () => {
       expect([question, said(question)]).toEqual([question, number])
       expect([question, said(question, 'SELECT count(*) FROM order WHERE amount > 10000.00 OR no = 104233')]).toEqual([question, null])
     }
+  })
+  test('is a large number with a word for its noughts', () => {
+    for (const [question, number, value] of [
+      ['In which months was the turnover below 2 million euros?', '2 million', '2000000'], ['Regionen mit mehr als 1,5 Mio. Euro Umsatz', '1,5 Mio.', '1500000'], ['Customers above 15k', '15k', '15000'], ['Regions above a million euros', 'million', '1000000'],
+      ['Clients de plus de 20 mille euros', '20 mille', '20000'], ['1万5千ユーロ以上の顧客', '1万5千', '15000'],
+      ['Regions with more than half a million euros', 'half a million', '500000'], ['Regionen mit mehr als einer halben Million Euro', 'einer halben Million', '500000'], ['Above a quarter of a million euros', 'a quarter of a million', '250000'], ['Above one and a half million euros', 'one and a half million', '1500000'], ['Plus d’un demi-million d’euros', 'un demi-million', '500000'],
+    ] as const) {
+      expect([question, said(question)]).toEqual([question, number])
+      expect([question, said(question, `SELECT region, turnover FROM customer GROUP BY region HAVING turnover > ${value}`)]).toEqual([question, null])
+      expect([question, said(question, `SELECT region, turnover FROM customer GROUP BY region HAVING turnover > ${value}.00`)]).toEqual([question, null])
+    }
+    expect(said('Claims for every thousand orders', 'SELECT claims_per_thousand FROM order', ['- claims_per_thousand: Claims for each 1,000 orders.'])).toBeNull()
+    expect(said('Claims for every 1,000 orders', 'SELECT 1000 * claims / orders FROM order')).toBeNull()
+    for (const question of ['Lamps of the MIX series', 'Three lamps', 'Turnover in million euros', 'Cables of 42 m', 'The top five']) expect([question, said(question)]).toEqual([question, null])
   })
   test('and is called what it is, so that the model hears how such a thing is written', () => {
     const is = (question: string) => notWritten(question, 'SELECT claims FROM claim', [], TODAY)?.is
@@ -53,7 +67,7 @@ describe('nothing is missing', () => {
   })
   test('for a day, a year, a quarter, a place in a row and what is no code', () => {
     for (const question of [
-      'Turnover on 31 December 2026', 'Turnover 11/2026', 'Turnover 2026-12-31', 'Turnover of 31.12.2026', 'Turnover Q3 2026', 'Umsatz im 3. Quartal 2026', 'Turnover H2 2026', 'Umsatz KW 12', 'Umsatz KW12', 'Turnover FY26', 'Turnover FY2026', 'the 5 largest customers', 'the top 10',
+      'Turnover 11/2026', 'Turnover 2026-12-31', 'Turnover of 31.12.2026', 'Turnover Q3 2026', 'Umsatz im 3. Quartal 2026', 'Turnover H2 2026', 'Umsatz KW 12', 'Umsatz KW12', 'Turnover FY26', 'Turnover FY2026', 'the 5 largest customers', 'the top 10',
       'Turnover of 2025 and 2026', 'the 1st order', 'How many days late are we?', 'one day', 'Turnover by month', 'Sales in the 2nd week', '', 'L-', 'two sites', 'Turnover with B2B customers', 'Sheets of A4',
     ]) expect([question, said(question)]).toEqual([question, null])
   })
@@ -61,5 +75,41 @@ describe('nothing is missing', () => {
     const begin = performance.now()
     for (const text of ['a'.repeat(20_000), '1'.repeat(20_000), '1,'.repeat(10_000), 'L-1-'.repeat(5_000), '10 '.repeat(7_000), `L${'-1'.repeat(10_000)}x`]) said(text, text)
     expect(performance.now() - begin).toBeLessThan(1_000)
+  })
+})
+
+test('no line that fits is an answer, where the statement chooses among its lines', () => {
+  const told = noneFits('SELECT region, turnover FROM customer GROUP BY region\nhaving turnover > 1000000', 'count them')
+  expect(told).toStartWith(' No line passes HAVING')
+  expect(told).toContain('of its number, count them, and say in unit')
+  for (const query of ['SELECT region, turnover FROM customer GROUP BY region', "SELECT count(*) FROM call WHERE subject = 'having lunch'", 'SELECT having_it FROM t', '']) expect([query, noneFits(query, 'count them')]).toEqual([query, ''])
+})
+
+describe('a country and a month that the query leaves out', () => {
+  const is = (question: string, query: string, days = '') => { const found = notWritten(question, query, [], TODAY, days); return found && `${found.is}: ${found.said}` }
+  test('the office that lies near a country is not the country', () => {
+    expect(is('what we sold in poland in 2026', "SELECT turnover FROM order WHERE during('2026') AND sales_office = 'O'")).toBe('country: Poland')
+    expect(is('what we sold in poland in 2026', "SELECT turnover FROM customer WHERE during('2026') AND country = 'PL'")).toBeNull()
+    expect(is('Turnover in France and in Italy', "SELECT country, turnover FROM customer WHERE country = 'FR' GROUP BY country")).toBe('country: Italy')
+  })
+  test('a month without a time in the query, or with another one', () => {
+    for (const [question, said] of [['avg order value dec', 'dec'], ['average order value in December', 'December'], ['Umsatz im März', 'März'], ['ventas de diciembre', 'diciembre'], ['12月の売上', '12月'], ['orders in May', 'May']] as const)
+      expect([question, is(question, 'SELECT average_order FROM order')]).toEqual([question, `month: ${said}`])
+    expect(is('orders in December', "SELECT orders FROM order WHERE during('last month')", '"last month" is 2026-11-01 to 2026-11-30.')).toBe('month: December')
+    expect(is('orders in November and December', "SELECT orders FROM order WHERE during('2026-11')", '"2026-11" is 2026-11-01 to 2026-11-30.')).toBe('month: December')
+  })
+  test('a quarter too', () => {
+    expect(is('umstaz 4. quartal nach regoin', 'SELECT region.name, turnover FROM order GROUP BY region.name')).toBe('month: 4. quartal')
+    expect(is('And in the fourth quarter?', "SELECT margin FROM order WHERE during('2026-Q3')", '"2026-Q3" is 2026-07-01 to 2026-09-30.')).toBe('month: fourth quarter')
+    for (const [query, days] of [["SELECT margin FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'], ["SELECT date_trunc('quarter'), margin FROM order GROUP BY 1", '']] as const) expect(is('Umsatz im 4. Quartal', query, days)).toBeNull()
+  })
+  test('nothing is missing where its days are in the query, however they are written', () => {
+    for (const [question, query, days] of [
+      ['orders in December', "SELECT orders FROM order WHERE during('this month')", '"this month" is 2026-12-01 to 2026-12-31.'], ['orders on 31 December 2026', "SELECT orders FROM order WHERE during('2026-12-31')", ''], ['orders from October to December', "SELECT orders FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'],
+      ['orders from November to January', "SELECT orders FROM order WHERE during('2025-11 to 2026-01')", ''], ['orders since March', "SELECT count(*) FROM order WHERE order_day >= '2026-03-01' AND order_day < '2027-01-01'", ''], ['orders in June', "SELECT count(*) FROM order WHERE order_day >= '2026-03-01' AND order_day < '2027-01-01'", ''],
+      ['in which years was December the best month', "SELECT count(*) FROM order WHERE month_of_year(order_day) = 12", ''], ['was December better than November', "SELECT date_trunc('month'), orders FROM order WHERE during('2026') GROUP BY 1", ''],
+      ['How much rent is unpaid on 31 December 2026?', 'SELECT unpaid FROM rent', ''], ['orders in December 2026', 'SELECT orders FROM order', ''],
+      ['May we see all orders?', 'SELECT orders FROM order', ''], ['orders of the last 3 months', "SELECT orders FROM order WHERE during('last 3 months')", ''],
+    ] as const) expect([question, is(question, query, days)]).toEqual([question, null])
   })
 })

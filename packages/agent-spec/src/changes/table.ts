@@ -167,6 +167,8 @@ const OBJECT_FIELD: NamedShape = {
     ignore_changes: value(more(yes), absent(false)),
     // another way of writing finds other days, or none
     written: value(unclear, { ...optional, types: ['string'] }),
+    // with it, sums that nobody had refused before are refused, and the other way round
+    tax: value(unclear, { ...optional, types: ['string'] }),
     also: { as: 'set', one: neutral, optional: true },
     agents_may: value(more(rights), { ...absent('never'), same: (a, b) => rights(a, b) === 0 }),
     examples: { as: 'set', one: neutral, optional: true, types: ['string', 'integer'] },
@@ -561,6 +563,7 @@ const NUMBER: Shape = copied({
     formula: { as: 'expression', risk: unclear, inRows: true },
     where: { as: 'expression', risk: unclear, inRows: true, optional: true },
     unit: value(unclear, optional),
+    tax: value(unclear, optional),
     rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
     looks_back: value(unclear, optional),

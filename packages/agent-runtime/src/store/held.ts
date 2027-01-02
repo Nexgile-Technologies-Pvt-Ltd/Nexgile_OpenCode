@@ -104,6 +104,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       union all
       select 'answer', id, jsonb_build_array(reason, note), '[]' from class_changes where area_id = ${tx.area} and run_id = ${runId}
       union all
+      select 'answer', stop_id, to_jsonb(reason), '[]' from held_runs where area_id = ${tx.area} and run_id = ${runId}
+      union all
       select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id and f.state <> 'gone'
       union all
       select 'tag', (row_number() over (order by tag collate "C"))::text, to_jsonb(tag), '[]' from run_tags where area_id = ${tx.area} and run_id = ${runId}

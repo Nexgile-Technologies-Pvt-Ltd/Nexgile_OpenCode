@@ -31,6 +31,8 @@ await deps.auditSink.record(
   the route's transaction. Refusals (`authz.denied`) and failures are written on their own: nothing changed.
   Whoever is refused at a door outside the app, such as a chat program, a comment or a ticket, is in the log as `cowork_thread.refused`, with
   the door and what is missing; [each rule at each door](../security/doors-and-rules.md) has a test that looks for its entry.
+- **Many at once.** A change that is hundreds of entries, such as a Git server that goes with everybody's accounts, hands them to `auditSink.recordAll(events, tx)`: the same checks, and the rows of
+  a thousand entries in one statement.
 - **Catalogue.** `action` must be an entry of `src/audit/catalogue.ts`; `details` is parsed with the action's
   `z.strictObject` schema and `target.type` checked against the entry. A row with the outcome `denied` or `failure` may lack
   details: many are known only once the change is made. In `development` and `test` a mismatch throws.
@@ -123,6 +125,9 @@ The page, `audit.list` and the CSV file say what an entry is about in words, alt
 - What has no name of its own, as a comment, an approval or a source, is shown with the document that it belongs to, or with its project: the page takes them from the details.
 - **Nobody sees more than they may open.** The names are read while somebody asks, with their rights. A project of Studio or of Specs that they may not open has its number here, and no
   name, and so has everything in it. The same holds for somebody's private area, for a file that only some people may read, and for a project of which the reader has only a part.
+  What waits in the app store of Studio, or was refused there, has a name for who put it in and for who decides about it, and no name is kept when somebody takes it back. A personal
+  token reads what its person reads. A service token reads what its own role opens, also when whoever made it has left: as an `admin` the
+  private projects of Specs, and nothing that is for named people or for whoever made it.
 - **Of what is deleted, and of a name that was changed**, the table `audit_names` keeps the name, since the version that brought it: of what was deleted before, only the number
   is known. A name of a project, and of what belongs to it, goes when the project is deleted for good; the name of the project itself stays when everybody in the
   organisation could open it. Nothing is kept of a private area, of files of Knowledge and attachments (somebody may have deleted one to have it forgotten), of what customers wrote, and of

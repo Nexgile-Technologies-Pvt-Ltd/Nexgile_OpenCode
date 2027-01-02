@@ -537,6 +537,8 @@ export const KnowledgeFolderUpdateBody = z
     name: KnowledgeFolderName.optional(),
     /** Another folder of the same place (not itself or one inside it), or null for the top. */
     parentId: Id.nullable().optional(),
+    /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(1000) }).optional(),
   })
   .refine((b) => b.name !== undefined || b.parentId !== undefined, { message: 'name or parentId is required' })
 export type KnowledgeFolderUpdateBody = z.infer<typeof KnowledgeFolderUpdateBody>
@@ -1193,6 +1195,14 @@ export const KnowledgeUpdateBody = z
     folderId: Id.nullable().optional(),
     /** LNG-2: the language the search reads the file in, or null for the languages found; new versions keep it. */
     language: KnowledgeLanguageSchema.nullable().optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z
+      .strictObject({
+        name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS * 4).optional(),
+        description: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS * 4).nullable().optional(),
+        language: KnowledgeLanguageSchema.nullable().optional(),
+      })
+      .optional(),
   })
   .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined || b.language !== undefined, {
     message: 'name, projectId, description, folderId or language is required',
@@ -1491,7 +1501,11 @@ export const KnowledgePictures = z.strictObject({
 export type KnowledgePictures = z.infer<typeof KnowledgePictures>
 
 /** The words of a description: what the agent proposed, as it is or corrected, or a person's own. */
-export const KnowledgePictureBody = z.strictObject({ text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS) })
+export const KnowledgePictureBody = z.strictObject({
+  text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS),
+  /** The words that a person had confirmed when this one began, null when nobody had. When somebody else has confirmed other words since, nothing happens: 409 `changed_meanwhile`, with the words `now`. */
+  was: z.strictObject({ text: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS * 4).nullable() }).optional(),
+})
 
 /** DRD-5: the characters a corrected page may have. */
 export const KNOWLEDGE_PAGE_TEXT_MAX_CHARS = 100_000

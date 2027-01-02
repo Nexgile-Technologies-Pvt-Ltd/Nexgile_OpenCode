@@ -505,6 +505,8 @@ Each of them may have `title`, `description` and `nullable`.
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
   table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
+- An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
+  never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 
 ### What the text holds
 
@@ -2426,6 +2428,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
+| `tax` |  | `included`, `excluded`, `alone` | Whether the tax is in this amount: "included", "excluded", or "alone" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19. |
 | `rates` |  | fields | For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing. |
 | `rates.object` | yes | text | The table of rates: an object with "rates", a file in ontology/objects/. |
 | `rates.day` |  | text | The field with the day whose rate counts, such as the day of the order. Without it, it is the "day" of the number. |

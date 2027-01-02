@@ -195,7 +195,10 @@ const Ids = z
 export const SetTransitionBody = z
   .strictObject({
     features: z
-      .strictObject({ items: Ids, use: z.enum(TRANSITION_USES).nullable(), groups: line(TRANSITION_LIMITS.groupsChars).optional() })
+      .strictObject({ items: Ids, use: z.enum(TRANSITION_USES).nullable(), groups: line(TRANSITION_LIMITS.groupsChars).optional(),
+        /** What the step itself said of them as the form was opened; one that is not there: nothing. 409 `version_conflict` when it says something else by now. */
+        was: z.array(z.strictObject({ itemId: Id, use: z.enum(TRANSITION_USES), groups: z.string().max(10_000).nullable() })).max(TRANSITION_LIMITS.perRequest).optional(),
+      })
       .refine((b) => (b.use === 'both') === (b.groups !== undefined), { path: ['groups'], message: 'is needed for a feature that is used in both systems, and only then' })
       .optional(),
     records: z

@@ -1,12 +1,16 @@
 /** EAS-4: the line of files that are being added, against a server in memory that breaks where the test says so. */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_FILES_AT_ONCE } from '@nexgile/platform-client'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { KNOWLEDGE_FILES_AT_ONCE, KNOWLEDGE_IMAGE_MAX_BYTES } from '@nexgile/platform-client'
+import { madeUpPhoto } from '@nexgile/shared/utils/photo-testing'
 import { SignedPutError } from '../../../host/files/signed-request'
 import { AddLine, sentPercent, type AddEntry, type AddOptions } from '../adding/line'
 import { countsOf } from '../adding/entry-words'
 import { AddingServer, knowledgeFile, large, many, offline, ORG, pick, PROJECT, refusal, until } from './fixtures/adding-server'
 import type { Picked } from '../adding/pick'
 
+const HEIC = readFileSync(join(import.meta.dir, '../../../../../../packages/text-recognition/src/__tests__/fixtures/photo.heic'))
 const INTO = { projectId: PROJECT, folderId: null }
 const setup = (server = new AddingServer()) => {
   const line = new AddLine(server.client as never, ORG, server.deps)
@@ -15,6 +19,33 @@ const setup = (server = new AddingServer()) => {
   const count = (state: AddEntry['state']) => line.snapshot().entries.filter((e) => e.state === state).length
   return { server, line, add, states, count, entry: (name: string) => line.snapshot().entries.find((e) => e.name === name)! }
 }
+
+describe('the photo of a telephone', () => {
+  test('goes without the place where it was taken; its line says what goes', async () => {
+    const { server, line, add, count } = setup()
+    const photo = await madeUpPhoto({ tells: true })
+    add([{ file: new File([photo], 'IMG_1.JPG', { type: 'image/jpeg' }), path: null }])
+    await until(() => count('sent') === 1, 'sent')
+    expect(server.here).toEqual(['IMG_1.JPG'])
+    expect(line.snapshot().entries[0]!.size).toBeLessThan(photo.length)
+  })
+
+  test('that is too large and cannot be made smaller is refused like any other picture, before the server is asked', async () => {
+    const { server, add, entry } = setup()
+    add([{ file: new File([new Uint8Array(KNOWLEDGE_IMAGE_MAX_BYTES + 1)], 'huge.png', { type: 'image/png' }), path: null }])
+    await until(() => entry('huge.png')?.state === 'refused', 'refused')
+    expect(entry('huge.png').problem?.key).toBe('specs.knowledge.pick.imageSize')
+    expect(server.asked).toEqual([])
+  })
+
+  test('of an iPhone that cannot be opened stays in the list and says what helps; the others go', async () => {
+    const { server, add, count, entry } = setup()
+    add([{ file: new File([HEIC], 'IMG_2.HEIC'), path: null }, ...many(1)])
+    await until(() => count('sent') === 1 && count('failed') === 1, 'one sent')
+    expect(server.here).toEqual(['file 001.md'])
+    expect(entry('IMG_2.HEIC').problem).toEqual({ key: 'specs.project.errors.photoUnreadable' })
+  })
+})
 
 describe('a hundred files', () => {
   test('all of them arrive, four at a time, with their folders, in requests of a few', async () => {

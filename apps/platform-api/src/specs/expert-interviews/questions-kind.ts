@@ -109,7 +109,7 @@ export function expertQuestionsKind(envOf: () => ExpertInterviewsEnv): AgentJobK
       if (interview?.state !== 'preparing' || interview.jobId !== job.id) throw new AgentJobTargetGone('interview_ended')
       if (!env.flagEnabled({ orgId: job.orgId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) })) throw new AgentJobTargetGone('turned_off', 'feature_disabled')
       const [project] = await tx.named('specs.expert_interviews.project')<{ name: string }>`select name from spec_projects where org_id = ${tx.orgId} and id = ${job.projectId}`
-      const features = interview.featureIds.length === 0 ? [] : await tx.named('specs.expert_interviews.titles')<{ title: string }>`select title from spec_documents where org_id = ${tx.orgId} and id in ${uuids(tx, interview.featureIds)} and deleted_at is null order by title`
+      const features = interview.featureIds.length === 0 ? [] : await tx.named('specs.expert_interviews.titles')<{ title: string }>`select title from spec_documents where org_id = ${tx.orgId} and id = any(${uuids(tx, interview.featureIds)}) and deleted_at is null order by title`
       const { language } = await projectWritingStandard(tx, job.projectId)
       const asked = await askedBefore(tx, job.projectId, interview.id)
       const context: AskContext = { gaps: [], asked }

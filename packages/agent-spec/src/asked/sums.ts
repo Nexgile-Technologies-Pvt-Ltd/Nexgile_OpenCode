@@ -3,6 +3,8 @@
  * approved, it needs no second way of counting, and nobody has to ask once more.
  */
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
+import { FUNCTIONS, MEASURES } from './functions.ts'
+import { calledIn } from './numbers.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
 import { numbersOfRows } from './rows.ts'
 import { wordOf } from './scope.ts'
@@ -44,6 +46,28 @@ export function withoutDoubleSums(query: AskedQuery, askable: Askable): AskedQue
     const [of, ...more] = call.args
     return call.name === 'sum' && !call.isDistinct && more.length === 0 && of?.kind === 'name' && of.table === null && names.has(wordOf(of.name)) && !isColumnOf(tables, of.name) ? inPlaceOf(call, of.name) : null
   })
+}
+
+/**
+ * `SELECT region, turnover FILTER (WHERE during('2026-12')) AS turnover … HAVING turnover > 1000000`: what stands behind AS is meant, as in ORDER BY, and not the number of the company that has the same
+ * name. That one is of all days: the regions of all years stood there, each with a turnover of December that is far below (#2478).
+ */
+export function withNamesInHaving(query: AskedQuery): AskedQuery {
+  const made = (expr: AskedExpr): AskedExpr => {
+    switch (expr.kind) {
+      case 'name': {
+        const item = expr.table === null ? query.items.find(({ as }) => as !== null && wordOf(as) === wordOf(expr.name)) : undefined
+        return item === undefined ? expr : { ...item.expr, from: expr.from, to: expr.to }
+      }
+      case 'math': case 'compare': case 'logic': return { ...expr, left: made(expr.left), right: made(expr.right) }
+      case 'minus': case 'not': return { ...expr, of: made(expr.of) }
+      case 'between': return { ...expr, of: made(expr.of), low: made(expr.low), high: made(expr.high) }
+      // inside of max(amount) stands a column of the rows, and not what came out of them
+      case 'call': return calledIn(expr) !== null || MEASURES.has(expr.name) || Object.hasOwn(FUNCTIONS, expr.name) ? expr : { ...expr, args: expr.args.map(made) }
+      default: return expr
+    }
+  }
+  return query.having === null ? query : { ...query, having: made(query.having) }
 }
 
 /** "claims" is the plural of "claim", and "new customers" is none of "customer". */

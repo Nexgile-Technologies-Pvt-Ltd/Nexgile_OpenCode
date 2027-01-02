@@ -155,14 +155,35 @@ describe('whose rows find no partner', () => {
       // a ticket that names nobody can be the one of each of them
       expect([nobody.lines, nobody.partners]).toEqual([[['3']], ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, below', 'lost Ticket in support without Customer in erp: 1 of 4, 0 keys, beside', IN_THE_ERP]])
     })
-    test('when it can be too many, when nobody can look, and when somebody may not see it, there is no number', async () => {
+    test('when it can be too many, and when nobody can look, there is no number', async () => {
       const NONE = ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, no_number', IN_THE_ERP]
       expect((await ask(TICKETS, { rowsOf }, world(3), BY_NUMBER)).partners).toEqual(NONE)
       const [plan, source] = [planOf(TICKETS, { rowsOf }, BY_NUMBER), (await sourcesWith(world(0), BY_NUMBER)).source()]
       const late = new Set(plan.parts.filter(({ isIfNeeded }) => isIfNeeded).map(({ id }) => id))
       const isAway = async (ask: Source['ask']) => { const result = good(await runPlan(plan, { ...source, ask }, { asker })); return [result.answer.rows, result.partners.map(said)] }
       expect(await isAway(async function* (part, among, signal) { if (late.has(part.id)) throw new Error('It is away.'); yield* source.ask(part, among, signal) })).toEqual([[['3']], NONE])
-      expect(good(await runPlan(plan, { ...source, seesAll: (part) => !late.has(part.id) }, { asker })).partners.map(said)).toEqual(NONE)
+    })
+    test('whoever sees only some rows there hears that nobody counted, and has a number: no source is asked for it', async () => {
+      const inPart = async (given: Given) => {
+        const [plan, sources] = [planOf(TICKETS, { rowsOf }, BY_NUMBER), await sourcesWith(given, BY_NUMBER)]
+        const late = new Set(plan.parts.filter(({ isIfNeeded }) => isIfNeeded).map(({ id }) => id))
+        const { answer, partners } = good(await runPlan(plan, { ...sources.source(), seesAll: (part) => !late.has(part.id) }, { asker }))
+        return [answer.rows, partners.map(said), sources.asked.filter(({ part }) => late.has(part)).length]
+      }
+      expect(await inPart(world(0))).toEqual([[['3']], ['lost Customer in erp without Customer in support: 8 of 10, 8 keys, beside', 'lost Ticket in support without Customer in erp: rights', IN_THE_ERP], 0])
+      // none of ten, and none of thirty: there the two lists do not find each other
+      const none = (many: number): Given => { const all = Array.from({ length: many }, (_, at) => at + 1); return { ...world(3), debtor: all.map((n) => ({ kunnr: no(n), country: 'DE', name: `No. ${n}` })), account: all.map((n) => ({ id: `A${n}`, number: `C-${n}`, region: 'North' })), contact: all.map((n) => ({ id: `P${n}`, account_id: `A${n}`, age: '40' })), client: [{ id: '90', language: 'de' }] } }
+      expect((await inPart(none(10)))[1]).toContain('lost Customer in erp without Customer in support: 10 of 10, 10 keys, beside')
+      expect((await inPart(none(30)))[1]).toContain('lost Customer in erp without Customer in support: 30 of 30, 30 keys, no_number')
+    })
+    test('the same where the map gives somebody only some of the rows', async () => {
+      const inTheNorth = "select count(*) from ticket t where exists (select 1 from customer c where c.kunnr = t.client_no and c.region = 'North')"
+      const three: Given = { ...world(0), debtor: world(0).debtor!.slice(0, 3) }
+      expect((await ask(inTheNorth, { rowsOf }, three, SALES)).partners).toEqual([
+        'lost Customer in erp without Customer in support: rights', 'lost Customer in crm without Customer in erp: 7 of 10, 7 keys, beside', 'lost Customer in erp without Customer in crm: rights',
+      ])
+      // whoever sees all of them has it counted from both sides, and nobody of the ERP is a stranger to the CRM
+      expect((await ask(inTheNorth, { rowsOf }, three)).partners).toEqual(['lost Customer in erp without Customer in support: 1 of 3, 1 keys, below', 'lost Customer in crm without Customer in erp: 7 of 10, 7 keys, below'])
     })
     test('a list shows who is there, so it is given in any case, and where nobody is missing no source is asked a second time', async () => {
       const list = await ask('select c.kunnr, c.name from customer c join ticket t on t.client_no = c.kunnr where exists (select 1 from contact k where k.account_id = c.id) order by 1', { rowsOf }, world(3), BY_NUMBER)

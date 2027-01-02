@@ -172,6 +172,8 @@ export const UpdateSpecProjectBody = z.strictObject({
   key: z.string().max(32).optional(),
   /** KNW-4: whether cards and sources name who said something in a meeting. */
   speakerNames: z.boolean().optional(),
+  /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+  was: z.strictObject({ name: z.string().max(480).optional(), description: z.string().max(8_000).nullable().optional(), key: z.string().max(32).optional() }).optional(),
 })
 
 export const SpecProjectArchived = z.strictObject({
@@ -361,6 +363,8 @@ export const CreateSpecBody = z.strictObject({
 export const UpdateSpecBody = z.strictObject({
   /** Renaming the slug is not possible (it is the repository folder). */
   title: nameText(400).optional(),
+  /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+  was: z.strictObject({ title: z.string().max(1000) }).optional(),
 })
 
 // ---- documents ----

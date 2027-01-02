@@ -359,8 +359,10 @@ export class BudgetDesk implements CallRoom {
       const own = asked.filter(({ budget }) => !isShared(budget))
       // its place is written down together with the questions, because most calls go, and each word more with the database takes time. Nobody sees it before the end
       const usd = most.usd ?? plain((most.tokens * Math.max(...Object.values(this.options.dearestOf(areaId)).map(Number))) / 1_000_000)
-      const turn = { runId, callKey, budgets: names, most: { usd, tokens: most.tokens }, at: now, until: new Date(now.getTime() + lastsMs) }
-      const [, , turnsOfOwn, standings] = await Promise.all([holdBudgetTurns(tx), addBudgetTurn(tx, turn), countBudgetTurns(tx, own.map(({ id, subject }) => keyOf(id, subject)), { runId, callKey }, now), this.standingsOf(tx, budgets, own, now, { usedAlone: true })])
+      const turn = { runId, step: place, callKey, budgets: names, most: { usd, tokens: most.tokens }, at: now, until: new Date(now.getTime() + lastsMs) }
+      const [, { isResting }, turnsOfOwn, standings] = await Promise.all([holdBudgetTurns(tx), addBudgetTurn(tx, turn), countBudgetTurns(tx, own.map(({ id, subject }) => keyOf(id, subject)), { runId, callKey }, now), this.standingsOf(tx, budgets, own, now, { usedAlone: true })])
+      // also when a program that has ended since then wrote it down and the engine does not know it: then nobody else would ever take it away
+      const waited = hasWaited || isResting
       const turns = new Map(own.map(({ id, subject }, index) => [keyOf(id, subject), turnsOfOwn[index]!]))
       if (own.length < asked.length) {
         const those = await this.sharesOf(tx, budgets, asked.filter(({ budget }) => isShared(budget)), now, { usedAlone: true, but: { runId, callKey } })
@@ -376,7 +378,7 @@ export class BudgetDesk implements CallRoom {
         if (isShared(budget) && used + underway >= limit * SHORT_AT) this.options.onShort?.()
         if (used + underway + DUST < limit) return false
         // one at a time, and whoever has waited goes before whoever comes now
-        return budget.atEnd !== 'slow' || calls > 0 || (!hasWaited && resting > 0)
+        return budget.atEnd !== 'slow' || calls > 0 || (!waited && resting > 0)
       })
       const grows = ({ id, subject }: Asked): boolean => standings.get(keyOf(id, subject))!.whole?.grows === true
       const refuses = full.find((one) => one.budget.atEnd === 'refuse' && !grows(one))
@@ -387,7 +389,7 @@ export class BudgetDesk implements CallRoom {
         const stop: BudgetStop = { ...(await this.stopOf(tx, budgets, no, standings.get(keyOf(no.id, no.subject))!, now)), isCall: true }
         // its turn comes soon, whenever the budget has room again
         const isTurn = no.budget.atEnd === 'slow'
-        const isRefused = no === refuses || (!isTurn && !grows(no) && new Date(stop.until).getTime() - now.getTime() > patienceMs)
+        const isRefused = no === refuses || patienceMs === 0 || (!isTurn && !grows(no) && new Date(stop.until).getTime() - now.getTime() > patienceMs)
         await this.noteStop(tx, stop, { runId })
         if (isRefused) return { kind: 'refused', message: sentenceOf(stop, { timeZone, does: 'refused' }) }
         const until = new Date(isTurn ? now.getTime() + LOOK_AGAIN_MS : Math.min(Math.max(new Date(stop.until).getTime(), now.getTime() + 1000), now.getTime() + LOOK_AGAIN_MS))
@@ -396,7 +398,7 @@ export class BudgetDesk implements CallRoom {
         waitsAt = isShared(no.budget) ? null : keyOf(no.id, no.subject)
         return { kind: 'waits', until, message: sentenceOf(stop, { timeZone, does: 'waits' }) }
       }
-      if (hasWaited) await endBudgetRest(tx, { runId, step: place })
+      if (waited) await endBudgetRest(tx, { runId, step: place })
       return { kind: 'goes', isCounted: true }
     }, 'budgets.ask_call')
     // the last call that it saw on its way may have ended before anybody could see that this one waits. Then nobody else tells it
@@ -456,6 +458,8 @@ export class BudgetDesk implements CallRoom {
         return one.budget.atEnd === 'slow' && turns.get(one)!.calls === 0 && those.length === line.length ? those.slice(0, 1) : []
       })
       if (next.length > 0) await wakeBudgetRests(tx, next, now)
+      // told a while ago that its budget is there no more, and still written down: the program that wrote it has ended, and the step goes on without it
+      for (const { runId, step } of lines.flatMap((line, index) => (asked[index] ? [] : line.filter(({ isWoken, wasWoken }) => wasWoken && !isWoken)))) await endBudgetRest(tx, { runId, step })
       return next
     }, 'budgets.rests')
     for (const { runId, step } of ready) await wake(areaId, { runId, place: step })

@@ -58,6 +58,7 @@ export function createUsage({ settings, areaSettings, store, clock, log }: Usage
         return []
       })
       for (const { id: area } of areas) {
+        if (stopped.signal.aborted) break
         // what goes wrong in one area does not stop the others
         try {
           await look(area)

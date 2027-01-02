@@ -134,7 +134,7 @@ export const usageRoutes = [
     }),
     errors: ['conflict'],
     answer: {
-      own: `The report. With \`format=csv\` a file with one line for each, without a line for the total, and these columns, for example by person: ${usageColumns('person').join(', ')}`,
+      own: `The report. With \`format=csv\` a file with one line for each, without a line for the total, and these columns, for example by person: ${usageColumns('person').join(', ')}`, type: 'text/csv',
       json: { 200: Report },
     },
     example: { answer: EXAMPLE },

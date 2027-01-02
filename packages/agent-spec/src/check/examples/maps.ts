@@ -78,6 +78,7 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('NO_FIRST_ROW', 'the-first-one-by-a-name', { file: CUSTOMER, path: 'in.support.first_by' }, swap(CUSTOMER, 'first_by: since', 'first_by: name')),
   of('NO_FIRST_ROW', 'the-first-one-by-a-day-that-nobody-may-use', { file: CUSTOMER, path: 'in.support.first_by' }, swap('ontology/objects/client.yaml', 'title: First asked, agents_may: [show, group]', 'title: First asked, agents_may: never')),
   of('FIELD_TWO_KINDS', 'a-name-that-is-a-number', { file: CUSTOMER, path: 'in.support' }, swap('ontology/objects/client.yaml', 'name: { type: string,', 'name: { type: integer,')),
+  of('FIELD_TWO_KINDS', 'an-amount-with-the-tax-and-one-without-it', { file: CUSTOMER, path: 'in.support' }, swap('ontology/objects/client.yaml', '  happy: {', "  worth: { type: string, format: decimal, currency: EUR, tax: included, title: Worth, agents_may: [show] }\n  happy: {"), swap('ontology/objects/account.yaml', '  key_account: {', "  worth: { type: string, format: decimal, currency: EUR, tax: excluded, title: Worth, agents_may: [show] }\n  key_account: {")),
   of('FIELD_UNDECIDED', 'a-field-of-two-sources', { file: CUSTOMER, path: 'leads' }, swap(CUSTOMER, 'name: crm, country', 'country')),
   of('LEADING_PART_NOT_ASKED', 'a-thing-without-the-source-that-leads', { file: ASK, path: 'call.things[0]' }, swap(ASK, 'connection: crm', 'connection: erp'), swap(ASK, 'across: [erp, support]', 'across: [support]')),
   of('SOURCE_NOT_NEEDED', 'a-source-in-which-nothing-is-asked', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
@@ -112,7 +113,7 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('SAME_WORD', 'a-word-of-two-things', { file: 'ontology/words/turnover.yaml', path: 'also[1]' }, swap('ontology/words/turnover.yaml', 'also: [revenue, sales]', 'also: [revenue, Client]')),
   of('SAME_WORD', 'a-word-that-does-not-say-what-it-is', { file: WORD, path: 'title' }, swap(WORD, 'stands_for: { thing: customer }\n', '')),
   of('wrong_value', 'a-word-to-use-and-not-to-use', { file: WORD, path: 'avoid[0]' }, swap(WORD, 'avoid: [account, debtor]', 'avoid: [Buyer, debtor]')),
-  of('TWO_BUSINESS_YEARS', 'a-year-that-begins-in-two-months', { file: 'ontology/words/geschaeftsjahr.yaml', path: 'business_year.begins_in' }, year('fiscal-year', 'Fiscal year', 4), year('geschaeftsjahr', 'Geschäftsjahr', 10)),
+  of('TWO_BUSINESS_YEARS', 'a-year-that-begins-in-two-months', { file: 'ontology/words/geschaeftsjahr.yaml', path: 'business_year.begins_in' }, year('geschaeftsjahr', 'Geschäftsjahr', 4)),
   // one file alone
   of('wrong_value', 'nobody-leads', { file: CUSTOMER, path: 'leading' }, swap(CUSTOMER, 'leading: crm\n', '')),
   of('wrong_value', 'a-leading-part-that-is-not-there', { file: CUSTOMER, path: 'leading' }, swap(CUSTOMER, 'leading: crm', 'leading: sales')),

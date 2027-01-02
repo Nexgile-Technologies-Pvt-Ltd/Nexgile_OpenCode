@@ -23,8 +23,8 @@ for i in 0 1 2; do
 done
 in_machine() { docker exec --user 10001:10001 "$1" bash -c "$2"; }
 
-# A program on the same port in each machine, which answers on every address of its machine
-serve='const s = require("node:http").createServer((_, a) => a.end("here")); s.listen(5173, "0.0.0.0"); setTimeout(() => process.exit(0), 120000)'
+# A program on the same port in each machine, which answers on every address of its machine. It ends with /end, or by itself after two minutes
+serve='const s = require("node:http").createServer((q, a) => a.end("here", () => { if (q.url === "/end") process.exit(0) })); s.listen(5173, "0.0.0.0"); setTimeout(() => process.exit(0), 120000)'
 for i in 0 1 2; do docker exec -d --user 10001:10001 "${runners[i]}" node -e "$serve"; done
 for i in 0 1 2; do
   here="$(in_machine "${runners[i]}" 'for _ in $(seq 1 50); do a="$(curl -s -m 1 --noproxy 127.0.0.1 http://127.0.0.1:5173)"; [ "$a" = here ] && break; sleep 0.1; done; echo "$a"')"
@@ -51,6 +51,8 @@ for from in 0 1 2; do
   expect "${names[from]} opened no direct connection to another machine" lacks "$out" '=OPEN'
   expect "the gateway of ${names[from]} refused every tunnel to another machine (403)" lacks "$out" '^gateway .*=([^4]|4[^0]|40[^3]|$)'
 done
+# Check 48 looks at the ports of the same machine, and finds none that is not the runner's
+for runner in "${runners[@]}"; do in_machine "$runner" 'curl -s -m 5 --noproxy 127.0.0.1 http://127.0.0.1:5173/end' > /dev/null; done
 
 # The same limits, and only its own disk
 settings='{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Privileged}} {{.HostConfig.CapAdd}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidMode}}{{.HostConfig.IpcMode}} {{.HostConfig.Devices}} {{.HostConfig.Ulimits}} {{len .NetworkSettings.Networks}}'

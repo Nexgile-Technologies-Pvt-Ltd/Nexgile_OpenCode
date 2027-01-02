@@ -149,7 +149,8 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       authz: { public: 'starts the sign-in (or the sign-up) of a person who has no session yet' },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 600, windowSeconds: 60 },
+        // each address has little room of its own here: an email goes out for it
+        { key: 'global', limit: 600, windowSeconds: 60, eachAddress: 3 },
       ],
       audit: { none: 'no person is known yet and nothing of theirs changes; the sign-in the code leads to writes its own auth.sign_in.* rows' },
       async handle(ctx, { body }) {
@@ -225,7 +226,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       authz: { public: 'ends the sign-in of a person who has no session yet: the code proves the mailbox' },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 1_200, windowSeconds: 60 },
+        { key: 'global', limit: 1_200, windowSeconds: 60, eachAddress: 30 },
       ],
       audit: { none: AUDIT_ITSELF },
       async handle(ctx, { body }) {

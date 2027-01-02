@@ -1,14 +1,14 @@
 /**
  * DRF-2 (#2447): the numbers that a model reads out of the papers and the tables of a company, beside those that views and answers count (docs/cloud/company-map-drafts.md).
  *
- * It is asked once for all tables, looks at its own numbers a second time, may repair once what could not be taken, and is asked once what it forgot. Each answer is kept until all of them are there, so that a stop costs nothing
- * twice. After that only what was taken is kept, and it is read anew each time the run goes on: against the map as it is then, and with the sentences that this person may still open. A number whose
- * sentence is closed by now is not there any more.
+ * It is asked once for all tables, and once more when it names none. It looks at its own numbers a second time, may repair once what could not be taken, and is asked once what it forgot. Each answer is
+ * kept until all of them are there, so that a stop costs nothing twice. After that only what was taken is kept, and it is read anew each time the run goes on: against the map as it is then, and with the
+ * sentences that this person may still open. A number whose sentence is closed by now is not there any more.
  *
  * The model gets what the agent gets: names, words and sentences, and no row. Without a model, or when its money is spent, the numbers of views and answers are there all the same.
  */
 import {
-  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows, withThings,
+  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, noneYet, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { type DraftModelRequest, listOf } from '@nexgile/agent-ontology/from-sql'
 import { refOf } from '@nexgile/agent-ontology/drafting'
@@ -188,7 +188,9 @@ export class SaidNumbers {
       taken.push(...one.numbers.filter(({ id }) => !wrong.has(id)).map((number) => ({ number, rates })))
       return { one, wrong }
     }
-    const first = await ask(request)
+    const said = await ask(request)
+    // nothing to count in the tables of a company: that is a slip more often than it is true
+    const first = said && listOf(said.numbers).length === 0 ? await ask({ ...request, text: `${request.text}\n\n${noneYet}` }) : said
     if (!first) return
     const { one, wrong } = await takes(first, first.rates)
     const problems = [...one.problems, ...wrong.values()]

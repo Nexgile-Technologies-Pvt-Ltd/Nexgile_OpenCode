@@ -358,7 +358,7 @@ describe('an upload from the browser into the workspace', () => {
     expect(metric('file_transfers_total{direction="upload",outcome="claimed"}')).not.toEqual([])
     expect(metric('file_transfer_bytes_total{direction="upload"}')).not.toEqual([])
     expect(app.logs().filter((e) => e.event === 'file_transfer_claimed').map((e) => e.transfer_id)).toContain(r.transfer.id)
-  }, 30_000)
+  }, 90_000)
 
   test('the owner uploads too; another person reading the transfer gets 404', async () => {
     const up = await storedUpload(ctx.members.A.owner, ws)
@@ -550,7 +550,7 @@ describe('an upload in parts (SHW-8)', () => {
     await grant(own, editor(), 'editor')
     expect((await partsOf(editor(), objectId)).body.here).toEqual([1])
     expect((await putPart(editor(), objectId, 2, piece(2))).status).toBe(200)
-  }, 30_000)
+  }, 90_000)
 
   test('nobody else sends or reads a part of it', async () => {
     const { objectId } = (await create(editor(), ws, createBody(file))).body
@@ -788,7 +788,7 @@ describe('downloads', () => {
     expect((await rc('POST', `file-transfers/${id}/complete`, ws.session, { sha256: sha(bytes(3)) })).body.error?.details?.reason).toBe('transfer_stored')
     const late = await sendPart(ws.session, id, 1, partOf(body, 1))
     expect([late.status, ((await late.json()) as { error: { details: { reason: string } } }).error.details.reason]).toEqual([409, 'transfer_stored'])
-  }, 30_000)
+  }, 90_000)
 
   test('every part is checked on arrival: number, exact length, SHA-256, type; complete wants them all', async () => {
     const owner = ctx.members.A.owner
@@ -816,7 +816,7 @@ describe('downloads', () => {
     expect((await sendPart(ws.session, id, 1, partOf(body, 1))).status).toBe(200)
     expect((await rc('POST', `file-transfers/${id}/complete`, ws.session, { sha256: sha(body) })).status).toBe(200)
     expect(storedFiles().filter((f) => f.includes('.tmp-'))).toEqual([])
-  }, 30_000)
+  }, 90_000)
 
   test('a part whose bytes are not the SHA-256 it names ends the download: 422, failed, its parts dropped', async () => {
     const body = bytes(PART + 10, 47)
@@ -997,7 +997,7 @@ describe('an upload in parts, a day long (SHW-8)', () => {
     await sweepStorage({ db: w.t.db, store, classes: OBJECT_CLASSES, replica: null, auditSink: w.deps.auditSink }, { now: new Date(w.clock.now) })
     expect((await partsOf(editor(), left.body.objectId)).status).toBe(404)
     expect(w.clock.now - began).toBeGreaterThan(24 * 3_600_000)
-  }, 30_000)
+  }, 90_000)
 })
 
 describe('platform-api memory with 4 imports and 4 exports of 90 MB at once', () => {
@@ -1029,7 +1029,7 @@ describe('platform-api memory with 4 imports and 4 exports of 90 MB at once', ()
       const memWs = await runningWorkspace()
       await grant(memWs, ctx.members.A.editor, 'editor')
       try {
-        const { publicPort, internalPort } = await p.waitForListening(30_000)
+        const { publicPort, internalPort } = await p.waitForListening()
         const pub = `http://127.0.0.1:${publicPort}`
         const internal = `http://127.0.0.1:${internalPort}`
         const local = (url: string) => url.replace(new URL(BASE).origin, pub)

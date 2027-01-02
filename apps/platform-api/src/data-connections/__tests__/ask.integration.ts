@@ -29,8 +29,8 @@ afterAll(async () => {
   await shop?.close()
 }, 60_000)
 
-/** Statements that the server has in work now for the account of the connections. */
-const running = async () => Number((await shop.admin.query(`select count(*) from pg_stat_activity where state = 'active' and usename = $1`, [shop.reader])).rows[0].count)
+/** Statements that the server has in work now for the account of the connections, without what its catalogue is asked before a question. */
+const running = async () => Number((await shop.admin.query(`select count(*) from pg_stat_activity where state = 'active' and query !~ 'pg_(class|namespace|attribute|constraint|policy)' and usename = $1`, [shop.reader])).rows[0].count)
 async function until(what: () => Promise<boolean> | boolean, ms = 10_000): Promise<void> {
   const end = Date.now() + ms
   while (!(await what())) {
@@ -95,9 +95,42 @@ describe('an answer', () => {
       return (await askWith({ sessions: Object.create(x.env.sessions, { read: { value: read } }) as typeof x.env.sessions }, sales.id, 'select 1 as one')).answer!.notes
     }
     expect(await Promise.all([said(null), said(0)])).toEqual([[], []])
-    expect(await said(12)).toEqual(['This database is a copy, which is 12 s behind.'])
+    expect(await said(12)).toEqual(['This database is a copy, which is up to 12 seconds behind.'])
+    // whole days, and never said to be newer than it is
+    expect(await said(200_000)).toEqual(['This database is a copy, which is up to 3 days behind.'])
     expect(await said('unknown')).toEqual(['This database is a copy, which can be a little behind.'])
   })
+
+  test('comes after all when something else needed the table for a moment, as in a copy that has to write a change', async () => {
+    // what the server says then, for a made-up reason: a real copy ends with it each question that is in the way
+    await shop.admin.query(`
+      create schema busy; create table busy.until (at timestamptz, works_for float); insert into busy.until values (now(), 0);
+      create function busy.is_free() returns boolean language plpgsql volatile security definer as $$ declare one busy.until; begin select * into one from busy.until;
+        if clock_timestamp() >= one.at then return true; end if; perform pg_sleep(one.works_for); raise exception 'canceling statement due to conflict with recovery' using errcode = '40001'; end $$;
+      create table busy.orders as select n as id from generate_series(1, 3) n; alter table busy.orders enable row level security; create policy free on busy.orders using (busy.is_free());
+      grant usage on schema busy to ${shop.reader}; grant select on busy.orders to ${shop.reader}; analyze busy.orders`)
+    const busy = await x.connected(shop.body({ name: 'busy' }), { seen: { schemas: ['busy'], tables: [] } })
+    const asked = async (seconds: number, worksFor = 0) => {
+      await shop.admin.query(`update busy.until set at = now() + $1 * interval '1 second', works_for = $2`, [seconds, worksFor])
+      const begun = performance.now()
+      const { state, reason, message, answer, id } = await x.ask(busy.id, 'select count(*) from orders')
+      return { state, reason, message, rows: answer?.rows, ms: performance.now() - begun, id }
+    }
+    const once = await asked(0.3)
+    expect(once).toMatchObject({ state: 'ok', reason: null, rows: [['3']] })
+    expect(await stateOf(once.id)).toEqual({ state: 'ok', reason: null, rows: 1 })
+    // three times, and then it says what helps
+    const never = await asked(600)
+    expect(never).toMatchObject({ state: 'failed', reason: 'database', message: expect.stringMatching(/^Something else needed the same table, .* Ask it again in a moment\..*"max_standby_streaming_delay"\.$/) })
+    expect(never.ms).toBeGreaterThan(2_500)
+    // all tries together have the time that the connection gives to one question
+    await x.change(busy.id, { limits: { ...busy.limits, seconds: DATA_LIMITS.secondsMin } })
+    const long = await asked(600, 2.6)
+    expect(long).toMatchObject({ state: 'failed' })
+    expect(long.ms).toBeLessThan(9_000)
+    // the source is there, so nobody is told that it is away
+    expect((await x.call(x.P.admin, 'GET', x.at(busy.id))).connection.state).toBe('ready')
+  }, 60_000)
 
   test('ends at the limit of rows, and says that there are more', async () => {
     await x.change(sales.id, { limits: { ...sales.limits, rows: 7 } })

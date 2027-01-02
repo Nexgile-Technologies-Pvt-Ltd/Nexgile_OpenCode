@@ -17,6 +17,7 @@ import { holdConversationOfCase } from './conversations.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
+import { isGivenOn, isHeldBack } from './away.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type ClockStep = 'remind' | 'stand_in' | 'remind_stand_in' | 'end'
@@ -50,10 +51,12 @@ export interface PersonInArea {
 type RawPerson = Omit<PersonInArea, 'roles'> & { roles: string[] | null }
 const toPerson = (row: RawPerson): PersonInArea => ({ ...row, roles: row.roles ?? [] })
 
-export async function getPersonInArea(tx: AreaTx, personId: string): Promise<PersonInArea | null> {
+/** `now`: for somebody who decides at this moment, a role whose last day is over counts no more, also in the seconds before the clockwork takes it. */
+export async function getPersonInArea(tx: AreaTx, personId: string, now: Date | null = null): Promise<PersonInArea | null> {
+  const part = partOf(tx)
   const [row] = await sqlOf(tx)<RawPerson>`
     select p.id, p.name, address_of(p) as email, p.deactivated_at is null as active,
-      (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
+      (select array_agg(distinct r.role) from area_roles r join areas a on a.id = r.area_id where r.area_id = ${tx.area} and r.person_id = p.id and ${now === null ? part`true` : isGivenOn(tx, now)}) as roles
     from people p where p.id = ${personId}`
   return row ? toPerson(row) : null
 }
@@ -170,6 +173,8 @@ export interface ApprovalRow extends NewApproval, OfRun {
   endedReason: string | null
   usedByKey: string | null
   signalDue: boolean
+  /** The stand-in was asked before the deadline, because too few of those who are asked first were here. */
+  passedOn: boolean
   /** Everybody who has to has said yes for this time. While it is open it waits for that and for no person. Null: at once, or nobody has yet. */
   goesAt: Date | null
 }
@@ -225,7 +230,7 @@ async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<Ap
       a.effect, a.amount, a.currency, a.request::text as "requestJson", a.request_digest as "requestDigest", a.request_size as "requestSize", a.role, a.stand_in_role as "standIn", a.not_by as "notBy",
       a.own_allowed as "ownAllowed", a.wanted_by as "wantedBy", a.retries, a.people_needed as "peopleNeeded", a.state, a.created_at as "askedAt", a.remind_at as "remindAt",
       a.due_at as "deadlineAt", a.remind_stand_in_at as "remindStandInAt", a.ends_at as "endsAt", a.last_step as "lastStep", a.stand_in_asked_at as "standInAskedAt",
-      a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue", a.goes_at as "goesAt", a.clock
+      a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue", a.goes_at as "goesAt", a.clock, a.passed_on as "passedOn"
     from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join releases rel on rel.area_id = r.area_id and rel.id = r.release_id
     where a.area_id = ${tx.area} and a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))
     order by a.created_at desc, a.id desc`
@@ -287,10 +292,10 @@ export async function listLiveApprovals(tx: AreaTx, runId: string): Promise<stri
 }
 
 /** What the clockwork did, and when it looks again. */
-export async function moveApproval(tx: AreaTx, id: string, times: InboxTimes & { nextAt: Date; at: Date; handedOverBy?: string | null }): Promise<void> {
+export async function moveApproval(tx: AreaTx, id: string, times: InboxTimes & { nextAt: Date; at: Date; handedOverBy?: string | null; passedOn?: boolean }): Promise<void> {
   await sqlOf(tx)`
     update approvals set due_at = ${times.deadlineAt}, remind_stand_in_at = ${times.remindStandInAt}, ends_at = ${times.endsAt}, last_step = ${times.lastStep},
-      stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt}, handed_over_by = coalesce(${times.handedOverBy ?? null}::text, handed_over_by),
+      stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt}, handed_over_by = coalesce(${times.handedOverBy ?? null}::text, handed_over_by), passed_on = passed_on or ${times.passedOn ?? false},
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
   await tellOfAsked(tx, 'approval', id)
@@ -390,6 +395,8 @@ export interface QuestionRow extends NewQuestion, OfRun {
   endedAt: Date | null
   endedReason: string | null
   signalDue: boolean
+  /** As of an approval. */
+  passedOn: boolean
 }
 
 interface RawQuestion extends Omit<QuestionRow, 'request' | 'answer' | 'about' | 'answeredBy'> {
@@ -465,7 +472,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
       q.about_approval as "aboutApproval", q.asked_by as "askedBy", shown_name(asker) as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
       q.answer_size as "answerSize", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", shown_name(answerer) as "answeredByName", d.channel as "answeredIn", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
-      q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue", q.clock
+      q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue", q.clock, q.passed_on as "passedOn"
     from questions q
       join runs r on r.area_id = q.area_id and r.id = q.run_id
       join releases rel on rel.area_id = r.area_id and rel.id = r.release_id
@@ -513,10 +520,10 @@ export async function listOpenQuestions(tx: AreaTx, runId: string): Promise<stri
   return (await sqlOf(tx)<{ id: string }>`select id from questions where area_id = ${tx.area} and run_id = ${runId} and state = 'open' order by id`).map(row => row.id)
 }
 
-export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & { nextAt: Date; at: Date }): Promise<void> {
+export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & { nextAt: Date; at: Date; passedOn?: boolean }): Promise<void> {
   await sqlOf(tx)`
     update questions set remind_stand_in_at = ${times.remindStandInAt}, ends_at = ${times.endsAt}, last_step = ${times.lastStep},
-      stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt},
+      stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt}, passed_on = passed_on or ${times.passedOn ?? false},
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
   await tellOfAsked(tx, 'question', id)
@@ -884,7 +891,7 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // ---------------------------------------------------------------------------------------------------------------------
 // The outbox of the emails
 
-export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look' | 'not_right' | 'over'
+export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'cases_end' | 'not_done' | 'changed' | 'no_look' | 'not_right' | 'over'
 /** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, a knowledge base whose new version waits, or a round of judging that is over. */
 export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base' | 'round' | 'case_set'
 /** `in_chat`: the person has a card for it in their chat program. */
@@ -928,7 +935,7 @@ export interface NoticeRow {
 const MOST_NOTICES = 10_000
 
 /**
- * Takes the notices of one person that are due, so that one email says all of them: whose oldest one has waited longest, and who got no
+ * Takes the notices of one person who is here that are due, so that one email says all of them: whose oldest one has waited longest, and who got no
  * email after `quietSince`. Where somebody may be in danger, that is short (`quietForHarmSince`), and those come before all others. Nobody else takes them until `leaseUntil`; when this process stops before it is done, somebody tries again
  * then.
  */
@@ -939,7 +946,11 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   // Who has just got one is asked once. Asked for each notice, thousands that wait would be compared with thousands that were sent
   const part = partOf(tx)
   // a card that comes in a moment is no reason for an email
-  const isDue = part`n.area_id = ${tx.area} and n.next_at <= ${now} and not (n.about in ('approval', 'question') and exists (
+  // Who is away hears it when they are back. A text that can hurt somebody waits for nobody, and what the operators are told as the last ones goes to them all the
+  // same when every one of them is away: nobody else would hear it
+  const isHeld = part`n.about <> 'harm' and ${isHeldBack(tx, part`n.person_id`, now)} and not ((n.kind in ('nobody', 'nobody_else') or n.about = 'stop') and not exists (
+    select 1 from area_roles o join people p on p.id = o.person_id where o.area_id = ${tx.area} and o.role = 'operator' and p.deactivated_at is null and not (${isHeldBack(tx, part`o.person_id`, now)})))`
+  const isDue = part`n.area_id = ${tx.area} and n.next_at <= ${now} and not (${isHeld}) and not (n.about in ('approval', 'question') and exists (
     select 1 from channel_cards c join channels h on h.area_id = c.area_id and h.kind = c.kind and h.asks and h.gone_at is null
       left join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round
     where c.area_id = n.area_id and c.about_id = n.about_id and c.person_id = n.person_id and c.state = 'open' and c.asked_at > ${new Date(now.getTime() - CARD_COMES_MS)}
@@ -979,6 +990,12 @@ export async function hurryNotices(tx: AreaTx, now: Date, later: Date): Promise<
     update notices set next_at = ${now}, ended_at = null, result = null
     where area_id = ${tx.area} and (result = 'given_up' or (ended_at is null and tries > 0 and next_at > ${later}))
     returning id`).length
+}
+
+/** They hear it once more: what they were told of this before is days old. */
+export async function addNoticesAgain(tx: AreaTx, on: { about: NoticeAbout; id: string }, kind: NoticeKind, people: readonly string[], at: Date): Promise<void> {
+  await sqlOf(tx)`update notices set next_at = ${at}, created_at = ${at}, ended_at = null, result = null, tries = 0 where area_id = ${tx.area} and about = ${on.about} and about_id = ${on.id} and kind = ${kind} and person_id = any(${[...people]})`
+  await addNotices(tx, on, kind, people, at)
 }
 
 /** To whom each of these messages went. One of which nothing is kept any more is not there. */

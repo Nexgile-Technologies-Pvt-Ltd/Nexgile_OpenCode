@@ -28,6 +28,7 @@ import { isKnowledgeRecordingType, type KnowledgeRecordingContentType } from '@n
 import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, tellKnowledgeChanged, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
@@ -792,6 +793,9 @@ export async function recordFiled(tx: OrgTx, ctx: KnowledgeContext, actor: Sourc
   )
 }
 
+type FileWords = { name?: string; description?: string | null; language?: TextLanguage | null }
+type FileChange = FileWords & { projectId?: string | null; folderId?: string | null; /** #2523: what the person saw of the words. */ was?: FileWords }
+
 /**
  * Rename, move and describe (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a
  * move, where it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows
@@ -812,13 +816,14 @@ export async function updateFile(
   ctx: KnowledgeContext,
   actor: SourceActor,
   fileId: string,
-  body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null; language?: TextLanguage | null },
+  body: FileChange,
   /** SRC-1: the change is the source's own (a push, or a sync), which alone renames its files. */
   opts: { bySource?: boolean } = {},
 ): Promise<KnowledgeFile> {
   // The organisation's lock before the file's row, as a push takes them: the other way round the two could wait for each other
   if (body.name !== undefined || body.projectId !== undefined || body.folderId !== undefined) await lockKnowledge(tx)
   const file = await requireFile(tx, fileId, { lock: true })
+  refuseOverwriting({ name: file.name, description: file.description, language: file.language }, body, body.was)
   const name = body.name ?? file.name
   const projectId = body.projectId === undefined ? file.projectId : body.projectId
   const description = body.description === undefined ? file.description : body.description && body.description !== file.description ? await enforceText(tx, body.description, KNOWLEDGE_DESCRIPTION_MAX_CHARS) : body.description

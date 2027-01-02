@@ -29,7 +29,7 @@ import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
 import { toPiProviderId } from '@nexgile/shared/config/pi-provider-ids'
 import { codeOf, detailString, reasonOf, statusOf } from '../shell/errors'
 import { keepEdits, mergeLists } from './keep-edits'
-import { typedNumber } from '../format'
+import { formatNumber, typedNumber } from '../format'
 import { COHERE_MODELS } from './makers'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { LAST_ERROR_KEYS } from './ai-last-error'
@@ -557,7 +557,7 @@ const GLOB = /^\S(?:[^\u0000-\u001f\u007f]*\S)?$/
 
 /** The problem of one policy list, or null. */
 export function globListProblem(entries: readonly string[]): FieldProblem | null {
-  if (entries.length > AI_POLICY_LIST_MAX) return { key: 'web.settings.ai.tooManyGlobs', values: { max: AI_POLICY_LIST_MAX, n: entries.length } }
+  if (entries.length > AI_POLICY_LIST_MAX) return { key: 'web.settings.ai.tooManyGlobs', values: { max: AI_POLICY_LIST_MAX, n: formatNumber(entries.length) } }
   const long = entries.findIndex(entry => entry.length > AI_POLICY_GLOB_MAX)
   if (long >= 0) return { key: 'web.settings.ai.globTooLong', values: { line: long + 1, max: AI_POLICY_GLOB_MAX } }
   const bad = entries.findIndex(entry => !GLOB.test(entry))

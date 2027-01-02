@@ -7,7 +7,7 @@ import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { innerRunId } from '../../runs/index.ts'
 import { sha256 } from '../../store/index.ts'
 import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
-import type { NewStop, StoppedBy } from '../index.ts'
+import { type NewStop, PauseKeeper, type StoppedBy } from '../index.ts'
 
 const HOUR = 3_600_000
 let w: RunsWorld
@@ -90,7 +90,7 @@ describe('a paused run', () => {
     expect(await w.states(runId)).toEqual({ first: 'done' })
     expect(sent).toEqual(['book first'])
     // Nobody tells it that the stop is over, because it is not
-    expect(await w.keeper.round()).toEqual({ ended: 0, told: 0, reminded: 0 })
+    expect(await w.keeper.round()).toEqual({ ended: 0, told: 0, moved: 0, reminded: 0, begun: 0, over: 0 })
     await goOn(stop)
     expect(await over(runId)).toMatchObject({ result: 'done' })
     expect(sent).toEqual(['book first', 'book second', 'read third'])
@@ -267,7 +267,7 @@ describe('a stop that ends', () => {
     const [runId, other] = [await w.start(flow(`- ${ask('why')}\n- ${book('pay')}`)), await w.start(flow(`- ${ask('why')}`))]
     const [question] = [await w.question(runId), await w.question(other)]
     const stop = await set({ covers: 'run', id: runId, form: 'end', reason: 'Wrong customer.' })
-    expect(await w.keeper.round()).toEqual({ ended: 1, told: 0, reminded: 0 })
+    expect(await w.keeper.round()).toEqual({ ended: 1, told: 0, moved: 0, reminded: 0, begun: 0, over: 0 })
     expect(await over(runId)).toEqual({ result: 'canceled', output: null, problem: { code: 'canceled', message: 'A person stopped it: Wrong customer.' } })
     expect((await w.questions.get('finance', question!.questionId))!.state).toBe('withdrawn')
     expect((await w.events(runId)).slice(-4).map(({ type }) => type)).toEqual(['run.stopped', 'question.answered', 'step.finished', 'run.finished'])
@@ -376,6 +376,19 @@ describe('an approval', () => {
     expect(await decide(approvalId, 'yes')).toMatchObject({ kind: 'taken' })
     expect(await over(runId)).toMatchObject({ result: 'done' })
     expect(sent).toEqual(['book pay'])
+  }, 30_000)
+
+  test('of what is paused until a time: the person reads when to come back', async () => {
+    const runId = await w.start(flow(`- ${book('pay')}`))
+    const approvalId = await approvalOf(runId)
+    const ends = new Date(w.clock.now().getTime() + 2 * HOUR)
+    await set({ covers: 'tool', id: 'book-refund', reason: 'The bank is closed.', until: ends })
+    const answer = await decide(approvalId, 'yes')
+    expect(answer).toEqual({ kind: 'refused', problem: { code: 'stopped', message: expect.stringMatching(/^This is paused until \w+day, \d+ \w+ \d{4} at \d\d:\d\d \(Europe\/Berlin\), so it cannot be approved before then\. The reason: The bank is closed\.$/) } })
+    w.clock.forward(3 * HOUR)
+    await new PauseKeeper({ store: w.t.store, clock: w.clock, log: { warn: (event) => void w.warnings.push(event) } }).round()
+    expect(await decide(approvalId, 'yes')).toMatchObject({ kind: 'taken' })
+    expect(await over(runId)).toMatchObject({ result: 'done' })
   }, 30_000)
 
   test('a no is taken also then, because it changes nothing outside', async () => {

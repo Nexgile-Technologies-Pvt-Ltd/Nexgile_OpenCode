@@ -79,7 +79,7 @@ export function aiTestHandlers(deps: AppDeps): Handlers<typeof SPECS_AI_TEST_ROU
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        return renameTestSet(orgScope(ctx).tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, params.setId, body.name)
+        return renameTestSet(orgScope(ctx).tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, params.setId, body.name, body.was)
       },
     },
     'specs.aiTestSets.remove': {

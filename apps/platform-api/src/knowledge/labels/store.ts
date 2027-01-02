@@ -40,6 +40,7 @@ import { countContents } from './contents.ts'
 import { mustNotBeHere } from './found.ts'
 import { asksByName } from './names.ts'
 import { isKept, statusOf } from '../tree/deletions.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { LABEL_REASON, RULE_OF } from './read.ts'
 
 interface LabelRow {
@@ -212,6 +213,7 @@ export async function updateLabel(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'
     throw before.origin === 'own' ? invalid('body.rule', 'A label of the organisation has a rule.') : invalid('body.name', 'The source names this label.')
   }
   const { defaultRule } = await settingsOf(tx)
+  refuseOverwriting<{ name: string | undefined; rule: KnowledgeLabelRule | null | undefined; connections: readonly string[] | undefined }>(before, { name: body.name, rule: body.rule, connections: body.rule === undefined ? undefined : (body.connections ?? []) }, body.was)
   if (body.name !== undefined && body.name !== before.name) {
     await requireFreeName(tx, 'own', body.name, labelId)
     await tx.named('knowledge.labels.rename')`update knowledge_labels set name = ${body.name} where org_id = ${tx.orgId} and id = ${labelId}`

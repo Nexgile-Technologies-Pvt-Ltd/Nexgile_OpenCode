@@ -7,6 +7,7 @@ const known = () => new Known().add('How many customers had an order in November
 describe('words of a model on a card', () => {
   test('a unit has no number, no address, no markup and no name that nobody knows', () => {
     expect(shown('customers', 40, 'none', known())).toBe('customers')
+    for (const blank of ['&nbsp;', ' &nbsp; &#160;', '']) for (const sort of ['none', 'time', 'said'] as const) expect([blank, sort, shown(blank, 40, sort, known())]).toEqual([blank, sort, null])
     expect(shown('%', 40, 'none', known())).toBe('%')
     expect(shown('percent', 40, 'none', known())).toBe('percent')
     expect(shown('EUR', 40, 'none', known())).toBe('EUR')

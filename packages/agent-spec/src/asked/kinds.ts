@@ -7,13 +7,17 @@ import { isCurrency, nameWords } from '../names/index.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
 import { isNamed, isState, lookedAt } from './unexplained.ts'
-import { isFormOf, wordsOf } from './words.ts'
+import { isFormOf, isWordFor, wordsOf } from './words.ts'
 
 const KINDS = new Set((
-  'kind type category class classification art typ kategorie klasse gattung sorte gruppe group reason grund genre categorie classe nature motif raison tipo clase categoria motivo razon razao gruppo grupo soort groep reden'
+  'kind type category class classification art typ kategorie klasse gattung sorte gruppe group reason grund genre categorie classe nature motif raison tipo clase categoria motivo razon razao gruppo grupo soort groep reden '
+  // what stands on the lines of an invoice: the rent, the transport, the insurance
+  + 'article artikel item product produkt service leistung articulo articolo artigo produit producto prodotto produto prestation'
 ).split(' '))
 /** "deliveries" and "delivery" too. */
 const isSame = (one: string, other: string): boolean => isFormOf(one, other) || isFormOf(one.replace(/ies$/, 'y'), other.replace(/ies$/, 'y'))
+/** "Mieterlöse" and "Transportkosten" name "Miete" and "Transport": German writes such words together. */
+const isIn = (said: string, value: string): boolean => isSame(said, value) || (said.length > value.length && isWordFor(said, value))
 /** A column by which the rows of a table are of several kinds. */
 export interface KindColumn {
   /** By the names that a query has for both. */
@@ -54,11 +58,30 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
   return [...new Set(wordsOf(asking))].filter((word) => word.length > 2 && !said.some((one) => isSame(one, word)))
 }
 
-/** The value for which a question has a word, such as "repair" for "How many repairs …": all words of it stand in the question, and one of them is said nowhere else. `left`: `wordsLeft`. */
+/** What a query calls a column of its answer, or a table. */
+const AS = /\bas\s+("[^"]*"|[\p{L}_][\p{L}\p{N}_]*)/giu
+const NAME = /[\p{L}_][\p{L}\p{N}_]*/gu
+/**
+ * The words of a question that stand in a name which says more than they do: a "Repair job" is every job, and a question for "repairs" can mean those that are repairs alone. So can the name that the
+ * query itself gives a number, such as `sum(cost) AS repair_cost`. Whoever asks for "repair jobs" has said the whole name, and means what it is.
+ */
+export function wordsApart(asking: string, text: string, question: CheckedQuestion, { tables, numbers, overThings }: Askable): string[] {
+  const asked = [...new Set(wordsOf(asking))]
+  const used = new Set([...question.tables, ...(question.chosen ?? []).flatMap((one) => one.tables)].map(({ id }) => id))
+  const ofNumbers = new Set(question.used.numbers)
+  const named = [...tables.filter(({ id }) => used.has(id)), ...[...numbers, ...(overThings?.numbers ?? [])].filter(({ id }) => ofNumbers.has(id))]
+  const names = named.flatMap(({ name, title, also }) => [name, title, ...also])
+  const { whole = [], part = [] } = Object.groupBy(names.map(wordsOf), (words) => (words.every((word) => asked.some((one) => isSame(one, word))) ? 'whole' : 'part'))
+  const called: string[] = []
+  const rest = text.replace(AS, (_, name: string) => { called.push(name); return ' ' }).replace(NAME, (name) => (names.some((one) => one.toLowerCase() === name.toLowerCase()) ? ' ' : name))
+  const [said, open] = [[...wordsOf(rest), ...whole.flat()], [...part.flat(), ...called.flatMap(wordsOf)]]
+  return asked.filter((word) => word.length > 2 && open.some((one) => isSame(one, word)) && !said.some((one) => isSame(one, word)))
+}
+/** The value for which a question has a word, such as "repair" for "How many repairs …": all words of it stand in the question, and one of them is said nowhere else. `left`: `wordsLeft` and `wordsApart`. */
 export function valueSaid(asking: string, left: readonly string[], values: ReadonlyArray<{ value: string; word: string }>): { value: string; word: string } | null {
   const said = wordsOf(asking)
   return values.find(({ word }) => {
     const own = wordsOf(word)
-    return own.length > 0 && own.every((one) => one.length > 2 && said.some((other) => isSame(other, one))) && own.some((one) => left.some((other) => isSame(other, one)))
+    return own.length > 0 && own.every((one) => one.length > 2 && said.some((other) => isIn(other, one))) && own.some((one) => left.some((other) => isIn(other, one)))
   }) ?? null
 }

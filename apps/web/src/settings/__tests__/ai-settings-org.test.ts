@@ -277,7 +277,7 @@ describe('each refusal of the acceptance criterion shows in the form before any 
   test('101 globs and a 201-character glob are refused; 100 globs of 200 characters pass, as PUT ai-policy takes them', () => {
     const globs = (n: number, length = 10) => Array.from({ length: n }, (_, i) => `${String(i).padStart(3, '0')}${'x'.repeat(length - 3)}`).join('\n')
     const on = (models: string) => ({ ...policyFormOf(policy()), limitModels: true, models })
-    expect(policyProblems(on(globs(AI_POLICY_LIST_MAX + 1)), []).allowedModels).toEqual({ key: 'web.settings.ai.tooManyGlobs', values: { max: 100, n: 101 } })
+    expect(policyProblems(on(globs(AI_POLICY_LIST_MAX + 1)), []).allowedModels).toEqual({ key: 'web.settings.ai.tooManyGlobs', values: { max: 100, n: '101' } })
     expect(policyProblems(on(`gpt-*\n${'g'.repeat(AI_POLICY_GLOB_MAX + 1)}`), []).allowedModels).toEqual({ key: 'web.settings.ai.globTooLong', values: { line: 2, max: 200 } })
     const ok = on(globs(AI_POLICY_LIST_MAX, AI_POLICY_GLOB_MAX))
     expect(policyProblems(ok, [])).toEqual({})

@@ -94,8 +94,8 @@ test('the whole way: an offer, a number with its table, a newer version with its
   await expect(said(page)).toHaveText(words('taken_other', { number: '2' }), { timeout: 30_000 })
   await expect(line(page)).toHaveAttribute('data-company-map', 'same')
   await expect(line(page)).toContainText('1 table and 1 number from the company map. The project has a copy of version 3.')
-  // the list beside it is the one of now, without a new load
-  await expect(page.locator('[data-map-row]')).toHaveCount(2)
+  // the list beside it is the one of now, without a new load. With every part on it is the one of the tables and numbers
+  await expect(page.locator('[data-map-row], [data-asked-row]')).toHaveCount(2)
   expect(await fileOf(page, org, project, TURNOVER_FILE)).toMatchObject({ formula: 'sum(amount)', state: 'draft', company_map: expect.stringMatching(/^\d{4}-.*Z$/) })
   expect((await fileOf(page, org, project, 'ontology/objects/invoice.yaml')).questions).toMatchObject({ connection: 'erp', rows: [{ who: 'role:employee', all: true }] })
   await shot(page, 'taken')

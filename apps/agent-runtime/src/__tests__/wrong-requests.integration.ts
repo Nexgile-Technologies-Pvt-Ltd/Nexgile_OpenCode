@@ -18,15 +18,18 @@ import { GRANT, workerConnection } from './worker-calls.ts'
 setDefaultTimeout(120_000)
 
 const nested = (levels: number): unknown => Array.from({ length: levels }).reduce<unknown>((inner) => ({ a: [inner] }), 1)
+/** The `next` of a list of facts as somebody could make it themselves, with what the database does not hold. */
+const PLACES = [{ count: 2 ** 53 - 1, document: crypto.randomUUID() }, { part: 2 ** 53 - 1, id: '1' }, { key: 'a\0b', id: '1' }].map((place) => Buffer.from(JSON.stringify(place)).toString('base64url'))
 /** The first six are none that the database can hold, or name a time that it does not have. */
 const TEXTS = [
   '\0', 'a\0b', 'a\ud800', '\udc00\ud800', '0000-01-01', '+275760-09-13T00:00:00.000Z~x',
   '', ' ', '\n', '2026-02-30', '9999-12-31T23:59:59.999Z~x', '-1', '1e999', '9223372036854775808', '👩‍👩‍👧', '\u202eabc', "'; drop table runs; --", '%', '../../etc/passwd', '__proto__', 'constructor', 'x'.repeat(5_000),
+  ...PLACES,
 ]
 const VALUES: readonly unknown[] = [
   ...TEXTS, 'y'.repeat(200_000), null, true, 0, -1, 1.5, 2 ** 53, 1e308, [], {}, [null], ['\0'], { '\0': 1 }, { 'a\ud800': 'b' }, JSON.parse('{"__proto__":{"a":1}}'), { constructor: 1 }, Array(5_000).fill('a'), nested(10_000),
 ]
-const SEGMENTS = ['%00', 'a%00b', '%', '%ff', '%ED%A0%80', '%2E%2E', '..%2F..%2Fetc', "'", '%0a', '%F0%9F%91%A9', '__proto__', 'x'.repeat(5_000)]
+const SEGMENTS = ['9007199254740991', '%00', 'a%00b', '%', '%ff', '%ED%A0%80', '%2E%2E', '..%2F..%2Fetc', "'", '%0a', '%F0%9F%91%A9', '__proto__', 'x'.repeat(5_000)]
 const BODIES = ['', '{', '\0', '{}{}', 'NaN', '"\\ud800"', '['.repeat(100_000), `${'['.repeat(20_000)}${']'.repeat(20_000)}`, new Uint8Array([0xff, 0xfe, 0x7b]), new Uint8Array([0x1f, 0x8b, 0, 0])]
 /** What says how the program is made, or what the database said. */
 const INSIDE = /node_modules|\/home\/|\.ts:\d|SQLSTATE|PostgresError|relation "|violates|is not a function|undefined is not|\[object Object\]/

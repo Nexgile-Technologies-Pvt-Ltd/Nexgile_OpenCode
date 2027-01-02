@@ -96,7 +96,8 @@ function draw(state: Pick<TermMarksState, 'placesOf' | 'byId' | 'window' | 'draw
           class: isDrawn ? 'spec-term spec-term-map' : 'spec-term',
           'data-term': term.id,
           'aria-description': term.meaning,
-          ...(first ? { tabindex: '0' } : {}),
+          // whoever closes the card with Escape goes back to its word, also where that is no stop of Tab
+          ...(first ? { tabindex: '0' } : isDrawn ? { tabindex: '-1' } : {}),
           ...(first && isDrawn ? { role: 'button', 'aria-haspopup': 'dialog' } : {}),
         }),
       )
@@ -211,7 +212,7 @@ class TermCards {
     if (el && !this.refocusing) this.show(el)
   }
 
-  /** The Tab stops of a term, in the document's order. */
+  /** The places of a term that can have the focus, in the document's order. */
   private stopsOf(term: string | undefined): HTMLElement[] {
     return [...this.view.dom.querySelectorAll<HTMLElement>('[data-term][tabindex]')].filter((stop) => stop.dataset.term === term)
   }

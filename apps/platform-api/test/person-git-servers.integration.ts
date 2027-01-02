@@ -851,6 +851,32 @@ describe('when a connection, a person or the switch goes', () => {
     }
   })
 
+  test('3,000 people have an account at a server whose last connection goes: one look for all of them, and an entry in the log for each', async () => {
+    const server = s.all['Bitbucket Data Center']
+    await register(server)
+    await link(olivia, server)
+    const at = new Date(w.clock.now)
+    await admin()`
+      with them as (insert into users (id, primary_email, email_verified, display_name, created_at) select gen_random_uuid(), 'many-' || n || '@people.test', true, 'Person ' || n, ${at} from generate_series(1, 3000) n returning id)
+      insert into memberships (org_id, user_id, role, created_at) select ${org.id}, id, 'editor', ${at} from them`
+    await admin()`
+      insert into person_git_accounts (org_id, id, user_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at)
+      select m.org_id, gen_random_uuid(), m.user_id, 'bitbucket', ${server.baseUrl}, 'many-' || u.primary_email, u.primary_email, u.display_name, u.primary_email, 'identity', ${at}, ${at} from memberships m join users u on u.id = m.user_id where m.org_id = ${org.id} and u.primary_email like 'many-%'`
+    const { installationId } = connected[server.name]
+    const [{ confirm }] = (await admin()`select account_login as confirm from git_installations where id = ${installationId}`) as [{ confirm: string }]
+    try {
+      expect((await call(adam, 'DELETE', `/api/v1/orgs/${org.id}/git/installations/${installationId}`, { confirm })).status).toBe(200)
+      expect((await admin()`select 1 from person_git_accounts where org_id = ${org.id} and base_url = ${server.baseUrl}`) as unknown[]).toEqual([])
+      const gone = await audits('user.git_account_unlinked')
+      expect([gone.length, gone.every((a) => a.details.provider === 'bitbucket' && a.details.reason === 'sign_in')]).toEqual([3001, true])
+      expect((await audits('git.sign_in_removed')).map((a) => a.details.accounts_unlinked)).toEqual([3001])
+    } finally {
+      await admin()`delete from users where primary_email like 'many-%@people.test'`
+      connected[server.name] = await s.connect(app, adam, org.id, server.name)
+      workspaces.clear()
+    }
+  })
+
   test('the daily sweep takes what is left at a server without a connection, and renews what would end while its person is away', async () => {
     const [gitlab, azure] = [s.all.GitLab, s.all['Azure DevOps']]
     await register(gitlab)

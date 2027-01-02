@@ -44,7 +44,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/lamp-help` | An agent for [people without an account](../../../docs/agents/public-agents.md): who asks about an order proves first that it is theirs, and who wants a person begins a case |
 | `v1/turnover` | An agent that puts [charts, tables and texts beside the chat](../../../docs/agents/sheets.md), and changes them when somebody asks for it |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
-| `v1/one-customer` | One customer that lies in three sources: [things](../../../docs/agents/package-format.md#things) with a rule for each key, links that go across sources, a number over a thing, and the words of the company |
+| `v1/one-customer` | One customer that lies in three sources: [things](../../../docs/agents/package-format.md#things) with a rule for each key, links that go across sources, a number over a thing, and the words of the company, one of which says when its business year begins |
 | `v1/customer-papers` | Contracts that name customers: a [search](../../../docs/agents/knowledge-facts.md#things-of-the-company-map) that knows which customer of the CRM a document is about, and an agent that goes from a customer to the documents and from a document to the invoices |
 | `v1/client-by-name` | One customer in two sources that have no number in common, so that a [match](../../../docs/agents/matching.md) finds which client is which account |
 

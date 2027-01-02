@@ -42,6 +42,7 @@ import { isBeingWrittenDown, recordingTypeOf, refusedFileProblem } from '../reco
 import { bytesOf, PICK_KEYS, type KnowledgeUploadDeps, type PickedFile } from '../upload'
 import { forEach } from './for-each'
 import { sendInParts } from '../../../host/files/parts'
+import { canBecomeSmaller, photoToSend, PhotoUnreadable } from '../../../host/files/photos'
 import type { Picked } from './pick'
 
 /** Files that get an address with one request, and the bytes before the last of them: an address is good for 15 minutes. */
@@ -457,9 +458,30 @@ export class AddLine {
     this.set({ entries: [...this.data.entries, ...entries, ...refused] })
     const ids = entries.map((e) => e.id)
     this.next('looks', async () => {
+      await this.readyPhotos(ids)
       await this.refuseTooLarge(ids.filter((id) => (this.work.get(id)?.file.size ?? 0) > LARGE_BYTES))
       await this.fingerprint(ids)
     })
+  }
+
+  /** A photo goes as the server takes it, and without the place where it was taken (`host/files/photos.ts`). */
+  private async readyPhotos(ids: readonly number[]): Promise<void> {
+    for (const id of ids) {
+      const work = this.work.get(id)
+      if (!work || this.stateOf(id) !== 'looking' || !isKnowledgeImageType(this.typeOf(id))) continue
+      try {
+        const ready = await photoToSend(work.file, { bytes: KNOWLEDGE_IMAGE_MAX_BYTES })
+        if (ready.size > KNOWLEDGE_IMAGE_MAX_BYTES) {
+          this.work.delete(id)
+          this.patch(id, { state: 'refused', refused: refusalOf('imageSize'), problem: pickProblem('imageSize', work.file.name, false) })
+        } else if (ready !== work.file) {
+          work.file = ready
+          this.patch(id, { name: ready.name, size: ready.size })
+        }
+      } catch (error) {
+        this.patch(id, { state: 'failed', problem: unreadable(error) })
+      }
+    }
   }
 
   /** A film of two gigabytes is not read to its end to be told that it is too large. When that cannot be asked, it is said later. */
@@ -1001,7 +1023,7 @@ function entryOf(id: number, { file, path }: Picked, now: Pick<AddEntry, 'state'
 }
 
 /** It is not there any more, or may not be read: another choice helps, and trying again only when it is back. */
-const unreadable = (error: unknown): SpecsProblem => ({ key: error instanceof FileGone ? 'specs.project.errors.fileGone' : 'specs.knowledge.adding.unreadable' })
+const unreadable = (error: unknown): SpecsProblem => ({ key: error instanceof FileGone ? 'specs.project.errors.fileGone' : error instanceof PhotoUnreadable ? 'specs.project.errors.photoUnreadable' : 'specs.knowledge.adding.unreadable' })
 
 const refusalOf = (reason: RefusedFor): Refusal => (reason === 'imageSize' ? { for: reason, maxBytes: KNOWLEDGE_IMAGE_MAX_BYTES } : { for: reason })
 
@@ -1012,7 +1034,7 @@ export function reasonAgainst(file: PickedFile, recordings: boolean): RefusedFor
   const type = (recordings ? recordingTypeOf(file) : null) ?? knowledgeContentTypeOf(file)
   if (!type) return 'type'
   if (file.size === 0) return 'empty'
-  if (isKnowledgeImageType(type) && file.size > KNOWLEDGE_IMAGE_MAX_BYTES) return 'imageSize'
+  if (isKnowledgeImageType(type) && file.size > KNOWLEDGE_IMAGE_MAX_BYTES && !canBecomeSmaller(file)) return 'imageSize'
   return knowledgeNameProblem(file.name.trim()) ? 'name' : null
 }
 

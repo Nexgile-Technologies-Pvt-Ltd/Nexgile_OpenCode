@@ -84,11 +84,17 @@ The red button **Stop** stands on every page about agents, releases, runs, cost 
 
 An action that is at a business system at this moment comes to its end there, and the page says how it ended. **Let it go on** takes the stop away. Somebody else has set one too? Then both have to go.
 
+Does the stop hold for more than some hours? The time of the cases goes on while they wait. Press the number beside the stop: there you let some go first, give others their whole time again, or say that somebody has done one by hand. What to do on each day: [while the agent is stopped](when-an-agent-gets-worse.md#operator-while-the-agent-is-stopped).
+
 The Console does not answer? Whoever may use the server can stop everything with one command, also when the Runtime is down. Print it and put it where you find it at night: [Stop agents](../stops.md).
 
 ## Take an action back
 
 Open the run, and below the action press **Can this be taken back?** The page says what takes it back, with the values, or why it cannot be. It happens once. For some actions another person has to agree first.
+
+## Many cases went wrong in the same way
+
+Open **Runs**, choose the days and the agent, and press **Recheck these runs**. You and those who know the cases look at each of them once and say what came of it, and nobody gets one that somebody else has open. Nothing is changed by itself. More: [look again at what is done](when-an-agent-gets-worse.md#operator-look-again-at-what-is-done).
 
 ## What you do not see and cannot do
 

@@ -139,17 +139,19 @@ function failureOf(reason: DataReason | null, message: string | null): Error {
 const recordedOf = (text: string, values: number): string => (values === 0 ? text : `${text}\n-- ${values === 1 ? 'One value was' : `${values} values were`} asked with it and ${values === 1 ? 'is' : 'are'} not written down, because ${values === 1 ? 'it' : 'they'} can be a key of a record.`)
 
 /** What the catalogue knows of a table, without the columns that are hidden. Null for a part of another table, and where nothing is left. */
-export function describeTable({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
+export function describeTable({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf, state, hides }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
   const shown = columns.filter((column) => !Object.hasOwn(hidden, column.name))
   if (isPartOf.length > 0 || shown.length === 0) return null
   const has = new Set(shown.map((column) => column.name))
+  // a rule by which each person gets their own rows is said as such (ACR-5)
+  const masked = new Map(hides?.masked.map((column) => [column.name, column.masked]))
   return {
-    schema, name, kind, ...(about ? { comment: about } : {}),
+    schema, name, kind, ...(about ? { comment: about } : {}), ...(hides?.someRows && state !== 'own_rows' ? { someRowsOnly: true as const } : {}),
     columns: shown.map((column) => {
       const { kind: holds, items } = writtenType(column.type, system)
       const choices = wordsOfType(column.type)
       const length = holds === 'text' && !choices ? /\((\d{1,9})\)/.exec(column.type)?.[1] : undefined
-      return { name: column.name, type: column.type, kind: holds, nullable: !primaryKey?.includes(column.name), ...(length === undefined ? {} : { maxLength: Number(length) }), ...(items && { items }), ...(choices && { choices }), ...(NEVER_IN_A_NAME.test(column.name) && { notAsked: true as const }), ...(column.about ? { comment: column.about } : {}) }
+      return { name: column.name, type: column.type, kind: holds, nullable: !primaryKey?.includes(column.name), ...(length === undefined ? {} : { maxLength: Number(length) }), ...(items && { items }), ...(choices && { choices }), ...(NEVER_IN_A_NAME.test(column.name) && { notAsked: true as const }), ...(column.about ? { comment: column.about } : {}), ...(masked.has(column.name) ? { masked: masked.get(column.name)! } : {}) }
     }),
     primaryKey: primaryKey !== null && primaryKey.length > 0 && primaryKey.every((column) => has.has(column)) ? primaryKey : null,
     uniqueKeys: [],

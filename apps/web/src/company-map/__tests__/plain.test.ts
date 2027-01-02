@@ -81,6 +81,8 @@ describe('a number over a thing', () => {
   })
   test('says how far it looks back', () =>
     expect(ofOrder({ formula: 'count()', day: 'since', looks_back: '90 days' }).at(-1)).toBe('It looks back 90 days from the day that somebody asks for, and from today when nobody names one.'))
+  test('says whether the tax is in it', () =>
+    expect((['included', 'excluded', 'alone'] as const).map((tax) => ofOrder({ formula: 'count()', tax }).at(-1))).toEqual(['The tax is in it.', 'It is without the tax.', 'It is only the tax itself.']))
   test('says of which table a field is that has the name of one in front of it, in the condition and as the day too', () =>
     expect(ofOrder({ formula: 'sum(amount) - sum(order_line.pieces)', where: 'not one_of(state, "X", "N") and not buyer.is_test', day: 'buyer.since' })).toEqual([
       'Turnover is the sum of Net amount − the sum of Pieces of “Lines of orders”. It is about “Order”, and no row is added twice.',
