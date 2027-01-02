@@ -118,7 +118,7 @@ export function makeCluster(cluster: Cluster, folderSetting: string, locale = 'C
   }
   const made = run(cluster, 'initdb', ['-D', cluster.dir, '-U', CLUSTER_USER, '--auth=trust', '-E', 'UTF8', `--locale=${locale}`])
   if (made.code !== 0) throw new Error(`initdb failed: ${lastLines(made.out)}`)
-  appendFileSync(join(cluster.dir, 'postgresql.conf'), "\n# Written by `bun run agents:dev`: this machine only, and no socket file\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n")
+  appendFileSync(join(cluster.dir, 'postgresql.conf'), "\n# Written by `bun run agents:dev`: this machine only, and no socket file\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\nlog_min_duration_statement = 0\nlog_connections = on\nlog_disconnections = on\nlog_lock_waits = on\nlog_line_prefix = '%m [%p] %d '\n")
 }
 
 /** The number of the server's process in the cluster's lock file, or null when there is no lock file. */

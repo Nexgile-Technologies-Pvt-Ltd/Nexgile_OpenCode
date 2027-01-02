@@ -234,6 +234,9 @@ export async function main(args: string[], output: Output, env: Record<string, s
   }
 }
 
+const said = (what: string): void => console.error(`[trace] ${what} ${Math.round(performance.now())} ms after the start of the process`)
+;(globalThis as unknown as { trace: typeof said }).trace = said
 if (import.meta.main) {
+  said('all files are loaded')
   process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(onTerminal(text)), err: (text) => console.error(onTerminal(text)) })
 }

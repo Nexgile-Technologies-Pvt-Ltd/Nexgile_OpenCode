@@ -592,6 +592,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
   const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: machineClock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
+  ;(globalThis as unknown as { trace?: (what: string) => void }).trace?.('network open')
   const { values: ownValues, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
   const values = options.aroundObjects?.(ownValues) ?? ownValues
   const whole = options.whole ? new Whole(options.whole, { store: () => store, clock: () => clockOfAll, log }) : null
@@ -602,7 +603,9 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
   const connectionsNow = new ConnectionsNow(settings)
+  ;(globalThis as unknown as { trace?: (what: string) => void }).trace?.('object store checked')
   const store = await openDatabase(settings, connectionsNow, objects, waitForDatabaseMs, log, machineClock, options)
+  ;(globalThis as unknown as { trace?: (what: string) => void }).trace?.('database open')
   logSender?.start(network.fetch)
   const closing = new AbortController()
   const meanings = options.meanings ?? processMeaningFinder({ log })
@@ -617,6 +620,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     if (!settings.development && !options.mayMove) await checkOwnAddress(settings, store)
     await checkOwnPeople(settings, store, clock, log, Boolean(options.mayMove))
     const closedAreas = await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
+  ;(globalThis as unknown as { trace?: (what: string) => void }).trace?.('areas put')
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }

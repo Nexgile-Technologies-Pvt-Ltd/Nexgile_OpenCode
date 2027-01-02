@@ -86,7 +86,7 @@ jobs:
     name: Libraries, dry run (${{ matrix.os }})
     needs: build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -131,7 +131,9 @@ jobs:
           path: ${{ runner.temp }}/the files
 
       - name: Install each one into an empty project and run its first example
-        run: bun run libraries:publish --dry-run --from "$RUNNER_TEMP/the files"
+        run: |
+          (while true; do date; tasklist //v //fo csv | grep -iE '"(bun|postgres|python|node|java|dotnet)' | cut -c1-200; sleep 20; done) > agents-processes.log 2>&1 &
+          bun run libraries:publish --dry-run --from "$RUNNER_TEMP/the files"
 
       # Only on this branch: how long the Runtime takes to read its files, and its settings
       - name: How long the Runtime takes
@@ -148,7 +150,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: logs-of-agents-dev-${{ matrix.os }}
-          path: infra/.data/clients/logs/agents-*.log
+          path: |
+            infra/.data/clients/logs/agents-*.log
+            agents-processes.log
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 3

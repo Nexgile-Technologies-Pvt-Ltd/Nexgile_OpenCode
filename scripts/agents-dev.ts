@@ -715,7 +715,7 @@ const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
  * So long a part may take until it answers. The Runtime reads more than 4,000 files when it starts: on a computer that has just got them, and where a program looks into
  * every file before it is opened (Windows brings one), that is more than a minute.
  */
-const STARTS_MS = 180_000
+const STARTS_MS = 900_000
 /** After this time somebody who waits hears why. */
 const TELLS_MS = 20_000
 
