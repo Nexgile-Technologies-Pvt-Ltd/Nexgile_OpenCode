@@ -8,7 +8,7 @@ import { useTheme } from "@/context/ThemeContext"
 import { useFocusInToasts, watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
 import { COUNTED_HERE, useToastTimes } from "@/lib/toast-time"
-import { buttonsNear, TOAST_BOTTOM, TOAST_INSET, toastBesideButtons, toastBottomOver, toastBottomOverDialog, type ToastCorner } from "@/lib/toast-place"
+import { buttonsNear, menuOverToasts, TOAST_BOTTOM, TOAST_INSET, toastBesideButtons, toastBottomOver, toastBottomOverDialog, TOASTS_WAIT, type ToastCorner } from "@/lib/toast-place"
 
 /** Compact layout (≤ 767px): toasts move to the top because the composer owns the bottom. */
 const COMPACT_QUERY = "(max-width: 767px)"
@@ -59,9 +59,11 @@ function rootLength(name: string, fallback: number): number {
  * dialog (dialogs are centered in the window): under it when there is room, else just inside its
  * lower edge and above its row of buttons. Returns the toasts' distance from the window's bottom, over the dialog (null with no dialog open) and in
  * the content card's corner (`toastBottomOver`), and from its left edge where the corner is not free (`toastBesideButtons`; null: the corner).
+ * `wait`: a menu is open where they stand (`menuOverToasts`).
  */
-function useToastPlace(): { dialog: number | null; card: { bottom: number; left: number | null } } {
+function useToastPlace(): { dialog: number | null; card: { bottom: number; left: number | null }; wait: boolean } {
   const [bottom, setBottom] = useState<number | null>(null)
+  const [wait, setWait] = useState(false)
   const [card, setCard] = useState<{ bottom: number; left: number | null }>({ bottom: TOAST_BOTTOM, left: null })
   useEffect(() => {
     let frame = 0
@@ -77,6 +79,7 @@ function useToastPlace(): { dialog: number | null; card: { bottom: number; left:
     }
     const measure = () => {
       frame = 0
+      setWait(menuOverToasts())
       const open = document.querySelectorAll('[data-slot="dialog-content"][data-state="open"]')
       const dialog = open[open.length - 1] ?? null
       if (!dialog) {
@@ -121,7 +124,7 @@ function useToastPlace(): { dialog: number | null; card: { bottom: number; left:
       document.removeEventListener("scroll", schedule, true)
     }
   }, [])
-  return { dialog: bottom, card }
+  return { dialog: bottom, card, wait }
 }
 
 /**
@@ -137,7 +140,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const { t } = useTranslation()
   const { resolvedMode } = useTheme()
   const compact = useSyncExternalStore(subscribeCompact, getCompact, () => false)
-  const { dialog: dialogBottom, card: inCard } = useToastPlace()
+  const { dialog: dialogBottom, card: inCard, wait } = useToastPlace()
   const overDialog = !compact && dialogBottom !== null
   useToastTimes()
   useEffect(() => watchToastHover(), [])
@@ -157,7 +160,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       closeButton
       containerAriaLabel={t('common.toasts')}
       richColors={false}
-      className="toaster group"
+      className={wait ? `toaster group ${TOASTS_WAIT}` : "toaster group"}
       toastOptions={{ closeButtonAriaLabel: t('common.closeToast') }}
       icons={{
         success: <CircleCheck />,

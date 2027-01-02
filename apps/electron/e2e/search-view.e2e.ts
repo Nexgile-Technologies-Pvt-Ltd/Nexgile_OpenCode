@@ -199,7 +199,11 @@ test('finds and replaces text in the session folder', async ({ launch, profile }
   await view.getByTestId('search-replacement').fill('again and again')
   await view.getByTestId('search-query').fill('again')
   await expect(status).toHaveText('1 result in 1 file')
-  await expect(notices).toHaveCount(0)
+  // A warning stays until the person has had time to read it and has gone on, with a press or a key elsewhere (`toast-time.ts`)
+  await expect(async () => {
+    await view.getByTestId('search-query').press('End')
+    await expect(notices).toHaveCount(0, { timeout: 500 })
+  }).toPass({ timeout: 60_000 })
   await view.getByTestId('search-match').hover()
   await pressTwice(view.getByTestId('search-replace-match'))
   await expect(status).toHaveText('2 results in 1 file')

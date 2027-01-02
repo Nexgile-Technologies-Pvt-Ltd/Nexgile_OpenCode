@@ -401,6 +401,12 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   visibility: hidden;
 }
 
+/* A menu is open where they stand: they wait until it is closed (`menuOverToasts`, toast-place.ts) */
+.toasts-wait [data-sonner-toast] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* Enter on the base spring, fades for opacity; never height (transform/opacity only). */
 :root [data-sonner-toast] {
   transition:
