@@ -170,6 +170,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [write_conversations, read_conversations, read_admins]
     record: "conversation/{conversation}"
     input:
@@ -549,6 +550,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: ticket-answered-since, shown_by: [read-ticket] }
     right: [write_tickets, read_tickets, read_admins]
     record: "ticket/{ticket}"
     input:

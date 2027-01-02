@@ -1100,6 +1100,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [conversations.write, conversations.read]
     input:
       type: object

@@ -13,6 +13,24 @@ export interface AskedBack {
   /** It goes back exactly as it came. Null: there is none. */
   state: string | null
 }
+/** What a piece of work has written over there itself, or may have: nobody has heard yet how it ended. */
+export interface OwnWrite extends Pick<ToolCall, 'key' | 'attemptId' | 'input'> {
+  at: Time
+  /** What the system said about it. Null: nothing yet. */
+  output: Json
+}
+/** Who has written to a customer since a piece of work began, beside that work itself. */
+export interface AnsweredSince {
+  /** The number by which a read of this system names the conversation. */
+  conversation: string
+  /** The operations that show the conversation, as `operation.action` of a read names them. */
+  shownBy: readonly string[]
+  /** The newest first. `message`: its number, as these reads give it. `by`: null when the system does not say it. `text`: how it begins. */
+  answers: ReadonlyArray<{ message: string; by: string | null; at: Time; text: string }>
+  /** When this piece of work has written there last. Not there: never. */
+  oursAt?: Time
+}
+
 /** The same with what people said, for the call that is sent once more. */
 export interface AnsweredBack extends AskedBack {
   responses: Record<string, JsonObject>
@@ -696,6 +714,16 @@ export interface ToolConnector {
    * - Cancel: ends the reads.
    */
   shows?(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> | null
+
+  /**
+   * For a write that answers a customer: who has written to them since (`AnsweredSince`, as the output). An answer can wait a day for a yes, and meanwhile a
+   * colleague has written by hand. `ours` is no answer of somebody else. Null: this action answers nobody, or nobody can find it out.
+   *
+   * - Repeat: only reads.
+   * - Restart: call again.
+   * - Cancel: ends the reads.
+   */
+  answered?(call: ToolCall, asked: { since: Time; ours: readonly OwnWrite[] }, signal?: AbortSignal): Promise<ToolOutcome> | null
 
   /**
    * The files of the case that a call opens, by the numbers that stand in its input. The gateway looks whether the case has them and whether they

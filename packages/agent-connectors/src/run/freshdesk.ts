@@ -15,6 +15,7 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { asHtml, attemptAt, CLOCKS_MS, inAnswer, isNotThere, isSameText, isText, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
+import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
 /** The field of a ticket with the number of the attempt. An administrator makes it once, as a single line of text that is called "nexgile_attempt". */
@@ -188,7 +189,7 @@ const madeTicket: AppFunction = async (parts) => {
   return { found: ours as unknown as Json }
 }
 
-interface Message { id: number; body_text: string | null; created_at: string; private: boolean; incoming: boolean; user_id: number | null }
+interface Message { id: number; body_text: string | null; created_at: string; private: boolean; incoming: boolean; user_id: number | null; source?: number }
 const said = (isPrivate: boolean): AppFunction => async (parts) => {
   const { input, run, ask } = parts
   const { all, isWhole } = await pagesOf<Message>(parts, '/tickets/{ticket}/conversations', {}, 20)
@@ -205,6 +206,32 @@ const said = (isPrivate: boolean): AppFunction => async (parts) => {
   }
   return { found: [] }
 }
+
+/** A mail that was passed on to somebody else: https://developers.freshdesk.com/api/#conversations */
+const PASSED_ON = 8
+/** Who it was, when the account may see that. */
+async function nameOfAgent({ ask }: Pick<PrepareParts, 'ask'>, id: number): Promise<string | null> {
+  const { status, value } = await ask({ method: 'GET', path: '/agents/{agent}' }, { agent: id }, { takes: [403, 404] })
+  const name = status >= 400 ? null : (value as { contact?: { name?: Json } } | undefined)?.contact?.name
+  return isText(name ?? undefined) ? (name as string) : null
+}
+const answeredSince: Answered = async (parts) => {
+  const from = Date.parse(parts.since)
+  const { all, isWhole } = await pagesOf<Message>(parts, '/tickets/{ticket}/conversations', {}, 50)
+  // the newest stand at the end, so of more than that nobody knows them
+  if (!isWhole) throw new BadInput('This ticket has too many messages to look whether somebody has answered already.')
+  const found = all.filter((one) => !one.private && !one.incoming && one.source !== PASSED_ON && Date.parse(one.created_at) > from)
+  const answers = answersOf(String(parts.input.ticket), found.map((one) => ({ message: String(one.id), by: null, text: one.body_text ?? '', at: Date.parse(one.created_at) })), parts)
+  const names = new Map<number, string | null>()
+  for (const answer of answers.answers) {
+    const who = found.find(({ id }) => String(id) === answer.message)!.user_id
+    if (who === null) continue
+    if (!names.has(who)) names.set(who, await nameOfAgent(parts, who))
+    answer.by = names.get(who)!
+  }
+  return answers
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
 
 const readConversation: AppFunction = async (parts) => {
   const { all, isWhole } = await pagesOf<Message>(parts, '/tickets/{ticket}/conversations', {}, 50)

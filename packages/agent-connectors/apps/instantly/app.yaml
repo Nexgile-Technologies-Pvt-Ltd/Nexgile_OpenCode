@@ -688,6 +688,7 @@ actions:
     no_way_back: sent
     # Instantly takes no key. The function writes down what stood in the talk before, and looks there for its mail after a lost answer
     repeat: key
+    answered: { code: answered-since, shown_by: [find-mails] }
     asks_first: [{ because: many, when: { field: cc, more_than: 0 } }]
     shows: answer-to-come
     right: ["emails:create", *reads_mails]

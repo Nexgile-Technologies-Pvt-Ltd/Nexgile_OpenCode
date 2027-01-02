@@ -9,6 +9,8 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
+import { type Answered, answersOf, type FoundThere, isOfCompany } from '../answered.ts'
+import { isByProgram } from '../automatic.ts'
 import { asHtml, inAnswer, isText } from '../common.ts'
 import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
@@ -376,6 +378,38 @@ const draftMail: AppFunction = async (parts) => {
   const { draft, conversation } = await readyDraft(parts, boxOf(parts.input), isText(parts.input.answerTo) ? { mail: parts.input.answerTo, as: 'createReply' } : null)
   return { draft, conversation }
 }
+
+/** As many of the newest mails of a conversation as are looked at. */
+const MOST_ANSWERED = 200
+/** What has gone to those who get ours since, in the same conversation: from this mailbox, or from a colleague who has answered from an address of their own. */
+const answeredSince: Answered = async (parts) => {
+  const { input } = parts
+  const box = boxOf(input)
+  const mail = await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: 'conversationId' } }, { ...box.values, mail: input.mail! }, { takes: [404] })
+  // there is nothing to answer any more, and the answer itself says so
+  if (mail.status === 404) return { conversation: '', answers: [] }
+  const talk = inAnswer((mail.value as unknown as Mail).conversationId, 'the number of the conversation')
+  const since = Date.parse(parts.since)
+  const { all } = await listed<Mail>(parts, `${box.path}/messages`, MOST_ANSWERED, { values: box.values, query: { $select: `${SHOWN},internetMessageHeaders`, $filter: `conversationId eq ${quoted(talk)}` }, page: 50 },
+    (mails) => mails.filter(({ isDraft, receivedDateTime: at }) => isDraft !== true && Date.parse(at ?? '') > since))
+  if (all.length === 0) return { conversation: talk, answers: [] }
+  const sentItems = ((await parts.ask({ method: 'GET', path: `${box.path}/mailFolders/sentitems`, query: { $select: 'id' } }, box.values)).value as { id?: string }).id
+  const own = async (): Promise<string> => {
+    if (isText(input.mailbox)) return input.mailbox
+    const { mail: address, userPrincipalName: name } = (await parts.ask({ method: 'GET', path: '/me', query: { $select: 'mail,userPrincipalName' } })).value as { mail?: string | null; userPrincipalName?: string }
+    return address ?? name ?? ''
+  }
+  const found: FoundThere[] = []
+  for (const one of all) {
+    const from = one.from?.emailAddress
+    const headOf = (name: string) => one.internetMessageHeaders?.find((line) => line.name.toLowerCase() === name.toLowerCase())?.value
+    if (!isText(from?.address) || isByProgram(headOf)) continue
+    if (!(await isOfCompany({ from: from.address, to: [...mailsOf(one.toRecipients), ...mailsOf(one.ccRecipients)], isSent: one.parentFolderId === sentItems }, addressesIn(input.to), own))) continue
+    found.push({ message: one.id, by: isText(from.name) ? from.name : from.address, text: (one.bodyPreview ?? '').replace(/\s+/g, ' ').trim(), at: Date.parse(one.receivedDateTime!) })
+  }
+  return answersOf(talk, found, parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
 
 /** Null: there is no such mail any more. */
 async function mailWith({ ask }: Asks, box: Box, mail: string, select: string): Promise<Mail | null> {

@@ -294,6 +294,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [tickets:write, tickets:read]
     record: "ticket/{ticket}"
     input:
@@ -515,6 +516,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [macros:read, tickets:write, tickets:read]
     record: "ticket/{ticket}"
     input: *macro

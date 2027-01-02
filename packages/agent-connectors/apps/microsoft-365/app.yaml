@@ -460,6 +460,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_send
     right_with: *mail_send_shared
     input:
@@ -576,6 +577,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: key
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: *mail_send
     right_with: *mail_send_shared
     input:
