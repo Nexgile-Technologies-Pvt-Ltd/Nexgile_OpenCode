@@ -49,6 +49,7 @@ let x: DataWorld
 let deps!: AppDeps
 let shop: Awaited<ReturnType<typeof openShop>>
 let [apps, business] = [null as unknown as FakeApps, null as unknown as FakeBusiness]
+const named = {} as Record<DataApp, { schema: string; customers: string; papers: string; column(name: string): string }>
 const worlds = {} as Record<DataApp, { doors: readonly FakeDoor[]; stop(): Promise<void> }>
 
 beforeAll(async () => {
@@ -67,6 +68,7 @@ beforeAll(async () => {
     if ((await x.get(id)).state === 'confirm') { await x.change(id, { confirmsReading: true }); await x.work() }
     const [{ schema }] = (await x.call(x.P.admin, 'GET', `${x.at(id)}/tables?limit=100`, undefined, 200)).items
     await x.change(id, { seen: { schemas: [schema], tables: [] } })
+    named[system] = { schema, customers: inWordsOf('Account', made.names), papers: inWordsOf('Opportunity', made.names), column: (name) => inWordsOf(name, made.names) }
     places.push({ id: system, connection: system, customers: `${schema}.${inWordsOf('Account', made.names)}`, papers: `${schema}.${inWordsOf('Opportunity', made.names)}`, column: (name) => inWordsOf(name, made.names) })
   }
   await shop.admin.query(`
@@ -160,5 +162,29 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s', (system) => {
     } finally {
       await x.change(id, { calls: { question: calls.question, day: calls.day } })
     }
+  })
+  test('who may not see the kind of a document, or gets only some rows, hears nothing of the others, and nobody stands in the audit log as refused', async () => {
+    const denied = async () => Number((await x.w.t.admin`select count(*) as n from audit_events where action = 'data.asked' and outcome = 'denied'`)[0]!.n)
+    const connection = (await x.call(x.P.admin, 'GET', x.at(), undefined, 200)).items.find(({ name }: { name: string }) => name === system)
+    const { schema, customers, papers, column } = named[system]
+    const before = await denied()
+    const notesOf = async (sql: string) => { const found = await ask(on(sql, system)); expect([found.question.state, found.question.message]).toEqual(['ok', null]); return { rows: found.answer!.rows, said: saidOf(found, system).join(' ') } }
+    try {
+      await x.change(connection.id, { hidden: [{ schema: null, table: null, column: column('StageName'), shown: 'nothing' }] })
+      const hidden = await notesOf(QUESTIONS[0]![1])
+      expect(hidden.rows).toEqual([['3120']])
+      expect(hidden.said).not.toMatch(/Credit note|Invoice/)
+      // two of the eight customers, each with two invoices and a credit note
+      await x.change(connection.id, { hidden: [], rows: { by: 'column', tables: [{ schema, name: papers, sees: 'own', column: column('AccountId'), is: 'field', field: 'customer' }, { schema, name: customers, sees: 'own', column: column('Id'), is: 'field', field: 'customer' }] } })
+      const people = `/api/v1/orgs/${x.A}/data-people`
+      const { version } = (await x.call(x.P.admin, 'GET', `${people}?limit=100`, undefined, 200)).items.find(({ id }: { id: string }) => id === x.P.editor.userId)
+      await x.call(x.P.admin, 'PUT', `${people}/${x.P.editor.userId}`, { expectedVersion: version, fields: { customer: [IDS[system]('Account', 0), IDS[system]('Account', 1)] } }, 200)
+      const own = await notesOf(QUESTIONS[0]![1])
+      expect(own.rows).toEqual([['780']])
+      expect(own.said).toContain('"Invoice" 4 and "Credit note" 2.')
+    } finally {
+      await x.change(connection.id, { hidden: [], rows: { by: 'everyone', tables: [] } })
+    }
+    expect(await denied()).toBe(before)
   })
 })
