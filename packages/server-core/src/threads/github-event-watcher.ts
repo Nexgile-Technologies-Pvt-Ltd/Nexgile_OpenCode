@@ -49,6 +49,7 @@ import {
   type PullSnapshot,
   type ScheduleRunEvent,
 } from '@nexgile/shared/threads/github-events'
+import { ownBranchesOf } from '@nexgile/shared/threads/worktrees'
 import { PR_WATCH_TICK_MS } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
@@ -165,14 +166,14 @@ export function githubEventReader(run: CommandRunner = runCommand, binary = 'gh'
   }
 }
 
-/** The project's own pull requests: what its threads opened starts nothing. */
+/** The project's own pull requests and branches: what its threads opened or pushed starts nothing. */
 function ownPulls(threads: readonly ThreadRecord[]): OwnPulls {
   const urls = new Set<string>()
   for (const thread of threads) {
     if (thread.pr?.url) urls.add(thread.pr.url)
     for (const repo of thread.repos ?? []) if (repo.pr?.url) urls.add(repo.pr.url)
   }
-  return { urls }
+  return { urls, branches: ownBranchesOf(threads) }
 }
 
 /** `time` to the whole second, as GitHub dates what happens: a save's own second counts. */
@@ -297,7 +298,7 @@ export class GitHubEventWatcher {
         pulls = await this.reader.pulls(cwd)
         events = pullEvents(trigger.event, pulls, first ? undefined : state.pulls, own, now)
       } else {
-        events = (await this.readEvents(trigger.event, cwd)).filter(event => !onThreadBranch(event))
+        events = (await this.readEvents(trigger.event, cwd)).filter(event => !onThreadBranch(event, own))
       }
     } catch (error) {
       this.host.log?.warn(`[threads] ${project.config.slug}: ${task.name}'s GitHub trigger could not read ${cwd}: ${errorText(error)}`)

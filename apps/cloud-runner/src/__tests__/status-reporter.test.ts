@@ -220,12 +220,15 @@ describe('RUN-08 status report and state', () => {
 
   it('cuts long repository names and event names to the schema\'s limits', async () => {
     const { r } = reporter()
-    r.setEngine({ watch: () => ({ pullRequests: [{ repo: 'a'.repeat(300), number: 1 }], githubTriggers: [{ repo: 'b'.repeat(300), event: 'e'.repeat(100) }], nextRetryAt: null }), nextScheduledRun: () => null })
+    r.setEngine({ watch: () => ({ pullRequests: [{ repo: 'a'.repeat(300), number: 1 }], githubTriggers: [{ repo: 'b'.repeat(300), event: 'e'.repeat(100) }], ownBranches: [{ repo: 'acme/app', branch: 'x'.repeat(251) }, ...Array.from({ length: 501 }, (_, i) => ({ repo: 'acme/app', branch: `feature/${i}` }))], nextRetryAt: null }), nextScheduledRun: () => null })
     const { api, bodies } = platform()
     const hb = heartbeatFor(api, r)
     await hb.beat()
     expect(bodies[0]!.watchedPullRequests[0]!.repo).toHaveLength(200)
     expect(bodies[0]!.githubTriggers[0]!.event).toHaveLength(60)
+    // #2305: a name that is cut would be another branch's; of too many the newest go
+    expect(bodies[0]!.ownBranches).toHaveLength(500)
+    expect([bodies[0]!.ownBranches![0], bodies[0]!.ownBranches!.at(-1)]).toEqual([{ repo: 'acme/app', branch: 'feature/1' }, { repo: 'acme/app', branch: 'feature/500' }])
     // Heartbeat traffic stays under 1 KB per beat for an ordinary runner
     const { r: plain } = reporter()
     const p2 = platform()

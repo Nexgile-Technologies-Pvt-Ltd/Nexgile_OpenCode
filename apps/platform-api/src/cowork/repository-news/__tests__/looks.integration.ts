@@ -121,6 +121,22 @@ const happens = {
 }
 
 describe('one event, one run', () => {
+  test('a pull request and checks of a thread start nothing, also where its project names its branches otherwise (#2305)', async () => {
+    const ws = await W.tasks(['pr_opened', 'ci_finished'])
+    await waits('pr_opened', { ws, taskId: 'pr_opened' })
+    await waits('ci_finished', { ws, taskId: 'ci_finished' })
+    await W.w.t.admin`insert into runner_watches (org_id, workspace_id, kind, repo, event) values (${W.A}, ${ws}, 'own_branch', ${repo.fullName.toLowerCase()}, 'feature/ABC-1-voucher')`
+    happens.change(happens.pr_opened(), { head: 'feature/ABC-1-voucher' })
+    const byPerson = happens.pr_opened()
+    happens.ci_finished('failed', 'feature/ABC-1-voucher')
+    happens.ci_finished('failed', 'feature/ABC-2-voucher')
+    await tells('pulls')
+    await tells('checks')
+    await W.settle()
+    await tick()
+    expect((await cameIn(ws, 'pr_opened')).map((one) => one.title)).toEqual([expect.stringContaining(`Change ${byPerson}`)])
+    expect(await cameIn(ws, 'ci_finished')).toHaveLength(1)
+  })
   test('300 events that webhooks tell, twice, late or not at all, and that looks of two servers see: each comes in once', async () => {
     mayWrite = () => true
     const types: RepositoryEventType[] = ['pr_opened', 'pr_updated', 'comment_written', 'ci_finished', 'release_published', 'deployment_finished', 'issue_opened', 'issue_labeled', 'pr_merged', 'pr_draft']

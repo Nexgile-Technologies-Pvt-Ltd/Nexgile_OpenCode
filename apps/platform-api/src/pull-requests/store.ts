@@ -404,6 +404,7 @@ export const byAgent = (tx: OrgTx, botLogin: string | null) => tx.fragment`later
     union all (select null, case when p.by_program then w.owner_user_id end, 3 from workspaces w where w.org_id = p.org_id and w.id = p.agent_workspace_id)
     union all (select null, null, 4 from security_repairs s where s.org_id = p.org_id and s.repository_id = p.repository_id and s.pr_number = p.number limit 1)
     union all (select null, null, 5 where starts_with(p.head_ref, ${THREAD_BRANCH_PREFIX})
+      or exists (select 1 from runner_watches w where w.org_id = p.org_id and w.repo = lower(r.full_name) and w.kind = 'own_branch' and w.event = p.head_ref)
       or (r.provider = 'github' and (lower(p.author_login) = lower(${botLogin}::text) or (p.by_program and lower(p.author_login || '[bot]') = lower(${botLogin}::text)))))
   ) a order by a.rank limit 1)`
 

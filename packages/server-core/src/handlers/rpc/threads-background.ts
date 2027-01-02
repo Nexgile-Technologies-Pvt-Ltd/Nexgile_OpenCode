@@ -35,6 +35,7 @@ import { prBaseBranch } from '@nexgile/shared/threads/pull-requests'
 import type { RunModels } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { WorkItemThreadAsk } from '@nexgile/shared/threads/work-items'
+import { THREAD_BRANCH_PREFIX } from '@nexgile/shared/threads/worktrees'
 import { expandPath } from '@nexgile/shared/utils'
 import type { GuestHost } from '../../threads/far/guest'
 import type { GuestThreadRunner } from '../../threads/far/guest-runner'
@@ -203,14 +204,22 @@ export function githubRepoOfFolder(folder: string | undefined): string | undefin
 export interface ThreadsWatchSummary {
   pullRequests: Array<{ repo: string; number: number }>
   githubTriggers: Array<{ repo: string; event: string }>
+  /** #2305: the branches of threads, with the folder of their repository, where a project names them otherwise than we do: nobody else can know whose they are. */
+  ownBranches: Array<{ folder: string; branch: string }>
   /** The earliest time a thread waits to try again, or the next round of a goal (epoch ms); or null. */
   nextRetryAt: number | null
 }
 
-/** What the heartbeat lists: the watched pull requests, the enabled GitHub event triggers and the earliest retry. */
+export { onOwnNameOfBranch } from '../../threads/own-branch'
+
+/** So long after a thread was resolved the events of its branch may still come. */
+const OWN_BRANCH_KEPT_MS = 7 * 86_400_000
+
+/** What the heartbeat lists: the watched pull requests, the enabled GitHub event triggers, branches of threads that do not say so by their name, and the earliest retry. */
 export function threadsWatchSummary(projects: BackgroundProject[] = threadsProjects(), now = Date.now()): ThreadsWatchSummary {
   const pullRequests = new Map<string, { repo: string; number: number }>()
   const githubTriggers = new Map<string, { repo: string; event: string }>()
+  const ownBranches = new Map<string, { folder: string; branch: string }>()
   let nextRetryAt: number | null = null
   const goals = threadsServiceStarted() ? getThreadsService().goals : null
   for (const p of projects) {
@@ -227,6 +236,11 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
     wakesAt(goals?.wakesAt(p.workspaceRootPath, p.slug) ?? NaN)
     triesAt(index?.coordinatorWaitsUntil)
     for (const thread of index?.threads ?? []) {
+      if (!thread.resolvedAt || now - Date.parse(thread.resolvedAt) < OWN_BRANCH_KEPT_MS) {
+        for (const { folder, branch } of [thread, ...(thread.repos ?? [])]) {
+          if (branch && !branch.startsWith(THREAD_BRANCH_PREFIX)) ownBranches.set(`${folder}\0${branch}`, { folder, branch })
+        }
+      }
       if (thread.resolvedAt) continue
       for (const target of watchedPrTargets(thread)) pullRequests.set(`${target.pr.repo}#${target.pr.number}`, { repo: target.pr.repo, number: target.pr.number })
       if (!onOwnMachine(thread)) triesAt(thread.retry?.until)
@@ -237,7 +251,7 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
       if (task.enabled && task.githubTrigger) githubTriggers.set(`${repo}\0${task.githubTrigger.event}`, { repo, event: task.githubTrigger.event })
     }
   }
-  return { pullRequests: [...pullRequests.values()], githubTriggers: [...githubTriggers.values()], nextRetryAt }
+  return { pullRequests: [...pullRequests.values()], githubTriggers: [...githubTriggers.values()], ownBranches: [...ownBranches.values()], nextRetryAt }
 }
 
 /** The threads of a project that a stop cut off (`app_closed`) and that wait for Resume. */

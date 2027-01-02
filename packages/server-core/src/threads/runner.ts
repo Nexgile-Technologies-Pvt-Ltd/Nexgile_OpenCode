@@ -104,7 +104,9 @@ import {
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
 import { takesPlace, threadState, waitsForBudget, waitsForProvider } from '@nexgile/shared/threads/state'
-import { setupBlocksStart, threadIdKey, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
+import { MAY_RENAME, PUSHES, ticketOfThread } from '@nexgile/shared/threads/branch-names'
+import { nameRefused, nameRefusedNote } from '@nexgile/shared/threads/refused-name'
+import { ownBranchesOf, setupBlocksStart, threadIdKey, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   doneWhenOverLimit,
   lastReportMetEveryLine,
@@ -204,6 +206,7 @@ import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
 import { firstToGo, git, gitEnvOfApp, gitText, ThreadWorktrees, type ThreadWorktreeRemoval, type UpdateFromBaseResult } from './worktrees'
 import { workAfter, type LaterWork } from './later-work'
 import { takeOthersCommits } from './others-commits'
+import { branchNamed, dropRefusedBranch, newNameOf } from './own-branch'
 import { branchChangeNote } from '@nexgile/shared/threads/branch-changes'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
@@ -411,6 +414,8 @@ interface ThreadSession {
   workspaceId: string
   projectId: string
   threadId: string
+  /** #2305: its commands that run now and may give its branch another name, or push it. */
+  branchCalls?: Map<string, string>
   /** What `report_to_project` said during the current turn. */
   report?: ThreadReport
   /** The person asked it to stop; `paused`: Threads: Pause stopped it; `coordinator`: stop_thread; `rules`: a set of rules has no place for it any more (CTL-6). */
@@ -501,10 +506,15 @@ const COST_KNOWN_WITHIN_MS = 30_000
 /** What a request that may leave is followed by. `usd`: what it cost, null: nothing, it failed; undefined: nobody on its way knows the price. */
 export interface AskedModel { ended: (usd: number | null | undefined) => void }
 const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
-/** Whether a tool's call starts sub-tasks and waits for them. */
 /** What names the thread's branch. */
-const branchNames = ({ id, title, branchWords }: ThreadRecord) => ({ threadId: id, title, ...(branchWords ? { branchWords } : {}) })
+function branchNames(config: LoadedProject['config'], thread: ThreadRecord) {
+  const { id, title, branchWords } = thread
+  const pattern = projectThreadSettings(config).branchNames
+  const ticket = pattern ? ticketOfThread(thread) : undefined
+  return { threadId: id, title, ...(branchWords ? { branchWords } : {}), ...(pattern ? { pattern } : {}), ...(ticket ? { ticket } : {}) }
+}
 
+/** Whether a tool's call starts sub-tasks and waits for them. */
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
@@ -2979,7 +2989,7 @@ export class ThreadRunner {
       if (failed) return failed
       const lands = !thread.attempt && !thread.noPullRequest && (await this.worktrees.hasHostedRemote(repoRoot))
       if (!lands) return { kind: 'folder', dir: folder, git: true, plain: false }
-      const first = await this.worktrees.firstBranch(repoRoot, { projectId: config.id, ...branchNames(thread), baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch })
+      const first = await this.worktrees.firstBranch(repoRoot, { projectId: config.id, ...branchNames(config, thread), baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch })
       this.patch(project, thread.id, th => {
         th.branch = first.branch
         th.base = first.base
@@ -3019,7 +3029,7 @@ export class ThreadRunner {
           const on = thread.stack?.on || thread.stack?.start ? await this.stacks.startOf(project, thread, repoRoot) : undefined
           if (!on && thread.stack?.on) return { kind: 'wait' }
           const from = on ? { on, ...(on.base ? { base: on.base } : {}) } : { ...(after.length ? { after } : {}), ...(startAt ? { startAt } : {}) }
-          made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(thread), folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...from })
+          made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(config, thread), folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...from })
           if (on && made.kind === 'worktree') {
             if (on.from) made.startedFrom = [on.from]
             stack = on.stack
@@ -3048,6 +3058,7 @@ export class ThreadRunner {
           th.setup = undefined
         })
         this.worktrees.isKnown(made.worktree)
+        branchNamed(made.branch)
         this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} works in ${made.worktree} on ${made.branch} (from ${made.startedFrom?.join(' + ') ?? made.base})`)
         this.host.changed(workspaceId, config.id)
       }
@@ -4048,6 +4059,7 @@ export class ThreadRunner {
   private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
     const report = this.recordOf(project, threadId)?.lastReport?.at
     const failed: unknown[] = []
+    await this.followBranches(workspaceId, project, threadId)
     const own = await this.shareWithRequest(workspaceId, project, await this.lookUpOwnPr(workspaceId, project, threadId, failed))
     if (own?.preview) await this.linkPreview(project, own)
     // THR-13: the PRs of its other repositories, and the links between them all.
@@ -4796,6 +4808,7 @@ export class ThreadRunner {
       clearInterval(live.subtaskChecks)
       live.subtaskChecks = undefined
     }
+    if (event?.toolUseId && (event.type === 'tool_start' || event.type === 'tool_result')) this.heardOfBranch(live, event)
     if (event?.type === 'tool_start' && !event.parentToolUseId) {
       this.countStep(sessionId, live)
       if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
@@ -4816,6 +4829,83 @@ export class ThreadRunner {
       live.activityCheck = undefined
       this.checkWaiting(sessionId)
     }, ACTIVITY_CHECK_MS)
+  }
+
+  /** #2305: a command of the thread gave its branch another name, or its push was refused because of the name. */
+  private heardOfBranch(live: ThreadSession, event: SessionActivityEvent): void {
+    const id = event.toolUseId!
+    const calls = (live.branchCalls ??= new Map())
+    if (event.type === 'tool_start') {
+      const command = event.input?.command
+      if (typeof command === 'string' && (MAY_RENAME.test(command) || PUSHES.test(command))) calls.set(id, command)
+      return
+    }
+    const command = calls.get(id)
+    if (command === undefined || !calls.delete(id)) return
+    const said = PUSHES.test(command) ? nameRefused(event.result ?? '') : undefined
+    if (!said && !MAY_RENAME.test(command)) return
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+    } catch {
+      return
+    }
+    void (async () => {
+      const renamed = MAY_RENAME.test(command) && await this.followBranches(live.workspaceId, project, live.threadId)
+      if (said && !renamed) this.branchNameRefused(live.workspaceId, project, live.threadId, said)
+    })().catch((error: unknown) => this.host.log?.warn(`[threads] ${project.config.slug}: the branch of thread ${live.threadId} could not be looked at: ${error instanceof Error ? error.message : String(error)}`))
+  }
+
+  /** #2305: the host has a rule for the names of branches: the thread hears how to go on, and the workstream where such names are set. Once for a thread. */
+  private branchNameRefused(workspaceId: string, project: LoadedProject, threadId: string, said: string): void {
+    const { workspaceRootPath: root, config } = project
+    const thread = this.recordOf(project, threadId)
+    if (!thread?.branch || this.isNameRefused(project, threadId)) return
+    this.host.log?.info(`[threads] ${config.slug}: the Git host refused the name of ${thread.branch} (thread ${threadId})`)
+    const ticket = ticketOfThread(thread)
+    const last = thread.branch.split('/').at(-1)!
+    this.tellFromApp(workspaceId, config.id, threadId, nameRefusedNote(thread.branch, said, `feature/${ticket ? `${ticket}-` : ''}${last}`))
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'branch_name_refused', threadId, detail: said })
+    this.host.changed(workspaceId, config.id)
+  }
+
+  /** Whether the host refused a push of the thread for the name of its branch. */
+  private isNameRefused({ workspaceRootPath: root, config }: LoadedProject, threadId: string): boolean {
+    return readProjectChat(root, config.slug).some(one => one.kind === 'event' && one.event === 'branch_name_refused' && one.threadId === threadId)
+  }
+
+  /**
+   * #2305: the branches of a thread that got another name while it worked (`own-branch.ts`): its record follows, so that its pushes need nobody and its
+   * pull request is found. Not once it has a pull request, whose branch stays as it is. True when one did.
+   */
+  private async followBranches(workspaceId: string, project: LoadedProject, threadId: string): Promise<boolean> {
+    const { config } = project
+    const thread = this.recordOf(project, threadId)
+    if (!thread || thread.stack || thread.landsOn || onOwnMachine(thread)) return false
+    const trailer = threadTrailer(config.id, threadId)
+    const places = [
+      ...(thread.worktree && thread.branch && !thread.worktreeRemovedAt && !thread.pr ? [{ worktree: thread.worktree, branch: thread.branch, ...(thread.base ? { base: thread.base } : {}) }] : []),
+      ...(thread.repos ?? []).filter(repo => !repo.removedAt && !repo.pr).map(({ worktree, branch, base }) => ({ worktree, branch, base })),
+    ].filter(({ worktree }) => existsSync(worktree))
+    if (places.length === 0) return false
+    const taken = new Set([...ownBranchesOf(readThreadsIndex(project.workspaceRootPath, config.slug).threads.filter(other => other.id !== threadId))])
+    let isNew = false
+    const isRefused = this.isNameRefused(project, threadId)
+    for (const place of places) {
+      const now = await newNameOf({ ...place, trailer, isRefused }, taken)
+      if (!now) continue
+      if (isRefused) await dropRefusedBranch(place)
+      const saved = this.patch(project, threadId, (th) => {
+        if (th.worktree === place.worktree && th.branch === place.branch) th.branch = now
+        th.repos = th.repos?.map(repo => (repo.worktree === place.worktree && repo.branch === place.branch ? { ...repo, branch: now } : repo))
+      })
+      isNew = true
+      branchNamed(now)
+      this.host.log?.info(`[threads] ${config.slug}: the branch ${place.branch} of thread ${threadId} is ${now} now`)
+      if (saved?.sessionId) this.fenceFolders(saved.sessionId, project, saved)
+    }
+    if (isNew) this.host.changed(workspaceId, config.id)
+    return isNew
   }
 
   /**
@@ -5671,7 +5761,7 @@ export class ThreadRunner {
       if ((now.repos ?? []).some(r => normalFolder(r.folder) === folder)) continue
       let made
       try {
-        made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(thread), folder })
+        made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(config, thread), folder })
       } catch (error) {
         return `${folder}: ${error instanceof Error ? error.message : String(error)}`
       }
@@ -5762,7 +5852,7 @@ export class ThreadRunner {
     let repo: NonNullable<ThreadRecord['repos']>[number] | undefined
     if (answer === 'change' && request.git && thread.worktree && !thread.worktreeRemovedAt) {
       if ((thread.repos?.length ?? 0) >= THREAD_REPOS_MAX) throw new Error(`A thread works in at most ${THREAD_REPOS_MAX} repositories besides its own folder.`)
-      const made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(thread), folder: request.path })
+      const made = await this.worktrees.prepare({ projectId: config.id, ...branchNames(config, thread), folder: request.path })
       if (made.kind === 'worktree') {
         repo = { folder: normalFolder(made.repoRoot), worktree: made.worktree, ...(made.workDir !== made.worktree ? { workDir: made.workDir } : {}), branch: made.branch, base: made.base, granted: true }
         given = { worktree: made.workDir, branch: made.branch, base: made.base }

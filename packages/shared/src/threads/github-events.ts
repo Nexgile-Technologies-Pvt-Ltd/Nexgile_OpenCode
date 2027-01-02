@@ -326,17 +326,21 @@ export function pullEvent(pull: GitHubPull, kind: GitHubEventKind, at: string, k
 /** The pull requests the project's own threads opened: they start nothing. */
 export interface OwnPulls {
   urls: ReadonlySet<string>
+  /** #2305: the branches of the threads, which may have any name (`branch-names.ts`). */
+  branches: ReadonlySet<string>
 }
 
-/** A pull request a thread opened: one of the project's, or any from a thread branch (`nexgile/thread-…`). */
+const isOwnBranch = (branch: string, own: Pick<OwnPulls, 'branches'>): boolean => branch.startsWith(THREAD_BRANCH_PREFIX) || own.branches.has(branch)
+
+/** A pull request a thread opened: one of the project's, or any from a thread's branch. */
 export function isOwnPull(pull: Pick<GitHubPull, 'url' | 'head'>, own: OwnPulls): boolean {
-  return own.urls.has(pull.url) || pull.head.startsWith(THREAD_BRANCH_PREFIX)
+  return own.urls.has(pull.url) || isOwnBranch(pull.head, own)
 }
 
 /** A push or a workflow run on a thread's branch: a run's own work, which must not start another. */
-export function onThreadBranch(event: Pick<GitHubEvent, 'fields'>): boolean {
+export function onThreadBranch(event: Pick<GitHubEvent, 'fields'>, own: Pick<OwnPulls, 'branches'>): boolean {
   const branch = event.fields.branch
-  return typeof branch === 'string' && branch.startsWith(THREAD_BRANCH_PREFIX)
+  return typeof branch === 'string' && isOwnBranch(branch, own)
 }
 
 /** Each pull request's head commit and draft state at the last read (updated, converted to draft). */

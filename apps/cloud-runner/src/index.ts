@@ -2605,10 +2605,18 @@ const instance = await boot.catch((error: unknown) => {
     debugSessions: () => editorServices.liveDebugSessions(),
   })
   activity.start()
+  // #2305: before the thread pushes it: what is pushed to a branch of a thread starts no task, and this name does not say that it is one
+  threadsBackground.onOwnNameOfBranch(() => beatSoon?.())
   reporter.setEngine({
     // CTL-1: also the first chat that waits for money
     watch: () => {
-      const watch = guestSide ? { ...threadsBackground.threadsWatchSummary(), pullRequests: [], githubTriggers: [] } : threadsBackground.threadsWatchSummary()
+      const all = threadsBackground.threadsWatchSummary()
+      const here = github?.checkouts.connected() ?? []
+      const ownBranches = all.ownBranches.flatMap(({ folder, branch }) => {
+        const repo = here.find(one => folder === one.path || folder.startsWith(`${one.path}/`))?.nameWithOwner
+        return repo ? [{ repo, branch }] : []
+      })
+      const watch = { ...all, ...(guestSide ? { pullRequests: [], githubTriggers: [] } : {}), ownBranches }
       const chat = chats?.nextBudgetWait() ?? null
       return chat !== null && chat > Date.now() && (watch.nextRetryAt === null || chat < watch.nextRetryAt) ? { ...watch, nextRetryAt: chat } : watch
     },

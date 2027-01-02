@@ -20,8 +20,8 @@ export function isPushRequest(pathname: string, search: URLSearchParams): boolea
   return pathname.endsWith('/git-receive-pack') || (pathname.endsWith('/info/refs') && search.get('service') === 'git-receive-pack')
 }
 
-/** `protectedBranches`: a push to one of them is refused, as on GitHub. */
-export async function gitHttpBackend(req: Request, opts: { gitRoot: string; pathInfo: string; remoteUser: string; protectedBranches?: readonly string[] }): Promise<Response> {
+/** `protectedBranches`: a push to one of them is refused, as on GitHub; `names`, `messages`: what a ruleset says of the name of a branch and of each commit's message (`hooks/update`). */
+export async function gitHttpBackend(req: Request, opts: { gitRoot: string; pathInfo: string; remoteUser: string; protectedBranches?: readonly string[]; names?: string; messages?: string }): Promise<Response> {
   const url = new URL(req.url)
   const body = req.method === 'GET' || req.method === 'HEAD' ? new Uint8Array() : new Uint8Array(await req.arrayBuffer())
   const env = gitEnv({
@@ -37,8 +37,8 @@ export async function gitHttpBackend(req: Request, opts: { gitRoot: string; path
     SERVER_PROTOCOL: 'HTTP/1.1',
     ...movedBy(opts.remoteUser),
     ...(req.headers.get('git-protocol') ? { GIT_PROTOCOL: req.headers.get('git-protocol')! } : {}),
-    ...(opts.protectedBranches?.length
-      ? { FAKE_GITHUB_PROTECTED: opts.protectedBranches.join('\n'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: join(import.meta.dir, 'hooks') }
+    ...(opts.protectedBranches?.length || opts.names || opts.messages
+      ? { FAKE_GITHUB_PROTECTED: opts.protectedBranches?.join('\n') ?? '', FAKE_GITHUB_BRANCH_NAMES: opts.names ?? '', FAKE_GITHUB_MESSAGES: opts.messages ?? '', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: join(import.meta.dir, 'hooks') }
       : {}),
     ...(req.headers.get('content-encoding') ? { HTTP_CONTENT_ENCODING: req.headers.get('content-encoding')! } : {}),
   })

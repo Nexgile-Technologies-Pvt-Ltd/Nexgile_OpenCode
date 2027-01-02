@@ -36,10 +36,14 @@
  * RPO-3.3: and Azure DevOps. The repository's name is `Organisation/Project/Repository` as people wrote it, with spaces and
  * letters of any script, and its two events of pull requests wake with the reason `azure_devops_event` (`azure_devops:<delivery id>`).
  * RPO-4: and Bitbucket (`bitbucket_event`), also when somebody approves, asks for changes or comments.
+ *
+ * #2305: beside them, `own_branch`: a branch of a thread whose project gives its branches other names than ours. It wakes nobody; `ownBranchesIn` reads it.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { RunnerHeartbeat, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
+import { isBranchName } from '@nexgile/shared/threads/branch-names'
+import { THREAD_BRANCH_PREFIX } from '@nexgile/shared/threads/worktrees'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
@@ -61,9 +65,9 @@ const REPO = /^[a-z0-9_.-]{1,100}(?:\/[a-z0-9_.-]{1,100}){1,19}$/
 const TRIGGER_EVENT = /^[a-z_]{1,40}(\.[a-z_]{1,40})?$/
 const MAX_PR_NUMBER = 2_147_483_647
 
-export type RunnerWatch = { kind: 'pull_request'; repo: string; number: number } | { kind: 'github_trigger'; repo: string; event: string }
+export type RunnerWatch = { kind: 'pull_request'; repo: string; number: number } | { kind: 'github_trigger' | 'own_branch'; repo: string; event: string }
 
-const keyOf = (w: RunnerWatch) => (w.kind === 'pull_request' ? `pr\u0000${w.repo}\u0000${w.number}` : `tr\u0000${w.repo}\u0000${w.event}`)
+const keyOf = (w: RunnerWatch) => (w.kind === 'pull_request' ? `pr\u0000${w.repo}\u0000${w.number}` : `${w.kind}\u0000${w.repo}\u0000${w.event}`)
 
 /** A repository name as watches store it, or null when it is not `owner/name` (or a GitLab `group/…/project`, or an Azure DevOps `organisation/project/repository`, RPO-3.3, whose names have spaces and any letters). */
 export function watchRepo(repo: unknown): string | null {
@@ -77,7 +81,7 @@ export function watchRepo(repo: unknown): string | null {
  * The watches of a heartbeat: valid, without duplicates, and only of `repositories` (the workspace's, by full name;
  * all repositories when null). `dropped` counts the entries left out.
  */
-export function watchesOf(hb: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'githubTriggers'>, repositories: readonly string[] | null): { watches: RunnerWatch[]; dropped: number } {
+export function watchesOf(hb: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'githubTriggers' | 'ownBranches'>, repositories: readonly string[] | null): { watches: RunnerWatch[]; dropped: number } {
   const allowed = repositories ? new Set(repositories.map((r) => r.toLowerCase())) : null
   const seen = new Map<string, RunnerWatch>()
   let dropped = 0
@@ -94,6 +98,10 @@ export function watchesOf(hb: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'git
     const event = typeof t.event === 'string' ? t.event.trim() : ''
     add(repo && TRIGGER_EVENT.test(event) ? { kind: 'github_trigger', repo, event } : null)
   }
+  for (const own of hb.ownBranches ?? []) {
+    const repo = watchRepo(own.repo)
+    add(repo && isBranchName(own.branch) ? { kind: 'own_branch', repo, event: own.branch } : null)
+  }
   return { watches: [...seen.values()], dropped }
 }
 
@@ -104,7 +112,7 @@ export function watchesOf(hb: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'git
 export async function replaceWatches(tx: OrgTx, workspaceId: string, watches: readonly RunnerWatch[]): Promise<boolean> {
   const rows = await tx.named('runners.watches_current')<{ kind: RunnerWatch['kind']; repo: string; number: number | null; event: string | null }>`
     select kind, repo, number, event from runner_watches where org_id = ${tx.orgId} and workspace_id = ${workspaceId}`
-  const storedKeys = rows.map((r) => keyOf(r.kind === 'pull_request' ? { kind: 'pull_request', repo: r.repo, number: Number(r.number) } : { kind: 'github_trigger', repo: r.repo, event: r.event ?? '' }))
+  const storedKeys = rows.map((r) => keyOf(r.kind === 'pull_request' ? { kind: 'pull_request', repo: r.repo, number: Number(r.number) } : { kind: r.kind, repo: r.repo, event: r.event ?? '' }))
   const stored = new Set(storedKeys)
   const next = new Set(watches.map(keyOf))
   if (stored.size === next.size && [...next].every((k) => stored.has(k))) return false
@@ -150,10 +158,22 @@ export async function renameWatches(tx: OrgTx, renamed: readonly { repositoryId:
   return rows.length
 }
 
+/**
+ * #2305: which of the branches of a repository are those of threads in some workspace of the organisation: what is pushed there, and a pull request of it, is
+ * the work of an agent and starts no task. By how they begin (`nexgile/thread-…`) where no project names them otherwise, else as their runner says.
+ * Never the main branch, whatever a runner says: what starts at a push to it must not stand still because of one workspace.
+ */
+export async function ownBranchesIn(tx: OrgTx, repository: { fullName: string; defaultBranch?: string | null }): Promise<(branch: string | null | undefined) => boolean> {
+  const rows = await tx.named('runners.own_branches')<{ branch: string }>`
+    select distinct event as branch from runner_watches where org_id = ${tx.orgId} and repo = ${repository.fullName.toLowerCase()} and kind = 'own_branch'`
+  const named = new Set(rows.map((r) => r.branch).filter((branch) => branch !== repository.defaultBranch))
+  return (branch) => !!branch && (branch.startsWith(THREAD_BRANCH_PREFIX) || named.has(branch))
+}
+
 /** The heartbeat's part: replaces the watches (of the workspace's repositories) and logs what it dropped. */
 export async function storeWatches(
   tx: OrgTx,
-  i: { workspaceId: string; runnerInstanceId: string; heartbeat: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'githubTriggers'>; repositories: WorkspaceInfo['repositories'] },
+  i: { workspaceId: string; runnerInstanceId: string; heartbeat: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'githubTriggers' | 'ownBranches'>; repositories: WorkspaceInfo['repositories'] },
   log: Logger,
 ): Promise<boolean> {
   const { watches, dropped } = watchesOf(i.heartbeat, i.repositories.map((r) => r.fullName))
@@ -231,7 +251,7 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
       join runner_watches w on w.org_id = r.org_id and w.repo = lower(r.full_name)
       join workspaces ws on ws.org_id = w.org_id and ws.id = w.workspace_id
       where r.org_id = ${tx.orgId} and r.id = ${e.repositoryId} and r.removed_at is null
-        and ws.desired_state = 'stopped' and ws.state <> 'deleted'
+        and w.kind <> 'own_branch' and ws.desired_state = 'stopped' and ws.state <> 'deleted'
         and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = case when ws.thread_of is null then ws.id else ws.thread_of end and wr.repository_id = r.id)`,
     { name: 'runners.watches_match' },
   )

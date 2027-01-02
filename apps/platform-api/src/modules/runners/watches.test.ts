@@ -50,6 +50,13 @@ describe('watchesOf', () => {
     expect(dropped).toBe(0)
   })
 
+  it('keeps the branches of threads that a project names otherwise (#2305), as they are written', () => {
+    const own = (branch: string, repo = 'Acme-Dev/Hello-World') => ({ repo, branch })
+    const { watches, dropped } = watchesOf({ ...hb([]), ownBranches: [own('feature/ABC-1-x'), own('feature/ABC-1-x'), own('push'), own('a b'), own('-x'), own('feature/y', 'other/repo')] }, ['acme-dev/hello-world'])
+    expect(watches).toEqual([{ kind: 'own_branch', repo: 'acme-dev/hello-world', event: 'feature/ABC-1-x' }, { kind: 'own_branch', repo: 'acme-dev/hello-world', event: 'push' }])
+    expect(dropped).toBe(3)
+  })
+
   it('drops bad numbers, bad event names and repositories the workspace does not have', () => {
     const { watches, dropped } = watchesOf(
       hb(

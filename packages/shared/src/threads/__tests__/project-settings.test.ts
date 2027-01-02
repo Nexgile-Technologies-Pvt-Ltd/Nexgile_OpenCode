@@ -43,6 +43,7 @@ describe('projectThreadSettings (THR-21)', () => {
       issueThreads: { on: false },
       previewInPullRequest: false,
       baseBranch: null,
+      branchNames: null,
       // MCH-2: the workspace's machine, unless somebody chose a machine for each thread
       worksOn: { own: false },
     })

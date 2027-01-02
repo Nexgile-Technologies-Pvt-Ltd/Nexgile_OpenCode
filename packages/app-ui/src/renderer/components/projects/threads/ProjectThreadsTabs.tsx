@@ -47,6 +47,7 @@ import { insertInto } from './composer-inserts'
 import { useRoleAllows } from '@/host'
 import { threadPrAction } from './thread-pr-action'
 import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
+import { BranchNameRefusedLine } from './BranchNameRefusedLine'
 import { QuietRunLine } from './QuietRunLine'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
@@ -739,6 +740,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           </li>
         )
       }
+      if (entry.event === 'branch_name_refused') return <BranchNameRefusedLine entry={entry} thread={thread} projectSlug={projectSlug} />
       if (entry.event === 'app_port') {
         // THR-14: the thread's own port was taken, so its app runs on another one.
         return (

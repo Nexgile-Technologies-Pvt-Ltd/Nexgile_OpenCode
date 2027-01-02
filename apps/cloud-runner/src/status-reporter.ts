@@ -30,6 +30,8 @@ export const SCHEDULED_RUN_REASON = 'scheduled_run'
 export interface WatchSummary {
   pullRequests: Array<{ repo: string; number: number }>
   githubTriggers: Array<{ repo: string; event: string }>
+  /** #2305: branches of threads whose name does not say that they are. */
+  ownBranches?: Array<{ repo: string; branch: string }>
   nextRetryAt: number | null
 }
 
@@ -126,6 +128,7 @@ export class StatusReporter {
       nextWakeAt: nextWakeAt(ahead),
       watchedPullRequests: watch.pullRequests.map(p => ({ repo: p.repo.slice(0, 200), number: p.number })),
       githubTriggers: watch.githubTriggers.map(t => ({ repo: t.repo.slice(0, 200), event: t.event.slice(0, 60) })),
+      ...(watch.ownBranches?.length ? { ownBranches: watch.ownBranches.filter(own => own.repo.length <= 200 && own.branch.length <= 250) } : {}),
     }
   }
 

@@ -679,6 +679,33 @@ pushed** ([automations](../specs/automations.md)).
 ([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)) `cloud.azure_devops` for Azure DevOps and `cloud.bitbucket` for
 Bitbucket. The numbers of files above are GitLab's; the comparisons of the other two are read up to 3,000 files.
 
+## Names of branches
+
+A thread calls its branch `nexgile/thread-<8 characters of its project>/<title>`. Many companies have a rule at their host for the names of branches, and the host
+then refuses every push of another one. So:
+
+- **A project says how** ([Workstream settings, Environment, **Names of branches**](../../packages/agent-resources/resources/docs/cloud-tasks.md#pull-requests)):
+  `feature/{ticket}-{title}`, with `{title}`, `{ticket}`, `{thread}` and `{project}` (`packages/shared/src/threads/branch-names.ts`). The ticket is that of its work
+  item, else the first key in its title or its task, else the number of an issue there; without one its place and the mark behind it are left out. Where the
+  name exists here or at the host, the next one ends with `-2`.
+- **A refused push is understood** (`threads/refused-name.ts`): the thread hears what the host says, gives its branch another name with a command of its own, and pushes
+  again; the workstream's chat has a line with the way to the setting, once for a thread. A thread may push under its new name without asking, as under the first one:
+  only what is surely its own branch is followed (`server-core/src/threads/own-branch.ts`), never one that the host has with other people's commits.
+- **Whose branch it is** is asked in many places: what a thread pushes or opens starts no task, its pull request counts as an agent's, it is no base for another
+  thread. The name alone says it only for `nexgile/thread-…`. Of every other the workspace tells the platform with its next heartbeat, which goes out at once when
+  a branch gets such a name (`ownBranches`, kept in `runner_watches` until a week after the thread is resolved). A workspace can never say so of the main branch of a
+  repository, whose pushes would then start nothing anywhere.
+
+| Host | What it says when a name does not fit |
+| --- | --- |
+| GitHub | `GH013: Repository rule violations found for refs/heads/…` with a line for the name, or `Cannot create ref due to creations being restricted` |
+| GitLab | `GitLab: Branch name '…' does not follow the pattern '…'` (push rules) |
+| Azure DevOps | `TF401027: You need the Git 'CreateBranch' permission` (folders of branches) |
+| Bitbucket | `Permission denied to create branch …` (permissions of branches) |
+
+Every other rule of a push, such as the message of a commit, its author, the size or the path of a file, is between the thread and its host: it reads the refusal in
+its command and repairs its own commits, which nobody has yet.
+
 ## The daily validation
 
 `git.token.validate` runs every day and queues `git.token.validate_one` for each attached connection. Each one

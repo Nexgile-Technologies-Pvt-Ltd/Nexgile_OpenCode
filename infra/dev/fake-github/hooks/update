@@ -12,3 +12,20 @@ ${1#refs/heads/}
     exit 1
     ;;
 esac
+# The rules of a repository for the names of branches and for the message of each commit (rulesets.ts), as far as their form is public:
+# https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#metadata-restrictions
+refused() {
+  printf 'error: GH013: Repository rule violations found for %s.\n\n- %s\n\n' "$1" "$2" >&2
+  exit 1
+}
+case "$1" in refs/heads/*) ;; *) exit 0 ;; esac
+case "$3" in *[!0]*) ;; *) exit 0 ;; esac
+if [ -n "$FAKE_GITHUB_BRANCH_NAMES" ] && ! printf '%s\n' "${1#refs/heads/}" | grep -Eq -e "$FAKE_GITHUB_BRANCH_NAMES"; then
+  refused "$1" "Branch name must match the pattern: $FAKE_GITHUB_BRANCH_NAMES"
+fi
+if [ -n "$FAKE_GITHUB_MESSAGES" ]; then
+  for commit in $(git rev-list "$3" --not --all); do
+    git log -1 --format=%s "$commit" | grep -Eq -e "$FAKE_GITHUB_MESSAGES" || refused "$1" "Commit message must match the pattern: $FAKE_GITHUB_MESSAGES (commit $commit)"
+  done
+fi
+exit 0

@@ -336,6 +336,10 @@ describe('what waits for whom', () => {
     host.open({ title: 'By our App, as GraphQL calls it', author: { id: '5', login: 'nexgile', name: 'nexgile' }, isByProgram: true })
     host.open({ title: 'By a person with its name', author: { id: '7', login: 'nexgile', name: 'nexgile' } })
     host.open({ title: 'By a thread of a workspace, in the name of a person', headRef: 'nexgile/thread-voucher-1a2b', author: person('zoe') })
+    // #2305: a project can name the branches of its threads otherwise; then the workspace says whose it is
+    host.open({ title: 'By a thread whose branch has the name of a company', headRef: 'feature/ABC-1-voucher', author: person('zoe') })
+    host.open({ title: 'By a person, with such a name', headRef: 'feature/ABC-2-voucher', author: person('zoe') })
+    await x.w.t.admin`insert into runner_watches (org_id, workspace_id, kind, repo, event) select ${x.A}, ${workspaceId}, 'own_branch', lower(full_name), 'feature/ABC-1-voucher' from repositories where id = ${id}`
     const threadId = await thread(1, '2026-12-05T09:00:00Z', me.userId)
     await thread(1, '2026-12-05T09:30:00Z', x.P.admin.userId)
     await thread(2, '2026-12-05T11:00:00Z', me.userId)
@@ -344,7 +348,8 @@ describe('what waits for whom', () => {
     const agents = await x.list(`view=agents&repositoryId=${id}`, me)
     const [{ name }] = (await x.w.t.admin`select display_name as name from users where id = ${me.userId}`) as [{ name: string }]
     expect(agents.items.map((i) => [i.title, i.author.agent]).sort()).toEqual([
-      ['By a thread of a workspace, in the name of a person', { forName: 'Zoe', threadId: null }], ['By a thread', { forName: name, threadId }],
+      ['By a thread of a workspace, in the name of a person', { forName: 'Zoe', threadId: null }],
+      ['By a thread whose branch has the name of a company', { forName: 'Zoe', threadId: null }], ['By a thread', { forName: name, threadId }],
       ['By our App, as GraphQL calls it', { forName: null, threadId: null }], ['By our App', { forName: null, threadId: null }],
     ])
     expect((await x.list(`view=mine&repositoryId=${id}`, me)).items.map((i) => i.title)).toEqual(['By a thread'])

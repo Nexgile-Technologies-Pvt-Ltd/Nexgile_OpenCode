@@ -4,7 +4,7 @@
  * change a file which a document of the project links. Of a push whose files the host's message does not name, a job asks the host.
  *
  * What starts nothing: a tag, a branch that is deleted, a repository that is read again, and the branches of our own threads
- * (`nexgile/thread-…`), so that a run does not start its task again with each change that it pushes. A push to another branch than the default one,
+ * (`nexgile/thread-…`, or as their project names them, `ownBranchesIn`), so that a run does not start its task again with each change that it pushes. A push to another branch than the default one,
  * or by a program of the host, counts for its branch: the eleventh within an hour is a loop.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -15,7 +15,8 @@ import { connectionOf } from '../../automations/triggers/store.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { PUSH_EVENTS, pushOf, type GitPush } from '../../modules/git/push.ts'
-import type { RepositoryRow } from '../../modules/git/github/store.ts'
+import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
+import { ownBranchesIn } from '../../modules/runners/watches.ts'
 import { anyDocumentLinks } from '../../specs/design-docs/linking.ts'
 import { releasesOfBranch } from '../../specs/release-fixes/watched.ts'
 import { commitPage, comparePage } from '../../specs/repo-sync/host-pages.ts'
@@ -144,9 +145,20 @@ export async function lastPushOf(tx: OrgTx, repositoryId: string): Promise<(Push
   return { ...push, files: row.push!.isWhole === true ? paths : null, some: paths, at: new Date(String(row.push!.at)) }
 }
 
+/** #2305: a push to the branch of a thread whose project names its branches otherwise: only the workspace knows that it is one. */
+const isOfThread = (env: TaskTriggersEnv, orgId: string, push: Pushed): Promise<boolean> =>
+  env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const repository = await getRepository(tx, push.repositoryId)
+      return !!repository && (await ownBranchesIn(tx, repository))(push.branch)
+    },
+    { name: 'cowork.task_push_own_branch' },
+  )
+
 export async function onPush(env: TaskTriggersEnv, e: GitEvent): Promise<number> {
   const push = pushedOf(e)
-  if (!push || !isOn(env, e.orgId)) return 0
+  if (!push || !isOn(env, e.orgId) || (await isOfThread(env, e.orgId, push))) return 0
   await keepLastPush(env, e.orgId, push)
   const listeners = await env.db.withOrg(e.orgId, (tx) => listenersOf(tx, [push.repositoryId], ['code_push']), { name: 'cowork.task_triggers_listening' })
   const all: Hit[] = []

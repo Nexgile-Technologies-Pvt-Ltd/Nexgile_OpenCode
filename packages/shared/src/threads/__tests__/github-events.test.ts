@@ -30,7 +30,7 @@ const pull = (over: Partial<GitHubPull> = {}): GitHubPull => ({
   number: 12, url: 'https://github.com/o/r/pull/12', title: 'Add login', body: 'Body', author: 'octocat', association: 'MEMBER',
   base: 'main', head: 'feature/login', headSha: 'aaa', labels: ['security', 'ui'], draft: false, state: 'open', createdAt: '2026-11-10T10:00:00Z', ...over,
 })
-const none = { urls: new Set<string>() }
+const none = { urls: new Set<string>(), branches: new Set<string>() }
 
 describe('the trigger (THR-20)', () => {
   it('checks each filter against its event: a field it has, a value, a regex that compiles', () => {
@@ -90,8 +90,8 @@ describe('pull request events (THR-20)', () => {
   const now = new Date('2026-11-11T09:00:00Z')
 
   it('opened and merged by their own times; the project\'s own pull requests start nothing', () => {
-    const own = { urls: new Set(['https://github.com/o/r/pull/12']) }
-    const pulls = [pull(), pull({ number: 13, url: 'u13', mergedAt: '2026-11-11T08:00:00Z', state: 'closed' }), pull({ number: 14, url: 'u14', head: 'nexgile/thread-abc/fix' })]
+    const own = { urls: new Set(['https://github.com/o/r/pull/12']), branches: new Set(['feature/abc-1-fix']) }
+    const pulls = [pull(), pull({ number: 13, url: 'u13', mergedAt: '2026-11-11T08:00:00Z', state: 'closed' }), pull({ number: 14, url: 'u14', head: 'nexgile/thread-abc/fix' }), pull({ number: 15, url: 'u15', head: 'feature/abc-1-fix' })]
     expect(pullEvents('pr_opened', pulls, undefined, own, now).map(e => e.key)).toEqual(['pr_opened:13'])
     expect(pullEvents('pr_merged', pulls, undefined, none, now).map(e => e.key)).toEqual(['pr_merged:13'])
     expect(isOwnPull({ url: 'x', head: 'nexgile/thread-1/a' }, none)).toBe(true)
@@ -107,8 +107,11 @@ describe('pull request events (THR-20)', () => {
   })
 
   it('a push or workflow run on a thread branch is a run\'s own work', () => {
-    expect(onThreadBranch({ fields: { branch: 'nexgile/thread-x/y' } })).toBe(true)
-    expect(onThreadBranch({ fields: { branch: 'main' } })).toBe(false)
+    expect(onThreadBranch({ fields: { branch: 'nexgile/thread-x/y' } }, none)).toBe(true)
+    expect(onThreadBranch({ fields: { branch: 'main' } }, none)).toBe(false)
+    // #2305: in a project that gives its branches other names, only the threads' records say so
+    expect(onThreadBranch({ fields: { branch: 'feature/x' } }, { branches: new Set(['feature/x']) })).toBe(true)
+    expect(onThreadBranch({ fields: { branch: 'feature/xy' } }, { branches: new Set(['feature/x']) })).toBe(false)
   })
 })
 

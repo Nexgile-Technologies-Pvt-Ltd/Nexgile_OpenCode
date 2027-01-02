@@ -83,6 +83,12 @@ of a thread too, and a thread does not go around them. The same checks run when 
 stop them and read what they wrote. When a check says no to **Update from base**, nothing is merged, and the thread is asked to repair what
 the check names.
 
+**When your Git host has a rule for the names of branches**, say under **Workstream settings**, **Environment**, **Names of branches** how new
+threads call theirs: `feature/{ticket}-{title}` gives `feature/ABC-123-take-the-voucher-off`, with the ticket that the thread is about.
+Without it the host refuses the first push of each thread. The thread then reads the rule in what the host says, gives its branch another
+name and pushes again, and a line in the workstream's chat says so. Its pull request stays its own under every name. What else your
+host refuses, such as the message of a commit or a file that is too large, the thread reads in the same way and repairs in its commits.
+
 **After the merge** the thread is resolved. Write to it again when you want more: it is open again, brings the newest main branch into its
 own, and its new work goes into a second pull request. A pull request that is merged takes no more commits. The same happens when
 somebody merges while the thread still works: it stays open until its turn is over, and what came after the merge gets a pull request of

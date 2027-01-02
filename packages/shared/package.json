@@ -213,6 +213,8 @@
     "./threads/stacks-offered": "./src/threads/stacks-offered.ts",
     "./threads/state": "./src/threads/state.ts",
     "./threads/overview": "./src/threads/overview.ts",
+    "./threads/branch-names": "./src/threads/branch-names.ts",
+    "./threads/refused-name": "./src/threads/refused-name.ts",
     "./threads/worktrees": "./src/threads/worktrees.ts",
     "./threads/project-settings": "./src/threads/project-settings.ts",
     "./threads/verify": "./src/threads/verify.ts",

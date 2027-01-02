@@ -1101,7 +1101,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const pathInfo = gitPath.pathInfo.replace(`/${gitPath.fullName}.git`, `/${repo.fullName}.git`)
     // with `lazyRepos`, the bare repository is built on its first use, Git's included
     state.gitDir(repo.fullName)
-    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor), ...(repo.protectedBranches ? { protectedBranches: repo.protectedBranches } : {}) })
+    const [names, messages] = [state.rulesets.pattern(repo.fullName, 'branch_name_pattern'), state.rulesets.pattern(repo.fullName, 'commit_message_pattern')]
+    return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor), ...(repo.protectedBranches ? { protectedBranches: repo.protectedBranches } : {}), ...(names ? { names } : {}), ...(messages ? { messages } : {}) })
   }
 
   const hostname = opts.hostname ?? '127.0.0.1'

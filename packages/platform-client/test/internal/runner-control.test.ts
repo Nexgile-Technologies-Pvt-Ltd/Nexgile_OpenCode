@@ -130,6 +130,8 @@ describe('heartbeat', () => {
       ['21 busy reasons', { ...heartbeat, busyReasons: Array.from({ length: 21 }, () => 'turn') }],
       ['long busy reason', { ...heartbeat, busyReasons: ['x'.repeat(41)] }],
       ['501 watched PRs', { ...heartbeat, watchedPullRequests: Array.from({ length: 501 }, (_, i) => ({ repo: 'a/b', number: i })) }],
+      ['501 branches of threads', { ...heartbeat, ownBranches: Array.from({ length: 501 }, (_, i) => ({ repo: 'a/b', branch: `f/${i}` })) }],
+      ['a long name of a branch', { ...heartbeat, ownBranches: [{ repo: 'a/b', branch: 'x'.repeat(251) }] }],
       ['long trigger event', { ...heartbeat, githubTriggers: [{ repo: 'a/b', event: 'x'.repeat(61) }] }],
       ['not a time', { ...heartbeat, nextWakeAt: 'tomorrow' }],
       ['long version', { ...heartbeat, version: 'x'.repeat(65) }],

@@ -16,12 +16,13 @@
  * Pure and browser-safe: the Threads tab words a kept worktree from these.
  */
 
+import { branchFromPattern, titleWithoutTicket } from './branch-names.ts'
 import type { ThreadRecord } from './types.ts'
 
 /** The start of every thread worktree's folder name. */
 export const THREAD_ROOT_PREFIX = 'thread-'
 
-/** The start of every thread branch. */
+/** The start of every thread branch, unless its project gives them other names (`branch-names.ts`): then only its record knows that it is one. */
 export const THREAD_BRANCH_PREFIX = 'nexgile/thread-'
 
 /** The start of a thread worktree's lock reason: `nexgile-thread <project id>/<thread id>`. */
@@ -104,8 +105,9 @@ export function threadBranchNamespace(projectId: string): string {
   return `${THREAD_BRANCH_PREFIX}${threadIdKey(projectId)}/`
 }
 
-/** What a thread's branch is named after. `branchWords`: a few English words for a title in Japanese, Arabic, Russian (`start_thread`). */
-export interface ThreadBranchNames { threadId: string; title: string; branchWords?: string }
+/** What a thread's branch is named after. `branchWords`: a few English words for a title in Japanese, Arabic, Russian (`start_thread`).
+ *  `pattern`: the names that its project gives (`branch-names.ts`), `ticket`: what it is about, for them. */
+export interface ThreadBranchNames { threadId: string; title: string; branchWords?: string; pattern?: string; ticket?: string }
 
 /** Whether a slug keeps little of a title: its letters are mostly not Latin, as in "商品案内.html を作成". */
 function losesTitle(title: string): boolean {
@@ -119,12 +121,21 @@ function losesTitle(title: string): boolean {
  * eight characters, so that a team that writes Japanese does not have `task`, `task-2`, `task-3` in its list of branches. After
  * `MAX_BRANCH_ORDINAL` threads of one title the next has its own characters too.
  */
-export function threadBranch(projectId: string, { threadId, title, branchWords }: ThreadBranchNames, ordinal = 1): string {
+export function threadBranch(projectId: string, { threadId, title: whole, branchWords, pattern, ticket }: ThreadBranchNames, ordinal = 1): string {
+  const title = ticket && pattern?.includes('{ticket}') ? titleWithoutTicket(whole, ticket) : whole
   const isLost = losesTitle(title)
   const words = isLost && branchWords && !losesTitle(branchWords) ? branchWords : undefined
   const slug = threadSlug(words ?? title, 40)
   const number = ordinal > 1 && ordinal <= MAX_BRANCH_ORDINAL ? `-${ordinal}` : ''
-  return `${threadBranchNamespace(projectId)}${slug}${isLost && !words || ordinal > MAX_BRANCH_ORDINAL ? `-${threadIdKey(threadId)}` : ''}${number}`
+  const own = isLost && !words || ordinal > MAX_BRANCH_ORDINAL ? `-${threadIdKey(threadId)}` : ''
+  if (!pattern) return `${threadBranchNamespace(projectId)}${slug}${own}${number}`
+  const name = branchFromPattern(pattern, { title: `${slug}${pattern.includes('{title}') ? own : ''}`, thread: threadIdKey(threadId), project: threadIdKey(projectId), ...(ticket ? { ticket } : {}) })
+  return `${name}${ordinal > MAX_BRANCH_ORDINAL && !pattern.includes('{title}') ? own : ''}${number}`
+}
+
+/** The branches of these threads, in all their repositories: with names of its own (`branch-names.ts`) nothing else says that one is a thread's. */
+export function ownBranchesOf(threads: readonly Pick<ThreadRecord, 'branch' | 'repos'>[]): Set<string> {
+  return new Set(threads.flatMap(({ branch, repos }) => [branch, ...(repos ?? []).map(repo => repo.branch)]).filter((branch): branch is string => !!branch))
 }
 
 /** The lock reason of a thread's worktree, so no `git worktree prune` removes it. */

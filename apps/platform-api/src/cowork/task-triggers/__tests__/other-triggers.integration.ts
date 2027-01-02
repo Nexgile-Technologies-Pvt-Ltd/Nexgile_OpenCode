@@ -59,9 +59,14 @@ describe('pushes', () => {
     await t.push(repo, 'release/5')
     await t.push(repo, 'release/5', { change: 'deleted' })
     await t.push(repo, 'nexgile/thread-abc')
+    // #2305: of a thread in another workspace, whose project names its branches otherwise
+    const other = await t.tasks()
+    await t.w.t.admin`insert into runner_watches (org_id, workspace_id, kind, repo, event) values (${t.A}, ${other}, 'own_branch', ${repo.fullName.toLowerCase()}, 'release/ABC-1-voucher'), (${t.A}, ${other}, 'own_branch', ${repo.fullName.toLowerCase()}, 'main')`
+    await t.push(repo, 'release/ABC-1-voucher')
+    await t.push(repo, 'release/ABC-2-by-a-person')
     await t.push(repo, 'main', { change: 'created' })
     await t.settle()
-    expect(t.runs(ws).map((r) => t.fields(r).branch)).toEqual(['release/5', 'main'])
+    expect(t.runs(ws).map((r) => t.fields(r).branch)).toEqual(['release/5', 'release/ABC-2-by-a-person', 'main'])
   })
   test('a program that pushes to a branch again and again is a loop at the eleventh time, people on the main branch are none', async () => {
     const ws = await t.tasks()

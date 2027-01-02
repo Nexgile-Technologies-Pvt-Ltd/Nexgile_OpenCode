@@ -48,7 +48,9 @@ const OUR_MARK = /(?:<!--|\[\/\/\]: # \()\s*nexgile-/
 /** Whether it counts as the work of somebody who may write; `told`: what the host says of whoever did it, null when it says nothing. */
 export const isOfWriter = ({ isByWriter }: Pick<RepositoryEvent, 'isByWriter'>, told: boolean | null): boolean => told ?? isByWriter === 'unless_told'
 
-const isOurBranch = (branch: string | null | undefined): boolean => !!branch?.startsWith(THREAD_BRANCH_PREFIX)
+/** Whether a branch is one of a thread (`ownBranchesIn` of `modules/runners/watches.ts`, which also knows those with other names). */
+export type IsOurs = (branch: string | null | undefined) => boolean
+const byName: IsOurs = (branch) => !!branch?.startsWith(THREAD_BRANCH_PREFIX)
 const who = (p: NewsPerson): string => p.id ?? p.login ?? p.name ?? ''
 const yesNo = (is: boolean): string => (is ? 'yes' : 'no')
 const byAuthor = (what: string, p: NewsPerson | null): string => `${what}:${p ? who(p) : '?'}`.slice(0, 200)
@@ -72,6 +74,7 @@ export interface PullsRead {
   pulls: readonly PullNow[]
   /** The last look, and what it saw; null: this is the first one. */
   before: { at: Date; seen: PullsSeen } | null
+  isOurBranch?: IsOurs
 }
 
 /**
@@ -79,7 +82,7 @@ export interface PullsRead {
  * new once more, and a pull request that is there for the first time is known with its commit, so that the next one is not taken for a part of its
  * opening. Null: nothing has to be kept for that.
  */
-export function newsOfPulls({ pulls, before }: PullsRead): { events: RepositoryEvent[]; seen: PullsSeen; first: PullsSeen | null } {
+export function newsOfPulls({ pulls, before, isOurBranch = byName }: PullsRead): { events: RepositoryEvent[]; seen: PullsSeen; first: PullsSeen | null } {
   const events: RepositoryEvent[] = []
   const seen: PullsSeen = {}
   const first: PullsSeen = {}
@@ -150,7 +153,7 @@ export function newsOfComments(comments: readonly (CommentNow & { title: string 
 
 const ENDED = { passed: 'passed', failed: 'failed', stopped: 'was stopped' } as const
 /** `mainBranch`: checks of it that people start one after the other are no loop. */
-export function newsOfChecks(checks: readonly CheckNow[], mainBranch: string | null): RepositoryEvent[] {
+export function newsOfChecks(checks: readonly CheckNow[], mainBranch: string | null, isOurBranch: IsOurs = byName): RepositoryEvent[] {
   return checks.flatMap((c): RepositoryEvent[] => {
     if (isOurBranch(c.branch)) return []
     const author = calledAt(c.by)

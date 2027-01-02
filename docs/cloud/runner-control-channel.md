@@ -199,6 +199,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 | `activeClients` | connections the runner has (counts as in use) |
 | `nextWakeAt` | RUN-08's earliest scheduled work: becomes `workspaces.next_wake_at`, so PLT-07 wakes the stopped workspace then (reason `scheduled`). A time already passed, or null, clears it |
 | `watchedPullRequests`, `githubTriggers` | the pull requests and GitHub events a stopped workspace is woken for ([Watches and GitHub wakes](#watches-and-github-wakes)) |
+| `ownBranches` | `[{ repo, branch }]`: the branches of its threads whose name does not say that they are ([Names of branches](git-hosts.md#names-of-branches)); absent when there are none |
 | `diskFull` | writes one `runner.warning` activity (`{ warning: 'disk_full', runnerInstanceId }`) per instance and logs `runner_disk_full` once; nobody is notified (RUN-09 owns disk limits) |
 | `credentialKeyId` | the key id RUN-04's credential file is encrypted with (stored; PLT-09 retires a key once no runner reports it) |
 | `version` | the runner's version |

@@ -101,6 +101,7 @@ that are reached over a relay, and not directly, cannot send the content of larg
 | The App is **suspended** | An owner of that GitHub account unsuspends it in the account's GitHub settings. Until then its repositories cannot be checked out. |
 | The install did not finish | The **Git** page says why (GitHub did not answer, the link expired or was opened in another browser, the account's installation belongs to another organisation). Try again from the same browser. |
 | A push fails because it changes `.github/workflows/` | The App may not change workflows, on purpose. Make that change yourself. |
+| The host refuses the name of a thread's branch | Your repository has a rule for such names. Set names that fit under **Names of branches** ([Pull requests](./cloud-tasks.md#pull-requests)). |
 | A checkout failed | The workspace's start-up view says why; press **Try again**. If GitHub is having trouble, its status page says so. |
 
 For anything else, [Get help with Cloud](./cloud-help.md).

@@ -45,6 +45,7 @@ import {
   MAX_BRANCH_ORDINAL,
   MAX_SNAPSHOT_UNTRACKED_BYTES,
   MAX_THREAD_WORKTREES_PER_REPO,
+  THREAD_BRANCH_PREFIX,
   THREAD_SETUP_TIMEOUT_MS,
   outputTail,
   threadBranch,
@@ -381,12 +382,13 @@ export class ThreadWorktrees {
     return entries.filter(entry => !!threadLockOwner(entry.locked))
   }
 
-  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, `-2`… when that name is taken, and its own one after `-99`. */
+  /** The thread's branch: `nexgile/thread-<project8>/<slug>`, or as its project names them (#2305); `-2`… when that name is taken, here or on the remote as of the last fetch, and its own one after `-99`. */
   private async freeBranch(repoRoot: string, projectId: string, names: ThreadBranchNames): Promise<string> {
     for (let n = 1; n <= MAX_BRANCH_ORDINAL + 1; n++) {
       const branch = threadBranch(projectId, names, n) + (this.options.branchEnd ? `-${this.options.branchEnd}` : '')
       const exists = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
-      if (!exists.ok) return branch
+      // A name that others may give too: a colleague's branch of it must not get this thread's commits
+      if (!exists.ok && !(names.pattern && (await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`])).ok)) return branch
     }
     throw new Error(`Every branch name for "${names.title}" is taken`)
   }
@@ -542,21 +544,21 @@ export class ThreadWorktrees {
     return (await defaultBranchOf(dir)) === branch ? followDefaultBranch(dir, branch) : null
   }
 
-  /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */
-  async branchChoices(folder: string): Promise<{ default: string; names: string[] } | null> {
+  /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. `own`: the branches of threads, which are none. */
+  async branchChoices(folder: string, own: ReadonlySet<string> = new Set()): Promise<{ default: string; names: string[] } | null> {
     const repoRoot = await this.repoRootOf(folder)
     if (!repoRoot) return null
     const listed = await git(repoRoot, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
     const names = new Set<string>()
     for (const ref of listed.ok ? listed.stdout.split('\n') : []) {
       const name = ref.trim().replace(/^refs\/heads\//, '').replace(/^refs\/remotes\/origin\//, '')
-      if (name && name !== 'HEAD' && !ref.startsWith('refs/heads/nexgile/thread-')) names.add(name)
+      if (name && name !== 'HEAD' && !name.startsWith(THREAD_BRANCH_PREFIX) && !own.has(name)) names.add(name)
     }
     const head = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
     const current = await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     const fallback = ['main', 'master'].find(n => names.has(n))
     const def = (head.ok && head.stdout.trim().replace(/^origin\//, '')) || fallback || (current.ok ? current.stdout.trim() : '') || 'HEAD'
-    return { default: def, names: [...names].filter(n => !n.startsWith('nexgile/thread-')).sort((a, b) => a.localeCompare(b)) }
+    return { default: def, names: [...names].sort((a, b) => a.localeCompare(b)) }
   }
 
   /** The folder `folder` (inside `repoRoot`) is in `worktree`. */

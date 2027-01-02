@@ -10,7 +10,8 @@
  * (`{ pull_request: { allowed_merge_methods: ['squash'] } }`), and `bypass` maps a login to `always` or `pull_requests_only`.
  *
  * #2305: `merge_queue`, `required_linear_history` and `allowed_merge_methods` count at each way to merge. The branch rules of before the
- * sets (`Ref.refUpdateRule` of GraphQL) are the ones of the set with `isOld`.
+ * sets (`Ref.refUpdateRule` of GraphQL) are the ones of the set with `isOld`. Of a set for all branches, `branch_name_pattern` and
+ * `commit_message_pattern` (`{ operator: 'regex', pattern }`) count at each push (`hooks/update`).
  */
 export interface Ruleset {
   id: number
@@ -46,6 +47,11 @@ export class Rulesets {
   /** What an active set of a branch says with one of its rules, one for each. */
   says(fullName: string, branch: string, rule: string): Array<Record<string, unknown>> {
     return this.forBranch(fullName, branch).flatMap((s) => (s.rules.includes(rule) ? [s.parameters[rule] ?? {}] : []))
+  }
+
+  /** The expression that a rule of all branches gives for each push, for `hooks/update`. */
+  pattern(fullName: string, rule: 'branch_name_pattern' | 'commit_message_pattern'): string | undefined {
+    return this.says(fullName, '*', rule).flatMap((p) => (typeof p.pattern === 'string' ? [p.pattern] : []))[0]
   }
 
   /** `Ref.refUpdateRule`: the branch rules of before the sets; null: there are none. */

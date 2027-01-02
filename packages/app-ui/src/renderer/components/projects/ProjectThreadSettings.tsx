@@ -24,9 +24,7 @@ import { toast } from 'sonner'
 import { FolderOpen, GitBranch, Folder as FolderIcon, RotateCcw } from 'lucide-react'
 import { Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect, SettingsRadioGroup, SettingsRadioOption } from '@/components/settings'
 import { usePreviewsOffered } from '@/host'
 import { filesAreHere } from '@/lib/file-place'
@@ -41,7 +39,9 @@ import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import { THREADS_SETTING_LIMITS } from '@nexgile/shared/threads/settings'
 import type { StackUpdate } from '@nexgile/shared/threads/stacks'
 import type { ProjectThreadsSettingsInfo } from '@nexgile/shared/threads/types'
+import { BranchNamesSetting } from './BranchNamesSetting'
 import { ProjectSettingsBlock as Block } from './ProjectSettingsBlock'
+import { TextSetting } from './TextSetting'
 import { ThreadsWorkOnSetting } from './threads/ThreadOwnMachine'
 import {
   FINISHED_ALERTS,
@@ -199,73 +199,6 @@ function SwitchRow({ label, hint, checked, disabled, onChange, testId }: {
       </div>
       <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </label>
-  )
-}
-
-/** A text field with Save: saved only when it changed and has no problem. */
-function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem, counter, onSave, testId, inputMode }: {
-  label: string
-  hint?: React.ReactNode
-  saved: string
-  placeholder?: string
-  multiline?: boolean
-  rows?: number
-  problem?: (text: string) => string | undefined
-  counter?: (text: string) => string
-  onSave: (text: string) => Promise<boolean>
-  testId: string
-  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']
-}) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [text, setText] = useState(saved)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => { setText(saved) }, [saved])
-  const error = problem?.(text)
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
-  const changed = text !== saved
-  const commit = async () => {
-    if (!changed || error || busy) return
-    setBusy(true)
-    try {
-      await onSave(text)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="space-y-1.5 px-3.5 py-3" data-testid={testId}>
-      <label htmlFor={id} className="block text-label font-medium text-foreground">{label}</label>
-      {multiline ? (
-        <Textarea id={id} value={text} rows={rows ?? 3} placeholder={placeholder} onChange={(e) => setText(e.target.value)} aria-invalid={!!error} aria-describedby={describedBy} className="resize-y" />
-      ) : (
-        <Input
-          id={id}
-          value={text}
-          placeholder={placeholder}
-          inputMode={inputMode}
-          onChange={(e) => setText(e.target.value)}
-          enterKeyHint="done"
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commit() } }}
-          aria-invalid={!!error}
-          aria-describedby={describedBy}
-        />
-      )}
-      {hint && <div id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</div>}
-      {counter && <div className="text-label-sm text-tertiary">{counter(text)}</div>}
-      {error && <div id={`${id}-error`} className="text-label-sm text-destructive" role="alert">{error}</div>}
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="secondary" disabled={!changed || !!error || busy} onClick={() => { void commit() }}>
-          {busy ? t('common.saving') : t('projectSettings.field.save')}
-        </Button>
-        {changed && (
-          <>
-            <Button size="sm" variant="ghost" onClick={() => setText(saved)}>{t('projectSettings.field.discard')}</Button>
-            <span className="text-label-sm text-tertiary">{t('projectSettings.field.unsaved')}</span>
-          </>
-        )}
-      </div>
-    </div>
   )
 }
 
@@ -734,6 +667,9 @@ export function ProjectFoldersSection({ workspaceId, project, threadsEnabled, re
           <div className="divide-y divide-separator border-t border-separator">
             {folder?.isGit && folder.branches && (
               <BaseBranchSetting branches={folder.branches} value={settings.baseBranch} readOnly={readOnly} onSave={(baseBranch) => save({ baseBranch })} />
+            )}
+            {folder?.isGit && (
+              <BranchNamesSetting projectId={project.config.id} value={settings.branchNames} readOnly={readOnly} onSave={(branchNames) => save({ branchNames })} />
             )}
             <WorktreeDiskUse workspaceId={workspaceId} projectSlug={project.config.slug} />
             <IssueThreadsSetting settings={settings} hasGitFolder={!!folder?.isGit} problem={info?.issueThreadsProblem} onSave={save} />

@@ -17,6 +17,7 @@ import { githubEventMark } from '@nexgile/shared/threads/github-events'
 import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
+import { ownBranchesIn } from '../../modules/runners/watches.ts'
 import { hostFailureOf, type HostFailure } from '../../specs/repo-sync/host-errors.ts'
 import { commandIn } from '../commands/read.ts'
 import { Access } from '../task-triggers/access.ts'
@@ -26,7 +27,7 @@ import { byMaker, listenersOf, type Listener } from '../task-triggers/store.ts'
 import { isOn } from '../task-starts/env.ts'
 import type { NewsEnv } from './env.ts'
 import { matchRepository } from './match.ts'
-import { isOfWriter, newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, type PullsSeen, type RepositoryEvent } from './news.ts'
+import { isOfWriter, newsOfChecks, newsOfComments, newsOfDeployments, newsOfIssues, newsOfPulls, newsOfReleases, type IsOurs, type PullsSeen, type RepositoryEvent } from './news.ts'
 import { calledAt, LOOK_LIMITS, NEWS_MAX, NEWS_PARTS, NoRightToRead, PART_OF, type NewsHost, type NewsPart, type NewsPerson } from './shape.ts'
 import { dropLook, dueLooks, keepFailure, keepFirst, keepIdle, keepLook, takeLook, typesOf, type LookKey, type LookProblem, type LookRow } from './store.ts'
 
@@ -70,17 +71,18 @@ const oldest = (items: ReadonlyArray<{ at: Date }>): Date | null => (items.lengt
 const numberOf = (e: RepositoryEvent): number | null => (typeof e.fields.number === 'number' ? e.fields.number : null)
 
 /** Asks the host, and says what is news. `wants`: whether anybody can hear this event at all, so that nothing is asked for in vain. */
-export async function readNews(host: NewsHost, part: NewsPart, o: { since: Date; before: { at: Date; seen: PullsSeen } | null; hints: LookRow['hints']; mainBranch: string | null; types: ReadonlySet<string>; wants(e: RepositoryEvent): boolean }): Promise<Read> {
+export async function readNews(host: NewsHost, part: NewsPart, o: { since: Date; before: { at: Date; seen: PullsSeen } | null; hints: LookRow['hints']; mainBranch: string | null; types: ReadonlySet<string>; isOurBranch?: IsOurs; wants(e: RepositoryEvent): boolean }): Promise<Read> {
+  const ours = o.isOurBranch ? { isOurBranch: o.isOurBranch } : {}
   switch (part) {
     case 'pulls': {
       const known = new Set(Object.entries(o.before?.seen ?? {}).flatMap(([number, one]) => (one.r ? [Number(number)] : [])))
       const pulls = await host.pulls(o.since, { reviews: o.types.has('review_given'), known, ...(o.hints.newest ? { newest: o.hints.newest } : {}) })
-      const first = newsOfPulls({ pulls, before: o.before })
+      const first = newsOfPulls({ pulls, before: o.before, ...ours })
       const asked = new Set(host.whole ? first.events.filter(o.wants).map(numberOf) : [])
       if (asked.size === 0) return { ...first, cutAt: null }
       let left = WHOLE_MAX
       const whole = await Promise.all(pulls.map((pull) => (asked.has(pull.number) && left-- > 0 ? host.whole!(pull) : pull)))
-      return { events: newsOfPulls({ pulls: whole, before: o.before }).events, seen: first.seen, first: first.first, cutAt: null }
+      return { events: newsOfPulls({ pulls: whole, before: o.before, ...ours }).events, seen: first.seen, first: first.first, cutAt: null }
     }
     case 'comments': {
       const comments = await host.comments(o.since, o.hints)
@@ -93,7 +95,7 @@ export async function readNews(host: NewsHost, part: NewsPart, o: { since: Date;
     }
     case 'checks': {
       const checks = await host.checks(o.since, o.hints)
-      return { events: newsOfChecks(checks, o.mainBranch), seen: null, cutAt: oldest(checks) }
+      return { events: newsOfChecks(checks, o.mainBranch, o.isOurBranch), seen: null, cutAt: oldest(checks) }
     }
     case 'releases':
       return { events: newsOfReleases(await host.releases(o.since)), seen: null, cutAt: null }
@@ -240,12 +242,12 @@ export async function lookAt(env: NewsEnv, orgId: string, key: LookKey): Promise
         await keepIdle(tx, key, new Date(begin.getTime() + QUIET_MS / 3), begin)
         return 'idle'
       }
-      return { row, repository, listeners }
+      return { row, repository, listeners, isOurBranch: await ownBranchesIn(tx, repository) }
     },
     { name: 'cowork.repository_look' },
   )
   if (typeof taken === 'string') return none(taken)
-  const { row, repository, listeners } = taken
+  const { row, repository, listeners, isOurBranch } = taken
   const furthest = begin.getTime() - FURTHEST_MS
   const since = new Date(Math.max(row.lookedAt.getTime() - OVERLAP_MS, furthest))
   // a change that has no time of its own is told of only when the last look is near
@@ -259,7 +261,7 @@ export async function lookAt(env: NewsEnv, orgId: string, key: LookKey): Promise
     // what the last look decided is decided: it is in this one's list once more
     const told = new Set(row.told)
     const wants = (e: RepositoryEvent): boolean => !told.has(e.key) && listeners.some((l) => heardBy(l, e))
-    const read = await readNews(host, key.part, { since, before, hints: row.hints, mainBranch: repository.defaultBranch, types: new Set(listeners.map((l) => l.trigger.type)), wants })
+    const read = await readNews(host, key.part, { since, before, hints: row.hints, mainBranch: repository.defaultBranch, types: new Set(listeners.map((l) => l.trigger.type)), isOurBranch, wants })
     const heard = inOrder(read.events.filter((e) => e.at >= since && wants(e)))
     // a command to us is a task by itself
     const events = heard.some(isCommand) && (await env.takesCommands(orgId, key.repositoryId)) ? heard.filter((e) => !isCommand(e)) : heard

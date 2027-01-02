@@ -21,6 +21,7 @@
 
 import { z } from 'zod'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '../agent/thinking-levels.ts'
+import { BRANCH_NAMES_MAX, branchNamesProblem } from './branch-names.ts'
 import { threadWorksOnSchema, type ThreadWorksOn } from './machines.ts'
 import { THREADS_SETTING_LIMITS } from './settings.ts'
 
@@ -185,6 +186,8 @@ export const projectThreadSettingsSchema = z.object({
    * (`develop`; `origin/develop` is used when the remote has it). Absent: the default branch.
    */
   baseBranch: z.string().trim().min(1).max(BASE_BRANCH_MAX).regex(/^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/, 'not a branch name').optional(),
+  /** #2305: **Names of branches** (Environment): what new threads call their branches, such as `feature/{ticket}-{title}` (`branch-names.ts`). Absent: `nexgile/thread-<project8>/<title>`. */
+  branchNames: z.string().trim().min(1).max(BRANCH_NAMES_MAX).refine(pattern => branchNamesProblem(pattern) === undefined, 'gives no branch of its own to each thread').optional(),
 }).strict()
 export type StoredProjectThreadSettings = z.infer<typeof projectThreadSettingsSchema>
 
@@ -214,6 +217,8 @@ export interface ProjectThreadSettings {
   worksOn: ThreadWorksOn
   /** THR-05: the branch new thread worktrees start from; null: the repository's default branch. */
   baseBranch: string | null
+  /** #2305: what new threads call their branches; null: `nexgile/thread-<project8>/<title>`. */
+  branchNames: string | null
 }
 
 export const DEFAULT_PROJECT_NOTIFICATIONS: ProjectNotifications = {
@@ -285,6 +290,7 @@ export function projectThreadSettings(config: SettingsSource): ProjectThreadSett
     issueThreads: stored.issueThreads ?? { on: false },
     worksOn: stored.worksOn ?? { own: false },
     baseBranch: stored.baseBranch ?? null,
+    branchNames: stored.branchNames ?? null,
   }
 }
 

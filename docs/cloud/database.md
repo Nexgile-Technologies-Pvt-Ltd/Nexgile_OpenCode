@@ -2914,6 +2914,8 @@ The base tables:
   renamed repository had before, which its folder in the workspace keeps. Expand only: one column that may be null.
 - `0870_earlier_main_branch.sql` (LST, #2305, [what names the main branch](github-app.md#what-names-the-main-branch)) adds `earlier_branch` and `earlier_branch_until` to
   `repositories`: the default branch from before the present one, and when it got another one. A branch that a host deletes may be the main one under its earlier name. Both may be null. Expand only.
+- `0871_branches_of_threads.sql` (LST, #2305, [names of branches](git-hosts.md#names-of-branches)) lets `runner_watches` have rows of the kind `own_branch`: a branch of a thread whose project names its
+  branches otherwise, in `event`, up to 250 characters. Expand only: two wider checks.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

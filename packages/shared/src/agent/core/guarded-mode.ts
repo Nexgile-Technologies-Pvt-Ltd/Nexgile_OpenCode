@@ -47,6 +47,7 @@ import { isAutoModePaused, reviewWithAutoMode, sendsBackOnce, type AutoModeHost 
 import { AUTO_MODE_ACTION_MAX_CHARS } from '../auto-mode/index.ts';
 import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
 import { withoutTexts } from '../auto-mode/texts.ts';
+import { MAY_RENAME, PUSHES } from '../../threads/branch-names.ts';
 import { ownBranchPushCommands, pushOntoCommand, pushOntoCommands, type ThreadOwnBranches } from '../../threads/approvals.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
@@ -503,6 +504,13 @@ export function unnamedOwnBranchPush(command: string, own: ThreadOwnBranches, di
   return isOwnBranchPush(named, own, dir) || chainedOwnBranchPush(named, own, dir) ? push : null;
 }
 
+/** #2305: a line that gives the branch another name and pushes it at once: what pushes need nobody is known only after the first (`own-branch.ts`). It never lets a command run. */
+export function renamesAndPushes(command: string): boolean {
+  const parts = command.split(/&&|;|\n/);
+  const renames = parts.findIndex(part => MAY_RENAME.test(part));
+  return renames >= 0 && parts.slice(renames + 1).some(part => PUSHES.test(part));
+}
+
 /** The branch that is checked out in `dir`, or undefined when there is none or git cannot say. */
 function branchIn(dir: string): string | undefined {
   try {
@@ -616,6 +624,13 @@ export async function applyGuardedModeCheck(
       if (MAKES_A_FOLDER_FOR_A_TRY.test(call.command) && sendsBackOnce(ctx.sessionId, call.command)) {
         ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a push in a try of its own)`);
         return { type: 'block', reason: PUSH_IN_A_TRY_REASON };
+      }
+      if (own.branches.length > 0 && !own.onto && renamesAndPushes(line ?? call.command)) {
+        ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a new name of its branch is chained to its push)`);
+        return {
+          type: 'block',
+          reason: "Nothing on this line ran. This thread may give its branch another name, and its push needs no approval then, but only as two commands: first `git branch -m <new name>` alone, then `git push -u origin <new name>` alone.",
+        };
       }
       return leave('irreversible', DESTRUCTIVE_GIT_NOTE);
     }

@@ -126,6 +126,18 @@ describe('RUN-08 threads read-outs', () => {
     expect(summary.nextRetryAt).toBe(Date.parse('2026-11-30T10:01:00Z'))
   })
 
+  it('the watch summary names the branches of threads whose name does not say so (#2305), a week longer than they are open', () => {
+    const shop = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const now = Date.parse('2026-11-30T10:00:00Z')
+    const docs = join(dir, 'docs')
+    thread(shop.slug, { branch: 'nexgile/thread-1a2b3c4d/fix-login' })
+    thread(shop.slug, { branch: 'feature/ABC-1-fix', repos: [{ folder: docs, worktree: '/w', branch: 'feature/ABC-1-fix', base: 'origin/main' }, { folder: docs, worktree: '/v', branch: 'nexgile/thread-1a2b3c4d/x', base: 'origin/main' }] })
+    thread(shop.slug, { branch: 'feature/just-merged', resolvedAt: '2026-11-24T10:00:00Z' })
+    thread(shop.slug, { branch: 'feature/long-merged', resolvedAt: '2026-11-22T10:00:00Z' })
+    thread(shop.slug)
+    expect(threadsWatchSummary(mine(), now).ownBranches).toEqual([{ folder, branch: 'feature/ABC-1-fix' }, { folder: docs, branch: 'feature/ABC-1-fix' }, { folder, branch: 'feature/just-merged' }])
+  })
+
   it('reads owner/name of origin on GitHub from .git/config, without running Git', () => {
     const write = (url: string) => writeFileSync(join(folder, '.git', 'config'), `[remote "origin"]\n\turl = ${url}\n`)
     write('git@github.com:acme/shop.git')

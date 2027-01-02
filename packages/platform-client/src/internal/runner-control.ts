@@ -189,6 +189,8 @@ export const RunnerHeartbeat = z.object({
   nextWakeAt: iso.nullable(),
   watchedPullRequests: z.array(z.object({ repo: z.string().max(200), number: z.number().int() })).max(500),
   githubTriggers: z.array(z.object({ repo: z.string().max(200), event: z.string().max(60) })).max(500),
+  /** #2305: the branches of its threads whose name does not say that they are (`threads/branch-names.ts`). Absent: there are none. */
+  ownBranches: z.array(z.object({ repo: z.string().max(200), branch: z.string().max(250) })).max(500).optional(),
   diskFull: z.boolean(),
   /** The key id the runner's credential file is encrypted with (RUN-04); PLT-09 retires a key once no runner reports it. */
   credentialKeyId: z.string().max(64).nullable(),

@@ -406,6 +406,24 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(isAutoModePaused(SESSION)).toBe(false);
   });
 
+  // #2305: a company's rule for the names of branches: the thread gives its branch another name and pushes it
+  it('sends a line back that gives the branch another name and pushes it at once, and nothing else of it runs', async () => {
+    for (const command of [
+      'git branch -m feature/close-items && git push -u origin feature/close-items',
+      `git branch -m ${BRANCH} feature/close-items; git push -u origin feature/close-items`,
+      'git checkout -b feature/close-items\ngit push -u origin HEAD',
+      'git switch -c feature/close-items && npm test && git push -u origin feature/close-items',
+    ]) {
+      const result = await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]));
+      expect([command, result]).toMatchObject([command, { type: 'block', reason: expect.stringContaining('but only as two commands') }]);
+    }
+    // the other way round it is a question to a person, as before; a chat that is no thread has no branch of its own, so nothing of it is sent back
+    const pushed = `git push --force origin ${BRANCH} && git branch -m feature/close-items`;
+    expect(await applyGuardedModeCheck(allow, bash(pushed), threadOf([BRANCH]))).toMatchObject({ type: 'prompt', promptType: 'bash' });
+    expect(asked).toEqual([]);
+    expect((await applyGuardedModeCheck(allow, bash('git branch -m feature/x && git push -u origin feature/x'), threadOf(undefined))).type).not.toBe('block');
+  });
+
   it("leaves the thread's landing push of its own branch, alone on its line, to the reviewer", async () => {
     // A folder outside quotes as a shell takes it: on Windows Git Bash reads a backslash there as an escape (the matcher
     // does not take one), so the worktree is written with / as a model writes it there

@@ -1282,8 +1282,9 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal', 'channel_report', 'stack',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal', 'channel_report', 'stack', 'branch_name_refused',
     ]),
+    // #2305 `branch_name_refused`: the Git host has a rule for the names of branches (`threadId`; `detail`: what it says)
     /** PRQ-10 `stack`: what happened to a part of a stack (`threadId`; `detail`: the same in words, for an app that is older). */
     stack: stackNewsSchema.optional().catch(undefined),
     /** AUT-8 `channel_report`: what the platform reported in a channel in which the workstream lives (`detail`): its id there, the channel, and when that was. */

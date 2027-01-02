@@ -23,7 +23,7 @@ import { incrementCounter } from './runner-metrics.ts'
 
 /** What RUN-08's status reporter adds to each beat. */
 export type HeartbeatReport = Pick<RunnerHeartbeat,
-  'busy' | 'busyReasons' | 'idleSince' | 'activeClients' | 'busySessions' | 'lastActivityAt' | 'nextWakeAt' | 'watchedPullRequests' | 'githubTriggers'>
+  'busy' | 'busyReasons' | 'idleSince' | 'activeClients' | 'busySessions' | 'lastActivityAt' | 'nextWakeAt' | 'watchedPullRequests' | 'githubTriggers' | 'ownBranches'>
 
 const NEUTRAL_REPORT: HeartbeatReport = {
   busy: false,
@@ -137,6 +137,8 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
       nextWakeAt: report.nextWakeAt,
       watchedPullRequests: cap(report.watchedPullRequests, 500),
       githubTriggers: cap(report.githubTriggers, 500),
+      // the newest: the older ones are long merged
+      ...(report.ownBranches && { ownBranches: report.ownBranches.slice(-500) }),
       diskFull: opts.diskFull?.() ?? false,
       credentialKeyId: opts.credentialKeyId(),
       version: opts.version.slice(0, 64),

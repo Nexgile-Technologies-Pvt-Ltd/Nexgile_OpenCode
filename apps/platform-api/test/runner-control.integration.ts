@@ -40,6 +40,7 @@ import { BOOTSTRAP_TTL_MS, REFRESH_OVERLAP_MS, SESSION_TTL_MS } from '../src/mod
 import { DISABLED_FEATURES_TIMEOUT_MS, HEARTBEAT_STALE_MS, registerDisabledFeaturesSource, runnerBusyFrom } from '../src/modules/runners/heartbeat.ts'
 import { runnerControlHandlers } from '../src/modules/runners/control-handlers.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
+import { ownBranchesIn } from '../src/modules/runners/watches.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { startWorker, type WorkerHandle } from '../src/jobs/worker.ts'
@@ -1810,6 +1811,18 @@ describe('platform calls and GitHub wakes (M3)', () => {
     w.clock.now += 11_000
     await hb({ watchedPullRequests: [{ repo: repo!, number: 8 }], githubTriggers: [] })
     expect((await watchRows(r.id)).map((x) => [x.kind, x.number])).toEqual([['pull_request', 8]])
+    // #2305: branches of threads that their project names otherwise are beside them, and stay when they come again
+    w.clock.now += 11_000
+    const ownBranches = [{ repo: repo!, branch: 'feature/ABC-1-voucher' }, { repo: repo!, branch: 'push' }]
+    await hb({ ownBranches })
+    const named = await watchRows(r.id)
+    expect(named.map((x) => [x.kind, x.event]).sort()).toEqual([['own_branch', 'feature/ABC-1-voucher'], ['own_branch', 'push']])
+    w.clock.now += 11_000
+    await hb({ ownBranches })
+    expect((await watchRows(r.id)).map((x) => x.xmin)).toEqual(named.map((x) => x.xmin))
+    const isOurs = await w.t.db.withOrg(A(), (tx) => ownBranchesIn(tx, { fullName: repo!.toUpperCase() }), { name: 'test.own_branches' })
+    expect(['feature/ABC-1-voucher', 'nexgile/thread-1/x', 'feature/abc-1-voucher', 'main', null].map(isOurs)).toEqual([true, true, false, false, false])
+    expect((await w.t.db.withOrg(B(), (tx) => ownBranchesIn(tx, { fullName: repo! }), { name: 'test.own_branches' }))('feature/ABC-1-voucher')).toBe(false)
     w.clock.now += 11_000
     await hb({ watchedPullRequests: [], githubTriggers: [] })
     expect(await watchRows(r.id)).toEqual([])

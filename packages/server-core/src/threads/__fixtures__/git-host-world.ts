@@ -17,6 +17,7 @@ import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import type { SessionCompletionEvent } from '../../sessions/SessionManager'
+import type { SessionActivityEvent } from '../../handlers/session-manager-interface'
 import { ThreadGitHub } from '../github'
 import type { ThreadGitHost } from '../git-host'
 import { ThreadPrWatcher } from '../pr-watcher'
@@ -102,6 +103,7 @@ export class Host implements ThreadGitHost {
 export class FakeSessions {
   readonly sent = new Map<string, Array<{ text: string; options?: SendMessageOptions }>>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  private readonly acts = new Map<string, (event?: SessionActivityEvent) => void>()
   private count = 0
   readonly api = {
     createSession: async (_ws: string, _options?: CreateSessionOptions) => ({ id: `s${++this.count}` }) as never,
@@ -112,10 +114,17 @@ export class FakeSessions {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
     },
-    onSessionActivity: () => () => {},
+    onSessionActivity: (sessionId: string, listener: (event?: SessionActivityEvent) => void) => {
+      this.acts.set(sessionId, listener)
+      return () => {}
+    },
     cancelProcessing: async () => {},
     isWaitingForPerson: () => false,
   } as unknown as ThreadRunnerSessions
+  /** A command of the agent, from its start to what it printed. */
+  ran(sessionId: string, command: string, result = '') {
+    for (const event of [{ type: 'tool_start', toolUseId: 't', toolName: 'Bash', input: { command } }, { type: 'tool_result', toolUseId: 't', toolName: 'Bash', result }]) this.acts.get(sessionId)?.(event as never)
+  }
   end(sessionId: string, finalText = 'Done.') { for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason: 'complete', finalText }) }
 }
 
