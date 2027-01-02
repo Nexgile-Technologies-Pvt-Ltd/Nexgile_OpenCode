@@ -6,4 +6,5 @@ const QUESTIONS = Number(process.env.TEST_CHANCE_QUESTIONS ?? 40)
 for (const [title, open] of TWO_APPS) {
   chanceTests(`${title}, with strange values`, open, QUESTIONS, { odd: 'plain' })
   chanceTests(`${title}, with amounts of 14 digits`, open, QUESTIONS, { odd: 'large' })
+  chanceTests(`${title}, with strange days`, open, QUESTIONS, { odd: 'days' })
 }

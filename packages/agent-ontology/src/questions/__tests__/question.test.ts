@@ -5,6 +5,7 @@ import { askableOf, checkQuestion, type CheckedQuestion, type CheckedTable, ever
 import { writeDay } from '@nexgile/agent-spec/expr'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
+import { tangleOf } from '../../from-sql/tangled.ts'
 import { dayOfOldCalendar } from '../clock.ts'
 import { daysLeft } from '../days-left.ts'
 import { type Among, CHECKED_SQL, partRead, QUESTION_SQL, sayWithoutZone, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
@@ -72,15 +73,17 @@ describe('the query of a question', () => {
       const table = described('complaint')
       const own = new Set(['opened', 'closed'].map((name) => (FIGURES.objects.complaint!.fields[name] as { column?: string }).column ?? name))
       const columns = table.columns.map((column) => (own.has(column.name) ? { ...column, kind, type: kind === 'date' ? 'date' : 'timestamp without time zone' } : column))
-      return textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'complaint')!.fields, table: { ...table, columns } as TableDescription, clocks: { from, to: 'Asia/Tokyo' }, seen: null }]]), { today: TODAY }))
+      return textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'complaint')!.fields, table: { ...table, columns } as TableDescription, clocks: { from, to: 'America/Panama' }, seen: null }]]), { today: TODAY }))
     }
-    // one clock without a summer is the same for both, and so is that of the company: nothing is moved
+    // one clock that never changed is the same for both, and so is that of the company: nothing is moved
     const moved = /interval|then -?\d+ |else -?\d+ end|[-+] -?\d+\)/
     expect(written('Europe/Berlin', 'moment')).toMatch(moved)
     expect(written('UTC', 'moment')).not.toMatch(moved)
-    expect(written('Asia/Tokyo', 'moment')).not.toMatch(moved)
-    // the clock of the database that changes twice a year is looked at for each of the two times
-    expect(written('Europe/Berlin', 'moment').match(/2029-10-28/g)).toHaveLength(2)
+    expect(written('America/Panama', 'moment')).not.toMatch(moved)
+    // that of Japan had four summers
+    expect(written('Asia/Tokyo', 'moment')).toMatch(moved)
+    // the clock of the database that changes twice a year is looked at for each of the two times, and each time for the beginning of the summer and for its end
+    expect(written('Europe/Berlin', 'moment').match(/when 2029 then/g)).toHaveLength(4)
     for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
     expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
   })
@@ -88,11 +91,11 @@ describe('the query of a question', () => {
   test('the times at which a clock changes stand in groups, and a time that is shown brings them once', () => {
     for (const engine of SQL_ENGINES) {
       const text = textOf(write('select order_no, order_day from order', { engine, clock: 'America/New_York' }))
-      // as many as stand beside each other in one "case"
-      const beside = (inside: string): number => (inside.match(/ then -?\d/g) ?? []).length
-      expect([engine, Math.max(...text.split('(case ').map(beside)) <= 6]).toEqual([engine, true])
-      // PostgreSQL knows the clock itself
-      expect([engine, (text.match(/2029-11-04/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 1])
+      // as many conditions as stand beside each other in one "case". The years of one rule are numbers in a list, and no conditions
+      const beside = (inside: string): number => (inside.match(/ >= [^()]* then /g) ?? []).length
+      expect([engine, Math.max(...text.split('(case ').map(beside)) <= 6, tangleOf(text) < 100_000]).toEqual([engine, true, true])
+      // PostgreSQL knows the clock itself. The others know when the summer begins, and when it ends
+      expect([engine, (text.match(/when 2029 then/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 2])
     }
   })
 

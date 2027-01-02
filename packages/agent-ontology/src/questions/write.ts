@@ -12,7 +12,7 @@ import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
-import { beginOf, dayAfter, FAR, shiftsOf, shiftsWithin, type Clocks, type Shift } from './clock.ts'
+import { beginOf, dayAfter, FAR, shiftsOf, shiftsWithin, type Clocks, type Shift, type Summers, summersOf } from './clock.ts'
 import { EVERY, type DaysLeft } from './days-left.ts'
 import { commonKeySql, type KeyEngine, keyIsNear, keyIsOneOf } from './key-sql.ts'
 import { exactOf, written } from './exact.ts'
@@ -460,7 +460,8 @@ export class RowsWriter {
     const { time, isInstant } = this.ownTime(column)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
     const shifts = this.shiftsOf(column)
-    if (shifts.length === 1) return this.withinTime(column, time, shifts[0]!.minutes === 0 ? time : this.sql.later(time, String(shifts[0]!.minutes)), local)
+    const only = shifts.length === 1 && !shifts[0]!.months ? shifts[0]!.minutes : null
+    if (only !== null) return this.withinTime(column, time, only === 0 ? time : this.sql.later(time, String(only)), local)
     return this.withinTime(column, time, this.inZone(column) ?? this.sql.later(time, this.shifted(column, shifts)), local)
   }
   /** How the clock of the company differs from that of this column, on the days that the question asks for. */
@@ -506,22 +507,39 @@ export class RowsWriter {
     return { time: isInstant ? this.sql.inUtc(column.name) : column.name, isInstant }
   }
   /**
-   * So many minutes later is it by the other clock. Since 1995 a clock with a summer was changed 70 times, and two of them 140 times. They stand in groups, and the groups in groups, so that an old row
-   * is compared with a few of them, and that no statement has all of them in one row: its check takes such a row for an attack, and refuses it.
+   * So many minutes later is it by the other clock. Since 1916 many clocks were changed 250 times. Years of one rule are two lists of whole numbers, and the other changes stand in groups, and the
+   * groups in groups, so that no statement has all of them in one row: its check takes such a row for an attack, and refuses it.
    */
   private shifted(column: Column, shifts: readonly Shift[]): string {
-    if (shifts.length === 1) return String(shifts[0]!.minutes)
     const { time, isInstant } = this.ownTime(column)
+    if (shifts.length === 1) return this.ofShift(time, shifts[0]!)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
     const chosen = (of: ReadonlyArray<{ since: string | null; then: string }>): string =>
       of.length === 1 ? of[0]!.then : `(case ${of.map(({ since, then }, at) => (at === of.length - 1 ? `else ${then}` : `when ${time} >= ${this.sql.fixedTime(since!, local)} then ${then}`)).join(' ')} end)`
-    let each = shifts.map(({ since, minutes }) => ({ since, then: String(minutes) }))
+    const all = shifts.length > MOST_BESIDE ? summersOf(shifts) : shifts
+    let each = all.map((one) => ({ since: one.since, then: 'years' in one ? this.inSummers(time, one) : this.ofShift(time, one) }))
     while (each.length > MOST_BESIDE) {
       // the newest time stands first, so the last one of a group is where it begins
       const groups = Array.from({ length: Math.ceil(each.length / MOST_BESIDE) }, (_, at) => each.slice(at * MOST_BESIDE, (at + 1) * MOST_BESIDE))
       each = groups.map((group) => ({ since: group.at(-1)!.since, then: chosen(group) }))
     }
     return chosen(each)
+  }
+  private ofShift(time: string, { minutes, months }: Shift): string {
+    if (!months || months.every((one) => one === minutes)) return String(minutes)
+    return `(case ${this.sql.part('month', time)} ${months.flatMap((one, at) => (one === minutes ? [] : [`when ${at + 1} then ${one}`])).join(' ')} else ${minutes} end)`
+  }
+  /** Most rows are of this year and of the ones before it, so a database finds them at the beginning of each list. In a year that is not in it nothing was changed. */
+  private inSummers(time: string, { minutes, other, years }: Summers): string {
+    const part = (unit: Parameters<QuestionSql['part']>[0]) => this.sql.part(unit, time)
+    const now = Number(this.asking.today.slice(0, 4))
+    const known = [...years.filter(({ year }) => year <= now), ...years.filter(({ year }) => year > now).reverse()]
+    const at = `((${part('month')} * 100 + ${part('day')}) * 100 + ${part('hour')}) * 100 + ${part('minute')}`
+    const spans = Array.from({ length: Math.max(...years.map((one) => one.spans.length)) }, (_, place) => {
+      const edge = (end: 0 | 1) => `(case ${part('year')} ${known.flatMap(({ year, spans }) => (spans[place] ? [`when ${year} then ${spans[place][end]}`] : [])).join(' ')} end)`
+      return `when ${at} between ${edge(0)} and ${edge(1)} then ${other}`
+    })
+    return `(case ${spans.join(' ')} else ${minutes} end)`
   }
 
   /** The minutes from one time to the other. In the night in which the clock changes an hour is there twice, or not at all, so both are counted by the clock of UTC. */

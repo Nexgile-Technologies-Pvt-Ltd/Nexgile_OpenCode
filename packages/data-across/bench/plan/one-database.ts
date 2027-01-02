@@ -17,11 +17,11 @@ const SEES: Readonly<Record<string, Readonly<Record<string, (value: (field: stri
   support: {},
   sales: { account: (value, same) => !same(value('region'), 'West') && value('number') !== null, invoice: (value, same) => !same(value('state'), 'waiting'), client: (value, same) => !same(value('language'), 'fr') },
 }
-/** A time of UTC by the clock of a place. */
+/** A time of UTC by the clock of a place. What stands for "without an end" and for "nobody knows" is no moment of a clock, and the same day everywhere (docs/agents/questions.md). */
 function byClock(time: string | null, zone: string): string | null {
-  if (time === null) return null
+  if (time === null || time.startsWith('9999-12-31') || time.startsWith('0001-01-01')) return time
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(`${time.replace(' ', 'T')}Z`)).map(({ type, value }) => [type, value]))
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
+  return `${parts.year!.padStart(4, '0')}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
 }
 const isTime = (fields: Columns, name: string): boolean => { const field = fields[name]!; return field.type === 'string' && field.format === 'date-time' }
 const numbersOf = (fields: Columns, names: readonly string[]): Set<string> => new Set(names.filter((name) => { const field = fields[name]!; return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') }))

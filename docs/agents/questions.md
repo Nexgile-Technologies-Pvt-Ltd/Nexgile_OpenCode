@@ -314,6 +314,8 @@ days_between(order_day, shipped_day) > 14
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
 - **A time without a zone is read by the clock of its connection** (`time_zone` in the connection, [databases.md](databases.md)). Without one it is taken as UTC, and an answer that has days, months
   or minutes of such a column says so: an order that Berlin wrote down at 23:30 on 31 March is one of April then.
+- **A day that a program keeps as the moment of its midnight stays this day**, also a birthday in the summer of 1980 and the end of a contract in the summer of 2045. Every change of a clock since 1916
+  and in the next ten years is known. After that a time goes by its month. In the two months in which the clock changes it can be an hour later than it is, and it is on the right day.
 - **A day that stands for "always" or for "none" is the same by every clock.** 31.12.9999 and 01.01.0001 are not moved by `time_zone`. `infinity` of PostgreSQL and each day after the
   year 9999 count as 31.12.9999, `-infinity` and each day before the year 1 as 01.01.0001. `0000-00-00` of MySQL and MariaDB is an empty column. An average of `days_between` takes 31.12.9999
   as a day in 7,972 years, so leave these rows out of it: `valid_until < 9999-12-31`.
