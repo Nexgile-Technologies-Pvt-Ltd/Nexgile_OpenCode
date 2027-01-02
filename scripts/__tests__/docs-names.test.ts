@@ -31,6 +31,9 @@ const OF_OTHERS: Record<string, readonly string[] | '*'> = {
   'teams-channel.md': '*',
   // languages, and a page of GitHub
   'program-libraries.md': ['TypeScript', 'C#', 'Artifacts'],
+  // what a person presses in their own mail program
+  'came-in.md': ['Forward'],
+  'passed-on.md': ['Forward', 'Forward as attachment'],
   // made up for the walk, and written by whoever follows it
   'local-stack.md': ['Find a shipment'],
   'questions-in-20-minutes.md': ['Orders', 'Turnover'],
