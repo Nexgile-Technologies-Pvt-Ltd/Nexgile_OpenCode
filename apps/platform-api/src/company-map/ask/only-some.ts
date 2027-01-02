@@ -56,6 +56,8 @@ function beside(pieces: readonly Piece[], at: number, step: 1 | -1): Piece[] {
     const one = pieces[next]!
     if ((step === 1 ? one : pieces[next + 1]!).isApart) break
     if (/\p{N}/u.test(one.word)) break
+    // "with which three customers" asks for them, and "which" is a small word too
+    if (step === 1 && found.length === 0 && EACH.has(one.word)) return [one]
     if (BESIDE.has(one.word) || FOR.has(one.word) || ONLY.has(one.word)) { if (found.length > 0) break; continue }
     found.push(one)
   }

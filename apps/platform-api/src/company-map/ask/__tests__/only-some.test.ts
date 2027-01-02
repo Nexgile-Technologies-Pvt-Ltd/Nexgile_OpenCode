@@ -52,7 +52,7 @@ test('a part that the question names behind "for" alone is asked of the model, a
 test.each([
   'Revenue by month in 2026', 'Only revenue, by month in 2026', 'Nur der Umsatz 2026', 'Revenue for each month', 'Umsatz für alle Kunden je Monat', 'Revenue only for 2026', 'Revenue only in March', 'Umsatz nur im März 2026', 'Revenue for the last 12 months',
   'Revenue for us by month', 'What did each of them buy for in 2026?', 'Revenue only for yesterday', 'Umsatz nur für gestern', 'Revenue for the second half of 2026', 'Revenue with percentages', 'For which months is there revenue?', 'Umsatz nur für dieses Jahr', 'Show me the revenue for the board meeting', 'Revenue for 2026 and 2025 only', 'Revenue only, please', 'Revenue for customers',
-  'De combien de pour cent a varié le revenue ?', 'Only the three best months',
+  'De combien de pour cent a varié le revenue ?', 'Only the three best months', 'With which three customers could we still win the most?', 'With what did we make the most revenue?', 'Mit welchen drei Kunden haben wir den meisten Umsatz?', 'Avec quels clients ?', 'With that which three buyers bought?',
 ])('%s: names no part of the rows', (asking) => { expect(left(asking)).toBeNull() })
 test('what the answer says that it counts is no part of it', () => {
   expect([left('Nur die Kunden, bitte'), left('Nur die Kunden, bitte', ALL, 'Kunden')]).toEqual([{ said: 'Nur die Kunden', isSure: true }, null])
