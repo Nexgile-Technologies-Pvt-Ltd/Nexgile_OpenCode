@@ -1,11 +1,13 @@
 /** Runs of an agent that calculates, with the real gateway, the real check of amounts, and programs that run as processes of this machine. */
+import type { TestsReach } from '@nexgile/agent-spec/tests-reach'
+import { RealPeopleInTests } from '../../for-tests/index.ts'
 import { LettersWithoutFile } from '../../not-attached/index.ts'
 import { LettersPassedOn } from '../../passed-on/index.ts'
 import { SpokenFor } from '../../speaks-for/index.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { ProcessBoxes } from '../../box/testing/index.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { asksFirstOf, seeEachOther } from '@nexgile/agent-connectors/calls'
+import { asksFirstOf, seeEachOther, whoGetsIt } from '@nexgile/agent-connectors/calls'
 import { type CameAlong, type Json, type JsonObject, KINDS_FOR_WORK, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
@@ -28,6 +30,8 @@ import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
 import { type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
 import { analystPackage } from './analyst.ts'
+import type { AppCall } from '@nexgile/agent-spec/schema'
+import { valuesOf } from '../../connectors/app/values.ts'
 
 export const HUGO = { kind: 'person', id: 'hugo' } as const
 
@@ -100,11 +104,14 @@ export class CalculatingWorld {
     this.written = {}
     this.night = NO_NIGHT_REST
     this.phones = { said: NO_TELEPHONES, timeZone: 'Europe/Berlin' }
+    this.tests = null
     this.readsDangers = false
     this.readsAsks = false
     this.connect()
   }
 
+  /** The area is one for tests, with what an administrator has said about it. Null: it is there for real work. */
+  tests: TestsReach | null = null
   /** With what it looks whether a promise is one of ours. */
   confirms: ConfirmedParts | null = null
   /** The gateway of one program. */
@@ -126,12 +133,14 @@ export class CalculatingWorld {
     const grants = (this.w.outside.grants = new GrantsOfAgents(this.confirms))
     const theirWord = (this.w.outside.theirWord = new OnlyTheirWord({ ...this.confirms, files: files! }))
     const notAttached = (this.w.outside.notAttached = new LettersWithoutFile({ store, keys: KEYS, said: saidAmounts }))
+    const recipients = new Recipients({ store, said: saidAmounts })
+    const realPeople = new RealPeopleInTests({ of: () => this.tests, recipients })
     const speaksFor = new SpokenFor({ store, keys: KEYS, approvals, observations, said: saidAmounts })
     this.w.outside.gateway = new Gateway({
-      notAttached, speaksFor, theirWord, howToReach: new HowToReach({ store, keys: KEYS, content, said: saidAmounts, files: files! }), packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers, ownData, deaths, saidNo: new SaidNoLook({ store, keys: KEYS, content, observations }),
+      notAttached, speaksFor, theirWord, howToReach: new HowToReach({ store, keys: KEYS, content, said: saidAmounts, files: files! }), realPeople, packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers, ownData, deaths, saidNo: new SaidNoLook({ store, keys: KEYS, content, observations }),
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
       saidAmounts, cameIn: new DaysOfReceipt(this.confirms), nobodyReads: new MailboxesOfNobody({ ...this.confirms, content }), passedOn: this.w.outside.passedOn = new LettersPassedOn({ store, content }), taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), papers: new ValuesOfPapers({ files: files!, observations, store }),
-      telephones, nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients: new Recipients({ store, said: saidAmounts }), theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals: this.w.approvals }), moving: new DaysThatMove({ store, keys: KEYS }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: KEYS, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: KEYS, observations, said: saidAmounts, clock }), rightAmounts: new RightAmounts({ store, keys: KEYS, said: saidAmounts }), promised: new PromisedByUs({ store, keys: KEYS, approvals: this.w.approvals, said: saidAmounts }), confirmed, grants, whichDay: new WhichDayCounts({ store, keys: KEYS, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      telephones, nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients, theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals: this.w.approvals }), moving: new DaysThatMove({ store, keys: KEYS }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: KEYS, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: KEYS, observations, said: saidAmounts, clock }), rightAmounts: new RightAmounts({ store, keys: KEYS, said: saidAmounts }), promised: new PromisedByUs({ store, keys: KEYS, approvals: this.w.approvals, said: saidAmounts }), confirmed, grants, whichDay: new WhichDayCounts({ store, keys: KEYS, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }
@@ -188,6 +197,7 @@ export class CalculatingWorld {
       },
       asksFirst: ({ operation, input }) => asksFirstOf(of(operation), input),
       seeEachOther: ({ operation, input }) => ({ addresses: seeEachOther(of(operation), input), ours: this.ours }),
+      getsIt: ({ operation, input }) => whoGetsIt(of(operation), valuesOf(operation as Pick<AppCall, 'action' | 'values'>, of(operation), { input }, (said) => new Error(said) as never)),
     }
   }
 

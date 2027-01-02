@@ -113,6 +113,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM,
 import type { CountedMessages } from '../messages-to-one/index.ts'
 import { DIED_CHECK, deadRecords, diedWords } from '@nexgile/agent-spec/passed-away'
 import { PHONES_CHECK } from '@nexgile/agent-spec/telephones'
+import { REAL_PEOPLE_CHECK, realPeopleWords } from '@nexgile/agent-spec/tests-reach'
 import { recipientsIn } from '../said-no/index.ts'
 import { DAYS_MOVED, detailsOfMoved, goesOutNow, movingIn, tellMoved } from './days-that-move.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
@@ -856,6 +857,11 @@ export class Gateway implements ActionGateway {
       const finding: CheckFinding = { check: CAME_BACK_CHECK, says: 'ask', reason: cameBackWords(dayOf(gone, who.timeZone)) }
       asking.push(finding)
       input.checks.push(finding)
+    }
+    const real = await this.realPeople(p, tool, input, who)
+    if (real) {
+      asking.push(real)
+      input.checks.push(real)
     }
     let claim = own
     const isLarge = this.needsApproval(p, tool, input, who.timeZone)
@@ -1859,10 +1865,10 @@ export class Gateway implements ActionGateway {
     const { saidAmounts } = this.parts
     const reached = phones.reached.length > 0 && saidAmounts && isForOthers ? await phonesFrom(saidAmounts, request.scope, request.observationIds, phones.reached, phones.written, { titleOf: ({ kind, id }) => p.release.tool({ kind, id } as ActionRequest['tool'])?.title ?? null, says: (text) => p.release.says(text) }) : phones.reached
     const open = unfinished.filter(asksPerson).map(({ kind }) => kind === 'language')
-    const ofServers = input.checks.filter(({ judged }) => !judged).map(({ check }) => (check === SAID_NO_CHECK ? 'said-no' : check === DIED_CHECK ? 'died-check' : check === PHONES_CHECK ? 'phone-check' : check === MESSAGES_CHECK ? 'many-messages' : check === CAME_BACK_CHECK ? 'came-back' : 'company-check'))
+    const ofServers = input.checks.filter(({ judged }) => !judged).map(({ check }) => (check === SAID_NO_CHECK ? 'said-no' : check === DIED_CHECK ? 'died-check' : check === PHONES_CHECK ? 'phone-check' : check === MESSAGES_CHECK ? 'many-messages' : check === CAME_BACK_CHECK ? 'came-back' : check === REAL_PEOPLE_CHECK ? 'test-check' : 'company-check'))
     /** Each that wants a person by itself. The first one gives the request its name in lists and counts. */
     const [askedBy = 'answered-check', ...alsoBy] = ([
-      [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('died-check'), 'died-check'], [ofServers.includes('phone-check'), 'phone-check'], [ofServers.includes('many-messages'), 'many-messages'], [ofServers.includes('came-back'), 'came-back'],
+      [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('died-check'), 'died-check'], [ofServers.includes('phone-check'), 'phone-check'], [ofServers.includes('many-messages'), 'many-messages'], [ofServers.includes('came-back'), 'came-back'], [ofServers.includes('test-check'), 'test-check'],
       [input.checks.length > ofServers.length || (ofServers.length === 0 && input.raisesApproval), 'content-check'], [asksFirst.length > 0, 'system-check'], [hasOpenDocuments, 'documents-check'], [isCalculated, 'calculation-check'],
       [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [speaksFor?.asks, 'speaks-for-check'], [otherDay, 'day-check'], [cameIn?.asks, 'received-check'], [appointment, 'time-check'], [nobody?.all.some(({ why }) => why !== 'colleague'), 'no-reply-check'], [otherwise, 'reach-check'], [nobody?.all.some(({ why }) => why === 'colleague'), 'passed-on-check'], [onlyClaimed, 'claim-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [moving?.asks, 'days-check'], [unread.some(({ phone }) => !phone), 'address-check'], [unread.some(({ phone }) => phone) && !ofServers.includes('phone-check'), 'phone-check'],
       [papers?.isMixed, 'papers-check'], [danger.length > 0, 'danger-check'], [takenBack, 'taken-back-check'], [readsAlike, 'reads-alike-check'], [isAboutChange, 'changed-back-check'], [answered.length > 0, 'answered-check'],
@@ -1922,6 +1928,20 @@ export class Gateway implements ActionGateway {
     const { scope, observationIds, agentId, aiWords } = p.request
     if (!this.parts.deaths || p.undoes !== null || p.by.kind === 'person') return null
     return this.parts.deaths.behind(scope, tool, value, { observationIds, isWrittenAnew: agentId !== null || aiWords === true })
+  }
+
+  /** In an area for tests: who outside of the company would get this for real. What a person does themselves, or tries alone with values of their own, they have decided. */
+  private async realPeople(p: Passage, tool: PreparedAction, { value }: Pick<CheckedInput, 'value'>, { person }: Who): Promise<CheckFinding | null> {
+    const { realPeople, trySystems } = this.parts
+    if (!realPeople || p.undoes !== null || p.by.kind === 'person' || (p.run.isTry && isAloneAction(p.run.workflowId))) return null
+    const { scope, observationIds } = p.request
+    const { name, kind } = tool.connection
+    const connection = p.accounts.get(name)
+    if (!realPeople.isFor(scope.areaId, { kind, connection })) return null
+    // a system that is made for this try alone reaches nobody
+    if (p.run.isTry && (p.release.hasStandIn(name) || (connection !== undefined && trySystems?.has(scope.areaId, connection)))) return null
+    const found = await realPeople.look({ scope, observationIds, action: namesOf(tool), input: value, there: await this.systems.reaches(this.asking(p), tool, value), asker: person?.email ?? null })
+    return found && { check: REAL_PEOPLE_CHECK, says: 'ask', reason: realPeopleWords(found) }
   }
 
   /** The letters that say that somebody was hurt, or can be, when something goes out because of them. Whoever was asked about that has the last word, also when somebody has said meanwhile that it is none. */

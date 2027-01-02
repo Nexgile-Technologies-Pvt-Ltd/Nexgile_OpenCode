@@ -11,7 +11,7 @@ import { SignIns } from '../../http/sign-ins/index.ts'
 import { meantBy } from '../answer.ts'
 import { CallFailure } from '../../failure.ts'
 import { exampleSettings } from '@nexgile/agent-connectors/settings'
-import { appSettingsProblem, asksNobodyIn, openApp, rightsLackingIn } from '../index.ts'
+import { appSettingsProblem, asksNobodyIn, createAppConnector, openApp, rightsLackingIn } from '../index.ts'
 import { valuesOf } from '../values.ts'
 import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
@@ -272,6 +272,16 @@ test('why a person says yes first is known without asking the system, by the nam
   // what cannot be sent is told by the call, and an action of another kind has no reason
   expect([why({}), why({ to: 'mia@acme.test' }), why({ id: 'r-1' }, {}, 'delete-record'), why({}, { version: '9' })]).toEqual([[], [], [], []])
   expect(asksFirst!({ operation: { app: 'other', action: 'send-mail', version: '1' }, input: {} })).toEqual([])
+})
+
+test('who gets something is known by the fields of the system, whatever the package calls them, and no system is asked', () => {
+  const { getsIt } = createAppConnector({ connectionOf: () => Promise.reject(new Error('Nobody asks a system.')) })
+  const who = (app: string, action: string, version: string, input: JsonObject, values?: JsonObject) => getsIt!({ operation: { app, action, version, ...(values && { values }) }, input })
+  const mail = { subject: 'Lamps', text: 'Here.' }
+  expect(who('google-workspace', 'send-mail', '2', { ...mail, to: ['Anna@Shop.test'], cc: ['bo@harbour.test'] })).toEqual(['anna@shop.test', 'bo@harbour.test'])
+  expect(who('google-workspace', 'send-mail', '2', { ...mail, customers: ['anna@shop.test'] }, { to: '${input.customers}', cc: ['tax@office.test'] })).toEqual(['anna@shop.test', 'tax@office.test'])
+  // a record with an address in it is sent to nobody, and what does not fit is told by the call
+  expect([who('hubspot', 'make-contact', '1', { mail: 'anna@shop.test' }), who('google-workspace', 'send-mail', '99', mail), who('nowhere', 'send-mail', '1', mail)]).toEqual([null, null, null])
 })
 
 test('the catalogue, the approvals and the pages know the same reasons and facts', () => {

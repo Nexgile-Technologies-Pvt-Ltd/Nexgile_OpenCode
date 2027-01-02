@@ -28,8 +28,8 @@ export interface AreaOfMe {
 
 export interface ConsolePageProps {
   area: AreaOfMe
-  /** The person who is signed in. */
-  me: { id: string; name: string }
+  /** The person who is signed in. `email`: when their sign-in service says it. */
+  me: { id: string; name: string; email?: string | null }
   /** The parts of the address after the page: `['a1']` for `areas/finance/inbox/a1`. */
   rest: readonly string[]
 }
@@ -98,7 +98,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'requests', title: 'requests.title', group: 'setUp', needs: 'person_requests.list', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Requests.tsx'), 'agents.list', 'inbox.field', 'judged', 'requests', 'runs.list')).Requests },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'changes', 'setting', 'settingsOff', 'shell.nobodyElse', 'studio')).Studio },
   { path: 'help', title: 'help.title', group: 'setUp', needs: 'help_doors.list', sees: 'help', load: async () => (await withLateTexts(import('./Help.tsx'), 'help')).Help },
-  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'agents', 'agents.list', 'away', 'content.change', 'identities', 'inbox.field', 'inbox.list', 'keys', 'memories.owners', 'nightRest', 'runs.list', 'schedules', 'settingsOff', 'shell.nobodyElse', 'telephones', 'traces', 'workTime')).Access },
+  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'agents', 'agents.list', 'away', 'content.change', 'identities', 'inbox.field', 'inbox.list', 'keys', 'memories.owners', 'nightRest', 'runs.list', 'schedules', 'settingsOff', 'shell.nobodyElse', 'telephones', 'testsReach', 'traces', 'workTime')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head', 'shell.nobodyElse')).NewParts },
 ]
 

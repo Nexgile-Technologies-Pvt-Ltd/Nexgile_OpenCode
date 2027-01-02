@@ -37,6 +37,7 @@ export function askerOf({ t }: Texts, askedBy: string, names: Pick<PackageNames,
   if (askedBy === 'said-no') return t('inbox.why.saidNo')
   if (askedBy === 'many-messages') return t('inbox.why.manyMessages')
   if (askedBy === 'came-back') return t('inbox.why.cameBack')
+  if (askedBy === 'test-check') return t('inbox.why.realPeople')
   if (askedBy === 'system-check') return t('inbox.why.system')
   const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
   if (kind === 'computer') return t('inbox.why.computer')

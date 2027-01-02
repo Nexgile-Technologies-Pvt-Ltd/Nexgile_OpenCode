@@ -113,6 +113,7 @@ describe('the kinds', () => {
     modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     nightRest: [{}, { hours: '08:00-20:00' }, { hours: '07:30-21:00', freeDays: ['sun'], emails: true, always: ['sign-in-codes', 'on-call/warn'], counts: ['help-desk/remind'], numbers: ['+49 170 1234567'] }, { hours: '00:00-24:00', freeDays: [] }],
     telephones: [{}, { home: 'DE' }, { home: 'DE', countries: ['DE', 'AT', 'CH'], beyond: 'refuse', costly: 'refuse', numbers: ['+49 180 1234567'] }, { countries: ['US', 'CA'] }],
+    testsReach: [{ people: [], connections: [] }, { people: ['agency.com', 'tester@gmail.com', '+49 170 1234567'], connections: ['crm-sandbox'] }],
     filePasswords: [{ hours: 24 }, { ask: 'finance-lead', hours: 24 }, { ask: 'accounts', hours: 1 }, { ask: 'accounts', hours: 720 }],
     observationDays: [1, 36_500],
     outsidePlaces: [{ key: { named: 'e2b-key' }, uses: 'first', atOnce: 8, leavesTheNetwork: true, template: 'nexgile-box' }, { address: 'https://api.e2b.example.com', key: { vault: 'agents/e2b#key' }, uses: 'steps_in', atOnce: 1, leavesTheNetwork: true, template: 'team/box:v2' }],

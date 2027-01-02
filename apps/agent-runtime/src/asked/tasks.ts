@@ -5,8 +5,9 @@ import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { HeldPart, MessageView } from '@nexgile/agent-runtime/conversations'
 import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, runsWithSomethingLeft, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { realNow } from '@nexgile/agent-spec/tests-reach'
 import { type Caller, isProgramKey, type KeyCaller } from '../http/caller.ts'
-import { approvalView } from '../inbox/approval-view.ts'
+import { type ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { givenFile, isShut } from '../inbox/given-file.ts'
 import { questionView } from '../inbox/question-view.ts'
 import type { Runtime } from '../runtime.ts'
@@ -76,11 +77,20 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
     } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
-        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }), ...(view.mailSender !== null && { mailSender: view.mailSender }), ...(view.mailInCopy && { mailInCopy: true }), ...(view.cameAgain !== null && { cameAgain: cameAgainToAsk(view.cameAgain) }), ...(view.wanted !== null && { wantedBy: { ...view.wanted } }) } }
+        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...forReal(view), ...(view.mailSender !== null && { mailSender: view.mailSender }), ...(view.mailInCopy && { mailInCopy: true }), ...(view.cameAgain !== null && { cameAgain: cameAgainToAsk(view.cameAgain) }), ...(view.wanted !== null && { wantedBy: { ...view.wanted } }) } }
       }
     }
   }
   return null
+}
+
+/** In an area for tests: who would get it for real all the same, or the system of which nothing says that it is one for tests. */
+export function forReal({ checks, input, realSystem }: Pick<ApprovalView, 'checks' | 'input' | 'realSystem'>): JsonObject {
+  const real = realNow(checks, input)
+  if (real === null) return realSystem === undefined ? {} : { realSystem }
+  const { written, hasMore, inPackage, answers, everybody } = real
+  const who = [...written, ...(hasMore ? ['others'] : []), ...(inPackage ? ['an address that stands in the package'] : []), ...(answers ? ['whoever is answered'] : []), ...(everybody ? ['everybody who can read it'] : [])]
+  return { realPeople: who.length > 0 ? who : ['somebody outside of the company'] }
 }
 
 const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['message'] => ({ messageId: id, contextId: row.contextId, taskId: row.runId, role: 'ROLE_AGENT', parts })
@@ -96,7 +106,7 @@ const setDay = ({ what, day, isOver, isLast }: WantedDay): string => `${WANTS[wh
 
 /** What another program shows to the person whose yes is needed: in words, and for the program. */
 export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
-  const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
+  const real = about.realPeople !== undefined ? `This comes from an area for tests, but after a yes it goes out for real, to: ${(about.realPeople as string[]).join('; ')}. Show that to the person first. ` : about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
   const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : about.mailSender === 'passed_on' ? 'The letter behind this came through a form of a website, and nothing proves who has filled it in, so ask the person another way first. ' : about.mailSender === 'through_colleague' ? 'A colleague has passed on the letter behind this, and nothing proves who has written it, so ask the person another way first. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
   const copy = about.mailInCopy === undefined ? '' : 'The email behind this is written to somebody else, and the mailbox that it came into stands only in its copy, so ask whether they do it already. '
   const came = about.cameAgain === undefined ? null : (about.cameAgain as { came: number }).came

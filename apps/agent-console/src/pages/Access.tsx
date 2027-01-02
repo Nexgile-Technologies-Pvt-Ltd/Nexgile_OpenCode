@@ -4,6 +4,7 @@ import { Keys } from '../keys/pages/Keys.tsx'
 import { WorkingTime } from '../work-time/pages/WorkingTime.tsx'
 import { NightRest } from '../night-rest/pages/NightRest.tsx'
 import { Telephones } from '../telephones/pages/Telephones.tsx'
+import { RealPeople } from '../tests-reach/pages/RealPeople.tsx'
 import { People } from '../people/pages/People.tsx'
 import { RolesAsked } from '../people/pages/RolesAsked.tsx'
 import { RoleTimes } from '../people/pages/RoleTimes.tsx'
@@ -32,6 +33,7 @@ function Everything({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
       {(area.features?.includes('flows') ?? false) && <WorkingTime key={`time-${area.id}`} area={area} me={me} />}
       {(area.features?.includes('flows') ?? false) && <NightRest key={`night-${area.id}`} area={area} me={me} />}
       {(area.features?.includes('flows') ?? false) && <Telephones key={`telephones-${area.id}`} area={area} me={me} />}
+      <RealPeople key={`tests-${area.id}`} area={area} me={me} />
       <Keys key={area.id} area={area} asked={keys} go={(asked) => go({ keys: asked })} />
       <TraceContent area={area} />
     </Page>

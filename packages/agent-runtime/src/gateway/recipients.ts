@@ -51,17 +51,25 @@ export class Recipients {
    * that were read, and somebody outside is meant while nobody knows who it is. `ours`: as in `strangers`.
    */
   async isOutside({ areaId, ...scope }: RunScope, observationIds: readonly string[], addresses: readonly string[], { answers, ours }: { answers: boolean; ours: readonly string[] }): Promise<boolean> {
-    const isOut = async (all: readonly string[]): Promise<boolean> => {
-      const mine = new Set(ours.map(partyOf))
-      const others = [...new Set(all)].filter((address) => !isOneOf(address, mine))
-      if (others.length === 0) return false
-      const people = new Set((await this.parts.store.inArea(areaId, (tx) => whoIsOurs(tx, others), 'gateway.ours')).map(partyOf))
-      return others.some((address) => !isOneOf(address, people))
-    }
+    const isOut = async (all: readonly string[]): Promise<boolean> => (await this.outside(areaId, all, ours)).length > 0
     if (await isOut(addresses)) return true
     if (!answers) return false
-    const read = (await this.parts.said.together({ areaId, ...scope }, observationIds)).flat()
+    const read = await this.inMailsRead({ areaId, ...scope }, observationIds)
     return read.length === 0 || isOut(read)
+  }
+
+  /** Those of `addresses` who do not belong to the company. `ours`: as in `strangers`. */
+  async outside(areaId: string, addresses: readonly string[], ours: readonly string[]): Promise<string[]> {
+    const mine = new Set(ours.map(partyOf))
+    const others = [...new Set(addresses)].filter((address) => !isOneOf(address, mine))
+    if (others.length === 0) return []
+    const people = new Set((await this.parts.store.inArea(areaId, (tx) => whoIsOurs(tx, others), 'gateway.ours')).map(partyOf))
+    return others.filter((address) => !isOneOf(address, people))
+  }
+
+  /** Who stands in the mails that were read. */
+  async inMailsRead(scope: RunScope, observationIds: readonly string[]): Promise<string[]> {
+    return (await this.parts.said.together(scope, observationIds)).flat()
   }
 
   /**

@@ -763,6 +763,19 @@ export interface ToolConnector {
    */
   asksFirst?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): AskReason[]
 
+  /** An administrator has written that a made-up copy of the system answers here. So nothing reaches anybody. */
+  isMadeUp?: true
+
+  /**
+   * Who gets something from this write, as far as the description of the system says which fields hold that: their addresses, in small letters. Null: it does not say
+   * it. It only looks at the call, as `asksFirst`.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  getsIt?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): string[] | null
+
   /**
    * With the reason `strangers`: the addresses that everybody reads who gets this, in small letters, and those that stand in the settings of the connection
    * and so are of the company itself. Who of them know each other, this does not know. It only looks at the call, as `asksFirst`.

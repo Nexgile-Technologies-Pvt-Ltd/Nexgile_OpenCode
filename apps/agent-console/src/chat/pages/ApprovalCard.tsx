@@ -272,7 +272,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, tellFa
               wrong={wrongTime}
             />
           )}
-          <HowReal system={view.realSystem} />
+          <HowReal view={view} />
           {meanwhile.isNewer && <OpenPage<MeanwhileProps> page={MEANWHILE} isOff={isOff} onRead={meanwhile.read} />}
           <div className="flex flex-wrap items-center gap-3">
             {!meanwhile.isNewer && (

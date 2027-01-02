@@ -15,7 +15,7 @@ const AT = '2027-01-05T10:00:00.000Z'
 type Claimed = NonNullable<Approval['onlyClaimed']>
 type Claim = Claimed['all'][number]
 const BACK: Claim = { kind: 'sent_back', sentences: ['I have sent the lamp back.'], more: 0, isTheirs: false, says: null }
-const view = { danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, onlyClaimed: Claimed | null, change: object = {}): string {
   const memory = createMemory()

@@ -3,15 +3,19 @@
  * seconds. The buttons come after them, so they do not move away under a finger either. Where the Runtime cannot give the lines now, the page says so in their place and asks again.
  */
 import { useRef, useState } from 'react'
+import { REAL_PEOPLE_CHECK } from '@nexgile/agent-spec/content'
 import type { Approval } from './words.ts'
 
 /** The words of its texts that mean another day when it goes out than when they were written. */
 export const movedIn = (moving: Approval['moving']): NonNullable<Approval['moving']>['words'] => moving?.words.filter((word) => word.isMoved) ?? []
 
-type StandsOut = Pick<Approval, 'danger' | 'died' | 'askedOtherwise' | 'farAbove' | 'elsewhere' | 'mailSender' | 'mailInCopy' | 'notNow' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'moving' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain' | 'wanted'>
+/** An area for tests, and somebody outside of the company would get it for real. */
+export const isForReal = ({ checks }: Pick<Approval, 'checks'>): boolean => checks.some(({ name }) => name === REAL_PEOPLE_CHECK)
+
+type StandsOut = Pick<Approval, 'checks' | 'danger' | 'died' | 'askedOtherwise' | 'farAbove' | 'elsewhere' | 'mailSender' | 'mailInCopy' | 'notNow' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'moving' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain' | 'wanted'>
 /** There is a notice at the top of it, or there can be one in a moment. */
-export const standsOut = ({ danger, died, askedOtherwise, farAbove, elsewhere, mailSender, mailInCopy, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, appointment, nobodyReads, unfinished, papers, moving, unread, answered, isAnswer, state, cameAgain, wanted }: StandsOut): boolean =>
-  danger.length > 0 || died.length > 0 || askedOtherwise !== null || wanted !== null || farAbove.length > 0 || elsewhere !== null || mailSender !== null || mailInCopy || notNow !== null || readsAlike !== null || putsBack !== null || keepsOtherwise.length > 0 || twoWays.length > 0 || oneOf.length > 0 || promised !== null || otherDay !== null || notAttached !== null || cameIn !== null || speaksFor !== null || onlyClaimed !== null || appointment !== null || nobodyReads.length > 0 || unfinished.length > 0 || papers?.isMixed === true || movedIn(moving).length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
+export const standsOut = ({ checks, danger, died, askedOtherwise, farAbove, elsewhere, mailSender, mailInCopy, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, appointment, nobodyReads, unfinished, papers, moving, unread, answered, isAnswer, state, cameAgain, wanted }: StandsOut): boolean =>
+  isForReal({ checks }) || danger.length > 0 || died.length > 0 || askedOtherwise !== null || wanted !== null || farAbove.length > 0 || elsewhere !== null || mailSender !== null || mailInCopy || notNow !== null || readsAlike !== null || putsBack !== null || keepsOtherwise.length > 0 || twoWays.length > 0 || oneOf.length > 0 || promised !== null || otherDay !== null || notAttached !== null || cameIn !== null || speaksFor !== null || onlyClaimed !== null || appointment !== null || nobodyReads.length > 0 || unfinished.length > 0 || papers?.isMixed === true || movedIn(moving).length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
 
 export function useReadFirst(view: (StandsOut & Pick<Approval, 'shows' | 'push' | 'values'>) | null | undefined) {
   const [read, setRead] = useState({ far: false, text: false, change: false })

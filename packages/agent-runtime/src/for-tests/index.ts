@@ -26,3 +26,5 @@ export const areaInWords = (name: string, isTest: boolean | undefined, language:
 
 /** The first sentence, for somebody who works there, or for somebody outside the company, who knows of no areas, or of an agent in the list of another program. Nothing for real work. */
 export const testSentence = (isTest: boolean | undefined, language: Language = 'en', to: 'inside' | 'outside' | 'agent' = 'inside'): string[] => (isTest ? [SAID[language][to]] : [])
+
+export { type RealPeopleAsked, RealPeopleInTests, type RealPeopleParts } from './real-people.ts'

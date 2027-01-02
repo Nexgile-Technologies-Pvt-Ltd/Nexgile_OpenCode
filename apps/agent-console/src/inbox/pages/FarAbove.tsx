@@ -1,6 +1,6 @@
 /**
  * What of a request somebody does not see by themselves: that a letter behind it may say that somebody was hurt, or says that somebody has died, that somebody wants to be reached in another way, that only whoever writes says that it is so, the day by which a letter wants something in this matter, what else came for its case since the run began, that the same was done for a number that reads like
- * this one, that somebody has changed in the system what this would set once more, what of it the system will cut or change, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
+ * this one, that in an area for tests somebody outside would get it for real, that somebody has changed in the system what this would set once more, what of it the system will cut or change, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
  * somebody writes that we have promised, for whom somebody else writes, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it nobody reads, which one the agent has
@@ -18,7 +18,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.ts'
-import { movedIn } from '../read-first.ts'
+import { isForReal, movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 import { CameInThen } from './CameInThen.tsx'
 import { NobodyReads } from './NobodyReads.tsx'
@@ -39,10 +39,11 @@ import { OddPhone } from './OddPhone.tsx'
 import { InFile } from './InFile.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 import { MixedPapers } from './MixedPapers.tsx'
+import { RealNow } from './RealNow.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'died' | 'askedOtherwise' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'mailInCopy' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'checks' | 'input' | 'danger' | 'died' | 'askedOtherwise' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'mailInCopy' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -65,13 +66,14 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
-  const count = danger.length + [askedOtherwise, cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + new Set(nobodyReads.map(({ why }) => why === 'colleague')).size + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
+  const count = danger.length + [askedOtherwise, cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + new Set(nobodyReads.map(({ why }) => why === 'colleague')).size + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished) + Number(isForReal(view))
   return (
     <>
       {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}
       {danger.map((one, n) => <Danger key={one.id} area={area} danger={one} isAbove={letters.indexOf(one.file) < n} />)}
       {died.map((one, n) => <Died key={one.id} area={area} died={one} isAbove={letters.indexOf(one.file) < danger.length + n} />)}
       {askedOtherwise !== null && <OtherWay area={area} asked={askedOtherwise} isOpen={view.state === 'open'} />}
+      <RealNow view={view} />
       {wanted !== null && <WantedBy wanted={wanted} until={view.goesAt ?? view.countsAt ?? view.until} goesOut={view.goesAt !== null} times={times} above={letters} />}
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}

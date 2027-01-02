@@ -23,3 +23,9 @@ export const asksFirstOf = ({ asks_first: asks = [] }: Pick<ActionDescription, '
 /** The addresses that everybody reads who gets this, in small letters. Who of them know each other, or belong to the company itself, this does not know. */
 export const seeEachOther = ({ asks_first: asks = [] }: Pick<ActionDescription, 'asks_first'>, input: Readonly<Record<string, unknown>>): string[] =>
   [...new Set(asks.flatMap(({ when }) => (when !== undefined && 'see_each_other' in when ? addressesOf(when.see_each_other, input) : [])))]
+
+/** The addresses of those who get something, in small letters. Where an area can say to which domains it goes, there stands who gets it. Null: the system has no such field. */
+export function whoGetsIt({ bounds = {} }: Pick<ActionDescription, 'bounds'>, input: Readonly<Record<string, unknown>>): string[] | null {
+  const names = Object.entries(bounds).flatMap(([name, { of }]) => (of === 'mail_domains' ? [name] : []))
+  return names.length === 0 ? null : addressesOf(names, input)
+}

@@ -7,12 +7,13 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { PublicFace } from '@nexgile/agent-runtime/public-agents'
 import type { AskedTaskRow } from '@nexgile/agent-runtime/store'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
+import { type RealPeople, realPeopleWords } from '@nexgile/agent-spec/tests-reach'
 import { cardOf, CardSigner, fieldForText, FORM_EXTENSION, sampleInput } from '../asked/card.ts'
 import { meantBy, saidIn } from '../asked/input.ts'
 import type { Asking } from '../asked/operations.ts'
 import { AskedError, assertVersion, type Part, readRequest } from '../asked/protocol.ts'
 import { streamOf } from '../asked/stream.ts'
-import { approvalToAsk } from '../asked/tasks.ts'
+import { approvalToAsk, forReal } from '../asked/tasks.ts'
 import { visitorsCardOf } from '../asked/without-key.ts'
 import { askerOf } from '../asked/who.ts'
 import type { Runtime } from '../runtime.ts'
@@ -294,6 +295,19 @@ test('an approval that another program shows to the person: only in an area for 
   const [real, more] = asked({ realSystem: 'ledgerly' })
   expect(real!.text).toContain('Book the refund\n\nThis comes from an area for tests, but nothing says that the system behind "ledgerly" is one for tests too. So it can happen for real. This needs your yes.')
   expect(more!.data).toMatchObject({ realSystem: 'ledgerly' })
+})
+
+test('in an area for tests, another program hears who would get it for real all the same', () => {
+  const view = (real: Partial<RealPeople>, input: object = { to: ['anna@lampworld.com', 'mia@acme.test'] }) => ({
+    input, realSystem: 'mail', checks: [{ name: 'a test for real people', reason: realPeopleWords({ at: [], inPackage: false, answers: false, everybody: false, ...real }), isAway: false, judged: null }],
+  }) as unknown as Parameters<typeof forReal>[0]
+  expect(forReal(view({ at: ['/to/0'] }))).toEqual({ realPeople: ['anna@lampworld.com'] })
+  expect(forReal(view({ answers: true, everybody: true, inPackage: true }))).toEqual({ realPeople: ['an address that stands in the package', 'whoever is answered', 'everybody who can read it'] })
+  expect(forReal(view({ at: ['/to/0'] }, {}))).toEqual({ realPeople: ['somebody outside of the company'] })
+  expect([forReal({ ...view({}), checks: [] }), forReal({ checks: [], input: {} })]).toEqual([{ realSystem: 'mail' }, {}])
+  const [text, data] = approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Send the letter', about: { action: 'send-letter', effect: 'final', ...forReal(view({ at: ['/to/0'], answers: true })) } })
+  expect(text!.text).toContain('This comes from an area for tests, but after a yes it goes out for real, to: anna@lampworld.com; whoever is answered. Show that to the person first. This needs your yes.')
+  expect(data!.data).toMatchObject({ realPeople: ['anna@lampworld.com', 'whoever is answered'] })
 })
 
 test('an approval that another program shows to the person says when nothing proves who sent the email behind it', () => {

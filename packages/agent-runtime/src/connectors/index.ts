@@ -323,6 +323,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
         const own: ToolConnector = {
           ...app,
           asksFirst: (call) => app.asksFirst!(call).filter((one) => one === 'for_good' || !asksNobodyIn(row.settings, call.operation)),
+          ...((row.settings as { made_up?: unknown }).made_up !== undefined && { isMadeUp: true as const }),
           // an administrator has written these: the mailbox that it works in, and those for whom it may
           seeEachOther: (call) => ({ ...app.seeEachOther!(call), ours: addressesAt(row.settings).map(({ address }) => address) }),
         }

@@ -30,7 +30,9 @@ import { otherRecords } from '../other-record.ts'
 import { otherTimesFree } from '../other-time.ts'
 import { deedOf } from '../own-title.ts'
 import { pace } from '../pace.ts'
+import { TO_ME } from '../far-above.ts'
 import { PUT_RIGHT } from '../put-right.ts'
+import { isForReal } from '../read-first.ts'
 import { SAY_NO } from '../say-no.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
 import { standing } from '../standing.ts'
@@ -41,6 +43,7 @@ import type { PutRightProps } from './PutRight.tsx'
 import type { SayNoProps } from './SayNo.tsx'
 import { Sentences, useNeeded } from './Sentences.tsx'
 import { HowReal } from './HowReal.tsx'
+import type { ToMeProps } from './RealNow.tsx'
 import { Section, type InboxPlace } from './parts.tsx'
 import { SendingNotice } from './SendingNotice.tsx'
 import { UntilItCounts } from './UntilItCounts.tsx'
@@ -51,7 +54,7 @@ import { WhenField } from './WhenField.tsx'
 const MOST_TIMES = 3
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.far', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Body = CallInput<'approvals.decide'>['body']
@@ -296,7 +299,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
         {!card && <p className="font-medium break-words">{deed}</p>}
         <Undo effect={view.effect} />
         {you.may && <p className="text-label">{when.how !== 'now' ? t('inbox.when.canStop') : view.takeBackSeconds > 0 ? t('inbox.decide.canTakeBack', { time: lengthIn(language, view.takeBackSeconds * 1000) }) : t('inbox.decide.forGood')}</p>}
-        {you.may && <HowReal system={view.realSystem} />}
+        {you.may && <HowReal view={view} />}
       </div>
       {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
       {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
@@ -323,6 +326,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
         {you.may && isOneRight && freeTimes.slice(0, MOST_TIMES).map(({ written, value, wanted }) => (
           <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t('inbox.decide.other.time', { value, written }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value })}</Button>
         ))}
+        {you.may && isForReal(view) && <OpenPage<ToMeProps> page={TO_ME} view={view} mine={place.me.email ?? null} isOff={isOff} about={ids.about} onSend={no} isQuiet />}
         {you.may && (!isOneRight || freeTimes.length > MOST_TIMES) && opener('right')}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}

@@ -53,6 +53,7 @@ import type { Appointments } from './appointments.ts'
 import type { WhichDayCounts } from './which-day.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
+import type { RealPeopleInTests } from '../for-tests/index.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -372,6 +373,8 @@ export interface GatewayParts {
   connectors: ConnectorSource
   /** Without it, a try reaches only connections that are for tests themselves. */
   trySystems?: TrySystems
+  /** Who outside of the company would get something for real from an area for tests (docs/agents/only-a-test.md). Without it, nobody is asked because of that. */
+  realPeople?: Pick<RealPeopleInTests, 'isFor' | 'look'>
   aroundCalls?: AroundCalls
   /** Why no agent of this package may use this system of the catalogue, in a sentence, or null. Left out: nobody says anything about it. */
   whyNotApp?(packageName: string, app: string): string | null
