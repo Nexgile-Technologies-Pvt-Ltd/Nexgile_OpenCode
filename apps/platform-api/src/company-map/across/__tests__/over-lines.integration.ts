@@ -142,6 +142,12 @@ test('the middle one and nine of ten of each group stand beside its average and 
   expect([first.question.message, first.answer?.rows, first.answer?.isCut, first.answer?.orderedBy]).toEqual([null, largest.slice(0, 3).map((row) => [...row]), true, [1]])
   const above = await a.ask(`SELECT date_trunc('month', sent_on) AS month, median(amount) AS middle FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 HAVING median(amount) >= ${largest[4]![1]!} ORDER BY 2 DESC`)
   expect([above.question.message, above.answer?.rows]).toEqual([null, largest.slice(0, 5).map((row) => [...row])])
+  // a region that is written in two ways is one group, and its middle is that of all of its invoices, not one made of two
+  await a.crmShop.admin.query('update sales.accounts set region = upper(region) where right(account_no, 1)::int % 2 = 0')
+  try {
+    const { question, answer } = await a.ask(REGIONS[0][1].replace('%s', PLACES.replaceAll('%', 'i.amount')))
+    expect([question.message, near(answer?.rows)?.map(([name, ...line]) => [name!.toLowerCase(), ...line])]).toEqual([null, byRegion.map(({ name, cents }) => [name.toLowerCase(), ...lineOf(cents)])])
+  } finally { for (const region of new Set(byRegion.map(({ name }) => name))) await a.crmShop.admin.query('update sales.accounts set region = $1 where lower(region) = lower($1)', [region]) }
 }, 30_000)
 
 test('the largest, the middle and the average of more lines than an answer shows, and no number when there are too many', async () => {
@@ -161,6 +167,13 @@ test('the largest, the middle and the average of more lines than an answer shows
       const { question, answer } = await a.ask(query)
       expect([query, question.state, question.reason, question.message, answer]).toEqual([query, 'over_limit', 'too_much', expect.stringContaining('50,000'), null])
     }
+    // what a typical invoice is worth is found by the source, however many different amounts there are (#2215)
+    const every = [...all, ...Array.from({ length: 40_000 }, (_, at) => 200_001 + at)].toSorted((x, y) => x - y)
+    const typical = await a.ask('SELECT median(amount) AS middle, percentile_cont(0.9) WITHIN GROUP (ORDER BY amount) AS nine, sum(amount) AS together, count(*) AS n FROM invoice')
+    expect([new Set(every).size > 50_000, typical.question.message, typical.answer?.rows]).toEqual([true, null, [[money(placed(every, 0.5)), money(placed(every, 0.9)), shown(every.reduce((so, cents) => so + cents, 0) / 100, 2), String(every.length)]]])
+    // of two things at once it cannot, and the answer says what helps
+    const both = await a.ask('SELECT median(amount) AS middle, count(DISTINCT customer_no) AS customers FROM invoice')
+    expect([both.question.state, both.question.reason, both.question.message, both.answer]).toEqual(['over_limit', 'too_much', expect.stringContaining('in a query of its own'), null])
   } finally { await a.erpShop.admin.query('delete from sales.invoices where no > 100000') }
 }, 120_000)
 

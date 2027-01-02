@@ -238,6 +238,8 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
       having: question.having && formula(question.having),
       order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: formula(one.by.formula) } } : one)),
       limit: question.limit, today: question.today, used: question.used, notes: question.notes,
+      // where the one in the middle lies is only known when all parts are there
+      ...(question.near && { near: question.near }),
     },
   }
 }

@@ -169,6 +169,11 @@ export interface CheckedQuestion {
    * `['number', id, place]`, with its place in `asked`. Whoever writes queries refuses such a formula.
    */
   across?: AskedAcross
+  /**
+   * Its lines say how often each value is there, and only those around these places are needed (`value-counts.ts`): in each group the source may put together what lies between them. `key`: the one with
+   * the values. `many`: the column with how often each of them is there. Whoever does not do it gives all lines, and the answer is the same.
+   */
+  near?: { key: number; places: Array<{ many: number; share: Share }> }
   /** What is worked out of its lines, with `workOnLines` (over-lines.ts). Until then the columns are those that are asked for. Only where `overLines` is given. */
   over?: OverLines
 }

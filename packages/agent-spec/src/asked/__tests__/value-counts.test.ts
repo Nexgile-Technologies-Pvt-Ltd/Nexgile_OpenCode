@@ -38,14 +38,23 @@ describe('a share of all values', () => {
 
 describe('what the source is asked for', () => {
   test('is how often each value is there in each group, and the person reads their own question', () => {
-    expect(sent(IN_MIDDLE)).toEqual({ keys: ['t0.region', 'days_between(t0.order_day, t0.shipped_day)'], columns: ['t0.region', 'days_between(t0.order_day, t0.shipped_day)', 'count()'] })
+    expect(sent(IN_MIDDLE)).toEqual({ keys: ['t0.region', 'days_between(t0.order_day, t0.shipped_day)'], columns: ['t0.region', 'days_between(t0.order_day, t0.shipped_day)', 'count()', 'max(days_between(t0.order_day, t0.shipped_day))'] })
     const { question, toAsk } = asked(`${IN_MIDDLE} ORDER BY middle DESC LIMIT 3`)
     expect([question.columns.map(({ title, kind }) => [title, kind]), question.keys.length, question.limit]).toEqual([[['Region', 'text'], ['middle', 'number']], 1, 3])
     expect([toAsk.limit, toAsk.order, toAsk.over!.isOfAll]).toEqual([50_000, [], true])
   })
   test('has each value once, however often the query has it, and its conditions count beside it', () => {
     const query = `SELECT region, median(net_amount) AS m, percentile_cont(0.9) WITHIN GROUP (ORDER BY net_amount) AS nine, median(net_amount) FILTER (WHERE state = 'open') AS o, count(*) AS n, sum(net_amount) AS s FROM order GROUP BY region HAVING median(net_amount) > 5 ORDER BY nine DESC`
-    expect(sent(query).columns).toEqual(['t0.region', 't0.net_amount', 'count()', 'count((t0.state == "open"))', 'sum(t0.net_amount)'])
+    expect(sent(query).columns).toEqual(['t0.region', 't0.net_amount', 'count()', 'count((t0.state == "open"))', 'sum(t0.net_amount)', 'max(t0.net_amount)'])
+    // and the source hears around which places it has to tell of them
+    expect(asked(query).toAsk.near).toEqual({ key: 1, places: [{ many: 2, share: { at: '0.5', isOne: false } }, { many: 2, share: { at: '0.9', isOne: false } }, { many: 3, share: { at: '0.5', isOne: false } }] })
+  })
+  test('is every value where more than a place is found among them', () => {
+    for (const query of [
+      'SELECT median(net_amount), median(days_between(order_day, shipped_day)) FROM order', 'SELECT median(net_amount), count(DISTINCT customer) FROM order', 'SELECT median(net_amount), count(DISTINCT net_amount) FROM order',
+      'SELECT median(net_amount / 3), avg(net_amount / 3) FROM order', 'SELECT percentile_cont(0.1234567) WITHIN GROUP (ORDER BY net_amount) FROM order',
+    ]) expect([query, asked(query).toAsk.near]).toEqual([query, undefined])
+    expect(asked('SELECT median(net_amount / 3), avg(net_amount) FROM order').toAsk.near).toEqual({ key: 0, places: [{ many: 1, share: { at: '0.5', isOne: false } }] })
   })
   test('stays as it is without one', () => {
     for (const query of ['SELECT region, avg(net_amount) FROM order GROUP BY region', 'SELECT median(turnover) FROM (SELECT region, turnover FROM order GROUP BY region)']) { const { question, toAsk } = asked(query); expect(toAsk).toBe(question) }
@@ -92,9 +101,20 @@ describe('what comes out of it', () => {
     expect([made.lines, made.isCut, made.next, made.question.keys.length, made.question.over]).toEqual([[['AT', '1'], ['CH', null]], true, ['DE', '3.5'], 1, undefined])
     expect(workOnLines(toAsk, lines, false).more).toBe(true)
   })
+  test('is the same when a source has put together what lies between the places, and no end of such a line is ever taken for the value at a place', () => {
+    const query = 'SELECT region, median(net_amount) AS m, percentile_cont(0.9) WITHIN GROUP (ORDER BY net_amount) AS nine, avg(net_amount) AS a, count(*) AS n FROM order GROUP BY region'
+    const all = Array.from({ length: 21 }, (_, at): Array<string | null> => ['AT', String(at * at), '1', String(at * at)])
+    const sumOf = (from: number, to: number): string => String(all.slice(from, to).reduce((sum, [, value]) => sum + Number(value), 0))
+    expect(sent(query).columns).toEqual(['t0.region', 't0.net_amount', 'count()', 'sum(t0.net_amount)', 'count(not is_missing(t0.net_amount))', 'max(t0.net_amount)'])
+    const every = all.map(([region, value]) => [region!, value!, '1', value!, '1', value!])
+    const few: Lines = [['AT', null, '2', '0', '0', null], ['AT', '0', '10', sumOf(0, 10), '10', '81'], ['AT', '100', '1', '100', '1', '100'], ['AT', '121', '7', sumOf(11, 18), '7', '289'], ['AT', '324', '1', '324', '1', '324'], ['AT', '361', '2', sumOf(19, 21), '2', '400']]
+    expect(rows(query, few)).toEqual([['AT', '100', '324', rows(query, every)[0]![3]!, '23']])
+    expect(() => rows(query, few.with(2, ['AT', '100', '2', '221', '2', '121']))).toThrow('did not come from the source')
+  })
   test('is never worked out of a part of the values', () => {
     expect(() => workOnLines(asked(IN_MIDDLE).toAsk, lines, true)).toThrow(TooManyLines)
-    expect(() => workOnLines(asked(IN_MIDDLE).toAsk, lines, true)).toThrow('The median is found among all different values, and there are more than 7 of them')
+    expect(() => workOnLines(asked(IN_MIDDLE).toAsk, lines, true)).toThrow('The median is found among all different values, and there are more than 7 of them, one line for each in each group. Take a shorter time, or fewer groups.')
+    expect(() => workOnLines(asked('SELECT median(net_amount), count(DISTINCT customer) FROM order').toAsk, [['a', '1', '5']], true)).toThrow('Ask for the median of each thing in a query of its own')
   })
 })
 

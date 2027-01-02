@@ -657,11 +657,14 @@ select region, median(net_amount) as middle from order group by region having me
 - It stands wherever `avg` does: of each group, beside sums and counts, with `filter (where …)`, in `having` and in the order. It needs the same rights as `avg`. An empty value counts nowhere.
 - **The same in every kind of database, and over several systems.** MySQL has no function for it, others have it under five names, and of two systems neither sees all rows. So each source is asked how often each value is there in each group, and a
   program finds the place among them with exact numbers (`packages/agent-spec/src/asked/value-counts.ts`). The record shows the question that the source got.
-- **All values, or none.** In the cloud product up to 50,000 different ones in all groups together, in an agent as many as its read lets through. Days and hours have few of them, amounts to the cent have many. With more there is no number, and the
-  answer says to take a shorter time, or fewer groups.
+- **However many different values there are.** 5,000 orders have nearly 5,000 different amounts. The database finds the place among them by itself and gives back the lines around it alone, about four for each group: what is below the place comes together in
+  one line with its counts and sums, and what is above it in another one (`packages/agent-ontology/src/questions/around-places.ts`). Of two systems the step that puts their rows together does the same.
+- **One thing in a query.** The places of two things, such as `median(net_amount)` and `median(days_between(order_day, shipped_day))`, are found among all pairs of their values, and so is a median beside `count(distinct …)`, or beside the average
+  of something that is divided. In the cloud product there may be 50,000 such pairs, in an agent as many as its read lets through. With more there is no number, and the answer says to ask for each median in a query of its own.
+- MongoDB gives one step 100 MB of memory, and with some hundred thousand different values in one question it needs more. Then the answer says so, and a shorter time helps.
 - Medians are never added up, and the median of all is not the median of the medians: ask for it without `group by`.
 - `turnover` and the other numbers of the map are worked out over many rows already. The one in the middle of them needs one for each order: `select median(turnover) from (select order_no, turnover from order group by order_no)`.
-- How many different customers there are stands beside it. How many different times, such as `count(distinct opened)`, is a question of its own.
+- How many different customers there are can stand beside it. How many different times, such as `count(distinct opened)`, is a question of its own.
 
 ### Tables in between
 

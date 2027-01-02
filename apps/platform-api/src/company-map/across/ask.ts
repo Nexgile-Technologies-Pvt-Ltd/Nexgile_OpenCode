@@ -592,6 +592,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   /** All lines up to the limit, in as many steps as the source needs for them. */
   async function everyOneOf(one: Planned, most: number): Promise<Lines> {
     if (one.plan.last !== null) return linesOf(one)
+    // of each group come a few lines around its places, and one answer of a source has room for them. In steps it has to tell of every value
+    if (one.plan.parts[0]!.asks.near) { const found = await linesOf(one); if (!found.isCut) return found }
     const { rows, more } = await everyLineOf(one, most)
     return { columns: [...one.plan.columns], rows, isCut: more, notes: [], partners: [] }
   }

@@ -137,10 +137,26 @@ test('the best month of each region, the place of one region and the share of th
   }
 })
 
+test('what a typical order is worth, with more different amounts than the read lets through lines, of one system and of two, for each person of their own rows (#2215)', async () => {
+  for (const person of ['olivia', 'mia']) for (const [by, from] of [['o.region', 'from order o'], ['c.segment', 'from order o join customer c on o.customer = c.customer_no']] as const) {
+    const { rows, result } = await asked(person, `select ${by}, median(o.net_amount) as middle, percentile_disc(0.9) within group (order by o.net_amount) as nine, sum(o.net_amount) as together, count(o.net_amount) as n ${from} group by 1`)
+    expect([person, by, result.kind, rows.length > 0]).toEqual([person, by, 'done', true])
+    for (const [name, middle, nine, together, n] of rows) {
+      const own = name === null ? `${by} is null` : `${by} = '${name}'`
+      if (middle === null) { expect([name, nine, n]).toEqual([name, null, '0']); continue }
+      // how many are below it and above it, and the two between which it lies
+      const { rows: [[below, above, low, high, upToNine, belowNine, sum]] } = await asked(person, `select count(*) filter (where o.net_amount < ${middle}), count(*) filter (where o.net_amount > ${middle}), max(o.net_amount) filter (where o.net_amount <= ${middle}), min(o.net_amount) filter (where o.net_amount >= ${middle}), count(*) filter (where o.net_amount <= ${nine}), count(*) filter (where o.net_amount < ${nine}), sum(o.net_amount) ${from} where ${own}`) as unknown as { rows: [string[]] }
+      const half = Number(n) / 2
+      expect([person, name, Number(below) <= half, Number(above) <= half, Math.abs((Number(low) + Number(high)) / 2 - Number(middle)) < 0.0051, sum]).toEqual([person, name, true, true, true, together])
+      expect([person, name, Number(upToNine) >= 0.9 * Number(n), Number(belowNine) < 0.9 * Number(n)]).toEqual([person, name, true, true])
+    }
+  }
+})
+
 test('of more lines than the read lets through there is no number, of one system and of two', async () => {
-  for (const query of ['select median(net_amount) from order', "select median(o.net_amount) from order o join customer c on o.customer = c.customer_no where c.segment is not null"]) {
+  for (const query of ['select median(net_amount), count(distinct customer) from order', "select median(o.net_amount), count(distinct o.customer) from order o join customer c on o.customer = c.customer_no where c.segment is not null"]) {
     const { result } = await w.ask('olivia', query)
-    expect([query, result]).toEqual([query, expect.objectContaining({ kind: 'refused', code: 'too_many_rows', message: expect.stringContaining('among all different values') })])
+    expect([query, result]).toEqual([query, expect.objectContaining({ kind: 'refused', code: 'too_many_rows', message: expect.stringMatching(/among all different values.*in a query of its own/) })])
   }
   // fewer of them, and the query says so itself
   const { rows } = await asked('olivia', 'select sum(net_amount) as together from (select order_no, net_amount from order order by net_amount desc nulls last, order_no limit 10)')

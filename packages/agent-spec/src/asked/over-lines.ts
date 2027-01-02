@@ -39,7 +39,7 @@ export type LineFormula =
   | { is: 'math'; op: '+' | '-' | '*' | '/'; left: LineFormula; right: LineFormula }
   | { is: 'minus'; of: LineFormula }
   /** `of`: null for the number of the lines. `by`: of those alone that have the same there. `upTo`: of those that stand before it in this order, and of itself. */
-  | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null; /** Of these lines alone. */ only?: LineTest; /** Of `percentile`. Without it the one in the middle. */ share?: Share; /** Of `percentile`: the column that says how often the value of the line is there. */ many?: number }
+  | { is: 'over'; how: LineHow; of: LineFormula | null; by: number[]; upTo: { at: number; isDescending: boolean } | null; /** Of these lines alone. */ only?: LineTest; /** Of `percentile`. Without it the one in the middle. */ share?: Share; /** Of `percentile`: the column that says how often the value of the line is there. */ many?: number; /** The column with its largest value, where a line can stand for several. */ last?: number }
   /** The place among those that have the same in `by`. Lines with the same value share one, and `isDense` leaves no gap behind them. */
   | { is: 'place'; by: number[]; order: Array<{ by: LineFormula; isDescending: boolean }>; isDense: boolean }
   /** How many working days there are in the time of the line (`working-days-of-lines.ts`), by the days that `writeWorkingDays` has written. */
@@ -549,8 +549,9 @@ const isShare = ({ left, right }: Extract<LineFormula, { is: 'math' }>): boolean
 /** There are more lines than one question may take, so what is made of them would be wrong. */
 export class TooManyLines extends Error {
   override readonly name = 'TooManyLines'
-  constructor(lines: number, isOfValues = false) {
-    super(isOfValues ? `The median is found among all different values, and there are more than ${lines.toLocaleString('en-US')} of them, one line for each in each group. Take a shorter time, or fewer groups.`
+  /** `isOfValues`: they say how often each value is there. `isApart`: of several things at once, and each of them alone would have fewer. */
+  constructor(lines: number, { isOfValues = false, isApart = false }: { isOfValues?: boolean; isApart?: boolean } = {}) {
+    super(isOfValues ? `The median is found among all different values, and there are more than ${lines.toLocaleString('en-US')} of them, one line for each in each group. ${isApart ? 'Ask for the median of each thing in a query of its own, with sums and counts of rows alone beside it, or take a shorter time.' : 'Take a shorter time, or fewer groups.'}`
       : `This is worked out of all lines of the query, and there are more than ${lines.toLocaleString('en-US')} of them. Take a shorter time or larger groups, such as months in place of days.`)
   }
 }
@@ -594,14 +595,15 @@ export function inGroups(question: CheckedQuestion, lines: readonly AnswerLine[]
   const { over, ...asked } = question
   if (!over?.groups) return { question, lines, isCut, ...(next && { next }) }
   const { by, columns, kept, order, asked: its, nothing } = over.groups
-  if (isCut) throw new TooManyLines(lines.length, true)
+  if (isCut) throw new TooManyLines(lines.length, { isOfValues: true, isApart: asked.keys.length > by.length + 1 })
   const made = new Lines(lines.length === 0 && by.length === 0 ? [nothing] : lines, asked)
   // the lines come in the order of their groups, which is that of the database
   const isSorted = order.every(({ by: what, isDescending }, at) => what.is === 'cell' && what.at === at && !isDescending)
   const first = made.firstOfEach(by).filter((at) => kept === undefined || made.passes(kept, at))
   const rows = (isSorted ? first : made.sorted(order, first)).map((at) => columns.map((one) => made.written(one, at, its.over !== undefined)))
   const behind = rows[its.limit]
-  return { question: { ...asked, ...its }, lines: rows.slice(0, its.limit), isCut: behind !== undefined, ...(behind && { next: behind }) }
+  const { near: _, ...whole } = asked
+  return { question: { ...whole, ...its }, lines: rows.slice(0, its.limit), isCut: behind !== undefined, ...(behind && { next: behind }) }
 }
 /** What has changed from 0 or from a loss has no number, and an empty place without a word about it looks like a mistake. Of a number over several sources it is said where it is worked out. */
 export function fromNothing({ columns, across }: CheckedQuestion, rows: readonly AnswerLine[], each?: readonly LineColumn[]): string[] {
@@ -747,7 +749,7 @@ class Lines {
     }
   }
   /** What is empty counts nowhere, as in every database. */
-  private madeOf({ how, of, only, share = MIDDLE, many }: Extract<LineFormula, { is: 'over' }>, all: readonly number[]): string | Exact | null {
+  private madeOf({ how, of, only, share = MIDDLE, many, last }: Extract<LineFormula, { is: 'over' }>, all: readonly number[]): string | Exact | null {
     const lines = only === undefined ? all : all.filter((at) => this.passes(only, at))
     if (of === null) return wholeNumber(lines.length)
     if (of.is === 'cell' && !NUMBERS.has(this.kinds[of.at]!)) {
@@ -764,7 +766,7 @@ class Lines {
       case 'average': return values.length === 0 ? null : divide(sumOf(values), wholeNumber(values.length))
       case 'min': return values.length === 0 ? null : values.reduce((best, one) => (isAbove(one, best) < 0 ? one : best))
       case 'max': return values.length === 0 ? null : values.reduce((best, one) => (isAbove(one, best) > 0 ? one : best))
-      case 'percentile': return valueAt(many === undefined ? values.map((value) => ({ value, many: 1n })) : lines.flatMap((at) => { const value = this.value(of, at); return value === null ? [] : [{ value, many: BigInt(this.lines[at]![many] ?? '0') }] }), share)
+      case 'percentile': return valueAt(many === undefined ? values.map((value) => ({ value, many: 1n })) : lines.flatMap((at) => { const value = this.value(of, at); return value === null ? [] : [{ value, many: BigInt(this.lines[at]![many] ?? '0'), ...(last !== undefined && { last: this.value({ is: 'cell', at: last }, at) }) }] }), share)
     }
   }
   /** Null: something of it is empty, or it is divided by zero. */

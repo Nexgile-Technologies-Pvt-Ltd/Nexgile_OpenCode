@@ -15,6 +15,7 @@ import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFr
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import type { TableDescription } from '../from-sql/describe.ts'
+import { aroundPlacesOfDocuments } from './around-places.ts'
 import { DocumentRows, partsOf, type DocumentField } from './document-rows.ts'
 import { allOf, chosen, converted, divided, isThere, listsIn, number, readAs, withoutLists, type Part } from './documents.ts'
 import { exactOf } from './exact.ts'
@@ -302,7 +303,9 @@ class Lines {
     const isOne = question.isGrouped && keys.length === 0
     const keeps = isOne && question.having ? holds(question.having, (kind, value, when) => this.add(kind, value, when)) : null
     const having = !isOne && question.having ? this.condition(question.having) : null
-    const keyAt = (name: string): string => (question.isGrouped ? `$_id.${name}` : `$${name}`)
+    // the lines of a part are put together afterwards
+    const near = question.near && !question.isPart && having === null && question.order.length === 0 && this.functions.every(({ kind }) => kind !== 'count_different') && question.near.places.every(({ many }) => asks[many]?.uses.functions.size === 1) ? question.near : null
+    const keyAt = (name: string): string => (question.isGrouped && name !== keys[near?.key ?? -1] ? `$_id.${name}` : `$${name}`)
     const order = question.order.map(({ by: what, isDescending }) => ({ ...('key' in what ? { part: keyAt(keys[what.key]!), mayBeEmpty: true } : this.written(what.formula)), isDescending }))
     const ordered = isOne ? [] : [...order, ...(question.isGrouped && !question.isPart ? keys.map((name) => ({ part: keyAt(name) as Part, mayBeEmpty: true, isDescending: false })) : [])].filter((one, index, all) => all.findIndex((other) => bare(other.part) === bare(one.part)) === index)
 
@@ -348,6 +351,9 @@ class Lines {
     this.stages = [
       { $project: Object.keys(this.inner).length > 0 ? this.inner : { [this.own.add('line')]: { $literal: 1 } } },
       ...(question.isGrouped ? this.grouped(keys) : []),
+      ...(near ? aroundPlacesOfDocuments({
+        keys: keys.toSpliced(near.key, 1), value: keys[near.key]!, functions: this.functions, places: near.places.map(({ many, share }) => ({ many: this.functions[[...asks[many]!.uses.functions][0]!]!.name, share })),
+      }, (wanted) => this.own.add(wanted)) : []),
       ...(having === null ? [] : [{ $match: { $expr: having } }]),
       ...(isSooner ? [] : sorted),
       ...limited,

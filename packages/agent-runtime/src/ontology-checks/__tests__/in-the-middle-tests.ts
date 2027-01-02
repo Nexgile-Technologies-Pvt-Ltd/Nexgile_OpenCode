@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
-import { type Askable, askableOf, type CheckedQuestion, checkQuestion, everyTableOf, workOnLines } from '@nexgile/agent-spec/asked'
+import { type Askable, askableOf, type CheckedQuestion, checkQuestion, everyTableOf, withEveryValue, workOnLines } from '@nexgile/agent-spec/asked'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { columnIn } from '../../testing/figures.ts'
@@ -77,6 +77,11 @@ export const MIDDLE_QUESTIONS: ReadonlyArray<readonly [question: string, wanted:
   ["select case when customer < 10 then 'first' else 'others' end as who, year(opened_on) as y, median(minutes) as m from ticket group by 1, 2", () => by(({ customer }) => (customer < 10 ? 'first' : 'others')).map(([who, of]) => [who, 2026, share(of.map(MINUTES), 0.5)])],
   ['select team, min(opened_on) as first, max(closed_on) as last, median(minutes) as m from ticket group by team',
     () => by(({ team }) => team).map(([team, of]) => [team, of.map(({ opened_on: day }) => day).sort()[0]!, of.flatMap(({ closed_on: day }) => day ?? []).sort().at(-1)!, share(of.map(MINUTES), 0.5)])],
+  // the two ends, places close to them, and groups with one row or a few
+  ['select team, percentile_cont(0.0001) within group (order by amount) as least, percentile_disc(0.001) within group (order by amount) as first, percentile_cont(0.123456) within group (order by amount) as low, percentile_cont(0.9999) within group (order by amount) as most, percentile_disc(0.999) within group (order by amount) as last from ticket group by team',
+    () => by(({ team }) => team).map(([team, of]) => { const all = of.map(euros); return [team, share(all, 0.0001), share(all, 0.001, true), share(all, 0.123456), share(all, 0.9999), share(all, 0.999, true)] })],
+  ['select customer, kind, median(amount) as m, percentile_cont(0.9) within group (order by amount) as nine, percentile_disc(0.25) within group (order by amount) as low, sum(amount) as s, min(minutes) as quick, count(*) as n from ticket group by customer, kind',
+    () => by(({ customer, kind }) => `${customer} ${kind}`).map(([, of]) => { const all = of.map(euros); return [of[0]!.customer, of[0]!.kind, share(all, 0.5), share(all, 0.9), share(all, 0.25, true), sum(all), share(of.map(MINUTES), 0), of.length] })],
   // no row at all, and no value in any of them
   ["select median(minutes) as m, count(*) as n, sum(amount) as s, avg(amount) as a from ticket where team = 'nobody'", () => [[null, 0, 0, null]]],
   ["select team, median(minutes) as m from ticket where team = 'nobody' group by team", () => []],
@@ -84,6 +89,15 @@ export const MIDDLE_QUESTIONS: ReadonlyArray<readonly [question: string, wanted:
   // and what is made of these lines
   ['select max(m) as most, count(*) as teams from (select team, median(amount) as m from ticket where team is not null group by team)', () => { const all = by(({ team }) => team).filter(([team]) => team !== null).map(([, of]) => share(of.map(euros), 0.5)); return [[most(all), all.length]] }],
 ]
+
+/** How many groups each of them has, and of how many places a source has to tell. A place has one value or the two between which it lies, and what is before, between and behind them comes together. */
+export const MIDDLE_LINES: ReadonlyArray<readonly [question: string, groups: number, places: number]> = [
+  ['select median(amount) as m, sum(amount) as s, count(*) as n from ticket', 1, 1],
+  ['select team, median(amount) as m, avg(amount) as a from ticket group by team', 4, 1],
+  ["select team, kind, median(amount) as m, percentile_disc(0.9) within group (order by amount) as nine, median(amount) filter (where customer < 20) as first from ticket group by team, kind", 12, 3],
+]
+/** The lines of a group: with nothing in the value, before the first place, and for each place its two values and what is behind them. */
+export const mostLines = (groups: number, places: number): number => groups * (2 + 3 * places)
 
 const objectsIn = (place: (table: string) => string, columnOf: (field: string) => string) => {
   const field = (name: string, more: object) => ({ column: columnOf(name), agents_may: ['show', 'group', 'join', 'add_up'], ...more })
@@ -111,7 +125,8 @@ export const middleAsked = (question: string, askable: Askable): CheckedQuestion
   if (!found.ok) throw new Error(`${question}: ${found.problems[0]!.message}`)
   return found.toAsk
 }
-const rounded = (cell: Cell | undefined): string | null => (cell == null ? null : typeof cell === 'string' && !/^-?\d+(?:\.\d+)?$/.test(cell) ? cell : String(Math.round(Number(cell) * 100) / 100))
+// half a cent goes away from zero, also where a number of JavaScript lies a little below it
+const rounded = (cell: Cell | undefined): string | null => (cell == null ? null : typeof cell === 'string' && !/^-?\d+(?:\.\d+)?$/.test(cell) ? cell : String((Math.sign(Number(cell)) * Math.round(Math.abs(Number(cell)) * 100 + 1e-6)) / 100))
 /** With two digits, which is what an answer has for an amount. */
 export const middleSaid = (rows: ReadonlyArray<ReadonlyArray<Cell | undefined>>, isInOrder = false): Array<Array<string | null>> => {
   const all = rows.map((row) => row.map(rounded))
@@ -145,25 +160,34 @@ export function inTheMiddleTests(engine: Engine, start: () => Promise<MeaningsSe
   }, 300_000)
   afterAll(async () => { await opened?.close(); await server?.close() }, 60_000)
 
-  const ask = async (query: string): Promise<Array<Array<string | null>>> => {
-    const question = middleAsked(query, askable)
+  const ask = async (query: string, isEvery = false): Promise<{ rows: Array<Array<string | null>>; lines: number }> => {
+    const asks = middleAsked(query, askable)
+    const question = isEvery ? withEveryValue(asks) : asks
     const own = (id: string) => askable.tables.find((one) => one.id === id)!
     const asked: WrittenQuestion = writeQuestion(sql, question, new Map(everyTableOf(question).map(({ as, id }) => [as, { alias: as, fields: own(id).fields, table: tables.get(own(id).place.slice(2))!, clocks: { from: 'UTC', to: 'UTC' }, seen: null }])), { today: TODAY, person: { id: 'p', email: 'p@acme.test' } })
     const text = asked.parts.map((part) => (typeof part === 'string' ? part : sql.place(part + 1))).join('')
     const rows = await opened.connection.query(text, asked.values)
     const lines = rows.map((row) => asked.read(asked.names.map((one) => { const cell = row[one] ?? row[one.toUpperCase()]; return cell === null || cell === undefined ? null : String(cell) })))
-    return workOnLines(question, lines.filter((line) => line !== null), false).rows
+    return { rows: workOnLines(question, lines, false).rows, lines: lines.length }
   }
 
   test(`the one in the middle and nine of ten of each group are those of whoever puts all rows in order, on ${engine}`, async () => {
-    for (const [question, wanted, isInOrder] of MIDDLE_QUESTIONS) expect([question, middleSaid(await ask(question), isInOrder)]).toEqual([question, middleSaid(wanted(), isInOrder)])
+    for (const [question, wanted, isInOrder] of MIDDLE_QUESTIONS) for (const isEvery of [false, true]) {
+      expect([question, middleSaid((await ask(question, isEvery)).rows, isInOrder)]).toEqual([question, middleSaid(wanted(), isInOrder)])
+    }
+  }, 300_000)
+  test(`of each group a few lines come, however many different amounts it has, on ${engine}`, async () => {
+    for (const [question, groups, places] of MIDDLE_LINES) {
+      const [every, few] = [await ask(question, true), await ask(question)]
+      expect([question, few.rows, few.lines <= mostLines(groups, places), every.lines > 1.5 * few.lines]).toEqual([question, every.rows, true, true])
+    }
   }, 300_000)
   // where the database has the function itself, it says the same of each group
   if (engine === 'postgresql') test('as percentile_cont and percentile_disc of PostgreSQL itself', async () => {
     for (const [function_, at] of [['cont', '0.5'], ['cont', '0.9'], ['cont', '0.333'], ['disc', '0.5'], ['disc', '0.9'], ['disc', '0.01']] as const) for (const value of ['minutes', 'amount', 'amount * minutes']) {
       const own = `percentile_${function_}(${at}) within group (order by ${value})`
       const rows = await opened.connection.query(`select team, (${own.replace(/amount|minutes/g, (name) => `${sql.quoted(column(name))}::numeric`)})::text as m from ${sql.quoted(server.schema)}.${sql.quoted(column('ticket'))} group by team`, [])
-      expect([own, middleSaid(await ask(`select team, ${own} as m from ticket group by team`))]).toEqual([own, middleSaid(rows.map((row) => [row.team as string | null, row.m as string | null]))])
+      expect([own, middleSaid((await ask(`select team, ${own} as m from ticket group by team`)).rows)]).toEqual([own, middleSaid(rows.map((row) => [row.team as string | null, row.m as string | null]))])
     }
   })
 }

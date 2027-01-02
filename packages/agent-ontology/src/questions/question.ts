@@ -9,6 +9,7 @@
 import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom, placesOfLevel } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
+import { aroundPlaces, ofLines } from './around-places.ts'
 import { daysLeft } from './days-left.ts'
 import { hiddenIn } from './hidden.ts'
 import { bare, functionOf, isChangedAmount, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula, wholeIn } from './read.ts'
@@ -119,13 +120,16 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   // each column of the answer, and those of a formula that is worked out here
   const outer: string[] = []
   const back: string[] = []
+  /** The lines say how often each value is there, and only those around some places are needed. A portion is asked line by line, and the lines of a part are put together afterwards. */
+  const near = question.near && !asking.portion && !question.isPart && having === null && question.order.length === 0 && functions.all.every(({ kind }) => kind !== 'count_different') && question.near.places.every(({ many }) => asks[many]?.uses.functions.size === 1) ? question.near : null
   const place = (text: string, name: string): number => { const own = back.length; outer.push(`${text} as ${sql.quoted(name)}`); back.push(name); return own }
   const placed = new Map<number, number>()
   const readers = question.columns.map((column, at) => {
     const { from: source } = column
     if ('key' in source) {
       const key = question.keys[source.key]!
-      const value = `r.${sql.quoted(keys[source.key]!)}`
+      const name = `r.${sql.quoted(keys[source.key]!)}`
+      const value = near?.key === source.key ? ofLines('min', name) : name
       const own = placed.get(source.key) ?? place(isNumber(key, column) ? sql.written(value) : value, keys[source.key]!)
       placed.set(source.key, own)
       const shown = later[source.key]?.shown
@@ -137,14 +141,18 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
     return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), isDivided, question.isPart, sql.dayRead)
   })
   const functionPlaces = new Map<number, number>()
-  for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))
+  for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(near ? ofLines(functions.all[at]!.kind, `r.${sql.quoted(functions.all[at]!.name)}`) : functions.all[at]!.sql), functions.all[at]!.name))
 
-  const linesWith = (only: readonly string[], onlyNext: string | undefined): string[] => [
+  const rowsWith = (only: readonly string[]): string[] => [`  select ${inner.join(', ')}`, ...from.map((line) => `  ${line}`), ...(only.length > 0 ? [`  where ${only.join('\n    and ')}`] : [])]
+  const nameOfMany = (at: number): string => sql.quoted(functions.all[[...asks[at]!.uses.functions][0]!]!.name)
+  const around = near && aroundPlaces({
+    keys: keys.flatMap((name, at) => (at === near.key ? [] : [sql.quoted(name)])), value: sql.quoted(keys[near.key]!), functions: functions.all.map((one) => ({ ...one, name: sql.quoted(one.name) })),
+    places: near.places.map(({ many, share }) => ({ many: nameOfMany(many), share })),
+  }, (wanted) => sql.quoted(names.add(wanted)))
+  const linesWith = (only: readonly string[], onlyNext: string | undefined): string[] => around ? [`select ${outer.join(', ')}`, ...around(rowsWith(only))] : [
     `select ${outer.join(', ')}`,
     'from (',
-    `  select ${inner.join(', ')}`,
-    ...from.map((line) => `  ${line}`),
-    ...(only.length > 0 ? [`  where ${only.join('\n    and ')}`] : []),
+    ...rowsWith(only),
     ') r',
     ...(onlyNext === undefined ? [] : [`where ${onlyNext}`]),
     ...(question.isGrouped && keys.length > 0 ? [`group by ${keys.map((name) => `r.${sql.quoted(name)}`).join(', ')}`] : []),
@@ -153,7 +161,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   // one line has no order
   const isMany = !question.isGrouped || keys.length > 0 || isOne
   const isPortion = asking.portion !== undefined
-  const ordered = isPortion ? keys.map((name) => ({ sql: `r.${sql.quoted(name)}`, mayBeEmpty: true, isDescending: false })) : [...order, ...(isMany && question.isGrouped && !question.isPart ? keys.flatMap((_, at) => ofKey(at, false)) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
+  const ordered = isPortion ? keys.map((name) => ({ sql: `r.${sql.quoted(name)}`, mayBeEmpty: true, isDescending: false })) : [...order, ...(isMany && question.isGrouped && !question.isPart ? keys.flatMap((_, at) => (at === near?.key ? [] : ofKey(at, false))) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
   const end: string[] = []
   if (isMany) {
     if (ordered.length > 0) end.push(`order by ${ordered.map((one) => `${one.mayBeEmpty ? `case when ${one.sql} is null then 1 else 0 end, ` : ''}${one.sql}${one.isDescending ? ' desc' : ''}`).join(', ')}`)
