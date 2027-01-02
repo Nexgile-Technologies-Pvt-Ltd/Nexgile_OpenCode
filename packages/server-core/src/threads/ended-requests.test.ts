@@ -210,8 +210,11 @@ describe('closed without a merge', () => {
     await finish(id)
     expect(host.requests).toHaveLength(1)
     expect(buttons(get(id))).toEqual(['create_pr', 'review_pr'])
-    await runner.prAction('ws', projectId, id, 'create_pr')
+    // pressed by two people at the same moment: one request, and both have it
+    const both = await Promise.all(['ann', 'bob'].map(who => runner.prAction('ws', projectId, id, 'create_pr', who)))
+    expect(both.map(({ pr }) => pr?.number)).toEqual([2, 2])
     await rest()
+    expect(host.requests).toHaveLength(2)
     expect(get(id).pr).toMatchObject({ number: 2, state: 'open' })
   })
 

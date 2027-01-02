@@ -223,7 +223,8 @@ const WAYS: Readonly<Record<string, (kind: TemplateHost) => Promise<string[]>>> 
     change(th.worktree!, th.branch!)
     change(other, 'nexgile/other')
     await report()
-    await runner.prAction('ws', projectId, th.id, 'create_pr')
+    // pressed by two people at the same moment
+    await Promise.all([runner.prAction('ws', projectId, th.id, 'create_pr'), runner.prAction('ws', projectId, th.id, 'create_pr')])
     expect(host.prs).toHaveLength(2)
     return host.prs.map(p => p.body)
   },
@@ -410,7 +411,9 @@ describe('new lines are held against public code before the app opens a pull req
     await report()
     const told = () => sent.filter(text => text.includes(REFUSED)).length
     const press = () => runner.prAction('ws', projectId, th.id, 'create_pr')
-    await expect(press()).rejects.toThrow(REFUSED)
+    // pressed by two people at the same moment: the second one's press counts where the first one's was refused, and the button went with that
+    const both = await Promise.allSettled([press(), press()])
+    expect(both.map(one => one.status === 'rejected' && (one.reason as Error).message)).toEqual([expect.stringContaining(REFUSED), expect.stringContaining('no longer on the thread')])
     // it works on it now, and the button is not on its card meanwhile
     await expect(press()).rejects.toThrow('no longer on the thread')
     await report()

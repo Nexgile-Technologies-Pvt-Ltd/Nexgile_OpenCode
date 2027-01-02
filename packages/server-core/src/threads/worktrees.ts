@@ -934,14 +934,30 @@ export class ThreadWorktrees {
    * snapshot saved (then drops the snapshot), and copies the `.worktreeinclude` files again.
    */
   async reopen(request: { projectId: string; thread: Pick<ThreadRecord, 'id' | 'worktree' | 'branch' | 'snapshotRef' | 'folder'> }): Promise<{ worktree: string }> {
-    const { projectId, thread } = request
-    if (!thread.worktree || !thread.branch) throw new Error('This thread has no worktree to bring back')
-    const worktree = thread.worktree
+    const { worktree, branch } = request.thread
+    if (!worktree || !branch) throw new Error('This thread has no worktree to bring back')
+    // Two people press Reopen at the same moment, or one writes to it: its folder stands there before its files do, so the second one waits for the first
+    const under = this.comingBack.get(worktree)
+    if (under) return under
     if (existsSync(worktree)) return { worktree }
+    const back = this.bringBack(request, worktree, branch)
+    this.comingBack.set(worktree, back)
+    try {
+      return await back
+    } finally {
+      this.comingBack.delete(worktree)
+    }
+  }
+
+  /** Worktrees on their way back, by folder. */
+  private readonly comingBack = new Map<string, Promise<{ worktree: string }>>()
+
+  private async bringBack(request: { projectId: string; thread: Pick<ThreadRecord, 'id' | 'snapshotRef' | 'folder'> }, worktree: string, branch: string): Promise<{ worktree: string }> {
+    const { projectId, thread } = request
     const repoRoot = await this.repoRootOf(thread.folder)
     if (!repoRoot) throw new Error(`${thread.folder} is not a git repository`)
     mkdirSync(this.base, { recursive: true })
-    const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', worktree, thread.branch], { timeoutMs: ADD_TIMEOUT_MS })
+    const added = await git(repoRoot, [...this.noHooks(), 'worktree', 'add', worktree, branch], { timeoutMs: ADD_TIMEOUT_MS })
     if (!added.ok) throw new Error(gitReason(added.stderr) || 'git worktree add failed')
     await git(repoRoot, ['worktree', 'lock', '--reason', threadLockReason(projectId, thread.id), worktree])
     if (thread.snapshotRef) {

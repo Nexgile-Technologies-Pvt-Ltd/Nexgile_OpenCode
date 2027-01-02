@@ -914,6 +914,26 @@ describe('ThreadRunner with worktrees', () => {
     expect(threadState(get(project.slug, clean.id))).toBe('finished')
   })
 
+  it('Reopen right after Resolve, and by two people at once: everybody gets the whole worktree with its edits', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const thread = add(project.slug, 'Has edits')
+    await runner.schedule('ws', project.id)
+    const worktree = get(project.slug, thread.id).worktree!
+    writeFileSync(join(worktree, 'notes.md'), 'draft\n')
+    const chat = sessions.created[0]!
+    await getThreadReportCallbacks(chat.id)!.report({ outcome: 'finished', summary: 'Done.', did: '' })
+    sessions.end(chat.id)
+
+    const resolving = runner.resolveThread('ws', project.id, thread.id)
+    const reopened = Promise.all([1, 2, 3].map(async () => {
+      const back = await runner.reopenThread('ws', project.id, thread.id)
+      return { open: !back.resolvedAt && !back.worktreeRemovedAt, notes: readFileSync(join(worktree, 'notes.md'), 'utf8') }
+    }))
+    await resolving
+    expect(await reopened).toEqual(Array.from({ length: 3 }, () => ({ open: true, notes: 'draft\n' })))
+    expect(get(project.slug, thread.id)).not.toHaveProperty('worktreeRemovedAt')
+  })
+
   it('a message to an open thread whose worktree went to make room brings it back first, never the checkout', async () => {
     const small = new ThreadWorktrees({ base, hooksBase: join(dir, 'hooks'), maxPerRepo: 1 })
     const one = new ThreadRunner(

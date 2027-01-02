@@ -1286,6 +1286,8 @@ export class ThreadRunner {
   async reopenThread(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { config } = project
+    // Undo right after Resolve: its worktree is on its way out, and comes back once it is gone
+    await this.resolving.get(`${config.id}/${threadId}`)
     const thread = this.threadOf(project, threadId)
     let current = this.patch(project, threadId, th => {
       th.resolvedAt = undefined
@@ -3975,6 +3977,8 @@ export class ThreadRunner {
     return this.prPlace(project, thread)
   }
 
+  /** Buttons of a pull request that somebody pressed and that are not through: `<thread id>/<button>`. */
+  private readonly prPresses = new Map<string, Promise<ThreadPrActionResult>>()
   /** PRQ-8: the threads whose Fix CI reads the logs now. */
   private readonly readsLogs = new Set<string>()
 
@@ -4605,6 +4609,23 @@ export class ThreadRunner {
    * that instruction as the message of the person who pressed (`author`), whose rights hold for it.
    */
   async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string, author?: MessageAuthor): Promise<ThreadPrActionResult> {
+    // Two people who press the same button at the same moment: the second one gets what the first one's press came to, and not a second pull request, or the
+    // host's words that there is one. When the first one is refused, the second one's press counts.
+    const press = `${threadId}/${action}`
+    for (let first = this.prPresses.get(press); first; first = this.prPresses.get(press)) {
+      const done = await first.catch(() => undefined)
+      if (done) return done
+    }
+    const mine = this.prActionNow(workspaceId, projectIdOrSlug, threadId, action, personId, author)
+    this.prPresses.set(press, mine)
+    try {
+      return await mine
+    } finally {
+      this.prPresses.delete(press)
+    }
+  }
+
+  private async prActionNow(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string, author?: MessageAuthor): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const withButton = () => {
       const th = this.threadOf(project, threadId)
