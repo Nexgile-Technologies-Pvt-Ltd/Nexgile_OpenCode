@@ -141,6 +141,21 @@ describe('a letter with which a run begins', () => {
     expect((await list(lea)).reports[0].sentences).toEqual([HURT])
   })
 
+  test('data in the wrong hands stands there too, with the end of the 72 hours, and what the agent hears repeats nothing of it', async () => {
+    await closeAll()
+    await letter('Thank you for the quick repair. In your mail was the invoice of a Mr Weber, with his address.', ANSWERS, { email: 'ines@beispiel.test' })
+    const { reports } = await list()
+    expect(reports).toMatchObject([{ says: ['data'], sentences: ['In your mail was the invoice of a Mr Weber, with his address.'], contact: 'ines@beispiel.test' }])
+    expect(Date.parse(reports[0].tellBy) - Date.parse(reports[0].cameAt)).toBe(72 * 3_600_000)
+    expect(told()).toEqual([true])
+    const heard = world.heard[0]!.told.split('# What people of the company look after')[1]!
+    expect(heard).toContain('pass it on to nobody')
+    expect(heard).not.toContain('Weber')
+    await closeAll()
+    await letter(HURT, ANSWERS, { email: 'ines@beispiel.test' })
+    expect((await list()).reports[0].tellBy).toBeNull()
+  })
+
   test('another letter says nothing of it, and the agent hears nothing', async () => {
     await closeAll()
     await letter('The lamp is broken. The glass burst in the parcel, and the price hurts.', ANSWERS)

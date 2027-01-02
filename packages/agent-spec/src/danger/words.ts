@@ -4,7 +4,7 @@
  */
 import { re as asWritten } from '../own-data/pattern.ts'
 import { both } from '../own-data/words.ts'
-import type { Danger } from './index.ts'
+import type { DangerOfAThing } from './index.ts'
 
 /**
  * Many people write "zapalila sie" and "ha explotado la bateria" on a telephone. So no accent counts, neither here nor in what is read.
@@ -12,9 +12,9 @@ import type { Danger } from './index.ts'
  */
 export const withoutAccents = (text: string): string => text.normalize('NFC').replace(/(h)ä(?=tt)/giu, '$1ae').replace(/(k)ö(?=nnt)/giu, '$1oe').normalize('NFD').replace(/\p{M}+/gu, '').replaceAll('ł', 'l').replaceAll('Ł', 'L').replaceAll('ß', 'ss')
 /** "verbrueht", "aufgeblaeht": whoever has no such keys writes so. Behind `withoutAccents`, both ways are one. */
-const withoutUmlauts = (text: string): string => text.replace(/(haett|koennt)|([aou])e/giu, (all: string, stays: string | undefined, vowel: string) => (stays === undefined ? vowel : all))
+export const withoutUmlauts = (text: string): string => text.replace(/(haett|koennt)|([aou])e/giu, (all: string, stays: string | undefined, vowel: string) => (stays === undefined ? vowel : all))
 /** The program that runs this can write `é` as `\u00e9` into a raw text and into the source of an expression. */
-const plain = (words: string): string => withoutAccents(words.replace(/\\u([\da-f]{4})/giu, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16))))
+export const plain = (words: string): string => withoutAccents(words.replace(/\\u([\da-f]{4})/giu, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16))))
 const re = (words: string): RegExp => asWritten(plain(words))
 
 export interface WordsOfDanger {
@@ -22,11 +22,11 @@ export interface WordsOfDanger {
   read(sentence: string): string
   /** One of these stands in every sentence that counts. Most sentences of most letters have none. */
   near: RegExp
-  finds: Record<Danger, readonly RegExp[]>
+  finds: Record<DangerOfAThing, readonly RegExp[]>
   /** As `finds`, where a "not" belongs to it: "the brakes do not work", "she could not breathe". */
   surely: readonly RegExp[]
   /** With one of these it is a figure of speech, or something else. */
-  not: Partial<Record<Danger, readonly RegExp[]>>
+  not: Partial<Record<DangerOfAThing, readonly RegExp[]>>
   /** In what was found, "nobody was hurt". */
   no: RegExp
   /** It has not happened: "my son nearly choked". That is a danger all the same. */
@@ -42,9 +42,9 @@ export interface WordsOfDanger {
 const asItIs = (sentence: string): string => sentence
 const near = (stems: RegExp, as = plain): RegExp => new RegExp(as(stems.source), stems.flags)
 /** `only` stands right in front, with a few words between. */
-const before = (words: string, most = 5, as = plain): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${as(words).replaceAll(' ', '\\s+')})(?:\\s+[\\p{L}\\p{N}'’.-]+){0,${most}}\\s*$`, 'iu')
+export const before = (words: string, most = 5, as = plain): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${as(words).replaceAll(' ', '\\s+')})(?:\\s+[\\p{L}\\p{N}'’.-]+){0,${most}}\\s*$`, 'iu')
 const GREETING = String.raw`(?:(?:hi|hello|hey|dear \p{L}+|hallo|guten tag|bonjour|hola|buenas|ciao|buongiorno|salve|ola|oi|bom dia|boa tarde|czesc|dzien dobry|goedemorgen|and|und|et|y|e|en|i|a|or|but|aber|also|auch|so|sorry|please|bitte|sagen sie|entschuldigung|excuse me)[,:!]?\s+)?`
-const asking = (words: string, as = plain): RegExp => new RegExp(`^[¿\\s"'“„«-]*${GREETING}(?:${as(words).replaceAll(' ', '\\s+')})(?![\\p{L}\\p{N}])`, 'iu')
+export const asking = (words: string, as = plain): RegExp => new RegExp(`^[¿\\s"'“„«-]*${GREETING}(?:${as(words).replaceAll(' ', '\\s+')})(?![\\p{L}\\p{N}])`, 'iu')
 
 // ── English ──
 const EN = ((): WordsOfDanger => {

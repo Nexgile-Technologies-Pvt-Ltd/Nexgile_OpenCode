@@ -321,7 +321,7 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
 
 /** What the letter may say. */
 const MAY_SAY = {
-  hurt: 'alerts.found.danger.hurt', gas: 'alerts.found.danger.gas', fire: 'alerts.found.danger.fire', shock: 'alerts.found.danger.shock', could: 'alerts.found.danger.could',
+  hurt: 'alerts.found.danger.hurt', gas: 'alerts.found.danger.gas', fire: 'alerts.found.danger.fire', shock: 'alerts.found.danger.shock', could: 'alerts.found.danger.could', data: 'alerts.found.danger.data',
 } as const satisfies Record<string, TextKey>
 /** What a person asks about their data. */
 const ASKED_FOR = {

@@ -10872,7 +10872,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time. */
+  /** Letters, messages and forms that may say that somebody was hurt or can be, or that data is in the wrong hands. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time. */
   'danger_reports.list': {
     params: {
       area: string
@@ -10885,7 +10885,7 @@ export interface ApiRoutes {
     answer: {
       reports: Array<{
         id: string
-        says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+        says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
         sentences: Array<string> | null
         name: string | null
         contact: string | null
@@ -10897,6 +10897,7 @@ export interface ApiRoutes {
         came: string
         cameAt: string
         foundAt: string
+        tellBy: string | null
         by: "email" | "page"
         file: {
           id: string
@@ -10945,7 +10946,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       id: string
-      says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+      says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
       sentences: Array<string> | null
       name: string | null
       contact: string | null
@@ -10957,6 +10958,7 @@ export interface ApiRoutes {
       came: string
       cameAt: string
       foundAt: string
+      tellBy: string | null
       by: "email" | "page"
       file: {
         id: string
@@ -10978,7 +10980,7 @@ export interface ApiRoutes {
       decidedAt: string | null
     }
   }
-  /** Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of a danger (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note. */
+  /** Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of the kind (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note. */
   'danger_reports.decide': {
     params: {
       area: string
@@ -33765,7 +33767,7 @@ export interface ApiRoutes {
       }>
       danger: Array<{
         id: string
-        says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+        says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
         came: string | null
         sentences: Array<string> | null
         file: string | null
@@ -34683,7 +34685,7 @@ export interface ApiRoutes {
         }>
         danger: Array<{
           id: string
-          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
           came: string | null
           sentences: Array<string> | null
           file: string | null
@@ -35466,7 +35468,7 @@ export interface ApiRoutes {
         }>
         danger: Array<{
           id: string
-          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
           came: string | null
           sentences: Array<string> | null
           file: string | null
@@ -36251,7 +36253,7 @@ export interface ApiRoutes {
         }>
         danger: Array<{
           id: string
-          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
           came: string | null
           sentences: Array<string> | null
           file: string | null
@@ -37034,7 +37036,7 @@ export interface ApiRoutes {
         }>
         danger: Array<{
           id: string
-          says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
+          says: Array<"hurt" | "gas" | "fire" | "shock" | "could" | "data">
           came: string | null
           sentences: Array<string> | null
           file: string | null

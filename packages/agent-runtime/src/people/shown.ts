@@ -158,7 +158,7 @@ function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNull
 }
 
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody' }
+const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody', data: 'data came into the wrong hands' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
 const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) => string> = {
   gap: () => 'A gap that nobody has filled in', attachment: () => 'It speaks of an attachment, and nothing is attached', to_us: () => 'Said to whoever works with the agent, and not to whoever gets it',

@@ -119,6 +119,7 @@ describe('the words', () => {
       [{ kind: 'request_due', days: 7 }, { about: { what: 'noted', request: '12' }, found: { asked: 'delete', due: '2026-11-30' } }, 'The request 12 of a person about their data should have been answered by 2026-11-30'],
       [{ kind: 'danger_reported' }, { about: { report: 'r-1' }, found: { says: 'hurt', came: '2026-12-01' } }, 'A letter of 2026-12-01 may say that somebody was hurt, and nobody looks after it yet'],
       [{ kind: 'danger_reported' }, { about: { report: 'r-1' }, found: { says: 'could', came: '2026-12-01' } }, 'A letter of 2026-12-01 may say that something can hurt somebody, and nobody looks after it yet'],
+      [{ kind: 'danger_reported' }, { about: { report: 'r-1' }, found: { says: 'data', came: '2026-12-01' } }, 'A letter of 2026-12-01 may say that data came into the wrong hands, and nobody looks after it yet'],
       [{ kind: 'model_changed' }, { about: { connection: 'main', model: 'large', version: 'large-2026-11-20' }, found: { before: 'large-2026-08-01' } }, 'Another model answers behind the name "large" of the connection "main": "large-2026-11-20", and "large-2026-08-01" before'],
       [{ kind: 'approval_waits' }, { about: { role: 'finance-lead' }, found: { waiting: 3, oldest: '2026-11-29T09:00:00Z' } }, '3 approvals for "finance-lead" wait, the first one for 2 days 3 hours'],
       [{ kind: 'schedule_late' }, { about: { schedule: 'nightly' }, found: { due: NOW.toISOString() } }, 'The schedule "nightly" did not start its run'],

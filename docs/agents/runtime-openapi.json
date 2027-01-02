@@ -87282,7 +87282,7 @@
           "danger_reports"
         ],
         "operationId": "danger_reports.list",
-        "summary": "Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.",
+        "summary": "Letters, messages and forms that may say that somebody was hurt or can be, or that data is in the wrong hands. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.",
         "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -87344,7 +87344,8 @@
                                 "gas",
                                 "fire",
                                 "shock",
-                                "could"
+                                "could",
+                                "data"
                               ]
                             }
                           },
@@ -87408,6 +87409,13 @@
                           },
                           "foundAt": {
                             "type": "string",
+                            "format": "date-time"
+                          },
+                          "tellBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
                             "format": "date-time"
                           },
                           "by": {
@@ -87522,6 +87530,7 @@
                           "came",
                           "cameAt",
                           "foundAt",
+                          "tellBy",
                           "by",
                           "file",
                           "run",
@@ -87760,7 +87769,8 @@
                           "gas",
                           "fire",
                           "shock",
-                          "could"
+                          "could",
+                          "data"
                         ]
                       }
                     },
@@ -87824,6 +87834,13 @@
                     },
                     "foundAt": {
                       "type": "string",
+                      "format": "date-time"
+                    },
+                    "tellBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "date-time"
                     },
                     "by": {
@@ -87938,6 +87955,7 @@
                     "came",
                     "cameAt",
                     "foundAt",
+                    "tellBy",
                     "by",
                     "file",
                     "run",
@@ -88044,7 +88062,7 @@
           "danger_reports"
         ],
         "operationId": "danger_reports.decide",
-        "summary": "Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of a danger (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.",
+        "summary": "Somebody looks after it (`looked_after`), it is done (`done`), or it says nothing of the kind (`none`), or that is taken back (`open`). Until it is done or none, what an agent sends, pays or orders because of it waits for a yes. The record gets what was decided, and no word of the letter or of the note.",
         "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -262414,7 +262432,8 @@
                                 "gas",
                                 "fire",
                                 "shock",
-                                "could"
+                                "could",
+                                "data"
                               ]
                             }
                           },
@@ -268233,7 +268252,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -273038,7 +273058,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -277842,7 +277863,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },
@@ -282647,7 +282669,8 @@
                                     "gas",
                                     "fire",
                                     "shock",
-                                    "could"
+                                    "could",
+                                    "data"
                                   ]
                                 }
                               },

@@ -44,7 +44,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
   expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
-  expect(both(rule({ kind: 'danger_reported' }))).toEqual(['A letter says that somebody was hurt, or can be', 'Ein Brief sagt, dass jemand verletzt wurde oder werden kann'])
+  expect(both(rule({ kind: 'danger_reported' }))).toEqual(['A letter tells of a danger, or of data in the wrong hands', 'Ein Brief berichtet von einer Gefahr oder von Daten in falschen Händen'])
   expect(both(rule({ kind: 'request_due', days: 7 }))).toEqual(['A person waits for an answer about their data | 7 days before', 'Eine Person wartet auf eine Antwort zu ihren Daten | 7 Tage vorher'])
   expect(both(rule({ kind: 'model_changed' }))).toEqual(['Another model answers behind the same name', 'Hinter demselben Namen antwortet ein anderes Modell'])
   expect(both(rule({ kind: 'tries_over' }))).toEqual(['A run failed at its last try', 'Ein Lauf ist beim letzten Versuch fehlgeschlagen'])
@@ -111,7 +111,7 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect([placeOf(promised('2027-01-02', 1))?.parts, shortAbout({ due: '2027-01-02' })]).toEqual([['promises'], '2027-01-02'])
   const danger = (says: string, about: Record<string, string> = { report: 'r-1' }) => told({ kind: 'danger_reported' }, about, { says, came: '2026-12-20' })
   expect(say(danger('hurt'))).toEqual(['A letter of 20 Dec 2026 may say that somebody was hurt, and nobody looks after it yet', 'In einem Brief vom 20.12.2026 steht vielleicht, dass jemand verletzt wurde, und noch kümmert sich niemand darum'])
-  for (const one of ['gas', 'fire', 'shock', 'could']) for (const words of say(danger(one))) expect(words, one).toMatch(/A letter of 20 Dec 2026 may say that |In einem Brief vom 20\.12\.2026 steht vielleicht, dass /u)
+  for (const one of ['gas', 'fire', 'shock', 'could', 'data']) for (const words of say(danger(one))) expect(words, one).toMatch(/A letter of 20 Dec 2026 may say that |In einem Brief vom 20\.12\.2026 steht vielleicht, dass /u)
   // a kind that a newer Runtime knows
   expect(say(danger('flood'))).toEqual(['flood', 'flood'])
   expect([placeOf(danger('hurt'))?.parts, placeOf(danger('hurt', { several: '3' }))?.parts, foundMore(en, danger('hurt'), VIENNA, NOW)]).toEqual([['danger', 'r-1'], ['danger'], []])

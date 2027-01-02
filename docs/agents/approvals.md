@@ -111,7 +111,7 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 ## A letter that says that somebody was hurt
 
-"The lamp has burnt my daughter's hand", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt, or can be](danger-in-a-letter.md).
+"The lamp has burnt my daughter's hand", or "you have sent me the invoice of another customer", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt or can be, or that data is in the wrong hands](danger-in-a-letter.md).
 
 ## A day that is another one by now
 

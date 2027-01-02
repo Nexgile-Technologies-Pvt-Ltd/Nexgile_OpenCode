@@ -9,7 +9,7 @@
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { CameNotice } from '../../came/pages/CameNotice.tsx'
-import { pathToDanger, saysIn } from '../../danger/danger.ts'
+import { isOnlyData, pathToDanger, saysIn } from '../../danger/danger.ts'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -115,7 +115,7 @@ function SaidToBePromised({ promised: { sentences, more, isTheirs, amounts } }: 
   )
 }
 
-/** A letter that may say that somebody was hurt, or can be. It stands above everything else. */
+/** A letter that may say that somebody was hurt or can be, or that data is in the wrong hands. It stands above everything else. */
 function Danger({ area, danger: { id, says, came, sentences, file, state, mayOpen }, isAbove }: { area: string; danger: Approval['danger'][number]; isAbove: boolean }) {
   const { t, language } = useTexts()
   return (
@@ -129,11 +129,12 @@ function Danger({ area, danger: { id, says, came, sentences, file, state, mayOpe
       <InFile file={file} isAbove={isAbove} />
       {state !== null && (
         <p className="mt-1">
-          {t(`inbox.far.danger.${state}`)}
+          {t(state === 'none' && isOnlyData(says) ? 'inbox.far.danger.none.data' : `inbox.far.danger.${state}`)}
           {mayOpen && <> <Link to={pathToDanger(area, id)} className="font-medium underline underline-offset-2">{t('inbox.far.danger.to')}</Link></>}
         </p>
       )}
-      <p>{t('inbox.far.danger.more')}</p>
+      {!isOnlyData(says) && <p>{t('inbox.far.danger.more')}</p>}
+      {says.includes('data') && <p>{t('inbox.far.danger.more.data')}</p>}
     </Notice>
   )
 }

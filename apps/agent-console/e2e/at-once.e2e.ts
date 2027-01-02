@@ -56,7 +56,7 @@ test('whoever decides reads each thing, the gravest first, and one no puts all o
   const why = main(page).getByRole('region', { name: 'Why you are asked' })
   await expect(why).toContainText('Each of these is a reason by itself:')
   await expect(why.getByRole('listitem')).toHaveCount(8)
-  await expect(why.getByRole('listitem').first()).toContainText('Somebody may have been hurt')
+  await expect(why.getByRole('listitem').first()).toContainText('A letter behind this may tell of a danger')
   await expectAccessible(page)
   await fits(page)
   await settled(page)

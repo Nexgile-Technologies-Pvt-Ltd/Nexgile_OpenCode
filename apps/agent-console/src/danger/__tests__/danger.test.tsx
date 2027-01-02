@@ -41,6 +41,16 @@ test('whoever decides reads the sentence first, with the day on which it came an
   expect([standsOut(behind()), standsOut(view)]).toEqual([true, false])
 })
 
+test('data in the wrong hands: whoever decides looks for other things, and for both where both stand there', () => {
+  const data = (more: Partial<Approval['danger'][number]> = {}) => words(read('en', behind({ says: ['data'], sentences: ['You have sent me the invoice of another customer.'], ...more })))
+  expect(data()).toBe(
+    'A letter behind this may say: Data in the wrong hands From what came on 4 Jan 2027: “You have sent me the invoice of another customer.” Nobody looks after it yet. Open the letter Before you say yes: does this thank them, repeat nothing of what they have seen, and ask them to pass it on to nobody?',
+  )
+  expect(data({ state: 'none' })).toContain('Somebody has said since that no data is in the wrong hands.')
+  const both = data({ says: ['hurt', 'data'], state: 'none' })
+  for (const one of ['Somebody was hurt · Data in the wrong hands', 'Somebody has said since that there is no danger in it.', 'blame nobody?', 'pass it on to nobody?']) expect(both).toContain(one)
+})
+
 test('who may not read it hears that it is there, and gets no link that leads nowhere', () => {
   const hidden = read('en', behind({ sentences: null, mayOpen: false, state: 'looked_after' }))
   expect(words(hidden)).toContain('What stands in it is not for you. It came on 4 Jan 2027. Somebody looks after it already. Before you say yes')

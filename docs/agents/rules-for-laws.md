@@ -588,7 +588,7 @@ Personal Data Protection Act 2012, 2020 Revised Edition. Its Part 6B, about taki
 | The law | Personal Data Protection Act 2012 | Personal Data Protection Act B.E. 2562 (2019) | Personal Data Protection Act 2010, changed in 2024 |
 | An answer to somebody who wants to see their data | As soon as reasonably possible. Whoever needs more than 30 days says so within them, and by when | Within 30 days after it is clear who asks and what for, and 30 more for much or difficult data (rules in force since September 2026) | Within 21 days, and 14 more when the person hears why |
 | A request to delete | No right of its own: data that is no longer needed must not be kept | A right to have it deleted or made anonymous | No right of its own: data that is no longer needed must be destroyed |
-| When data was lost or stolen | To the authority within 3 days after it is clear that it has to be told, and to the people when it can harm them | To the authority within 72 hours, and to the people when the risk for them is high | To the authority within 72 hours, and to the people within 7 days after that when it can harm them |
+| When data was lost or stolen ([the letter that says so](danger-in-a-letter.md)) | To the authority within 3 days after it is clear that it has to be told, and to the people when it can harm them | To the authority within 72 hours, and to the people when the risk for them is high | To the authority within 72 hours, and to the people within 7 days after that when it can harm them |
 | Somebody who looks after data protection | Every company names one | For some companies | Since 1 June 2025 for companies with much data, such as of more than 20,000 people |
 
 The table helps to see that they differ. It is no advice, and no lawyer has checked it.

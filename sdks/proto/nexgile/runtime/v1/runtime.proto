@@ -1770,7 +1770,7 @@ message Approval {
 
   message Danger {
     string id = 1;
-    // One of: hurt, gas, fire, shock, could.
+    // One of: hurt, gas, fire, shock, could, data.
     repeated string says = 2;
     optional string came = 3;
     Strings sentences = 4;

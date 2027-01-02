@@ -2,7 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { type Act, type ActWords, useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -12,7 +12,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
-import { type DangerState, mayDecide, pathToDangers, personIn, type Report, saysIn } from '../danger.ts'
+import { type DangerState, isOnlyData, mayDecide, pathToDangers, personIn, type Report, saysIn } from '../danger.ts'
 import { Sentences } from './Sentences.tsx'
 
 /** A colleague who looks after it meanwhile is seen soon. */
@@ -75,14 +75,30 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
 )
 
 /** Where it stands, and what that means for the agents. */
-function Stands({ report: { state, decidedBy, decidedAt }, isOwn }: { report: Report; isOwn: boolean }) {
+function Stands({ report: { says, state, tellBy, decidedBy, decidedAt }, isOwn }: { report: Report; isOwn: boolean }) {
   const { t, language } = useTexts()
   const since = decidedAt === null ? '' : momentIn(language, Date.parse(decidedAt))
-  const title = state === 'open' ? t('danger.stands.open') : state === 'looked_after' && isOwn ? t('danger.stands.looked_after.own', { at: since }) : t(`danger.stands.${state}`, { who: personIn(t, decidedBy), at: since })
+  const title = state === 'open' ? t('danger.stands.open') : state === 'looked_after' && isOwn ? t('danger.stands.looked_after.own', { at: since }) : t(state === 'none' && isOnlyData(says) ? 'danger.stands.none.data' : `danger.stands.${state}`, { who: personIn(t, decidedBy), at: since })
+  const isGoingOn = state === 'open' || state === 'looked_after'
   return (
-    <Notice kind={state === 'open' ? 'bad' : state === 'done' ? 'good' : 'info'} title={title}>
-      <p>{t(`danger.stands.${state}.more`)}</p>
-      {(state === 'open' || state === 'looked_after') && <p className="mt-1">{t('danger.duty')}</p>}
+    <>
+      <Notice kind={state === 'open' ? 'bad' : state === 'done' ? 'good' : 'info'} title={title}>
+        <p>{t(`danger.stands.${state}.more`)}</p>
+        {isGoingOn && !isOnlyData(says) && <p className="mt-1">{t('danger.duty')}</p>}
+      </Notice>
+      {isGoingOn && tellBy !== null && <Tell by={Date.parse(tellBy)} />}
+    </>
+  )
+}
+
+/** Data of somebody is in the wrong hands: until when an authority may have to hear of it. */
+function Tell({ by }: { by: number }) {
+  const { t, language } = useTexts()
+  const isOver = useNow() >= by
+  return (
+    <Notice kind="bad" title={t(isOver ? 'danger.tell.over' : 'danger.tell', { at: momentIn(language, by) })} data-tell-by={new Date(by).toISOString()}>
+      <p>{t(isOver ? 'danger.tell.over.more' : 'danger.tell.more')}</p>
+      <p className="mt-1">{t('danger.tell.whom')}</p>
     </Notice>
   )
 }
@@ -101,7 +117,7 @@ function Note({ report: { note, isNoteHidden } }: { report: Report }) {
 
 function Decide({ report, isOwn, act, decide }: { report: Report; isOwn: boolean; act: Act<Report>; decide(to: DangerState, said: string, note?: string): void }) {
   const { t } = useTexts()
-  const { state, note, isNoteHidden } = report
+  const { says, state, note, isNoteHidden } = report
   /** Null: this person has written nothing into it yet, and it shows what stands there. */
   const [written, setWritten] = useState<string | null>(null)
   const [isMissing, setMissing] = useState(false)
@@ -114,7 +130,8 @@ function Decide({ report, isOwn, act, decide }: { report: Report; isOwn: boolean
   }, [report.decidedAt])
   const text = (written ?? note ?? '').trim()
   const button = { 'aria-disabled': act.isBusy } as const
-  const none = <Button {...button} onClick={() => decide('none', t('danger.said.none'))}>{t('danger.none')}</Button>
+  const isData = isOnlyData(says)
+  const none = <Button {...button} onClick={() => decide('none', t(isData ? 'danger.said.none.data' : 'danger.said.none'))}>{t(isData ? 'danger.none.data' : 'danger.none')}</Button>
   if (state === 'open') {
     return (
       <>

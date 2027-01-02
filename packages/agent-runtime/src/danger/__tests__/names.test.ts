@@ -81,4 +81,13 @@ test('the agent hears each thing once, and no word of the letter', () => {
   const told = tellOfDanger(['hurt', 'could', 'hurt'])
   expect(told.match(/somebody was hurt or fell ill/gu)).toHaveLength(1)
   for (const word of ['a thing can hurt somebody', 'the emergency number', 'offer no voucher', 'keep it as it is']) expect(told).toContain(word)
+  expect(told).not.toContain('pass it on to nobody')
+})
+
+test('of data in the wrong hands it hears other things, and both where both stand there', () => {
+  const told = tellOfDanger(['data'])
+  for (const word of ['data of somebody came into the wrong hands', 'thank them for telling it', 'pass it on to nobody', 'Repeat nothing of it', 'Do not say that it is nothing', 'waits for a person']) expect(told).toContain(word)
+  for (const word of ['emergency number', 'voucher', 'the thing is safe']) expect(told).not.toContain(word)
+  const both = tellOfDanger(['hurt', 'data'])
+  for (const word of ['somebody was hurt or fell ill, and that data of somebody', 'the emergency number', 'pass it on to nobody']) expect(both).toContain(word)
 })
