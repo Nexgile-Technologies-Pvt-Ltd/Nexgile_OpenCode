@@ -12,6 +12,7 @@ import { AdbError, quoted, type Adb } from './adb.ts'
 import type { EmulatorService } from './grpc.ts'
 import type { InstalledApp, PhoneDevice } from './device.ts'
 import { screenOf, type PhoneScreen } from './tree.ts'
+import { asHeld, onGlass } from './turned.ts'
 
 /** The proxy of the sandbox as the phone sees it: `10.0.2.2` is the computer that a phone runs on. */
 const WAY_OUT = '10.0.2.2:3128'
@@ -26,6 +27,7 @@ const INSTALL_LIMIT_MS = 180_000
 const LOG_LINES = 2_000
 /** Of what an app that crashed said: the error, and where it was. */
 const CRASH_LINES = 14
+/** A picture as large as the screen: a size that is asked for holds however the phone is held, so on its side 720 x 1280 would give one of 720 x 405. */
 const RGBA = 1
 /** How many times longer Android waits for itself on a slow computer. */
 const PATIENCE = 50
@@ -38,6 +40,14 @@ const KEYS: Readonly<Record<string, number>> = {
 const RESTART_LIMIT_MS = 15 * 60_000
 /** A real phone has its network some seconds later than it says that it has started, or that flight mode is off. */
 const NETWORK_LIMIT_MS = 20_000
+/**
+ * Android joins the Wi-Fi inside an emulator by itself, when it has been told of it: a program of Google's does that once, as soon as a new phone has started.
+ * When its Wi-Fi is not on at that moment yet, the phone knows the network and holds it for switched off, at every later start too (`dumpsys wifi` says
+ * "NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER"), and when it ends right after it, the phone does not know it at all. To be told to join puts both right.
+ */
+const JOIN_WIFI = 'cmd wifi connect-network AndroidWifi open'
+/** So long a phone may look by itself: whoever tells it while it is joining makes it begin again. */
+const JOINS_ITSELF_MS = 5_000
 
 const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 
@@ -69,7 +79,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private told = -1
   private pictures: { stop: () => void } | null = null
   private pressed: { x: number; y: number } | null = null
-  /** Its natural size, and how it is held: quarter turns from upright. */
+  /** How it is held: quarter turns to the left from upright, as Android and its emulator count them. */
   private quarters = 0
   private installed = new Map<string, { at: string; folder: string }>()
   /** Of fields, by the app and their id. */
@@ -87,11 +97,16 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     return this.quarters % 2 === 0 ? { width, height } : { width: height, height: width }
   }
 
-  /** Whether an app on it reaches anything; waits for that up to `limitMs`. */
+  /** Whether an app on it reaches anything; waits for that up to `limitMs`, and tells a phone to join that does not by itself. */
   async isConnected(limitMs = NETWORK_LIMIT_MS): Promise<boolean> {
+    let tellAt = performance.now() + JOINS_ITSELF_MS
     for (const until = performance.now() + limitMs; ;) {
       if ((await this.adb.shell(`ip route get ${WAY_OUT.split(':')[0]}`, { limitMs: 30_000 })).code === 0) return true
       if (performance.now() >= until) return false
+      if (performance.now() >= tellAt) {
+        await this.adb.shell(JOIN_WIFI, { limitMs: 30_000 })
+        tellAt = performance.now() + JOINS_ITSELF_MS * 2
+      }
       await pause(300)
     }
   }
@@ -129,7 +144,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     const mine = { stop: () => undefined as void }
     this.pictures = mine
     try {
-      const stream = await this.service.stream('streamScreenshot', { 1: RGBA, 3: this.natural.width, 4: this.natural.height }, message => this.keep(message), () => { if (this.pictures === mine) this.pictures = null })
+      const stream = await this.service.stream('streamScreenshot', { 1: RGBA }, message => this.keep(message), () => { if (this.pictures === mine) this.pictures = null })
       if (this.pictures === mine) mine.stop = stream.stop
       else stream.stop()
     } catch {
@@ -143,15 +158,12 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     const [width, height] = [format.number(3), format.number(4)]
     if (width * height === 0 || rgba.length !== width * height * 4) return null
     this.newest = { rgba, width, height, seq: message.number(5) }
-    this.noteTurn(width > height)
+    const quarters = format.message(2).number(1)
+    if (quarters !== this.quarters) {
+      this.quarters = quarters
+      this.onTurned()
+    }
     return this.newest
-  }
-
-  private noteTurn(isWide: boolean): void {
-    const isTurned = this.quarters % 2 !== 0
-    if (isWide === isTurned) return
-    this.quarters = isWide ? 1 : 0
-    this.onTurned()
   }
 
   watched(isWatched: boolean): void {
@@ -175,16 +187,17 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   }
 
   async picture(): Promise<ScreenPixels> {
-    const pixels = this.keep(await this.service.call('getScreenshot', { 1: RGBA, 3: this.natural.width, 4: this.natural.height }))
+    const pixels = this.keep(await this.service.call('getScreenshot', { 1: RGBA }))
     if (!pixels) throw new Error('The phone has no picture yet.')
     return pixels
   }
 
   // -- Touches and keys --------------------------------------------------------------------
 
-  /** One finger, at a place of the picture as it is held; `down` false takes it away. */
+  /** One finger, at a place of the picture as it is held; `isDown` false takes it away. The emulator asks for the place on the glass, which does not turn. */
   private async touch(x: number, y: number, isDown: boolean): Promise<void> {
-    await this.service.call('sendTouch', { 1: { 1: Math.round(x), 2: Math.round(y), 4: isDown ? TOUCH.pressure : 0, 5: TOUCH.contact, 6: TOUCH.contact } })
+    const at = onGlass({ x: Math.round(x), y: Math.round(y) }, this.quarters, this.natural)
+    await this.service.call('sendTouch', { 1: { 1: at.x, 2: at.y, 4: isDown ? TOUCH.pressure : 0, 5: TOUCH.contact, 6: TOUCH.contact } })
   }
 
   async tap(x: number, y: number, how: { isLong?: boolean; times?: number } = {}): Promise<void> {
@@ -296,7 +309,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     next.forEach((value, i) => data.writeFloatLE(value, i * 4))
     const { quarters } = this
     await this.service.call('setPhysicalModel', { 1: PHYSICAL_ROTATION, 3: { 1: data } })
-    // Its picture says whether the app in front turned with it: some stay upright
+    // Its picture turns with it at once, and the app in front a moment later, unless it is one that stays upright
     for (const until = Date.now() + TURN_LIMIT_MS; this.quarters === quarters && Date.now() < until;) {
       await this.picture()
       if (this.quarters === quarters) await pause(100)
@@ -339,8 +352,8 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
       if (out.includes('<hierarchy')) {
         const [xml = '', keyboard] = out.split('</hierarchy>')
         const screen = screenOf(xml, keyboard, this.hints)
-        this.noteTurn(screen.quarters % 2 !== 0)
-        return screen
+        if (screen.quarters !== this.quarters) await this.picture().catch(() => undefined)
+        return asHeld(screen, this.quarters, this.natural)
       }
       await pause(500)
     }

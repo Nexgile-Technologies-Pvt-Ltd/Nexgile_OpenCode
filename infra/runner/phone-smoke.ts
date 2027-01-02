@@ -157,7 +157,8 @@ const WALK: Step[] = [
   press('"Milk"', /value="Milk"/),
   act('back', /Your notes/),
   act('turn', /Your notes/),
-  press('#add', /#title/),
+  // An empty one: the form of a note that is there already would mean that the touch landed on another place
+  { ...press('#add', /#title/), hides: /value="(Milk|Shopping list|Call the plumber|Ideas for spring)"/ },
   act('turn', /#title/),
   fill('#title', 'Bread & butter'),
   act('network-state offline', /#save/),
@@ -388,7 +389,7 @@ async function main(): Promise<number> {
         check(isSlow || next.seconds < START_SECONDS, `${PHONE_SYSTEMS[system].name}: from the start to the first touch under ${START_SECONDS} s`, `${next.seconds} s; with the tools fetched and a new phone ${first.seconds} s`)
 
         // Words for whoever reads why one of the later checks failed
-        const wayOfThePhone = async (when: string) => console.log(`     its network ${when}: ${(await olivia.run(terminal, 'adb shell "ip route show table all | grep -v fe80 | head -n 8; dumpsys connectivity | grep -i \'default network:\' | head -n 2; cmd wifi status | head -n 4"', 60_000 * patience)).replace(/\s+/g, ' ').slice(0, 900)}`)
+        const wayOfThePhone = async (when: string) => console.log(`     its network ${when}: ${(await olivia.run(terminal, 'adb shell "ip route show table all | grep -v fe80 | head -n 8; dumpsys connectivity | grep -i \'default network:\' | head -n 2; cmd wifi status | head -n 4; cmd wifi list-networks; dumpsys wifi 2> /dev/null | grep -m 2 -E \'NETWORK_SELECTION_(ENABLED|[A-Z]*DISABLED)|mNetworkSelectionDisableReason\'; settings get global mobile_data"', 60_000 * patience)).replace(/\s+/g, ' ').slice(0, 1_400)}`)
         at = performance.now()
         const joined = await waitFor('its network', async () => (await olivia.run(terminal, 'adb shell ip route get 10.0.2.2 > /dev/null 2>&1 && echo joined', 60_000 * patience)).includes('joined'), 120_000, 1_000).then(() => true, () => false)
         measured[`${system} network after the start, seconds`] = seconds(at)
@@ -489,7 +490,9 @@ async function main(): Promise<number> {
           alive()
           saved.push(note)
         }
-      })().catch(() => undefined)
+      })().catch((error: Error) => { if (!isKilled) wrong.push(`before kill ${i}: ${error.message}`) })
+      // Without a note that was saved nothing could be lost: the first one is waited for, then it is killed in the middle of whatever it does
+      if (i === 1) await waitFor('a first note that was saved', () => saved.length > 0 || wrong.length > 0, 90_000 * patience).catch((error: Error) => wrong.push(error.message))
       await sleep(Math.random() * (isMadeUp ? 15_000 : 40_000))
       isKilled = true
       docker('kill', container)
@@ -525,8 +528,11 @@ async function main(): Promise<number> {
     await waitFor('its end', () => olivia.state?.phones.length === 0, 60_000)
 
     console.log('7. the end')
-    const left = docker('exec', container, 'sh', '-c', 'cat /proc/[0-9]*/comm').out
-    check(!/qemu|emulator|crosvm/.test(left), 'nothing of a phone runs any more')
+    // The panel says at once that it ended; its programs put away what they keep first
+    const ended = performance.now()
+    const left = () => docker('exec', container, 'sh', '-c', 'cat /proc/[0-9]*/comm').out.split('\n').filter(name => /qemu|emulator|crosvm|netsim/.test(name))
+    const areGone = await waitFor('its programs to end', () => left().length === 0, 20_000 * patience, 250).then(() => true, () => false)
+    check(areGone, 'nothing of a phone runs any more', areGone ? `${seconds(ended)} s after the panel said so` : left().join(', '))
     const stop = docker('stop', '-t', '30', container)
     check(stop.code === 0 && docker('inspect', '-f', '{{.State.ExitCode}}', container).out.trim() === '0', 'the runner stops with exit code 0')
     check(!log().includes('notes-2026'), 'its log holds nothing that was typed')

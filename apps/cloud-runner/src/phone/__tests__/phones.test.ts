@@ -233,6 +233,24 @@ describe('its end', () => {
     await until(() => isUp())
   })
 
+  test('a phone that holds its Wi-Fi for switched off is told to join it before it counts as on, and one that joins by itself is told nothing', async () => {
+    const told = () => w.running.get(0)!.heard.filter(line => line.includes('connect-network'))
+    await begin({ isRestarting: true })
+    await w.phones.start('android-15', mia)
+    await until(() => w.running.has(0))
+    w.running.get(0)!.joinsWifi = false
+    w.running.get(0)!.isRestarting = false
+    await until(() => isUp(), 12_000)
+    expect(w.running.get(0)!.shell('ip route get 10.0.2.2').code).toBe(0)
+    expect(told()).toHaveLength(1)
+    await w.end()
+
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(told()).toEqual([])
+  }, 20_000)
+
   test('without the help of the processor Android is told once to be patient with itself, and with it never', async () => {
     await begin({ place: { reason: null, devices: [], isSlow: true }, isRestarting: true })
     await w.phones.start('android-15', mia)

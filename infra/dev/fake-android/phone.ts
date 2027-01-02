@@ -101,8 +101,14 @@ export class MadeUpPhone {
 
   // -- Its screen -------------------------------------------------------------------------
 
+  /** How the app in front lies: as the phone is held, unless it does not turn. */
+  private get turns(): number {
+    return this.open?.app.stays ?? this.quarters
+  }
+
+  /** As the app in front has it. */
   get size(): { width: number; height: number } {
-    return this.quarters % 2 === 0 ? { width: WIDTH, height: HEIGHT } : { width: HEIGHT, height: WIDTH }
+    return this.turns % 2 === 0 ? { width: WIDTH, height: HEIGHT } : { width: HEIGHT, height: WIDTH }
   }
 
   /** What its apps speak: a setting alone changes nothing, Android reads it when its services start. */
@@ -112,8 +118,10 @@ export class MadeUpPhone {
   /** How long it looks for its network after flight mode. */
   connectMs = 400
   private connectsAt = 0
+  /** False as on a real one whose Wi-Fi was not on yet when a new phone is told of its network: it does not join, at no start, until somebody tells it to. */
+  joinsWifi = true
   private hasConnection(): boolean {
-    return this.settings.get('global/airplane_mode_on') !== '1' && !this.isRestarting && this.now() >= this.connectsAt
+    return this.joinsWifi && this.settings.get('global/airplane_mode_on') !== '1' && !this.isRestarting && this.now() >= this.connectsAt
   }
   /** Android writes that it has started; who starts only its services again has to take that back. */
   private hasBooted = true
@@ -142,11 +150,32 @@ export class MadeUpPhone {
       + `${node('class', kind)}${node('package', app ?? this.front)}${node('content-desc', description)}${node('checkable', false)}${node('checked', is.isChecked ?? false)}${node('clickable', is.isClickable ?? false)}${node('enabled', true)}`
       + `${node('focusable', is.isClickable ?? false)}${node('focused', is.isFocused ?? false)}${node('scrollable', is.isScrollable ?? false)}${node('long-clickable', false)}${node('password', is.isPassword ?? false)}${node('selected', false)}`
       + ` bounds="[${left},${top}][${right},${bottom}]" />`)
-    return `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="${this.quarters}"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="${escaped(this.front)}" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][${width},${height}]">${written.join('')}</node></hierarchy>UI hierchary dumped to: /dev/tty\n`
+    return `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="${this.turns}"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="${escaped(this.front)}" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][${width},${height}]">${written.join('')}</node></hierarchy>UI hierchary dumped to: /dev/tty\n`
   }
 
   /** The picture, four bytes for each dot. */
-  picture(): { width: number; height: number; rgba: Buffer } {
+  /** As the phone is held, which the real emulator does too: an app that does not turn with it lies on its side there. */
+  picture(): { width: number; height: number; rgba: Buffer; quarters: number } {
+    const shown = this.drawn()
+    const { quarters, turns } = this
+    if (turns === quarters) return { ...shown, quarters }
+    const [width, height] = quarters % 2 === 0 ? [WIDTH, HEIGHT] : [HEIGHT, WIDTH]
+    const rgba = Buffer.alloc(shown.rgba.length)
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const at = this.ofApp(quarters === 0 ? { x, y } : { x: WIDTH - 1 - y, y: x })
+        shown.rgba.copy(rgba, (y * width + x) * 4, (at.y * shown.width + at.x) * 4, (at.y * shown.width + at.x + 1) * 4)
+      }
+    }
+    return { width, height, rgba, quarters }
+  }
+
+  /** From a place on the glass, which does not turn, to the one of the app in front. */
+  private ofApp({ x, y }: { x: number; y: number }): { x: number; y: number } {
+    return this.turns === 0 ? { x, y } : { x: y, y: WIDTH - 1 - x }
+  }
+
+  private drawn(): { width: number; height: number; rgba: Buffer } {
     const { width, height } = this.size
     const colours = COLOURS[this.isDark ? 'dark' : 'light']
     const rgba = Buffer.alloc(width * height * 4, Buffer.from([...colours.ground, 255]))
@@ -181,7 +210,9 @@ export class MadeUpPhone {
 
   // -- Touches and keys --------------------------------------------------------------------
 
-  touch(x: number, y: number, isDown: boolean): void {
+  /** A finger on the glass: its left and its top are those of the phone held upright, however it is held. */
+  touch(across: number, down: number, isDown: boolean): void {
+    const { x, y } = this.ofApp({ x: Math.min(WIDTH - 1, Math.max(0, across)), y: Math.min(HEIGHT - 1, Math.max(0, down)) })
     if (isDown) {
       this.pressed ??= { x, y, at: this.now() }
       this.last = { x, y }
@@ -387,6 +418,12 @@ export class MadeUpPhone {
         }
         return ok(`Night mode: ${this.isDark ? 'yes' : 'no'}\n`)
       case 'ip route': return this.hasConnection() ? ok('10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000 \n    cache \n') : not('RTNETLINK answers: Network is unreachable\n', 2)
+      case 'cmd wifi':
+        if (args.slice(1).join(' ') !== 'connect-network AndroidWifi open') return not(`Unknown command: ${args[1]}\n`, 255)
+        // Also one that has its network begins again
+        this.joinsWifi = true
+        this.connectsAt = this.now() + this.connectMs
+        return ok('Connection initiated \n')
       case 'cmd connectivity':
         if (args[2] === 'disable' && this.settings.get('global/airplane_mode_on') === '1') this.connectsAt = this.now() + this.connectMs
         this.settings.set('global/airplane_mode_on', args[2] === 'enable' ? '1' : '0')
