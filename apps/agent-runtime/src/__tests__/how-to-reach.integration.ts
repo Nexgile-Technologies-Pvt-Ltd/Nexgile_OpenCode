@@ -93,3 +93,25 @@ test('somebody who wants a call is called, and nobody hears or reads anything', 
   expect(view).toMatchObject({ input: { phone: PHONE }, alsoBy: [], askedOtherwise: null })
   expect(JSON.stringify(world.heard)).not.toContain('how they want to be reached')
 })
+
+test('whoever wants a person stands on the page for it until somebody has answered, and whoever decides reads the sentence', async () => {
+  const wants = 'I have written three times, please let a real person answer me.'
+  const { view, run } = await comes(wants)
+  expect(JSON.stringify(world.heard[0])).toContain('wants to hear from a person, and from no program')
+  // the step of the workflow is no answer of the agent, and the words that it reads out are
+  expect(view.askedOtherwise).toMatchObject({ wishes: [{ what: 'person', sentence: wants, isForGood: false, hours: null }] })
+  const asks = async (state: string) => (await get(`person-asks?state=${state}`)).asks
+  const [ask] = await asks('open')
+  expect(ask).toMatchObject({ asks: 'person', what: null, sentence: wants, contact: 'ben@post.test', due: null, run: { id: run }, state: 'open', request: null, saidNo: null })
+  const says = async (state: string, who = max) => (await call(program, who, 'PUT', `${AREA}/person-asks/${ask.id}/state`, { state })).status
+  // an auditor only reads
+  expect(await says('noted', lea)).toBe(403)
+  expect([await says('noted'), await says('noted')]).toEqual([204, 204])
+  expect(await asks('open')).toEqual([])
+  expect(await asks('noted')).toMatchObject([{ id: ask.id, state: 'noted', decidedBy: { id: max.id } }])
+  expect([await says('open'), (await asks('open')).length, await says('none'), (await asks('open')).length]).toEqual([204, 1, 204, 0])
+  // what is a request is noted as one
+  await comes('Please delete all my data.')
+  const [other] = await asks('open')
+  expect((await call(program, max, 'PUT', `${AREA}/person-asks/${other.id}/state`, { state: 'noted' })).status).toBe(400)
+})

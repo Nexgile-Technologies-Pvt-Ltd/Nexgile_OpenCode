@@ -91625,7 +91625,7 @@
           "person_asks"
         ],
         "operationId": "person_asks.list",
-        "summary": "Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time.",
+        "summary": "Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died, or that want an answer from a person. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time.",
         "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -91689,7 +91689,8 @@
                               "no_automation",
                               "explain",
                               "no_ads",
-                              "died"
+                              "died",
+                              "person"
                             ]
                           },
                           "what": {
@@ -92090,7 +92091,8 @@
                         "no_automation",
                         "explain",
                         "no_ads",
-                        "died"
+                        "died",
+                        "person"
                       ]
                     },
                     "what": {
@@ -92423,7 +92425,7 @@
           "person_asks"
         ],
         "operationId": "person_asks.decide",
-        "summary": "Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`.",
+        "summary": "Says that nobody has asked anything there (`none`), or takes that back (`open`). Of a letter that wants a person, `noted` says that a person has answered. The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`.",
         "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -92455,7 +92457,8 @@
                     "type": "string",
                     "enum": [
                       "none",
-                      "open"
+                      "open",
+                      "noted"
                     ]
                   }
                 },
@@ -263887,7 +263890,8 @@
                                   "email",
                                   "there",
                                   "hours",
-                                  "secret"
+                                  "secret",
+                                  "person"
                                 ]
                               },
                               "sentence": {
@@ -270351,7 +270355,8 @@
                                       "email",
                                       "there",
                                       "hours",
-                                      "secret"
+                                      "secret",
+                                      "person"
                                     ]
                                   },
                                   "sentence": {
@@ -275801,7 +275806,8 @@
                                       "email",
                                       "there",
                                       "hours",
-                                      "secret"
+                                      "secret",
+                                      "person"
                                     ]
                                   },
                                   "sentence": {
@@ -281250,7 +281256,8 @@
                                       "email",
                                       "there",
                                       "hours",
-                                      "secret"
+                                      "secret",
+                                      "person"
                                     ]
                                   },
                                   "sentence": {
@@ -286700,7 +286707,8 @@
                                       "email",
                                       "there",
                                       "hours",
-                                      "secret"
+                                      "secret",
+                                      "person"
                                     ]
                                   },
                                   "sentence": {

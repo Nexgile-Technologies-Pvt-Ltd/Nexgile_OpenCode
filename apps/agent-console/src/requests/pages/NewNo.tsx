@@ -61,7 +61,7 @@ function OfLetter({ area, ask }: { area: AreaOfMe; ask: string }) {
             <p className="text-label text-secondary">{t('requests.may.letter', { day: dayIn(language, letter.came) })}</p>
             <Words area={area.id} ask={letter} />
           </section>
-          {letter.what !== null ? <Notice>{t('requests.died.notThis')}</Notice> : letter.saidNo !== null ? <Notice><Link to={pathToNoes(area.id)} className="underline underline-offset-2">{t('requests.died.noted', { number: String(letter.saidNo) })}</Link></Notice> :
+          {letter.asks !== 'died' ? <Notice>{t('requests.died.notThis')}</Notice> : letter.saidNo !== null ? <Notice><Link to={pathToNoes(area.id)} className="underline underline-offset-2">{t('requests.died.noted', { number: String(letter.saidNo) })}</Link></Notice> :
             letter.state !== 'open' ? <Notice>{t('requests.died.notOpen')}</Notice> : !mayNote(area) ? <Notice>{t('requests.notYours')}</Notice> : (
               <Form area={area} request={null} ask={ask} what="died" marks={marks.filter(({ kind }) => kind === 'number')} more={marks.filter(({ kind }) => kind !== 'number')} />
             )}

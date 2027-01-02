@@ -29,3 +29,10 @@ test('of records, how many and by which fields, and nothing of what stands in th
   expect(diedInRecord(['deceased'], 1)).toStartWith('A record in this answer says that the person whom it is about has died (`deceased`).')
   expect(diedInRecord(['deceased', 'deceased', 'Sterbedatum'], 3)).toStartWith('3 records in this answer say that the person whom it is about has died (`deceased`, `Sterbedatum`).')
 })
+
+test('somebody waits for a person: nothing of it is a promise', () => {
+  const said = toldToAgent(['person', 'delete'])
+  expect(said).toContain('somebody has asked for a person, and no person has answered them yet')
+  expect(said).toContain('they want their data deleted')
+  expect(toldToAgent(['person'])).not.toContain('their own data')
+})

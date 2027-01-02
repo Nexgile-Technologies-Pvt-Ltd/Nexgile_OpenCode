@@ -89,6 +89,11 @@ describe('whose a number is', () => {
     expect(whoseIs([{ name: 'Anna Miller', phones: ['+49 30 5550001', PHONE] }, { name: 'Bert Lamont', phones: [BERT.phone] }], BERT.phone)).not.toContain(true)
   })
 
+  test('two letters about the same thing are not of the same person', () => {
+    const mails = { mails: [{ from: ANNA.email, subject: 'My lamp', body: NO_CALLS }, { from: BERT.email, subject: 'My lamp', body: 'Where is it?' }] }
+    expect(whoseIs(mails, BERT.email)).toEqual([false])
+  })
+
   test('a number that two people have in common is hers too', () => expect(whoseIs([ANNA, { ...BERT, phone: PHONE }], PHONE)).toEqual([true, false]))
 
   test('the number itself proves nothing', () => {

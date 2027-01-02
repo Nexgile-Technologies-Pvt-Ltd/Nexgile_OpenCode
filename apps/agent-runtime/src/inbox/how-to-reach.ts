@@ -11,9 +11,9 @@ export const AskedOtherwise = z.object({
   wishes: z.array(z.object({
     /**
      * What stands against it: it calls them, sends them a text message or an email, goes to the address or the number that they name (`there`), calls them at another time
-     * (`hours`), or goes to somebody near them who must hear nothing of it (`secret`).
+     * (`hours`), goes to somebody near them who must hear nothing of it (`secret`), or an agent has written it, and they want a person (`person`).
      */
-    what: z.enum(['call', 'text', 'email', 'there', 'hours', 'secret']) satisfies z.ZodType<Found['wishes'][number]['what']>,
+    what: z.enum(['call', 'text', 'email', 'there', 'hours', 'secret', 'person']) satisfies z.ZodType<Found['wishes'][number]['what']>,
     /** As it was written. A long one is cut. */
     sentence: z.string(),
     /** "Never call me again": it is meant for more than this case. */

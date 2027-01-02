@@ -56,7 +56,7 @@ function FromLetter({ area, ask, ...rest }: { area: AreaOfMe; ask: string; laws:
             <p className="text-label text-secondary">{t('requests.may.letter', { day: dayIn(language, letter.came) })}</p>
             <Words area={area.id} ask={letter} />
           </section>
-          {letter.what === null ? <Notice><Link to={pathToDeath(area.id, ask)} className="underline underline-offset-2">{t('requests.died.note')}</Link></Notice> : letter.state === 'open' ? <Form area={area} ask={letter} {...rest} /> : letter.request === null ? <Notice>{t('requests.may.notOpen')}</Notice> : <Notice><Link to={pathToRequest(area.id, letter.request)} className="underline underline-offset-2">{t('requests.may.noted', { number: String(letter.request) })}</Link></Notice>}
+          {letter.what === null ? <Notice>{letter.asks === 'died' ? <Link to={pathToDeath(area.id, ask)} className="underline underline-offset-2">{t('requests.died.note')}</Link> : <Link to={pathToRequests(area.id)} className="underline underline-offset-2">{t('requests.person.title')}</Link>}</Notice> : letter.state === 'open' ? <Form area={area} ask={letter} {...rest} /> : letter.request === null ? <Notice>{t('requests.may.notOpen')}</Notice> : <Notice><Link to={pathToRequest(area.id, letter.request)} className="underline underline-offset-2">{t('requests.may.noted', { number: String(letter.request) })}</Link></Notice>}
         </>
       )}
     </KnownPart>

@@ -11346,7 +11346,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time. */
+  /** Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died, or that want an answer from a person. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time. */
   'person_asks.list': {
     params: {
       area: string
@@ -11359,7 +11359,7 @@ export interface ApiRoutes {
     answer: {
       asks: Array<{
         id: string
-        asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads" | "died"
+        asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads" | "died" | "person"
         what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain" | null
         sentence: string | null
         name: string | null
@@ -11412,7 +11412,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       id: string
-      asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads" | "died"
+      asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads" | "died" | "person"
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain" | null
       sentence: string | null
       name: string | null
@@ -11451,7 +11451,7 @@ export interface ApiRoutes {
       decidedAt: string | null
     }
   }
-  /** Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`. */
+  /** Says that nobody has asked anything there (`none`), or takes that back (`open`). Of a letter that wants a person, `noted` says that a person has answered. The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`. */
   'person_asks.decide': {
     params: {
       area: string
@@ -11459,7 +11459,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      state: "none" | "open"
+      state: "none" | "open" | "noted"
     }
     answer: null
   }
@@ -33952,7 +33952,7 @@ export interface ApiRoutes {
       }>
       askedOtherwise: {
         wishes: Array<{
-          what: "call" | "text" | "email" | "there" | "hours" | "secret"
+          what: "call" | "text" | "email" | "there" | "hours" | "secret" | "person"
           sentence: string
           isForGood: boolean
           hours: {
@@ -34973,7 +34973,7 @@ export interface ApiRoutes {
         }>
         askedOtherwise: {
           wishes: Array<{
-            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            what: "call" | "text" | "email" | "there" | "hours" | "secret" | "person"
             sentence: string
             isForGood: boolean
             hours: {
@@ -35859,7 +35859,7 @@ export interface ApiRoutes {
         }>
         askedOtherwise: {
           wishes: Array<{
-            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            what: "call" | "text" | "email" | "there" | "hours" | "secret" | "person"
             sentence: string
             isForGood: boolean
             hours: {
@@ -36747,7 +36747,7 @@ export interface ApiRoutes {
         }>
         askedOtherwise: {
           wishes: Array<{
-            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            what: "call" | "text" | "email" | "there" | "hours" | "secret" | "person"
             sentence: string
             isForGood: boolean
             hours: {
@@ -37633,7 +37633,7 @@ export interface ApiRoutes {
         }>
         askedOtherwise: {
           wishes: Array<{
-            what: "call" | "text" | "email" | "there" | "hours" | "secret"
+            what: "call" | "text" | "email" | "there" | "hours" | "secret" | "person"
             sentence: string
             isForGood: boolean
             hours: {

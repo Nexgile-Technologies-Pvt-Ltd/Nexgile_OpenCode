@@ -286,9 +286,9 @@ export interface NotAttached {
 export interface AskedOtherwise {
   /**
    * The sentences themselves, at most three. `what` is wrong with it: it calls them, writes to them, goes to the address or number that they name (`there`), calls
-   * them at another time (`hours`), or goes to somebody else at their place who must hear nothing of it (`secret`).
+   * them at another time (`hours`), goes to somebody else at their place who must hear nothing of it (`secret`), or comes from an agent, and they want a person (`person`).
    */
-  wishes: Array<{ what: 'call' | 'text' | 'email' | 'there' | 'hours' | 'secret'; sentence: string; /** "Never call me again": it is meant for more than this case. */ isForGood: boolean; hours: { from: string; until: string; isNot: boolean } | null }>
+  wishes: Array<{ what: 'call' | 'text' | 'email' | 'there' | 'hours' | 'secret' | 'person'; sentence: string; /** "Never call me again": it is meant for more than this case. */ isForGood: boolean; hours: { from: string; until: string; isNot: boolean } | null }>
   more: number
   /** One was read with the access of a person, so it stands in `wishes` for nobody. */
   isTheirs: boolean

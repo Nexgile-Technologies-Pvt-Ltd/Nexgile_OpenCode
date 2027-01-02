@@ -33,3 +33,13 @@ test('a visitor, also when they have said it before', async () => {
 })
 
 test('a colleague with an account speaks of others all day', async () => expect(await talk(SAYS)).not.toContain(HEADING))
+
+test('whoever wants a person: in a letter the answer is left for one, and a visitor hears how they reach one', async () => {
+  const wants = 'I have written three times. Please let a person answer me!'
+  const told = await letter(wants)
+  expect(told).toContain(`${HEADING}\n\nWhoever has written a letter that you work on wants to hear from a person, and from no program.`)
+  expect(told).not.toContain('three times')
+  expect(await talk('I want to talk to a human.', OPEN)).toContain(`${HEADING}\n\nThe person in this conversation wants to speak with a person, and with no program.`)
+  // a colleague who works with the agent speaks of a customer
+  expect(await talk('I want to talk to a human.')).not.toContain(HEADING)
+})

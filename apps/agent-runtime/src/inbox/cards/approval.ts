@@ -357,17 +357,21 @@ function otherDayOnCard({ says, documents, of, askedOn }: NonNullable<ApprovalVi
   ].join(' ')
 }
 
-/** "Please do not call me", and this is a call. */
+/** "Please do not call me", and this is a call. Or "please let a person answer me", and an agent has written it. */
 function askedOtherwiseOnCard({ wishes, more, isTheirs, time }: NonNullable<ApprovalView['askedOtherwise']>, writer: CardWriter): string {
   const say = writer.say.bind(writer)
-  const against = wishes.map(({ what, hours }) => (hours === null ? say(`reach_${what}`) : say(hours.isNot ? 'reach_hours_not' : 'reach_hours', { from: hours.from, until: hours.until === '00:00' ? '24:00' : hours.until })))
+  const [forPerson, ways] = [wishes.filter(({ what }) => what === 'person'), wishes.filter(({ what }) => what !== 'person')]
+  const quoted = (some: typeof wishes): string => some.map(({ sentence }) => `“${written(sentence)}”`).join(' ')
+  const against = ways.map(({ what, hours }) => (hours === null ? say(`reach_${what as Exclude<typeof what, 'person'>}`) : say(hours.isNot ? 'reach_hours_not' : 'reach_hours', { from: hours.from, until: hours.until === '00:00' ? '24:00' : hours.until })))
   return [
-    wishes.length > 0 ? say('reach', { said: wishes.map(({ sentence }) => `“${written(sentence)}”`).join(' ') }) : say('reach_hidden'),
+    ...(forPerson.length > 0 ? [say('reach_for_person', { said: quoted(forPerson) })] : []),
+    ...(ways.length > 0 ? [say('reach', { said: quoted(ways) })] : []),
+    ...(wishes.length === 0 ? [say('reach_hidden')] : []),
     ...new Set(against),
     ...(time === null ? [] : [say('reach_time', { time })]),
     ...(more > 0 ? [say('promised_more', { count: writer.number(String(more)) })] : []),
     ...(isTheirs && wishes.length > 0 ? [say('promised_theirs')] : []),
-    say('reach_yes'),
+    say(forPerson.length > 0 ? 'reach_for_person_yes' : 'reach_yes'),
   ].join(' ')
 }
 

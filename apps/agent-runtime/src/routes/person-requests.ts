@@ -170,9 +170,9 @@ const NOT_THERE = 'There is no such request in this area.'
 
 const Ask = {
   id: z.uuid(),
-  /** What somebody may have asked in the middle of a letter. `died`: nothing, and it says that somebody has died. */
+  /** What somebody may have asked in the middle of a letter. `died`: nothing, and it says that somebody has died. `person`: that a person answers, and no program. */
   asks: z.enum(LETTER_ASKS),
-  /** As what it is noted: whoever wants no advertising wants their data not to be used for it. Null for `died`: it is noted with `said_no.add`. */
+  /** As what it is noted: whoever wants no advertising wants their data not to be used for it. Null for `died`, which is noted with `said_no.add`, and for `person`. */
   what: What.nullable(),
   /** The sentence. Null: this caller may not read what stands there (`words`), or the data of its case is deleted. */
   sentence: z.string().nullable(),
@@ -193,6 +193,7 @@ const Ask = {
   due: Day.nullable(),
   isLate: z.boolean(),
   run: z.object({ id: z.string(), package: z.string(), workflow: z.string() }),
+  /** `noted`, of `person`: a person has answered. */
   state: z.enum(ASK_STATES),
   /** The number of the request. */
   request: z.number().int().nullable(),
@@ -212,7 +213,7 @@ async function asksOf(runtime: Runtime, area: string, caller: Caller, asks: read
     const { id, what, said, came, cameAt, by, file, due, isLate, runId, package: pkg, workflow, state, request, saidNo, decidedBy, decidedAt } = one
     const may = words.get(runId)!
     const { sentence = null, name = null, contact = null, marks = [] } = (may === 'shown' && said) || {}
-    return { id, asks: what, what: what === 'died' ? null : notedAs(what), sentence, name, contact, marks, words: may, file: fileView(file, may), person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, saidNo, decidedBy: personOfId(decidedBy), decidedAt }
+    return { id, asks: what, what: what === 'died' || what === 'person' ? null : notedAs(what), sentence, name, contact, marks, words: may, file: fileView(file, may), person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, saidNo, decidedBy: personOfId(decidedBy), decidedAt }
   })
 }
 const ASKS = '/api/v1/areas/:area/person-asks'
@@ -478,7 +479,7 @@ export const personRequestRoutes = [
     path: ASKS,
     who: READERS,
     feature: FEATURE,
-    summary: 'Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time.',
+    summary: 'Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died, or that want an answer from a person. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time.',
     query: z.object({ state: z.enum(ASK_STATES).default('open'), after: UuidCursor.optional() }),
     answer: z.object({
       asks: z.array(z.object(Ask)),
@@ -515,15 +516,16 @@ export const personRequestRoutes = [
     path: `${ASKS}/:ask/state`,
     who: CHANGERS,
     feature: FEATURE,
-    summary: 'Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`.',
+    summary: 'Says that nobody has asked anything there (`none`), or takes that back (`open`). Of a letter that wants a person, `noted` says that a person has answered. The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`.',
     params: askParams,
-    body: z.strictObject({ state: z.enum(['none', 'open']) }),
+    body: z.strictObject({ state: z.enum(['none', 'open', 'noted']) }),
     errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, caller, params: { ask }, body: { state } }) {
       const what = await runtime.personAsks.decide(area, ask, state, personOf(caller))
       if (what === 'not_there') throw new HttpError('not_found', NO_ASK)
       if (what === 'noted') throw new HttpError('conflict', 'Somebody has noted it as a request already.', { reason: 'ask_over' })
+      if (what === 'other') throw new HttpError('bad_request', 'Only a letter that wants a person is noted here. A request is noted with `person_requests.add`, and whoever has died with `said_no.add`.')
     },
   }),
 ]

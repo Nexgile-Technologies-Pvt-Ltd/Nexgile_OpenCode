@@ -1,7 +1,8 @@
 /**
  * "Please do not call me, I am at work" (#2215, docs/agents/how-to-reach.md), and the telephone rings. An agent reads the letter for what is wanted in it, and the
  * sentence beside that gets lost: two steps later a tool calls the number from the record. Before each action that reaches somebody, the letters of the case are
- * looked at for how their writers want to be reached. An agent hears it first. When it stays with it, a person decides.
+ * looked at for how their writers want to be reached. An agent hears it first. When it stays with it, a person decides. So it is too with "please let a person
+ * answer me" (docs/agents/for-a-person.md), until somebody says that a person has answered.
  */
 import { isInHours, type Way, type Wish } from '@nexgile/agent-spec/how-to-reach'
 import { type AskedOtherwise, type ContentChecks, type Json, type JsonObject, KINDS_FOR_WORK, type Refusal, type RunScope, type SeenThrough } from '../contracts/index.ts'
@@ -16,6 +17,7 @@ import { type ActionNames, reachedBy, wayTo } from '../night-rest/reaches.ts'
 import { colleaguesIn } from '../people/ours.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { listFilesBehind, type Store } from '../store/index.ts'
+import { AnsweredByPerson } from './answered.ts'
 import { type Beside, isAboutWriter, knownBy, lettersOfCase, type LetterWithWishes, recordsWith, type SaidHere, WishesKept } from './letters.ts'
 import { clockOf } from './told.ts'
 
@@ -70,7 +72,10 @@ interface Target {
 
 export class HowToReach {
   private readonly kept = new WishesKept()
-  constructor(private readonly parts: HowToReachParts) {}
+  private readonly answered: AnsweredByPerson
+  constructor(private readonly parts: HowToReachParts) {
+    this.answered = new AnsweredByPerson(parts)
+  }
 
   /** Null: nobody whom it reaches has asked for anything else. */
   async look(asked: ReachAsked): Promise<ReachFit | null> {
@@ -81,7 +86,7 @@ export class HowToReach {
     const said: SaidHere[] = []
     for (const one of all) said.push({ ...one, ...(one.value !== undefined && { raw: await this.revealed(scope, one) }), isHidden: one.read !== undefined && isTheirs(one.read.tool, one.read.forPerson) })
     const isColleague = await colleaguesIn(this.parts.store, scope.areaId, said.flatMap(({ raw }) => raw ?? []))
-    const letters = [...lettersOfCase(said, this.kept, isColleague), ...(await this.inFiles(scope))]
+    const letters = await this.withoutAnswered(scope, [...lettersOfCase(said, this.kept, isColleague), ...(await this.inFiles(scope))])
     if (!letters.some(({ wishes }) => wishes.length > 0)) return null
 
     const records = new Map<Target, Beside[]>()
@@ -113,6 +118,13 @@ export class HowToReach {
     const shown = { wishes, more: Math.max(0, readable.length - MOST_SHOWN), isTheirs: isHidden, time }
     const before = isAnswered ? [] : (await heardBefore(this.parts, { scope, requestKey }, ASKED_OTHERWISE)).map(heardIn)
     return { shown, time, isHeard: before.length > 0 && wishes.every(({ sentence }) => before.some(({ written }) => written.includes(sentence))) && (!isHidden || before.some((one) => one.isHidden)) }
+  }
+
+  /** Whoever wanted a person, and got an answer from one, may hear from an agent again. */
+  private async withoutAnswered(scope: RunScope, letters: LetterWithWishes[]): Promise<LetterWithWishes[]> {
+    if (!letters.some(({ wishes }) => wishes.some(isForPerson))) return letters
+    const isOver = await this.answered.in(scope)
+    return letters.map((one) => ({ ...one, wishes: one.wishes.filter((wish) => !isForPerson(wish) || !isOver(wish.sentence, one.at)) }))
   }
 
   /** What an area hides stands in an answer as a sign, and the number of a telephone is found by its digits. */
@@ -161,6 +173,8 @@ const isOfSame = (one: LetterWithWishes, other: LetterWithWishes): boolean =>
   one.from.size > 0 && other.from.size > 0 ? [...one.from].some((form) => other.from.has(form)) : [...one.forms].some((form) => other.forms.has(form)) || (one.from.size === 0 && other.from.size === 0)
 const isLater = (one: LetterWithWishes, than: LetterWithWishes, standsBehind: boolean): boolean => (one.at !== null && than.at !== null && one.at.getTime() !== than.at.getTime() ? one.at > than.at : standsBehind)
 
+const isForPerson = ({ kind }: Wish): boolean => kind === 'person'
+
 /** What is wrong with it. Null: nothing. */
 function against(wish: Wish, { way, forms, digits }: Target, { letter, later, whose, isOfModel, now, timeZone }: { letter: LetterWithWishes; later: readonly LetterWithWishes[]; whose: Whose; isOfModel: boolean; now: Date; timeZone: string }): What | null {
   const ways: Way[] = way === 'phone' ? ['call', 'text'] : [way]
@@ -171,6 +185,11 @@ function against(wish: Wish, { way, forms, digits }: Target, { letter, later, wh
     const hit = wish.ways.find((one) => ways.includes(one))
     // a letter of a program that goes to everybody says nothing that they have to answer
     return hit === undefined || isWanted || (hit === 'email' && !isOfModel) ? null : hit
+  }
+  if (wish.kind === 'person') {
+    // the way to a person is open: a colleague whom nobody knows here, or the address of ours that stands in the letter, "I have written to service@ three times"
+    const isOurs = whose === 'letter' && way === 'email' && [...letter.from].some((form) => form.startsWith('email:')) && !forms.some((form) => letter.from.has(form))
+    return isOfModel && whose !== 'unknown' && !isOurs ? 'person' : null
   }
   if (wish.kind === 'hours') {
     if (way === 'email' || way === 'text' || isWantedLater(later, ways)) return null

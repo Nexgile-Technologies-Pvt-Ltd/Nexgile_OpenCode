@@ -1,16 +1,20 @@
 /**
  * Sentences in letters with which somebody may have asked about their own data (#2215, docs/agents/requests-of-people.md): found by a program, and waiting
  * until a person notes the request or says that it is none. The sentence and the sender lie encrypted with the key of the case, and go with it. So do those that
- * say that somebody has died (docs/agents/somebody-has-died.md): a person puts whoever it is into the list of those to whom no agent writes.
+ * say that somebody has died (docs/agents/somebody-has-died.md): a person puts whoever it is into the list of those to whom no agent writes. And those that want
+ * an answer from a person (docs/agents/for-a-person.md), until somebody says that they have one.
  */
 import { OWN_DATA_ASKS, type OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
 import { type LetterFile, letterFile, letterFileOf, type RawLetterFile } from './letter-files.ts'
 import type { CameBy } from './person-requests.ts'
 
-/** What a sentence in a letter may want that a person has to look at. `died`: it wants nothing, and says that somebody has died. */
-export const LETTER_ASKS = [...OWN_DATA_ASKS, 'died'] as const
-export type LetterAsk = OwnDataAsk | 'died'
+/** What a sentence in a letter may want that a person has to look at. `died`: it wants nothing, and says that somebody has died. `person`: a person is to answer, and no program. */
+export const LETTER_ASKS = [...OWN_DATA_ASKS, 'died', 'person'] as const
+export type LetterAsk = OwnDataAsk | 'died' | 'person'
+/** What is looked at in one place, and stands on the page Problems by itself. `data`: of their own data. */
+export type AskGroup = 'data' | 'died' | 'person'
+export const groupOf = (what: LetterAsk): AskGroup => (what === 'died' || what === 'person' ? what : 'data')
 export const ASK_STATES = ['open', 'noted', 'none'] as const
 export type AskState = (typeof ASK_STATES)[number]
 
@@ -25,6 +29,7 @@ export interface PersonAskRow {
   runId: string
   /** Null: the data of its case is deleted. */
   said: Uint8Array | null
+  /** `noted`, of `person`: a person has answered. */
   state: AskState
   /** The number of the request that it is. */
   request: number | null
@@ -90,6 +95,9 @@ export async function addPersonAsk(tx: AreaTx, { id, what, cameAt, cameOn, cameB
     if (going.runId !== runId && !going.alsoIn.includes(runId)) await sql`update person_asks set also_in = ${listOf(tx, alsoIn)} where area_id = ${tx.area} and id = ${going.id}::uuid`
     if (isAlone && !going.aloneIn.includes(runId)) await sql`update person_asks set alone_in = ${listOf(tx, [...going.aloneIn, runId].slice(-MOST_RUNS))} where area_id = ${tx.area} and id = ${going.id}::uuid`
   }
+  // whoever works on a letter that a person has answered may write again, and knows it from here
+  const answered = what === 'person' && !going ? same.find((one) => one.state !== 'open' && one.cameAt >= cameAt) : undefined
+  if (answered && answered.runId !== runId && !answered.alsoIn.includes(runId)) await sql`update person_asks set also_in = ${listOf(tx, [...answered.alsoIn, runId].slice(-MOST_RUNS))} where area_id = ${tx.area} and id = ${answered.id}::uuid`
   if (going || isDecided) return { isNew: false, isWithPeople: going !== undefined }
   await sql`
     insert into person_asks (area_id, id, what, came_at, came_on, came_by, mark, words, has_sender, case_id, run_id, said, found_at, in_file, alone_in)
@@ -105,7 +113,7 @@ export async function givePersonAsksTo(tx: AreaTx, { from, to }: { from: string;
 
 /**
  * What may have been asked in the letters that this run was given, or a run above it or before it. Each kind once, and only what people have now.
- * That somebody has died holds for everything that is said later in the same case. `isOfInput`: it stands in a file with which such a run began, so no text of
+ * That somebody has died holds for everything that is said later in the same case, and so does that a person is to answer. `isOfInput`: it stands in a file with which such a run began, so no text of
  * the input says it.
  */
 export async function listAskedInRun(tx: AreaTx, runId: string): Promise<Array<{ what: LetterAsk; isOfInput: boolean }>> {
@@ -114,7 +122,7 @@ export async function listAskedInRun(tx: AreaTx, runId: string): Promise<Array<{
       select id, parent_run_id, repeats_run_id from runs where area_id = ${tx.area} and id = ${runId}
       union select r.id, r.parent_run_id, r.repeats_run_id from runs r join above a on r.area_id = ${tx.area} and r.id in (a.parent_run_id, a.repeats_run_id))
     select p.what, bool_or(exists (select 1 from files f where f.area_id = p.area_id and f.id = p.in_file and f.given_as <> 'connection')) as "isOfInput" from person_asks p left join person_requests r on r.area_id = p.area_id and r.number = p.request
-    where p.area_id = ${tx.area} and (p.run_id in (select id from above) or p.also_in && array(select id from above) or (p.what = 'died' and p.case_id = (select case_id from runs where area_id = ${tx.area} and id = ${runId})))
+    where p.area_id = ${tx.area} and (p.run_id in (select id from above) or p.also_in && array(select id from above) or (p.what in ('died', 'person') and p.case_id = (select case_id from runs where area_id = ${tx.area} and id = ${runId})))
       and (p.state = 'open' or r.state = 'open' or ${holdsStill(tx)}) group by p.what order by min(p.found_at), p.what`)
 }
 
@@ -129,6 +137,17 @@ export async function listDeathsNear(tx: AreaTx, { runId, caseId }: { runId: str
     select p.id::text as id, p.case_id as "caseId", p.said, (p.case_id = ${caseId} or p.run_id in (select id from above) or p.alone_in && array(select id from above)) as "isHere" from person_asks p
     where p.area_id = ${tx.area} and p.what = 'died' and p.state = 'open' and p.said is not null and (p.case_id = ${caseId} or p.run_id in (select id from above) or p.also_in && array(select id from above))
     order by p.came_at, p.id limit 20`).map((row) => ({ ...row, said: new Uint8Array(row.said) }))
+}
+
+/** The letters that want a person, which this run was given or has read, or a run above it or before it, or its case. `decidedAt`: null while nobody has answered. */
+export async function listWantsPersonNear(tx: AreaTx, { runId, caseId }: { runId: string; caseId: string }): Promise<Array<{ caseId: string; said: Uint8Array | null; decidedAt: Date | null }>> {
+  return all(await sqlOf(tx)<{ caseId: string; said: Uint8Array | null; decidedAt: Date | null }>`
+    with recursive above as (
+      select id, parent_run_id, repeats_run_id from runs where area_id = ${tx.area} and id = ${runId}
+      union select r.id, r.parent_run_id, r.repeats_run_id from runs r join above a on r.area_id = ${tx.area} and r.id in (a.parent_run_id, a.repeats_run_id))
+    select p.case_id as "caseId", p.said, p.decided_at as "decidedAt" from person_asks p
+    where p.area_id = ${tx.area} and p.what = 'person' and (p.case_id = ${caseId} or p.run_id in (select id from above) or p.also_in && array(select id from above))
+    order by p.came_at desc, p.id limit 50`).map((row) => ({ ...row, said: row.said && new Uint8Array(row.said) }))
 }
 
 export interface AsksAsked {
@@ -147,10 +166,10 @@ export async function listPersonAsksOf(tx: AreaTx, ids: readonly string[]): Prom
   return ids.length === 0 ? [] : all(await sqlOf(tx)<Raw>`select ${columns(tx)} from ${withRuns(tx)} where p.area_id = ${tx.area} and p.id::text = any(${listOf(tx, ids)}) order by p.came_at, p.id`).map(rowOf)
 }
 
-/** How many wait for a person, and when the oldest letter of them came. `died`: only those that say that somebody has died, or only the others. */
-export async function countOpenAsks(tx: AreaTx, { died }: { died?: boolean } = {}): Promise<{ open: number; oldest: Date | null; oldestOn: string | null; since: Date | null }> {
+/** How many wait for a person, and when the oldest letter of them came. `of`: only those of this group. */
+export async function countOpenAsks(tx: AreaTx, { of = null }: { of?: AskGroup | null } = {}): Promise<{ open: number; oldest: Date | null; oldestOn: string | null; since: Date | null }> {
   return one(await sqlOf(tx)<{ open: number; oldest: Date | null; oldestOn: string | null; since: Date | null }>`
-    select count(*)::int as open, min(came_at) as oldest, to_char(min(came_on), 'YYYY-MM-DD') as "oldestOn", min(found_at) as since from person_asks where area_id = ${tx.area} and state = 'open' and (${died ?? null}::boolean is null or (what = 'died') = ${died ?? null}::boolean)`)!
+    select count(*)::int as open, min(came_at) as oldest, to_char(min(came_on), 'YYYY-MM-DD') as "oldestOn", min(found_at) as since from person_asks where area_id = ${tx.area} and state = 'open' and (${of}::text is null or ${of}::text = case when what in ('died', 'person') then what else 'data' end)`)!
 }
 
 export async function getPersonAsk(tx: AreaTx, id: string, { hold = false }: { hold?: boolean } = {}): Promise<PersonAskRow | null> {

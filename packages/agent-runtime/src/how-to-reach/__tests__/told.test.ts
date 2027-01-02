@@ -63,3 +63,31 @@ test('the hours in words', () => {
   const say = (from: number, until: number, isNot = false) => hoursInWords({ from: from * 60, until: until * 60, isNot })
   expect([say(0, 20), say(17, 24), say(9, 12), say(12, 14, true), say(22, 6, true)]).toEqual(['only before 20:00', 'only from 17:00 on', 'only from 09:00 to 12:00', 'not from 12:00 to 14:00', 'not from 22:00 to 06:00'])
 })
+
+describe('whoever wants a person (docs/agents/for-a-person.md)', () => {
+  const SAID = 'I have written three times, please let a real person answer me.'
+  test('the agent leaves its answer where a person finds it, and hears no word of the letter', () => {
+    const said = told(SAID)!
+    expect(said).toStartWith('Whoever has written a letter that you work on wants to hear from a person, and from no program.')
+    expect(said).toContain('Do not answer them yourself')
+    expect(said).toContain('What you send to them all the same waits for a person.')
+    expect(said).not.toContain('three times')
+  })
+  test('with another wish in the same letter it hears both', () => {
+    const said = told(`${SAID} Please do not call me.`)!
+    expect(said).toStartWith('In a letter that you work on, its writer says how they want to be reached: do not call them.')
+    expect(said).toContain('wants to hear from a person')
+  })
+  test('in a conversation it says at once how they reach one', () => {
+    const said = told('I want to talk to a person.', true)!
+    expect(said).toStartWith('The person in this conversation wants to speak with a person')
+    expect(said).not.toContain('letter')
+    expect(told('I want to talk to a person. Please do not call me.', true)).toContain('The person writes how they want to be reached: do not call them.')
+  })
+  test('before it sends all the same: no other way is a way out', () => {
+    const said = tellAskedOtherwise({ wishes: [{ what: 'person', sentence: SAID, isForGood: false, hours: null }] }, null)
+    expect(said).toContain('They want a person to answer them, and no program')
+    expect(said).toContain('a person then reads it, and decides')
+    expect(said).not.toContain('Take a way that they want')
+  })
+})

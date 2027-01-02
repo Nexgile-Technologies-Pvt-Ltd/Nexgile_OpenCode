@@ -22,6 +22,7 @@ The sentence was there. It was only not what the letter was about, so nobody tho
 | "Please do not send me emails." "I hardly ever read my emails." "Only by phone, please." | an email that an agent has written |
 | "Please do not write to this address, my boss reads it." "Please do not use this number any more." | what goes to this address or this number. The other ones are free |
 | "You can only call me after 5 pm." "Please do not call before noon." "Please call me only in the evening." | a call at another time, by the clock [where the telephone is](night-rest.md) |
+| "I have written three times, please let a person answer me." "No more automated replies." | each answer of an agent, [until a person has answered](for-a-person.md) |
 | "It is a surprise for my husband, so please do not tell him." | what goes to an address or a number of their record that they have not used or named themselves |
 
 In English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. It counts in a mail, in a ticket, in a form with which a run begins, in what a visitor writes to an agent, and in [a letter that came as a file](letters-in-files.md).

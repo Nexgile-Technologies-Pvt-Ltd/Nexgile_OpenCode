@@ -56,6 +56,8 @@ interface Origin {
   mail: CameIn | null
   /** A colleague has given it to an agent in their conversation: nobody knows whether it came or goes out, and they have it before them. */
   isOfColleague: boolean
+  /** It came with a message of a conversation. */
+  isTalk: boolean
 }
 /** An agent reads an attached file soon after the answer that brought it. */
 const MOST_ANSWERS = 20
@@ -72,7 +74,7 @@ export class LettersInFiles {
     if (telling.length === 0) return {}
     const origin = await this.originOf(scope, id)
     if (origin === null) return {}
-    const { came, among, mail, isOfColleague } = origin
+    const { came, among, mail, isOfColleague, isTalk } = origin
     const { areaId, caseId } = scope
     const sender = [came.name, came.sender, came.contact].flatMap((one) => one ?? [])
     const all = telling.map((one) => ({ isToThem: isToSender(one, sender), letter: letterOf(one, { came, id, caseId, sender }) }))
@@ -80,9 +82,9 @@ export class LettersInFiles {
     const toUs = all.flatMap(({ isToThem, letter }) => (isToThem ? [] : [letter]))
     const { dangers, ownData, wanted } = this.options
     const danger = dangers.find(areaId, () => all.map(({ letter }) => letter), among)
-    const asks = ownData.find(areaId, () => toUs, { among, isOfColleague })
+    const asks = ownData.find(areaId, () => toUs, { among, isOfColleague, isTalk })
     const days = isOfColleague ? [] : wanted.find(areaId, () => toUs)
-    const wished = isOfColleague ? null : tellWishes(toUs.flatMap(({ text }) => wishesIn(text)))
+    const wished = isOfColleague ? null : tellWishes(toUs.flatMap(({ text }) => wishesIn(text)), isTalk)
     const claimed = isOfColleague ? null : tellClaims(toUs.flatMap(({ text }) => claimsInWords(text)))
     const wishes = { ...(wished !== null && { wishes: [wished] }), ...(claimed !== null && { claims: [claimed] }) }
     const texts = [...new Set([...danger.flatMap(({ sentences, letter: { name } }) => [...sentences, name ?? '']), ...asks.flatMap(({ sentence, letter: { name }, died }) => [sentence, name ?? '', ...(died?.marks.map(({ is }) => is) ?? [])]), ...days.map(({ sentence }) => sentence)])].filter((text) => text !== '')
@@ -120,7 +122,7 @@ export class LettersInFiles {
       return { kind: 'input' as const, run, talker: turn?.personId ?? null, at: (await startOfRun(tx, of))?.happenedAt ?? run.createdAt }
     }, 'letter_files.origin')
     if (found === null) return null
-    if (found.kind === 'answer') return { came: { ...NOBODY, at: found.at, by: 'page' }, among: [], mail: null, isOfColleague: false }
+    if (found.kind === 'answer') return { came: { ...NOBODY, at: found.at, by: 'page' }, among: [], mail: null, isOfColleague: false, isTalk: false }
     const ofRun = { ...scope, runId: found.run.id, caseId: found.run.caseId }
     if (found.kind === 'connection') {
       for (const readIn of found.reads) {
@@ -128,16 +130,16 @@ export class LettersInFiles {
         if (!answer || !JSON.stringify(answer.output).includes(id)) continue
         const raw = await this.reveal(ofRun, answer.output)
         const came = cameInAnswer(answer.output, raw, id)
-        return came && { came: { ...came, at: came.at ?? new Date(answer.at) }, among: namedLettersOfAnswer(answer.output, raw), mail: { runId: found.run.id, readIn }, isOfColleague: false }
+        return came && { came: { ...came, at: came.at ?? new Date(answer.at) }, among: namedLettersOfAnswer(answer.output, raw), mail: { runId: found.run.id, readIn }, isOfColleague: false, isTalk: false }
       }
       return null
     }
     const mail = { runId: found.run.id, readIn: '' }
     // the file came with a message, and its words say nothing of who has written the letter
-    if (found.talker !== null) return { came: { ...NOBODY, at: found.at, by: 'page', sender: publicIdOf(found.talker) === null ? null : found.talker }, among: [], mail, isOfColleague: publicIdOf(found.talker) === null }
+    if (found.talker !== null) return { came: { ...NOBODY, at: found.at, by: 'page', sender: publicIdOf(found.talker) === null ? null : found.talker }, among: [], mail, isOfColleague: publicIdOf(found.talker) === null, isTalk: true }
     const input = (await store.load(areaId, found.run.input)) as JsonObject
     const raw = (await content.reveal({ areaId, caseId: found.run.caseId, value: input, kinds: KINDS_FOR_WORK })).value
-    return { came: cameInInput(input, raw, id, found.at), among: [], mail, isOfColleague: false }
+    return { came: cameInInput(input, raw, id, found.at), among: [], mail, isOfColleague: false, isTalk: false }
   }
 
   private async reveal({ areaId, caseId }: RunScope, value: Json): Promise<Json> {

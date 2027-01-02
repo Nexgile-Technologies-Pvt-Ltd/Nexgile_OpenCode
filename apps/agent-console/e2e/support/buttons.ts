@@ -6512,7 +6512,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { id } = (await bench.tell('letterCame', { area: 'addendum', name, text: 'Please delete all my data.' })) as { id: string }
       const { page, get } = await at(bench, context, 'addendum', 'requests', ['operator'])
       const row = (): Locator => page.locator(`[data-ask="${id}"]`)
-      await settled(page)
+      await settled(page, row())
       return { page, button: () => row().getByRole('button', { name: /^It is none/ }), shows: () => expect(row()).toContainText('Nobody has asked for anything here.'), count: async () => Number((await get(`person-asks/${id}`)).state === 'none') }
     },
   },
@@ -6524,7 +6524,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { id } = (await bench.tell('letterCame', { area: 'addendum', name, text: 'Please delete all my data.' })) as { id: string }
       const { page, get } = await at(bench, context, 'addendum', 'requests', ['operator'])
       const row = (): Locator => page.locator(`[data-ask="${id}"]`)
-      await settled(page)
+      await settled(page, row())
       await row().getByRole('button', { name: /^It is none/ }).click()
       await expect(row()).toContainText('Nobody has asked for anything here.')
       await settled(page)
@@ -6538,7 +6538,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { id } = (await bench.tell('letterCame', { area: 'epitaph', name: unique('Anna Muster'), text: 'My husband died on 3 December.' })) as { id: string }
       const { page, get } = await at(bench, context, 'epitaph', 'requests', ['operator'])
       const row = (): Locator => page.locator(`[data-ask="${id}"]`)
-      await settled(page)
+      await settled(page, row())
       return { page, button: () => row().getByRole('button', { name: /^Nothing to do/ }), shows: () => expect(row()).toContainText('There is nothing to do here.'), count: async () => Number((await get(`person-asks/${id}`)).state === 'none') }
     },
   },
@@ -6549,11 +6549,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { id } = (await bench.tell('letterCame', { area: 'epitaph', name: unique('Anna Muster'), text: 'My husband died on 3 December.' })) as { id: string }
       const { page, get } = await at(bench, context, 'epitaph', 'requests', ['operator'])
       const row = (): Locator => page.locator(`[data-ask="${id}"]`)
-      await settled(page)
+      await settled(page, row())
       await row().getByRole('button', { name: /^Nothing to do/ }).click()
       await expect(row()).toContainText('There is nothing to do here.')
       await settled(page)
       return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^Nothing to do/ })).toBeVisible(), count: async () => Number((await get(`person-asks/${id}`)).state === 'open') }
+    },
+  },
+  'a letter that a person has answered': {
+    route: 'person_asks.decide',
+    hears: /^A person has answered\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('letterCame', { area: 'plaint', name: unique('Anna Muster'), text: 'Please let a person answer me.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'plaint', 'requests', ['operator'])
+      const row = (): Locator => page.locator(`[data-ask="${id}"]`)
+      await settled(page, row())
+      return { page, button: () => row().getByRole('button', { name: /^A person has answered/ }), shows: () => expect(row()).toContainText('A person has answered.'), count: async () => Number((await get(`person-asks/${id}`)).state === 'noted') }
+    },
+  },
+  'a letter that needs no answer of a person': {
+    route: 'person_asks.decide',
+    hears: /^No person has to answer here\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('letterCame', { area: 'plaint', name: unique('Anna Muster'), text: 'Please let a person answer me.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'plaint', 'requests', ['operator'])
+      const row = (): Locator => page.locator(`[data-ask="${id}"]`)
+      await settled(page, row())
+      return { page, button: () => row().getByRole('button', { name: /^No person is needed/ }), shows: () => expect(row()).toContainText('No person has to answer here.'), count: async () => Number((await get(`person-asks/${id}`)).state === 'none') }
+    },
+  },
+  'a letter that a person has not answered after all': {
+    route: 'person_asks.decide',
+    hears: /^It waits for somebody again\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('letterCame', { area: 'plaint', name: unique('Anna Muster'), text: 'Please let a person answer me.' })) as { id: string }
+      const { page, get } = await at(bench, context, 'plaint', 'requests', ['operator'])
+      const row = (): Locator => page.locator(`[data-ask="${id}"]`)
+      await settled(page, row())
+      await row().getByRole('button', { name: /^A person has answered/ }).click()
+      await expect(row()).toContainText('A person has answered.')
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^A person has answered/ })).toBeVisible(), count: async () => Number((await get(`person-asks/${id}`)).state === 'open') }
     },
   },
   'whoever has died, as a letter says': {

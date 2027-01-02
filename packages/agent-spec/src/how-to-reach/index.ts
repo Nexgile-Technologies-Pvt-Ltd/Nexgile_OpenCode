@@ -1,11 +1,12 @@
 /**
  * "Please do not call me, I am at work", "please only in writing", "not before 5 pm", "it is a surprise for my wife": how somebody who wrote wants to be
  * reached (docs/agents/how-to-reach.md). An agent reads the order of theirs and calls. Without a model, in the eight languages of most letters, and narrow:
- * "do not call before Friday" is about a day, and "do not call it a repair" about a word. Pure.
+ * "do not call before Friday" is about a day, and "do not call it a repair" about a word. And "please let a person answer me" (docs/agents/for-a-person.md). Pure.
  */
 import { sentencesOf } from '../claims/sentences.ts'
 import { startOf } from '../cut/index.ts'
 import { withoutAccents, withoutUmlauts } from '../danger/words.ts'
+import { wantsPerson } from '../for-a-person/index.ts'
 import { contactsIn } from '../unfinished/contacts.ts'
 import { withoutOlder } from '../unfinished/index.ts'
 import { type Hours, hoursIn, isNegated, THOUGHTS } from './hours.ts'
@@ -15,7 +16,8 @@ export { type Hours, isInHours } from './hours.ts'
 
 export const WAYS = ['call', 'text', 'email'] as const
 export type Way = (typeof WAYS)[number]
-export const WISH_KINDS = ['ways', 'there', 'hours', 'secret'] as const
+/** `person`: they want to hear from a person, and from no program. */
+export const WISH_KINDS = ['ways', 'there', 'hours', 'secret', 'person'] as const
 export type WishKind = (typeof WISH_KINDS)[number]
 
 export interface Wish {
@@ -82,8 +84,9 @@ function waysIn(words: string, { not, wants, neg }: Wishes): Way[] {
 /** The wishes of a letter, each sentence and kind once, in the order of the letter. What is quoted below it was said earlier, or by somebody else. */
 export function wishesIn(text: string): Wish[] {
   const read = withoutOlder(startOf(text, MOST_READ).toWellFormed())
-  if (!NEAR_WISH.test(withoutAccents(read).toLowerCase())) return []
-  const found: Wish[] = []
+  const wanted = wantsPerson(text)
+  const found: Wish[] = wanted === null ? [] : [{ kind: 'person', sentence: wanted, ...NONE, isForGood: false }]
+  if (!NEAR_WISH.test(withoutAccents(read).toLowerCase())) return found
   for (const { start, end } of sentencesOf(read)) {
     const sentence = read.slice(start, end).replace(/\s+/gu, ' ').trim()
     const { words: plain, at } = readIn(sentence)

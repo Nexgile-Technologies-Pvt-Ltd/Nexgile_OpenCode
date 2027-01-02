@@ -1,10 +1,12 @@
 /**
  * "And please delete everything that you have about me", below a question about a parcel (#2215, docs/agents/requests-of-people.md): each letter that comes in
  * is read for such a sentence by a program without a model. It stands before a person at once, and the agent hears that it does. Whether it is a request, the
- * person says. In the same way a letter is read for the words that somebody has died (docs/agents/somebody-has-died.md).
+ * person says. In the same way a letter is read for the words that somebody has died (docs/agents/somebody-has-died.md), and that a person is to answer
+ * (docs/agents/for-a-person.md).
  */
 import type { RequestLaw } from '@nexgile/agent-spec/content-rules'
 import { startOf } from '@nexgile/agent-spec/cut'
+import { wantsPerson } from '@nexgile/agent-spec/for-a-person'
 import { asksAboutOwnData, notedAs } from '@nexgile/agent-spec/own-data'
 import { deathsIn } from '@nexgile/agent-spec/passed-away'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
@@ -13,13 +15,20 @@ import { amongOthers, type NamedLetter, namesOf } from '../danger/names.ts'
 import { type MarkInLetter, marksInLetter } from '../passed-away/marks.ts'
 import { addAreaEvent, CannotDecrypt, decrypt, encrypt, openCaseKey, type RuntimeKeys, unwrapUnlessLost } from '../record/index.ts'
 import {
-  addPersonAsk, addTrouble, type AreaActor, type AreaTx, type AskState, countOpenAsks, decidePersonAsk, deleteTrouble, getPersonAsk, getRun, lawsOfNewestRequest, type LetterAsk, listAskedInRun, listCaseKeys, listPersonAsks, listPersonAsksOf, type PersonAskRow, type Store,
+  addPersonAsk, addTrouble, type AreaActor, type AreaTx, type AskGroup, type AskState, countOpenAsks, decidePersonAsk, deleteTrouble, getPersonAsk, getRun, groupOf, lawsOfNewestRequest, type LetterAsk, listAskedInRun, listCaseKeys, listPersonAsks, listPersonAsksOf, type PersonAskRow, type Store,
 } from '../store/index.ts'
 import { type Letter, textsIn } from './letters.ts'
 import { type Day, duesOf, todayIn } from './times.ts'
 
 export const MAY_HAVE_COME = 'request.may_have_come'
 export const SOMEBODY_DIED = 'request.somebody_died'
+export const PERSON_WANTED = 'request.person_wanted'
+/** As it stands on the page Problems. */
+const TROUBLES: Readonly<Record<AskGroup, { code: string; message: string }>> = {
+  died: { code: SOMEBODY_DIED, message: 'A letter says that somebody has died. Look at it on the page "Requests of people": until a person has, what agents send out because of it waits, and once you note who it is, no agent writes to them any more.' },
+  person: { code: PERSON_WANTED, message: 'Somebody has written that they want an answer from a person, and from no program. Look at it on the page "Requests of people", and say there when a person has answered: until then no agent writes to them without a yes.' },
+  data: { code: MAY_HAVE_COME, message: 'Somebody may have asked about their own data, in the middle of a letter. Look at it on the page "Requests of people": the days of the law count from the day on which the letter came.' },
+}
 /** Whoever reads an old conversation finds what was answered long ago. After these days the time of every law is over, also the longer one. */
 const OLDEST_MS = 92 * 86_400_000
 /** That somebody has died stays true. After a year whoever was to know it knows it. */
@@ -61,7 +70,7 @@ export class LetterAsks {
   }
 
   /** Before the transaction that writes down what came in. The oldest letter first. */
-  find(areaId: string, letters: () => ReadonlyArray<Letter & NamedLetter>, { among, isOfColleague = false }: { among?: ReadonlyArray<Letter & NamedLetter>; isOfColleague?: boolean } = {}): FoundInLetter[] {
+  find(areaId: string, letters: () => ReadonlyArray<Letter & NamedLetter>, { among, isOfColleague = false, isTalk = false }: { among?: ReadonlyArray<Letter & NamedLetter>; isOfColleague?: boolean; /** A conversation goes on: whoever wants a person there hears at once how they reach one. */ isTalk?: boolean } = {}): FoundInLetter[] {
     if (!this.options.isOn(areaId)) return []
     const today = this.options.clock.now()
     const now = today.getTime()
@@ -71,7 +80,9 @@ export class LetterAsks {
       const age = one.at === null ? 0 : now - one.at.getTime()
       const asCame = one.file === undefined ? one : { ...one, sender: one.file.cameFrom }
       const deaths = isOfColleague || age > OLDEST_DEATH_MS ? [] : deathsIn(text, { year: today.getUTCFullYear() })
+      const person = isOfColleague || isTalk || age > OLDEST_MS ? null : wantsPerson(text)
       return [
+        ...(person === null ? [] : [{ what: 'person' as const, sentence: startOf(person, LONGEST_SENTENCE), letter }]),
         ...(age > OLDEST_MS ? [] : asksAboutOwnData(text)).map((ask) => ({ ...ask, letter })),
         ...(deaths.length === 0 ? [] : [{ what: 'died' as const, sentence: startOf([...new Set(deaths.map(({ sentence }) => sentence))].join(' '), LONGEST_SENTENCE), letter, died: { marks: marksInLetter(text, one.contact), about: amongOthers(asCame, among ?? all) ?? { names: namesOf(asCame), others: [] } } }]),
       ]
@@ -91,7 +102,7 @@ export class LetterAsks {
     // the data of this case is deleted, or nobody can open it
     if (key === null) return []
     const now = clock.now()
-    const news = new Set<string>()
+    const news = new Set<AskGroup>()
     const withPeople = new Set<LetterAsk>()
     // two answers with letters of the same people hold their rows in the same order
     const inOrder = found.map((one) => ({ ...one, marks: this.marksOf({ areaId, caseId }, one.what, one.letter.sender) })).toSorted((a, b) => (a.marks[0]! < b.marks[0]! ? -1 : a.marks[0]! > b.marks[0]! ? 1 : 0))
@@ -106,11 +117,10 @@ export class LetterAsks {
         isAlone: died?.about.others.length === 0,
         ...(file && { file: { id: file.id, mailMarks: this.marksOf({ areaId, caseId }, what, file.cameFrom) } }),
       })
-      if (isNew) news.add(what === 'died' ? SOMEBODY_DIED : MAY_HAVE_COME)
+      if (isNew) news.add(groupOf(what))
       if (isWithPeople) withPeople.add(what)
     }
-    if (news.has(SOMEBODY_DIED)) await addTrouble(tx, { code: SOMEBODY_DIED, about: {}, at: now, message: 'A letter says that somebody has died. Look at it on the page "Requests of people": until a person has, what agents send out because of it waits, and once you note who it is, no agent writes to them any more.' })
-    if (news.has(MAY_HAVE_COME)) await addTrouble(tx, { code: MAY_HAVE_COME, about: {}, at: now, message: 'Somebody may have asked about their own data, in the middle of a letter. Look at it on the page "Requests of people": the days of the law count from the day on which the letter came.' })
+    for (const of of ['died', 'person', 'data'] as const) if (news.has(of)) await addTrouble(tx, { ...TROUBLES[of], about: {}, at: now })
     return [...withPeople]
   }
 
@@ -132,7 +142,7 @@ export class LetterAsks {
     const all = await this.options.store.inArea(areaId, (tx) => listAskedInRun(tx, runId), 'person_asks.in_run')
     if (all.length === 0 || input === undefined) return all.map(({ what }) => what)
     const year = this.options.clock.now().getUTCFullYear()
-    const here = new Set(textsIn(input).flatMap((text): LetterAsk[] => [...asksAboutOwnData(text).map(({ what }) => what), ...(deathsIn(text, { year }).length > 0 ? ['died' as const] : [])]))
+    const here = new Set(textsIn(input).flatMap((text): LetterAsk[] => [...asksAboutOwnData(text).map(({ what }) => what), ...(deathsIn(text, { year }).length > 0 ? ['died' as const] : []), ...(wantsPerson(text) === null ? [] : ['person' as const])]))
     return all.filter(({ what, isOfInput }) => isOfInput || here.has(what)).map(({ what }) => what)
   }
 }
@@ -182,20 +192,24 @@ export class AskDesk {
 
   private show(areaId: string, { cameOn, cameBy, said, ...row }: PersonAskRow, laws: readonly RequestLaw[], key: Uint8Array | null): ShownAsk {
     const timeZone = this.options.timeZoneOf(areaId)
-    const due = row.state === 'open' && row.what !== 'died' ? duesOf(laws, notedAs(row.what), cameOn, timeZone)[0]!.due : null
+    const due = row.state === 'open' && row.what !== 'died' && row.what !== 'person' ? duesOf(laws, notedAs(row.what), cameOn, timeZone)[0]!.due : null
     return { ...row, came: cameOn, by: cameBy, said: said && key && openSaid(key, placeOf(areaId, row.caseId), said), due, isLate: due !== null && due < todayIn(timeZone, this.options.clock.now()) }
   }
 
-  /** A person says that nobody asked anything there, or takes that back. `noted`: it is a request already. `same`: it stands so. */
-  decide(areaId: string, id: string, is: 'none' | 'open', actor: AreaActor & { id: string }): Promise<'done' | 'same' | 'noted' | 'not_there'> {
+  /**
+   * A person says that nobody asked anything there, or takes that back. `noted`, only of `person`: a person has answered. Gives `noted`: it is a request already.
+   * `same`: it stands so. `other`: this is noted elsewhere.
+   */
+  decide(areaId: string, id: string, is: 'none' | 'open' | 'noted', actor: AreaActor & { id: string }): Promise<'done' | 'same' | 'noted' | 'other' | 'not_there'> {
     const { store, clock } = this.options
     return store.inArea(areaId, async (tx) => {
       const row = await getPersonAsk(tx, id, { hold: true })
       if (!row) return 'not_there'
+      if (is === 'noted' && row.what !== 'person') return 'other'
       if (row.state === is) return 'same'
-      if (row.state === 'noted') return 'noted'
+      if (row.state === 'noted' && row.what !== 'person') return 'noted'
       await decidePersonAsk(tx, id, { state: is, by: actor.id }, clock.now())
-      await addAreaEvent(tx, clock, { type: is === 'none' ? 'request.none' : 'request.none_taken_back', v: 1, actor, details: { ask: id, what: row.what, came: row.cameOn } })
+      await addAreaEvent(tx, clock, { type: is === 'noted' ? 'request.person_answered' : is === 'none' ? 'request.none' : row.state === 'noted' ? 'request.person_answered_taken_back' : 'request.none_taken_back', v: 1, actor, details: { ask: id, what: row.what, came: row.cameOn } })
       await settle(tx, row.what)
       return 'done'
     }, 'person_asks.decide')
@@ -208,7 +222,7 @@ export class AskDesk {
  */
 export async function noteAsk(tx: AreaTx, id: string, { by, ...as }: ({ request: number } | { saidNo: number }) & { by: string }, at: Date): Promise<'done' | 'over' | 'other'> {
   const row = await getPersonAsk(tx, id, { hold: true })
-  if (row !== null && (row.what === 'died') !== ('saidNo' in as)) return 'other'
+  if (row !== null && groupOf(row.what) !== ('saidNo' in as ? 'died' : 'data')) return 'other'
   // the answer got lost on the way, and the same is sent a second time
   if (row?.state === 'noted' && 'saidNo' in as && row.saidNo === as.saidNo) return 'done'
   if (row?.state !== 'open') return 'over'
@@ -218,8 +232,8 @@ export async function noteAsk(tx: AreaTx, id: string, { by, ...as }: ({ request:
 }
 /** When nothing of the kind waits any more, the operators need not read it. */
 async function settle(tx: AreaTx, what: LetterAsk): Promise<void> {
-  const died = what === 'died'
-  if ((await countOpenAsks(tx, { died })).open === 0) await deleteTrouble(tx, { code: died ? SOMEBODY_DIED : MAY_HAVE_COME, about: {} })
+  const of = groupOf(what)
+  if ((await countOpenAsks(tx, { of })).open === 0) await deleteTrouble(tx, { code: TROUBLES[of].code, about: {} })
 }
 
 export function openSaid(key: Uint8Array, place: string, said: Uint8Array): Said | null {

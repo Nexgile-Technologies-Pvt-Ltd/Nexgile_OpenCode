@@ -86,30 +86,34 @@ export interface Beside {
   names: readonly string[]
 }
 const NAME = /^\p{Lu}[\p{L}'’.-]+(?: \p{L}[\p{L}'’.-]*){1,4}$/u
+/** "My lamp" above two letters is what they are about, and nobody's name. */
+const A_TITLE = /subject|title|topic|headline|summary/iu
 const DEEPEST = 10
+/** The values of a record, and those of them that can be a name. */
+interface Own { all: Json[]; named: Json[] }
 /** Each record in which one of these forms stands. */
 export function recordsWith(value: Json, forms: readonly string[]): Beside[] {
   const found: Beside[] = []
-  const look = (one: Json, around: readonly Json[], depth: number): void => {
+  const look = (one: Json, around: readonly Own[], depth: number): void => {
     if (typeof one !== 'object' || one === null || depth === 0) return
     if (Array.isArray(one)) {
       // a list of numbers belongs to what stands around it
       const own = one.filter((each) => typeof each !== 'object')
-      if (own.length > 0 && around.length > 0 && holds(own)) add([...around, own])
+      if (own.length > 0 && around.length > 0 && holds(own)) add([...around, { all: own, named: own }])
       for (const each of one) look(each, around, depth - 1)
       return
     }
-    const own = Object.values(one).filter((each) => typeof each !== 'object')
-    if (holds(own)) add([...around, own])
+    const fields = Object.entries(one).filter(([, each]) => typeof each !== 'object')
+    const own: Own = { all: fields.map(([, each]) => each), named: fields.flatMap(([key, each]) => (A_TITLE.test(key) ? [] : [each])) }
+    if (holds(own.all)) add([...around, own])
     for (const each of Object.values(one)) look(each, [...around, own], depth - 1)
   }
   const holds = (own: Json): boolean => {
     const there = knownBy(own)
     return forms.some((form) => there.has(form))
   }
-  const add = (all: readonly Json[]): void => {
-    const flat = all.flatMap((one) => one as Json[])
-    found.push({ forms: knownBy(flat), names: flat.flatMap((one) => (typeof one === 'string' && NAME.test(one.trim()) ? [one.trim().toLowerCase()] : [])) })
+  const add = (all: readonly Own[]): void => {
+    found.push({ forms: knownBy(all.flatMap((one) => one.all)), names: all.flatMap((one) => one.named).flatMap((one) => (typeof one === 'string' && NAME.test(one.trim()) ? [one.trim().toLowerCase()] : [])) })
   }
   look(value, [], DEEPEST)
   return found

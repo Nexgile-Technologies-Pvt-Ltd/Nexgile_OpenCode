@@ -81,3 +81,14 @@ test('nothing of the letter does anything on the page, and nobody says yes befor
 test('afterwards it says what was asked for, and asks nobody anything', () => {
   expect(read('en', { wishes: [HOURS], time: '14:05' }, 'given')).toEndWith('It was 14:05 there when you were asked.')
 })
+
+test('whoever wants a person: an agent has written it, and the list is where somebody says that a person has answered', () => {
+  const person: Wish = { ...CALL, what: 'person', sentence: 'Please let a person answer me.' }
+  expect(read('en', { wishes: [person], notesNo: 'others' })).toBe('They want an answer from a person Please let a person answer me. An agent has written this. Before you say yes: is it the answer that you would give them? You can also say no, and answer them yourself.')
+  expect(read('de', { wishes: [person] })).toContain('Hier soll ein Mensch antworten Please let a person answer me. Das hier hat ein Agent geschrieben. Bevor Sie Ja sagen: Würden Sie selbst genau so antworten?')
+  expect(markup('en', { wishes: [person] })).toContain('href="/agents/areas/finance/requests"')
+  expect(markup('en', { wishes: [person], notesNo: 'others' })).not.toContain('<a ')
+  // with another wish beside it, both stand there, and this one is the title
+  expect(read('en', { wishes: [person, CALL] })).toContain('An agent has written this. This would call them. Before you say yes: is it the answer')
+  expect(read('en', { wishes: [person] }, 'given')).not.toContain('Before you say yes')
+})

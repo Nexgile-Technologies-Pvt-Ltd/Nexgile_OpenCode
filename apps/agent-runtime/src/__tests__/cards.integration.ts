@@ -526,11 +526,11 @@ describe('what stands on a card', () => {
   test('whoever is asked reads on the card how somebody wants to be reached, and that this is another way', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
-    type Wish = { what: 'call' | 'text' | 'email' | 'there' | 'hours' | 'secret'; sentence: string; isForGood: boolean; hours: { from: string; until: string; isNot: boolean } | null }
+    type Wish = { what: 'call' | 'text' | 'email' | 'there' | 'hours' | 'secret' | 'person'; sentence: string; isForGood: boolean; hours: { from: string; until: string; isNot: boolean } | null }
     const first: Wish = { what: 'call', sentence: 'Please do not call me.', isForGood: false, hours: null }
     const notes = async (change: { wishes?: Wish[]; more?: number; isTheirs?: boolean; time?: string | null }, language: 'en' | 'de') => {
       const id = await askApproval(program, { run: await openRun(program), role, input: { to: '+49 30 5550111' }, askedOtherwise: { wishes: [first], more: 0, isTheirs: false, time: null, ...change } })
-      return open(await look(mia, id, { language })).card.notes.filter((note) => /in another way|auf anderem Weg/u.test(note))
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /in another way|auf anderem Weg|an answer from a person/u.test(note))
     }
     expect(await notes({}, 'en')).toEqual(['Whoever this reaches wants to be reached in another way: “Please do not call me.” This would call them. Say yes only when they have to know this and there is no other way.'])
     expect(await notes({}, 'de')).toEqual(['Wen das erreicht, möchte auf anderem Weg erreicht werden: “Please do not call me.” Das wäre ein Anruf. Sagen Sie nur Ja, wenn die Nachricht ankommen muss und es keinen anderen Weg gibt.'])
@@ -538,6 +538,9 @@ describe('what stands on a card', () => {
     expect((await notes({ wishes: [hours], time: '14:05' }, 'en'))[0]).toContain('“Only after 5 pm.” They can be called from 17:00 to 24:00, by the clock where they are. It was 14:05 there when you were asked.')
     expect((await notes({ wishes: [{ ...hours, hours: { from: '12:00', until: '14:00', isNot: true } }], time: '13:00' }, 'de'))[0]).toContain('Anrufe sind von 12:00 bis 14:00 Uhr nicht möglich, nach der Uhr dort. Als Sie gefragt wurden, war es dort 13:00 Uhr.')
     expect((await notes({ wishes: [first, { ...first, sentence: 'No calls!' }], more: 2, isTheirs: true }, 'en'))[0]).toContain('“Please do not call me.” “No calls!” This would call them. There are 2 more such sentences. Another one was read with the access of a person')
+    const person: Wish = { what: 'person', sentence: 'Please let a person answer me.', isForGood: false, hours: null }
+    expect(await notes({ wishes: [person] }, 'en')).toEqual(['Whoever this reaches wants an answer from a person, and an agent has written this: “Please let a person answer me.” Say yes only when it is the answer that you would give them yourself. You can also say no, and answer them.'])
+    expect((await notes({ wishes: [person, { what: 'call', sentence: 'Please do not call me.', isForGood: false, hours: null }] }, 'de'))[0]).toBe('Wen das erreicht, möchte eine Antwort von einem Menschen, und das hier hat ein Agent geschrieben: “Please let a person answer me.” Wen das erreicht, möchte auf anderem Weg erreicht werden: “Please do not call me.” Das wäre ein Anruf. Sagen Sie nur Ja, wenn Sie selbst genau so antworten würden. Sie können auch Nein sagen und selbst antworten.')
     expect((await notes({ wishes: [], isTheirs: true }, 'en'))[0]).toBe('Whoever this reaches wants to be reached in another way. Their letter was read with the access of a person, so it is only for this person. Say yes only when they have to know this and there is no other way.')
   })
 

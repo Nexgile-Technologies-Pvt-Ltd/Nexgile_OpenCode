@@ -282,6 +282,7 @@ function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']
 const OTHERWISE: Record<NonNullable<ApprovalRequest['askedOtherwise']>['wishes'][number]['what'], string> = {
   call: 'They have asked for no call, and this calls them', text: 'They have asked for no such message, and this sends them one', email: 'They have asked for no email, and this is one',
   there: 'They have asked that nothing goes to this address or number', hours: 'They have said when they can be called, and it is another time', secret: 'They have asked that somebody near them hears nothing of it, and this goes there',
+  person: 'They want an answer from a person, and an agent has written this',
 }
 function askedOtherwiseLines({ wishes, more, isTheirs, time }: NonNullable<ApprovalRequest['askedOtherwise']>): string[] {
   return [

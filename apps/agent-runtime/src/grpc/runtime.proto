@@ -1807,7 +1807,7 @@ message Approval {
     string notes_no = 5;
 
     message Wish {
-      // One of: call, text, email, there, hours, secret.
+      // One of: call, text, email, there, hours, secret, person.
       string what = 1;
       string sentence = 2;
       bool is_for_good = 3;

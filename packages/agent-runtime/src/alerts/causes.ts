@@ -202,7 +202,7 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
         code !== RENEW_TROUBLE && about.days === undefined && until !== null && until.getTime() - now.getTime() >= when.days * DAY ? [] : [{ about: { what: WHAT_ENDS[code] ?? code, ...about }, found: { until: until?.toISOString() ?? null }, since: null }])))
     case 'request_due': {
       // the month runs from the day on which it came, so what nobody has looked at yet is told at once, whatever `days` says
-      const { open, oldest, oldestOn, since } = await countOpenAsks(tx, { died: false })
+      const { open, oldest, oldestOn, since } = await countOpenAsks(tx, { of: 'data' })
       const until = dayAfter(dayOf(now, timeZone), when.days)
       return known([
         ...(open === 0 ? [] : [{ about: { what: 'may_have_come' }, found: { asks: open, came: oldestOn ?? dayOf(oldest!, timeZone) }, since }]),

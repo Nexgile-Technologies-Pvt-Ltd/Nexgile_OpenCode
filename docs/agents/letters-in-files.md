@@ -6,6 +6,7 @@ So what programs look for in the mails that come in, they look for in an attache
 
 - [that somebody was hurt, or can be](danger-in-a-letter.md),
 - [that somebody has died](somebody-has-died.md),
+- [that a person is to answer, and no machine](for-a-person.md),
 - [what somebody asks about their own data](requests-of-people.md#what-stands-in-the-middle-of-a-letter),
 - [by which day they want an answer or their money](promises.md#what-a-letter-wants-by-a-day).
 
