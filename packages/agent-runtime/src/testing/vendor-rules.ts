@@ -39,9 +39,9 @@ const objectOf = (value: unknown): Loose => (typeof value === 'object' && value 
 const listOf = (value: unknown): Loose[] => (Array.isArray(value) ? value.map(objectOf) : [])
 const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
 
-/** What this vendor would say to the request, or an empty list when it takes it. */
-export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false, model = String(body.model) }: { isAzure?: boolean; model?: string } = {}): string[] {
-  return [...valueFaults(shape, body, model), ...chanceFaults(shape, body, model), ...markFaults(shape, body, model), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
+/** What this vendor would say to the request, or an empty list when it takes it. `marksOf`: the model whose name says whether it takes OpenAI's mark, when that is another one. */
+export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false, model = String(body.model), marksOf = model }: { isAzure?: boolean; model?: string; marksOf?: string } = {}): string[] {
+  return [...valueFaults(shape, body, model), ...chanceFaults(shape, body, model), ...markFaults(shape, body, marksOf), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
 }
 
 /** What a cloud says to a request that is right for the maker of the model and not for the place where it runs. */
