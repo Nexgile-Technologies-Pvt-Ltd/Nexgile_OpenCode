@@ -32,10 +32,10 @@ describe('a download that is read ahead', () => {
     const heard: unknown[] = []
     await hearsBreaks((err) => heard.push(err), async () => {
       const early = source(20, 3)
-      expect(downloadAhead(early.pieces)).rejects.toThrow('The object store is away.')
+      await expect(downloadAhead(early.pieces)).rejects.toThrow('The object store is away.')
       expect(heard).toEqual([])
       const late = await downloadAhead(source(20, 9).pieces)
-      expect(new Response(late).arrayBuffer()).rejects.toThrow('The object store is away.')
+      await expect(new Response(late).arrayBuffer()).rejects.toThrow('The object store is away.')
     })
     await Bun.sleep(1)
     expect(heard).toHaveLength(1)
