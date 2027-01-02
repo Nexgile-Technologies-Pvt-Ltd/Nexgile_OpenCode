@@ -97,6 +97,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/shared/src/slash-commands/command-names.ts': { count: 1, why: 'a reserved name of a command' },
   'packages/ui/src/components/artifacts/renderers/slides-and-data.tsx': { count: 1, why: 'where slides are shown' },
   'apps/web/src/host/shared-app-host.ts': { count: 1, why: PLACE },
+  'apps/web/src/host/reads-again.ts': { count: 1, why: 'what somebody who just looks may call does nothing, so it may be asked twice; no right' },
   'apps/web/src/host/role-refusal.ts': { count: 1, why: PLACE },
   'apps/web/src/host/connectors/platform.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/WorkspacePage.tsx': { count: 1, why: PLACE },

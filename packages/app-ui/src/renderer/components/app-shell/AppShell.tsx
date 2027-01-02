@@ -1921,7 +1921,8 @@ function AppShellContent({
   // Ensure session messages are loaded when selected
   React.useEffect(() => {
     if (session.selected) {
-      ensureMessagesLoaded(session.selected)
+      // What went wrong is told on the page of the chat, which asks for the same
+      ensureMessagesLoaded(session.selected).catch(() => {})
     }
   }, [session.selected, ensureMessagesLoaded])
 

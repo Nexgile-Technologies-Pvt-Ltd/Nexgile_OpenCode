@@ -49,7 +49,7 @@ import { isDevelopmentVersion } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
-import { holds } from './support/waits.ts'
+import { holds, steady } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand, THREADS_ON_OWN_MACHINES } from './support/workspace.ts'
 
 const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
@@ -849,6 +849,40 @@ test.describe('coming back', () => {
       await expect(composer, question).toContainText('When do we open on Sunday?', { timeout: 30_000 })
       await expect(model, question).toBeVisible({ timeout: 15_000 })
       await expect(chats.first(), question).toBeVisible({ timeout: 15_000 })
+    }
+  })
+
+  test('the connection breaks while another page of the workspace opens: a creation, the hooks and the settings look as they did without the break', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    consoleGuard.allow('WebSocket is already in CLOSING or CLOSED state.')
+    const sockets = await routeRunnerSockets(page)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const creation = await page.evaluate(async () => {
+      const api = (window as unknown as { electronAPI: { getWindowWorkspace(): Promise<string>; createArtifact(workspace: string, input: object): Promise<{ id: string }> } }).electronAPI
+      return (await api.createArtifact(await api.getWindowWorkspace(), { name: 'Opening hours', content: '<h1>Opening hours</h1>', type: 'html', description: 'When we open', icon: 'chart' })).id
+    })
+    const app = page.locator('[data-workspace-app]')
+    const open = async (route: string) => {
+      await page.goto('about:blank')
+      await page.goto(`/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(route)}`)
+    }
+    for (const [route, there, questions] of [
+      [`artifacts/${creation}`, () => app.locator('iframe'), ['artifacts:get', 'artifacts:getVersion']],
+      ['hooks', () => app.getByText(en('hooks.emptyTitle')), ['hooks:list']],
+      // a window over the page, which is not in the app's own element
+      ['settings/permissions', () => page.getByRole('dialog').getByRole('heading', { name: en('settings.permissions.title'), exact: true, level: 2 }), ['permissions:getDefaults', 'workspace:getPermissions']],
+    ] as const) {
+      await open(route)
+      await expect(there()).toBeVisible({ timeout: 30_000 })
+      const whole = async () => (await (route.startsWith('settings') ? page.getByRole('dialog') : app).ariaSnapshot()).replace(/\b\d+ ?(?:s|m|min|sec|seconds?|minutes?)\b(?: ago)?|just now/gi, '#')
+      const before = await steady(whole, 1_500, { timeout: 30_000, what: route })
+      for (const question of questions) {
+        sockets.cutAt(question)
+        await open(route)
+        await expect.poll(() => sockets.waitsToCut, { timeout: 30_000, message: `the page asks ${question}` }).toBe(false)
+        await expect(there(), question).toBeVisible({ timeout: 20_000 })
+        await expect.poll(whole, { timeout: 20_000, message: `as before, with a break at ${question}` }).toBe(before)
+      }
     }
   })
 

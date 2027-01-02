@@ -179,6 +179,9 @@ would see 1006 instead of 4107. The gateway closes 4107 itself once more than `G
   (`DISCONNECTED_CLIENT_TTL_MS`) and a reconnect with `reconnectClientId` and `lastSeq`, through any instance (the
   gateway keeps no session state), replays the missed events with the same `seq`. A wake after a stop always answers
   `stale: true` (the runner restarted), which the app handles with a full refresh.
+- A call that was under way when the connection broke got no answer. The web app asks what a page only reads once more when
+  the connection is back, for up to 15 seconds after the break (`apps/web/src/host/reads-again.ts`); every other call fails
+  with "The connection to the workspace was interrupted", because the runner may have done it.
 - The gateway pings every browser every 30 s and ends one that missed two pongs (1006, reason `heartbeat`); the runner
   pings the gateway as it pings any client.
 - On SIGTERM (PLT-01's shutdown hooks, `gateway.connections`) every browser connection closes 4108 and its runner
