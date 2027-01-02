@@ -6558,6 +6558,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'whoever has died, as a letter says': {
     route: 'said_no.add',
+    isToldBySecond: true,
     hears: /^(It holds now|This held already), as no\. \d+\.$/,
     async open(bench, context) {
       const { id } = (await bench.tell('letterCame', { area: 'epitaph', name: unique('Anna Muster'), text: 'My husband died on 3 December.' })) as { id: string }
