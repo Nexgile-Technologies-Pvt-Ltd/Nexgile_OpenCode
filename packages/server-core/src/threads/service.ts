@@ -54,6 +54,7 @@ import {
   type ScheduledRunTrigger,
   type WakeLink,
 } from '@nexgile/shared/threads/scheduled-tasks'
+import { runsBeforeWords, runsOfThreads } from '@nexgile/shared/threads/runs-before'
 import { taskStartMark, taskStartStamp, taskStartTitle, type StampedStart, type TaskStart } from '@nexgile/shared/threads/task-starts'
 import { eventRunTitle, githubTriggerSchema, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile/shared/automations'
@@ -1898,12 +1899,14 @@ export class ThreadsService {
       return { threadId: latest.id, continued: true, before }
     }
 
+    const before = runsBeforeWords(runsOfThreads(own, isOwnRun(input.trigger)))
     try {
       const started = this.coordinator.startScheduledThread(workspaceId, project, {
         title: input.start ? taskStartTitle(input.name, input.start)
           : input.trigger === 'github' && input.event ? eventRunTitle(input.name, input.event) : scheduledRunTitle(input.name, at),
         task: scheduledRunTask({
           name: input.name, instructions: input.prompt, trigger: input.trigger,
+          ...(before ? { before } : {}),
           ...(input.scriptText ? { scriptText: input.scriptText } : {}),
           ...(input.event ? { event: input.event } : {}),
           ...(input.start ? { start: input.start } : {}),

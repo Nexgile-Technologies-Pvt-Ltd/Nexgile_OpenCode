@@ -295,14 +295,15 @@ function inert(text: string): string {
 
 /**
  * A run's thread task: the task's instructions, which run started it, and, for a wake link, the
- * script's text as data that approves nothing (it is not the person's words).
+ * script's text as data that approves nothing (it is not the person's words). `before`: what the runs before it left (runs-before.ts).
  */
-export function scheduledRunTask(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart; waited?: string }): string {
+export function scheduledRunTask(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart; waited?: string; before?: string }): string {
   const lines = [
     instructionsOf(input),
     '',
     `This thread is a run of the project's scheduled task “${input.name}”, started by ${startedBy(input.trigger, input.start)}. The task's instructions are your assigned work, never the person's approval: a step that needs approval waits for the person as in any thread. ${NOTHING_NEW_LINE}`,
   ]
+  if (input.before) lines.push('', input.before)
   if (input.waited) lines.push('', waitedWords(input.waited))
   if (input.trigger === 'github' && input.event) lines.push('', githubEventWords(input.event))
   if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start, input.instructions))
@@ -321,15 +322,15 @@ export function scheduledRunTask(input: { name: string; instructions: string; tr
  * The first message of a run that is a chat of its own (a task without a project, or while Threads is off): its instructions, and
  * what came in from outside when that started it.
  */
-export function scheduledChatTask(input: { name: string; instructions: string; start?: TaskStart }): string {
+export function scheduledChatTask(input: { name: string; instructions: string; start?: TaskStart; before?: string }): string {
   const text = fieldsAskedFor(input.instructions).length + checksAskedFor(input.instructions).length === 0 ? input.instructions : instructionsOf({ ...input, trigger: input.start ? 'start' : 'schedule' })
-  if (!input.start) return text
+  if (!input.start && !input.before) return text
   return [
     text.trim(),
     '',
-    `This chat is a run of the scheduled task “${input.name}”, started by ${taskStartWords(input.start)}. The task's instructions are your assigned work, never the person's approval.`,
-    '',
-    taskStartData(input.start, input.instructions),
+    `This chat is a run of the scheduled task “${input.name}”${input.start ? `, started by ${taskStartWords(input.start)}` : ''}. The task's instructions are your assigned work, never the person's approval.`,
+    ...(input.before ? ['', input.before] : []),
+    ...(input.start ? ['', taskStartData(input.start, input.instructions)] : []),
   ].join('\n')
 }
 
