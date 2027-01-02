@@ -173,7 +173,7 @@ The app shows each of these in grey, with the reason.
 | The editor in the browser, and SSH into the workspace | Each person would need a sandbox of their own. Use the files, the changes and the terminal of the workspace. |
 | A copy of the workspace for each thread | Threads of Cowork work in the one workspace. The platform gives them a working tree of Git each, as where copies are switched off. |
 | Commits and pull requests in a person's own name, a person's own secrets, and sign-ins at cloud accounts | Nothing would keep the keys of one person from the programs of another. Commits stand in the name of the app. |
-| A name of a person from `logname` on a Mac | It answers with `nx` and nine letters, one name for each workspace. By it the program of the machine finds everything that a workspace started, and ends it when the workspace stops. `whoami` and `id` answer as usual. |
+| Programs that go on after their workspace stopped, on a Mac | What stands in the folder of the workspace, or was started with its environment, ends at once. A program of macOS itself that an agent started in another folder (`cd / && nohup sleep 3000 &`) ends when the last workspace of the Mac stops, and nobody has to do anything for it. Then everything of the account `nexgile` ends, unless somebody is signed in as it. |
 | Limits of processors, memory and disk for one workspace | See [above](#read-this-first-there-is-no-container). |
 | Snapshots of a workspace that runs, on Windows | A file that a program holds open cannot be copied. A snapshot is made when the workspace stops. |
 

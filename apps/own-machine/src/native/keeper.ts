@@ -7,16 +7,16 @@
  *
  * The runner and the gateway hold the other end of a pipe as their input. However this program ends, they see the end of it and stop.
  */
-import { createWriteStream, mkdirSync, readFileSync, renameSync, rmSync, statSync, type WriteStream } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, type WriteStream } from 'node:fs'
 import { createConnection } from 'node:net'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { MACHINE_PLATFORM_URL } from '../../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { writeWhole } from '../identity.ts'
 import { errorWords, type Log } from '../log.ts'
 import { guardedAs, startedAs, type AccountFacts, type Command, type Started } from './account.ts'
 import { freePorts, relay } from './door.ts'
-import { endStrays, endTree, loginNameOf, takeLoginName } from './tree.ts'
+import { endStrays, endTree } from './tree.ts'
 
 const CommandShape = z.object({ argv: z.array(z.string()).min(1), env: z.record(z.string(), z.string()), cwd: z.string() })
 export const StartFile = z.object({
@@ -84,6 +84,13 @@ async function askKeeper(folder: string, method: 'GET' | 'POST', path: string, t
 export async function keeperState(folder: string): Promise<KeeperState | null> {
   const answer = await askKeeper(folder, 'GET', '/', 5_000)
   return answer?.ok ? KeeperState.parse(await answer.json()) : null
+}
+
+/** Another workspace of this machine works, or begins to. Of two that stop at the same moment neither waits for the other. */
+export async function worksBeside(folder: string): Promise<boolean> {
+  const all = dirname(folder)
+  const others = (existsSync(all) ? readdirSync(all) : []).map((name) => join(all, name)).filter((other) => other !== folder && !endedIn(other))
+  return (await Promise.all(others.map(keeperState))).some((state) => state !== null && state.phase !== 'stopping')
 }
 
 /** Ends the runner, and comes back when nothing of it is left. */
@@ -229,14 +236,14 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
   const guarding = guarded()
 
   const disk = what.runner.env.NEXGILE_RUNNER_DATA_DIR!
+  const isLast = async () => !(await worksBeside(folder))
   let exitCode = 1
   let message: string | null = null
-  if (account.kind === 'macos' && !(await takeLoginName(loginNameOf(what.workspaceId)))) log.warn('runner.no_login_name', { workspace: what.workspaceId })
   try {
     if (!(await listens(gateway, performance.now() + GATEWAY_MS))) throw new Error('the gateway of the network did not start')
     if (askedToStop === null) {
       // of a keeper before, which was killed
-      await endStrays(disk, what.workspaceId, account)
+      await endStrays(disk, account, isLast)
       const command: Command = { ...what.runner, env: { ...what.runner.env, ...runnerVariables({ gateway, browse, rpc, health }, what.gateway.env) } }
       const runner = start(startedAs(account, command, isSignedIn), output)
       ports = { rpc, health }
@@ -255,10 +262,11 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
       if (askedToStop !== null) stop(askedToStop)
       const family = process.platform === 'win32' ? null : runner.pid
       const code = await runner.exited
+      phase = 'stopping'
       clearTimeout(killer)
       // what it left behind: a server that a command started, a shell
       if (family !== null) await endTree(family)
-      await endStrays(disk, what.workspaceId, account)
+      await endStrays(disk, account, isLast)
       // as Docker says it of a container that had to be killed
       exitCode = isKilled ? 137 : code
       log.info('runner.ended', { workspace: what.workspaceId, instance: what.runnerInstanceId, code: exitCode })
