@@ -55,6 +55,25 @@ describe('nothing is missing', () => {
     expect(said('How many parcels left us more than 30 days ago?', 'SELECT lost_parcels FROM parcel', [line])).toBeNull()
     expect(said('Claims for every 1.000 orders', 'SELECT claims_per_thousand FROM order', ['- claims_per_thousand: Claims for each 1,000 orders.'])).toBeNull()
   })
+  test('months that are written as days', () => {
+    for (const [days, left] of [[90, null], [92, null], [84, null], [60, '3 months'], [3, null]] as const) expect([days, said('Customers without an order for 3 months', `SELECT count(*) FROM customer WHERE days_between(ordered_on, today()) > ${days}`)]).toEqual([days, left])
+  })
+  test('a span of time as Japanese, Chinese, Korean, Hindi and Arabic write it', () => {
+    const counts = 'SELECT count(*) FROM claim'
+    for (const [question, span, days] of [
+      ['2026年のクレームのうち、注文品の出荷から14日以内に届いたものは何件ですか？', '14日以内', 14], ['二週間以内のクレーム', '二週間', 14], ['3か月以上注文がない顧客', '3か月', 90], ['5年以上の契約', '5年以上', 60],
+      ['出货后14天内有多少投诉？', '14天', 14], ['三个月没有下单的客户', '三个月', 90], ['출고 후 14일 이내에 들어온 클레임은 몇 건인가요?', '14일 이내', 14], ['3개월 이상 주문이 없는 고객', '3개월', 90],
+      ['ऑर्डर के हमारे यहाँ से निकलने के 14 दिन के भीतर कितनी शिकायतें आईं?', '14 दिन', 14], ['दो हफ़्ते के भीतर कितनी शिकायतें आईं?', 'दो हफ़्ते', 14], ['كم شكوى وصلت خلال ١٤ يومًا من خروج الطلب؟', '14 يومًا', 14], ['دون طلب منذ ثلاثة أشهر', 'ثلاثة أشهر', 90],
+    ] as const) {
+      expect([question, said(question, counts)]).toEqual([question, span])
+      expect([question, said(question, `${counts} WHERE days_between(sent_on, written_at) <= ${days}`)]).toEqual([question, null])
+    }
+    // a day, a month, a year and the third week are none, and neither is what stands around a number
+    for (const question of ['12月31日までの売上', '2026年の売上', '第3週の売上', '1日あたりの注文', '昨年12月31日 매출', '제3주 매출', '2026년 매출']) expect([question, notWritten(question, counts, [], TODAY)?.is === 'span']).toEqual([question, false])
+    expect(said('過去90日の売上', "SELECT turnover FROM order WHERE during(ordered_on, '2026-10-03 to 2026-12-31')")).toBeNull()
+    expect(said('过去30天的销售额', "SELECT turnover FROM order WHERE during('2026-12-02 to 2026-12-31')")).toBeNull()
+    expect([said('製品L-20の在庫は何個ですか？', 'SELECT stock FROM stock_count'), said('1注文10,000円を超える顧客は？', counts)]).toEqual(['L-20', '10,000'])
+  })
   test('where the days are worked out already', () => {
     const during = (days: string) => `SELECT count(*) FROM customer c WHERE NOT EXISTS (SELECT 1 FROM order o WHERE o.no = c.no AND during(o.ordered_on, '${days}'))`
     expect(said('ordered nothing in the last 180 days of 2026', during('2026-07-05 to 2026-12-31'))).toBeNull()

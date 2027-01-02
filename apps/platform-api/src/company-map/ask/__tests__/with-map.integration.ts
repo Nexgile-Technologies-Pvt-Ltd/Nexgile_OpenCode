@@ -1016,6 +1016,17 @@ describe('a model that gives up before it has tried', () => {
     // over, so that the tests behind this one have the map that they know
     await w.change('number/large-bills', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now).toISOString().slice(0, 10) } })
   })
+  test('a number that says something about today decides who is found: the model gets the same question without it, written out, and the program takes it', async () => {
+    await w.write('number/sent-so-far', { title: 'Sent so far', object: 'invoice', formula: 'sum(amount)', where: 'amount > 12 and sent_on < today()', unit: 'EUR' })
+    await w.approve('number/sent-so-far')
+    const other = 'SELECT customer.account_no FROM customer JOIN invoice counted ON counted.customer_no = customer.account_no WHERE counted.amount > 12 GROUP BY customer.account_no HAVING sum(counted.amount) > max(amount)'
+    model.reset(first([withMap({ query: 'SELECT c.account_no FROM customer c JOIN invoice i ON i.customer_no = c.customer_no GROUP BY c.account_no HAVING sent_so_far > max(i.amount)', row: 'how_many', unit: 'customers' })], [withMap({ query: other.replace('max(amount)', 'max(counted.amount)'), row: 'how_many', unit: 'customers', no_check: 'One way.' })]))
+    const { card } = (await ask('How many customers bought more than what their dearest invoice says?')).answer!
+    expect(told()).toContain(`When the question means others too, leave out counted.sent_on < today() and work it out yourself, in one query without sent_so_far: ${other}.`)
+    const bills = Map.groupBy(INVOICES.filter(({ cents }) => cents > 1_200), ({ customer }) => customer)
+    expect(card).toMatchObject({ value: String([...bills.values()].filter((all) => all.length > 1).length) })
+    await w.change('number/sent-so-far', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now).toISOString().slice(0, 10) } })
+  })
   test('no region is above what the question says: the model hears that none is an answer, and the card says 0 and not all of them', async () => {
     const [chosen, all] = [" HAVING turnover > 90000000", ''].map((having) => `SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region${having}`)
     const question = 'For which regions is the turnover above 90,000,000 euros?'

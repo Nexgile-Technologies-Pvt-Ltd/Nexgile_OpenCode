@@ -17,6 +17,7 @@ import { forgottenCodes } from './forgotten-codes.ts'
 import { looksPast } from './looks-past.ts'
 import { asItStandsIn, overToo, unexplainedIn } from './unexplained.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
+import { sumWithoutToday } from './whom.ts'
 
 /**
  * `SELECT turnover FROM customer HAVING overdue > 0` reads like "of the customers with something overdue" and is the turnover of everybody, or nothing. Null: each group is chosen for itself.
@@ -49,7 +50,8 @@ export const CHOSEN_BY = 'What is found here is decided by'
  * "Who owes more than their limit?" with a number that only counts what is overdue: `HAVING overdue > max(credit_limit)`. Whoever reads "2 customers" sees nothing of that, and a small model takes the
  * number whose name comes near. One that is held against a number that somebody writes, `HAVING turnover > 1000`, is the number that the question is about.
  */
-export function chosenBy({ having, items }: AskedQuery, { used }: CheckedQuestion, { numbers, overThings }: Askable): string[] {
+export function chosenBy({ having, items }: AskedQuery, { used, tables }: CheckedQuestion, askable: Askable): string[] {
+  const { numbers, overThings } = askable
   if (having === null) return []
   const ofMap = [...numbers, ...(overThings?.numbers ?? [])].filter(({ id, written }) => used.numbers.includes(id) && written.where !== null)
   // also by the name that it has behind AS, which may stand for another one
@@ -61,8 +63,13 @@ export function chosenBy({ having, items }: AskedQuery, { used }: CheckedQuestio
     const parts = inFull(held)
     const field = parts.flatMap((part) => (part.kind === 'call' && (part.name === 'max' || part.name === 'min') && part.args[0]?.kind === 'name' ? [`${part.name}(${part.args[0].name})`] : []))[0]
     const names = new Set(parts.flatMap((part) => calledIn(part) ?? (part.kind === 'name' && part.table === null ? part.name : [])).map((name) => name.toLowerCase()))
-    return field === undefined ? [] : ofMap.filter(({ id, name, title }) => [id, name, title].some((one) => names.has(one.toLowerCase()))).map(({ name, title, written: { formula, where } }) =>
-      `${CHOSEN_BY} "${title}", which counts only the rows with ${where}. When the question means others too, work it out yourself: ${formula} of the rows that are meant, with GROUP BY, and ${field} in HAVING, in one query without ${name}.`)
+    return field === undefined ? [] : ofMap.filter(({ id, name, title }) => [id, name, title].some((one) => names.has(one.toLowerCase()))).map((number) => {
+      const { name, title, written: { formula, where } } = number
+      const other = sumWithoutToday(askable, number, askable.tables.filter(({ id }) => tables.some((one) => one.id === id)), field)
+      const how = other === null ? `work it out yourself: ${formula} of the rows that are meant, with GROUP BY, and ${field} in HAVING, in one query without ${name}.`
+        : `leave out ${other.without} and work it out yourself, in one query without ${name}: ${other.query}.`
+      return `${CHOSEN_BY} "${title}", which counts only the rows with ${where}. When the question means others too, ${how}`
+    })
   }))]
 }
 
