@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useNoStrayFiles } from '@/lib/stray-files'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '@/hooks/useTheme'
@@ -459,6 +460,7 @@ export default function App() {
   // Set by the session events effect: puts text back into a chat's message box (a send the cloud refused, WEB-05)
   const restoreInputRef = useRef<((sessionId: string, text: string) => void) | null>(null)
   // Set below, once the attachments of a draft can be kept: puts a message back that did not reach the server
+  const putFilesIntoRef = useRef<((sessionId: string, files: FileAttachment[]) => void) | null>(null)
   const takeBackSendsRef = useRef<((sessionId: string, sends: FailedSend[]) => void) | null>(null)
   // Sends that were under way when the connection dropped, by chat: the next copy from the server tells which arrived
   const failedSendsRef = useRef<Map<string, FailedSend[]>>(new Map())
@@ -1121,9 +1123,7 @@ export default function App() {
               if (taken.replyTo && !store.get(replyDraftsAtom)[sessionId]) {
                 store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, taken.replyTo!))
               }
-              if (taken.attachments.length > 0) {
-                window.dispatchEvent(new CustomEvent('craft:add-attachments', { detail: { sessionId, attachments: taken.attachments } }))
-              }
+              if (taken.attachments.length > 0) putFilesIntoRef.current?.(sessionId, taken.attachments)
             }
             break
           }
@@ -2009,14 +2009,31 @@ export default function App() {
     schedulePersistDraft(sessionId)
   }, [schedulePersistDraft])
 
+  /** Puts files into the message of a chat: into its box where it is on the screen, else beside what its draft has */
+  const putFilesInto = useCallback((sessionId: string, files: FileAttachment[]) => {
+    const event = new CustomEvent('craft:restore-attachments', { detail: { sessionId, attachments: files }, cancelable: true })
+    if (!window.dispatchEvent(event)) return
+    const existing = sessionDraftsRef.current.get(sessionId)
+    const attachments = [...(Array.isArray(existing?.attachments) ? existing.attachments : []), ...files.flatMap(file => toDraftRef(file) ?? [])]
+    if (attachments.length === 0) return
+    sessionDraftsRef.current.set(sessionId, { text: coerceInputText(existing?.text), attachments })
+    schedulePersistDraft(sessionId)
+  }, [schedulePersistDraft])
+  putFilesIntoRef.current = putFilesInto
+  useEffect(() => {
+    const attach = (e: Event) => {
+      const { sessionId, attachments } = (e as CustomEvent<{ sessionId: string; attachments: FileAttachment[] }>).detail
+      putFilesInto(sessionId, attachments)
+    }
+    window.addEventListener('craft:attach-to-chat', attach)
+    return () => window.removeEventListener('craft:attach-to-chat', attach)
+  }, [putFilesInto])
+  useNoStrayFiles()
+
   // Messages that did not reach the server: back into the box with their files and the message they answer
   takeBackSendsRef.current = (sessionId: string, sends: FailedSend[]) => {
     const files = sends.flatMap(send => send.attachments ?? [])
-    if (files.length > 0) {
-      // The chat on the screen adds them to its box and keeps them; another chat's draft is written here
-      const event = new CustomEvent('craft:restore-attachments', { detail: { sessionId, attachments: files }, cancelable: true })
-      if (window.dispatchEvent(event)) handleAttachmentsChange(sessionId, files)
-    }
+    if (files.length > 0) putFilesInto(sessionId, files)
     for (const send of sends) restoreInputRef.current?.(sessionId, send.text)
     const replyTo = sends.at(-1)?.replyTo
     if (replyTo && !store.get(replyDraftsAtom)[sessionId]) store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, replyTo))

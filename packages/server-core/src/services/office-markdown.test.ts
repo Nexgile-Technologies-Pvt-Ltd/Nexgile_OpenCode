@@ -5,7 +5,11 @@ import { join } from 'path'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import * as XLSX from 'xlsx'
 import { cell, p, row, run, table, wordFile } from '../../../file-readers/src/testing/word-file'
-import { filesInMail, isReadHere, officeToMarkdown, OfficeTextError, textOfFile } from './office-markdown'
+import { filesInMail as filesOfMail, isReadHere, officeToMarkdown as officeText, OfficeTextError, textOfFile as textOf } from './office-markdown'
+
+const officeToMarkdown = (path: string) => officeText(path, readFileSync(path))
+const textOfFile = (path: string) => textOf(path, readFileSync(path))
+const filesInMail = (path: string) => filesOfMail(path, readFileSync(path))
 
 const dir = mkdtempSync(join(tmpdir(), 'office-markdown-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))

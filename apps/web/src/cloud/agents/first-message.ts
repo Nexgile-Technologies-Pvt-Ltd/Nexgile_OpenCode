@@ -7,7 +7,8 @@
  * nothing of it is loaded then, and a command asks first (RUN-05), which the chat says above its box.
  */
 import { routes } from '@nexgile/app-ui/shared/routes'
-import { RPC_CHANNELS, toSend, toStore, type CloudRepositoryStatus } from '@nexgile/shared/protocol'
+import { notStoredBecause, RPC_CHANNELS, toSend, toStore, type CloudRepositoryStatus, type FileAttachment } from '@nexgile/shared/protocol'
+import type { StoredAttachment } from '@nexgile/core/types'
 import type { Workspace } from '@nexgile/platform-client'
 import { connectRunner } from '../../host/connection'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
@@ -51,6 +52,17 @@ interface FirstMessage {
 function mayUse(ws: Workspace, userId: string, repository: string | undefined): boolean {
   if (repository === undefined) return isPersonalWorkspace(ws, userId) && !!ws.cowork?.canRun && ws.repositories.length === 0
   return ws.myAccess === 'owner' && ws.repositories.some(one => !one.removed && one.fullName === repository)
+}
+
+/** Keeps the files in the chat. One that is refused ends the start with its name and the reason: the box still has the message, and no empty chat stays behind. */
+async function keepFiles(host: WebHost, sessionId: string, files: readonly FileAttachment[]): Promise<StoredAttachment[]> {
+  const answers = await Promise.allSettled(files.map(file => host.api.storeAttachment(sessionId, toStore(file))))
+  const at = answers.findIndex(({ status }) => status === 'rejected')
+  if (at < 0) return answers.flatMap(answer => (answer.status === 'fulfilled' ? [answer.value] : []))
+  await host.api.deleteSession(sessionId).catch(() => {})
+  const error = (answers[at] as PromiseRejectedResult).reason
+  const reason = notStoredBecause(error)
+  throw reason ? new ChatProblem({ key: 'cloud.start.files.refused', values: { name: files[at]!.name, reason } }) : error
 }
 
 export async function sendFirstMessage(args: FirstMessage): Promise<string> {
@@ -112,7 +124,7 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
     })
     signal.throwIfAborted()
     if (setup.isFullyConfigured) {
-      const kept = await Promise.all(attachments.map(one => host.api.storeAttachment(session.id, toStore(one))))
+      const kept = await keepFiles(host, session.id, attachments)
       signal.throwIfAborted()
       const sent = toSend(attachments, kept)
       args.onSession?.(host, session.id)

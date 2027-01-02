@@ -105,6 +105,8 @@ export interface LookedAtMessage extends MessageWords {
 const NOT_KEPT = '[left out: this message was not looked at, so it was not kept.]'
 /** Of a longer file only the beginning is looked at here. What an agent reads of it later is looked at then, all of it. */
 const MOST_OF_A_FILE = 2 * 1024 * 1024
+/** A text up to this size is looked at whole. */
+const MOST_OF_A_TEXT = 32 * 1024 * 1024
 
 /**
  * The message as the chat may keep it; null: there are no rules for it. `id`: the one that it gets. `isGiven`: a person or something outside of the workspace wrote
@@ -200,7 +202,7 @@ function textOf({ type, text, storedPath, markdownPath }: { type: string; text?:
   try {
     // A text that somebody gave is looked at whole: what a service changes in it takes its place
     const { size } = statSync(path)
-    const bytes = Buffer.alloc(type === 'text' ? size : Math.min(size, MOST_OF_A_FILE))
+    const bytes = Buffer.alloc(type === 'text' && size <= MOST_OF_A_TEXT ? size : Math.min(size, MOST_OF_A_FILE))
     const file = openSync(path, 'r')
     try {
       readSync(file, bytes, 0, bytes.length, 0)

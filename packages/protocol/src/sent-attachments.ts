@@ -31,3 +31,9 @@ export function toSend(files: readonly FileAttachment[], kept: readonly StoredAt
     stored: kept.map(({ resizedBase64: _, holdsContent: __, ...rest }) => rest),
   }
 }
+
+/** Why the server did not take a file, in its words; null for a failure that says nothing of the file, such as a lost connection. */
+export function notStoredBecause(error: unknown): string | null {
+  const [, reason] = /Failed to store attachment: (.+)$/s.exec(error instanceof Error ? error.message : String(error ?? '')) ?? []
+  return reason?.replace(/[.\s]+$/, '') || null
+}

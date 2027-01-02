@@ -1,11 +1,12 @@
 /**
  * LST (epic #2305 of #2293): what somebody puts into a message is often a file. One of more than 6 MB never arrived: the connection was closed, for every try again
  * too. Of a fax the agent saw the first page and nobody said that there are others, a drawing it did not see at all, and an email or a file of LibreOffice
- * was letters without sense. Nobody told it where a picture lies, so it could not put the logo into the project.
+ * was letters without sense. Nobody told it where a picture lies, so it could not put the logo into the project. A log of 14 MB was refused. A file that
+ * was dropped on the project chat opened in place of the page.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { fax } from '../../../packages/file-readers/src/testing/fax-file.ts'
 import { msgFile } from '../../../packages/file-readers/src/testing/message-file.ts'
 import { pricesFromOutlook } from '../../../packages/file-readers/src/testing/outlook-email.ts'
@@ -15,7 +16,7 @@ import { containerOf } from './support/killed-runner.ts'
 import { freshOwner } from './support/notifications.ts'
 import { newChat } from './support/screen.ts'
 import { en } from './support/session-checks.ts'
-import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
 
 const OLD_OFFICE = new URL('../../../packages/file-readers/src/__tests__/fixtures/old-office/', import.meta.url)
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#2040c0"/></svg>'
@@ -110,4 +111,126 @@ test('a file of 11 MB arrives, and the agent can read and use what it is given: 
     const attached = places(words, 'Files attached to it')[0]!.split(', ')
     expect(inWorkspace(attached.find((path) => path.endsWith('_rules.txt'))!).toString()).toBe('The ochre rules.')
   })
+})
+
+/** Holds back the parts of an upload until the test lets them go. */
+async function heldParts(page: Page): Promise<() => Promise<void>> {
+  let letGo!: () => void
+  const held = new Promise<void>((resolve) => { letGo = resolve })
+  const part = /\/objects\/[^/]+\/parts\/\d+/
+  await page.route(part, async (route) => {
+    await held
+    await route.continue()
+  })
+  return async () => {
+    letGo()
+    await page.unroute(part, () => {})
+  }
+}
+
+const box = (page: Page) => page.getByRole('textbox').last()
+const inBox = (page: Page, name: string) => page.getByRole('button', { name: `${en('common.remove')}: ${name}`, exact: true })
+/** Drops a file, as from the folder of a computer. Answers whether the page let the browser have it, which opens it in place of the page. */
+const drop = (page: Page, on: Locator, name: string, bytes: number) => on.evaluate((place, [name, bytes]) => {
+  const dataTransfer = new DataTransfer()
+  dataTransfer.items.add(new File(['order 4711 was paid\n'.repeat(Math.ceil(Number(bytes) / 20))], String(name), { type: 'text/plain' }))
+  const sent = ['dragenter', 'dragover', 'drop'].map((type) => place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true })))
+  return sent.at(-1)!
+}, [name, bytes] as const)
+
+test('a log that is too large for a message goes to the workspace in parts, into the chat it was chosen for, and waits there @slow', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
+  test.setTimeout(300_000)
+  allowFakeGithubFavicon(consoleGuard)
+  const got: string[] = []
+  const model = await scriptedModel((body): FakeTurn => {
+    if ((body as { tools?: unknown[] }).tools?.length) got.push(lastMessage(body).words)
+    return { content: 'I looked at it.' }
+  })
+  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard }, { name: 'files' })
+  const inRunner = (...command: string[]) => execFileSync('docker', ['exec', '-u', '10001:10001', containerOf(workspace.id), ...command]).toString().trim()
+  const given = async (words: string) => {
+    await expect.poll(() => got.find((one) => one.includes(words)), { timeout: 60_000 }).toBeDefined()
+    return got.find((one) => one.includes(words))!
+  }
+  const lies = (words: string, name: string) => words.split('\n').map((line) => /(\/\S*\.nexgile\/uploads\/[\w-]+\/[^\]\s]+)/.exec(line)?.[1]).find((path) => path?.endsWith(`/${name}`))!
+  const log = (name: string, bytes: number) => file(name, 'text/plain', 'order 4711 was paid\n'.repeat(Math.ceil(bytes / 20)))
+
+  const first = await newChat(page)
+  await test.step('while it is on its way a message does not go without it, and another chat can be looked at', async () => {
+    const letGo = await heldParts(page)
+    await page.locator('input[type=file]').last().setInputFiles([file('notes.txt', 'text/plain', 'The shop is slow since Monday.'), log('shop.log', 14_000_000)])
+    await box(page).fill('Why is the shop slow?')
+    await expect(inBox(page, 'notes.txt')).toBeVisible()
+    await box(page).press('Enter')
+    await expect(page.getByText(en('toast.attachmentOnTheWay'))).toBeVisible()
+    await expect(box(page)).toHaveText('Why is the shop slow?')
+    expect(await newChat(page)).not.toBe(first)
+    await expect(inBox(page, 'notes.txt')).toHaveCount(0)
+    await letGo()
+    await expect.poll(() => inRunner('sh', '-c', 'find / -path "*/.nexgile/uploads/*" -name shop.log -size +13000k 2>/dev/null'), { timeout: 60_000 }).not.toBe('')
+    await expect(inBox(page, 'shop.log')).toHaveCount(0)
+  })
+
+  await test.step('it is in the chat that it was chosen for, beside what was there, also after the page is loaded again', async () => {
+    await page.goBack()
+    for (const again of [false, true]) {
+      if (again) await page.reload()
+      await expect(inBox(page, 'notes.txt')).toBeVisible({ timeout: 60_000 })
+      await expect(inBox(page, 'shop.log')).toBeVisible()
+      await expect(box(page)).toHaveText('Why is the shop slow?')
+    }
+    await box(page).press('Enter')
+    const path = lies(await given('Why is the shop slow?'), 'shop.log')
+    expect(inRunner('wc', '-c', path)).toBe(`14000000 ${path}`)
+    expect(await given('Why is the shop slow?')).toContain('notes.txt')
+  })
+
+  await test.step('two files that are too much only together both arrive, and a second try after the answer needs nothing more', async () => {
+    await expect(page.getByText('I looked at it.').last()).toBeVisible({ timeout: 60_000 })
+    await page.locator('input[type=file]').last().setInputFiles([log('may.log', 8_000_000), log('june.log', 8_000_000)])
+    await box(page).fill('Compare both months')
+    await expect(inBox(page, 'june.log')).toBeVisible({ timeout: 60_000 })
+    await box(page).press('Enter')
+    const words = await given('Compare both months')
+    expect(words).toContain('may.log')
+    expect(inRunner('wc', '-c', lies(words, 'june.log'))).toContain('8000000 ')
+  })
+
+  await test.step('on the project chat a file is dropped, and stays with the words over another page and a reload', async () => {
+    await page.getByTestId('threads-panel-project').first().click()
+    const project = page.getByTestId('project-chat-input')
+    const files = page.getByTestId('project-chat-files').getByRole('listitem')
+    await project.fill('What happened in the night?')
+    expect(await drop(page, page.locator('main').first(), 'beside.log', 100)).toBe(false)
+    expect(await drop(page, project, 'night.log', 13_000_000)).toBe(false)
+    expect(await drop(page, project, 'small.log', 100)).toBe(false)
+    await expect(files).toHaveText(['night.log', 'small.log'], { timeout: 60_000 })
+    await newChat(page)
+    await page.goBack()
+    await expect(files).toHaveText(['night.log', 'small.log'])
+    await page.reload()
+    await expect(files).toHaveText(['night.log', 'small.log'], { timeout: 60_000 })
+    await expect(project).toHaveValue('What happened in the night?')
+    await project.press('Enter')
+    const words = await given('What happened in the night?')
+    expect(inRunner('wc', '-c', lies(words, 'night.log'))).toContain('13000000 ')
+    await expect(files).toHaveCount(0)
+  })
+})
+
+test('a first message with a file that cannot be read says which one and why, and goes without it @slow', async ({ page, org, scriptedModel, consoleGuard }) => {
+  test.setTimeout(300_000)
+  consoleGuard.allow?.(/storeAttachment/)
+  const model = await scriptedModel({ content: 'The terms are fine.' })
+  await shareModel(org, model)
+  await page.goto(`/o/${org.slug}/agents/open`)
+  const chat = page.locator('[data-direct-chat]')
+  await chat.getByRole('textbox').fill('What changed in the terms?')
+  await chat.locator('input[type=file]').setInputFiles([file('terms.doc', 'application/msword', Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(5000)])), file('notes.txt', 'text/plain', 'Ask Ada.')])
+  await chat.locator('button[type=submit]').click()
+  await expect(chat.getByRole('alert')).toContainText('terms.doc', { timeout: 180_000 })
+  await expect(chat.getByRole('alert')).toContainText('.docx')
+  await chat.getByRole('button', { name: en('cloud.start.files.remove', { name: 'terms.doc' }) }).click()
+  await chat.locator('button[type=submit]').click()
+  await expect(page.getByText('The terms are fine.').first()).toBeVisible({ timeout: 120_000 })
 })

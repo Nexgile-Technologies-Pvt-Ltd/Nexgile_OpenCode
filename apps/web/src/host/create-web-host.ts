@@ -36,7 +36,7 @@ import type { HostCapabilities } from '@/host/types'
 import { i18n } from '@nexgile/shared/i18n'
 import { createAvailability, type RunnerKind, type WebHostAvailability } from './availability'
 import { installCallCounter } from './call-counter'
-import { openFileDialogMethod, registerClientCapabilities, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type ClientCapabilityDeps, type PickedFile } from './client-capabilities'
+import { openFileDialogMethod, registerClientCapabilities, uploadLargeFileMethod, UPLOAD_TO_WORKSPACE, WEB_CLIENT_CAPABILITIES, type ClientCapabilityDeps, type PickedFile } from './client-capabilities'
 import type { WebCrashReporter } from './crash'
 import { hiddenMethod } from './hidden-methods'
 import { createProviderSignIns, type ProviderSignInDeps, type ProviderSignIns } from './sign-ins'
@@ -466,7 +466,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     inputSettingsMethods(),
     frameThemeMethods,
     dialogMethods(),
-    () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick) }),
+    () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick), uploadLargeFile: uploadLargeFileMethod(capabilityDeps) }),
     openUrlMethods,
     notifications.methods,
     badgeMethods(),

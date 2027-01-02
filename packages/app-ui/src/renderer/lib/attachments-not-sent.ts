@@ -1,4 +1,5 @@
 /** What a chat says about the attachments that the server did not store, so that the message went without them. */
+import { notStoredBecause } from '@nexgile/shared/protocol'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -6,9 +7,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 export function attachmentsNotSentText(names: readonly string[], errors: readonly unknown[], t: Translate): string {
   return names.map((name, at) => {
     const error = errors[at]
-    const reason = (error instanceof Error ? error.message : String(error ?? ''))
-      .replace(/^.*?Failed to store attachment: /s, '')
-      .replace(/[.\s]+$/, '')
+    const reason = notStoredBecause(error) ?? (error instanceof Error ? error.message : String(error ?? '')).replace(/[.\s]+$/, '')
     return reason ? t('chat.attachmentNotSentBecause', { name, reason }) : t('chat.attachmentNotSent', { name })
   }).join('\n')
 }

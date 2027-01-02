@@ -633,6 +633,8 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   setDefaultZoomLevel: { kind: 'hidden', reason: 'desktop-only', note: 'The browser\'s own zoom applies to the page.' },
   // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback (`source-oauth.ts`)
   performOAuth: BROWSER,
+  // A file for the box of a chat that is too large for one message (`uploadLargeFileMethod`)
+  uploadLargeFile: BROWSER,
   submitOAuthCode: BROWSER,
   revealSessionPopup: { kind: 'hidden', reason: 'desktop-only', note: 'Session pop-up windows of the desktop app.' },
   showBrowserPanelMenu: { kind: 'hidden', reason: 'replaced-by-cloud', note: 'The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab.' },

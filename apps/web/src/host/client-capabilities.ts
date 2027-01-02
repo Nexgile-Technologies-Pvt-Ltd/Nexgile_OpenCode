@@ -176,19 +176,12 @@ async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec, a
   }
 
   const limit = maxAttachmentBytes(deps.maxMessageBytes() ?? DEFAULT_MAX_MESSAGE_BYTES)
-  const large = deps.largeFiles?.()
   const paths: string[] = []
   for (const file of picked) {
     if (file.size > limit) {
-      if (large?.available() && typeof file.slice === 'function') {
-        if (file.size > WORKSPACE_UPLOAD_MAX_BYTES) {
-          page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: binarySize(WORKSPACE_UPLOAD_MAX_BYTES) }) })
-          continue
-        }
-        const path = await uploadWithNotice(file as PickedFile & { slice: NonNullable<PickedFile['slice']> }, large, { page, breadcrumb: crumb => deps.breadcrumb?.(crumb) })
-        if (path) paths.push(path)
-        continue
-      }
+      const path = await uploadInParts(deps, file)
+      if (path) paths.push(path)
+      if (path !== undefined) continue
       page.toast({ kind: 'error', message: i18n.t('web.host.fileTooLarge', { name: file.name, limit: formatAttachmentBytes(limit) }) })
       continue
     }
@@ -205,6 +198,20 @@ async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec, a
   }
   return { canceled: paths.length === 0, filePaths: paths }
 }
+
+/** A file that is too large for one message, in parts (WEB-14). Its path; null when it was not added, which a notice says; undefined where there is no such way. */
+async function uploadInParts(deps: Pick<ClientCapabilityDeps, 'page' | 'largeFiles' | 'breadcrumb'>, file: PickedFile): Promise<string | null | undefined> {
+  const large = deps.largeFiles?.()
+  if (!large?.available() || typeof file.slice !== 'function') return undefined
+  if (file.size > WORKSPACE_UPLOAD_MAX_BYTES) {
+    deps.page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: binarySize(WORKSPACE_UPLOAD_MAX_BYTES) }) })
+    return null
+  }
+  return uploadWithNotice(file as PickedFile & { slice: NonNullable<PickedFile['slice']> }, large, { page: deps.page, breadcrumb: crumb => deps.breadcrumb?.(crumb) })
+}
+
+/** For a file that somebody puts into the box of a chat. */
+export const uploadLargeFileMethod = (deps: ClientCapabilityDeps): NonNullable<ElectronAPI['uploadLargeFile']> => file => uploadInParts(deps, file)
 
 /** What a pick of files answers: Electron's OpenDialogReturnValue, with the runner's paths. */
 export interface PickedPaths {

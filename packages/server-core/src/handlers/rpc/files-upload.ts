@@ -16,7 +16,7 @@
  * their files by path, so nothing sweeps them. A project's Library copies the file and gives the
  * upload up (`projects/workspace-uploads.ts`).
  */
-import { mkdir as fsMkdir, realpath as fsRealpath, rm as fsRm, writeFile as fsWriteFile } from 'node:fs/promises'
+import { mkdir as fsMkdir, realpath as fsRealpath, rm as fsRm, stat as fsStat, writeFile as fsWriteFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { sanitizeAssetFilename, WORKSPACE_UPLOADS_DIR } from '@nexgile/shared/projects'
@@ -167,4 +167,20 @@ export async function addFileToFolder(input: unknown, options: { maxBytes: numbe
     }
   })
   return { path, bytes: bytes.length }
+}
+
+/**
+ * A file that lies in the uploads of this workspace already; null for every other place. A file that is too large for one message goes there in parts, and the
+ * message then names it.
+ */
+export async function uploadedFile(root: string, path: unknown): Promise<{ path: string; size: number } | null> {
+  if (typeof path !== 'string' || !isAbsolute(path)) return null
+  try {
+    const uploads = await fsRealpath(join(root, WORKSPACE_UPLOADS_DIR))
+    const real = await fsRealpath(path)
+    const info = await fsStat(real)
+    return real.startsWith(uploads + sep) && info.isFile() ? { path: real, size: info.size } : null
+  } catch {
+    return null
+  }
 }

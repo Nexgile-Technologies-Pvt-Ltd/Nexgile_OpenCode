@@ -18,6 +18,7 @@ import {
   CLIENT_SHOW_IN_FOLDER,
   confirmWithWindow,
   registerClientCapabilities,
+  uploadLargeFileMethod,
   WEB_CLIENT_CAPABILITIES,
   type ClientCapabilityDeps,
   type ConfirmDialogSpec,
@@ -303,6 +304,18 @@ describe('client:openFileDialog with large files (WEB-14)', () => {
     expect(sent).toEqual([])
     expect(page.toasts[0]!.message.startsWith('dataset.csv is larger than')).toBe(true)
     expect(page.toasts[0]!.message).toBe(en['web.host.fileTooLarge'].replace('{{name}}', 'dataset.csv').replace('{{limit}}', formatAttachmentBytes(maxAttachmentBytes(16 * 1024 * 1024))))
+  })
+
+  test('uploadLargeFile, for the box of a chat: its path, null with the words for one that is too large, undefined where there is no such way', async () => {
+    const of = (available: boolean) => {
+      const page = new FakePage()
+      return { page, upload: uploadLargeFileMethod({ page, ...withLarge(available) } as unknown as ClientCapabilityDeps) as unknown as (file: PickedFile) => Promise<string | null | undefined> }
+    }
+    const { page, upload } = of(true)
+    expect(await upload(largeFile('shop.log', 40 * MiB))).toBe('/work/.nexgile/uploads/l1/shop.log')
+    expect(await upload(largeFile('disk.img', 1025 * MiB))).toBeNull()
+    expect(page.toasts.at(-1)!.message).toBe(en['web.files.upload.tooLarge'].replace('{{name}}', 'disk.img').replace('{{limit}}', '1 GB'))
+    expect(await of(false).upload(largeFile('shop.log', 40 * MiB))).toBeUndefined()
   })
 
   test('a Library pick over its limits is refused whole before any byte, with the Library\'s own words', async () => {

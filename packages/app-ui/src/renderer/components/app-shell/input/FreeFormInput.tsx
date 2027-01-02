@@ -68,6 +68,7 @@ import type { LabelConfig } from '@nexgile/shared/labels'
 import { isConnectionLoss } from '@/lib/file-error'
 import { parseMentions } from '@/lib/mentions'
 import { isMac } from '@/lib/platform'
+import { filesOnTheWayAtom, withFilesOnTheWay } from '@/atoms/files-on-the-way'
 import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
 import { promptSuggestionsAtom, visiblePromptSuggestion, withoutPromptSuggestion } from '@/atoms/prompt-suggestions'
 import { QueuedMessages } from './QueuedMessages'
@@ -84,7 +85,7 @@ import { cn } from '@/lib/utils'
 import { coerceInputText } from '@/lib/input-text'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
-import { takeFile } from './take-file'
+import { fitsInMessage, isInMessage, kindOfPicked, takeFile } from './take-file'
 import { CoworkSpecsLine } from './CoworkSpecsLine'
 import { FolderTrustBanner } from './FolderTrustBanner'
 import { useCoworkSpecs } from '@/hooks/useCoworkSpecs'
@@ -522,6 +523,14 @@ export function FreeFormInput({
     }
   }, [t])
 
+  // A message that goes now would go without a file that is still being read or uploaded
+  const loadingCountRef = React.useRef(0)
+  const isEveryFileThere = React.useCallback((): boolean => {
+    if (loadingCountRef.current === 0) return true
+    toast.info(t('toast.attachmentOnTheWay'), { id: 'attachment-on-the-way', description: t('toast.attachmentOnTheWayDescription') })
+    return false
+  }, [t])
+
   /** Refuse a file that can never be sent, before reading it (reading a huge file can freeze the window). */
   const refuseUnsendableAttachment = React.useCallback((attachment: AttachmentSizeInput): boolean => {
     const problem = checkAttachmentSizes([attachment], maxMessageBytesRef.current)
@@ -626,7 +635,10 @@ export function FreeFormInput({
   }, [sessionId])
 
   const [isDraggingOver, setIsDraggingOver] = React.useState(false)
-  const [loadingCount, setLoadingCount] = React.useState(0)
+  const [readingCount, setReadingCount] = React.useState(0)
+  const setFilesOnTheWay = useSetAtom(filesOnTheWayAtom)
+  const loadingCount = readingCount + (useAtomValue(filesOnTheWayAtom)[sessionId ?? ''] ?? 0)
+  loadingCountRef.current = loadingCount
   const [sourceDropdownOpen, setSourceDropdownOpen] = React.useState(false)
   const [isFocused, setIsFocused] = React.useState(false)
   const [modelDropdownOpen, setModelDropdownOpen] = React.useState(false)
@@ -890,7 +902,7 @@ export function FreeFormInput({
       const { files } = e.detail
       if (!files || files.length === 0) return
 
-      setLoadingCount(prev => prev + files.length)
+      setReadingCount(prev => prev + files.length)
 
       // Pre-assign sequential names using ref to avoid race conditions
       let nextImageNum = getNextPastedNumber('image', attachmentsRef.current)
@@ -1201,18 +1213,49 @@ export function FreeFormInput({
   const processFileAttachment = async (file: File, overrideName?: string) => {
     if (hostComposer) {
       hostComposer.onFile(file)
-      setLoadingCount(prev => prev - 1)
+      setReadingCount(prev => prev - 1)
       return
     }
-    // The photo of a telephone that is too large for one message is made smaller instead of refused
-    const photo = await photoThatFits(file, maxAttachmentBytes(maxMessageBytesRef.current), { bytes: MAX_SENT_IMAGE_BYTES, side: 8000 })
-    await takeFile(photo, overrideName || photo.name, {
-      refuse: refuseUnsendableAttachment,
-      read: readFileAsAttachment,
-      add: attachment => setAttachments(prev => [...prev, attachment]),
-      unreadable: name => toast.error(t('toast.attachmentUnreadable', { name }), { description: t('toast.attachmentUnreadableDescription') }),
-    })
-    setLoadingCount(prev => prev - 1)
+    const add = (attachment: FileAttachment) => {
+      // at once: the next file of this pick asks what there is already
+      attachmentsRef.current = [...attachmentsRef.current, attachment]
+      setAttachments(prev => [...prev, attachment])
+    }
+    try {
+      // The photo of a telephone that is too large for one message is made smaller instead of refused
+      const photo = await photoThatFits(file, maxAttachmentBytes(maxMessageBytesRef.current), { bytes: MAX_SENT_IMAGE_BYTES, side: 8000 })
+      const name = overrideName || photo.name
+      if (!fitsInMessage(photo, attachmentsRef.current, maxMessageBytesRef.current) && await uploadFile(photo, name, add)) return
+      await takeFile(photo, name, {
+        refuse: refuseUnsendableAttachment,
+        read: readFileAsAttachment,
+        add,
+        unreadable: name => toast.error(t('toast.attachmentUnreadable', { name }), { description: t('toast.attachmentUnreadableDescription') }),
+      })
+    } finally {
+      setReadingCount(prev => prev - 1)
+    }
+  }
+
+  /** A file that is too large for the message goes to the workspace in parts, and the message names it. False where there is no such way. */
+  const uploadFile = async (file: File, name: string, add: (attachment: FileAttachment) => void): Promise<boolean> => {
+    if (!window.electronAPI?.uploadLargeFile) return false
+    const chat = sessionId ?? ''
+    setReadingCount(prev => prev - 1)
+    setFilesOnTheWay(files => withFilesOnTheWay(files, chat, 1))
+    try {
+      const path = await window.electronAPI.uploadLargeFile(file)
+      if (path) {
+        const attachment: FileAttachment = { ...kindOfPicked(file, name), path, name, size: file.size }
+        // It belongs to the chat that it was chosen for, also when another one is open by now
+        if (sessionId) window.dispatchEvent(new CustomEvent('craft:attach-to-chat', { detail: { sessionId, attachments: [attachment] } }))
+        else add(attachment)
+      }
+      return path !== undefined
+    } finally {
+      setFilesOnTheWay(files => withFilesOnTheWay(files, chat, -1))
+      setReadingCount(prev => prev + 1)
+    }
   }
 
   // File attachment handlers
@@ -1226,7 +1269,7 @@ export function FreeFormInput({
     if (!files || files.length === 0) return
 
     const fileList = Array.from(files)
-    setLoadingCount(prev => prev + fileList.length)
+    setReadingCount(prev => prev + fileList.length)
 
     for (const file of fileList) {
       await processFileAttachment(file)
@@ -1285,14 +1328,8 @@ export function FreeFormInput({
         }
         const base64 = btoa(binary)
 
-        let type: FileAttachment['type'] = 'unknown'
         const fileName = overrideName || file.name
-        if (typeOfPicked(file).startsWith('image/')) type = 'image'
-        else if (file.type === 'application/pdf') type = 'pdf'
-        else if (file.type.includes('text') || fileName.match(/\.(txt|md|json|js|ts|tsx|py|css|html)$/i)) type = 'text'
-        else if (file.type.includes('officedocument') || fileName.match(/\.(docx?|xlsx?|pptx?)$/i)) type = 'office'
-
-        const mimeType = typeOfPicked(file) || 'application/octet-stream'
+        const { type, mimeType } = kindOfPicked(file, fileName)
 
         // For text files, decode the ArrayBuffer as UTF-8 text
         let text: string | undefined
@@ -1341,7 +1378,7 @@ export function FreeFormInput({
     // We have files to process - prevent default text paste behavior
     e.preventDefault()
 
-    setLoadingCount(prev => prev + files.length)
+    setReadingCount(prev => prev + files.length)
 
     // Pre-assign sequential names using ref to avoid race conditions
     let nextImageNum = getNextPastedNumber('image', attachmentsRef.current)
@@ -1410,7 +1447,7 @@ export function FreeFormInput({
     if (disabled) return
 
     const files = Array.from(e.dataTransfer.files)
-    setLoadingCount(files.length)
+    setReadingCount(prev => prev + files.length)
 
     for (const file of files) {
       await processFileAttachment(file)
@@ -1438,8 +1475,10 @@ export function FreeFormInput({
     // Tutorial may disable sending to guide user through specific steps
     if (disableSend) return false
 
+    if (!isEveryFileThere()) return false
+
     // Too much to send in one message: say so and keep the draft (the send would drop the connection)
-    const sizeProblem = checkAttachmentSizes(attachments, maxMessageBytesRef.current)
+    const sizeProblem = checkAttachmentSizes(attachments.filter(isInMessage), maxMessageBytesRef.current)
     if (sizeProblem) {
       showAttachmentSizeProblem(sizeProblem)
       return false
@@ -1620,7 +1659,8 @@ export function FreeFormInput({
     if (!sessionId || (!text && attachments.length === 0) || disabled || disableSend) return false
     // Commands act at once (they open cards or run before the agent): send them as Enter does
     if (text.startsWith('/')) return submitMessage()
-    const sizeProblem = checkAttachmentSizes(attachments, maxMessageBytesRef.current)
+    if (!isEveryFileThere()) return false
+    const sizeProblem = checkAttachmentSizes(attachments.filter(isInMessage), maxMessageBytesRef.current)
     if (sizeProblem) {
       showAttachmentSizeProblem(sizeProblem)
       return false

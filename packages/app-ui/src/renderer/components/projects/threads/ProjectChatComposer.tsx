@@ -46,11 +46,11 @@ import { listenForInserts, withInserted, type ComposerInserts } from './composer
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
-import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
+import type { FileAttachment, LoadedSkill, LoadedSource } from '../../../../shared/types'
 import { ownUseOfHost, useRoleAllows } from '@/host'
 import { NoStartRight } from '@/components/NoStartRight'
 import { askedByRules, MessageRuleBeforeSend } from '@/components/app-shell/input/structured/MessageRuleRequest'
-import type { AboutRules } from '@nexgile/shared/protocol'
+import { DEFAULT_MAX_MESSAGE_BYTES, maxAttachmentBytes, type AboutRules } from '@nexgile/shared/protocol'
 
 const NO_SKILLS: LoadedSkill[] = []
 
@@ -65,6 +65,9 @@ function readAsBase64(file: File): Promise<string> {
     reader.readAsDataURL(file)
   })
 }
+
+/** A file of the box as a draft keeps it: by its place. */
+const draftFile = (path: string): FileAttachment => ({ type: 'unknown', path, name: attachedFileName(path), mimeType: '', size: 0 })
 
 export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, isThreadWorking, onStop, onSent, replyKey, browserDockId, coordinatorSessionId, isFirst }: {
   workspaceId: string
@@ -110,24 +113,52 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const getDraft = app?.getDraft
   const keepDraft = app?.onInputChange
   const [text, showText] = useState(() => (replyKey && getDraft?.(replyKey)) || '')
-  const [files, setFiles] = useState<string[]>([])
+  const getDraftFiles = app?.getDraftAttachmentRefs
+  const keepDraftFiles = app?.onAttachmentsChange
+  const [files, showFiles] = useState<string[]>(() => (replyKey && getDraftFiles?.(replyKey).map(ref => ref.path)) || [])
   const [shownKey, setShownKey] = useState(replyKey)
   if (shownKey !== replyKey) {
     // The same box, another project: its own words, never the ones of the project before
     setShownKey(replyKey)
     showText((replyKey && getDraft?.(replyKey)) || '')
-    setFiles([])
+    showFiles((replyKey && getDraftFiles?.(replyKey).map(ref => ref.path)) || [])
   }
   const setText = (value: string) => {
     showText(value)
     if (replyKey) keepDraft?.(replyKey, value)
   }
+  // The files are kept with the words: both are there again after another page, another project and a reload
+  const filesRef = useRef(files)
+  filesRef.current = files
+  const setFiles = (change: (current: string[]) => string[]) => {
+    filesRef.current = change(filesRef.current)
+    showFiles(filesRef.current)
+    if (replyKey) keepDraftFiles?.(replyKey, filesRef.current.map(draftFile))
+  }
+  const addFiles = (paths: string[]) => setFiles(current => [...current, ...paths.filter(p => !current.includes(p))])
+  /** Which project's box is on the screen: a large file arrives minutes after it was chosen, and goes to the box it was chosen for. */
+  const shownBox = useRef<string | null | undefined>(null)
+  useLayoutEffect(() => {
+    shownBox.current = replyKey
+    return () => { shownBox.current = null }
+  }, [replyKey])
+  const addFilesTo = useRef<(key: string | undefined, paths: string[]) => void>(() => {})
+  useEffect(() => {
+    addFilesTo.current = (key, paths) => {
+      if (paths.length === 0) return
+      if (shownBox.current === key) addFiles(paths)
+      else if (key) window.dispatchEvent(new CustomEvent('craft:attach-to-chat', { detail: { sessionId: key, attachments: paths.map(draftFile) } }))
+    }
+  })
   // After a reload the drafts come a moment after the screen
   useEffect(() => {
-    const loaded = () => showText(current => current || (replyKey && getDraft?.(replyKey)) || '')
+    const loaded = () => {
+      showText(current => current || (replyKey && getDraft?.(replyKey)) || '')
+      showFiles(current => (current.length > 0 || !replyKey ? current : getDraftFiles?.(replyKey).map(ref => ref.path) ?? current))
+    }
     window.addEventListener(DRAFTS_LOADED_EVENT, loaded)
     return () => window.removeEventListener(DRAFTS_LOADED_EVENT, loaded)
-  }, [getDraft, replyKey])
+  }, [getDraft, getDraftFiles, replyKey])
   const [commandIndex, setCommandIndex] = useState(0)
   const [commandsDismissed, setCommandsDismissed] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -221,47 +252,68 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   }
   const attach = async () => {
     try {
-      const picked = await window.electronAPI.openFileDialog()
-      if (picked.length > 0) setFiles(current => [...current, ...picked.filter(p => !current.includes(p))])
+      addFilesTo.current(replyKey, await window.electronAPI.openFileDialog())
     } catch (err) {
       toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
   }
   /** Files without a path of their own are saved in the project, so the coordinator can read them. */
   const attachContents = async (contents: ReadonlyArray<{ name: string; base64: string }>) => {
-    const paths: string[] = []
     for (const { name, base64 } of contents) {
       try {
-        paths.push(await window.electronAPI.threads.savePastedFile(workspaceId, projectSlug, name, base64))
+        addFilesTo.current(replyKey, [await window.electronAPI.threads.savePastedFile(workspaceId, projectSlug, name, base64)])
       } catch (err) {
         toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
       }
     }
-    if (paths.length > 0) setFiles(current => [...current, ...paths.filter(p => !current.includes(p))])
   }
-  // A pasted file is attached, as in a chat: one copied in the file manager by its own path, a
+  // A pasted or dropped file is attached, as in a chat: one copied in the file manager by its own path, a
   // screenshot (no path) saved in the project first. Text pastes go in as usual.
-  const pasteFiles = async (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+  const takeFiles = async (given: readonly File[]) => {
+    let image = 1
+    for (const file of given) {
+      try {
+        const path = await pathOf(file, () => `pasted-image-${image++}.${file.type.split('/')[1] || 'png'}`)
+        // each one when it is there: the next may take minutes
+        if (path) addFilesTo.current(replyKey, [path])
+      } catch (err) {
+        toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
+      }
+    }
+  }
+  const pathOf = async (file: File, pictureName: () => string): Promise<string | null> => {
+    const own = window.electronAPI.getFilePath(file)
+    if (own) return own
+    // one that is too large for a message goes in parts, and a notice says how far it is
+    if (file.size > maxAttachmentBytes(DEFAULT_MAX_MESSAGE_BYTES)) {
+      const path = await window.electronAPI.uploadLargeFile?.(file)
+      if (path !== undefined) return path
+    }
+    const generic = !file.name || file.name === 'image.png' || file.name === 'image.jpg' || file.name === 'blob'
+    return window.electronAPI.threads.savePastedFile(workspaceId, projectSlug, generic ? pictureName() : file.name, await readAsBase64(file))
+  }
+  const pasteFiles = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = copiedFiles(event.clipboardData)
     if (pasted.length === 0 || locked) return
     event.preventDefault()
-    let image = 1
-    const paths: string[] = []
-    for (const file of pasted) {
-      try {
-        const own = window.electronAPI.getFilePath(file)
-        if (own) {
-          paths.push(own)
-          continue
-        }
-        const generic = !file.name || file.name === 'image.png' || file.name === 'image.jpg' || file.name === 'blob'
-        const name = generic ? `pasted-image-${image++}.${file.type.split('/')[1] || 'png'}` : file.name
-        paths.push(await window.electronAPI.threads.savePastedFile(workspaceId, projectSlug, name, await readAsBase64(file)))
-      } catch (err) {
-        toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
-      }
-    }
-    if (paths.length > 0) setFiles(current => [...current, ...paths.filter(p => !current.includes(p))])
+    void takeFiles(pasted)
+  }
+  const [isDraggingOver, setIsDraggingOver] = useState(false)
+  const dragFiles = {
+    onDragOver: (event: React.DragEvent) => {
+      if (locked || !event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      setIsDraggingOver(true)
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDraggingOver(false)
+    },
+    onDrop: (event: React.DragEvent) => {
+      setIsDraggingOver(false)
+      if (locked || !event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      void takeFiles([...event.dataTransfer.files])
+    },
   }
   // A refused send: back into its own workstream's box, whichever is on the screen by then
   type PutBack = (key: string | undefined, message: string, sent: string[], reply: typeof replyTo) => void
@@ -272,6 +324,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       if (reply && key) setReplyDrafts(drafts => (drafts[key] ? drafts : withReplyDraft(drafts, key, reply)))
       if (key !== replyKey) {
         if (key) keepDraft?.(key, before(getDraft?.(key) ?? ''))
+        addFilesTo.current(key, sent)
         return
       }
       // At once: a key typed before React got to it would otherwise write its own text over the message
@@ -314,7 +367,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     const sentFiles = files
     const reply = replyTo
     setText('')
-    setFiles([])
+    setFiles(() => [])
     setCommandsDismissed(false)
     if (reply) cancelReply()
     setAskedBy(null)
@@ -395,6 +448,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       ref={formRef}
       className="relative space-y-1.5"
       onSubmit={(event) => { event.preventDefault(); void send() }}
+      {...dragFiles}
       data-testid="project-chat-composer"
       data-print-hide=""
     >
@@ -436,6 +490,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           project's folder and the coordinator's profile and effort on the row under it. While the
           coordinator answers and the box is empty, Send is Stop. */}
       <ComposerCard
+        className={cn(isDraggingOver && 'rounded-2xl ring-2 ring-focus')}
         leading={<ComposerAttachButton label={t('threads.chat.attachFiles')} onClick={() => void attach()} disabled={locked} testId="project-chat-attach" />}
         trailing={
           <SendButton
@@ -515,7 +570,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           onChange={(event) => change(typed(event), event.target.selectionStart ?? event.target.value.length)}
           spellCheck={spellCheck}
           onKeyDown={onKeyDown}
-          onPaste={(event) => void pasteFiles(event)}
+          onPaste={pasteFiles}
           placeholder={runningElsewhere ? t('threads.windows.placeholder') : paused ? t('threads.pause.placeholder') : t('threads.chat.placeholder')}
           aria-label={t('threads.chat.placeholder')}
           disabled={locked}

@@ -199,8 +199,13 @@ It says why:
 
 While a notice with **Retry** is up, the screen that asked for the files waits; closing the notice leaves that file out.
 
-A chat's own attachments (the paperclip or a drop in a chat's message box) keep the desktop app's limit and do not go
-through storage. To give a chat a larger file, add it to the project's Library or the workspace and name it in the message.
+**A file in a chat** (the paperclip, a drop or a paste in a message box) goes with the message up to 11.7 MB. A larger one, or one that is too much
+together with the others of the message, goes this same way, with the same notice and up to the same limit, and the message names it. It then lies in
+the workspace like any upload. A message that is sent before such a file has arrived would go without it, so it waits in the box and the app says so.
+The file goes to the chat that it was chosen for, also when you look at another chat meanwhile. Where uploads are switched off, and in the desktop app,
+a larger file is refused with its size. In a first message, which also starts a workspace, the limit for a message counts.
+
+A file that is dropped beside a message box is not taken. It does not open in place of the page.
 
 **A download** shows "Preparing the download…" while the runner copies the file to storage; the browser's own download then
 saves it to disk without the page holding it in memory. A file over 2 GiB is refused before anything is copied. A text or

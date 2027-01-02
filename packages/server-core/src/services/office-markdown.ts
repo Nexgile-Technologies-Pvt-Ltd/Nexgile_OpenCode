@@ -7,7 +7,6 @@
  * number of its file, which is not its place once slides were moved. The agent then answers with the wrong amount or
  * the wrong slide and nothing says so. The readers of `@nexgile/file-readers` also say what was struck, changed, hidden or remarked, and where the arrows of a drawing go.
  */
-import { readFile } from 'fs/promises'
 import { extname } from 'path'
 import * as XLSX from 'xlsx'
 import { xlsxToMarkdown } from '@nexgile/shared/artifact-types/sheet'
@@ -83,11 +82,11 @@ const isOffice = (name: string): boolean => endingOf(name) in OFFICE || endingOf
 export const isReadHere = (name: string): boolean => isOffice(name) || endingOf(name) in ALSO
 
 /** The text of a file for the agent. Null: it is none of Office's, and cannot be read here. Throws `OfficeTextError` for one of Office's, and for one with a password. */
-export async function textOfFile(filePath: string): Promise<string | null> {
+export async function textOfFile(name: string, bytes: Uint8Array): Promise<string | null> {
   try {
-    return await officeToMarkdown(filePath)
+    return await officeToMarkdown(name, bytes)
   } catch (error) {
-    if (isOffice(filePath) || (error instanceof OfficeTextError && [LOCKED, RIGHTS].includes(error.message))) throw error
+    if (isOffice(name) || (error instanceof OfficeTextError && [LOCKED, RIGHTS].includes(error.message))) throw error
     return null
   }
 }
@@ -96,11 +95,10 @@ const LOCKED = 'it is protected with a password'
 const RIGHTS = "it is protected by your company's rights management"
 
 /** The text of an Office file, or of another of `ALSO`. Throws `OfficeTextError` when it cannot be read. */
-export async function officeToMarkdown(filePath: string): Promise<string> {
-  const ext = endingOf(filePath)
+export async function officeToMarkdown(name: string, bytes: Uint8Array): Promise<string> {
+  const ext = endingOf(name)
   const older = OLDER[ext]
   if (older) throw new OfficeTextError(`${older.app}'s older format (${ext}) cannot be read, save it as ${older.saveAs} and attach it again`)
-  const bytes = await readFile(filePath)
   const text = await converted(ext, bytes).catch((error: unknown) => {
     const reason = error instanceof Error ? `${error.name} ${error.message}` : String(error)
     throw new OfficeTextError(/rights_protected/.test(reason) ? RIGHTS : /password|encrypt/i.test(reason) ? LOCKED : 'it is damaged, or not the kind of file its name says')
@@ -109,7 +107,7 @@ export async function officeToMarkdown(filePath: string): Promise<string> {
   return forTheAgent(text.normalize('NFC')).trim() || withoutText(bytes)
 }
 
-async function converted(ext: string, bytes: Buffer): Promise<string> {
+async function converted(ext: string, bytes: Uint8Array): Promise<string> {
   // also a workbook that is only protected against changes, which Excel opens without asking
   const opened = ext in OFFICE ? (await import('@nexgile/file-readers/office-lock')).openOffice(bytes, null) : bytes
   return (OFFICE[ext] ?? ALSO[ext] ?? deck)(opened)
@@ -123,7 +121,7 @@ function forTheAgent(text: string): string {
 }
 
 /** An empty template, or a letter that is a picture: nothing is wrong with it, and the agent is told what there is instead. */
-function withoutText(bytes: Buffer): string {
+function withoutText(bytes: Uint8Array): string {
   let pictures: string[] = []
   try {
     pictures = new ZipParts(bytes).names.filter(name => /(?:^|\/)(?:media|Pictures)\/[^/]+$/.test(name))
@@ -139,7 +137,7 @@ const MAIL_FILES_MAX = 50
 const attachedToMail = async (): Promise<AttachmentRules> => ({ typeOf: () => 'file', max: MAIL_FILES_MAX, picturesShown: (await import('@nexgile/file-readers/message-pictures')).picturesShown })
 
 /** What somebody attached to an email, and the pictures in it; none of another file. */
-export async function filesInMail(filePath: string): Promise<AttachedFile[]> {
-  const type = { '.eml': 'message/rfc822', '.msg': 'application/vnd.ms-outlook' }[endingOf(filePath)] as MessageContentType | undefined
-  return type ? (await import('@nexgile/file-readers/message-parts')).attachedFiles(await readFile(filePath), type, await attachedToMail()) : []
+export async function filesInMail(name: string, bytes: Uint8Array): Promise<AttachedFile[]> {
+  const type = { '.eml': 'message/rfc822', '.msg': 'application/vnd.ms-outlook' }[endingOf(name)] as MessageContentType | undefined
+  return type ? (await import('@nexgile/file-readers/message-parts')).attachedFiles(bytes, type, await attachedToMail()) : []
 }

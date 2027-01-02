@@ -1,11 +1,11 @@
 import { writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
-import { extname, isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
+import { basename, extname, isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
 import { randomUUID } from 'crypto'
 import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult, type FileStat, type OpenFileDialogOptions } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
-import { getMimeType, readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
+import { getFileType, getMimeType, readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
 import { getSessionAttachmentsPath, validateSessionId } from '@nexgile/shared/sessions'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
@@ -25,7 +25,10 @@ import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
 import { cardAsRead, chatOfCard, keyIn } from '../../sessions/own-answers'
-import { addFileToFolder, writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
+import { addFileToFolder, uploadedFile, writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
+
+/** A picture, an Office file or an email that was uploaded in parts is read for the agent up to this size. A larger one it gets as a file. */
+const READ_OF_AN_UPLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.EXISTS,
@@ -244,11 +247,18 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   // NOT exposed to agent code — no equivalent MCP tool. Kept separate from readFileAttachment
   // on purpose to preserve the agent-facing read's narrow trust boundary.
   const USER_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
-  server.handle(RPC_CHANNELS.file.READ_USER_ATTACHMENT, async (_ctx, path: string) => {
+  server.handle(RPC_CHANNELS.file.READ_USER_ATTACHMENT, async (ctx, path: string) => {
     try {
       if (!path || typeof path !== 'string' || !isAbsolute(path)) return null
       const info = await stat(path).catch(() => null)
       if (!info || !info.isFile()) return null
+      const workspaceId = ctx.workspaceId ?? (ctx.webContentsId === null ? null : deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId))
+      const root = workspaceId ? getWorkspaceByNameOrId(workspaceId)?.rootPath : undefined
+      if (root && await uploadedFile(root, path)) {
+        // Uploaded in parts: it lies here already, and may be too large for an answer
+        const name = basename(path)
+        return { type: getFileType(name), path, name, mimeType: getMimeType(name), size: info.size } satisfies FileAttachment
+      }
       if (info.size > USER_ATTACHMENT_MAX_BYTES) {
         deps.platform.logger.warn(`[readUserAttachment] file exceeds ${USER_ATTACHMENT_MAX_BYTES} bytes, skipping: ${path}`)
         return null
@@ -335,13 +345,25 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       let originalPath: string | undefined
       let inside: string[] | undefined
 
+      // One that is too large for a message was uploaded in parts before. It stays where it lies, and only what has to be read of it is read.
+      const uploaded = attachment.base64 === undefined && attachment.text === undefined ? await uploadedFile(workspaceRootPath, attachment.path) : null
+      const isRead = attachment.type === 'image' || attachment.type === 'office' || isReadHere(safeName)
+      /** What is in the file, as it was given. */
+      const given = attachment.base64 ? Buffer.from(attachment.base64, 'base64')
+        : uploaded && isRead && uploaded.size <= READ_OF_AN_UPLOAD_MAX_BYTES ? (await readAllowedFile(uploaded.path, [workspaceRootPath])).bytes
+          : null
+      if (uploaded) {
+        storedPath = uploaded.path
+        finalSize = uploaded.size
+        if (!given && finalType === 'image') finalType = 'unknown'
+      }
+
       // 1. Save the file (with image validation and resizing)
-      if (attachment.base64) {
-        // Images, PDFs, Office files - decode from base64
-        const given: Buffer = Buffer.from(attachment.base64, 'base64')
+      if (given) {
+        // Images, PDFs, Office files
         let decoded = given
         // Validate decoded size matches expected (allow small variance for encoding overhead)
-        if (Math.abs(decoded.length - attachment.size) > 100) {
+        if (!uploaded && Math.abs(decoded.length - attachment.size) > 100) {
           throw new Error(`Attachment corrupted: size mismatch (expected ${attachment.size}, got ${decoded.length})`)
         }
 
@@ -451,13 +473,15 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
           finalMimeType = shownKindOf(decoded) ?? finalMimeType
           finalSize = decoded.length
           resizedBase64 = decoded.toString('base64')
-          originalPath = join(attachmentsDir, `${id}_original_${safeName}`)
+          originalPath = uploaded?.path ?? join(attachmentsDir, `${id}_original_${safeName}`)
           const stem = safeName.replace(/\.[^.]+$/, '')
           const ending = getMimeType(safeName) === finalMimeType ? extname(safeName) : `.${finalMimeType === 'image/jpeg' ? 'jpg' : finalMimeType.slice('image/'.length)}`
           storedFileName = `${id}_${stem}${ending}`
           storedPath = join(attachmentsDir, storedFileName)
-          await writeFile(originalPath, given)
-          filesToCleanup.push(originalPath)
+          if (!uploaded) {
+            await writeFile(originalPath, given)
+            filesToCleanup.push(originalPath)
+          }
           for (const [at, page] of (shown?.morePages ?? []).entries()) {
             const pagePath = join(attachmentsDir, `${id}_${stem}-page-${at + 2}.png`)
             await writeFile(pagePath, page)
@@ -465,13 +489,15 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
             ;(inside ??= []).push(pagePath)
           }
         }
-        await writeFile(storedPath, decoded)
-        filesToCleanup.push(storedPath)
+        if (storedPath !== uploaded?.path) {
+          await writeFile(storedPath, decoded)
+          filesToCleanup.push(storedPath)
+        }
       } else if (attachment.text) {
         // Text files - save as UTF-8
         await writeFile(storedPath, attachment.text, 'utf-8')
         filesToCleanup.push(storedPath)
-      } else {
+      } else if (!uploaded) {
         throw new Error('Attachment has no content (neither base64 nor text)')
       }
 
@@ -497,9 +523,10 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
       // 3. The text of what a model cannot read itself: Office files, emails, rich text, files of LibreOffice, drawings
       let markdownPath: string | undefined
-      if (attachment.type === 'office' || isReadHere(safeName)) {
+      const bytes = given ?? (attachment.text === undefined ? null : Buffer.from(attachment.text))
+      if (bytes && (attachment.type === 'office' || isReadHere(safeName))) {
         try {
-          const markdown = await textOfFile(storedPath)
+          const markdown = await textOfFile(safeName, bytes)
           if (markdown !== null) {
             markdownPath = join(attachmentsDir, `${id}_${safeName}.md`)
             await writeFile(markdownPath, markdown, 'utf-8')
@@ -513,9 +540,9 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
           throw convertError
         }
         if (markdownPath) {
-          for (const [at, { name, bytes }] of (await filesInMail(storedPath)).entries()) {
+          for (const [at, { name, bytes: attached }] of (await filesInMail(safeName, bytes)).entries()) {
             const path = join(attachmentsDir, `${id}_attached-${at + 1}_${sanitizeFilename(name)}`)
-            await writeFile(path, bytes)
+            await writeFile(path, attached)
             filesToCleanup.push(path)
             ;(inside ??= []).push(path)
           }
