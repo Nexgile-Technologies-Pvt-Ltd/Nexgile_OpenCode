@@ -563,13 +563,13 @@ hundreds of files of its own is better asked for from a file of its area.
 
 Each part of a page asks for its own answer, and one that comes late would push down what
 stands below it: the button that somebody is about to press would be somewhere else. In
-Studio, in Specs and in the Console, what comes together with a part that waits and stands below it
-is therefore not seen yet, for two seconds at the most and until the person does something
+Studio, in Specs, in the Console and on an open entry of the company map, what comes together with a part that
+waits and stands below it is therefore not seen yet, for two seconds at the most and until the person does something
 (`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
 A part that shows with a switch has nothing in its place before the switches have come: give
 that place `data-answer-waits` while `useFlagOffByDefault` says `wait`, and the same while nobody knows yet
-whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts` and the
-Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
+whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts`,
+`company-map-jumps.e2e.ts` and the Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
 that nothing moves. [What jumps](../apps/web/e2e/README.md#what-jumps) tells it for any other page.
 
 What opens over or beside a page with a press (the connections of a project, a work
