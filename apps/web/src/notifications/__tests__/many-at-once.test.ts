@@ -1,27 +1,33 @@
 import { describe, expect, test } from 'bun:test'
-import { ALL_TOGETHER, COUNT_EVERY_MS, DESKTOP_AT_ONCE, DESKTOP_WITHIN_MS, DesktopPile, NoticePile, NOTICES_AT_ONCE, ReadTogether, type NoticeOptions, type Toasts } from '../many-at-once'
+import { ALL_TOGETHER, COUNT_EVERY_MS, DESKTOP_AT_ONCE, DESKTOP_WITHIN_MS, DesktopPile, GATHER_MS, NoticePile, NOTICES_AT_ONCE, ReadTogether, type NoticeOptions, type Toasts } from '../many-at-once'
 import { READ_IDS_PER_CALL } from '../inbox-store'
 
-/** The page's notices as sonner keeps them: a second one with the same id takes the place of the first. */
-function page() {
+/**
+ * The page's notices as sonner keeps them: a second one with the same id takes the place of the first. `isOneMoment`: what is shown until `wait` came in the
+ * same moment; otherwise each came by itself.
+ */
+function page({ isOneMoment = false } = {}) {
   const lies = new Map<string, { title: string; options: NoticeOptions }>()
   let drawn = 0
+  let most = 0
   const toasts = Object.assign(
     (title: string, options: NoticeOptions) => {
       drawn++
       lies.set(options.id, { title, options })
+      most = Math.max(most, lies.size)
     },
     { dismiss: (id: string) => lies.delete(id), getToasts: () => [...lies.keys()].map((id) => ({ id })) },
   ) satisfies Toasts
   let later: (() => void)[] = []
   const pile = new NoticePile({
     together: (count) => ({ title: `${count} unread`, action: { label: 'View', onClick: () => {} } }),
-    setTimeout: (work) => later.push(work),
+    setTimeout: (work, ms) => (ms === GATHER_MS && !isOneMoment ? work() : later.push(work)),
   })
   return {
     pile,
     lies,
     drawn: () => drawn,
+    most: () => most,
     done: (id: string) => pile.show(toasts, `Done ${id}`, { id }, false),
     asks: (id: string) => pile.show(toasts, `Asks ${id}`, { id }, true),
     close: (id: string) => lies.delete(id),
@@ -69,6 +75,31 @@ describe('the notices of many notifications', () => {
     expect(most).toBe(NOTICES_AT_ONCE)
     expect(drawn()).toBeLessThan(20)
     expect(says().sort()).toEqual(['998 unread', 'Asks q800', 'Asks q900'])
+  })
+
+  test('of a hundred that came in one moment the library gets three: one that it has not drawn yet it cannot take away', () => {
+    const { done, asks, pile, drawn, most, wait, says } = page({ isOneMoment: true })
+    for (let at = 0; at < 100; at++) (at % 2 === 0 ? asks : done)(String(at))
+    pile.count(130)
+    expect(drawn()).toBe(0)
+    wait()
+    expect(says()).toEqual(['130 unread', 'Asks 96', 'Asks 98'])
+    expect([drawn(), most()]).toEqual([3, 3])
+    // and the next moment takes the place of the one before
+    for (const id of ['x', 'y', 'z']) asks(id)
+    done('n')
+    wait()
+    expect(says()).toEqual(['130 unread', 'Asks y', 'Asks z'])
+  })
+
+  test('two that came in one moment have a notice each, and the same one twice has one', () => {
+    const { done, asks, says, wait, drawn } = page({ isOneMoment: true })
+    done('a')
+    asks('b')
+    done('a')
+    wait()
+    expect(says()).toEqual(['Done a', 'Asks b'])
+    expect(drawn()).toBe(2)
   })
 
   test('what waits for the person stays beside the one for all, and comes beside it', () => {

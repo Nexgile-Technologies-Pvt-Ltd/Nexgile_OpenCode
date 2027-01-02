@@ -9,7 +9,8 @@
  *   where they belong.
  * - What the person reads or archives on one device is told to their streams too (`<userId>:read`): each sends the new `event: unread`.
  * - A stream starts with `retry: 5000` and the unread count; with `Last-Event-ID` it first sends up to 100 newer rows. The first count carries
- *   where the stream starts as its `id:`, so a page that was sent nothing yet is told what came while its line was dead, too.
+ *   where the stream starts as its `id:`, so a page that was sent nothing yet is told what came while its line was dead, too. Of more than 100 it
+ *   sends the first ones and then `event: resync`, so the page reads its lists anew, and goes on from the newest.
  *   A comment line every 25 s keeps proxies from closing it.
  * - The listener is checked every second (a `ping:` NOTIFY of its own). When it is lost (a ping missing for 2 s) or
  *   comes back (PostgreSQL connection replaced), every stream gets `event: resync` and, until the listener works
@@ -194,7 +195,7 @@ export class NotificationStreams {
     if (sub.closed) return body
     sub.send(`retry: ${STREAM_RETRY_MS}\n\n`)
     comment = setInterval(() => sub.send(': keep-alive\n\n'), this.commentMs)
-    if (resumeFrom) this.enqueue(sub, () => this.catchUp(sub))
+    if (resumeFrom) this.enqueue(sub, () => this.goOn(sub))
     else this.enqueue(sub, () => this.sendUnread(sub, start ?? BEFORE_ALL))
     return body
   }
@@ -334,7 +335,7 @@ export class NotificationStreams {
     const reader = async () => {
       for (let sub = waiting.pop(); sub && !isAway; sub = waiting.pop()) {
         const one = sub
-        await this.inTurn(one, () => this.catchUp(one, alwaysCount)).catch((err) => {
+        await this.inTurn(one, async () => void (await this.catchUp(one, alwaysCount))).catch((err) => {
           isAway = this.failed(err) || isAway
         })
       }
@@ -378,17 +379,30 @@ export class NotificationStreams {
    * Rows the stream has not sent, from `STREAM_CATCH_UP_SLACK_MS` before the newest one it sent (never below where it
    * started), at most `STREAM_CATCH_UP` new ones; the unread count after them (always, unless `alwaysCount` is false).
    */
-  private async catchUp(sub: Sub, alwaysCount = true): Promise<void> {
+  /** A stream that begins where the one before ended. What is more than it can bring, the page reads itself: its list would end with the newest that was sent. */
+  private async goOn(sub: Sub): Promise<void> {
+    if (await this.catchUp(sub)) return
+    const latest = await this.o.inbox.latestId(sub.userId)
+    sub.lastId = sub.floor = latest ?? sub.floor
+    sub.send('event: resync\ndata: {}\n\n')
+    await this.sendUnread(sub, sub.floor ?? undefined)
+  }
+
+  /** Sends what it has not sent yet, and answers whether that is all there is. */
+  private async catchUp(sub: Sub, alwaysCount = true): Promise<boolean> {
     const slack = sub.lastId && sub.lastId !== sub.floor ? uuidV7Floor(sub.lastId, STREAM_CATCH_UP_SLACK_MS) : null
     let afterId = sub.floor && (!slack || sub.floor > slack) ? sub.floor : slack
     const fresh: NotificationItem[] = []
+    let isAll = false
     for (let page = 0; page < CATCH_UP_PAGES && fresh.length < STREAM_CATCH_UP; page += 1) {
       const items = await this.o.inbox.newer(sub.userId, { afterId, limit: STREAM_CATCH_UP, hidden: sub.hidden() })
       fresh.push(...items.filter((i) => !sub.sent.has(i.id)))
-      if (items.length < STREAM_CATCH_UP) break
+      isAll = items.length < STREAM_CATCH_UP
+      if (isAll) break
       afterId = items.at(-1)!.id
     }
     await this.write(sub, fresh.slice(0, STREAM_CATCH_UP), alwaysCount)
+    return isAll && fresh.length <= STREAM_CATCH_UP
   }
 
   private async write(sub: Sub, items: NotificationItem[], alwaysCount = false): Promise<void> {

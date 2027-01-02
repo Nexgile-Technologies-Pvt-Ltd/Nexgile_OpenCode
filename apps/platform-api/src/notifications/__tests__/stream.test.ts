@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { DbUnavailableError, type Db } from '@nexgile/db'
 import type { Inbox, NotificationItem } from '../inbox.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import { NotificationStreams, STREAM_CATCH_UP_SLACK_MS, STREAM_READS_AT_ONCE, STREAMS_PER_USER, uuidV7Floor } from '../stream.ts'
+import { NotificationStreams, STREAM_CATCH_UP, STREAM_CATCH_UP_SLACK_MS, STREAM_READS_AT_ONCE, STREAMS_PER_USER, uuidV7Floor } from '../stream.ts'
 
 const USER = '01a26186-765b-70ee-b135-6411b70fd348'
 const T0 = 1_781_000_000_000
@@ -234,6 +234,36 @@ describe('the stream with rows committing out of id order', () => {
     await s.cancel()
     await w.hub.close()
   })
+})
+
+test('of more than it brings, a stream that goes on sends the first ones and has the page read the rest, and goes on from the newest', async () => {
+  const w = world({ isHeard: true })
+  const ids = Array.from({ length: STREAM_CATCH_UP + 31 }, (_, n) => idAt(T0 + n, 1))
+  const went = async (after: string, meanwhile = () => {}) => {
+    const gone = new AbortController()
+    const text = new Response(await w.hub.stream(USER, after, gone.signal)).text()
+    await Bun.sleep(20)
+    meanwhile()
+    await Bun.sleep(20)
+    gone.abort()
+    const all = await text
+    return { all, sent: [...all.matchAll(/^id: (\S+)\nevent: notification$/gm)].map(([, id]) => id) }
+  }
+  w.rows.push(...ids)
+  const late = idAt(T0 + 500, 2)
+  const many = await went(ids[0]!, () => {
+    w.rows.push(late)
+    w.live(late)
+  })
+  expect(many.sent).toEqual([...ids.slice(1, STREAM_CATCH_UP + 1), late])
+  // after the last of them, and the place to go on from with it
+  expect(many.all.split('event: resync')).toHaveLength(2)
+  expect(many.all.split('event: resync')[1]).toContain(`id: ${ids.at(-1)}\nevent: unread\n`)
+  expect(many.all.indexOf('event: resync')).toBeGreaterThan(many.all.indexOf(ids[STREAM_CATCH_UP]!))
+  // a page that misses fewer is sent each of them, and reads nothing again
+  const few = await went(ids[40]!)
+  expect([few.sent.length, few.sent.at(-1), few.all.includes('resync')]).toEqual([STREAM_CATCH_UP - 9, late, false])
+  await w.hub.close()
 })
 
 describe('many streams when the database was away (LST-4)', () => {

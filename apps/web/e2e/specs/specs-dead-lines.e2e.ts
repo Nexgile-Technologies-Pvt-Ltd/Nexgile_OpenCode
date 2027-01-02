@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page, Response } from '@playwright/test'
 import { pageOverWay } from '../support/dead-lines.ts'
+import { holds } from '../support/waits.ts'
 import { systemSql } from './support/shared-chats.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -90,6 +91,44 @@ test('the same for the bell: each time it counts what is new for its person, and
       await isCounted(drop)
     }
     expect(refused).toEqual([])
+  } finally {
+    await way.close()
+  }
+})
+
+test('more came while the line was dead than a stream brings: the newest stand at the top of the open inbox, and three notices lie on the page', async ({ browser, specsTeam }) => {
+  test.slow()
+  const email = `night-${randomUUID().slice(0, 8)}@acme.test`
+  const team = await specsTeam(browser, [{ email, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'A long night', key: 'NGT' })
+  await addProjectMember(team, project.id, email, 'editor')
+  const person = team.people[email]!
+  const assign = (title: string) => clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, assigneeId: person.userId } }, { idempotencyKey: randomUUID() })
+  const way = await pageOverWay(browser, await person.page.context().storageState())
+  const { page } = way
+  try {
+    const open = page.waitForResponse((answer) => new URL(answer.url()).pathname.endsWith('/me/notifications/stream'))
+    await page.goto('/inbox?all')
+    await open
+    const rows = page.locator('[data-inbox-item]')
+    await assign('In the evening')
+    await expect(rows.first()).toContainText('In the evening')
+
+    await page.context().setOffline(true)
+    way.breaks(true)
+    for (let round = 0; round < 12; round++) await Promise.all(Array.from({ length: 10 }, (_, n) => assign(`At night ${round * 10 + n}`)))
+    await assign('In the morning')
+    await page.context().setOffline(false)
+    await expect(rows.first()).toContainText('In the morning')
+    const notices = page.locator('[data-sonner-toast]')
+    await expect(notices.filter({ hasText: 'unread notifications' })).toBeVisible()
+    await holds(async () => (await notices.count()) <= 3, true, 2_000, 'at most three notices')
+    // and below it the same ones in the same order as on a page that is loaded anew
+    const shown = async () => (await rows.allInnerTexts()).slice(0, 25).map((text) => /At night \d+|In the morning/.exec(text)?.[0])
+    const before = await shown()
+    await page.reload()
+    await expect(rows).toHaveCount(25)
+    expect(before).toEqual(await shown())
   } finally {
     await way.close()
   }

@@ -17,6 +17,11 @@ import { READ_IDS_PER_CALL } from './inbox-store'
 export const NOTICES_AT_ONCE = 3
 /** How often the number of the one notice may change while more and more comes in. */
 export const COUNT_EVERY_MS = 500
+/**
+ * What comes within so short a time is looked at together. The library draws each notice in a turn of its own, and the order to take one away that is not
+ * drawn yet is lost: of a hundred that came in one moment, when a page was back from a tunnel, eighty lay there one behind the other (#2568).
+ */
+export const GATHER_MS = 100
 /** The notice for all. */
 export const ALL_TOGETHER = 'nexgile-notifications'
 
@@ -51,6 +56,8 @@ export class NoticePile {
   private toasts: Toasts | null = null
   /** Those with a notice of their own, the oldest first. */
   private single: Lying[] = []
+  /** Those that came just now. */
+  private readonly come = new Map<string, Lying & { title: string; options: NoticeOptions }>()
   /** How many came without a notice of their own since the notice for all lies there. */
   private gathered = 0
   /** How many are unread, and whether the platform said so after the last notification came: it tells the number a moment later. */
@@ -63,24 +70,31 @@ export class NoticePile {
 
   show(toasts: Toasts, title: string, options: NoticeOptions, waits: boolean): void {
     this.toasts = toasts
+    this.isCounted = false
+    this.come.set(options.id, { id: options.id, waits, title, options })
+    if (this.come.size === 1) this.deps.setTimeout(() => this.lay(toasts), GATHER_MS)
+  }
+
+  private lay(toasts: Toasts): void {
+    const come = [...this.come.values()]
+    this.come.clear()
     const there = new Set(toasts.getToasts().map(({ id }) => id))
-    this.single = this.single.filter(({ id }) => there.has(id) && id !== options.id)
+    this.single = this.single.filter(({ id }) => there.has(id) && !come.some((one) => one.id === id))
     const isTogether = there.has(ALL_TOGETHER)
     if (!isTogether) this.gathered = 0
-    this.isCounted = false
-    const ones = [...this.single, { id: options.id, waits }]
-    if (ones.length + (isTogether ? 1 : 0) <= NOTICES_AT_ONCE && (waits || !isTogether)) {
+    const ones: Lying[] = [...this.single, ...come]
+    if (ones.length + (isTogether ? 1 : 0) <= NOTICES_AT_ONCE && (!isTogether || come.every(({ waits }) => waits))) {
       this.single = ones
-      toasts(title, options)
+      for (const { title, options } of come) toasts(title, options)
       return
     }
     // one place is for the notice that tells of all
     this.single = ones.filter((one) => one.waits).slice(1 - NOTICES_AT_ONCE)
     const stay = new Set(this.single.map(({ id }) => id))
-    for (const { id } of ones) if (!stay.has(id) && id !== options.id) toasts.dismiss(id)
+    for (const { id } of ones) if (there.has(id) && !stay.has(id)) toasts.dismiss(id)
     this.gathered += ones.length - stay.size
-    if (stay.has(options.id)) toasts(title, options)
     if (!isTogether) this.say(this.number())
+    for (const { id, title, options } of come) if (stay.has(id)) toasts(title, options)
     this.tell()
   }
 
