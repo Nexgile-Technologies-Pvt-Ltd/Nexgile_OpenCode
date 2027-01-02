@@ -1620,7 +1620,7 @@ starts:
   records-merged:
     - input: { object: Contact }
       ask:
-        request: { method: GET, path: /queryAll, query: { q: "SELECT Id, MasterRecordId, MasterRecord.Name, SystemModstamp FROM Contact WHERE IsDeleted = true AND MasterRecordId != null AND SystemModstamp >= 2027-03-30T09:58:00Z ORDER BY SystemModstamp ASC LIMIT 101" }, headers: { Sforce-Query-Options: batchSize=200 } }
+        request: { method: GET, path: /queryAll, query: { q: "SELECT Id, MasterRecordId, MasterRecord.Name, SystemModstamp FROM Contact WHERE IsDeleted = true AND MasterRecordId != null AND SystemModstamp >= 2027-03-30T09:58:00Z ORDER BY SystemModstamp ASC LIMIT 201" }, headers: { Sforce-Query-Options: batchSize=200 } }
         answer: { totalSize: 1, done: true, records: [{ attributes: { type: Contact, url: /services/data/v69.0/sobjects/Contact/003000000000001AAA }, Id: "003000000000001AAA", MasterRecordId: "003000000000002AAA", MasterRecord: { attributes: { type: Contact, url: /services/data/v69.0/sobjects/Contact/003000000000002AAA }, Name: Kim Kunde }, SystemModstamp: "2027-03-30T10:00:00.000+0000" }] }
         nothing: { totalSize: 0, done: true, records: [] }
       output: { object: Contact, gone: "003000000000001AAA", record: "003000000000002AAA", name: Kim Kunde, mergedAt: "2027-03-30T10:00:00.000Z" }
