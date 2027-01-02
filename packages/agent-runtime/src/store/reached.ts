@@ -24,6 +24,16 @@ export async function noteNotReached(tx: AreaTx, person: string, { because, code
 /** An email has reached them. */
 export const noteReached = (tx: AreaTx, person: string): Promise<void> => deleteTrouble(tx, { code: NOT_REACHED, about: { person } })
 
+/** The entry of the page Problems while the mail server takes no emails. `about.code` is what it said. */
+export const MAIL_NOT_SENT = 'mail.not_sent'
+
+/** An email has gone out at last that the mail server did not take before, or nothing waits for it any more. While one is given up that only the next start of the program sends, the entry stays. */
+export async function noteMailGoes(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`
+    delete from troubles t where t.area_id = ${tx.area} and t.code = ${MAIL_NOT_SENT}
+      and not exists (select 1 from notices n where n.area_id = t.area_id and n.result = 'given_up' and n.ended_at >= t.first_at)`
+}
+
 /** Those who were asked for this approval or question, and whom the newest email about it did not reach. */
 export async function listNotReached(tx: AreaTx, aboutId: string): Promise<Array<{ person: string; name: string; because: NotReachedBecause }>> {
   return await sqlOf(tx)<{ person: string; name: string; because: NotReachedBecause }>`

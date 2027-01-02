@@ -11,6 +11,7 @@ import { ApiError } from '../../http/errors.ts'
 import { combineRoles, viewableProjectCondition, type SpecsRole } from '../authz.ts'
 import { projectJson } from '../http.ts'
 import { getProject, PROJECT_COLUMNS } from '../store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const PROGRAMMES_FLAG = 'specs.programmes'
 
@@ -38,7 +39,7 @@ export async function listProgrammes(tx: OrgTx, userId: string, who: Who): Promi
       where p.org_id = ${tx.orgId} and p.kind = 'programme' and p.archived_at is null and ${viewableProjectCondition(tx, who)}
     )
     select ${PROJECT_COLUMNS(tx)}, mine.project_role as "projectRole", mine.projects as "projectsCount"
-    from spec_projects join mine on mine.programme_id = id order by lower(name), id`
+    from spec_projects join mine on mine.programme_id = id order by ${nameOrder(tx, tx.fragment`name`)}, id`
   return rows.map((r) => ({ ...projectJson(r), myRole: combineRoles(who, r.projectRole, r.visibility)!, projectsCount: r.projectsCount }))
 }
 
@@ -60,7 +61,7 @@ export async function programmeProjects(tx: OrgTx, programmeId: string, userId: 
     join spec_projects p on p.org_id = pp.org_id and p.id = pp.project_id
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where pp.org_id = ${tx.orgId} and pp.programme_id = ${programmeId}
-    order by lower(p.name), p.id`
+    order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
   return rows.map((r) => {
     // an archived project has no pages, whoever asks
     const myRole = r.archived ? null : combineRoles(who, r.projectRole, r.visibility)
@@ -86,6 +87,6 @@ export async function programmesOf(tx: OrgTx, projectId: string, userId: string)
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     left join users u on u.id = pp.added_by
     where pp.org_id = ${tx.orgId} and pp.project_id = ${projectId}
-    order by lower(p.name), p.id`
+    order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
   return rows.map((r) => ({ id: r.id, name: r.name, key: r.visible ? r.key : null, publishes: r.publishes, addedAt: iso(r.addedAt), addedByName: r.addedByName?.slice(0, 200) ?? null }))
 }

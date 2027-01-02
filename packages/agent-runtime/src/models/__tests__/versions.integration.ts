@@ -97,14 +97,15 @@ describe('each answer says which model has given it', () => {
       versions.large = question % 2 === 0 ? 'large-2026-09-01' : 'large-2026-08-01'
       await ask()
     }
-    expect(count).toBe(3)
+    // and once more to write down that it was told
+    expect(count).toBe(4)
     expect(told).toHaveLength(1)
     await later(MINUTE)
     for (const version of ['large-2026-09-01', 'large-2026-08-01', 'large-2026-09-01']) {
       versions.large = version
       await ask()
     }
-    expect(count).toBe(5)
+    expect(count).toBe(6)
     expect(told).toHaveLength(1)
   })
 
@@ -125,8 +126,27 @@ describe('each answer says which model has given it', () => {
     expect(broken.wrong).toHaveLength(1)
   })
 
+  test('the program that had to tell it ends in the middle: the next one tells it after a minute, once, and with the day on which it began', async () => {
+    const ends = program({ tell: () => new Promise(() => {}) })
+    await ends.ask()
+    versions.large = 'large-2026-09-01'
+    void ends.ask()
+    while ((await known()).length < 2) await Bun.sleep(5)
+    // another copy that answers at the same time leaves it to the first one
+    await program().ask()
+    expect(told).toEqual([])
+    later(2 * HOUR)
+    const [next, other] = [program(), program()]
+    await next.ask()
+    expect(told).toMatchObject([{ now: { version: 'large-2026-09-01', since: new Date('2027-01-02T08:00:00Z') }, before: { version: 'large-2026-08-01' } }])
+    await other.ask()
+    later(2 * HOUR)
+    await next.ask()
+    expect(told).toHaveLength(1)
+  })
+
   test('a question that fails says nothing', async () => {
-    vendors.otherwise = () => ({ kind: 'status', status: 400, body: { error: { message: 'No' } } }) as VendorPlan
+    vendors.otherwise = () => ({ kind: 'error', status: 400, message: 'No' })
     expect(await program().ask()).toBe('failed')
     expect(await known()).toEqual([])
   })
@@ -146,10 +166,9 @@ describe('the table', () => {
   })
   test('the time goes only forward, and a name can be long or strange', async () => {
     await as('large-1', 60)
-    expect(await as('large-1', 30)).toEqual({ isNew: false, before: null })
+    expect(await as('large-1', 30)).toBeNull()
     expect(await known()).toEqual([['large-1', '01-02T09:00', '01-02T09:00']])
-    const { isNew, before } = await as(`\0${'x'.repeat(5_000)}`, 90)
-    expect([isNew, before?.version]).toEqual([true, 'large-1'])
+    expect(await as(`\0${'x'.repeat(5_000)}`, 90)).toMatchObject({ since: new Date('2027-01-02T09:30:00Z'), before: { version: 'large-1' } })
     expect((await known())[0]![0]!.length).toBeLessThanOrEqual(201)
   })
   test('two areas do not see each other, and what is old goes, but for the last name of a model that is in use', async () => {

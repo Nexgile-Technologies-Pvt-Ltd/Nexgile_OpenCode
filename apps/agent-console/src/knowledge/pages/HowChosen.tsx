@@ -104,7 +104,7 @@ function Change({ area, known, choosing }: { area: string; known: Shown<Choosing
         </Choices>
         {!choosing.models[by] && <Notice>{t(`bases.together.how.without.${by}`)}</Notice>}
         {by === 'model' && (
-          <Field field="usd" label={t('bases.together.how.usd')} hint={t('bases.together.how.usd.more')} error={isWrong ? t(isUnclear(usd.trim()) ? 'inbox.field.unclear' : 'bases.how.wrong.usd') : null}>
+          <Field field="usd" label={t('bases.together.how.usd')} hint={t('bases.together.how.usd.more')} error={isWrong ? t(isUnclear(usd.trim()) ? 'unsure.number' : 'bases.how.wrong.usd') : null}>
             {({ className, ...shared }) => <input {...shared} inputMode="decimal" value={usd} maxLength={10} onChange={(event) => setUsd(event.target.value)} className={`${className} max-w-32`} />}
           </Field>
         )}

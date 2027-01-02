@@ -3,6 +3,7 @@ import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { SeenThrough } from '../contracts/scope.ts'
 import { all, type AreaTx, rowsOfEach, sqlOf } from './internal.ts'
+import type { SenderDoubt } from './mail-sender.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 import { runFamilies, runFamily } from './run-family.ts'
 
@@ -28,11 +29,11 @@ export interface ObservationRow {
 }
 
 /** The same number again changes nothing. */
-export async function addObservation(tx: AreaTx, seen: Omit<ObservationRow, 'deletedAt' | 'documents' | 'decidedIn'> & { documents?: SeenPage[] | null }): Promise<void> {
+export async function addObservation(tx: AreaTx, seen: Omit<ObservationRow, 'deletedAt' | 'documents' | 'decidedIn'> & { documents?: SeenPage[] | null; mailSender?: SenderDoubt | null }): Promise<void> {
   await sqlOf(tx)`
-    insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, documents)
+    insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, documents, mail_sender)
     values (${tx.area}, ${seen.id}, ${seen.runId}, ${seen.tool.kind}, ${seen.tool.id}, ${JSON.stringify(seen.input)}::text::jsonb, ${seen.forPerson}, ${seen.at}, ${seen.version}, ${seen.digest},
-      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until}, ${seen.documents ? JSON.stringify(seen.documents) : null}::text::jsonb)
+      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until}, ${seen.documents ? JSON.stringify(seen.documents) : null}::text::jsonb, ${seen.mailSender ?? null})
     on conflict (area_id, id) do nothing`
 }
 

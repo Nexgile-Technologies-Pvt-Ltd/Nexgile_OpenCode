@@ -16,10 +16,10 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
-import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
+import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
 import { neededWhole, type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
@@ -27,7 +27,7 @@ import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, 
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
-import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, type RowsPart } from '../../data-connections/ask.ts'
+import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, notReady, type RowsPart } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
 import { countAcross } from '../../data-connections/metrics.ts'
 import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-connections/store.ts'
@@ -427,7 +427,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         const rows = await rowsOf(which?.ok ? which.question : null)
         return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
       })),
-      Promise.all(looksPast(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
+      Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
     ])
     return new Map([...amounts, ...explained])
   }
@@ -611,7 +611,7 @@ const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((n
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
   const { askable } = map
-  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true, overLines: DATA_LIMITS.rowsMax }
+  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true, overLines: MOST_GROUPS }
   const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
     // it can name something that gives no answer since its source changed: that is no mistake in the question
@@ -659,7 +659,9 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
         const others = plan.parts.flatMap((part) => { const { row: its } = found.get(part.connection)!; return its ? [{ ...part, connectionId: its.id, name: its.name, reason: null }] : [] })
         throw withRest(new No('refused', 'part', name), others)
       }
-      for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
+      // after another address was entered nobody knows its tables until the check is through, which says nothing about this one
+      const why = notReady(row)
+      for (const { id, title, place } of tables) if (!known.get(id)) throw new No('refused', 'part', why !== null ? `"${row.name}" gave no answer, so there is none to the whole question. ${why}` : `"${row.name}" shows no table "${place}", in which the rows of "${title}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.`)
       places.set(connection, placeIn(connection))
     }
     // a number that is made of the last four letters of something looks as right as every other one

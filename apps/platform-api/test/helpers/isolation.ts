@@ -12,7 +12,7 @@
  *   and must answer what the resolver decided (403, or 404 for a resource hidden from them); a member it grants the
  *   action is not called (the resource's own tests check its matrix, for example SPC-01's api.integration.ts).
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
- * display names) and no row of A may change (an md5 of A's rows before and after).
+ * display names) and no row of A may change (PostgreSQL writes down every write to one).
  */
 import { API_TOKEN_SCOPE_NAMES, ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
@@ -61,213 +61,75 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
   return { method: route.method, path: `${path}${query}`, body }
 }
 
-/**
- * An md5 of every row of organisation A (with its keys and secrets), its members' people and sessions, and its jobs. `authz.denied` audit rows
- * are left out: a refused call records itself in A's audit log (the role matrix checks that it does).
- *
- * Spec documents and their versions count by id and `xmin` instead of their text: any write to a row, even one of the
- * same values, gives it a new `xmin`, and their Markdown is most of A's data (every project starts with the three
- * writing-rules skills, SSK-2), which reading twice a call for thousands of fixture projects made the suite overrun.
- * The audit log and the activity count the same way: thousands of rows that nothing ever changes once they are written.
- *
- * The rows are hashed without an order (#832): the count, and the XOR of each row's 64-bit `hashtextextended`. It
- * hashes the same rows and the same text as an md5 of the sorted rows did, and any change to one of them still changes
- * the snapshot, but it needs no sort and no string of all of A: about 6 times faster once A holds tens of thousands
- * of rows, which it does by the end of the passes (most of the suite's time was this snapshot, twice a call).
- */
-export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
-  const a = ctx.orgA.id
-  const [row] = await ctx.world.t.admin`
-    select count(*)::text || ':' || coalesce(bit_xor(hashtextextended(t, 0)), 0)::text as h from (
-      select 'o' || row_to_json(o)::text as t from organizations o where id = ${a}
-      union all select 'm' || row_to_json(m)::text from memberships m where org_id = ${a}
-      union all select 'i' || row_to_json(i)::text from invitations i where org_id = ${a}
-      union all select 's' || row_to_json(s)::text from org_slugs s where org_id = ${a}
-      union all select 'a' || e.id::text || ':' || e.xmin::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
-      union all select 'j' || row_to_json(j)::text from jobs j where org_id = ${a}
-      union all select 'k' || row_to_json(k)::text from org_keys k where org_id = ${a}
-      union all select 'c' || row_to_json(c)::text from secrets c where org_id = ${a}
-      union all select 'w' || row_to_json(w)::text from workspace_keys w where org_id = ${a}
-      union all select 'g' || row_to_json(g)::text from git_installations g where org_id = ${a}
-      union all select 'r' || row_to_json(r)::text from repositories r where org_id = ${a}
-      union all select 'p' || row_to_json(p)::text from git_install_attempts p where org_id = ${a}
-      union all select 'u' || row_to_json(u)::text from users u where id in (select user_id from memberships where org_id = ${a})
-      union all select 'x' || row_to_json(x)::text from user_sessions x where user_id in (select user_id from memberships where org_id = ${a})
-      union all select 'sp' || row_to_json(t)::text from spec_projects t where org_id = ${a}
-      union all select 'sm' || row_to_json(t)::text from spec_project_members t where org_id = ${a}
-      union all select 'sr' || row_to_json(t)::text from spec_project_repositories t where org_id = ${a}
-      union all select 'pa1' || row_to_json(t)::text from parity_plans t where org_id = ${a}
-      union all select 'pa2' || row_to_json(t)::text from parity_items t where org_id = ${a}
-      union all select 'pa3' || row_to_json(t)::text from parity_targets t where org_id = ${a}
-      union all select 'pa4' || row_to_json(t)::text from parity_events t where org_id = ${a}
-      union all select 'pa5' || row_to_json(t)::text from parity_proposals t where org_id = ${a}
-      union all select 'pa6' || row_to_json(t)::text from parity_steps t where org_id = ${a}
-      union all select 'pa7' || row_to_json(t)::text from parity_records t where org_id = ${a}
-      union all select 'co1' || row_to_json(t)::text from cutover_plans t where org_id = ${a}
-      union all select 'co2' || row_to_json(t)::text from cutover_steps t where org_id = ${a}
-      union all select 'co3' || row_to_json(t)::text from cutover_runs t where org_id = ${a}
-      union all select 'co4' || row_to_json(t)::text from cutover_entries t where org_id = ${a}
-      union all select 'rv1' || row_to_json(t)::text from recovery_runs t where org_id = ${a}
-      union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
-      union all select 'rv3' || row_to_json(t)::text from recovery_readings t where org_id = ${a}
-      union all select 'dc1' || row_to_json(t)::text from depth_checks t where org_id = ${a}
-      union all select 'sa1' || row_to_json(t)::text from several_answers t where org_id = ${a}
-      union all select 'dc2' || row_to_json(t)::text from depth_check_requirements t where org_id = ${a}
-      union all select 'pt1' || row_to_json(t)::text from page_takes t where org_id = ${a}
-      union all select 'pt2' || row_to_json(t)::text from page_take_pages t where org_id = ${a}
-      union all select 'pt3' || row_to_json(t)::text from page_sends t where org_id = ${a}
-      union all select 'pc1' || row_to_json(t)::text from parity_closings t where org_id = ${a}
-      union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
-      union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
-      union all select 'pc4' || row_to_json(t)::text from parity_closing_checks t where org_id = ${a}
-      union all select 'pm1' || row_to_json(t)::text from product_merges t where org_id = ${a}
-      union all select 'pm2' || row_to_json(t)::text from product_merge_sides t where org_id = ${a}
-      union all select 'pm3' || row_to_json(t)::text from product_merge_rows t where org_id = ${a}
-      union all select 'pm4' || row_to_json(t)::text from product_merge_features t where org_id = ${a}
-      union all select 'pr1' || row_to_json(t)::text from parity_runs t where org_id = ${a}
-      union all select 'pr2' || row_to_json(t)::text from parity_run_rules t where org_id = ${a}
-      union all select 'pr3' || row_to_json(t)::text from parity_run_groups t where org_id = ${a}
-      union all select 'pr4' || row_to_json(t)::text from parity_run_sums t where org_id = ${a}
-      union all select 'pr5' || row_to_json(t)::text from parity_run_rows t where org_id = ${a}
-      union all select 'fr1' || row_to_json(t)::text from feature_rechecks t where org_id = ${a}
-      union all select 'fr2' || row_to_json(t)::text from feature_recheck_items t where org_id = ${a}
-      union all select 'pf1' || row_to_json(t)::text from project_forks t where org_id = ${a}
-      union all select 'pf2' || row_to_json(t)::text from fork_comparisons t where org_id = ${a}
-      union all select 'pf3' || row_to_json(t)::text from fork_comparison_items t where org_id = ${a}
-      union all select 'fr3' || row_to_json(t)::text from feature_code_commits t where org_id = ${a}
-      union all select 'ft1' || row_to_json(t)::text from feature_retirements t where org_id = ${a}
-      union all select 'ft2' || row_to_json(t)::text from feature_retirement_work t where org_id = ${a}
-      union all select 'os1' || row_to_json(t)::text from old_spec_plans t where org_id = ${a}
-      union all select 'os2' || row_to_json(t)::text from old_spec_files t where org_id = ${a}
-      union all select 'os3' || row_to_json(t)::text from old_spec_findings t where org_id = ${a}
-      union all select 'os4' || row_to_json(t)::text from old_spec_rules t where org_id = ${a}
-      union all select 'os5' || row_to_json(t)::text from old_spec_decisions t where org_id = ${a}
-      union all select 'pw1' || row_to_json(t)::text from past_work t where org_id = ${a}
-      union all select 'pw2' || row_to_json(t)::text from past_work_repositories t where org_id = ${a}
-      union all select 'pw3' || row_to_json(t)::text from past_work_sources t where org_id = ${a}
-      union all select 'pw4' || row_to_json(t)::text from past_work_items t where org_id = ${a}
-      union all select 'pw5' || row_to_json(t)::text from past_work_phases t where org_id = ${a}
-      union all select 'pw6' || row_to_json(t)::text from past_work_jobs t where org_id = ${a}
-      union all select 'rr1' || row_to_json(t)::text from rule_reason_checks t where org_id = ${a}
-      union all select 'rr2' || row_to_json(t)::text from rule_reason_repositories t where org_id = ${a}
-      union all select 'rr3' || row_to_json(t)::text from rule_wishes t where org_id = ${a}
-      union all select 'rr4' || row_to_json(t)::text from rule_reason_rules t where org_id = ${a}
-      union all select 'rr5' || row_to_json(t)::text from rule_reason_pairs t where org_id = ${a}
-      union all select 'rr6' || row_to_json(t)::text from rule_reason_jobs t where org_id = ${a}
-      union all select 'cs1' || row_to_json(t)::text from code_sorts t where org_id = ${a}
-      union all select 'cs2' || row_to_json(t)::text from code_sort_repositories t where org_id = ${a}
-      union all select 'cs3' || row_to_json(t)::text from code_sort_files t where org_id = ${a}
-      union all select 'cs4' || row_to_json(t)::text from code_sort_pieces t where org_id = ${a}
-      union all select 'os1' || row_to_json(t)::text from old_systems t where org_id = ${a}
-      union all select 'os2' || row_to_json(t)::text from old_system_repositories t where org_id = ${a}
-      union all select 'cs5' || row_to_json(t)::text from code_sort_jobs t where org_id = ${a}
-      union all select 'rv1' || row_to_json(t)::text from rule_verdicts t where org_id = ${a}
-      union all select 'rv2' || row_to_json(t)::text from rule_verdict_jobs t where org_id = ${a}
-      union all select 'rs1' || row_to_json(t)::text from rule_samples t where org_id = ${a}
-      union all select 'rs2' || row_to_json(t)::text from rule_sample_layers t where org_id = ${a}
-      union all select 'rs3' || row_to_json(t)::text from rule_sample_rules t where org_id = ${a}
-      union all select 'rs4' || row_to_json(t)::text from rule_sample_people t where org_id = ${a}
-      union all select 'rs5' || row_to_json(t)::text from rule_sample_grades t where org_id = ${a}
-      union all select 'rs6' || row_to_json(t)::text from rule_sample_files t where org_id = ${a}
-      union all select 'rs7' || row_to_json(t)::text from rule_sample_file_rows t where org_id = ${a}
-      union all select 'wc1' || row_to_json(t)::text from word_changes t where org_id = ${a}
-      union all select 'wc2' || row_to_json(t)::text from word_change_texts t where org_id = ${a}
-      union all select 'wc3' || row_to_json(t)::text from word_change_jobs t where org_id = ${a}
-      union all select 'vc1' || row_to_json(t)::text from value_changes t where org_id = ${a}
-      union all select 'vc2' || row_to_json(t)::text from value_change_places t where org_id = ${a}
-      union all select 'vc3' || row_to_json(t)::text from value_change_looks t where org_id = ${a}
-      union all select 'oa1' || row_to_json(t)::text from outside_action_kinds t where org_id = ${a}
-      union all select 'oa2' || row_to_json(t)::text from outside_action_accounts t where org_id = ${a}
-      union all select 'oa3' || row_to_json(t)::text from outside_action_lists t where org_id = ${a}
-      union all select 'oa4' || row_to_json(t)::text from outside_actions t where org_id = ${a}
-      union all select 'of1' || row_to_json(t)::text from old_system_publications t where org_id = ${a}
-      union all select 'of2' || row_to_json(t)::text from old_system_publication_files t where org_id = ${a}
-      union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
-      union all select 'fc2' || row_to_json(t)::text from feature_looks t where org_id = ${a}
-      union all select 'fc3' || row_to_json(t)::text from feature_look_pairs t where org_id = ${a}
-      union all select 'fc4' || row_to_json(t)::text from feature_pair_refusals t where org_id = ${a}
-      union all select 'fc5' || row_to_json(t)::text from feature_comparisons t where org_id = ${a}
-      union all select 'fc6' || row_to_json(t)::text from feature_comparison_features t where org_id = ${a}
-      union all select 'fc7' || row_to_json(t)::text from feature_comparison_rows t where org_id = ${a}
-      union all select 'fc8' || row_to_json(t)::text from feature_comparison_cells t where org_id = ${a}
-      union all select 'lp1' || row_to_json(t)::text from lost_programs t where org_id = ${a}
-      union all select 'lp2' || row_to_json(t)::text from lost_program_screens t where org_id = ${a}
-      union all select 'lp3' || row_to_json(t)::text from lost_program_tries t where org_id = ${a}
-      union all select 'lp4' || row_to_json(t)::text from lost_program_notes t where org_id = ${a}
-      union all select 'lp5' || row_to_json(t)::text from lost_program_sessions t where org_id = ${a}
-      union all select 'me1' || row_to_json(t)::text from measurement_imports t where org_id = ${a}
-      union all select 'me2' || row_to_json(t)::text from measurement_series t where org_id = ${a}
-      union all select 'me3' || row_to_json(t)::text from requirement_source_measurements t where org_id = ${a}
-      union all select 'sr1' || row_to_json(t)::text from shared_requirements t where org_id = ${a}
-      union all select 'sr2' || row_to_json(t)::text from shared_requirement_versions t where org_id = ${a}
-      union all select 'sr3' || row_to_json(t)::text from requirement_source_shared t where org_id = ${a}
-      union all select 'vu1' || row_to_json(t)::text from vendor_inventories t where org_id = ${a}
-      union all select 'vu2' || row_to_json(t)::text from vendor_objects t where org_id = ${a}
-      union all select 'vu3' || row_to_json(t)::text from vendor_files t where org_id = ${a}
-      union all select 'vu4' || row_to_json(t)::text from vendor_risks t where org_id = ${a}
-      union all select 'vu5' || row_to_json(t)::text from vendor_upgrades t where org_id = ${a}
-      union all select 'vu6' || row_to_json(t)::text from vendor_upgrade_notes t where org_id = ${a}
-      union all select 'vu7' || row_to_json(t)::text from vendor_upgrade_findings t where org_id = ${a}
-      union all select 'fo1' || row_to_json(t)::text from spec_folders t where org_id = ${a}
-      union all select 'fo2' || row_to_json(t)::text from spec_folder_items t where org_id = ${a}
-      union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
-      union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
-      union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}
-      union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
-      union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
-      union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}
-      union all select 'ss' || row_to_json(t)::text from specs t where org_id = ${a}
-      union all select 'sd' || t.id::text || ':' || t.xmin::text from spec_documents t where org_id = ${a}
-      union all select 'sv' || t.id::text || ':' || t.xmin::text from spec_document_versions t where org_id = ${a}
-      union all select 'se' || row_to_json(t)::text from spec_exports t where org_id = ${a}
-      union all select 'sy' || row_to_json(t)::text from spec_sync_states t where org_id = ${a}
-      union all select 'sl' || row_to_json(t)::text from spec_document_links t where org_id = ${a}
-      union all select 'sk' || row_to_json(t)::text from spec_document_link_checks t where org_id = ${a}
-      union all select 'sk2' || row_to_json(t)::text from spec_document_link_repository_checks t where org_id = ${a}
-      union all select 'sm2' || row_to_json(t)::text from spec_document_mentions t where org_id = ${a}
-      union all select 'sc3' || row_to_json(t)::text from spec_design_components t where org_id = ${a}
-      union all select 'sg3' || row_to_json(t)::text from spec_design_categories t where org_id = ${a}
-      union all select 'sf1' || row_to_json(t)::text from spec_feature_links t where org_id = ${a}
-      union all select 'sd4' || row_to_json(t)::text from spec_design_updates t where org_id = ${a}
-      union all select 'sf2' || row_to_json(t)::text from feature_rules t where org_id = ${a}
-      union all select 'sf3' || row_to_json(t)::text from spec_rule_changes t where org_id = ${a}
-      union all select 'sq1' || row_to_json(t)::text from source_questions t where org_id = ${a}
-      union all select 'rk1' || row_to_json(t)::text from rule_checks t where org_id = ${a}
-      union all select 'rk2' || row_to_json(t)::text from rule_check_answers t where org_id = ${a}
-      union all select 'ei1' || row_to_json(t)::text from expert_interviews t where org_id = ${a}
-      union all select 'ei2' || row_to_json(t)::text from expert_questions t where org_id = ${a}
-      union all select 'ei3' || row_to_json(t)::text from expert_statements t where org_id = ${a}
-      union all select 'kr1' || row_to_json(t)::text from knowledge_recordings t where org_id = ${a}
-      union all select 'kr2' || row_to_json(t)::text from knowledge_recording_parts t where org_id = ${a}
-      union all select 'uf1' || row_to_json(t)::text from urgent_fixes t where org_id = ${a}
-      union all select 'sw1' || row_to_json(t)::text from spec_workflow_runs t where org_id = ${a}
-      union all select 'mr1' || row_to_json(t)::text from spec_migration_rehearsals t where org_id = ${a}
-      union all select 'tc1' || row_to_json(t)::text from feedback_theme_cases t where org_id = ${a}
-      union all select 'td1' || row_to_json(t)::text from feedback_theme_decisions t where org_id = ${a}
-      union all select 'tv1' || row_to_json(t)::text from feedback_theme_verdicts t where org_id = ${a}
-      union all select 'ta1' || row_to_json(t)::text from feedback_theme_answers t where org_id = ${a}
-      union all select 'tl1' || row_to_json(t)::text from feedback_theme_lives t where org_id = ${a}
-      union all select 'to1' || row_to_json(t)::text from feedback_told t where org_id = ${a}
-      union all select 'to2' || row_to_json(t)::text from feedback_told_items t where org_id = ${a}
-      union all select 'fr1' || row_to_json(t)::text from feedback_replies t where org_id = ${a}
-      union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
-      union all select 'fs2' || row_to_json(t)::text from feedback_tests t where org_id = ${a}
-      union all select 'fs3' || row_to_json(t)::text from feedback_mail_addresses t where org_id = ${a}
-      union all select 'fa1' || row_to_json(t)::text from feedback_alarm_addresses t where org_id = ${a}
-      union all select 'fa2' || row_to_json(t)::text from feedback_alarms t where org_id = ${a}
-      union all select 'op1' || row_to_json(t)::text from open_points t where org_id = ${a}
-      union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
-      union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}
-      union all select 'op4' || row_to_json(t)::text from open_point_events t where org_id = ${a}
-      union all select 'op5' || row_to_json(t)::text from open_point_code t where org_id = ${a}
-      union all select 'sa' || t.id::text || ':' || t.xmin::text from spec_activity t where org_id = ${a}
-      union all select 'gu1' || (to_jsonb(t) - 'last_seen_at')::text from org_guests t where org_id = ${a}
-      union all select 'gu2' || row_to_json(t)::text from org_guest_grants t where org_id = ${a}
-      union all select 'gu3' || row_to_json(t)::text from guest_invitations t where org_id = ${a}
-      union all select 'gu4' || row_to_json(t)::text from org_guest_settings t where org_id = ${a}
-    ) rows`
-  return (row as { h: string }).h
+/** Rows that a refused call may write: it stands in A's audit log that it was refused (the role matrix checks that it does). When a guest was last here is no row of A that anybody reads. */
+const MAY_BE_WRITTEN: Record<string, string> = {
+  audit_events: `(one->>'action') = 'authz.denied'`,
+  org_guests: `tg_op = 'UPDATE' and one - 'last_seen_at' = to_jsonb(old) - 'last_seen_at'`,
 }
+/** Whose row it is, where no `org_id` says it. */
+const OF_A: Record<string, string> = {
+  organizations: `(one->>'id')::uuid = of_org`,
+  users: `exists (select 1 from public.memberships m where m.org_id = of_org and m.user_id = (one->>'id')::uuid)`,
+  user_sessions: `exists (select 1 from public.memberships m where m.org_id = of_org and m.user_id = (one->>'user_id')::uuid)`,
+}
+/** What was written since the watch began, as a number and the names of the tables. */
+interface Watch {
+  writes: number
+  tables: string
+}
+/**
+ * From now on PostgreSQL writes down in which table a row of A was made, changed or deleted: every table with an `org_id`, and the organisation itself, its members'
+ * people and their sessions. A write of the values that stand there already counts too; one that is rolled back does not.
+ *
+ * Reading every row of A before and after each call, which this does the work of, was most of the time of these walks: A has 36,000 rows at the end of one (#832, #1119).
+ */
+async function watchA(ctx: TwoOrgContext): Promise<Watch> {
+  const { admin } = ctx.world.t
+  const org = ctx.orgA.id
+  const at = `watch_${org.replaceAll('-', '')}`
+  const ofOrg = (table: string) => OF_A[table] ?? `(one->>'org_id')::uuid = of_org`
+  const functionFor = (name: string, table: string) => `
+    create function ${at}.${name}() returns trigger language plpgsql security definer as $f$
+    declare of_org constant uuid := '${org}'; one jsonb := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+    begin
+      if ${ofOrg(table)} and not coalesce(${MAY_BE_WRITTEN[table] ?? 'false'}, false) then insert into ${at}.writes (at_table) values (tg_table_name); end if;
+      return null;
+    end $f$;`
+  const own = [...new Set([...Object.keys(MAY_BE_WRITTEN), ...Object.keys(OF_A)])]
+  await admin.unsafe(`
+    create schema ${at};
+    create table ${at}.writes (at_table text not null);
+    create function ${at}.of_org() returns trigger language plpgsql security definer as $f$
+      begin insert into ${at}.writes (at_table) values (tg_table_name); return null; end $f$;
+    ${own.map((table) => functionFor(`of_${table}`, table)).join('\n')}
+    do $$ declare t record; begin
+      for t in select c.relname as name, a.attname is not null as has_org from pg_class c left join pg_attribute a on a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped
+        where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
+      loop
+        if t.name = any ('{${own.join(',')}}') then
+          execute format('create trigger ${at}_gone after insert or delete on public.%1$I for each row execute function ${at}.%2$I()', t.name, 'of_' || t.name);
+          execute format('create trigger ${at}_new after update on public.%1$I for each row execute function ${at}.%2$I()', t.name, 'of_' || t.name);
+        elsif t.has_org then
+          execute format('create trigger ${at}_new after insert on public.%I for each row when (new.org_id = ''${org}'') execute function ${at}.of_org()', t.name);
+          execute format('create trigger ${at}_other after update on public.%I for each row when (''${org}'' in (new.org_id, old.org_id)) execute function ${at}.of_org()', t.name);
+          execute format('create trigger ${at}_gone after delete on public.%I for each row when (old.org_id = ''${org}'') execute function ${at}.of_org()', t.name);
+        end if;
+      end loop;
+    end $$`)
+  return { writes: 0, tables: '' }
+}
+
+/** What A's rows are now: how many writes there were since the first time, and the tables of the last ones. It stays the same as long as nobody makes, changes or deletes one (`watchA`). */
+export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
+  const watch = await onceFor(ctx, `writes of ${ctx.orgA.id}`, () => watchA(ctx))
+  const [row] = (await ctx.world.t.admin.unsafe(`
+    with taken as (delete from watch_${ctx.orgA.id.replaceAll('-', '')}.writes returning at_table)
+    select count(*)::int as n, coalesce(string_agg(distinct at_table, ', '), '') as tables from taken`)) as Array<{ n: number; tables: string }>
+  if (row!.n > 0) Object.assign(watch, { writes: watch.writes + row!.n, tables: row!.tables })
+  return `${watch.writes} ${watch.tables}`
+}
+
+const tablesIn = (snapshot: string): string => snapshot.slice(snapshot.indexOf(' ') + 1)
 
 /** Values of A that no answer to B may hold. */
 export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
@@ -354,7 +216,7 @@ async function check(
   route: AnyRouteDef,
   req: FixtureRequest,
   expected: number,
-  { before, values }: Standing,
+  { before, values, s: { usesUp } }: Standing,
 ): Promise<string[]> {
   const { method, path, body } = requestFor(route, req)
   const answer = who && 'bearer' in who ? await input.app.call(null, method, path, body, { authorization: `Bearer ${who.bearer}` }) : await input.app.call(who, method, path, body)
@@ -362,7 +224,8 @@ async function check(
   if (answer.status !== expected) problems.push(`${route.id} [${label}]: ${method} ${path} answered ${answer.status}, expected ${expected} (${answer.text.slice(0, 200)})`)
   const found = leaked(answer, values)
   if (found.length > 0) problems.push(`${route.id} [${label}]: the answer holds A's ${found.slice(0, 3).join(', ')}`)
-  if ((await snapshotA(input.ctx)) !== before) problems.push(`${route.id} [${label}]: a row of A changed`)
+  const now = await snapshotA(input.ctx)
+  if (now !== before && !usesUp?.includes(tablesIn(now))) problems.push(`${route.id} [${label}]: a row of A changed: ${tablesIn(now)}`)
   return problems
 }
 
@@ -560,7 +423,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       calls++
       const found: string[] = []
       if (answer.status !== expected) found.push(`${id} [A ${role}, ${action}]: answered ${answer.status}, expected ${expected}`)
-      if ((await snapshotA(input.ctx)) !== before) found.push(`${id} [A ${role}]: a row of A changed`)
+      const now = await snapshotA(input.ctx)
+      if (now !== before) found.push(`${id} [A ${role}]: a row of A changed: ${tablesIn(now)}`)
       if ((await deniedRowsOfA(input.ctx, who.userId, action)) !== deniedBefore + 1) found.push(`${id} [A ${role}]: no authz.denied row in A's audit log`)
       problems.push(...found)
       clean = found.length === 0
@@ -718,17 +582,24 @@ export async function areaPass(input: PassInput, supplier: Person, give: () => P
   const answered: string[] = []
   let calls = 0
   let closed = 0
+  // what a closed route says: the words that were compared with A's values already. Reading these values is most of the time of a walk, and a closed route leaves them as they were
+  const compared = new Set<string>()
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.scope !== 'org') continue
     const s = await setupOf(input.fixtures[id], input.ctx)
     if (!s) continue
     const own = await give()
-    const outside = colleague ? await colleague(s.ids) : guest ? await guest() : await outsideValuesOfA(input.ctx, supplier.userId, own)
+    const type = resourceTypeOf(input.handlers[id], s.input)
+    const isClosed = (guest !== undefined || (type !== null && !NOT_OF_A_PROJECT.has(type))) && !open.has(id)
+    const values = () => (colleague ? colleague(s.ids) : guest ? guest() : outsideValuesOfA(input.ctx, supplier.userId, own))
+    const known = isClosed && !colleague ? null : await values()
     const before = await snapshotA(input.ctx)
     const { method, path, body } = requestFor(route, s.input)
     const answer = await input.app.call(supplier, method, path, body)
     calls++
-    const type = resourceTypeOf(input.handlers[id], s.input)
+    const words = `${answer.status} ${answer.text.replaceAll(String(answer.body?.error?.requestId ?? '-'), '')} ${answer.headers.get('location') ?? ''}`
+    const outside = known ?? (compared.has(words) ? [] : await values())
+    if (isClosed) compared.add(words)
     // what the request itself said is no news to them
     const said = `${path}\n${JSON.stringify(body ?? null)}`.toLowerCase()
     let found = leaked(answer, outside).filter((v) => !said.includes(v))
@@ -736,10 +607,11 @@ export async function areaPass(input: PassInput, supplier: Person, give: () => P
     const at = `${id}: ${method} ${path}`
     if (answer.status >= 500 && answer.body?.error?.code === 'internal') problems.push(`${at} answered ${answer.status} (${answer.text.slice(0, 160)})`)
     if (found.length > 0) problems.push(`${at} tells of ${found.slice(0, 3).join(', ')}`)
-    if ((guest || (type !== null && !NOT_OF_A_PROJECT.has(type))) && !open.has(id)) {
+    if (isClosed) {
       closed++
       if (answer.status !== 404) problems.push(`${at} [${type ?? 'org'}] answered ${answer.status}, expected 404 (${answer.text.slice(0, 160)})`)
-      if ((await snapshotA(input.ctx)) !== before) problems.push(`${at}: a row of A changed`)
+      const now = await snapshotA(input.ctx)
+      if (now !== before) problems.push(`${at}: a row of A changed: ${tablesIn(now)}`)
     } else if (answer.status < 300) answered.push(id)
   }
   return { problems, calls, closed, answered }

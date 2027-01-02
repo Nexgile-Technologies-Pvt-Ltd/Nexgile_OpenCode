@@ -175,6 +175,8 @@ export interface RunOptions {
   tries?: number
   /** Before it begins again: how long it leaves the tables alone at most, while those who were in its way (a copy, a long report) are still at it. Default ASIDE_MS. */
   asideMs?: number
+  /** Settings of PostgreSQL for the connection that runs the files, beside our own. */
+  settings?: Record<string, string>
   /** Structured output, one call per line (default: prints `msg` through `print`). The CLI's JSON mode uses it. */
   report?(event: MigrationEvent): void
 }
@@ -293,7 +295,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     }
   }
 
-  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: OWN_SETTINGS })
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: { ...OWN_SETTINGS, ...options.settings } })
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()

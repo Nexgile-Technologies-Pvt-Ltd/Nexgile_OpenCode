@@ -15,6 +15,8 @@ import { twoOrgs, type Person } from './helpers/two-orgs.ts'
 const ROWS = 60
 /** More questions than this after the rows came are one for each row. */
 const MORE = 25
+/** And so many more of one question: many routes ask it only for some of their rows, such as those that nothing else holds. */
+const OF_ONE = 10
 
 /** Each with its reason. */
 const KNOWN: Readonly<Record<string, string>> = {
@@ -61,12 +63,15 @@ test('no route that reads asks the database once for each row', async () => {
     if (orgId === all.ctx.orgA.id) expect(grown).toBeGreaterThan(400)
   }
   const found: string[] = []
+  /** What is known to ask more, by how many. That differs from run to run: who the ten people are, and who of them has a right. */
+  const known = new Map<string, number>()
   for (const call of calls) {
     const [was, is] = [before.get(call.id)!, await ask(call)]
-    if (is.n - was.n <= MORE) continue
+    if (call.id in KNOWN) known.set(call.id, is.n - was.n)
     const most = [...is.asked].map(([name, n]) => [name, n - (was.asked.get(name) ?? 0)] as const).toSorted((a, b) => b[1] - a[1]).slice(0, 3)
+    if (is.n - was.n <= MORE && (most[0]?.[1] ?? 0) <= OF_ONE) continue
     found.push(`${call.id}: ${was.n} questions, and ${is.n} with ${ROWS} rows: ${most.map(([name, n]) => `${name} ${n} more`).join(', ')}`)
   }
   expect(found.filter((line) => !(line.split(':')[0]! in KNOWN))).toEqual([])
-  expect(Object.keys(KNOWN).filter((id) => !found.some((line) => line.startsWith(`${id}:`)))).toEqual([])
+  expect(Object.keys(KNOWN).filter((id) => (known.get(id) ?? 0) < 5)).toEqual([])
 }, 600_000)

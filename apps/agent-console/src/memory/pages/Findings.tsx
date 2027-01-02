@@ -64,7 +64,7 @@ export function FindingList({ area, timeZone, findings, mayRepair, at, refresh }
 
 function NotRepaired({ why, at }: { why: ApiError | Lost; at: number | null }) {
   const { t } = useTexts()
-  if (why instanceof Lost) return <NoAnswer text="documents.unsure" at={at} lost={why} />
+  if (why instanceof Lost) return <NoAnswer text="unsure.done" at={at} lost={why} />
   return why.reason === 'held' ? <Notice kind="bad">{t('memories.refused.held')}</Notice> : <ErrorWords error={why} />
 }
 

@@ -21,6 +21,9 @@ function halfDateOf(field: HTMLInputElement): HalfDate | null {
   return !isHalf ? null : field.type === 'date' ? 'day' : field.type === 'time' ? 'time' : 'both'
 }
 
+/** For what looks for something by a day at once: half a day is none yet, and no empty field either. */
+export const isHalfDate = (field: HTMLInputElement): boolean => halfDateOf(field) !== null
+
 const CLOSED = 'details:not([open])'
 const isSeen = (one: Element): boolean => one.checkVisibility?.({ visibilityProperty: true }) ?? one.getClientRects().length > 0
 /** Somebody folded the part with the field away after typing. `mark` unfolds it. */

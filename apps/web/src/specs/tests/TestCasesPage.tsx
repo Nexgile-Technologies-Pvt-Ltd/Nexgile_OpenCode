@@ -62,6 +62,7 @@ import { DraftFromRequirementsDialog, isFeature, type DraftableFeature, type Dra
 import { criteriaReference, draftTestCasesWithAgent, FEATURE_PAGE_REQUEST_KEY, featureReference, requestTitle } from './draft-with-agent'
 import { RESULT_KEYS } from './runs-model'
 import { CaseStatusBadge, FIELD, LabelChips, OriginKey, TestsNav, TestsProblemNotice } from './parts'
+import { compareNames } from '../by-name'
 
 const SEARCH_SETTLE_MS = 300
 /** Roles that may be a case's default assignee (`tests.write`). */
@@ -148,7 +149,7 @@ export const groupKey = (value: string | null) => value ?? 'none'
 function Filters({ filters, people, labelNames, variants = [], onFilters, before, after }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
+  const labels = [...labelNames].sort((a, b) => compareNames(a[1], b[1]))
   const search = {
     id: `${id}-q`,
     value: filters.q,
@@ -403,7 +404,7 @@ export function TestCasesView(props: TestCasesViewProps) {
   const isChoosing = tick && selected.size > 0
   const allTicked = list.items.length > 0 && list.items.every((c) => selected.has(c.id))
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
-  const selectedLabels = [...new Set(list.items.filter((c) => selected.has(c.id)).flatMap((c) => c.labels.map((l) => l.name)))].sort((a, b) => a.localeCompare(b))
+  const selectedLabels = [...new Set(list.items.filter((c) => selected.has(c.id)).flatMap((c) => c.labels.map((l) => l.name)))].sort(compareNames)
   const groupName = (value: string | null): string => {
     if (filters.group === 'status') return value ? t(STATUS_KEYS[value as TestCaseStatus]) : ''
     if (filters.group === 'assignee') return value ? names.get(value) ?? list.items.find((c) => c.defaultAssignee?.id === value)?.defaultAssignee?.name ?? t('specs.tests.assignee.former') : t('specs.tests.assignee.none')

@@ -21,6 +21,7 @@ import { projectWritingStandard } from '../templates.ts'
 import type { ExpertInterviewsEnv } from './env.ts'
 import { areasOf, gapsOf, plainGap, readGapRows, type FoundGap } from './gaps.ts'
 import { changeInterview, EXPERT_QUESTIONS_KIND, insertQuestions, lastQuestion, LAST_POSITION, lockInterview, readInterview, STEP, uuids, type InterviewRow } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Gaps that the project's files are searched for, the first ones. */
 const SEARCHED = 40
@@ -109,7 +110,7 @@ export function expertQuestionsKind(envOf: () => ExpertInterviewsEnv): AgentJobK
       if (interview?.state !== 'preparing' || interview.jobId !== job.id) throw new AgentJobTargetGone('interview_ended')
       if (!env.flagEnabled({ orgId: job.orgId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) })) throw new AgentJobTargetGone('turned_off', 'feature_disabled')
       const [project] = await tx.named('specs.expert_interviews.project')<{ name: string }>`select name from spec_projects where org_id = ${tx.orgId} and id = ${job.projectId}`
-      const features = interview.featureIds.length === 0 ? [] : await tx.named('specs.expert_interviews.titles')<{ title: string }>`select title from spec_documents where org_id = ${tx.orgId} and id = any(${uuids(tx, interview.featureIds)}) and deleted_at is null order by title`
+      const features = interview.featureIds.length === 0 ? [] : await tx.named('specs.expert_interviews.titles')<{ title: string }>`select title from spec_documents where org_id = ${tx.orgId} and id = any(${uuids(tx, interview.featureIds)}) and deleted_at is null order by ${nameOrder(tx, tx.fragment`title`)}`
       const { language } = await projectWritingStandard(tx, job.projectId)
       const asked = await askedBefore(tx, job.projectId, interview.id)
       const context: AskContext = { gaps: [], asked }

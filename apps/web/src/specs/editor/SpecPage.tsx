@@ -131,6 +131,7 @@ export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'w
 
 /** The `thread` of the address, when it is an id (SPC-05). */
 export { threadOfSearch } from '../comments/model'
+import { compareNames } from '../by-name'
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
@@ -286,7 +287,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     if (changed) {
       setContracts((now) => {
         const items = now.status === 'ready' ? now.value.items.filter((c) => c.id !== changed.id) : []
-        return { status: 'ready', value: { mayEdit: now.status === 'ready' ? now.value.mayEdit : true, items: [...items, changed].sort((a, b) => (a.name < b.name ? -1 : 1)) } }
+        return { status: 'ready', value: { mayEdit: now.status === 'ready' ? now.value.mayEdit : true, items: [...items, changed].sort((a, b) => compareNames(a.name, b.name)) } }
       })
     }
     void loadContracts()

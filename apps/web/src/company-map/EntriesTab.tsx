@@ -303,6 +303,8 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
               onMade={(entry, approve) => {
                 setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
                 void list.read(list.getSnapshot().filters)
+                // the form goes before the entry is read: without it the keyboard stays in the list, at "Show more"
+                move()
                 leadOn(hrefOf(entry), { replace: true })
                 if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })
               }}

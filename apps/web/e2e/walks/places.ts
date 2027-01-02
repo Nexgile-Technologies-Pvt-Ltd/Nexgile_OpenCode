@@ -54,6 +54,8 @@ export const numberIn = (text: string): number => Math.round(Number(/-?\d[\d,]*(
 /** What stands there instead of a number, and it has to be a whole sentence. */
 export type Said = { number: number } | { none: string }
 
+/** The answer that stood last in the chat of a page: the chat is opened with it again, and the next one comes below it. */
+const lastInChat = new WeakMap<Page, string>()
 /** Everything that Mia has open: each place with the way to ask in it. */
 export interface Places { org: TestOrg; document: () => Promise<void>; token: string; tool: Awaited<ReturnType<typeof connected>>; room: string }
 export const ASKED: Record<string, (page: Page, places: Places) => Promise<Said>> = {
@@ -68,8 +70,11 @@ export const ASKED: Record<string, (page: Page, places: Places) => Promise<Said>
     const line = page.locator('[data-direct-chat]').getByRole('textbox')
     await line.fill(QUESTION, { timeout: 60_000 })
     await line.press('Enter')
-    const one = page.locator('[data-asked-in-chat] [data-asked]').last()
+    const before = lastInChat.get(page)
+    const isNew = before === undefined ? '' : `:not([data-asked="${before}"])`
+    const one = page.locator(`[data-asked-in-chat] [data-asked]${isNew}`).last()
     await expect(one).toHaveAttribute('data-asked-state', /card|no|none/, { timeout: 30_000 })
+    lastInChat.set(page, (await one.getAttribute('data-asked'))!)
     return await one.getAttribute('data-asked-state') === 'card' ? { number: numberIn((await one.locator('[data-answer-number]').textContent())!) } : { none: await one.innerText() }
   },
   Slack: async (_, { room }) => {

@@ -11,48 +11,21 @@
  * The pages are read from the lists that the app itself works with, so a new page is looked at from its first day. What the pages do, and how they look with
  * much on them, is in the test of each part.
  */
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, Response } from '@playwright/test'
 import { lostInLowWindow } from '@nexgile/ui/low-window'
 import { everyPartOf } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { account, areas, type Place, settings } from './support/every-place.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { hasLoaded, layoutProblems } from './support/layout.ts'
 import { freshOwner } from './support/notifications.ts'
-import { REPO_ROOT, STAGING_DIR } from './support/people.ts'
+import { STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
 import { en } from './support/session-checks.ts'
 
 const WIDE = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
-
-interface Place {
-  name: string
-  /** With `:orgSlug` where the organisation stands. */
-  address: string
-  /** It stands behind a part that is delivered off. */
-  isPart: boolean
-}
-
-const source = (path: string): string => readFileSync(join(REPO_ROOT, 'apps/web/src', path), 'utf8')
-
-/** The addresses of `shell/routes.tsx` that need no more than an organisation: no workspace, no link that somebody was sent. Specs, Studio and the company map have tests of their own for this. */
-function areas(): Place[] {
-  return [...source('shell/routes.tsx').matchAll(/^ {2}\{ name: '(\w+)', pattern: '([^']+)',.*area: '(home|agents|workspace|settings|account)'(.*)$/gm)]
-    .map(([, name, pattern, , rest]) => ({ name: name!, address: pattern!.replace(/\/\*$/, ''), isPart: rest!.includes('flagOffByDefault: true') }))
-    .filter(({ name, address }) => !/:(?!orgSlug)/.test(address) && !['orgSettingsHome', 'unsubscribe'].includes(name))
-}
-function settings(): Place[] {
-  return [...source('settings/pages/index.ts').matchAll(/^registerOrgSettingsPage\(\{ id: '([\w-]+)',(.*)$/gm)]
-    .filter(([, , rest]) => !rest!.includes('ofStudio: true'))
-    .map(([, id, rest]) => ({ name: `settings ${id}`, address: `/o/:orgSlug/settings/${id}`, isPart: rest!.includes(" flag: '") || rest!.includes(' flag: GROUP') }))
-}
-function account(): Place[] {
-  return [...source('account/AccountLayout.tsx').matchAll(/^ {2}\{ id: '([\w-]+)', labelKey(.*)$/gm)]
-    .filter(([, id]) => id !== 'profile')
-    .map(([, id, rest]) => ({ name: `account ${id}`, address: `/account/${id}`, isPart: rest!.includes(' flag: ') }))
-}
 
 /** What no person wrote and no person should read: the name of a text, a place that was not filled, a value that is missing. */
 const NOT_FOR_PEOPLE = /\b(?:web|cloud|settings|chat|specs|common)\.[a-z]\w+(?:\.\w+)+\b|\{\{\w+\}\}|\bundefined\b|\bNaN\b|\[object Object\]|Invalid Date/

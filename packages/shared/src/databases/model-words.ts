@@ -173,6 +173,19 @@ export type WorkedOut = (typeof WORKED_OUT)[number]['what'];
 export const notWorkedOut = (question: string, query: string, lines: readonly string[] = []): WorkedOut | null =>
   WORKED_OUT.find(({ is, gives }) => is.test(question) && ![query, ...lines].some((text) => gives.test(text)))?.what ?? null;
 
+/** Whether a question wants what there is on average. */
+export const asksForAverage = (question: string): boolean => WORKED_OUT[2].is.test(question);
+
+const LONGEST = /(?<!\p{L})(?:oldest|longest|[äa]lteste[nrsm]?|aelteste[nrsm]?|l[äa]ngste[nrsm]?|am l[äa]ngsten|plus (?:ancien(?:ne)?s?|vieu(?:x|x)|vieille|long(?:ue)?s?)|m[áa]s (?:antigu[oa]s?|larg[oa]s?)|pi[ùu] (?:vecchi[oaie]|lung[oaih]+)|mais (?:antig[oa]s?|long[oa]s?)|oudste|langste)(?!\p{L})/iu
+const SHORTEST = /(?<!\p{L})(?:newest|youngest|shortest|neueste[nrsm]?|j[üu]ngste[nrsm]?|k[üu]rzeste[nrsm]?|plus (?:r[ée]cente?s?|courte?s?|jeunes?)|m[áa]s (?:reciente?s?|cort[oa]s?)|pi[ùu] (?:recent[ei]|cort[oaie])|mais (?:recentes?|curt[oa]s?)|nieuwste|jongste|kortste)(?!\p{L})/iu
+const OF_A_SPAN = { min: /\bmin\s*\(\s*(?:days|hours|minutes)_between\s*\(/i, max: /\bmax\s*\(\s*(?:days|hours|minutes)_between\s*\(/i } as const
+/** "How many days old is our oldest invoice?" as the smallest number of days: that is the newest one. What is oldest has the first day, and the most days since. Null: it is the right way round, or both stand there. */
+export function turnedAround(question: string, query: string): 'min' | 'max' | null {
+  const [long, short] = [LONGEST.test(question), SHORTEST.test(question)]
+  const [min, max] = [OF_A_SPAN.min.test(query), OF_A_SPAN.max.test(query)]
+  return long === short || min === max ? null : long && min ? 'min' : short && max ? 'max' : null
+}
+
 const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|je|pro|nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr])\s+)?((?!how(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
 /** What a question wants a number for each of ("by person in charge"), when nothing in the query is called so. Null: it wants none, or the query has it. Another word for the same is not known here, so this is only asked about. */
 export function splitNotIn(question: string, query: string): string | null {

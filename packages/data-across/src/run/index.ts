@@ -315,6 +315,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     const { twice, rows: _rows, ...used } = answer.used
     // where the map says which row counts, nobody has to be told
     const notes = parts.flatMap(({ id, title, first, isExtra }) => (twice[id] && !first && !isExtra ? [`${twice[id].toLocaleString('en-US')} ${twice[id] === 1 ? 'row of' : 'rows of'} "${title}" ${twice[id] === 1 ? 'has' : 'have'} a key that another row there has too, and only one row of each key counts here. Say so.`] : []))
+    for (const { id, title, first, isExtra } of parts) if (twice[id] && first?.now && !isExtra) notes.push(`"${title}" has a row for each time in which something held, and of each one the row of today counts here. Say so.`)
     for (const { id, title } of plan.pairs ?? []) {
       const many = byMatch.get(id)!.size
       if (many > 0) notes.push(`For ${many.toLocaleString('en-US')} ${many === 1 ? 'record' : 'records'} without a number in common, or with a wrong one, the match "${title}" says which one of the other source it is.`)

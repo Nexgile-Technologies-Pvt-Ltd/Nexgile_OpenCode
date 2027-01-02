@@ -9,6 +9,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { CAREFUL_JOBS, type EndedRead } from './estimate.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface PastWorkRow {
   id: string
@@ -178,7 +179,7 @@ const REPOSITORY = (tx: OrgTx) => tx.fragment`
   from past_work_repositories x join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id`
 
 export async function repositoriesOf(tx: OrgTx, pastWorkId: string): Promise<RepositoryRow[]> {
-  return tx.named('specs.past_work.repositories')<RepositoryRow>`select ${REPOSITORY(tx)} where x.org_id = ${tx.orgId} and x.past_work_id = ${pastWorkId} order by lower(g.full_name), x.id`
+  return tx.named('specs.past_work.repositories')<RepositoryRow>`select ${REPOSITORY(tx)} where x.org_id = ${tx.orgId} and x.past_work_id = ${pastWorkId} order by ${nameOrder(tx, tx.fragment`g.full_name`)}, x.id`
 }
 
 export async function readRepository(tx: OrgTx, id: string): Promise<RepositoryRow | null> {
@@ -194,7 +195,7 @@ const WITH_HISTORY = (tx: OrgTx, projectId: string) => tx.fragment`
 /** What a first reading would read. */
 export async function repositoriesToRead(tx: OrgTx, projectId: string): Promise<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>[]> {
   return tx.named('specs.past_work.repositories_to_read')<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>>`
-    select x.* from (select c.id as "repositoryId", c.git_repository_id as "gitRepositoryId", g.full_name as "fullName" ${WITH_HISTORY(tx, projectId)} order by c.created_at, c.id limit 200) x order by lower(x."fullName"), x."repositoryId"`
+    select x.* from (select c.id as "repositoryId", c.git_repository_id as "gitRepositoryId", g.full_name as "fullName" ${WITH_HISTORY(tx, projectId)} order by c.created_at, c.id limit 200) x order by ${nameOrder(tx, tx.fragment`x."fullName"`)}, x."repositoryId"`
 }
 
 /** Adds those that are not among them yet. */

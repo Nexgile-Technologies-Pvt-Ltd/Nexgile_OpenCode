@@ -75,7 +75,7 @@ What is over already is answered from the platform's own row, without waking the
 
 The list has all of them, not only the one whose page is open. Each one is read by itself (`CloudWork` in `packages/shared/src/all-work/cloud.ts`): one that does not answer keeps what was read of it, its line says that this can be old, and the others go on. One that wants its people to sign in through its own provider says so and has a link to its page. Organisations without the switch are left out.
 
-An open page asks every 5 seconds; a page in the background, and every other page with the number, asks for that alone once a minute. An organisation that does not answer is asked less and less often, up to once a minute.
+An open page asks every 5 seconds, of more than ten organisations each one less often, so that together they are asked at most twice a second; a page in the background, and every other page with the number, asks for that alone once a minute. An organisation that does not answer is asked less and less often, up to once a minute.
 
 ### On a computer
 

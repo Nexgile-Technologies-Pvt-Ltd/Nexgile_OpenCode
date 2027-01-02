@@ -818,6 +818,19 @@ export function createDynamics(around: Around): AppService {
           fill(table, row, written(table, input.fields), 'olivia')
         },
       },
+      merge: {
+        takes: '{ "table"?: "contact", "gone": "<number>", "into": "<number>" }: a colleague makes one row out of two contacts, accounts, leads or cases. The first one is turned off and names the other',
+        run(input) {
+          onlyFields(input, 'table', 'gone', 'into')
+          const table = tableOf(maybeText(input, 'table') ?? 'contact')
+          const [gone, left] = [table && find(table.name, textIn(input, 'gone')), table && find(table.name, textIn(input, 'into'))]
+          if (!table || !gone || !left || gone === left || !gone.values.has('masterid')) throw new BadCommand('gone and into are the numbers of two contacts, accounts, leads or cases')
+          // https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+          for (const other of TABLES) for (const row of rowsOf(other.name).values()) for (const [name, value] of row.values) if (isLink(value) && value.table === table.name && value.id === gone.id && name !== 'masterid') row.values.set(name, { table: table.name, id: left.id })
+          fill(table, gone, { merged: true, masterid: { table: table.name, id: left.id }, ...(table.name === 'incident' ? { statecode: 2, statuscode: 2000 } : { statecode: 1, statuscode: 2 }) }, 'olivia')
+          fill(table, left, {}, 'olivia')
+        },
+      },
       secure: {
         takes: '{ "field": "incident.prioritycode", "person"?: "mia" }: an administrator secures a column, or gives this person the right to a secured one ("app" for the program)',
         run(input) {

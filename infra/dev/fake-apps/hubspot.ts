@@ -392,7 +392,7 @@ export function createHubspot(around: Around): AppService {
   }
 
   /** What happened goes out as a list, one entry for each property. Notes and the like tell nothing. */
-  function tell(item: Item, what: 'creation' | 'propertyChange' | 'deletion' | 'associationChange' | 'privacyDeletion', changed: ReadonlyArray<[string, string | null]> = [], more: Record<string, unknown> = {}): Promise<SentAnswer> | null {
+  function tell(item: Item, what: 'creation' | 'propertyChange' | 'deletion' | 'associationChange' | 'privacyDeletion' | 'merge', changed: ReadonlyArray<[string, string | null]> = [], more: Record<string, unknown> = {}): Promise<SentAnswer> | null {
     const { scope, name, one, number } = kindOf(item.kind)
     if ((scope === 'contacts' && name !== 'contacts') || READ_ONLY.includes(name) || name === 'quotes') return null
     const about = { objectId: Number(item.id), subscriptionId: 22, portalId: DEV_HUBSPOT.portal, appId: 1160452, occurredAt: now().getTime(), subscriptionType: `${one}.${what}`, attemptNumber: 0, changeSource: 'CRM_UI', ...(one === 'object' && { objectTypeId: number }), ...more }
@@ -1049,6 +1049,8 @@ export function createHubspot(around: Around): AppService {
           index.delete(gone)
           merged.set(keyOf(gone), left.id)
           write(left, { hs_merged_object_ids: [left.values.get('hs_merged_object_ids'), gone.id].filter(Boolean).join(';') })
+          // https://developers.hubspot.com/docs/api-reference/webhooks-webhooks-v3/guide
+          tell(left, 'merge', [], { primaryObjectId: Number(left.id), mergedObjectIds: [Number(gone.id)], newObjectId: Number(left.id), numberOfPropertiesMoved: 0 })
           return { left: left.id }
         },
       },

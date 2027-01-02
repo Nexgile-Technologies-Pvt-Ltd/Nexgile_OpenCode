@@ -19281,6 +19281,21 @@
                           "title": {
                             "type": "string"
                           },
+                          "ends": {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to"
+                            ]
+                          },
                           "state": {
                             "type": "string",
                             "enum": [
@@ -20351,6 +20366,21 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "ends": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ]
                     },
                     "state": {
                       "type": "string",
@@ -24716,7 +24746,8 @@
                                     "gone",
                                     "other_sort",
                                     "type",
-                                    "partners"
+                                    "partners",
+                                    "word"
                                   ]
                                 },
                                 "table": {
@@ -27181,6 +27212,21 @@
                                 "title": {
                                   "type": "string"
                                 },
+                                "ends": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "string"
+                                    },
+                                    "to": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
+                                },
                                 "became": {
                                   "type": "string",
                                   "enum": [
@@ -27419,6 +27465,21 @@
                           "title": {
                             "type": "string"
                           },
+                          "ends": {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to"
+                            ]
+                          },
                           "became": {
                             "type": "string",
                             "enum": [
@@ -27609,6 +27670,21 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "ends": {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to"
+                            ]
                           },
                           "state": {
                             "type": "string",
@@ -28804,6 +28880,21 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "ends": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ]
                     },
                     "state": {
                       "type": "string",

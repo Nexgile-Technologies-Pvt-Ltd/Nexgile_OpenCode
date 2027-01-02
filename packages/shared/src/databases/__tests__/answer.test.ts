@@ -32,6 +32,19 @@ describe('the card', () => {
     expect(card(make({ labelColumn: 'week' }, source(['week', 'customers'], WEEKS), second(['n'], [['2847']]))).check).toMatchObject({ state: 'same', value: '2847' })
     expect(card(make({ labelColumn: 'week', row: 'first' }, source(['week', 'customers'], [...WEEKS].reverse()), second(['n'], [['2847']]))).change).toEqual({ percent: -10.6, value: '3184', label: 'W 52' })
   })
+  test('knows which of its lines are days of the week or months of every year, and a card from a file that says something else is none', () => {
+    const days = [['1', '10'], ['7', '4']]
+    const of = (kind: string, look: Partial<AnswerLook> = {}, rows: string[][] = days) => {
+      const asked = source(['day', ...(rows[0]!.length > 2 ? ['region'] : []), 'n'], rows)
+      return card(make({ labelColumn: 'day', valueColumn: 'n', row: 'all', because: 'x', ...look }, { ...asked, rows: { ...asked.rows, columns: asked.rows.columns.map((one) => (one.name === (look.seriesColumn ?? 'day') ? { ...one, kind } : one)) } }))
+    }
+    expect(of('weekday').points).toEqual({ of: 'weekday', labels: ['1', '7'], series: [{ name: '', values: ['10', '4'] }], isCut: false })
+    expect(['month_of_year', 'quarter_of_year', 'integer', 'day_of_month', 'text'].map((kind) => of(kind).points!.of)).toEqual(['month_of_year', 'quarter_of_year', undefined, undefined, undefined])
+    expect(of('weekday', { seriesColumn: 'region' }, [['2026-01', '1', '10'], ['2026-02', '1', '11']]).points).toMatchObject({ seriesOf: 'weekday', labels: ['2026-01', '2026-02'], series: [{ name: '1' }] })
+    const kept = JSON.parse(JSON.stringify(of('weekday')))
+    expect(cardOf(kept)).toEqual(kept)
+    for (const wrong of ['century', 1, null, 'toString']) expect(cardOf({ ...kept, points: { ...kept.points, of: wrong } })).toBeNull()
+  })
   test('keeps every digit, and a number alone has neither a chart nor a change', () => {
     const made = card(make({}, source(['total'], [['12345678901234567890.12']]), second(['total'], [['12345678901234567890.120']])))
     expect([made.value, made.points, made.change, made.check.state]).toEqual(['12345678901234567890.12', null, null, 'same'])
@@ -128,7 +141,11 @@ describe('there is no card', () => {
   test('without a row, for NULL, for a text, and when it is not clear which column or row', () => {
     const because = 'There is only one table'
     expect(problem(make({ because }, source(['n'], [])))).toContain('gave no row')
-    expect(problem(make({ because }, source(['n'], [[null]])))).toContain('No column of the question has numbers')
+    // the sum of no row: the column is right, and there is no number for it
+    expect(problem(make({ because }, source(['n'], [[null]])))).toContain('The number is NULL, so the database has none')
+    expect(problem(make({ because, labelColumn: 'region' }, source(['region', 'n'], [['North', null]])))).toContain('The number is NULL')
+    expect(problem(make({ because }, source(['n', 'm'], [[null, null]])))).toContain('No column of the question has numbers')
+    expect(problem(make({ because }, source(['name'], [['North']])))).toContain('No column of the question has numbers')
     expect(problem(make({ because, valueColumn: 'n' }, source(['n'], [[null]])))).toContain('The number is NULL')
     expect(problem(make({ because, valueColumn: 'n' }, source(['n'], [['many']])))).toContain('is no number: "many"')
     expect(problem(make({ because }, source(['n', 'm'], [['1', '2']])))).toContain('Several columns of the question have numbers: "n", "m"')
@@ -137,7 +154,7 @@ describe('there is no card', () => {
     expect(problem(make({ because }, source(['n'], [['1'], ['2']])))).toContain('There are 2 rows')
     expect(problem(make({ because, labelColumn: 'w' }, source(['w', 'n'], WEEKS, { isCut: true })))).toContain('the last one here is not the last')
     expect(card(make({ because, labelColumn: 'w', row: 'first' }, source(['w', 'n'], WEEKS, { isCut: true }))).points!.isCut).toBe(true)
-    for (const [rows, words] of [[[], 'gave no row'], [[[null]], 'No column of the second question has numbers'], [[['1'], ['2']], 'several rows without the label_column']] as Array<[Array<Array<string | null>>, string]>) expect(problem(make({}, source(['n'], [['1']]), second(['n'], rows)))).toContain(words)
+    for (const [rows, words] of [[[], 'gave no row'], [[[null]], 'The second question gave NULL, so it proves nothing'], [[['1'], ['2']], 'several rows without the label_column']] as Array<[Array<Array<string | null>>, string]>) expect(problem(make({}, source(['n'], [['1']]), second(['n'], rows)))).toContain(words)
     expect(problem(make({ checkColumn: 'n' }, source(['n'], [['1']]), second(['n'], [[null]])))).toContain('gave NULL')
     expect(problem(make({ labelColumn: 'w', row: 'all' }, source(['w', 'n'], WEEKS, { isCut: true }), second(['n'], [['1']])))).toContain('their sum says nothing')
   })

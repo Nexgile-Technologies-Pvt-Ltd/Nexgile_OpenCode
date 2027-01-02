@@ -96,6 +96,8 @@ export interface ModelClientParts {
   versions?: ModelVersions
   stops: Stops
   tell(notice: ModelNotice): Promise<void>
+  /** This model answers in this role: what the operators were told of it by these codes is over. */
+  isOver?(areaId: string, notices: ReadonlyArray<Pick<ModelNotice, 'code' | 'about'>>): Promise<void>
   clock: Clock
   google?: GoogleAccess
   azure?: AzureTokens
@@ -958,7 +960,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
    * What a call says about its model, for whoever looks at the area later: an alert, a page, another copy of the program. The list of a role knows for
    * itself what it needs of this (`in-turn.ts`), and a role with a single model asks it again whatever stands there.
    */
-  async function note({ areaId }: ModelRequest, chosen: Chosen, answer: ModelAnswer, begun: Date, message: string): Promise<void> {
+  async function note({ areaId, role }: ModelRequest, chosen: Chosen, answer: ModelAnswer, begun: Date, message: string): Promise<void> {
     const place = placeOf(chosen)
     const key = JSON.stringify([areaId, place])
     const at = parts.clock.now()
@@ -973,6 +975,20 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     } else if ((code === null || SAYS_IT_WORKS.has(code)) && !saysNothing(answer) && at.getTime() - (saidWell.get(key) ?? -Infinity) >= SAID_WELL_MS) {
       saidWell.set(key, at.getTime())
       await states.answered(areaId, place, begun)
+      await isOver(areaId, [...WHILE_IT_IS_SO.map((code) => ({ code, about: place })), { code: 'not_set_up', about: { role } }, ...(chosen.prices ? [{ code: 'no_price' as const, about: place }] : []), ...(paceOf(chosen).state() === null ? [{ code: 'takes_turns' as const, about: place }] : [])])
+    }
+  }
+
+  async function isOver(areaId: string, notices: ReadonlyArray<Pick<ModelNotice, 'code' | 'about'>>): Promise<void> {
+    if (!parts.isOver) return
+    try {
+      await parts.isOver(areaId, notices)
+      // when it happens again within the hour, it is told again
+      const keys = new Set(notices.map(({ code, about }) => JSON.stringify([areaId, code, about, ''])))
+      for (const key of keys) general.delete(key)
+    } catch {
+      // The entry stays in their list for a minute more
+      for (const { about } of notices) saidWell.delete(JSON.stringify([areaId, about]))
     }
   }
 
@@ -992,6 +1008,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
   }
 }
+
+/** What the operators read of a model until it answers. Of the others, its answer says nothing: another agent may still not ask it. */
+const WHILE_IT_IS_SO = ['away', 'model_gone', 'not_allowed', 'not_set_up'] as const
 
 /** The model or its vendor has read the request. */
 const SAYS_IT_WORKS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['bad_request', 'too_long', 'filtered'])

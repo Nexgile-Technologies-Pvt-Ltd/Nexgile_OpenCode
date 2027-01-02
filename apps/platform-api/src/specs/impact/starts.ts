@@ -9,6 +9,7 @@ import { IMPACT_LIMITS, type ImpactName, type ImpactStart } from '@nexgile/platf
 import type { CodeReachStart } from '@nexgile/shared/protocol'
 import { CODE_OF_RULES, RULES } from '../rule-certainty.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** A start before the code was asked. */
 export interface PlannedStart {
@@ -104,5 +105,5 @@ export async function evidenceOf(tx: OrgTx, documentIds: readonly string[]): Pro
     join sources s on s.document_id = r.document_id and s.anchor = r.anchor
     join code x on x.source_id = s.id and x.state in ('unchecked', 'checked', 'changed')
     left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
-    order by lower(d.title), d.id, r.position, r.id, path, "lineFrom", s.id`
+    order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id, r.position, r.id, path, "lineFrom", s.id`
 }

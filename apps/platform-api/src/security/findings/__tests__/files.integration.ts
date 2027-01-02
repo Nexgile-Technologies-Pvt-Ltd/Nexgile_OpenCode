@@ -149,7 +149,7 @@ describe('the list as a file', () => {
     const before = (await list()).map((r) => [r.id, r.state, r.version, r.foundBy.length])
     expect(before).toHaveLength(41)
     const written = await file('format=sarif&state=all')
-    expect([written.headers.get('content-type'), written.headers.get('cache-control'), written.headers.get('content-disposition')]).toEqual(['application/sarif+json', 'private, no-store', expect.stringMatching(/security-findings-\d{4}-\d\d-\d\d\.sarif/)])
+    expect([written.headers.get('content-type'), written.headers.get('cache-control'), written.headers.get('content-disposition')]).toEqual(['application/sarif+json', 'private, no-store', expect.stringMatching(/''[a-z0-9-]+-security-findings-\d{4}-\d\d-\d\d\.sarif/)])
     f.after(DAY)
     for (const whole of ['false', 'true']) {
       const taken = await send(written.body, `&whole=${whole}`)

@@ -165,7 +165,7 @@ export function StepsEditor({ steps, faults, busy, onChange }: { steps: readonly
           return (
             <li key={step.key} className="flex flex-col gap-2 rounded-md border border-border p-3" data-step={n}>
               <p className="text-label-sm font-medium" id={`${uid}-${step.key}-name`}>{t('specs.tests.steps.number', { n })}</p>
-              <div className="grid gap-2 md:grid-cols-2">
+              <div role="group" aria-labelledby={`${uid}-${step.key}-name`} className="grid gap-2 md:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-1">
                   <label htmlFor={`${uid}-${step.key}-action`} className="text-label-sm text-foreground/70">{t('specs.tests.steps.action')}</label>
                   <textarea

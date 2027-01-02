@@ -15,8 +15,9 @@ import { all, type AreaTx, one, sqlOf } from './internal.ts'
  * - `guard`: texts that other programs send to be checked
  * - `findings`: what findings have in common, for Studio
  * - `tests`: whether a model answers, and as it should
+ * - `translations`: what waits for somebody, in their own language
  */
-export const BESIDE_RUNS = ['checks', 'quality', 'signs', 'questions', 'pages', 'knowledge', 'memory', 'guard', 'findings', 'tests'] as const
+export const BESIDE_RUNS = ['checks', 'quality', 'signs', 'questions', 'pages', 'knowledge', 'memory', 'guard', 'findings', 'tests', 'translations'] as const
 export type BesideRun = (typeof BESIDE_RUNS)[number]
 
 export interface CostBeside {

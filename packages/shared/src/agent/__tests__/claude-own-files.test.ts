@@ -24,7 +24,7 @@ import { createMockBackendConfig, createMockSession, createMockWorkspace } from 
 
 ensureConfigDir()
 const SESSION = 'claude-own-files'
-const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }
+const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY, CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST }
 let root: string
 let home: string
 let repo: string
@@ -71,6 +71,8 @@ beforeEach(() => {
   for (const folder of [home, repo, ran]) mkdirSync(folder)
   Object.assign(process.env, { HOME: home, USERPROFILE: home, ANTHROPIC_API_KEY: 'sk-made-up' })
   delete process.env.CLAUDE_CONFIG_DIR
+  // Claude Code sets it for what runs inside of it, this test too, and then it asks no helper of the person's settings for a key
+  delete process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST
   initializeModeState(SESSION, 'allow-all')
   asked.length = calls.length = 0
 })

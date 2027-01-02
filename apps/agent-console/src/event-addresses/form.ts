@@ -273,7 +273,7 @@ function fieldsOf({ fields }: AddressDraft, input: ObjectData, problems: Map<str
     // nothing written into a text is an empty text: it says "nothing", and that is what somebody wants there
     if (schema.type === 'string' && !schema.enum && schema.format === undefined && (draft ?? '') === '' && (schema.minLength ?? 0) === 0) return { value: '' }
     const made = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: draft })
-    for (const place of made.unclear) problems.set(`input.${place}`, 'inbox.field.unclear')
+    for (const place of made.unclear) problems.set(`input.${place}`, 'unsure.number')
     if (made.unclear.length > 0) return null
     const missing = missingIn(schema, made.input[name], name)
     for (const place of missing) problems.set(`input.${place}`, 'starts.field.missing')

@@ -69,7 +69,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
       {release && (
         <div className="max-w-3xl space-y-6">
           {holding.length > 0 && (
-            <Section title={t('agents.stops.ofAgent')}>
+            <Section title={t('agents.stop.ofAgent')}>
               <StopsThatHold area={area} stops={holding} names={new Map([[`release:${id}`, called]])} at={stops.at} refresh={refresh} />
             </Section>
           )}

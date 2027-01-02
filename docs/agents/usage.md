@@ -54,6 +54,7 @@ A model is also asked when no agent is at work: by a judge that looks at runs th
 | Texts of other programs | The checks that [other programs ask for](checks-for-programs.md) |
 | Findings | Which findings have something in common, when [Studio](connect-studio.md) asks |
 | Tests of the models | Whether [a model still works](models.md) |
+| Translations | What waits for somebody, [in their own language](approvals.md#in-another-language) |
 
 - **The runs and this together are what the area used of its models.** What a whole test run or a simulation uses for which Studio starts a program of its own stands with its result in Studio, and a model that turns texts into numbers for the [search](knowledge.md) has no price here.
 - **Checks by rules in words** are the one thing that two places say: the page of a run has them in the cost of the run, because its limits count them, and the page Cost has them here.

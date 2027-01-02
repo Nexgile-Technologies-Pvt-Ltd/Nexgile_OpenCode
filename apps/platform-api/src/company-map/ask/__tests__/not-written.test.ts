@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { noneFits, notWritten } from '../not-written.ts'
+import { noneFits, notWritten, restAsked } from '../not-written.ts'
 
 const TODAY = '2026-12-31'
 const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
@@ -54,6 +54,25 @@ describe('nothing is missing', () => {
     expect(said('How many parcels left us more than 30 days ago?', 'SELECT lost_parcels FROM parcel')).toBe('30 days')
     expect(said('How many parcels left us more than 30 days ago?', 'SELECT lost_parcels FROM parcel', [line])).toBeNull()
     expect(said('Claims for every 1.000 orders', 'SELECT claims_per_thousand FROM order', ['- claims_per_thousand: Claims for each 1,000 orders.'])).toBeNull()
+  })
+  test('months that are written as days', () => {
+    for (const [days, left] of [[90, null], [92, null], [84, null], [60, '3 months'], [3, null]] as const) expect([days, said('Customers without an order for 3 months', `SELECT count(*) FROM customer WHERE days_between(ordered_on, today()) > ${days}`)]).toEqual([days, left])
+  })
+  test('a span of time as Japanese, Chinese, Korean, Hindi and Arabic write it', () => {
+    const counts = 'SELECT count(*) FROM claim'
+    for (const [question, span, days] of [
+      ['2026年のクレームのうち、注文品の出荷から14日以内に届いたものは何件ですか？', '14日以内', 14], ['二週間以内のクレーム', '二週間', 14], ['3か月以上注文がない顧客', '3か月', 90], ['5年以上の契約', '5年以上', 60],
+      ['出货后14天内有多少投诉？', '14天', 14], ['三个月没有下单的客户', '三个月', 90], ['출고 후 14일 이내에 들어온 클레임은 몇 건인가요?', '14일 이내', 14], ['3개월 이상 주문이 없는 고객', '3개월', 90],
+      ['ऑर्डर के हमारे यहाँ से निकलने के 14 दिन के भीतर कितनी शिकायतें आईं?', '14 दिन', 14], ['दो हफ़्ते के भीतर कितनी शिकायतें आईं?', 'दो हफ़्ते', 14], ['كم شكوى وصلت خلال ١٤ يومًا من خروج الطلب؟', '14 يومًا', 14], ['دون طلب منذ ثلاثة أشهر', 'ثلاثة أشهر', 90],
+    ] as const) {
+      expect([question, said(question, counts)]).toEqual([question, span])
+      expect([question, said(question, `${counts} WHERE days_between(sent_on, written_at) <= ${days}`)]).toEqual([question, null])
+    }
+    // a day, a month, a year and the third week are none, and neither is what stands around a number
+    for (const question of ['12月31日までの売上', '2026年の売上', '第3週の売上', '1日あたりの注文', '昨年12月31日 매출', '제3주 매출', '2026년 매출']) expect([question, notWritten(question, counts, [], TODAY)?.is === 'span']).toEqual([question, false])
+    expect(said('過去90日の売上', "SELECT turnover FROM order WHERE during(ordered_on, '2026-10-03 to 2026-12-31')")).toBeNull()
+    expect(said('过去30天的销售额', "SELECT turnover FROM order WHERE during('2026-12-02 to 2026-12-31')")).toBeNull()
+    expect([said('製品L-20の在庫は何個ですか？', 'SELECT stock FROM stock_count'), said('1注文10,000円を超える顧客は？', counts)]).toEqual(['L-20', '10,000'])
   })
   test('where the days are worked out already', () => {
     const during = (days: string) => `SELECT count(*) FROM customer c WHERE NOT EXISTS (SELECT 1 FROM order o WHERE o.no = c.no AND during(o.ordered_on, '${days}'))`
@@ -111,5 +130,42 @@ describe('a country and a month that the query leaves out', () => {
       ['How much rent is unpaid on 31 December 2026?', 'SELECT unpaid FROM rent', ''], ['orders in December 2026', 'SELECT orders FROM order', ''],
       ['May we see all orders?', 'SELECT orders FROM order', ''], ['orders of the last 3 months', "SELECT orders FROM order WHERE during('last 3 months')", ''],
     ] as const) expect([question, is(question, query, days)]).toEqual([question, null])
+  })
+})
+
+describe('a share that the question says (#2481)', () => {
+  const ON_TIME = '- orders_on_time (in %): Orders on time. Left the house on the promised day or before. It is 100 * count(state is "shipped") / count(), by promised_on.'
+  const by = (having: string): string => `SELECT date_trunc('month') AS month, orders_on_time FROM order WHERE during('2026') GROUP BY 1${having}`
+  test('and the query does not: every month came back for "less than 78 percent"', () => {
+    for (const [question, share] of [
+      ['In which months did less than 78 percent leave on time?', '78 percent'], ['Months below 78%', '78%'], ['Monate unter 78 Prozent', '78 Prozent'], ['Mois en dessous de 78 %', '78 %'], ['Meses por debajo del 78 por ciento', '78 por ciento'], ['Mesi sotto il 7,5 percento', '7,5 percento'],
+      ['78パーセント未満の月', '78パーセント'], ['78퍼센트 미만인 달', '78퍼센트'], ['किन महीनों में 78 प्रतिशत से कम', '78 प्रतिशत'], ['الأشهر التي تقل عن ٧٨ في المئة', '78 في المئة'],
+    ] as const) expect([question, notWritten(question, by(''), [ON_TIME], TODAY)]).toEqual([question, { said: share, is: 'share' }])
+    expect(said('Months below 78%', by(' HAVING orders_on_time < 78'), [ON_TIME])).toBeNull()
+    expect(said('Months in which more than 22% were late', by(' HAVING orders_on_time < 78'), [ON_TIME])).toBeNull()
+    expect(said('Mesi sotto il 7,5 percento', by(' HAVING orders_on_time < 7.50'), [ON_TIME])).toBeNull()
+  })
+  test('is 78 of a number in percent, and may be 0.78 of everything else', () => {
+    expect(said('Months below 78%', by(' HAVING orders_on_time < 0.78'), [ON_TIME])).toBe('78%')
+    expect(said('Months below 78%', by(' HAVING orders_on_time < 0.78'), [JSON.stringify({ title: 'Orders on time', unit: '%' })])).toBe('78%')
+    for (const query of ['SELECT name FROM product WHERE discount >= 0.1', 'SELECT name FROM product WHERE discount >= .10', 'SELECT name FROM product WHERE discount >= 10', 'SELECT month FROM order GROUP BY 1 HAVING now > 1.1 * before', 'SELECT month FROM order GROUP BY 1 HAVING now < 0.9 * before', 'SELECT 100 * now / before AS x FROM order HAVING x > 110'])
+      expect([query, said('Products and months with 10 % more or less', query, ['- turnover (in EUR): Turnover.'])]).toEqual([query, null])
+    expect(said('Products with 10 % off', 'SELECT name FROM product')).toBe('10 %')
+  })
+  test('is none where it is the whole, where the map says it, or where no share is said', () => {
+    for (const question of ['How many out of 100 % were late?', 'What percentage left on time?', 'How many percent?', 'Turnover of 2026', 'Line 78 percentiles']) expect([question, said(question, by(''), [ON_TIME])]).toEqual([question, null])
+    expect(said('Customers with more than 20 % off', 'SELECT good_customers FROM customer', ['- good_customers (in customers): Good customers. More than 20 % off.'])).toBeNull()
+  })
+  test('is the rest of a number that counts the others: "too late" was answered with those on time', () => {
+    const query = "SELECT orders_on_time AS share FROM order WHERE during('2026-12')"
+    for (const [question, late] of [
+      ['How many of a hundred left too late?', 'too late'], ['Share of delayed orders', 'delayed'], ['Wie viel Prozent gingen zu spät raus?', 'zu spät'], ['Anteil verspäteter Aufträge', 'verspäteter'], ['Part des commandes parties en retard', 'en retard'],
+      ['Porcentaje de pedidos con retraso', 'con retraso'], ['Quanti ordini in ritardo, in percento?', 'in ritardo'], ['Percentual de pedidos atrasados', 'atrasados'], ['遅れた注文の割合', '遅れ'], ['늦게 나간 주문의 비율', '늦'], ['晚发货的订单比例', '晚'],
+    ] as const) expect([question, restAsked(question, query, [ON_TIME])]).toEqual([question, { said: late, name: 'orders_on_time' }])
+    expect(restAsked('Share of late orders', query, [JSON.stringify({ title: 'Pünktliche Aufträge', unit: '%' })])).toEqual({ said: 'late', name: null })
+    // the rest is there already, the question says both, and a number of what is late is no rest
+    expect(restAsked('How many left too late?', "SELECT 100 - orders_on_time AS late FROM order", [ON_TIME])).toBeNull()
+    for (const question of ['How many left on time, and how many too late?', 'How many left the house on time?', 'Share of orders by plate', 'Latest orders']) expect([question, restAsked(question, query, [ON_TIME])]).toEqual([question, null])
+    for (const line of ['- late_parcels (in %): Late parcels. Arrived after the promised day, and not on time.', '- orders_on_time (in orders): Orders on time.', '- returns (in %): Returns.']) expect([line, restAsked('How many were too late?', query, [line])]).toEqual([line, null])
   })
 })

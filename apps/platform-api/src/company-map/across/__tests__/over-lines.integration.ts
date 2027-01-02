@@ -10,6 +10,8 @@ beforeAll(async () => { a = await acrossWorld() }, 120_000)
 afterAll(async () => { await a?.close() }, 60_000)
 beforeEach(async () => { await a.reset() })
 
+/** The customer of the invoices that a test adds. */
+const INVOICE_OF = '0000000001'
 const shown = (value: number, digits = 4): string => String(Number(value.toFixed(digits)))
 const ALL = INVOICES.reduce((sum, { cents }) => sum + cents, 0)
 /** Cents by something, the largest first. */
@@ -68,6 +70,26 @@ test('the middle one of all invoices', async () => {
   const sorted = INVOICES.map(({ cents }) => cents).toSorted((x, y) => x - y), half = sorted.length / 2
   expect(await rowsOf('SELECT median(amount) FROM invoice')).toEqual([null, [[shown((sorted[half - 1]! + sorted[half]!) / 200, 2)]]])
 })
+
+test('the largest, the middle and the average of more lines than an answer shows, and no number when there are too many', async () => {
+  // an invoice is a line of its own, and there are more than 10,000 of them
+  const ask = (part: string) => [`SELECT ${part} FROM (SELECT no, turnover AS worth FROM invoice GROUP BY no)`, `SELECT ${part} FROM (SELECT no, sum(amount) AS worth FROM invoice GROUP BY no)`]
+  const more = (from: number, to: number) => a.erpShop.admin.query(`insert into sales.invoices select no, '${INVOICE_OF}', no / 100.0, '2026-03-01' from generate_series(${from}, ${to}) no`)
+  try {
+    await more(100_001, 112_000)
+    const all = [...INVOICES.map(({ cents }) => cents), ...Array.from({ length: 12_000 }, (_, at) => 100_001 + at)].toSorted((x, y) => x - y), half = all.length / 2
+    const sum = all.reduce((so, cents) => so + cents, 0)
+    for (const query of ask('max(worth) AS most, median(worth) AS middle, avg(worth) AS average, count(*) AS n')) {
+      const { question, answer } = await a.ask(query)
+      expect([query, question.message, answer?.rows]).toEqual([query, null, [[shown(all.at(-1)! / 100, 2), shown((all[half - 1]! + all[half]!) / 200, 2), shown(sum / all.length / 100, 2), String(all.length)]]])
+    }
+    await more(200_001, 240_000)
+    for (const query of ask('max(worth) AS most')) {
+      const { question, answer } = await a.ask(query)
+      expect([query, question.state, question.reason, question.message, answer]).toEqual([query, 'over_limit', 'too_much', expect.stringContaining('50,000'), null])
+    }
+  } finally { await a.erpShop.admin.query('delete from sales.invoices where no > 100000') }
+}, 120_000)
 
 test('what means nothing is refused with the way to ask it, and no source is asked', async () => {
   const { question } = await a.ask('SELECT sum(share) FROM (SELECT c.region, 100 * sum(i.amount) FILTER (WHERE i.amount > 100) / sum(i.amount) AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region)')

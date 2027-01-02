@@ -11,7 +11,7 @@ import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
 import { PART_OFF } from './shell/part-off.ts'
 import { areaPath, pathAtWork } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
-import { leaveWithOthers } from './state/sign-out.ts'
+import { leaveWithOthers, onlyFor } from './state/sign-out.ts'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { PagesForTests } from './ui/ForTests.tsx'
@@ -23,12 +23,12 @@ import { VoiceBox } from './ui/Voice.tsx'
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head', 'unsure')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
-const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'documents', 'files', 'inbox.files', 'inbox.values', 'memories', 'memories.owners', 'memory')).MyMemory }
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'files', 'inbox.files', 'inbox.values', 'memories', 'memories.owners', 'memory', 'unsure')).MyMemory }
 /** A page that is there, and not for the roles of this person. */
 const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'otherRole')).OtherRole }
 const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
@@ -63,7 +63,11 @@ function ForWhomever() {
   const first = useRef<string>()
   /** The areas whose pages for employees this window has shown. */
   const shown = useRef(new Set<string>()).current
-  first.current ??= me.data?.id
+  if (first.current === undefined && me.data) {
+    first.current = me.data.id
+    onlyFor(me.data.id)
+    address.isFor(me.data.id)
+  }
   // Another person signed in in another tab: nothing that the first one saw or wrote stays in this one
   const isOther = me.data !== undefined && me.data.id !== first.current
   useEffect(() => {

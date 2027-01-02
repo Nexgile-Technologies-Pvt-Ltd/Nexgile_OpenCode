@@ -83,7 +83,9 @@ describe('a round', () => {
     await world.act('count_from_now')
     expect(world.goal.goal.measuredAs).toMatchObject({ meanings: { 'on-time': 'm2' }, by: MIA })
     expect(stands.findLast(({ now }) => now)!.now!.numbers[0]!.meaning).toBe('m2')
-    expect(values().at(-1)).toEqual([99, 'counts'])
+    // what was measured when it meant something else is no beginning for the values of now
+    expect(values()).toEqual([[90, 'changed_meaning'], [99, 'counts'], [99, 'counts'], [99, 'counts']])
+    expect(world.goal.values[0]!.not).toEqual({ why: 'changed_meaning', numbers: ['Delivered on time'] })
     expect(world.goal.goal.over?.why).toBe('reached')
   })
 

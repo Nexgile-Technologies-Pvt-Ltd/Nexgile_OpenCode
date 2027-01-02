@@ -40,6 +40,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   knowledge: { first: 'try', what: { en: 'A real document system and a model for the search by meaning over a real account', de: 'Ein echtes Dokumentensystem und ein Modell für die Suche nach der Bedeutung über ein echtes Konto' } },
   knowledge_facts: { first: 'try', what: { en: 'The same as the knowledge bases, on which it stands', de: 'Dasselbe wie bei den Wissensbasen, auf denen es steht' } },
   run_questions: { first: 'try', what: { en: 'How well a real model understands the questions', de: 'Wie gut ein echtes Modell die Fragen versteht' } },
+  translations: { first: 'try', what: { en: 'How well a real model translates', de: 'Wie gut ein echtes Modell übersetzt' } },
   memory: { first: 'decide', what: { en: 'What agents may remember about people, and for how long', de: 'Was Agenten sich über Menschen merken dürfen und wie lange' } },
   organization_rules: { first: 'decide', what: { en: 'Studio gives rules to this area, and hears which ones work here', de: 'Studio gibt diesem Bereich Regeln und erfährt, welche hier gelten' } },
   signs: { first: 'decide', what: { en: 'Studio hears each hour whether agents answer, and each question to a model costs a little', de: 'Studio erfährt jede Stunde, ob Agenten antworten, und jede Frage an ein Modell kostet ein wenig' } },

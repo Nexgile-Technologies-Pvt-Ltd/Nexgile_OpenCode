@@ -66,6 +66,7 @@ nothing there:
 | `notes` | sentences that belong beside the number |
 | `statements` | how it was asked |
 | `sources`, `asked_at`, `map_at` | where, when, and with the map of which moment |
+| `copies` | those of the sources that are copies of a database, such as `[{"source":"CRM","behind_seconds":7200}]`. `null` instead of the seconds: a little behind, and nobody can say how much |
 | `is_cut` | there are more lines than an answer has |
 | `organisation`, `as`, `question`, `id`, `model_cost_usd` | where and in whose name it was asked, and what the model cost |
 

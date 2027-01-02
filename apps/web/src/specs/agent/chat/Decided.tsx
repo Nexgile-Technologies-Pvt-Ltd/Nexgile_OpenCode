@@ -150,7 +150,7 @@ function ChangeRow({ id, d, pick, isWaiting, locale, onPick, onSave, onKeep }: C
       data-decided-change=""
     >
       <QuestionBody id={id} q={d.question} pick={pick} isLocked={isWaiting} locale={locale} onPick={onPick} onTake={() => onSave(pick)} />
-      <div className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label={d.question.text} className="flex flex-wrap items-center gap-2">
         <PrimaryButton className="min-h-8 px-3 text-label-sm pointer-coarse:min-h-11" disabled={isWaiting || !canSave} onClick={() => onSave(pick)} data-decided-save="">
           {t('specs.agent.chat.course.decided.change')}
         </PrimaryButton>

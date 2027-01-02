@@ -19,11 +19,12 @@ import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { useGuestOrgs } from '../guest/orgs'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
+import { useShellSearch } from '../shell/router'
 import { useSession } from '../shell/session'
-import { everySpaceWording, spaceWording } from '../shell/space-wording'
+import { everySpaceWording, spaceWording, wordingOfSpace } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
 import { lineWords, linesOf, notificationTypeInfo, titleKeyOf, type NotificationCategory } from './catalogue'
-import { dayKey, dayLabel, relativeTime } from './format'
+import { badgeText, dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
 
@@ -47,7 +48,12 @@ export default function InboxPage() {
   const memberships = session?.memberships ?? []
   // SGN-2.2: the organisations the person is a guest of have their own items here, whose links need them
   const guests = useGuestOrgs(session !== null).items
-  const [org, setOrg] = useState<string>(() => session?.currentOrgId ?? ALL_ORGS)
+  // from a notice or the bell that counts every organisation (`INBOX_OF_ALL`)
+  const asksForAll = new URLSearchParams(useShellSearch()).has('all')
+  const [org, setOrg] = useState<string>(() => (asksForAll ? ALL_ORGS : (session?.currentOrgId ?? ALL_ORGS)))
+  useEffect(() => {
+    if (asksForAll) setOrg(ALL_ORGS)
+  }, [asksForAll])
   const [unreadOnly, setUnreadOnly] = useState(false)
   const orgId = org === ALL_ORGS || ![...memberships, ...guests].some(m => m.orgId === org) ? null : org
   const store = useMemo(() => inboxStore({ orgId, unreadOnly }), [orgId, unreadOnly])
@@ -94,6 +100,7 @@ export default function InboxPage() {
     return space ? spaceName(space, t) : (guests.find(g => g.orgId === id)?.name ?? null)
   }
   const every = everySpaceWording(memberships)
+  const elsewhere = orgId === null ? null : badgeText(inbox.elsewhere ?? 0)
 
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-5 font-sans text-foreground sm:gap-6 sm:px-8 sm:pt-6 sm:pb-10">
@@ -141,6 +148,12 @@ export default function InboxPage() {
         )}
       </div>
 
+      {elsewhere && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-border bg-sunken px-4 py-2.5 text-label-sm" data-inbox-elsewhere="">
+          <span className="min-w-0 wrap-anywhere">{t('web.notifications.elsewhere', { ...every, unread: elsewhere })}</span>
+          <SecondaryButton className="min-h-9 rounded-lg" onClick={() => setOrg(ALL_ORGS)}>{t('web.notifications.inbox.allOrganisations', every)}</SecondaryButton>
+        </div>
+      )}
       {inbox.status === 'error' && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive-tint p-4 text-label-sm text-destructive">
           <span className="min-w-0 flex-1 basis-64">{t('web.notifications.error.load')}</span>
@@ -153,7 +166,7 @@ export default function InboxPage() {
           <span className="grid size-11 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent sm:size-14 sm:rounded-2xl">
             <Inbox aria-hidden="true" className="size-6" strokeWidth={1.75} />
           </span>
-          <p className="text-xl font-semibold tracking-tight sm:text-2xl">{t('web.notifications.empty')}</p>
+          <p className="text-xl font-semibold tracking-tight sm:text-2xl">{elsewhere ? t('web.notifications.emptyHere', wordingOfSpace(memberships, orgId)) : t('web.notifications.empty')}</p>
         </div>
       )}
 

@@ -16,6 +16,7 @@ import {
   OFFLINE_MERGE_EVERY_MS,
   backoffDelay,
   clearOfflineCopies,
+  clearOfflineCopiesOf,
   createCollabProvider,
   offlineDatabaseName,
   type CollabProvider,
@@ -798,6 +799,41 @@ describe('offline copy', () => {
     const left = await databases()
     expect(left.some((n) => n.startsWith(`nexgile-spec-${USER}-`))).toBe(false)
     expect(left).toContain(offlineDatabaseName(other, '2b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'))
+    await clearOfflineCopies(other)
+  })
+
+  it('clearOfflineCopiesOf deletes what the copies of one organisation hold, and one without a name only when the server has all of it', async () => {
+    const [LEFT, STAYS] = ['a1d2e3f4-0000-4000-8000-00000000000a', 'a1d2e3f4-0000-4000-8000-00000000000b']
+    const other = 'c1d2e3f4-0000-4000-8000-000000000003'
+    const documentOf = (n: number) => `3b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e${n}f`
+    const open = async (n: number, offline: { userId: string; orgId?: string }, typed = false) => {
+      const server = new FakeServer()
+      const { provider } = start(server, { offline: { storage: 'indexeddb', ...offline }, documentId: documentOf(n) })
+      await until(() => provider.status() === 'synced', 'synced')
+      if (typed) {
+        server.ticketError = new Error('no connection')
+        server.closeAll(1006)
+        append(provider.doc(), 'Typed on the train.')
+      }
+      await tick(20)
+      provider.destroy()
+      await tick(10)
+    }
+    await open(1, { userId: USER, orgId: LEFT })
+    await open(2, { userId: USER, orgId: STAYS })
+    await open(3, { userId: USER })
+    await open(4, { userId: USER }, true)
+    await open(5, { userId: USER }, true)
+    // From before the copies said it: the next time the document is opened, its copy learns it
+    await open(5, { userId: USER, orgId: LEFT })
+    await open(6, { userId: other, orgId: LEFT })
+    const there = async () => (await databases()).filter((n) => [1, 2, 3, 4, 5, 6].some((k) => n.endsWith(documentOf(k)))).sort()
+    expect((await there()).length).toBe(6)
+
+    expect(await clearOfflineCopiesOf(USER, LEFT)).toBe(3)
+    expect(await there()).toEqual([offlineDatabaseName(USER, documentOf(2)), offlineDatabaseName(USER, documentOf(4)), offlineDatabaseName(other, documentOf(6))].sort())
+    expect(await clearOfflineCopiesOf(USER, LEFT)).toBe(0)
+    await clearOfflineCopies(USER)
     await clearOfflineCopies(other)
   })
 

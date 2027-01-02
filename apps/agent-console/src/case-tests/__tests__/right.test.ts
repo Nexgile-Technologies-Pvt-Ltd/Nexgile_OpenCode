@@ -56,7 +56,7 @@ describe('an action', () => {
   })
   test('a number is written with a comma or a point, and one that can be read in two ways is asked again', () => {
     expect(rightFor(open, { actions: ['other'], values: [{ amount: '12,5', express: 'true' }] }).actions).toEqual([{ action: 'book', times: 1, at: 0, with: { amount: 12.5 } }])
-    for (const amount of ['1.000', '1,250']) expect(rightOf(typed(open, { actions: ['other'], values: [{ amount, express: 'true' }] }), open)).toEqual({ wrong: new Map([['value 0 amount', 'inbox.field.unclear']] as const) })
+    for (const amount of ['1.000', '1,250']) expect(rightOf(typed(open, { actions: ['other'], values: [{ amount, express: 'true' }] }), open)).toEqual({ wrong: new Map([['value 0 amount', 'unsure.number']] as const) })
   })
   test('should not have been done, and another one should', () => {
     expect(rightFor(open, { actions: ['not'], more: ['write'] }).actions).toEqual([{ action: 'book', times: 0 }, { action: 'write', times: 1 }])

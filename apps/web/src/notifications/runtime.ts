@@ -23,6 +23,7 @@ import { wordingOfSpace } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
 import { alertOf, alertSubject, isSaidOn, showBrowserNotification, TOAST_ONLY_TYPES, type Alert, type NotificationConstructor } from './alerts'
 import { isEmailOnly, lineWords, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
+import { INBOX_OF_ALL } from './format'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
 import { NoticePile, ReadTogether } from './many-at-once'
@@ -186,7 +187,8 @@ const readTogether = new ReadTogether(readOnPlatform)
 const pile = new NoticePile({
   together: count => ({
     title: i18n.t('web.notifications.bell.announce', { count }),
-    action: { label: i18n.t('web.notifications.toast.view'), onClick: () => navigateShell('/inbox', { byLink: true }) },
+    // the notice counts what came from every organisation
+    action: { label: i18n.t('web.notifications.toast.view'), onClick: () => navigateShell(INBOX_OF_ALL, { byLink: true }) },
   }),
   setTimeout: (work, ms) => setTimeout(work, ms),
 })

@@ -83,7 +83,7 @@ export function SayNo({ view, isOff, onSend }: SayNoProps) {
               </label>
             ))}
           </div>
-          {bad && <p id={`${id}-problem`} className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('inbox.field.unclear')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
+          {bad && <p id={`${id}-problem`} className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('unsure.number')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
         </details>
       )}
       <Button type="submit" disabled={isOff}>

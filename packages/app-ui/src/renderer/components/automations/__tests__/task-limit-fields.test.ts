@@ -15,7 +15,8 @@ describe('a field', () => {
   })
   test('money as people write it, to the cent; never a hundred times what was meant', () => {
     expect(['2', '2.5', '$2.50', '1,000', '0.129', '.5', '2,50', '0,5'].map(text => readField('monthUsd', text))).toEqual([2, 2.5, 2.5, 1000, 0.13, 0.5, 2.5, 0.5].map(value => ({ value })))
-    for (const wrong of ['1.500', '2,5,0', '-1', 'two', '1e3x', '2 €', 'NaN', 'Infinity']) expect(readField('monthUsd', wrong)).toEqual({ problem: { key: 'dollars' } })
+    expect(readField('monthUsd', '1.500')).toEqual({ problem: { key: 'dollars', typed: '1.500' } })
+    for (const wrong of ['2,5,0', '-1', 'two', '1e3x', '2 €', 'NaN', 'Infinity']) expect(readField('monthUsd', wrong)).toEqual({ problem: { key: 'dollars' } })
   })
   test('runs are whole numbers', () => {
     expect(readField('perDay', ' 1,200 ')).toEqual({ value: 1200 })

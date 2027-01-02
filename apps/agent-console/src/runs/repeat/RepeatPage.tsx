@@ -226,7 +226,7 @@ function Decide({ area, run, step, look, refresh, onUnsure, times }: { area: str
     const why = reason.trim()
     setLacksReason(why === '')
     const { changed, unclear } = isChanging && form ? valuesOf(form, values.input!, first, draft) : { changed: null, unclear: [] }
-    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
+    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('unsure.number')])))
     if (why === '') return focusOn(() => element.current?.querySelector<HTMLElement>('[name="reason"]'))
     if (release === null) return
     const body = { step, release, reason: why, ...(changed && { input: changed }) }

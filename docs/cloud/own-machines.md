@@ -79,8 +79,9 @@ echo fs.inotify.max_user_instances=512 | sudo tee /etc/sysctl.d/60-nexgile.conf 
 
 ## Set it up
 
-An Owner or Admin opens **Settings, Your own machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
-`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. It says so as soon as the machine is there.
+An Owner or Admin opens **Settings, Machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
+`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. Where the installation has no program to download, it shows only the last one and says so: then you bring
+`nexgile-machine` to the machine yourself. As soon as the machine is there, the page shows it.
 
 ### As a service of Linux
 

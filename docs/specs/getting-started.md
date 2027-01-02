@@ -723,6 +723,10 @@ the tree where it was, with the sub-features below it that moved up, unless some
 document stays taken for the 30 days, so nothing new can be in its place; only the name of an API contract is free at once, and Restore says so
 when another one has it.
 
+What is brought back is as it was: links of other pages to it lead to it again, also those to a name that it had before, and **Linked from** shows
+them; search finds it and its comments within seconds; and what somebody typed in the last moments before it was deleted is there, for the agents
+and in an export too.
+
 Everything else that you delete is gone at once, and nobody can bring it back: a [work item](work-items.md), a [run of tests](tests.md), a
 draft of [questions](question-sets.md) or of a [change request](change-requests.md), a [list of demands](demands.md), a
 [drawing](clickable-designs.md), [test data](test-data.md), a [parity plan](parity.md), a [switch-over](switch-over.md), a

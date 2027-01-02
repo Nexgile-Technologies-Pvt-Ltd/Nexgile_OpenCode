@@ -96,11 +96,11 @@ export class StoredJournal implements Journal {
     return isFirst ? { result, output, problem } : (await this.resultOf(scope.areaId, scope.runId))!
   }
 
-  async runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean> {
+  async runIsCanceled(areaId: string, runId: string, problem: Problem, atWork?: () => Promise<string | null>): Promise<boolean> {
     const began = performance.now()
     let isLast = !atWork
     for (let pauseMs = 10; ; pauseMs = Math.min(2 * pauseMs, 250)) {
-      const ended = await this.endCanceled(areaId, runId, reason, isLast)
+      const ended = await this.endCanceled(areaId, runId, problem, isLast)
       if (ended !== 'waits') return ended
       const program = await atWork!()
       const isLate = performance.now() - began >= LONGEST_TELL_MS
@@ -111,7 +111,7 @@ export class StoredJournal implements Journal {
   }
 
   /** `waits`: a call of a model was broken off, and nobody has said yet what it used. With `isLast`, it counts with the most. */
-  private async endCanceled(areaId: string, runId: string, reason: string, isLast: boolean): Promise<boolean | 'waits'> {
+  private async endCanceled(areaId: string, runId: string, problem: Problem, isLast: boolean): Promise<boolean | 'waits'> {
     let told: string[] = []
     const ended = await this.inArea(areaId, 'cancel', async tx => {
       const turn = await holdTurnOfRun(tx, runId)
@@ -121,7 +121,6 @@ export class StoredJournal implements Journal {
       const scope: RunScope = { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
       told = await this.tellCalls(tx, scope)
       await this.tellClasses(tx, scope)
-      const problem: Problem = { code: 'canceled', message: reason }
       const at = this.now()
       for (const { key, attempt } of await listOpenSteps(tx, runId)) {
         await endStep(tx, { runId, key, attempt, state: 'canceled', error: errorOf(problem), at })

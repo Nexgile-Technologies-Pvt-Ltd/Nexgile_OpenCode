@@ -230,6 +230,8 @@ export interface RestsAbove {
   because: string[]
   /** Who has seen which of them, as in `ActionRequest`. */
   seenBy?: SeenBy
+  /** The fields of its input in which a model has written more than a line. Left out: none. */
+  words?: string[]
 }
 
 /** How a run ended, for the run that started it. */
@@ -340,7 +342,7 @@ export interface Journal {
    * Ends an open run that was canceled, with every step of it that is open, and with the calls of models that were broken off. It waits a moment for
    * the program at `atWork` to say what such a call has used. False: the run had ended before.
    */
-  runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean>
+  runIsCanceled(areaId: string, runId: string, problem: Problem, atWork?: () => Promise<string | null>): Promise<boolean>
   stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
   /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. `because`: the code of the outcome after which the call is made again then. */
   stepWaits(scope: RunScope, step: StepName, until?: Date, because?: string): Promise<void>

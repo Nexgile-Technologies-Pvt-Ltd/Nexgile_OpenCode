@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-43 systems with 1377 actions, of which 563 only read and 814 change something, and 120 starts.
+43 systems with 1377 actions, of which 563 only read and 814 change something, and 123 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -26,13 +26,13 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Discord](message-systems.md#discord) | 5 | 13 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
-| [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
+| [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 9 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
 | [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
-| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 9 | A made-up service |
+| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 10 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -43,7 +43,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Microsoft 365](microsoft-365.md) | 60 | 128 | 6 | A made-up service |
 | [n8n](content-systems.md#n8n) | 4 | 3 | 0 | A made-up service |
 | [Notion](work-systems.md#notion) | 11 | 26 | 3 | A made-up service |
-| [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 11 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
@@ -725,6 +725,23 @@ actions:
 ```
 
 It holds for the reads of a system: of a change the record has to prove what was done. The entry of a package has no word about it, and nobody can switch it off. Because it belongs to the terms and not to the form of an action, a change of it needs no new version, and holds for old packages too.
+
+### When two records are made one
+
+In some systems somebody merges two records, and one number is left. [What a run does then](customer-systems.md#two-records-that-became-one) is the same everywhere. The description says where this system has such numbers:
+
+```yaml
+merged:
+  docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+  code: merged-into                # the function in src/run/<app>.ts that says what became of a number
+  kinds: [incidents, contacts, accounts, leads]   # of which two can be made one. Without it the number itself says the kind
+  fields: { case: incidents, contact: contacts, record: "{object}" }  # of an input: the kind, or the field that has it
+  seen_at: [_masterid_value]       # where the answer to a read says it itself
+  stays: true                      # the system takes a change of the old number, so the Runtime looks before each one
+```
+
+- The function gets `kind` and `record` and gives `{ into }` with the number of the record that is left, or null. It only reads, and it is asked only after the system has refused a number, unless `stays` is true.
+- A start for two records that are made one tells the number that is gone and the one that is left. Only people do this, so it needs no `circle`.
 
 ### When a system refuses
 

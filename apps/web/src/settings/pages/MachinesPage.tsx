@@ -271,11 +271,11 @@ export default function MachinesPage() {
                 const again = key.machineId ? items.find((m) => m.id === key.machineId) : null
                 return (
                   <li key={key.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-label-sm" data-machine-key={key.id}>
-                    <span className="min-w-0 flex-1 basis-60 wrap-anywhere">
+                    <span id={`machine-key-${key.id}`} className="min-w-0 flex-1 basis-60 wrap-anywhere">
                       {again ? t('web.settings.machines.keys.again', { name: again.name }) : t('web.settings.machines.keys.new')}
                       <span className="text-secondary"> · {[key.madeBy?.displayName, t('web.settings.machines.keys.ends', { count: Math.max(1, minutesLeft(key.expiresAt, now)) })].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <SecondaryButton className={SMALL} onClick={() => { start(); setWithdrawing(key.id) }} aria-haspopup="dialog" data-machine-key-withdraw="">{t('web.settings.machines.keys.withdraw')}</SecondaryButton>
+                    <SecondaryButton className={SMALL} aria-describedby={`machine-key-${key.id}`} onClick={() => { start(); setWithdrawing(key.id) }} aria-haspopup="dialog" data-machine-key-withdraw="">{t('web.settings.machines.keys.withdraw')}</SecondaryButton>
                   </li>
                 )
               })}

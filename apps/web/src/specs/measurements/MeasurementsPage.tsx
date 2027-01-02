@@ -47,6 +47,7 @@ interface Place {
 /** A requirement that was set from a measurement, with what the newest values say about it. */
 function PlaceRow({ place, measurement, at }: { place: MeasuredPlace; measurement: Measurement; at: Place }) {
   const { t } = useTranslation()
+  const id = useId()
   const { series } = measurement
   const name = place.specTitle ?? t('specs.measurements.places.document')
   const href = place.specSlug ? placeHref(specPath(at.orgSlug, at.projectKey, place.specSlug, 'requirements'), place.anchor) : null
@@ -57,7 +58,7 @@ function PlaceRow({ place, measurement, at }: { place: MeasuredPlace; measuremen
       {place.proposed && <span className={`${TAG} border-border`}>{t('specs.measurements.places.proposed')}</span>}
       {place.beyond && <span className={`${TAG} border-destructive/40 bg-destructive/10`} data-measured-beyond="">{t('specs.measurements.places.beyond')}</span>}
       {place.changed && (
-        <ShellLink href={sourcesToCheckPath(at.orgSlug, at.projectKey, place.documentId)} className={LINK} data-measured-look="">
+        <ShellLink href={sourcesToCheckPath(at.orgSlug, at.projectKey, place.documentId)} aria-describedby={id} className={LINK} data-measured-look="">
           {t('specs.measurements.places.look')}
         </ShellLink>
       )}

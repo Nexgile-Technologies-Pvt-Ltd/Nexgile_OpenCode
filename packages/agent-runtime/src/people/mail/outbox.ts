@@ -8,7 +8,7 @@
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import { isForTests } from '../../for-tests/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, MAIL_NOT_SENT, noteMailGoes, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
@@ -163,6 +163,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   await deps.store.inArea(areaId, async tx => {
     await endNotices(tx, ids, 'sent', deps.clock.now())
     await noteReached(tx, taken.person.id)
+    if (taken.notices.some(({ tries }) => tries > 1)) await noteMailGoes(tx)
   }, 'notices.sent')
   return 'sent'
 }
@@ -210,7 +211,7 @@ async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly Li
 export async function tellOperators(tx: AreaTx, code: string, tries: number, at: Date): Promise<void> {
   const what = tries >= MOST_TRIES ? `An email was given up after ${MOST_TRIES} tries` : 'An email does not go out, and is tried again for about ten hours'
   const message = `${what}: the mail server says "${code}", or that is why nobody could ask it. Until this is repaired, people find only in the inbox what waits for them. The emails go out when the program starts with a mail server that takes them.`
-  await addTrouble(tx, { code: 'mail.not_sent', about: { code }, message, at })
+  await addTrouble(tx, { code: MAIL_NOT_SENT, about: { code }, message, at })
 }
 
 /** Sends at once what the mail server did not take before: whoever calls this has asked it, and it takes emails. */
@@ -218,7 +219,9 @@ export async function sendAgain(deps: Pick<PeopleDeps, 'store' | 'clock'>, areaI
   const now = deps.clock.now()
   return deps.store.inArea(areaId, async tx => {
     const later = new Date(now.getTime() + LEASE_MS)
-    return (await hurryNotices(tx, now, later)) + (await hurryOutsideMails(tx, now, later))
+    const count = (await hurryNotices(tx, now, later)) + (await hurryOutsideMails(tx, now, later))
+    if (count === 0) await noteMailGoes(tx)
+    return count
   }, 'notices.again')
 }
 

@@ -219,6 +219,12 @@ describe('How often', () => {
     expect(markup.indexOf('aria-hidden="true"')).toBeLessThan(markup.indexOf('data-desk-week'))
     expect(textOf(markup)).toContain('14 people in all, 20 messages')
   })
+  test('a large number above a bar is short enough to stay on its line, and whole in the title and in the table', () => {
+    const markup = render(<HowOften often={{ ...often(95_000, [0, 999, 1_000, 1_234, 9_960, 0, 84_201, 1_234_567]), reports: 95_000 }} />)
+    expect([...markup.matchAll(/<span class="[^"]*text-caption whitespace-nowrap[^"]*">([^<]*)</g)].map((m) => m[1])).toEqual(['0', '999', '1K', '1.2K', '10K', '0', '84K', '1M'])
+    expect(markup).toContain(': 1,234 people')
+    expect(textOf(/<table.*<\/table>/s.exec(markup)![0])).toContain('84,201')
+  })
 })
 
 describe('Connected', () => {

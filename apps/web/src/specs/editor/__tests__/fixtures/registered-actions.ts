@@ -7,7 +7,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { kindIsSource, parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { actionsAt, DOCUMENT_ACTION_PLACES, documentActions, sidePanels, type SpecDocumentContext } from '../../registries'
 
-Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: new URL('http://localhost/') }) })
+Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: new URL('http://localhost/'), history: { state: null, length: 1, replaceState: () => {} } }) })
 await import('../../document-parts')
 const { shownPanels } = await import('../../SidePanel')
 const { panelsOfTab, SIDE_TABS } = await import('../../side-panel-places')

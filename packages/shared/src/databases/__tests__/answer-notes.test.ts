@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notNamed, onlyYes, judged, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
+import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notKnownBefore, notNamed, onlyYes, judged, leadsElsewhere, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { type AnswerMissing, type AnswerNotCounted, missingText, missingWords, notCountedInWords, notCountedText, restsInWords } from '../missing.ts';
 
@@ -38,6 +38,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [`ERP: ${databaseMayHide(['orders.amount', 'orders.cost'])}`, 'The database can put something else, such as 0 or “xxxx”, in the place of what stands in orders.amount and orders.cost (ERP). It does not say whether it did so here.'],
   ['Shown only in part in customer: "iban".', 'Shown to you only in part in customer: "iban".'],
   ['For 3 records without a number in common, or with a wrong one, the match "Customers" says which one of the other source it is. Say so.', 'Records without a number in common, or with a wrong one: 3. The match “Customers” says which one of the other system each of them is.'],
+  ['"Partner" has a row for each time in which something held, and of each one the row of today counts here. Say so.', '“Partner” has one row for each period, such as from when to when an address was valid. The row that is valid today counts here.'],
   ['1,204 rows of "Customer" have a key that another row there has too, and only one row of each key counts here. Say so.', 'Rows of “Customer” with a key that another row has too: 1,204. Only one row of each key counts here.'],
   ['The company has a number of its own for this: turnover (Turnover).', 'The company has an approved number for this, “Turnover”, and this one was counted without it.'],
   ["The company has a number of its own for this: turnover (Turnover). It counts only rows with state = 'paid', and this query counts all.", "The company has an approved number for this, “Turnover”. It counts only rows with state = 'paid', and this one counts all."],
@@ -58,6 +59,10 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see City in an answer, so this answer is grouped by “Customer kind” instead.'],
   ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see First name and Last name in an answer, so this answer is grouped by “Team” instead.'],
   ['Only the rows of "Customer" count here in which "Customer kind" is "P", "X", and nobody has explained what that means.', 'Only rows count here where “Customer kind” of “Customer” is P and X. Nobody has explained what that means.'],
+  ['The map says of "Status" of "Contract": "ST: cancelled, the machine never went out." Such rows count here too.', 'The company map says of “Status” of “Contract”: “ST: cancelled, the machine never went out.” Such rows count here too.'],
+  ['The map says of "Status" of "Contract": "ST: cancelled. AN: an offer." Such rows count here too: "ST" 1840 and "AN" 12.', 'The company map says of “Status” of “Contract”: “ST: cancelled. AN: an offer.” Such rows count here too: ST (1,840) and AN (12).'],
+  ['The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them.', 'The company map says of “Kind” of “Invoice”: “G: a credit note, its amount is taken off.” Such rows are left out here, and nothing is taken off for them.'],
+  ['The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 54.', 'The company map says of “Kind” of “Invoice”: “G: a credit note, its amount is taken off.” Such rows are left out here, and nothing is taken off for them: G (54).'],
   ['"Disposal date" of "Crane" says which ones are gone or over, and they count here too.', '“Disposal date” of “Crane” says which ones are gone or over. They count here too.'],
   ['Nobody has explained "Deleted flag" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained Deleted flag of “Customers”. Every row counts here, whatever stands there.'],
   ['Nobody has explained "Type", "Blocked, or not" and "Gone on" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained Type, Blocked, or not, and Gone on of “Customers”. Every row counts here, whatever stands there.'],
@@ -72,10 +77,13 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['A day of "Letter" begins by the clock of Europe/London, and one of "Order" by the clock of Europe/Berlin. So their months are not the same time. Write the same "time_zone" into both of their files.', 'No months or years: a day of “Letter” begins by the clock of Europe/London, and one of “Order” by the clock of Europe/Berlin.'],
   ['Nothing is added up in this number.', 'No months or years: nothing is added up in this number.'],
   ['Name the field with the day, and there is a value for a month and for a year.', 'Choose the day on which a row counts, and there is a value for a month and for a year.'],
+  // in the place of a number
+  [notKnownBefore('2026-10-01'), 'What was counted begins on Oct 1, 2026. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.'],
   [notOfTime('2025'), 'The question names 2025, and this number is not of that time. It counts what is there now.'],
   [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
   [neverLeftOut('Order', 'cancelled', 'Status'), 'Nothing in “Order” has “cancelled” as “Status”. So leaving it out changed nothing.'],
+  [leadsElsewhere('Country', 'Clients of Support', 'Customers of the ERP'), '“Country” comes from “Clients of Support” here. Your company has decided that “Customers of the ERP” is right for it.'],
   [judged('best'), 'Your question says “best”, and nothing that was counted here says what it means. Look at how it was counted, and whether you mean the same.'],
   [onlyYes('Key account', 'Customer'), 'Only the rows with yes at “Key account” (Customer) are counted here, and your question does not name that. Check that it is what you mean.'],
   [notNamed('L-20'), 'Your question says “L-20”, and what was counted does not name it. Look at how it was counted before you use this number.'],
@@ -94,6 +102,10 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have Left us on or Became part of.'],
   ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where Closed, or not is yes.'],
   ['The business year 2025/26 begins in October: 2025-Q4 is its quarter 1, 2026-Q1 is its quarter 2, 2026-Q2 is its quarter 3, 2026-Q3 is its quarter 4.', 'In the business year 2025/26, 2025-Q4 is the 1st quarter, 2026-Q1 the 2nd, 2026-Q2 the 3rd and 2026-Q3 the 4th.'],
+  ['Without the tax: "Dealer turnover".', 'Without the tax: Dealer turnover.'],
+  ['With the tax in it: "Shop turnover", "Paid" and "Largest order".', 'With the tax in it: Shop turnover, Paid, and Largest order.'],
+  ['"Shop turnover" has the tax in it, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Shop turnover” has the tax in it, and nobody has said whether it is in “Shipping” too. So what is worked out of both can be wrong by the tax.'],
+  ['"Dealer turnover" is without the tax, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Dealer turnover” is without the tax, and nobody has said whether the tax is in “Shipping”. So what is worked out of both can be wrong by the tax.'],
 ];
 /** Of the year by which a company counts (packages/agent-spec/src/asked/business-year.ts, apps/platform-api/src/company-map/ask/business-year.ts): beside the number. */
 const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [

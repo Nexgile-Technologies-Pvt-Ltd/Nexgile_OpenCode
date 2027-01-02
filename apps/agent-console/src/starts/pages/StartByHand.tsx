@@ -84,7 +84,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
               {data.description !== null && <p className="break-words whitespace-pre-line">{visible(data.description)}</p>}
               {!words && <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>}
             </div>
-            <div className="max-w-3xl empty:hidden"><ForNow stopped={data.stopped} of="starts.form" /></div>
+            <div className="max-w-3xl empty:hidden"><ForNow stopped={data.stopped} words={{ waits: 'starts.form.stopped', until: 'starts.form.stopped.until', ends: 'starts.form.stopped.end' }} /></div>
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,48rem)_minmax(0,24rem)]">
               {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} chosen={chosen} onChoose={setOwn} words={words ?? WORDS} isInTheirName={words !== undefined} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
               {isForPrograms && (hasChoices || (data.files !== null && takesFiles(schemaOf(data)))) && (
@@ -180,7 +180,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
     setThere(null)
     setUnseen(null)
     const without = missingIn(connections, chosen)
-    if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
+    if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('unsure.number')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
     const choices = said(connections, chosen)
     const body = { input: given, ...(connections.length > 0 && { connections: choices }), ...(ofClass !== null && { class: ofClass }), package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...((needsPerson || isInTheirName) && { inMyName: true }) }
     void send(

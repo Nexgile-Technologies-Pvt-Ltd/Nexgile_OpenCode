@@ -217,8 +217,8 @@ describe('the query', () => {
       ['sort=due_date', 'w.due_date asc nulls last, w.number'],
       ['sort=-due_date', 'w.due_date desc nulls last, w.number'],
       ['sort=priority,-start_date', `${prio}, w.start_date desc nulls last, w.number`],
-      ['sort=-status,title', `${stat} desc, lower(w.title) collate "C", w.number`],
-      ['sort=assignee', `lower(ua.display_name) collate "C" nulls last, w.number`],
+      ['sort=-status,title', `${stat} desc, w.title collate name_order, w.number`],
+      ['sort=assignee', `ua.display_name collate name_order nulls last, w.number`],
       ['sort=-updated_at', 'w.updated_at desc, w.number'],
     ]
     for (const [query, order] of sorts) {

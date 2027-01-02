@@ -3,9 +3,9 @@ import type { CheckedChoice } from '../../asked/check.ts'
 import type { Expr } from '../../expr/index.ts'
 import type { AcrossNumber } from './number.ts'
 import type { Step } from './reach.ts'
-import { DAY_SPLITS, type Split } from './splits.ts'
+import { type DAY_CYCLES, type DAY_SPLITS, type Split } from './splits.ts'
 
-export type DaySplit = (typeof DAY_SPLITS)[number]
+export type DaySplit = (typeof DAY_SPLITS)[number] | (typeof DAY_CYCLES)[number]
 /** The first and the last day, year-month-day. */
 export interface DaySpan { from: string; to: string }
 

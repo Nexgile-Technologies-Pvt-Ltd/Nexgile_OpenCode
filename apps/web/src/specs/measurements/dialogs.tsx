@@ -247,7 +247,7 @@ export function TargetRows({ measurements, rows, language, called, busy, problem
               </span>
             </label>
             {row.isChosen && (
-              <div className="flex min-w-0 flex-col gap-3 ps-6">
+              <div role="group" aria-label={series.name} className="flex min-w-0 flex-col gap-3 ps-6">
                 {before && <p data-target-there={before.anchor}>{t('specs.measurements.targets.there', { id: before.anchor })}</p>}
                 <Field id={`${at}-margin`} label={t(unit === 'minutes' ? 'specs.measurements.targets.marginMinutes' : 'specs.measurements.targets.marginPercent')} hint={t(unit === 'minutes' ? 'specs.measurements.targets.marginMinutesHint' : 'specs.measurements.targets.marginPercentHint')} fault={problem ? t(problem.key, { ...problem.values, min: formatNumber(range.min), max: formatNumber(range.max) }) : null}>
                   <input id={`${at}-margin`} inputMode="text" autoComplete="off" maxLength={8} className={`${SPECS_FIELD} max-w-40`} value={row.margin} disabled={busy} onChange={(event) => onRow(series.key, { margin: event.target.value })} aria-invalid={problem ? true : undefined} aria-describedby={describedBy(`${at}-margin`, true, problem !== undefined)} data-target-margin="" />

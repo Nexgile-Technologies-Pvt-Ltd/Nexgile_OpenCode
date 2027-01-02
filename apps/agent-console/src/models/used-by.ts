@@ -38,6 +38,7 @@ export function reportText({ t, language }: Texts, { tests }: Pick<Used, 'tests'
   const waits = (words: string, more: string | null = null): Said => ({ tone: 'waiting', words, more })
   if (again.why === 'no_report') return waits(t('models.used.again.noReport'))
   if (again.why === 'other_values') return waits(t('models.used.again.values', { day }))
+  if (again.why === 'other_version') return waits(t('models.used.again.version', { day, was: visible(again.was ?? '') }))
   if (again.why === 'levels') return waits(t('models.used.again.levels'))
   if (again.why === 'other_model') return waits(again.was === null ? t('models.used.again.without', { day }) : t('models.used.again.model', { day, was: visible(again.was) }))
   return waits(t('models.used.again.other'), again.message)
@@ -65,6 +66,7 @@ export function lastText({ t, language }: Texts, last: LastTests, place: string,
   }
   const count = { right: last.right ?? 0, count: last.tests ?? 0, at, version: visible(last.version ?? '') }
   if (last.older) return { tone: 'waiting', words: t('models.used.older', count), more: null }
+  if (last.ranAs) return { tone: 'waiting', words: t('models.used.ranAs', { at, was: visible(last.ranAs) }), more: null }
   if (last.asNow === false) return { tone: 'waiting', words: t('models.used.before', count), more: null }
   if (last.state === 'failed') return { tone: 'bad', words: t('models.used.failed', count), more: null }
   if (isActive && last.sameFiles) return { tone: 'good', words: t('models.used.passed', count), more: null }

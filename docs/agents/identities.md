@@ -69,7 +69,7 @@ The Runtime looks once an hour, and after each change of an administrator.
 | 14 days before the last day | The operators are told (`identity.ends_soon`) |
 | The last day is over | The agent pauses |
 
-Pausing is a [stop](stops.md) that the Runtime sets by itself (`server:identities`): the runs wait where they are and lose nothing. It goes away by itself as soon as an administrator names another person or a later day, or when the person is back. An operator who takes the stop away by hand does not repair the reason: the next look sets it again.
+Pausing is a [stop](stops.md) that the Runtime sets by itself (`server:identities`): the runs wait where they are and lose nothing. It goes away by itself as soon as an administrator names another person or a later day, or when the person is back. An operator who takes the stop away by hand does not repair the reason: the next look sets it again. The entry for the operators goes away in the same moment as the stop: [what stands there, and when it goes](problems.md).
 
 A stop knows an agent by its id. When two packages of the area have an agent with the same id, both wait.
 

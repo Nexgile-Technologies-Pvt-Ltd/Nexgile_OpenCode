@@ -476,6 +476,9 @@ address):
 2. `createWebHost` (`src/host/create-web-host.ts`) builds the client API the desktop preload builds, `buildClientApi` over
    `CHANNEL_MAP` on a `WsRpcClient` (`mode: 'remote'`, reconnecting, advertising the five client capabilities the tab answers),
    with every method given its web behaviour by `src/host/method-dispositions.ts` (see "Desktop-only methods" below).
+   What a page only reads is asked again when the connection broke before its answer came (`src/host/reads-again.ts`): the page
+   waits up to 15 seconds for the connection and then gets its answer, or the failure. A call that does something fails at once,
+   because it may have been done.
 3. `connectRunner` waits for the handshake. A refused token or an unreachable server shows the error screen with Retry.
 4. The workspace is the address's `?ws=<slug>`, else the first one; with none, the shared app shows its own workspace creation.
    `switchWorkspace` tells the runner (`window:switchWorkspace`).

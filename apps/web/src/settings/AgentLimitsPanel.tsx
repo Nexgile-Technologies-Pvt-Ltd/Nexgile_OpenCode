@@ -14,7 +14,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { agentLimitProblems, agentLimitsBody, agentLimitsChanged, agentLimitsForm, LIMIT_GROUPS, LIMIT_KEYS, limitWords, reloadedAgentLimits, usedOf, type AgentLimitsForm } from './agent-limits-model'
+import { agentLimitProblems, agentLimitsBody, agentLimitsChanged, agentLimitsForm, asTyped, LIMIT_GROUPS, LIMIT_KEYS, limitWords, reloadedAgentLimits, usedOf, type AgentLimitsForm } from './agent-limits-model'
 import { aiProblem, type AiProblem } from './ai-settings-org-model'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
@@ -201,7 +201,7 @@ function LimitRow({ id, name, limits, locale, value, problem, busy, onChange }: 
           <input
             id={id}
             value={value}
-            placeholder={String(limits.defaults[name])}
+            placeholder={asTyped(limits.defaults[name])}
             inputMode={usd ? 'decimal' : 'numeric'}
             autoComplete="off"
             disabled={busy}

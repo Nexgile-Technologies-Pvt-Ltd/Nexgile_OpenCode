@@ -405,7 +405,7 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
             {!one.problem && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />}
             <span className="min-w-0 text-secondary wrap-anywhere">{one.title}</span>
             {one.problem ? (
-              <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span role="group" aria-label={one.title} className="flex min-w-0 flex-wrap items-center gap-2">
                 <span role="alert" className="text-destructive wrap-anywhere">{one.problem}</span>
                 <button type="button" className="item-link inline-flex items-center gap-1" onClick={() => onAgain(one.id)} data-list-written-again=""><RotateCw aria-hidden="true" className="size-3.5" />{t('specs.views.tryAgain')}</button>
                 <button type="button" className="item-link inline-flex items-center gap-1" onClick={() => onDrop(one.id)} data-list-written-drop=""><X aria-hidden="true" className="size-3.5" />{t('specs.views.list.dropNew')}</button>

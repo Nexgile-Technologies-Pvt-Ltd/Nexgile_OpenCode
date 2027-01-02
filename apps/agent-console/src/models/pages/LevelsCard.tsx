@@ -10,10 +10,11 @@ import { Field } from '../../ui/PageField.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
-import { type Connection, type Draft, keyOf, LEVELS_AS_USUAL, type LevelsOfRole, moved, type OneLevel, REASONS, type Role, withModel, withValue } from '../draft.ts'
+import { type Connection, type Draft, keyOf, LEVELS_AS_USUAL, type LevelsOfRole, moved, type OneLevel, REASONS, type Role, underName, withModel, withValue } from '../draft.ts'
 import { type LevelName, levelsAskForTests, together, withLevel, withLevels } from '../levels.ts'
 import { namesIn, numberIn, problemText, secondsIn } from '../words.ts'
 import { useFound } from '../../work/useFound.tsx'
+import { AnswersAs } from './AnswersAs.tsx'
 import { NewModel } from './ModelDialog.tsx'
 import { NumberField } from './Values.tsx'
 
@@ -28,6 +29,7 @@ interface LevelsProps {
   models: ReadonlyMap<string, readonly string[]>
   canAdd: boolean
   isOpen: boolean
+  timeZone: string
   change(draft: Draft): void
   /** What saves the change, while nothing else of the role is changed. */
   children: ReactNode
@@ -35,7 +37,7 @@ interface LevelsProps {
 /** A name of a model takes up a line, and no more. */
 const nameOf = ({ model }: { model: string } | undefined = { model: '' }): string => visible(model)
 
-export function LevelsCard({ role, draft, saved, connections, known, models, canAdd, isOpen, change, children }: LevelsProps) {
+export function LevelsCard({ role, draft, saved, connections, known, models, canAdd, isOpen, timeZone, change, children }: LevelsProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -113,6 +115,7 @@ export function LevelsCard({ role, draft, saved, connections, known, models, can
         </dl>
       )}
       {now && areAsSaved && <Problems levels={now} main={main} />}
+      {now && levels && areAsSaved && <AnswerAs levels={now} draft={levels} timeZone={timeZone} choose={isOpen ? choose : null} />}
       {now && levels && (areAsSaved ? <Tests levels={now} isOn={isOn} main={main} /> : <Notice>{t('models.levels.new', { model: main })}</Notice>)}
       {!now && levels && <Notice>{t('models.levels.new', { model: main })}</Notice>}
       {now && <Month month={now.month} main={main} />}
@@ -190,6 +193,20 @@ function Problems({ levels, main }: { levels: LevelsOfRole; main: string }) {
       ))}
     </Notice>
   )
+}
+
+/** What the makers of these models call the ones that answer. The one of the role itself stands in its list. */
+function AnswerAs({ levels, draft, timeZone, choose }: { levels: LevelsOfRole; draft: NonNullable<Draft['values']['levels']>; timeZone: string; choose: ((name: LevelName, one: OneLevel) => void) | null }) {
+  const all = (['easy', 'hard', 'decides'] as const).flatMap((name) => {
+    const [known, one] = [levels[name], draft[name]]
+    return known && one && (known.version || known.moves) ? [{ name, known, one }] : []
+  })
+  return all.map(({ name, known, one }) => (
+    <div key={name} className="min-w-0">
+      <p className="text-label font-medium wrap-anywhere">{nameOf(one)}</p>
+      <AnswersAs known={known} timeZone={timeZone} take={choose ? (stays) => choose(name, underName(one, stays)) : undefined} />
+    </div>
+  ))
 }
 
 /** The same tests with the model of the role alone, and with the levels. */

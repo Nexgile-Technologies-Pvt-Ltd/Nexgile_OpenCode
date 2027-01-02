@@ -108,7 +108,7 @@ try {
 
   await part('a copy from Git on Windows, which changes the ends of lines elsewhere, has the same digest', async () => {
     const git = async (...args: string[]): Promise<void> => {
-      const { code, all } = await ran(['git', '-c', 'user.name=Mia', '-c', 'user.email=mia@acme.test', '-c', 'core.autocrlf=true', ...args], desk)
+      const { code, all } = await ran(['git', '-c', 'user.name=Mia', '-c', 'user.email=mia@acme.test', '-c', 'core.autocrlf=true', '-c', 'commit.gpgsign=false', ...args], desk)
       if (code !== 0) throw new Error(all)
     }
     await git('init', '-q', 'my-agent')

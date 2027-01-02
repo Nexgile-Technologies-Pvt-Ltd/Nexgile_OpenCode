@@ -76,7 +76,7 @@ export function ReleaseChoice({ release: r, own, busy, problem, onSay }: ChoiceP
   const chosen = r.projectRelease
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3" data-programme-choice={r.id} data-programme-choice-state={r.readiness}>
-      <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
+      <div role="group" aria-label={r.name} className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <label htmlFor={id} className="text-label-sm font-medium wrap-anywhere">{r.date ? t('specs.programmes.choice.labelDay', { name: r.name, date: day(r.date) }) : t('specs.programmes.choice.label', { name: r.name })}</label>
           <select

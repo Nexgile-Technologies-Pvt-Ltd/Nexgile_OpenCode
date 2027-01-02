@@ -114,6 +114,20 @@ describe('a thread reads only its own folders and those it was given', () => {
     expect(run(`cat ${lib}/index.ts`).type).not.toBe('block');
   });
 
+  /** A model wrote `/data/config/../../home/.nexgile-opencode/docs/browser-tools.md` for the guide that the prompt names, and heard that it is outside its folders. */
+  it("reads the app's own guides also under a home folder that the model made up, and nothing else there", () => {
+    mkdirSync(join(configDir, 'docs'));
+    writeFileSync(join(configDir, 'docs', 'browser-tools.md'), '# Browser tools');
+    setThreadFolderAccess(THREAD, { own: [project], read: [], closed: [], always: [configDir] });
+    for (const home of ['/root', '/home', '/data/config/../../home']) {
+      const read = runPreToolUseChecks(ctx(THREAD, 'Read', { file_path: `${home}/.nexgile-opencode/docs/browser-tools.md` }));
+      expect([home, read.type === 'modify' && read.input.file_path]).toEqual([home, join(configDir, 'docs', 'browser-tools.md')]);
+      for (const other of ['docs/no-such-guide.md', 'docs/../config.json', 'config.json']) {
+        expect([home, other, runPreToolUseChecks(ctx(THREAD, 'Read', { file_path: `${home}/.nexgile-opencode/${other}` })).type]).toEqual([home, other, 'block']);
+      }
+    }
+  });
+
   it('leaves a session that is not a thread alone', () => {
     expect(runPreToolUseChecks(ctx(OTHER, 'Read', { file_path: join(lib, 'a.ts') })).type).not.toBe('block');
   });

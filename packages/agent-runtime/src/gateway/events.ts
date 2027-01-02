@@ -29,6 +29,8 @@ export type AttemptNote = {
   accounts: Record<string, string>
   /** `ActionRequest.retries`, when there is one: with it, what the system asked back is found again. */
   retries?: number
+  /** `ToolCall.aiWords`: also whoever sends the call once more says so. */
+  aiWords?: true
   /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
   foundAfter?: string
   /** What the connector has written down about a call of several requests (`CallMemory`). The ledger writes it there while the attempt is open. */
@@ -127,9 +129,15 @@ const actorOf = (row: AttemptRow): Actor => row.said?.actor ?? (row.note as Part
 export const MOST_CHANGES = 200
 
 /** The receipts of the data that has changed, when this is why something was refused. Null: it is about more than it names. */
-export function changedData({ code, details }: Problem): string[] | null {
+export function changedData({ code, details }: Pick<Problem, 'code' | 'details'>): string[] | null {
   if (code !== 'data_changed') return []
   const changes = typeof details === 'object' && details !== null && !Array.isArray(details) ? details.changes : null
   if (!Array.isArray(changes) || changes.length >= MOST_CHANGES) return null
   return changes.flatMap((change) => (typeof change === 'object' && change !== null && !Array.isArray(change) && typeof change.observationId === 'string' ? [change.observationId] : []))
 }
+
+/** What a system has found changed in the last moment (`restsOn`), in the details of the problem of its attempt. */
+export const changesOf = (restsOn: readonly string[]): Json => restsOn.map((observationId) => ({ observationId, record: null, field: null, isGone: false }))
+/** The same, read back. Null: the system has named none, and has not said that there is none. */
+export const restsOnOf = (details: Json | undefined): string[] | null =>
+  typeof details === 'object' && details !== null && !Array.isArray(details) && Array.isArray(details.changes) ? changedData({ code: 'data_changed', details }) : null

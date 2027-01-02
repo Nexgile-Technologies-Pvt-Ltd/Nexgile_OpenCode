@@ -42,7 +42,7 @@ describe('what people may answer in a chat program', () => {
     const wrong = (approvals: Partial<ApprovalsThere>): object => Object.fromEntries(problemsOf(slack, draft(approvals)))
     expect(wrong({ may: 'upTo' })).toEqual({ most: 'connect.problem.missing' })
     for (const most of ['0', '0.00', '-5', 'many', '1,234,567', '007', '5.1234567', '1e3', '٥٠٠']) expect([most, wrong({ may: 'upTo', most })]).toEqual([most, { most: 'channels.answers.most.wrong' }])
-    for (const most of ['1.250', '1,250']) expect([most, wrong({ may: 'upTo', most })]).toEqual([most, { most: 'inbox.field.unclear' }])
+    for (const most of ['1.250', '1,250']) expect([most, wrong({ may: 'upTo', most })]).toEqual([most, { most: 'unsure.number' }])
     for (const currency of ['', 'EU', '€', 'E1R']) expect([currency, wrong({ may: 'upTo', most: '500', currency })]).toEqual([currency, { currency: 'channels.answers.currency.wrong' }])
     expect(wrong({ may: 'all', most: 'many', currency: '' })).toEqual({})
   })

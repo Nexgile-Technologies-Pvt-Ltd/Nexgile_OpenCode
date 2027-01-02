@@ -65,7 +65,7 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
   return (
     <li className="flex min-w-0 flex-col gap-2 py-3" data-watch={watch.id} data-watch-state={paused ?? last?.state ?? 'new'}>
       {isNamed && (
-        <h3 className="min-w-0 text-label font-semibold wrap-anywhere">
+        <h3 id={`${id}-number`} className="min-w-0 text-label font-semibold wrap-anywhere">
           {number.title === null ? <span className="text-secondary">{t('companyMap.watched.noName')}</span> : <ShellLink href={entryPath(slug, { kind: 'number', id: number.id })} className="rounded-sm text-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-watch-number=""><span dir="auto">{number.title}</span></ShellLink>}
         </h3>
       )}
@@ -91,7 +91,7 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
         <Notice tone="info">
           <div className="flex min-w-0 flex-col items-start gap-2" data-watch-stopped={paused}>
             <p className="wrap-anywhere">{t(`companyMap.watched.stopped.${paused}`)}</p>
-            {paused === 'meaning' && mayChange && <SecondaryButton className={SMALL} disabled={step.busy} onClick={() => set({ isRight: true })} data-watch-right="">{t('companyMap.watched.isRight')}</SecondaryButton>}
+            {paused === 'meaning' && mayChange && <SecondaryButton className={SMALL} disabled={step.busy} aria-describedby={`${id}-rule`} onClick={() => set({ isRight: true })} data-watch-right="">{t('companyMap.watched.isRight')}</SecondaryButton>}
           </div>
         </Notice>
       )}
@@ -102,7 +102,7 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
           <WatchForm key={watch.id} place={place} number={{ ...number, title: number.title! }} before={watch} onSaved={(next) => { closeForm(); onChanged(next) }} onOld={onOld} onCancel={closeForm} />
         </div>
       ) : (
-        <div role="group" aria-labelledby={`${id}-rule`} className="flex min-w-0 flex-wrap items-center gap-2">
+        <div role="group" aria-labelledby={isNamed ? `${id}-number ${id}-rule` : `${id}-rule`} className="flex min-w-0 flex-wrap items-center gap-2">
           {paused === null && <SecondaryButton className={SMALL} disabled={step.busy || last?.state === 'waiting'} onClick={() => say(() => client.call('companyMapWatched.lookNow', { params }))} data-watch-look="">{t('companyMap.watched.lookNow')}</SecondaryButton>}
           {mayChange && <SecondaryButton className={SMALL} disabled={step.busy} onClick={() => { step.clear(); setChanged(true) }} data-watch-change="">{t('companyMap.watched.change')}</SecondaryButton>}
           {paused === null && <SecondaryButton className={SMALL} disabled={step.busy} onClick={() => set({ isPaused: true })} data-watch-pause="">{t('companyMap.watched.pause')}</SecondaryButton>}
@@ -112,7 +112,7 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
       )}
       {last !== null && (
         <details className="min-w-0" open={isHistory} onToggle={({ currentTarget }) => setHistory(currentTarget.open)} data-watch-history="">
-          <summary className={`${LINK} w-fit cursor-pointer pointer-coarse:py-2.5`}>{t('companyMap.watched.history')}</summary>
+          <summary aria-describedby={`${id}-rule`} className={`${LINK} w-fit cursor-pointer pointer-coarse:py-2.5`}>{t('companyMap.watched.history')}</summary>
           {isHistory && <Looks place={place} watch={watch} />}
         </details>
       )}

@@ -220,7 +220,7 @@ export function EntryDialog({ client, orgId, entry, revision, isGone = false, on
         {SPEC_LANGUAGES.map((language) => (
           <details key={language} open={unfolded.has(language)} className="min-w-0 rounded-lg border border-border" data-entry-language={language}>
             <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t(LANGUAGE_KEYS[language])}</summary>
-            <div className="flex min-w-0 flex-col gap-3 border-t border-border p-3">
+            <div role="group" aria-label={t(LANGUAGE_KEYS[language])} className="flex min-w-0 flex-col gap-3 border-t border-border p-3">
               <Field id={`${id}-name-${language}`} label={t('specs.quality.entry.name')}>
                 <input id={`${id}-name-${language}`} lang={language} value={form.name[language]} maxLength={LIMITS.name} disabled={busy} onChange={(event) => patch({ name: { ...form.name, [language]: event.target.value } })} className={SPECS_FIELD} data-entry-name={language} />
               </Field>

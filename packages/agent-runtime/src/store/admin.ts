@@ -983,6 +983,19 @@ export async function deleteOldWorkerRows(tx: AdminTx, before: { calls: Date; wo
       and not exists (select 1 from workers w where w.area_id = o.area_id and w.access_key = o.access_key and w.offer = o.offer)`
 }
 
+/** The entries for the operators of functions for which no run waits any more, because a worker has taken them or nobody asks. */
+export async function endWorkerTroubles(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`
+    delete from troubles t where t.code = 'worker.missing' and not exists (
+      select 1 from worker_calls c where c.area_id = t.area_id and c.ended_at is null and c.trouble_at is not null and c.state in ('waiting', 'wanted')
+        and c.connection = t.about ->> 'connection' and c.function = t.about ->> 'function' and c.version = t.about ->> 'version')`
+}
+
+/** What was said to the operators of every area at once, and is over. */
+export async function endTroubleEverywhere(tx: AdminTx, { code, about }: { code: string; about: { [name: string]: string } }): Promise<void> {
+  await sqlOf(tx)`delete from troubles where code = ${code} and about = ${JSON.stringify(about)}::text::jsonb`
+}
+
 /** Which life of the installation this database holds (SHP-2). Every few seconds it counts a beat up, and leaves it in the object store. */
 export interface InstallationRow {
   life: string

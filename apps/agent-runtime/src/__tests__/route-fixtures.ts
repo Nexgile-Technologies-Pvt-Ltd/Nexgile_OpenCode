@@ -1324,6 +1324,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.delete_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/delete`, body: { version: 1, reason: 'It is wrong.' } }) },
   'memory.delete': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete`, body: { reason: 'She asked for it.' } }) },
   'memory.delete_subject': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete-subject`, body: { reason: 'She asked for it.' } }) },
+  'memory.move': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/move`, body: { to: `C-${crypto.randomUUID()}`, reason: 'Two records of one customer.' } }) },
   'memory.hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/hold`, body: { reason: 'A case at court.' } }) },
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-kinds') },
@@ -1544,6 +1545,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this one asks for a refund, so it has no lines of a repository: what they look like with some is in repairs.integration.ts
   'approvals.change': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change` }) },
   'approvals.change_picture': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change/picture?name=${'a'.repeat(40)}` }) },
+  'approvals.translate': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/translate`, body: { language: 'de' } }) },
   'approvals.now': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/now` }) },
   'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
   'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
@@ -1553,6 +1555,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'approvals.alike': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/alike` }) },
   'approvals.decide_together': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/approvals/decide-together', body: { approvals: [await askApproval(program, { together: 'small ones' })], answer: 'yes' } }) },
   'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
+  'questions.translate': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/translate`, body: { language: 'de' } }) },
   'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
   'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt&type=text/plain`, body: new Blob(['Dear all'], { type: 'application/octet-stream' }) }) },
   'outside_page.look': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'look') },

@@ -22,6 +22,7 @@ import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDro
 import { Building2, Cable, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, Share2, UserRound, UserRoundPlus } from 'lucide-react'
 import { useGuestOrgs } from '../guest/orgs'
 import { guestHomePath, guestSlugOfPath } from '../guest/paths'
+import { useChatsHere } from './chats-here'
 import { shortName } from './display'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from './header-menu'
 import { useScrollableMenu } from './menu-scroll'
@@ -95,6 +96,18 @@ function GuestOrgItems({ slug }: { slug: string | null }) {
       </DropdownMenuPrimitive.Group>
       <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
     </>
+  )
+}
+
+/** On a computer that others use, somebody takes the chats with them that are in this browser only. Nobody else sees the line. */
+function SignOutWithChats({ person }: { person: string }) {
+  const { t } = useTranslation()
+  if (!useChatsHere(person)) return null
+  return (
+    <StyledDropdownMenuItem className={HEADER_MENU_ACTION} variant="destructive" onSelect={() => leaving(() => void sessionStore.signOut({ forgetsChats: true }), { signsOut: true })} data-sign-out-chats="">
+      <LogOut aria-hidden="true" />
+      {t('web.signOut.chats.action')}
+    </StyledDropdownMenuItem>
   )
 }
 
@@ -219,6 +232,7 @@ export function OrgSwitcher() {
             <LogOut aria-hidden="true" />
             {t('web.signOut.action')}
           </StyledDropdownMenuItem>
+          <SignOutWithChats person={snap.session.user.id} />
         </StyledDropdownMenuContent>
       </DropdownMenu>
     </nav>

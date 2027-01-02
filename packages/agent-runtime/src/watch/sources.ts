@@ -14,7 +14,7 @@ import { dayAfter, dayOf, END_NOTICE_DAYS, endOfDay } from '../ledger/index.ts'
 import { tellNotRightAgain } from '../quality/not-right.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, claimSourceLook, deleteFinding, deleteSourceLook, endSourceLook, getArea, holdEntryStates, hurrySourceLook, listAccounts, listEntryFacts, listFindings, listSourceLooks, putEntryFacts, putFinding, stopFinding,
+  addTrouble, claimSourceLook, deleteFinding, deleteSourceLook, endMapTroubles, endSourceLook, getArea, holdEntryStates, hurrySourceLook, listAccounts, listEntryFacts, listFindings, listSourceLooks, putEntryFacts, putFinding, stopFinding,
   touchEntries,
   type AreaTx, type EntryFactsRow, type EntryName, type FindingRow, type SourceName, type Store,
 } from '../store/index.ts'
@@ -105,6 +105,7 @@ export class SourceWatch {
     result.told = await this.deps.store.inArea(areaId, async (tx) => {
       const told = await tellOwners(tx, this.deps.clock)
       await tellNotRightAgain(tx, this.deps.clock.now())
+      await endMapTroubles(tx)
       return told
     }, 'map.tell')
     return result

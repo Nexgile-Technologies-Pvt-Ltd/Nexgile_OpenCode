@@ -47,7 +47,8 @@ export interface Part {
   /** Of the rows with the same value in this field only one counts: the one with the fewest empty fields, and always the same one. Those without a value all count. For a thing that its source has twice. */
   once?: string
   /** With `once`: which row that is. One that did not move (`MadeKey.moved`) goes before one that did, then the earlier one by the field `by`, and then the order of these fields counts. A row without a day comes last. */
-  first?: { by?: string; then: readonly string[] }
+  /** With `now`: the row that holds on this day by its first and its last one, and otherwise the one that began last. */
+  first?: { by?: string; now?: { from: string; until: string; day: string }; then: readonly string[] }
 }
 export interface Together {
   parts: readonly Part[]
@@ -142,7 +143,12 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
       const { of, rule, moved, known } = made.get(once)!
       const values: string[] = []
       const own = (moved === undefined && known === undefined) || of.length === 0 ? null : commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`)
-      const fields = [...(part.first.by === undefined ? [] : [part.first.by]), ...part.first.then].map((field) => { const name = places.get(field); if (name === undefined) throw new Error(`"${field}" is no field of ${part.id}.`); return `${name} nulls last` })
+      const nameOf = (field: string): string => { const name = places.get(field); if (name === undefined) throw new Error(`"${field}" is no field of ${part.id}.`); return name }
+      const fields = [...(part.first.by === undefined ? [] : [part.first.by]), ...part.first.then].map((field) => `${nameOf(field)} nulls last`)
+      if (part.first.now !== undefined) {
+        const [from, until, day] = [nameOf(part.first.now.from), nameOf(part.first.now.until), `cast($${values.push(part.first.now.day)} as date)`]
+        fields.unshift(`if(cast(${from} as date) <= ${day} and (${until} is null or cast(${until} as date) >= ${day}), 0, 1)`, `${from} desc nulls last`)
+      }
       // its own number is another one than the one under which it counts
       return count([...(own === null ? [] : [`if(${own} is distinct from ${key}, 1, 0)`]), ...fields].join(', ') || key, values)
     }

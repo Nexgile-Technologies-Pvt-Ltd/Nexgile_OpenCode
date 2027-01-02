@@ -55,19 +55,24 @@ export function looksPast(text: string, question: CheckedQuestion, askable: Aska
     const usual = new Set(usualOf(askable, table.id).flatMap((one) => [...columnsNamed(one)]))
     const as = question.across ? undefined : question.tables.find(({ id }) => id === table.id)?.as
     return passed.filter(([name]) => !usual.has(name.toLowerCase())).slice(0, MOST_COLUMNS).map(([name, field]) => ({
-      note: `The map says of "${titleOf(name, field)}" of "${table.title}": "${clip(explained(field))}" ${LOOKS_PAST}.`,
-      values: as === undefined || !rightsOf(field).includes('group') ? null : valuesOf(question, `${as}.${name}`),
+      note: `${mapSays(titleOf(name, field), table.title, explained(field))} ${LOOKS_PAST}.`,
+      values: as === undefined || !rightsOf(field).includes('group') ? null : valuesOf(question, `${as}.${name}`, rowsIn(question)),
     }))
   })
 }
+export const mapSays = (field: string, table: string, says: string): string => `The map says of "${field}" of "${table}": "${clip(says)}"`
+/** Whether a number of the company that the question uses says something of a column by itself: "all jobs, whatever their state is". */
+export function isDecided(question: CheckedQuestion, askable: Askable): (name: string, field: ObjectField) => boolean {
+  const numbers = [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => question.used.numbers.includes(id)).map(({ title, description }) => `${title} ${description ?? ''}`)
+  return (name, field) => numbers.some((said) => [name, titleOf(name, field)].some((one) => word(one.replace(/[^\p{L}\p{N}]+/gu, '[^\\p{L}\\p{N}]+')).test(said)))
+}
 /** The columns with such an explanation at which neither the query looks nor a number in it. */
 export function passedIn(text: string, question: CheckedQuestion, askable: Askable): Array<{ table: Rows; passed: Array<[string, ObjectField]> }> {
-  const numbers = [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => question.used.numbers.includes(id)).map(({ title, description }) => `${title} ${description ?? ''}`)
-  const isDecided = (name: string, field: ObjectField): boolean => numbers.some((said) => [name, titleOf(name, field)].some((one) => word(one.replace(/[^\p{L}\p{N}]+/gu, '[^\\p{L}\\p{N}]+')).test(said)))
-  return notLookedAt(text, question, askable).map(({ table, open }) => ({ table, passed: open.filter(([name, field]) => isPassable(name, field, table) && !isDecided(name, field)) }))
+  const decided = isDecided(question, askable)
+  return notLookedAt(text, question, askable).map(({ table, open }) => ({ table, passed: open.filter(([name, field]) => isPassable(name, field, table) && !decided(name, field)) }))
 }
 /** `also`: the other names of a table. */
-type Table = Rows & Partial<Pick<AskableTable, 'also'>>
+export type Table = Rows & Partial<Pick<AskableTable, 'also'>>
 /** Whether a column says which rows count, and somebody has explained that some of them do not. */
 const isPassable = (name: string, field: ObjectField, table: Table): boolean => isAgainst(name, field, table) && isSeen(name, field, table) && saysWhichCount(name, field, table)
 /** Whether a table has such a column at all. */
@@ -79,27 +84,31 @@ export const explained = (field: ObjectField): string =>
 function isAgainst(name: string, field: ObjectField, table: Table): boolean {
   const said = explained(field)
   if (said === '') return false
+  return saysAgainst(`${apart(titleOf(name, field))} ${said}`, table) || saysAgainst(apart(name), table)
+}
+/** "cancelled", and "no customer" where the rows are customers. */
+export function saysAgainst(said: string, table: Table): boolean {
   const own = [table.name, table.title, ...(table.also ?? [])].flatMap(nameWords)
-  return [`${apart(titleOf(name, field))} ${said}`, apart(name)].some((one) => AGAINST.test(one) || AGAINST_TOO.test(one)) || [...said.matchAll(NO)].some(([, after]) => nameWords(after!).some((one) => own.some((word) => isWordFor(one, word))))
+  return AGAINST.test(said) || AGAINST_TOO.test(said) || [...said.matchAll(NO)].some(([, after]) => nameWords(after!).some((one) => own.some((word) => isWordFor(one, word))))
 }
 export const clip = (said: string): string => shortText(said.replace(/\s+/g, ' ').trim(), SAID)
 /** What makes a value out of many rows, and how many of its arguments say of what. One more is the condition of the rows that it takes. */
 const OVER_ROWS: Readonly<Record<HowMade, number>> = { sum: 1, average: 1, min: 1, max: 1, count_different: 1, count: 0 }
 /** The rows that count in one of the columns at least. Null: every one. */
-function rowsIn({ columns, where }: CheckedQuestion): Expr | null {
+export function rowsIn({ columns, where }: CheckedQuestion): Expr | null {
   const each = columns.flatMap(({ from }) => ('formula' in from ? [...partsOf(from.formula)] : []))
     .flatMap((part) => (part.kind === 'call' && Object.hasOwn(OVER_ROWS, part.name) ? [part.args[OVER_ROWS[part.name as HowMade]]] : []))
   const rows = each.flatMap((one) => one ?? [])
   const some = rows.length === 0 || rows.length < each.length ? null : rows.reduce((left, right): Expr => ({ kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }))
   return where && some ? { kind: 'logic', op: 'and', left: where, right: some, from: where.from, to: some.to } : (where ?? some)
 }
-/** The same rows, and of each value of one column how many of them have it. */
-function valuesOf(question: CheckedQuestion, field: string): CheckedQuestion {
+/** Of each value of one column, how many of these rows have it. */
+export function valuesOf(question: CheckedQuestion, field: string, where: Expr | null): CheckedQuestion {
   const { tables, chosen, today, used } = question
   const count: Expr = { kind: 'call', name: 'count', args: [], from: 0, to: 0 }
   const plain = { isOwnTitle: true, unit: null, digits: null, isPersonal: false, number: null }
   return {
-    tables, where: rowsIn(question), ...(chosen && { chosen }), keys: [{ kind: 'field', field }], isGrouped: true, having: null, today, notes: [], limit: MOST_SAID + 1, used: { ...used, numbers: [], periods: [] },
+    tables, where, ...(chosen && { chosen }), keys: [{ kind: 'field', field }], isGrouped: true, having: null, today, notes: [], limit: MOST_SAID + 1, used: { ...used, numbers: [], periods: [] },
     columns: [{ ...plain, title: 'value', how: null, kind: 'text', from: { key: 0 } }, { ...plain, title: 'n', how: 'count', kind: 'whole', from: { formula: count } }], order: [{ by: { formula: count }, isDescending: true }],
   }
 }

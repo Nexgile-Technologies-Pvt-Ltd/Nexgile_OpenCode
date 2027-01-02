@@ -37,7 +37,7 @@ import { blockNamesOf } from './DesignBlockView'
 import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, targetName, tellTargetsApart, typedAfterAt, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
 import { linksView } from './links-store'
-import { nameAndTell } from '../by-name'
+import { compareNames, nameAndTell } from '../by-name'
 import { afterCodeBlock, focusAfterDialog } from './CodeLinkPicker'
 
 export type MentionMode = 'item' | 'component'
@@ -242,7 +242,7 @@ export function matchPeople(people: readonly MentionPerson[], query: string, max
   if (!q) return []
   const hits = people.filter((p) => holdsWords(query, p.name))
   const starts = (p: MentionPerson) => (folded(p.name).startsWith(q) || folded(p.name).split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1)
-  return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, max)
+  return hits.sort((a, b) => starts(a) - starts(b) || compareNames(a.name, b.name)).slice(0, max)
 }
 
 type Row = { type: 'target'; target: MentionTarget } | { type: 'heading'; heading: PickedHeading | null } | { type: 'person'; person: MentionPerson }

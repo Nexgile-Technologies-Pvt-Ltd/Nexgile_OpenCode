@@ -55,6 +55,17 @@ describe('## Environment', () => {
     for (const other of ['Git Bash', 'PowerShell', 'BSD']) expect(section).not.toContain(other)
   })
 
+  it('says from the start how long a shell command may take, and where a longer one goes', () => {
+    const section = environmentPromptSection(facts({ commandSeconds: 120 }))
+    expect(section).toContain('A shell command is stopped after 2 minutes, also when its `timeout` asks for more')
+    expect(section).toContain('with `dev_server` from the beginning')
+    expect(environmentPromptSection(facts({ commandSeconds: 90 }))).toContain('is stopped after 90 seconds')
+    // no limit, by the user's choice
+    expect(environmentPromptSection(facts({ commandSeconds: null }))).not.toContain('is stopped after')
+    // what nobody changed is two minutes
+    expect(getSystemPrompt()).toContain('A shell command is stopped after 2 minutes')
+  })
+
   it('says what a cloud workspace has, which hosts it reaches and who adds one, and says none of it elsewhere', () => {
     const linux = { platform: 'linux', release: '6.8.0', sandboxEnabled: true } as const
     const section = environmentPromptSection(facts({ ...linux, cloudHosts: ['registry.npmjs.org', 'github.com'] }))

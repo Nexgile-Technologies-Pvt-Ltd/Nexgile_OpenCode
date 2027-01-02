@@ -27,11 +27,12 @@ function fakeDb(access: Record<string, 'owner' | 'editor' | 'viewer'> = { [EDITO
   let pending: Array<[string, { type: string; userId: string | null; payload: Record<string, unknown> }]> = []
   const tx = {
     orgId: ORG,
-    fragment: () => '',
+    // a part of a statement is what was put into it: the person stands in one
+    fragment: (_strings: TemplateStringsArray, ...values: unknown[]) => values,
     named: (name: string) => async (_strings: TemplateStringsArray, ...values: unknown[]) => {
       if (name === 'runners.access_role') {
-        const userId = String(values.find((v) => typeof v === 'string' && v !== ''))
-        const role = access[userId] ?? null
+        const userId = values.flat(9).find((v) => typeof v === 'string' && v in access)
+        const role = userId === undefined ? null : access[String(userId)]!
         return [{ kind: 'interactive', is_deleted: false, is_going: false, role, who: role ? { role: 'editor' } : null }]
       }
       if (name === 'runners.event_insert') {

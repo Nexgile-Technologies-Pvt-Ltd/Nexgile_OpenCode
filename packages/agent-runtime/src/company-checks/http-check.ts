@@ -16,9 +16,10 @@ export interface HttpCheckParts extends AskParts {
   checksOf(areaId: string): AreaChecks
   /** Hears of every time that there was no answer that can be used. */
   onAway(areaId: string, server: HttpCheckServer, why: NoAnswer): void
+  onAnswer?(areaId: string, server: HttpCheckServer): void
 }
 
-export function httpCheck(server: HttpCheckServer, { checksOf, onAway, ...ask }: HttpCheckParts): OutsideCheck {
+export function httpCheck(server: HttpCheckServer, { checksOf, onAway, onAnswer, ...ask }: HttpCheckParts): OutsideCheck {
   const of = (areaId: string) => {
     const checks = checksOf(areaId)
     return Object.hasOwn(checks, server.id) ? checks[server.id]! : null
@@ -38,7 +39,10 @@ export function httpCheck(server: HttpCheckServer, { checksOf, onAway, ...ask }:
         const turns = new Turns(request.signal)
         const value = await request.value()
         const answer = read(await askServer(ask, server, signed(server, ask, requestOf(server, request, value), request.signal)))
-        return await answerOf(answer, value, turns)
+        // one that wants to hide what is not there has not answered either, so this comes before
+        const said = await answerOf(answer, value, turns)
+        onAnswer?.(request.areaId, server)
+        return said
       } catch (err) {
         if (!(err instanceof NoAnswer)) throw err
         onAway(request.areaId, server, err)

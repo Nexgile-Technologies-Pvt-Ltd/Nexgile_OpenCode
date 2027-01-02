@@ -64,15 +64,17 @@ export function WaitingMeeting({ meeting, place, mayAdd, isOn, onAnswer }: {
         </p>
       )}
       {isOn && (
-        <KnowsBox
-          id={`${id}-knows`}
-          checked={knows}
-          busy={busy !== null}
-          label={t(outside ? 'specs.knowledge.arrivals.waiting.knowsOutside' : 'specs.knowledge.arrivals.waiting.knows')}
-          error={missing && !knows ? t('specs.knowledge.arrivals.knowsFirst') : null}
-          onChange={setKnows}
-          data-arrivals-knows=""
-        />
+        <div role="group" aria-labelledby={`${id}-name`}>
+          <KnowsBox
+            id={`${id}-knows`}
+            checked={knows}
+            busy={busy !== null}
+            label={t(outside ? 'specs.knowledge.arrivals.waiting.knowsOutside' : 'specs.knowledge.arrivals.waiting.knows')}
+            error={missing && !knows ? t('specs.knowledge.arrivals.knowsFirst') : null}
+            onChange={setKnows}
+            data-arrivals-knows=""
+          />
+        </div>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         {isOn && (
@@ -85,7 +87,7 @@ export function WaitingMeeting({ meeting, place, mayAdd, isOn, onAnswer }: {
         </SecondaryButton>
         {isOn && (mayAdd ? (
           <label className="flex items-center gap-2 text-label-sm pointer-coarse:min-h-11">
-            <input type="checkbox" className="size-4 shrink-0 accent-[var(--accent-solid)]" checked={isPrivate} disabled={busy !== null} onChange={(event) => setIsPrivate(event.target.checked)} data-arrivals-private="" />
+            <input type="checkbox" className="size-4 shrink-0 accent-[var(--accent-solid)]" checked={isPrivate} disabled={busy !== null} aria-describedby={`${id}-name`} onChange={(event) => setIsPrivate(event.target.checked)} data-arrivals-private="" />
             {t('specs.knowledge.arrivals.waiting.onlyMe')}
           </label>
         ) : <span className="text-label-sm text-foreground/70">{t('specs.knowledge.arrivals.whom.onlyYou')}</span>)}

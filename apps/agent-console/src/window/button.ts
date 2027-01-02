@@ -188,7 +188,7 @@ function show(me: Shown): void {
     // the button that was pressed there is gone
     if (root.activeElement !== button) box.focus()
     const isDark = matchMedia('(prefers-color-scheme:dark)').matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme)
-    const query = new URLSearchParams({ door: 'window', site: location.origin, language, look: isDark ? 'dark' : 'light' })
+    const query = new URLSearchParams({ door: 'window', site: location.origin, language, look: isDark ? 'dark' : 'light', ...(script?.dataset.shared !== undefined && { shared: '' }) })
     frame = make('iframe', { title: name, hidden: true, referrerPolicy: 'origin', src: `${page}?${query}` })
     // the page of the talk has said that it is there before it is loaded: whatever else has loaded here is a page of the browser about a mistake
     frame.onload = () => setTimeout(isAway, 1_000)

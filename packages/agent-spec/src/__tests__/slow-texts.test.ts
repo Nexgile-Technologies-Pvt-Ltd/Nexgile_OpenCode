@@ -1,13 +1,13 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { aboutTokens } from '../always-read/tokens.ts'
-import { blocksOf, inlineOf, readOut, wordsOf } from '../answer-text/index.ts'
+import { blocksOf, inlineOf, readOut, soFar, wordsOf } from '../answer-text/index.ts'
 import { factsIn } from '../claims/facts.ts'
 import { givenSources, titleLine } from '../claims/given.ts'
 import { claimsOf } from '../claims/hold.ts'
 import { saidInWords } from '../claims/said-in-words.ts'
 import { sentencesOf } from '../claims/sentences.ts'
 import { Footnotes } from '../file-templates/footnotes.ts'
-import { asMeant } from '../file-templates/free-text.ts'
+import { asMeant } from '../file-templates/as-meant.ts'
 import { markdownOfHtml } from '../file-templates/html-words.ts'
 import { asPlainMarkdown } from '../file-templates/markdown.ts'
 import { nameOf } from '../graph/index.ts'
@@ -22,6 +22,8 @@ test('what an agent answers, and what it was given, is read in a time that grows
 test('a text that somebody wrote freely is made ready in such a time too', () => {
   const more = ['• ', '•', '[^1]', '[^1]: a\n', '$a ', '<b>', '<li>', '<table><tr><td>', '---\n', ['---\n', 'a: b\n'], ['```markdown\n', '```\n'], ['<table>', '<tr>'], ['<a href="', 'x']] as const
   expect(slowOn({ asMeant, markdownOfHtml, notes: (text) => new Footnotes(text).all }, more)).toEqual([])
+  const inAnswers = ['[a][b]', ['[a]: https://a.test\n', '[x][a]'], '[a [b](c) ', '[![a](b)', '(a', '\\(', '$$', '$\\a ', 'a^{', 'a~b', 'a*b*', '*a **b ', '***a ', '<a href=x>', '<b>a</b>', '<!-- ', '> > ', '> [!NOTE]\n', '- [ ] ', '&amp;', '&#', '| a | b |\n', '<https://', 'a__b'] as const
+  expect(slowOn({ blocksOf, inlineOf, soFar, wordsOf }, [...more, ...inAnswers])).toEqual([])
 })
 
 test('a reader that looks at each sign of a run again is found, and so is one that tries every way to divide a text', () => {

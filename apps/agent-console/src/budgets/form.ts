@@ -84,7 +84,7 @@ export function valueOf(draft: BudgetDraft): { value: BudgetValue } | { problems
 
 /** `mayClose`: zero has a meaning there. */
 export const amountProblem = (what: What, problem: 'missing' | 'unclear' | 'wrong', { mayClose = false }: { mayClose?: boolean } = {}): TextKey =>
-  problem === 'missing' ? 'budgets.form.amount.missing' : problem === 'unclear' ? 'inbox.field.unclear' : `budgets.${mayClose ? 'form' : 'give'}.amount.${what === 'money' ? 'money' : 'whole'}`
+  problem === 'missing' ? 'budgets.form.amount.missing' : problem === 'unclear' ? 'unsure.number' : `budgets.${mayClose ? 'form' : 'give'}.amount.${what === 'money' ? 'money' : 'whole'}`
 
 const MOST_SIGNS = 64
 

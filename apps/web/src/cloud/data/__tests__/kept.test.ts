@@ -4,6 +4,7 @@ import { PlatformApiError } from '@nexgile/platform-client'
 import { makeAnswer } from '@nexgile/shared/databases/answer'
 import i18next from 'i18next'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
+import { notKnownBefore } from '@nexgile/shared/databases/answer-notes'
 import { canBeAsked, databasesOf, dayName, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords, wordingOf } from '../kept'
 import { keptPagesPath } from '../kept-path'
 import { tableFrom } from '../NotesCard'
@@ -111,6 +112,9 @@ describe('words', () => {
     for (const why of ['stopped', 'limit', 'closed', 'changed', 'other'] as const) expect(noAnswerWords({ why, message: 'The table is gone.' }, t, 'de', (text) => `<${text}>`).more).toBe('<The table is gone.>')
     expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t, 'de', (text) => `<${text}>`).more).toBeNull()
     expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t, 'en')).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
+    // July of a year in which nothing was written down yet: why, and in the language of the app, and not that there are "no rows now"
+    expect(noAnswerWords({ why: 'no_rows', message: notKnownBefore('2026-10-01') }, t, 'en')).toEqual({ said: 'What was counted begins on Oct 1, 2026. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.', more: null })
+    expect(noAnswerWords({ why: 'no_rows', message: 'The database was asked and gave no row this time, so there is no number.' }, t, 'en')).toEqual({ said: 'The database has no rows for this question now.', more: null })
     for (const why of ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
   })
 })

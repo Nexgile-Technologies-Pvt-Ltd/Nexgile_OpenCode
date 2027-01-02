@@ -67,7 +67,7 @@ import { releaseOfDocument } from './document-release.ts'
 import type { FollowInput } from './moved-links.ts'
 import { linkRepositoryOf } from './link-repository.ts'
 import { projectRepositories } from './project-repositories.ts'
-import { documentRepositoryOf } from './store.ts'
+import { documentRepositoryOf, rebuildDocumentLinks } from './store.ts'
 import { linksIntoSubmodules, submoduleFolderOf, submodulesOf, treeAt, withFoldersAbove, type LinkThroughSubmodule, type SubmoduleRepository, type SubmodulesEnv } from './submodules.ts'
 import { countLines, LINES_UNKNOWN, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
 import { keepsTrees, knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
@@ -590,7 +590,15 @@ export async function checkDocumentLinks(
   opts: { retryAfterMs?: number } = {},
 ): Promise<LinkCheckOutcome> {
   const started = performance.now()
-  const target = await env.db.withOrg(orgId, (tx) => targetOf(tx, documentId), { name: 'specs.design_docs.check.read' })
+  const target = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      // what the links lead to, before the host is asked about those that lead to no document
+      await rebuildDocumentLinks(tx, documentId)
+      return targetOf(tx, documentId)
+    },
+    { name: 'specs.design_docs.check.read' },
+  )
   if (!target) return { result: 'skipped' }
   if (target.release && env.releases && !env.releases(orgId)) return { result: 'skipped' }
   const at = new Date(env.now())

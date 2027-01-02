@@ -139,7 +139,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
     client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
       (answer) => {
         if (gone) return
-        const items = choosable(answer.connections, locale, isOff)
+        const items = choosable(answer.connections, isOff)
         setConnections({ status: 'ready', items })
         const open = items.filter((c) => c.state !== 'paused')
         const had = connectionWas.current
@@ -154,7 +154,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
     return () => {
       gone = true
     }
-  }, [client, orgId, locale, connectionsRound, counting, changing, isOff])
+  }, [client, orgId, connectionsRound, counting, changing, isOff])
 
   const changeId = change?.id
   useEffect(() => {
@@ -182,7 +182,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, conn
   /** Whose spaces are asked for: only once the connection is known to be one that has spaces. */
   const spacesOf = choosing && connection && !browsed ? connection.id : null
   const all = usePlaces({ client, orgId, connectionId: spacesOf, question: { kind: 'space' }, until: Number.POSITIVE_INFINITY, parts: SPACE_PARTS })
-  const sorted = useMemo(() => byName(all?.places ?? [], locale), [all?.places, locale])
+  const sorted = useMemo(() => byName(all?.places ?? []), [all?.places])
   const wanted = typedSpace.trim()
   const found = useMemo(() => matching(sorted, wanted), [sorted, wanted])
   const unknown = wanted !== '' && found.length === 0

@@ -39,6 +39,7 @@ export const SETTINGS_OF_PAGES = {
   tellsUse: 'one',
   tellsWhoChanged: 'one',
   testsFromCases: 'one',
+  translations: 'one',
   usage: 'one',
   work: 'one',
   workingTime: 'one',

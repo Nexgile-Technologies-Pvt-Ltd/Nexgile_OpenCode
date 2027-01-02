@@ -5,6 +5,7 @@ import type { Encrypted } from './encrypted.ts'
 import { getPersonInArea, type PersonInArea } from './inbox.ts'
 import { isCalled } from './called.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { deleteTrouble } from './troubles.ts'
 
 /** `not_tried`: nothing was asked of the chat program yet. `login`: it refuses the login of the bot. `away`: it does not answer. */
 export type ChannelState = 'not_tried' | 'works' | 'login' | 'away'
@@ -71,12 +72,13 @@ export async function listChannels(tx: AreaTx): Promise<Array<ChannelRow & { lin
     from channels c where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
 }
 
-/** What the chat program said about the bot, with the name of its tenant where it has one, or why it says nothing. True: it is another state than before. */
+/** What the chat program said about the bot, with the name of its tenant where it has one, or why it says nothing. When it takes the login again, the operators have nothing more to do there. True: it is another state than before. */
 export async function noteChannelState(tx: AreaTx, kind: string, now: { state: ChannelState; bot?: string; place?: string | null }, at: Date): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update channels set state = ${now.state}, state_at = ${at}, bot = coalesce(${now.bot ?? null}, bot), place = case when ${now.bot ?? null}::text is null then place else ${now.place ?? null} end
     where area_id = ${tx.area} and kind = ${kind} and (state <> ${now.state} or (${now.bot ?? null}::text is not null and (bot, place) is distinct from (${now.bot ?? null}::text, ${now.place ?? null}::text)))
     returning kind`
+  if (rows.length > 0 && now.state === 'works') await deleteTrouble(tx, { code: 'channel.login', about: { channel: kind } })
   return rows.length > 0
 }
 

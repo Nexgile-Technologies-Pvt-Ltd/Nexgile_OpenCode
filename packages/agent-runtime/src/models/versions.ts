@@ -6,7 +6,7 @@
 import type { MakerId } from '@nexgile/agent-spec/model-makers'
 import { isOwnName } from '@nexgile/agent-spec/test-report'
 import type { Clock } from '../contracts/index.ts'
-import { answeredAs, type ModelVersionRow, type Store } from '../store/index.ts'
+import { answeredAs, type ModelVersionRow, type Store, versionTold } from '../store/index.ts'
 import type { ModelPlace } from './states.ts'
 import { type ConnectionSettings, makerFor } from './settings.ts'
 
@@ -55,10 +55,13 @@ export function versionsInStore({ store, clock, tell, say }: { store: Pick<Store
       known.writtenAt.set(version, at.getTime())
       seen.set(key, known)
       try {
-        const { isNew, before } = await store.inArea(areaId, (tx) => answeredAs(tx, { connection, model, version }, at), 'models.answered_as')
-        if (isNew && before) known.news = { areaId, place: { connection, model }, now: { version, since: at }, before: { version: before.version, until: before.lastAt } }
-        if (known.news) await tell(known.news)
+        const untold = await store.inArea(areaId, (tx) => answeredAs(tx, { connection, model, version }, at), 'models.answered_as')
+        if (untold) known.news = { areaId, place: { connection, model }, now: { version, since: untold.since }, before: { version: untold.before.version, until: untold.before.lastAt } }
+        const { news } = known
+        if (!news) return
+        await tell(news)
         known.news = null
+        await store.inArea(areaId, (tx) => versionTold(tx, { connection, model, version: news.now.version }, clock.now()), 'models.version_told')
       } catch (error) {
         // the answer counts more than who has given it. The next one writes it down
         known.writtenAt.delete(version)

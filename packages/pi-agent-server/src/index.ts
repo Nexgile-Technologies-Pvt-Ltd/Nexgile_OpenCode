@@ -79,6 +79,7 @@ import { withBashCommandAlias } from './bash-command-alias.ts';
 import { withConflictMarkerResult } from './conflict-marker-result.ts';
 import { withSearchResult } from './search-result.ts';
 import { withLineNumberAdvice } from './line-number-advice.ts';
+import { withTimeLimitAdvice } from './time-limit-advice.ts';
 import { createFindTool } from './windows-find.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
@@ -761,9 +762,9 @@ async function createMainSession(): Promise<AgentSession> {
   offerRipgrep(initConfig.ripgrepPath);
   const builtinDefs = [
     withLineNumberAdvice(createTextReadTool(cwd)),
-    initConfig.shellProfile
+    withTimeLimitAdvice(initConfig.shellProfile
       ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox(), withHookEnvFiles)
-      : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) }),
+      : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) })),
     createTextEditTool(cwd),
     createTextWriteTool(cwd),
     createGrepToolDefinition(cwd),

@@ -10,7 +10,7 @@ import type { TableNames } from '../across/told.ts'
 import { withoutLooks } from './its-time.ts'
 
 /** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more, or a form of it in Arabic. */
-const isSame = (one: string, other: string): boolean => isArabicFormOf(one, other) || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
+export const isSame = (one: string, other: string): boolean => isArabicFormOf(one, other) || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
 /** All words of `name` are among these, and it has more than one of them or is all that was said: "claims" alone explains nothing of "customers with an open claim". */
 const isNamed = (name: readonly string[], words: readonly string[]): boolean => name.length > 0 && (name.length > 1 || words.length === 1) && name.every((own) => words.some((word) => isSame(own, word)))
 
@@ -81,31 +81,6 @@ export function numberAsked(told: string, question: string): string | null {
     if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
     const name = isNumber ? /^- ([\p{L}\p{N}_]+)/u.exec(line)?.[1] : undefined
     if (name !== undefined && callsNumber(line, name, question)) return name
-  }
-  return null
-}
-
-/** `SELECT count(*) AS n FROM client c`, with or without conditions, and nothing beside it. */
-const PLAIN_COUNT = /^\s*select\s+count\s*\(\s*(?:\*|distinct\s+[\w".]+)\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s+"?([\p{L}\p{N}_]+)"?(?!.*\b(?:join|exists|group\s+by|having|select)\b)/isu
-/**
- * "Combien de clients avons-nous ?" counted as all rows of a table called "client", where the company has a number "Customers" that says who is one: in another language than that of the map, no word of
- * the question leads there. Of a table, or of the thing that it is a part of. Null: something else is counted, or no number is called like what it counts, or it
- * counts the same.
- */
-export function numberOfAll(told: string, tables: readonly TableNames[], query: string): { table: string; title: string; line: string; name: string } | null {
-  const table = PLAIN_COUNT.exec(query)?.[1]
-  const own = tables.find(({ name }) => name.toLowerCase() === table?.toLowerCase())
-  if (own === undefined) return null
-  const called = tables.filter(({ name }) => wholeOf(tables, own.name).includes(name)).flatMap(({ words }) => words.map(wordsOf).filter((all) => all.length === 1).map(([only]) => only!))
-  let [isNumber, of] = [false, '']
-  for (const line of told.split('\n')) {
-    of = /^## ([\p{L}\p{N}_]+)/u.exec(line)?.[1] ?? of
-    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
-    // all rows of this table are what was counted
-    if (of === own.name && / It is count\(\)(?! of the rows with)/.test(line)) continue
-    const [, name, , title] = (isNumber && /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\./u.exec(line)) || []
-    const words = wordsOf(title ?? '')
-    if (name !== undefined && words.length === 1 && called.some((one) => isSame(one, words[0]!))) return { table: own.name, title: title!, line: line.slice(2), name }
   }
   return null
 }

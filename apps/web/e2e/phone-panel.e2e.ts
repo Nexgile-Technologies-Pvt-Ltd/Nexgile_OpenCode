@@ -229,6 +229,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
         await isLive(member.page)
       }
       await button(mia.page, 'cloud.screen.takeOver').click()
+      await expect(picture(mia.page)).toHaveAttribute('data-interactive', '')
       await touch(mia.page, (await part(page, folder, 'email')).middle)
       await mia.page.keyboard.type('mia')
       await expect.poll(async () => (await part(page, folder, 'email')).text).toBe('mia')

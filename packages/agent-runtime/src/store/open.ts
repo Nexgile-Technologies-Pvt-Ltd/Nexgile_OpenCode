@@ -146,8 +146,10 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
     if (event.level === 'error') problems.push(event.msg.replace(/^error: /, ''))
     options.report?.(event)
   }
-  // `production`: no database, no extension and no password of platform-api's development set-up is made
-  const result = await runMigrations({ url: options.url, dir, env: 'production', report, tries: MIGRATION_TRIES })
+  // `production`: no database, no extension and no password of platform-api's development set-up is made.
+  // One plan for all values: 0287 asks the `numbers_of` of 0286 about every action from before, and a plan for the value of each fails at a key that begins with a bracket (0305).
+  const settings = { plan_cache_mode: 'force_generic_plan' }
+  const result = await runMigrations({ url: options.url, dir, env: 'production', report, tries: MIGRATION_TRIES, settings })
   if (result.code !== 0) {
     const text = problems.join('; ') || 'unknown error'
     const encryption = encryptionProblem(text)

@@ -513,10 +513,24 @@ export function outcomeNow(file: Pick<GoalFile, 'goal' | 'rounds' | 'values'>, n
 /** A value that does not count for another reason may have broken a guard too: `not` names one reason only. */
 const brokenGuards = ({ guards = [], not }: GoalValue): string[] => [...guards.flatMap(({ name, isKept }) => (isKept ? [] : [name])), ...(not?.why === 'guard' ? [not.guard ?? ''] : [])]
 
+/**
+ * **Count from now on**: why a value of before does not count after it. `last`: the one that a person lets count. What was measured when a number of the company map meant something else
+ * is no beginning for the values of now, also when nothing was merged in between. `names`: of numbers of the map, by their ids.
+ */
+export function notAfterCounting(value: GoalValue, last: GoalValue, names: (ids: string[]) => string[]): GoalValue['not'] {
+  const others = Object.keys({ ...value.meanings, ...last.meanings }).filter(id => value.meanings?.[id] !== last.meanings?.[id])
+  if (others.length > 0) return value.not ?? { why: 'changed_meaning', numbers: names(others) }
+  if (value.commit === last.commit) return undefined
+  if (value.not?.why !== 'changed_meaning') return value.not ?? { why: 'other_measure' }
+  const [guard] = brokenGuards(value)
+  return guard === undefined ? undefined : { why: 'guard', guard }
+}
+const meant = ({ meanings = {} }: GoalValue): string => JSON.stringify(Object.entries(meanings).sort(([a], [b]) => (a < b ? -1 : 1)))
+
 /** What became of a piece of work that is merged: the value before it and the one after it. */
 export function verdictOf(goal: Pick<Goal, 'way'>, before: GoalValue, after: GoalValue): Pick<GoalTry, 'before' | 'after' | 'verdict' | 'files' | 'guard'> {
   const values = { before: before.value, after: after.value }
-  if (JSON.stringify(before.meanings ?? {}) !== JSON.stringify(after.meanings ?? {})) return { ...values, verdict: 'unknown' }
+  if (meant(before) !== meant(after)) return { ...values, verdict: 'unknown' }
   // What was broken before is not this one's fault; what it broke besides is
   const files = (after.not?.files ?? []).filter(file => !before.not?.files?.includes(file))
   if (after.not?.why === 'changed_measure' && (before.not?.why !== 'changed_measure' || files.length > 0)) return { ...values, verdict: 'changed_measure', ...(files.length > 0 ? { files } : {}) }

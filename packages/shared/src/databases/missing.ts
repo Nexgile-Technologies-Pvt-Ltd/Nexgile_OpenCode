@@ -90,6 +90,19 @@ export function durationInWords(seconds: number, language: string): string {
   const [unit, size] = PER.find(([, of]) => seconds >= of) ?? PER[3]!;
   return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'long' }).format(Math.max(1, Math.ceil(seconds / size)));
 }
+/** Each source of the answer once, in the order in which it was asked. `behind`: it is a copy, and as old as the oldest of what came out of it. */
+export function sourcesIn(from: readonly AnswerFrom[]): Array<Pick<AnswerFrom, 'source' | 'behind'>> {
+  return [...new Set(from.map(({ source }) => source))].map((source) => {
+    const copies = from.flatMap((one) => (one.source === source && one.behind !== undefined ? [one.behind] : []));
+    const seconds = copies.filter((one) => one !== 'unknown');
+    return { source, ...(copies.length > 0 && { behind: seconds.length === 0 ? ('unknown' as const) : Math.max(...seconds) }) };
+  });
+}
+/** "CRM (a copy that is up to 9 hours behind)", for a place that has no room for what each of them gave. */
+export const sourceInWords = ({ source, behind }: Pick<AnswerFrom, 'source' | 'behind'>, language: string, t: Translate): string => {
+  const old = behindWords({ behind }, language);
+  return old === null ? source : `${source} ${t(old.key, old.values)}`;
+};
 /** So many that they are said where the number is read, and not below it. */
 export const isBeside = ({ level }: Pick<AnswerMissing, 'level'>): boolean => level !== 'below';
 /** What is said of the rest, one sentence for each. `says`: what else the answer says beside its rows. `t` writes a key of `en.json` in the language of whoever reads. */

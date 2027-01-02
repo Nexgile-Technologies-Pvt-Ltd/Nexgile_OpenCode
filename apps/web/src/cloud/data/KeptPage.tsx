@@ -283,7 +283,7 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
     <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0" data-schedule={schedule.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-          <h3 className="text-label font-medium wrap-anywhere">{whenWords(schedule, t)}{zone !== null && <span className="font-normal text-secondary"> ({zone})</span>}</h3>
+          <h3 id={`schedule-${schedule.id}`} className="text-label font-medium wrap-anywhere">{whenWords(schedule, t)}{zone !== null && <span className="font-normal text-secondary"> ({zone})</span>}</h3>
           <p className="text-label-sm text-secondary wrap-anywhere">{placeWords(schedule, t)}. {t(`web.data.clock.away.${whenAway}Short`, words)}</p>
           {nextAt !== null && <p className="text-label-sm text-secondary">{t('web.data.clock.next', { time: formatDateTime(nextAt) })}</p>}
           {paused !== null && paused !== 'person' && <p className="text-label-sm wrap-anywhere" data-stopped={paused}>{t(`web.data.clock.stopped.${paused}`, words)}</p>}
@@ -291,7 +291,7 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
         </div>
         <Pill said={scheduleState(schedule)} name="schedule" />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div role="group" aria-labelledby={`schedule-${schedule.id}`} className="flex flex-wrap gap-2">
         {paused === null && <SecondaryButton disabled={busy || isAsking} onClick={() => run(async () => { put((await client.call('data.sendNow', { params })).page) })} data-send-now="">{t('web.data.clock.now')}</SecondaryButton>}
         {paused === 'no_place' ? null : <SecondaryButton disabled={busy} onClick={() => change(paused === null)} data-pause-schedule={String(paused === null)}>{t(paused === null ? 'web.data.one.pause' : 'web.data.one.goOn')}</SecondaryButton>}
         <SecondaryButton disabled={busy} aria-haspopup="dialog" onClick={onChange} data-change-schedule="">{t('web.data.change')}</SecondaryButton>

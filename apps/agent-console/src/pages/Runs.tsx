@@ -10,24 +10,24 @@ import { mayRepeat } from '../runs/may-repeat.ts'
 import { isHere, type ConsolePageProps } from './index.ts'
 
 /** Whoever opens a run by a link needs neither a list nor an action, and whoever compares two needs the page of neither. */
-const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'agents', 'agents.stop', 'files', 'inside', 'outside', 'runs.asker', 'runs.budget', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.head', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.reads', 'runs.scored', 'runs.sentences', 'runs.show', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.waits', 'severity')).RunPage }
+const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'agents.stop', 'agents.stop.covers', 'files', 'inside', 'outside.why', 'runs.asker', 'runs.budget', 'runs.code', 'runs.content', 'runs.depth', 'runs.fact', 'runs.fit', 'runs.head', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.reads', 'runs.scored', 'runs.sentences', 'runs.show', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.waits', 'severity')).RunPage }
 const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages/RunList.tsx')).RunList }
 const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'files', 'inbox.files', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values', 'undo')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
-const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'content.harm', 'content.kind', 'content.mark', 'inbox.field', 'problems', 'runs.asker', 'runs.cards', 'runs.column', 'runs.fact', 'runs.find', 'runs.problem', 'runs.rows', 'runs.views', 'runs.waits', 'severity')).FindRuns }
+const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'content.harm', 'content.kind', 'content.mark', 'problems', 'runs.asker', 'runs.cards', 'runs.column', 'runs.fact', 'runs.find', 'runs.list', 'runs.problem', 'runs.rows', 'runs.views', 'runs.waits', 'severity', 'unsure')).FindRuns }
 const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.asker', 'runs.compare', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'runs.show', 'runs.steps', 'runs.values')).ComparePage }
 /** What the lot has fallen on, for an audit. */
-const DRAWN = { path: 'runs/drawn', load: async () => (await withLateTexts(import('../runs/pages/DrawnRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.head', 'runs.lot', 'runs.problem', 'runs.proof', 'runs.rows', 'severity')).DrawnRuns }
+const DRAWN = { path: 'runs/drawn', load: async () => (await withLateTexts(import('../runs/pages/DrawnRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.head', 'runs.list', 'runs.lot', 'runs.problem', 'runs.proof', 'runs.rows', 'severity')).DrawnRuns }
 
-const RECHECKS = { path: 'runs/rechecks', load: async () => (await withLateTexts(import('../rechecks/Rechecks.tsx'), 'rechecks')).Rechecks }
-const RECHECK = { path: 'runs/recheck', load: async () => (await withLateTexts(import('../rechecks/RecheckPage.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'severity')).RecheckPage }
+const RECHECKS = { path: 'runs/rechecks', load: async () => (await withLateTexts(import('../rechecks/Rechecks.tsx'), 'rechecks', 'runs.list')).Rechecks }
+const RECHECK = { path: 'runs/recheck', load: async () => (await withLateTexts(import('../rechecks/RecheckPage.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.head', 'runs.list', 'runs.problem', 'severity')).RecheckPage }
 /** Whoever reads a message about a stop comes to it, also where the area has no search for its runs. */
-const STOPPED = { path: 'runs/stopped', load: async () => (await withLateTexts(import('../stopped/StoppedCases.tsx'), 'agents.stop', 'repeat', 'stopped', 'stopped.version')).StoppedCases }
+const STOPPED = { path: 'runs/stopped', load: async () => (await withLateTexts(import('../stopped/StoppedCases.tsx'), 'agents.stop', 'agents.stop.covers', 'repeat', 'stopped', 'stopped.version')).StoppedCases }
 /** Only an operator begins one. */
-const BEGIN = { path: 'runs/recheck/begin', load: async () => (await withLateTexts(import('../rechecks/Begin.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).Begin }
+const BEGIN = { path: 'runs/recheck/begin', load: async () => (await withLateTexts(import('../rechecks/Begin.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.list', 'runs.problem', 'severity')).Begin }
 
 /** Only an operator repeats a run. */
-const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'inbox.field', 'picture', 'repeat', 'runs.asker', 'runs.budget', 'runs.fact', 'runs.problem', 'runs.steps', 'sending', 'starts.form')).RepeatPage }
+const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'inbox.field', 'picture', 'repeat', 'runs.asker', 'runs.budget', 'runs.fact', 'runs.problem', 'runs.steps', 'starts.form', 'unsure')).RepeatPage }
 
 export function Runs(props: ConsolePageProps) {
   const { area, me, rest } = props

@@ -43,7 +43,7 @@ const zipOf = (files: Files, name = 'company-map.zip') => ({ name, mimeType: 'ap
 async function download(page: Page, org: TestOrg): Promise<Files> {
   await page.goto(pathOf(org, 'drafts'))
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-map-files-get]').click()])
-  expect(file.suggestedFilename()).toBe('company-map.zip')
+  expect(file.suggestedFilename()).toMatch(/^[a-z0-9-]+-company-map\.zip$/)
   return Object.fromEntries(Object.entries(unzipSync(readFileSync(await savedAt(file)))).map(([path, bytes]) => [path, strFromU8(bytes)]))
 }
 const fileOf = (files: Files, id: string) => Object.keys(files).find((path) => path.endsWith(`/${id}.yaml`))!

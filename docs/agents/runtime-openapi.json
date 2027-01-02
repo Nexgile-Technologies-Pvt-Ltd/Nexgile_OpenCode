@@ -882,6 +882,7 @@
                                 "settings",
                                 "signs",
                                 "tours",
+                                "translations",
                                 "usage",
                                 "web",
                                 "workbench"
@@ -5461,6 +5462,7 @@
                           "settings",
                           "signs",
                           "tours",
+                          "translations",
                           "usage",
                           "web",
                           "workbench"
@@ -37525,7 +37527,8 @@
                               "memory",
                               "guard",
                               "findings",
-                              "tests"
+                              "tests",
+                              "translations"
                             ]
                           },
                           "calls": {
@@ -38666,6 +38669,7 @@
                           "rule_found",
                           "connection_away",
                           "model_away",
+                          "model_changed",
                           "approval_waits",
                           "schedule_late",
                           "queue_long",
@@ -46316,6 +46320,32 @@
                                       "type": "number",
                                       "minimum": 1,
                                       "maximum": 5
+                                    },
+                                    "model": {
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "model": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        },
+                                        "before": {
+                                          "type": "string"
+                                        },
+                                        "judges": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "model",
+                                        "version",
+                                        "before",
+                                        "judges"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -46327,7 +46357,8 @@
                                     "since",
                                     "average",
                                     "judged",
-                                    "before"
+                                    "before",
+                                    "model"
                                   ]
                                 }
                               ]
@@ -46777,6 +46808,42 @@
                         ]
                       }
                     },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "type": "string"
+                          },
+                          "judges": {
+                            "type": "boolean"
+                          },
+                          "day": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "version",
+                          "before",
+                          "judges",
+                          "day",
+                          "at"
+                        ]
+                      }
+                    },
                     "versions": {
                       "type": "array",
                       "items": {
@@ -47077,6 +47144,7 @@
                     "warnUnder",
                     "days",
                     "releases",
+                    "models",
                     "versions",
                     "judges",
                     "reasons",
@@ -150218,6 +150286,194 @@
         "x-feature": "memory"
       }
     },
+    "/api/v1/areas/{area}/memory/{memory}/move": {
+      "post": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "memory.move",
+        "summary": "Brings everything that any agent and any program of the area remembers about the subject of this memory to another one: a system has made two records of one customer into one. Every entry keeps its text, its history and its age. All of it goes, or nothing.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memory",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "to",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "memory": {
+                      "type": "string"
+                    },
+                    "memories": {
+                      "type": "number"
+                    },
+                    "entries": {
+                      "type": "number"
+                    },
+                    "proposals": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "memory",
+                    "memories",
+                    "entries",
+                    "proposals"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "memory"
+      }
+    },
     "/api/v1/areas/{area}/memory/{memory}/hold": {
       "post": {
         "tags": [
@@ -171080,6 +171336,7 @@
                               "settings",
                               "signs",
                               "tours",
+                              "translations",
                               "usage",
                               "web",
                               "workbench"
@@ -171152,6 +171409,7 @@
                                 "settings",
                                 "signs",
                                 "tours",
+                                "translations",
                                 "usage",
                                 "web",
                                 "workbench"
@@ -171331,6 +171589,7 @@
                           "settings",
                           "signs",
                           "tours",
+                          "translations",
                           "usage",
                           "web",
                           "workbench"
@@ -171521,7 +171780,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 37,
+                    "maxItems": 38,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -171563,6 +171822,7 @@
                             "settings",
                             "signs",
                             "tours",
+                            "translations",
                             "usage",
                             "web",
                             "workbench"
@@ -171825,6 +172085,7 @@
                 "settings",
                 "signs",
                 "tours",
+                "translations",
                 "usage",
                 "web",
                 "workbench"
@@ -172092,6 +172353,7 @@
                 "settings",
                 "signs",
                 "tours",
+                "translations",
                 "usage",
                 "web",
                 "workbench"
@@ -173130,6 +173392,7 @@
                                             "no_report",
                                             "other_model",
                                             "other_values",
+                                            "other_version",
                                             "levels",
                                             "other"
                                           ]
@@ -173228,6 +173491,12 @@
                                             "null"
                                           ]
                                         },
+                                        "ranAs": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "tests": {
                                           "type": [
                                             "number",
@@ -173264,6 +173533,7 @@
                                         "sameFiles",
                                         "older",
                                         "asNow",
+                                        "ranAs",
                                         "tests",
                                         "right",
                                         "why",
@@ -173577,6 +173847,80 @@
                                       "top_p"
                                     ]
                                   }
+                                },
+                                "version": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "date-time"
+                                    },
+                                    "others": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "before": {
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "until"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "since",
+                                    "others",
+                                    "before"
+                                  ]
+                                },
+                                "moves": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "by": {
+                                      "type": "string",
+                                      "enum": [
+                                        "name",
+                                        "deployment"
+                                      ]
+                                    },
+                                    "stays": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "by",
+                                    "stays"
+                                  ]
                                 },
                                 "test": {
                                   "type": [
@@ -173892,6 +174236,8 @@
                                 "onlyTries",
                                 "sees",
                                 "doesNotTake",
+                                "version",
+                                "moves",
                                 "test",
                                 "isTesting",
                                 "away",
@@ -174027,6 +174373,80 @@
                                   "onlyTries": {
                                     "type": "boolean"
                                   },
+                                  "version": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "since": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      },
+                                      "others": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "until"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "since",
+                                      "others",
+                                      "before"
+                                    ]
+                                  },
+                                  "moves": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "type": "string",
+                                        "enum": [
+                                          "name",
+                                          "deployment"
+                                        ]
+                                      },
+                                      "stays": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "stays"
+                                    ]
+                                  },
                                   "test": {
                                     "type": [
                                       "object",
@@ -174242,6 +174662,8 @@
                                   "listed",
                                   "source",
                                   "onlyTries",
+                                  "version",
+                                  "moves",
                                   "test",
                                   "isTesting",
                                   "stopped",
@@ -174368,6 +174790,80 @@
                                   "onlyTries": {
                                     "type": "boolean"
                                   },
+                                  "version": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "since": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      },
+                                      "others": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "until"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "since",
+                                      "others",
+                                      "before"
+                                    ]
+                                  },
+                                  "moves": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "type": "string",
+                                        "enum": [
+                                          "name",
+                                          "deployment"
+                                        ]
+                                      },
+                                      "stays": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "stays"
+                                    ]
+                                  },
                                   "test": {
                                     "type": [
                                       "object",
@@ -174583,6 +175079,8 @@
                                   "listed",
                                   "source",
                                   "onlyTries",
+                                  "version",
+                                  "moves",
                                   "test",
                                   "isTesting",
                                   "stopped",
@@ -174709,6 +175207,80 @@
                                   "onlyTries": {
                                     "type": "boolean"
                                   },
+                                  "version": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "since": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      },
+                                      "others": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "until"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "since",
+                                      "others",
+                                      "before"
+                                    ]
+                                  },
+                                  "moves": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "type": "string",
+                                        "enum": [
+                                          "name",
+                                          "deployment"
+                                        ]
+                                      },
+                                      "stays": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "stays"
+                                    ]
+                                  },
                                   "test": {
                                     "type": [
                                       "object",
@@ -174924,6 +175496,8 @@
                                   "listed",
                                   "source",
                                   "onlyTries",
+                                  "version",
+                                  "moves",
                                   "test",
                                   "isTesting",
                                   "stopped",
@@ -183610,6 +184184,11 @@
                             "minLength": 1,
                             "maxLength": 200
                           },
+                          "firstRun": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
                           "number": {
                             "type": "integer",
                             "format": "int64"
@@ -183668,6 +184247,12 @@
                   ],
                   "last": "b41c.7",
                   "more": false
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -191019,6 +191604,25 @@
             }
           },
           {
+            "name": "sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,
@@ -191141,6 +191745,17 @@
                           },
                           "isDrawn": {
                             "type": "boolean"
+                          },
+                          "aiWords": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "all",
+                              "part",
+                              null
+                            ]
                           },
                           "staysIn": {
                             "type": [
@@ -191281,6 +191896,7 @@
                           "addedAt",
                           "who",
                           "isDrawn",
+                          "aiWords",
                           "staysIn",
                           "case",
                           "package",
@@ -192069,6 +192685,25 @@
                 "personal",
                 "bank"
               ]
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],
@@ -225515,7 +226150,7 @@
           "runs"
         ],
         "operationId": "runs.get",
-        "summary": "One run: its state, its release, the names of what is in it, and how many events it has.",
+        "summary": "One run: its state, its release, the names of what is in it, and how many events it has. Asked with an access key for a run whose work goes on as a new run, it is the one that does the work now (docs/agents/programs.md).",
         "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
@@ -226776,7 +227411,7 @@
           "runs"
         ],
         "operationId": "runs.events",
-        "summary": "What happened in a run, in its order, after the event with the number `after`. With \"Accept: text/event-stream\" the answer stays open and says what happens from then on, until the run is over.",
+        "summary": "What happened in a run, in its order, after the event with the number `after`. With \"Accept: text/event-stream\" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers.",
         "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
@@ -226926,6 +227561,11 @@
                         "type": "string"
                       }
                     },
+                    "run": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -226950,6 +227590,12 @@
                     "state",
                     "more"
                   ]
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -244565,6 +245211,17 @@
                           "isFarAbove": {
                             "type": "boolean"
                           },
+                          "mailSender": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "not_proven",
+                              "failed",
+                              null
+                            ]
+                          },
                           "run": {
                             "type": "string",
                             "minLength": 1,
@@ -244600,6 +245257,7 @@
                           "hasSaidYes",
                           "goesAt",
                           "isFarAbove",
+                          "mailSender",
                           "run",
                           "caseKey",
                           "subject",
@@ -246471,6 +247129,17 @@
                         ]
                       }
                     },
+                    "mailSender": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "not_proven",
+                        "failed",
+                        null
+                      ]
+                    },
                     "notReached": {
                       "type": "array",
                       "items": {
@@ -247668,6 +248337,7 @@
                     "passedOn",
                     "handedOverBy",
                     "farAbove",
+                    "mailSender",
                     "notReached",
                     "askedAt",
                     "until",
@@ -247961,6 +248631,279 @@
         "x-roles": [
           "*"
         ]
+      }
+    },
+    "/api/v1/areas/{area}/approvals/{approval}/translate": {
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "operationId": "approvals.translate",
+        "summary": "What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"translations\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approval",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "maxLength": 35
+                  }
+                },
+                "required": [
+                  "language"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reading": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "language": {
+                          "type": "string"
+                        },
+                        "texts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "pieces": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "said": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "said"
+                                  ]
+                                }
+                              },
+                              "differs": {
+                                "type": "object",
+                                "properties": {
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "added": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "isShort": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "missing",
+                                  "added",
+                                  "isShort"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "from",
+                              "pieces",
+                              "differs"
+                            ]
+                          }
+                        },
+                        "leftOut": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "model": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "language",
+                        "texts",
+                        "leftOut",
+                        "model",
+                        "at"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "no_model",
+                        "no_price",
+                        "model_not_allowed",
+                        "no_money",
+                        "area_stopped",
+                        "model_stopped",
+                        "model_away",
+                        "too_slow",
+                        "no_answer",
+                        "held_back",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reading",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "translations"
       }
     },
     "/api/v1/areas/{area}/approvals/{approval}/change": {
@@ -250226,6 +251169,17 @@
                             ]
                           }
                         },
+                        "mailSender": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_proven",
+                            "failed",
+                            null
+                          ]
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -251423,6 +252377,7 @@
                         "passedOn",
                         "handedOverBy",
                         "farAbove",
+                        "mailSender",
                         "notReached",
                         "askedAt",
                         "until",
@@ -253302,6 +254257,17 @@
                             ]
                           }
                         },
+                        "mailSender": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_proven",
+                            "failed",
+                            null
+                          ]
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -254499,6 +255465,7 @@
                         "passedOn",
                         "handedOverBy",
                         "farAbove",
+                        "mailSender",
                         "notReached",
                         "askedAt",
                         "until",
@@ -256359,6 +257326,17 @@
                             ]
                           }
                         },
+                        "mailSender": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_proven",
+                            "failed",
+                            null
+                          ]
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -257556,6 +258534,7 @@
                         "passedOn",
                         "handedOverBy",
                         "farAbove",
+                        "mailSender",
                         "notReached",
                         "askedAt",
                         "until",
@@ -259823,6 +260802,279 @@
         "x-roles": [
           "*"
         ]
+      }
+    },
+    "/api/v1/areas/{area}/questions/{question}/translate": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "questions.translate",
+        "summary": "What a question says and what its form is called, in the language of whoever reads it, as in `approvals.translate`. The answer goes to the run as the person writes it.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"translations\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "question",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "maxLength": 35
+                  }
+                },
+                "required": [
+                  "language"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reading": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "language": {
+                          "type": "string"
+                        },
+                        "texts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "pieces": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "said": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "said"
+                                  ]
+                                }
+                              },
+                              "differs": {
+                                "type": "object",
+                                "properties": {
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "added": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "isShort": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "missing",
+                                  "added",
+                                  "isShort"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "from",
+                              "pieces",
+                              "differs"
+                            ]
+                          }
+                        },
+                        "leftOut": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "model": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "language",
+                        "texts",
+                        "leftOut",
+                        "model",
+                        "at"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "no_model",
+                        "no_price",
+                        "model_not_allowed",
+                        "no_money",
+                        "area_stopped",
+                        "model_stopped",
+                        "model_away",
+                        "too_slow",
+                        "no_answer",
+                        "held_back",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reading",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "translations"
       }
     },
     "/api/v1/areas/{area}/questions/{question}/answer": {

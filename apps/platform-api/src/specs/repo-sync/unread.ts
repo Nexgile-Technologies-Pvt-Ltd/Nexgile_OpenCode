@@ -7,6 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { RepositoryUnread, RepositoryUnreadReason, SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 type Fragment = ReturnType<OrgTx['fragment']>
 
@@ -44,5 +45,5 @@ export async function unreadRepositories(tx: OrgTx, projectId: string): Promise<
       select r.id, r.full_name as "fullName", r.provider, ${unreadColumns(tx)}
       from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId}) x
-    where x."unreadWhy" is not null order by lower(x."fullName"), x.id`
+    where x."unreadWhy" is not null order by ${nameOrder(tx, tx.fragment`x."fullName"`)}, x.id`
 }

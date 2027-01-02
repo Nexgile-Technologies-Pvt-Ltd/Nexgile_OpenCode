@@ -333,6 +333,15 @@
               },
               "description": "Words that people use for one or several of its values."
             },
+            "tax": {
+              "type": "string",
+              "enum": [
+                "included",
+                "excluded",
+                "alone"
+              ],
+              "description": "Whether the tax is in this amount: \"included\" for what somebody pays, \"excluded\" for the price without it, \"alone\" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same."
+            },
             "written": {
               "type": "string",
               "enum": [

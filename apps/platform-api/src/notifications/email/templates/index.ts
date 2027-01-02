@@ -9,9 +9,8 @@ import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestO
 import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { restsInWords } from '@nexgile/shared/databases/missing'
-import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
-import { inSpaceWording, renderBody, sentence, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { fromOrg, inSpaceWording, renderBody, sentence, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 import { asReadBy, readerLocale } from './reader.ts'
 
 const P = 'web.notifications.email'
@@ -1735,9 +1734,9 @@ function feedbackAnsweredEmail(data: NotificationPayload<'specs.feedback.answere
 function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContext): EmailBody {
   const subject: Msg = { key: `${P}.feedback.live.subject`, params: { subject: data.subject } }
   // somebody who wrote to a shop knows the shop, and nobody of the name of this product
-  const orgName = ctx.personal ? null : sayableName(ctx.orgName)
+  const from = fromOrg(ctx)
   return {
-    ...(orgName ? { from: { key: `${P}.feedback.live.from`, params: { orgName, product: ctx.product || 'Nexgile' } } } : {}),
+    ...(from ? { from } : {}),
     subject,
     heading: subject,
     paragraphs: data.words

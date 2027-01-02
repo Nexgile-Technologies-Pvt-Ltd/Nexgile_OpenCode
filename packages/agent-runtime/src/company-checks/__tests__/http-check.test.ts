@@ -254,7 +254,7 @@ test('two servers: each one is asked, what the first hides the second does not s
   const [first, second] = [await companyServer(() => ({ decision: 'ask', reason: 'Look at it.', hide: [{ at: '/country' }] })), await companyServer(() => ({ decision: 'stop', reason: 'No.' }))]
   servers.push(first, second)
   const one = (id: string, url: string): HttpCheckServer => ({ kind: 'http', id, name: id, target: { url, headers: {}, tls: {} }, timeoutMs: 1_000, key: Buffer.from(COMPANY_SECRET) })
-  const { outside } = createCompanyChecks({ servers: [one('a', first.url), one('b', second.url)], checksOf: () => ({ a: { places: ['to_system'], away: 'stop' }, b: { places: ['to_system'], away: 'stop' } }), send: fetch, own: { read: async () => '' }, readKey: async () => '', store: null as never, clock: { now: () => new Date() }, log: { warn: () => {} } })
+  const { outside } = createCompanyChecks({ servers: [one('a', first.url), one('b', second.url)], checksOf: () => ({ a: { places: ['to_system'], away: 'stop' }, b: { places: ['to_system'], away: 'stop' } }), send: fetch, own: { read: async () => '' }, readKey: async () => '', store: { inArea: async () => {} } as never, clock: { now: () => new Date() }, log: { warn: () => {} } })
   const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parseContentPolicy({}), outside })
   expect(await checks.check({ areaId: 'sales', caseId: 'case-1', place: 'to_system', value: { country: 'Atlantis' } })).toMatchObject({ verdict: 'refuse', value: { country: '[own 1 kfzqt]' }, checks: [{ check: 'a', says: 'ask' }, { check: 'b', says: 'refuse' }], refusedBy: { name: 'b' } })
   expect(second.asked).toMatchObject([{ value: { country: '[own 1 kfzqt]' } }])

@@ -140,7 +140,7 @@ So a stop that holds for some days needs somebody who looks at what waits. In th
 - `same`: with the release that each began with. Nothing changes, and no new run is made.
 - `today`: with the release that new runs take. Each case that began with an older one ends, and a new run takes over what its steps have done, as when somebody [repeats a run](repeat.md): what was done in other systems is not done again. It begins at the step at which the case waits. A case that began with the release of today already goes on as it is.
 
-After `today` the stop is over for everything else at once. It goes on holding the cases that began before, each until its new run is there, which takes a moment. A case that cannot go on so, such as one whose workflow has other steps now, or one that works in the name of a person who has asked for what the old release does, **stays and waits for a person**, and the page of the agents says so until somebody has decided. It never goes on with the old release by itself. Something that did not answer, such as the object store, is tried again after ten minutes.
+After `today` the stop is over for everything else at once. It goes on holding the cases that began before, each until its new run is there, which takes a moment. A case that cannot go on so, such as one whose workflow has other steps now, or one that works in the name of a person who has asked for what the old release does, **stays and waits for a person**, and the page of the agents says so until somebody has decided. It never goes on with the old release by itself. Something that did not answer, such as the object store, is tried again after some seconds, then after longer and longer, and every ten minutes in the end. A case for which the budget of the day has nothing left is tried again every ten minutes: its old run has ended, the new one is not there yet, and it stays in the list with the time of the next try. Whoever does it by hand meanwhile says so there.
 
 - A workflow that [lets in only some at once](starts.md#limits-and-the-line) has a line behind the cases at the stop. `line` counts them, and when their time is over they stand in the list of the late ones too. After the stop each of them comes to its turn, with the release that was chosen.
 - Messages in conversations wait too. They are counted apart, and nobody decides about them one by one: [Conversations](#conversations).
@@ -171,6 +171,10 @@ With `same`, or when a pause ends by itself, nothing changes: each conversation 
 ### A task of another platform
 
 An agent of another platform can have given yours a case or a message [over A2A](asked-by-others.md). When that goes on as a new run, whoever asked has canceled nothing. So **their task keeps its number**: it says that it is at work until the new run is over, and then how that ended. It is the same for an open line, for an address that is called back, for a list, and when they cancel it. Two ends they do hear: of a case that [somebody did by hand](#cases-that-wait), that it was canceled and why, and of one whose time was over, that it failed. That one does not come back for them when you let it begin again, because their program may have done something else since.
+
+### A program that waits for the end
+
+A program of yours can have begun the case [over the REST API](programs.md), or an agent of somebody else with [a tool](ready-code.md). It has the number of the run that ended, and would do the work a second time if it heard that it was canceled. So its number leads to the new run, in each way in which it can wait: [when the work goes on as a new run](programs.md#when-the-work-goes-on-as-a-new-run).
 
 ### Who hears of it before
 

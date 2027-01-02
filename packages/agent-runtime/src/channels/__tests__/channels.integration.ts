@@ -469,6 +469,8 @@ describe('when something fails', () => {
     expect([...(await w.sql`select times from troubles where code = 'channel.login'`)]).toMatchObject([{ times: 1 }])
     await w.desk.lookAtBots()
     expect(await state()).toBe('works')
+    // and the operators have nothing more to do there
+    expect([...(await w.sql`select code from troubles where code = 'channel.login'`)]).toEqual([])
     await w.desk.round()
     expect(w.chat.in(MIA).at(-1)).toBe('About "One"')
   })

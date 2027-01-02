@@ -10,6 +10,7 @@ import { cutTo } from '../limits.ts'
 import { validityMarksOf } from '../validity/store.ts'
 import { withdrawnOf } from '../withdrawals/store.ts'
 import { stateMarksOf } from './read.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Files named for one state; the others are counted. */
 const NAMES = 5
@@ -47,7 +48,7 @@ export async function stateNote(tx: OrgTx, fileIds: readonly string[], kind: Sta
   const validity = new Map([...(await validityMarksOf(tx, fileIds))].filter(([, v]) => v.holds !== 'now'))
   if (marks.size === 0 && withdrawn.size === 0 && validity.size === 0) return null
   const rows = await tx.named('knowledge.states.note_names')<{ id: string; name: string }>`
-    select id, name from knowledge_files where org_id = ${tx.orgId} and id = any(${`{${[...new Set([...marks.keys(), ...withdrawn.keys(), ...validity.keys()])].join(',')}}`}::uuid[]) order by lower(name), id`
+    select id, name from knowledge_files where org_id = ${tx.orgId} and id = any(${`{${[...new Set([...marks.keys(), ...withdrawn.keys(), ...validity.keys()])].join(',')}}`}::uuid[]) order by ${nameOrder(tx, tx.fragment`name`)}, id`
   return stateNoteOf(rows.map((r) => ({ name: r.name, mark: marks.get(r.id), withdrawn: withdrawn.has(r.id), holds: validity.get(r.id)?.holds })), kind)
 }
 

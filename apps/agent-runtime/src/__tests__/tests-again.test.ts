@@ -29,7 +29,7 @@ describe('why they have to run again', () => {
 
 describe('another model answers behind the same name', () => {
   const tests = { at: null, others: [], reasons: [], versions: [{ role: 'main', name: 'large', version: 'large-1' }, { role: 'main', name: 'second', version: 'second-1' }, { role: 'small', name: 'large', version: 'large-7' }] }
-  const here = (answers: Record<string, string[]>) => (model: string) => answers[model] ?? []
+  const here = (answers: { [model: string]: string[] | undefined }) => (model: string) => answers[model] ?? []
   test('than in the tests: they have to run again, and the one of the tests is named', () => {
     expect(whyAgain(tests, 'main', null, here({ large: ['large-2'] }))).toEqual({ why: 'other_version', was: 'large-1', message: null })
     expect(whyAgain(tests, 'main', null, here({ large: ['large-1'], second: ['second-2'] }))).toMatchObject({ was: 'second-1' })

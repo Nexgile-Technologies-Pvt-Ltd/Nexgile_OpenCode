@@ -128,3 +128,27 @@ test('a screen reader hears each state and each answer once, and nothing slides 
   await expect.poll(() => page.evaluate(() => (window as unknown as { heardAll: string[] }).heardAll)).toEqual(['The program writes.', 'You said: Hello there'])
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
 })
+
+test('what a model writes without looking at the rules of Markdown is read as it was meant', async ({ page, bench }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'the lamp needs $\\frac{U}{I}$ and 20 m<sup>2</sup>.[^1]\n\n- [x] on\n  - [ ] off\n\n| Lamp | Price |\n|:--|--:|\n| One<br>Two | 39.90 |\n\n> [!TIP]\n> - Let it cool\n\n---\n\n- המנורה\n- 12 %\n\n[^1]: Guide, page 4.')
+  const said = answer(page)
+  await expect(said.getByText('You said: the lamp needs U/I and 20 m².¹')).toBeVisible()
+  await expect(said.getByText('¹ Guide, page 4.')).toBeVisible()
+  await expect(said.getByRole('cell')).toHaveText(['One\nTwo', '39.90'], { useInnerText: true })
+  await expect(said.locator('blockquote')).toHaveText('TipLet it cool')
+  const box = async (words: string) => (await said.getByText(words, { exact: true }).boundingBox())!
+  // the answer is drawn once more when its last word came: places that were taken before and after that do not belong together
+  await expect(async () => {
+    expect((await box('☐ off')).x).toBeGreaterThan((await box('☑ on')).x + 10)
+    // a line goes from one side to the other, and the points of Hebrew words stand at their right
+    const width = (await said.boundingBox())!.width
+    for (const line of await said.locator('hr').all()) expect((await line.boundingBox())!.width).toBeGreaterThan(width - 2)
+    const [hebrew, number] = [await box('המנורה'), await box('12 %')]
+    expect(Math.round(hebrew.x + hebrew.width)).toBe(Math.round(number.x + number.width))
+  }).toPass({ timeout: 5000 })
+  await fits(page)
+  await expectAccessible(page)
+  if (process.env.PICTURES) await said.screenshot({ path: `${process.env.PICTURES}/visitors-meant.png` })
+})

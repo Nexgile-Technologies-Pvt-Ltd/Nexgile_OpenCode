@@ -53,8 +53,7 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
  */
 export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArray<Omit<NewTrouble, 'code' | 'at'>>, at: Date, { firstWordsStay = false, notLookedAt = [] }: { firstWordsStay?: boolean; notLookedAt?: ReadonlyArray<TroubleRow['about']> } = {}): Promise<void> {
   const rows = now.map(({ about, message }) => ({ id: idOf(code, about), about, message: madeSaveable(startOf(message, 2000)) }))
-  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and id not in (select jsonb_array_elements_text(${JSON.stringify(rows.map(({ id }) => id))}::text::jsonb))
-    and not exists (select 1 from jsonb_array_elements(${JSON.stringify(notLookedAt)}::text::jsonb) as one (about) where troubles.about @> one.about)`
+  await endTroubles(tx, code, now.map(({ about }) => about), notLookedAt)
   if (rows.length === 0) return
   await sqlOf(tx)`
     insert into troubles (area_id, id, code, about, message, first_at, last_at)
@@ -62,6 +61,15 @@ export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArra
     on conflict (area_id, id) do update set
       times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
       where regexp_replace(troubles.message, ${NUMBER_THERE_IN_TEXT}, '') <> regexp_replace(excluded.message, ${NUMBER_THERE_IN_TEXT}, '') and not ${firstWordsStay}::boolean`
+}
+
+/**
+ * Of the troubles with this code, only those about `still` hold: the others are over and go away. For what is written down once, when it
+ * begins, and not at each look. `notLookedAt`: as with `settleTroubles`.
+ */
+export async function endTroubles(tx: AreaTx, code: string, still: ReadonlyArray<TroubleRow['about']>, notLookedAt: ReadonlyArray<TroubleRow['about']> = []): Promise<void> {
+  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and id not in (select jsonb_array_elements_text(${JSON.stringify(still.map((about) => idOf(code, about)))}::text::jsonb))
+    and not exists (select 1 from jsonb_array_elements(${JSON.stringify(notLookedAt)}::text::jsonb) as one (about) where troubles.about @> one.about)`
 }
 
 /** Whether this trouble is written down, also when somebody took note of it: for what is found again after each start of the program. */
@@ -79,6 +87,11 @@ export async function troublesSince(tx: AreaTx, codes: readonly string[]): Promi
 /** What is over: this one trouble, or all with a code that began before a time. */
 export async function deleteTrouble(tx: AreaTx, { code, about, before }: Pick<NewTrouble, 'code'> & ({ about: NewTrouble['about']; before?: undefined } | { about?: undefined; before: Date })): Promise<void> {
   await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and (${about ? idOf(code, about) : null}::text is null or id = ${about ? idOf(code, about) : null}) and (${before ?? null}::timestamptz is null or first_at < ${before ?? null})`
+}
+
+/** What is over, of several codes at once. */
+export async function deleteTroubles(tx: AreaTx, those: ReadonlyArray<Pick<NewTrouble, 'code' | 'about'>>): Promise<void> {
+  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(those.map(({ code, about }) => idOf(code, about)))}::text::jsonb))`
 }
 
 /** Those that nobody took note of, or also the others; the newest first. `severities`: only those that a rule rates so. `by: 'severity'`: the worst first, and those without one last. */

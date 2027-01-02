@@ -130,7 +130,7 @@ function Form({ area, app, connection: { name: connection, ready }, id, one, exa
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     const { input: written, unclear } = inputOf(schema, draft)
-    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
+    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('unsure.number')])))
     const { input, files } = withFiles(schema, written, t('connections.try.file.text'))
     const body = { action: id, input, ...(files.length > 0 && { files }) }
     void send(

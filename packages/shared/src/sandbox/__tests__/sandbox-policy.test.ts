@@ -163,7 +163,7 @@ describe('macOS (sandbox-exec)', () => {
     expect(plan.file).toBe('sandbox-exec')
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:40123')
     // where a program in Swift finds room for what its compiler keeps: a folder that may be written
-    expect(plan.env).toMatchObject({ TMPDIR: '/tmp/nxsbx-s/tmp', CLANG_MODULE_CACHE_PATH: '/tmp/nxsbx-s/tmp/clang-modules' })
+    expect(plan.env).toMatchObject({ TMPDIR: '/tmp/nxsbx-s/tmp', CLANG_MODULE_CACHE_PATH: '/tmp/nxsbx-s/tmp/clang-modules', xcrun_nocache: '1' })
   })
 
   it("opens localhost on a company's Mac, but for the runner's own ports, and the chat's own way out counts last (MCH-11)", () => {

@@ -44,6 +44,7 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import type { LongRun } from './workflow-caps.ts'
 import { seesPictures, type ModelAddress } from './sees-pictures.ts'
 import { readableSkill } from './skills.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** The message key of a model a chat may not name (the web app's sentence). */
 export const MODEL_NOT_ALLOWED = 'specs.agent.chat.model.notAllowed'
@@ -71,7 +72,7 @@ export async function agentModelsOf(tx: OrgTx, projectId: string): Promise<Agent
         where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${workspaceId}::uuid))) as reaches
     from org_ai_connections c
     where c.org_id = ${tx.orgId}
-    order by lower(c.name), c.slug`
+    order by ${nameOrder(tx, tx.fragment`c.name`)}, c.slug`
   const allowed = (model: string) => isModelAllowed({ ...(policy.allowedModels !== null ? { allowedModels: policy.allowedModels } : {}) }, model)
   const models: AgentModelOption[] = []
   let fallback: AgentModels['default'] = null

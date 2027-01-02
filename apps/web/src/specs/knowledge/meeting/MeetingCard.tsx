@@ -74,17 +74,17 @@ export function MeetingCard({ point, at, me, mayTake, isBusy, isMoving, hasRecor
           {isAgainst && !isDone && <p className="text-label-sm text-foreground/70">{t('specs.knowledge.meeting.sides.then')}</p>}
           {outcome !== null && (
             <p className="text-label-sm wrap-anywhere" data-meeting-outcome="">
-              {outcome} {isDone && href !== null && <ShellLink href={href} className={LINK} data-meeting-result={point.result!.type}>{t('specs.knowledge.meeting.open')}</ShellLink>}
+              {outcome} {isDone && href !== null && <ShellLink href={href} aria-describedby={`${id}-title`} className={LINK} data-meeting-result={point.result!.type}>{t('specs.knowledge.meeting.open')}</ShellLink>}
             </p>
           )}
           {point.problem !== null && !isDone && <p className="text-label-sm text-destructive wrap-anywhere" data-meeting-why="">{t(PROBLEMS[point.problem])}</p>}
           <details className="text-label-sm" data-meeting-words="">
-            <summary className={`min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 ${FOCUS}`}>{t('specs.knowledge.meeting.words')}</summary>
+            <summary aria-describedby={`${id}-title`} className={`min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 ${FOCUS}`}>{t('specs.knowledge.meeting.words')}</summary>
             <div className="flex min-w-0 flex-col gap-2 pb-1 pt-1">
               <Said point={point} />
               {!isAgainst && point.was !== null && <p className="wrap-anywhere"><span className="font-medium">{t('specs.knowledge.meeting.now')}</span> <span dir="auto">{point.was}</span></p>}
               {!isAgainst && point.text !== '' && <p className="wrap-anywhere"><span className="font-medium">{t('specs.knowledge.meeting.then')}</span> <span dir="auto">{point.text}</span></p>}
-              {!isDone && href !== null && <ShellLink href={href} className={`${LINK} w-fit`} data-meeting-page="">{t(place?.type === 'phase' ? 'specs.knowledge.meeting.openPlan' : 'specs.knowledge.meeting.openPage')}</ShellLink>}
+              {!isDone && href !== null && <ShellLink href={href} aria-describedby={`${id}-title`} className={`${LINK} w-fit`} data-meeting-page="">{t(place?.type === 'phase' ? 'specs.knowledge.meeting.openPlan' : 'specs.knowledge.meeting.openPage')}</ShellLink>}
             </div>
           </details>
           {isMoving && mayTake && canMove(point) && (

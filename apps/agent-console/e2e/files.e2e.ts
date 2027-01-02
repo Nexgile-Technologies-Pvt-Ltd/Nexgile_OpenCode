@@ -10,7 +10,7 @@ import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 import { walkTo } from './support/walk.ts'
 
-interface CaseOfFiles { key: string; daysAgo?: number; isOpen?: boolean; files: Array<{ name: string; text?: string; by?: string; writtenBy?: 'agent' | 'workflow'; personal?: string[] }> }
+interface CaseOfFiles { key: string; daysAgo?: number; isOpen?: boolean; files: Array<{ name: string; text?: string; by?: string; writtenBy?: 'agent' | 'workflow'; words?: 'all' | 'part'; personal?: string[] }> }
 const bankList = (month: number, daysAgo: number): CaseOfFiles => ({ key: `payment-${month}`, daysAgo, files: [{ name: `bank-list-2026-0${month}.csv`, text: `iban;amount\nDE02120300000000202051;${month}0.00\n`, personal: ['iban', 'name'] }] })
 const CONTRACT: CaseOfFiles = { key: 'contract-17', daysAgo: 20, files: [{ name: 'contract-weber.txt', text: 'The contract of the year 2024.' }] }
 
@@ -555,4 +555,97 @@ test('for how long files stay: less holds after a week, more needs a second admi
   await expect(howLong(shut).getByRole('combobox')).toHaveCount(0)
   await expectAccessible(shut)
   await locked.close()
+})
+
+test.describe('somebody has a file in their hand and asks whether one of our agents has written it', () => {
+  const inHand = (page: Page): Locator => page.getByRole('region', { name: 'Did one of our agents write a file that you have?' })
+  const give = (page: Page, name: string, buffer: Buffer): Promise<void> => page.locator('[data-in-hand] input[type=file]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
+  const bytesOf = async (bench: Bench, context: BrowserContext, area: string, file: string): Promise<Buffer> => {
+    const answer = await context.request.get(`${bench.address}/api/v1/areas/${area}/files/${file}/content`)
+    expect(answer.status()).toBe(200)
+    return answer.body()
+  }
+  /** A program that saves it again writes it in another way. */
+  const savedAgain = (bytes: Buffer): Buffer => Buffer.concat([bytes, Buffer.from('\n')])
+
+  test('it is found by its bytes, and by the note in it after it was changed; the file stays on the computer', async ({ context, bench }) => {
+    await listen(context)
+    await bench.tell('filesOfArea', { area: 'credenza', cases: [{ key: 'returns-9', daysAgo: 1, files: [{ name: 'Goodbye.docx', writtenBy: 'agent', words: 'all' }] }] })
+    const [{ files: [letter, offer, paper] }] = await bench.tell('filesOfArea', {
+      area: 'commode', cases: [{ key: 'claim-7', daysAgo: 2, files: [{ name: 'Letter.docx', writtenBy: 'agent', words: 'all' }, { name: 'Offer.docx', writtenBy: 'workflow', words: 'part' }, { name: 'complaint.txt' }, { name: 'List.docx', writtenBy: 'workflow' }] }],
+    }) as [{ files: [string, string, string] }]
+    await bench.signInAs(context, 'Olga', { commode: ['operator', 'auditor'], credenza: ['operator', 'auditor'] })
+    const page = await context.newPage()
+    const sent: string[] = []
+    page.on('request', (request) => void (request.postDataBuffer() && !request.url().includes('/tour') && sent.push(request.url())))
+    await page.goto(`${bench.address}/areas/commode/files`)
+    await expect(list(page).getByRole('rowheader')).toHaveText([/Letter\.docx.*Written by an agent/, /Offer\.docx.*Written by a workflow, with words of an agent/, /complaint\.txt/, /List\.docx.*Written by a workflow$/])
+    await expect(inHand(page).getByRole('button', { name: 'Choose the file' })).toHaveAccessibleDescription('Did one of our agents write a file that you have? It stays on your computer.')
+    const before = sent.length
+
+    const bytes = await bytesOf(bench, context, 'commode', letter)
+    await give(page, 'from the customer.docx', bytes)
+    await expect(inHand(page)).toContainText('Yes. One of our agents wrote this file.')
+    await expect(inHand(page)).toContainText('from the customer.docx')
+    await expect(inHand(page)).toContainText('What you have is exactly the file in the list, sign for sign.')
+    await hears(page, 'Yes. One of our agents wrote this file. from the customer.docx. What you have is exactly the file in the list, sign for sign. Show all files.')
+    await expect(list(page).getByRole('rowheader')).toHaveText([/Letter\.docx/])
+    await expect(page).toHaveURL(/\/files\?sha256=[0-9a-f]{64}$/)
+    await expectAccessible(page)
+    // a link to it, or a page that is loaded again, knows no name of a file, and says the same
+    await page.reload()
+    await expect(inHand(page)).toContainText('Yes. One of our agents wrote this file.')
+    await expect(inHand(page)).not.toContainText('from the customer')
+
+    await give(page, 'changed.docx', savedAgain(bytes))
+    await expect(inHand(page)).toContainText('This began as a file that one of our agents or workflows wrote.changed.docxSomebody has changed it since, or saved it with another program.')
+    await expect(list(page).getByRole('rowheader')).toHaveText([/Letter\.docx/])
+    await expect(page).toHaveURL(/\/files\?mark=[\w-]+$/)
+    await page.goBack()
+    await expect(inHand(page)).toContainText('exactly the file in the list')
+
+    await give(page, 'offer.docx', await bytesOf(bench, context, 'commode', offer))
+    await expect(inHand(page)).toContainText('Yes. A workflow wrote this file, and words of an agent stand in it.')
+    await give(page, 'complaint.txt', await bytesOf(bench, context, 'commode', paper))
+    await expect(inHand(page)).toContainText('No. This file came from outside, and nobody here wrote it.')
+    await inHand(page).getByRole('link', { name: 'Show all files' }).click()
+    await expect(list(page).getByRole('rowheader')).toHaveCount(4)
+    await expect(inHand(page)).not.toContainText('came from outside')
+
+    await give(page, 'notes.txt', Buffer.from('A text of nobody'))
+    await expect(inHand(page)).toContainText('Nobody can say it. None of your areas has this file')
+    await expect(inHand(page)).toContainText('That proves nothing')
+    await expect(list(page).getByRole('rowheader')).toHaveCount(4)
+    await give(page, 'empty.txt', Buffer.alloc(0))
+    await expect(inHand(page)).toContainText('empty.txt')
+    await expect(inHand(page)).toContainText('Nobody can say it.')
+    expect(sent.slice(before)).toEqual([])
+  })
+
+  test('another area of the person has it, one that is gone is still known as ours, and an answer that is lost is no "no"', async ({ context, bench }) => {
+    const [{ files: [letter] }] = await bench.tell('filesOfArea', { area: 'credenza', cases: [{ key: 'returns-7', daysAgo: 1, files: [{ name: 'Elsewhere.docx', text: 'Only there', writtenBy: 'agent', words: 'all' }] }] }) as [{ files: [string] }]
+    await bench.signInAs(context, 'Olga', { commode: ['operator', 'auditor'], credenza: ['operator', 'auditor'] })
+    const bytes = await bytesOf(bench, context, 'credenza', letter)
+    const page = await context.newPage()
+    await page.goto(`${bench.address}/areas/commode/files`)
+    await page.route(/\/files\?sha256=/, (route) => route.abort())
+    await give(page, 'letter.docx', bytes)
+    await expect(inHand(page)).toContainText('No answer came. Choose the file once more.')
+    await page.unroute(/\/files\?sha256=/)
+    await give(page, 'letter.docx', bytes)
+    await expect(inHand(page)).toContainText('The file is in another area.')
+    await inHand(page).getByRole('link', { name: /^Look at it in / }).click()
+    await expect(page).toHaveURL(/\/areas\/credenza\/files\?sha256=/)
+    await expect(inHand(page)).toContainText('Yes. One of our agents wrote this file.')
+    await expect(list(page).getByRole('rowheader')).toHaveText([/Elsewhere\.docx/])
+
+    // who may see one area alone hears that it is ours, and nothing of where it is
+    await bench.signInAs(context, 'Otto', { commode: ['operator'] })
+    await page.goto(`${bench.address}/areas/commode/files`)
+    await give(page, 'letter.docx', bytes)
+    await expect(inHand(page)).toContainText('The file says that one of our agents or workflows wrote it. None of your areas has it.')
+    await expect(inHand(page)).not.toContainText('credenza')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await fits(page)
+  })
 })

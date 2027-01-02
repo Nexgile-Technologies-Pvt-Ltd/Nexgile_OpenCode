@@ -39,6 +39,10 @@ For weeks the refunds were of 40 euros or so, and two hundred of them got a yes.
 
 It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
 
+## An email stands behind it
+
+Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
+
 ## A rule that asks too often
 
 Somebody who is asked 400 times and says yes 400 times does not read the next one either. The page **Which rules ask people most** (`inbox/asked-often`, a link below the list of the inbox, for builders, operators, auditors and administrators) shows each rule of the last 30 or 90 days or the last year, the one that asks most first: how often people said yes and no, how often nobody answered, and when the rule asks. For rules with an amount, a table says what a limit would change:
@@ -240,6 +244,38 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).
 
+## In another language
+
+An agent answers a customer in Polish, and whoever has to say yes reads German. With the switch `translations`, the page of an approval and of a question has **Read it in**: the person chooses a language and presses **Translate**, and a model of the area puts each text into it that is in another one. The translation stands below the text, paragraph by paragraph.
+
+- **What is decided on is the text itself.** It stays where it is, and the page says that a model has written the other one. Nothing of a translation goes to the run, to a system or to a customer, and an answer goes to the run as the person writes it.
+- **What is translated:** what will happen and why, what the action is done with, what would come of it, what checks of the company say, what people asked and answered, and the data behind it. Of a question also the titles of its form and the words of its choices. Single words, codes, files, pictures and the emails about an approval are not.
+- **A program compares the two.** It looks for each number, amount, day, code, address and sign, and the page names in red what stands in one of them alone. `1.500,00` and `1,500.00` are the same to it, and so are `14 500` and `14,500`. A day in numbers whose parts have changed places, such as 03/04/2027 and 04/03/2027, is not. When whole sentences are missing it says that too. A word that is wrong, such as a "not" that got lost, it cannot find.
+- **A text that gives orders is only translated.** The model is told that somebody else has written it, and it has nothing but the one tool that gives the translation. Should a text talk it into something all the same, the amount and the account that it has left out are still named on the page.
+- **It is all of it or nothing.** When an answer of the model lacks a paragraph, the Runtime asks for it again, twice at the most. Then the page says that there is no translation, and why.
+- **All texts together** up to 20,000 characters. When there is more, the data behind an action is left out first, and the page says how many texts stand there only as they are.
+
+**Who may:** whoever sees what stands there. Others get no translation either.
+
+**What goes to the model:** only what this person sees there, when they press the button, and by the same rules as the texts of an agent. What the [content rules](content-checks.md) hide from a model it does not get, and its sign stays where it stood. Whoever decides reads the true value in both. When the rules refuse the text, or the [class of the case](classes-of-information.md) keeps it from this model, there is no translation, and the page says so.
+
+**In the [record](record.md)** of the run, `text.translated` says who has read it in which language and when, which model wrote it, what it cost, and every word of it beside the text. So it can be seen later what somebody had before them when they said yes. It belongs to the personal data of the case and is deleted with it. When a second person wants the same language, they get these words again, without a model and without a cost.
+
+```yaml
+areas:
+  finance:
+    features: [translations, settings]   # "settings": administrators change the two values in the Console, under Models
+    translations:
+      model: main        # a role in the models of the area
+      money: "2.00"      # for all translations of a day together, in US dollars
+```
+
+Both values can be left out: then `main` translates for at most 2 US dollars a day. The most that a call can cost is set aside before it is made, so several programs together keep to the amount. By its length, a letter of one page costs one to two cents at 3 dollars for a million tokens in and 15 for a million out. The page Cost has all of them under [Beside the runs](usage.md#beside-the-runs).
+
+Programs ask `POST /api/v1/areas/<area>/approvals/<id>/translate` and `POST /api/v1/areas/<area>/questions/<id>/translate` with `{ "language": "de" }`, for a person who is signed in.
+
+**What is not there:** a translation in the cards of chat programs, in emails and on the page for [somebody outside](outside-answers.md), and an answer that a model puts into the language of the customer. It was tried with made-up models. How well a real one translates was not measured yet.
+
 ## Somebody outside the company
 
 A package can ask a customer or an auditor who has no account here, when the area allows their domain. They open one page with a code from an email and answer once. What cannot be taken back they never approve alone. [People outside who answer](outside-answers.md) says all of it.
@@ -256,7 +292,7 @@ A package can bring [words of its own](outside-answers.md#an-email-in-your-own-w
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.
 - **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.
-- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again, and [others hear of it](#when-an-email-reaches-somebody-never). What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words. From the second try on, the operators of the area have the entry `mail.not_sent` with this code.
+- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again, and [others hear of it](#when-an-email-reaches-somebody-never). What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words. From the second try on, the operators of the area have the entry `mail.not_sent` with this code. It goes away by itself when one of these emails goes out. When one was given up, it stays until the next start.
 - **After a repair, start the program.** When the mail server takes emails then, everything that did not go out before goes out within a minute, also what was given up, if it is still needed. So [another password of the mailbox](change-secrets.md#the-login-of-the-mail-server) costs no email.
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.

@@ -40,6 +40,7 @@ import { recordParity } from '../service.ts'
 import { readPlan, type PlanRow } from '../sync.ts'
 import type { RunRow } from './read-rows.ts'
 import * as store from './store.ts'
+import { compareNames } from '../../../text-search/name-order.ts'
 
 export const PARITY_RUNS_FLAG = 'specs.parity_runs'
 
@@ -148,7 +149,7 @@ const TURN = 5_000
 const casesOf = (rows: ReadonlyArray<{ case: string }>): number => new Set(rows.map((r) => r.case)).size
 
 function factsOf(rows: readonly Difference[]): RunGroupFacts {
-  const groups = [...Map.groupBy(rows, (r) => r.group)].map(([name, list]) => ({ name, rows: list.length })).sort((a, b) => b.rows - a.rows || (a.name ?? '').localeCompare(b.name ?? ''))
+  const groups = [...Map.groupBy(rows, (r) => r.group)].map(([name, list]) => ({ name, rows: list.length })).sort((a, b) => b.rows - a.rows || compareNames(a.name, b.name))
   const fits = ruleFor(rows)
   return { groups: groups.slice(0, LIMITS.factsListed), groupsInAll: groups.length, fits: fits as RunGroupFacts['fits'] }
 }

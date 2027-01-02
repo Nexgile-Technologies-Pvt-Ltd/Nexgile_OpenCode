@@ -1,7 +1,7 @@
 /** What a program works out of the lines of an answer (#2481): shares, a sum that grows, the average of the months, the middle one. */
 import { describe, expect, test } from 'bun:test'
 import { company } from '../../meanings/across/__tests__/company.ts'
-import { type Askable, askableOf, checkQuestion, factsOf, TooManyLines, type WorkedOn, workOnLines } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, factsOf, ofOneLine, TooManyLines, type WorkedOn, workOnLines } from '../index.ts'
 import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
 
 const COMPANY = company()
@@ -141,7 +141,7 @@ describe('one line out of all', () => {
 
 describe('what would be a wrong number is refused', () => {
   test('one line of everything has no average, no middle and no share', () => {
-    for (const query of ['SELECT median(turnover) FROM order', 'SELECT avg(turnover) FROM (SELECT turnover FROM order)', 'SELECT turnover, 100 * turnover / sum(turnover) OVER () FROM order', 'SELECT avg(n) FROM (SELECT count(*) AS n FROM order)']) expect([query, no(query)]).toEqual([query, 'The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for.'])
+    for (const query of ['SELECT median(turnover) FROM order', 'SELECT avg(turnover) FROM (SELECT turnover FROM order)', 'SELECT turnover, 100 * turnover / sum(turnover) OVER () FROM order', 'SELECT avg(n) FROM (SELECT count(*) AS n FROM order)']) expect([query, no(query)]).toEqual([query, expect.stringMatching(/^The query gives one line, of everything, so nothing can be made of its lines\. Say with GROUP BY what each line stands for(?:\.$|, such as SELECT median\(turnover\) FROM \(SELECT order_no,)/)])
   })
   test('what is counted once in each line stands in several of them, and a share is no sum', () => {
     for (const inside of ['SELECT region, count(DISTINCT customer) AS n FROM order GROUP BY region', 'SELECT region, average_order AS n FROM order GROUP BY region', 'SELECT region, sum(net_amount) / count(*) AS n FROM order GROUP BY region', 'SELECT region, max(net_amount) AS n FROM order GROUP BY region', "SELECT region, 100 * count(*) FILTER (WHERE state = 'open') / count(*) AS n FROM order GROUP BY region"]) {
@@ -213,6 +213,35 @@ test('what is said beside the lines fits what came out', () => {
   expect(factsOf(question, shown, more).filter((fact) => /total|sum/i.test(fact))).toEqual([])
   const one = worked("SELECT avg(turnover) AS a FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order WHERE during('2026') GROUP BY 1)", [['2026-01', '1']])
   expect([factsOf(one.question, one.rows, one.more), one.notes]).toEqual([['"2026" is 2026-01-01 to 2026-12-31.'], ['Worked out of 1 line, one for each "month".']])
+})
+
+test('a line that nobody sees can stand for what may be shown and is no group, such as each order', () => {
+  const EACH = 'SELECT order_no, turnover FROM order GROUP BY order_no'
+  expect(no(EACH)).toContain('Nothing may be grouped by "order_no"')
+  expect(no(`SELECT median(turnover) AS middle, max(turnover) AS most, count(*) AS n FROM (${EACH})`)).toBe('asked')
+  const { rows, notes } = worked(`SELECT median(turnover) AS middle, count(*) AS n FROM (${EACH})`, [['A', '10'], ['B', '30'], ['C', '1000']])
+  expect([rows, notes]).toEqual([[['30', '3']], ['Worked out of 3 lines, one for each "Order number".']])
+  // what may not even be shown stays away
+  expect(no('SELECT count(*) FROM (SELECT bank_account, turnover FROM order GROUP BY bank_account)')).toContain('bank_account')
+})
+
+test('an average of one line is that line', () => {
+  const MONTHS = "SELECT avg(turnover) FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order GROUP BY 1)"
+  const notesOf = (lines: Lines, query = MONTHS) => worked(query, lines).notes
+  expect([ofOneLine(MONTHS, notesOf([['2026-12', '5']])), ofOneLine(MONTHS, notesOf([['2026-11', '5'], ['2026-12', '5']])), ofOneLine(MONTHS, [])]).toEqual([true, false, false])
+  const MOST = MONTHS.replace('avg', 'max')
+  expect(ofOneLine(MOST, notesOf([['2026-12', '5']], MOST))).toBe(false)
+})
+
+test('who asks for the largest or the middle order in another way is told this one', () => {
+  const WAY = (how: string) => `SELECT ${how}(turnover) FROM (SELECT order_no, turnover FROM order GROUP BY order_no)`
+  for (const how of ['max', 'min', 'avg', 'median']) expect([how, no(`SELECT ${how}(turnover) FROM order`, ALL)]).toEqual([how, expect.stringContaining(`${WAY(how)}, with the WHERE inside.`)])
+  for (const how of ['max', 'median']) expect([how, no(`SELECT ${how}(turnover) FROM order`)]).toEqual([how, expect.stringContaining(`${WAY(how)}, with the WHERE inside.`)])
+  expect(no('SELECT order_no, turnover FROM order ORDER BY turnover DESC LIMIT 1')).toContain('For one number out of all of them it may: SELECT max(turnover) FROM (SELECT order.order_no, turnover FROM … GROUP BY order.order_no)')
+  for (const how of ['max', 'median']) expect([how, no(`SELECT ${how}(net_amount) FROM order`, ALL)]).toEqual([how, expect.stringContaining(`Of each one by itself: ${WAY(how)}, with the WHERE inside`)])
+  for (const how of ['max', 'median']) expect([how, no(WAY(how)), no(WAY(how), ALL)]).toEqual([how, 'asked', 'asked'])
+  // one currency alone is no answer about all orders, and whoever reads it hears so
+  expect(of("SELECT median(net_amount) FROM order WHERE currency = 'EUR'", ALL).notes).toContain('Only amounts in EUR count here, and what "Orders" has in another currency is left out. turnover (Turnover) has all of them, changed into EUR.')
 })
 
 test('who asks each line for its own part of itself hears of the sum of all lines, and only where that can be asked', () => {

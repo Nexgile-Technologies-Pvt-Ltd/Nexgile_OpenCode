@@ -9,7 +9,7 @@ The wiki belongs to the repository, not to a project of Specs. The documents of 
 
 The switch is `cloud.repository_wiki`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudrepository_wiki)).
 
-It is read under **Cowork**, **Wikis**, at `/o/<organisation>/agents/wiki/<number of the repository>`. Each page and each heading has an address of its
+It is read under **Cowork**, **Overviews**, **Wikis**, at `/o/<organisation>/agents/wiki/<number of the repository>`. Each page and each heading has an address of its
 own that can be sent: `…/wiki/<number>/<page>#<heading>`, and the sign beside a heading is the link to it. **Search the wiki** finds words in all
 pages of the repository. On the list of all wikis, **Find a repository** finds one by its name.
 

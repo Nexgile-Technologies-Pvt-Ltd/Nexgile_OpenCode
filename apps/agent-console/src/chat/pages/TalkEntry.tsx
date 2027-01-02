@@ -21,8 +21,9 @@ import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, typ
 import { drawsPicture, problemWords, showsSheet } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AnswerButtons } from './AnswerButtons.tsx'
-import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
+import type { AnswerTextProps } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
+import { LaterAnswerText } from './LaterAnswerText.tsx'
 import { NotTaken } from './NotTaken.tsx'
 import type { SheetCardsProps } from './SheetCards.tsx'
 import { TABLE, ToolLines } from './ToolLines.tsx'
@@ -34,8 +35,8 @@ const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateText
 /** Loaded with the first answer that was judged. */
 const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).AtItsPlace }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
-const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.values', 'inbox.what', 'inbox.when')).ApprovalCard }
-const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.values', 'inbox.when')).QuestionCard }
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.values', 'inbox.what', 'inbox.when', 'unsure')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.values', 'inbox.when', 'unsure')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -156,7 +157,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {!message.isReadable && <p className="text-secondary">{t('chat.notReadable')}</p>}
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
-            <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+            <LaterAnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
           ) : block.asked.kind === 'approval' ? (
             <OpenPage key={block.asked.id} page={APPROVAL} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (

@@ -89,7 +89,7 @@ export function FindingCard({ finding, url, isOpen, onStatus, onFix }: FindingCa
         </p>
       )}
       {problem && <p role="alert" className="wrap-anywhere text-destructive">{t(keyAt(url, problem.key), problem.values)}</p>}
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden">
+      <div role="group" aria-labelledby={`${id}-title`} className="flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden">
         {canTake && finding.url && (
           <Button asChild size="sm" variant="primary" className="max-sm:min-h-11">
             <a href={finding.url} target="_blank" rel="noopener noreferrer" title={t('cloud.review.takeHint', { host })} data-finding-take="">

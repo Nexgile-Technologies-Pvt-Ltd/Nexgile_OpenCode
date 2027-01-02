@@ -11,29 +11,49 @@ import { lettersOn, type TalkSettings, type WindowMessage } from '@nexgile/agent
 import { serverNow } from '@nexgile/ui/server-clock'
 import { follow } from '../api/follow-stream.ts'
 import { type Face, type LiveEvent, type Message, type Proof, Refusal, type Talk, VisitorApi } from './api.ts'
-import { drawn, icon, type Inside, make, typed } from './draw.ts'
+import { icon, type Inside, make, typed } from './draw.ts'
 import './page.css'
 import { put } from './put.ts'
-import { VisitorSecret } from './visitor.ts'
+import { QUIET_MS, VisitorSecret } from './visitor.ts'
 import { hasWord, wordsIn } from './words.ts'
 
 const settings = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="talk"]')!.content) as TalkSettings<Face>
 const isWindow = settings.door === 'window'
 let { face } = settings
 const words = wordsIn(face.language)
-const secret = new VisitorSecret(`nexgile-visitor ${settings.api}`)
+/** Several people use this computer, says the website around the window, or whoever made the link. */
+const isShared = new URLSearchParams(location.search).has('shared')
+const secret = new VisitorSecret(`nexgile-visitor ${settings.api}`, isShared)
 const api = new VisitorApi(settings, face.language, secret)
 
 const SEND = icon('M4 12l16-8-6 16-3-7z', 'M11 13l9-9')
 const STOP = icon('M7 7h10v10H7z')
 /** So long an answer may take before the page says that it still goes on. */
 const SLOW_MS = 8_000
+/** So long before a talk goes from a shared computer the page asks whether somebody is there. */
+const ASKS_MS = 60_000
 /** Then nobody sends the same by itself any more. */
 const MOST_TRIES = 30
 
 const isByTouch = (): boolean => matchMedia('(pointer: coarse)').matches
 /** An answer that is still to come. `waits` and `in_line` too: nobody has to do anything for it. */
 const isOpen = (state: Message['state']): boolean => ['in_line', 'works', 'waits', 'held'].includes(state)
+
+/** What draws the words of the agent comes right behind the page, so that the page itself stands there sooner. */
+let drawn: typeof import('./answer.ts').drawn | null = null
+const undrawn = new Map<HTMLElement, { text: string; isWritten: boolean }>()
+function draw(into: HTMLElement, text: string, isWritten = false): void {
+  if (drawn) return into.replaceChildren(...drawn(text, isWritten))
+  undrawn.set(into, { text, isWritten })
+  // signs that go away again a moment later would only be in the way
+  if (!/[*_`#|<$&[\\]/.test(text)) into.replaceChildren(...asWritten(text))
+}
+const asWritten = (text: string): HTMLElement[] => [make('p', { dir: 'auto' }, typed(text.replace(/ ?\[source \d{1,6}\]/g, '')))]
+// without it every word is there, with the signs around it
+void import('./answer.ts').then((answer) => answer.drawn, () => asWritten).then((draws) => {
+  drawn = draws
+  keepAtEnd(() => { for (const [into, { text, isWritten }] of undrawn) draw(into, text, isWritten) })
+})
 
 // --- What stands on the page ----------------------------------------------------------------------------------------------------------
 
@@ -52,7 +72,7 @@ const others = face.languages.filter((one) => one !== face.language)
 const more = make('div', { className: 'more', hidden: true },
   newButton, deleteButton, make('p', {}, words('delete.byItself', { days: face.keepDays })), privacy(),
   // the window has the language of the website around it
-  ...(isWindow ? [] : others.map((one) => make('a', { href: `?language=${one}`, lang: one, hreflang: one }, { en: 'English', de: 'Deutsch' }[one]))),
+  ...(isWindow ? [] : others.map((one) => make('a', { href: `?language=${one}${isShared ? '&shared' : ''}`, lang: one, hreflang: one }, { en: 'English', de: 'Deutsch' }[one]))),
 )
 const title = make('h1', { tabIndex: -1, dir: 'auto' }, typed(face.name))
 const top = make('header', {}, make('div', {}, title, make('p', {}, words('program'))), moreButton, isWindow && closeButton)
@@ -62,9 +82,11 @@ const turns = make('ol', { className: 'turns' })
 const proofs = make('div', { className: 'proofs' })
 const choices = make('div', { className: 'choices' })
 const notice = make('div', { className: 'notice', role: 'alert' })
+const greeting = make('div', { className: 'answer' })
+draw(greeting, face.greeting)
 const talkPart = make('main', { tabIndex: -1, ariaLabel: words('talk') },
   face.isForTests === true && make('p', { className: 'notice' }, words('test')),
-  make('div', { className: 'answer' }, ...drawn(face.greeting)),
+  greeting,
   make('p', { className: 'data', id: 'data', dir: 'auto' }, typed(face.data), ' ', privacy()),
   earlier, turns, proofs, notice, choices,
 )
@@ -94,6 +116,8 @@ interface Turn {
   message: Message
   /** With the signs of the sources, as it comes. */
   text: string
+  /** As it was drawn last. */
+  isWritten?: boolean
 }
 /** By their numbers. The one that is on its way to the Runtime has the number 0. */
 const all = new Map<number, Turn>()
@@ -139,9 +163,12 @@ function show(message: Message): Turn {
   return turn
 }
 function write(turn: Turn, text: string): void {
-  if (turn.text === text && text !== '') return
+  // what is half there is drawn in another way than the whole
+  const isWritten = isOpen(turn.message.state)
+  if (turn.text === text && text !== '' && turn.isWritten === isWritten) return
+  turn.isWritten = isWritten
   turn.text = text
-  turn.answer.replaceChildren(...drawn(text))
+  draw(turn.answer, text, isWritten)
   if (turn.text !== '') turn.state.classList.remove('dots')
 }
 function showState({ state, message, text }: Turn, isSlow = false): void {
@@ -458,6 +485,8 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
     make('div', { className: 'line' }, input, go),
     says,
     isCode && next,
+    // what comes now is about one person. The computer of a shop forgets it by itself
+    !isShared && make('p', { className: 'data' }, words('proof.others')),
   )
   form.noValidate = true
   const lock = (locked: boolean): void => {
@@ -523,7 +552,7 @@ let personForm: HTMLFormElement | null = null
 function openPerson(): void {
   // what the company says to somebody in need, with the number of a helpline, stays while they write
   if (!isOfCompany) hush()
-  const contact = make('input', { id: 'contact', type: 'text', autocomplete: 'email', maxLength: 200, dir: 'auto', enterKeyHint: 'next' })
+  const contact = make('input', { id: 'contact', type: 'text', autocomplete: isShared ? 'off' : 'email', maxLength: 200, dir: 'auto', enterKeyHint: 'next' })
   contact.setAttribute('aria-describedby', 'contact-how')
   const message = make('textarea', { id: 'message', rows: 3, dir: 'auto', value: field.value, enterKeyHint: 'enter' })
   const says = make('p', { className: 'says', role: 'alert' })
@@ -593,7 +622,7 @@ function closePerson(): void {
 // --- Beginning again, and deleting ----------------------------------------------------------------------------------------------------
 
 /** The page as at the beginning. What was said stays with the Runtime until it is deleted. */
-function begin(): void {
+function begin(focuses = true): void {
   unfollow?.()
   talk = null
   all.clear()
@@ -604,7 +633,7 @@ function begin(): void {
   earlier.hidden = true
   hush()
   settle()
-  if (!writing.hidden) field.focus()
+  if (focuses && !writing.hidden) field.focus()
 }
 
 function openMore(isOpenNow: boolean): void {
@@ -616,6 +645,8 @@ function openMore(isOpenNow: boolean): void {
 moreButton.onclick = () => openMore(more.hidden === true)
 newButton.onclick = () => {
   openMore(false)
+  // whoever begins anew there is somebody else, as far as anybody knows
+  if (isShared) secret.forget()
   begin()
 }
 deleteButton.onclick = () => {
@@ -641,6 +672,44 @@ deleteButton.onclick = () => {
   }
   say(make('p', {}, words('delete.sure')), make('div', { className: 'line' }, yes, make('button', { type: 'button', className: 'plain', onclick: () => (hush(), field.focus()) }, words('delete.no'))))
   yes.focus()
+}
+
+// --- On a computer that several people use ---------------------------------------------------------------------------------------------
+
+if (isShared) {
+  let usedAt = Date.now()
+  const asks = make('div', { className: 'notice', role: 'alert' })
+  notice.after(asks)
+  const use = (): void => {
+    usedAt = Date.now()
+    secret.used()
+    if (!asks.hasChildNodes()) return
+    const had = asks.contains(document.activeElement)
+    asks.replaceChildren()
+    if (had) (writing.hidden ? title : field).focus()
+  }
+  for (const sign of ['pointerdown', 'keydown', 'input', 'wheel']) document.addEventListener(sign, use, { passive: true })
+  const look = (): void => {
+    const isSomething = secret.get() !== null || field.value !== '' || personForm !== null
+    // an answer can take longer than all of it. One that waits for the company can take days
+    if (!isSomething || isSending || ['in_line', 'works'].includes(newest()?.message.state ?? '')) return use()
+    const quiet = Date.now() - usedAt
+    if (quiet < QUIET_MS - ASKS_MS) return
+    if (quiet < QUIET_MS) {
+      if (!asks.hasChildNodes()) keepAtEnd(() => asks.replaceChildren(make('p', {}, words('shared.asks')), make('button', { type: 'button', onclick: use }, words('shared.here'))), true)
+      return
+    }
+    asks.replaceChildren()
+    openMore(false)
+    setField('')
+    secret.forget()
+    if (personForm) closePerson()
+    begin(false)
+  }
+  setInterval(look, 5_000)
+  // the clock of a page stands still while nobody sees it
+  document.addEventListener('visibilitychange', look)
+  addEventListener('pageshow', look)
 }
 
 // --- The keys, and the website around it ----------------------------------------------------------------------------------------------

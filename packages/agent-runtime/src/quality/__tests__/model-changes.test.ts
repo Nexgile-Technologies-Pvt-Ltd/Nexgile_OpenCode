@@ -28,10 +28,11 @@ describe('the changes around an agent', () => {
     expect(around({ works: null, judge: [] })).toEqual([])
   })
   test('the roles are those of the agent and of its judges that ask a model', () => {
-    const pkg = { agents: { clerk: { model: 'main' } }, judges: { polite: { id: 'polite', title: 'Polite', question: 'Is it polite?', model: 'small', scale: { kind: 'yes_no' } } } } as never
+    const pkg = { agents: { clerk: { model: 'main' } }, judges: { polite: { id: 'polite', title: 'Polite', question: 'Is it polite?', model: 'small', scale: 'yes_no' } } } as never
     expect(rolesAround(pkg, 'clerk', [{ judge: 'gone' }])).toEqual({ works: 'main', judge: [] })
     expect(rolesAround(pkg, 'nobody', [])).toEqual({ works: null, judge: [] })
-    expect(rolesAround(pkg, 'clerk', [{ ready: 'answers', version: 1 }, { ready: 'tone', version: 1 }]).judge.length).toBeLessThanOrEqual(1)
+    // the ready ones share the role of the judges, and one that is a program asks nobody
+    expect(rolesAround(pkg, 'clerk', [{ ready: 'answers-question', version: 1 }, { ready: 'tone', version: 1 }, { judge: 'polite' }]).judge).toEqual(['judge', 'small'])
   })
 })
 

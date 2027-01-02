@@ -8,7 +8,7 @@ import { getArea, MOST_RUN_FILES, ROWS_BY, RUN_FILE_STATES, type RunFileOwner, t
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { actorOf, type Caller } from '../http/caller.ts'
-import { download } from '../http/downloads.ts'
+import { download, downloadAhead } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -233,7 +233,7 @@ export const runFileRoutes = [
         area: { id: area, name }, by: asked.rows.by, filter: asked.filter ?? null, timeZone: asked.form.timeZone, lot, drawn: rows.length, askedAt: found.askedAt, at: runtime.clock.now(), person: caller.kind === 'person' ? caller.name : null, language, separator, rows,
         list: { name: asked.name, texts: () => runtime.runFiles.bytesOf(area, found) }, recordOf: (run) => recordOf({ runtime, requestId, area, caller }, run, 'run_files.records'), nameOf: fileOfRun,
       })
-      return new Response(download(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${asked.name.replace(/\.\w+$/, '')}-records.zip"` } })
+      return new Response(await downloadAhead(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${asked.name.replace(/\.\w+$/, '')}-records.zip"` } })
     },
   }),
   route({

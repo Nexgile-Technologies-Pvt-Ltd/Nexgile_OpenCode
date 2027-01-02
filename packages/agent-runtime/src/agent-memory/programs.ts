@@ -24,6 +24,7 @@ import { type AgentMemoryOptions, HIDDEN, LONG, MOST_ENTRIES, MOST_TEXT, newMemo
 import { kindsOfArea, kindsWithout, mayHave, type Reader } from './kinds.ts'
 import { fieldsOfKinds, kindOfField, type MemoryRules, type OwnerKind, ownerKinds, spelledFor } from './owners.ts'
 import { PROPOSAL_WAITS_MS } from './propose.ts'
+import { programOwner } from './same-subject.ts'
 import type { FoundEntry, OnlyWords } from './search.ts'
 
 /** So many entries go in one call. */
@@ -467,15 +468,12 @@ export class ProgramMemories {
 
   /** What stands in the place of each owner, once for each. An area hides an address, and then its digest stands there alone. */
   private async ownersOf(areaId: string, owners: readonly EntryOwner[]): Promise<ProgramOwnerRow[]> {
-    const kinds = new Map(ownerKinds(this.options.rulesOf(areaId)).map((one) => [one.name, one]))
     const names = new Map(owners.map((owner) => [canonicalJson([owner.kind, owner.value]), owner]))
     const rows = new Map(await inTurn([...names], async ([name, { kind, value }]): Promise<[string, ProgramOwnerRow]> => {
-      const field = ownerField(kind)
-      if (kind === 'area') return [name, { field, subjects: [''], sameAs: null }]
+      if (kind === 'area') return [name, { field: ownerField(kind), subjects: [''], sameAs: null }]
       // the key of a case stands in the database as it is
       const subject: Subject = kind === 'case' ? { value, isHidden: false } : await subjectOutside(this.options, areaId, value)
-      const subjectFor = (of: string): string[] => subjectsOf(this.sealer, areaId, of, { ...subject, value: spelledFor(of, subject.value) })
-      return [name, { field, subjects: subjectFor(field), sameAs: subject.isHidden ? (kinds.get(kind)?.fields ?? []).flatMap((of) => subjectFor(of).map((one) => ({ field: of, subject: one }))) : null }]
+      return [name, programOwner(this.options.rulesOf(areaId), kind, subject.isHidden, (field) => subjectsOf(this.sealer, areaId, field, { ...subject, value: spelledFor(field, subject.value) }))]
     }))
     return owners.map((owner) => rows.get(canonicalJson([owner.kind, owner.value]))!)
   }

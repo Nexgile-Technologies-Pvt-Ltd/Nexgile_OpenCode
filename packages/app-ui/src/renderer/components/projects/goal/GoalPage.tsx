@@ -275,7 +275,7 @@ function Values({ file, steps }: { file: GoalFile; steps: GoalSteps }) {
             <thead className="sticky top-0 bg-raised text-left text-tertiary">
               <tr>
                 {[`projectGoal.stepHead.${steps.word}`, 'projectGoal.values.value', 'projectGoal.values.when', 'projectGoal.values.commit', 'projectGoal.values.how'].map(key => (
-                  <th key={key} scope="col" className="border-b border-separator px-2 py-1.5 font-medium">{t(key)}</th>
+                  <th key={key} scope="col" className="border-b border-separator px-2 py-1.5 font-medium whitespace-nowrap">{t(key)}</th>
                 ))}
               </tr>
             </thead>
@@ -289,7 +289,7 @@ function Values({ file, steps }: { file: GoalFile; steps: GoalSteps }) {
                     {value.not && <span className="block text-info">{notCounted(value.not)}</span>}
                   </td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{when.format(Date.parse(value.at))}</td>
-                  <td className="px-2 py-1.5 font-mono">{value.commit.slice(0, 8)}{value.pr && <> <PrLink pr={value.pr} /></>}</td>
+                  <td className="px-2 py-1.5 font-mono whitespace-nowrap">{value.commit.slice(0, 8)}{value.pr && <> <PrLink pr={value.pr} /></>}</td>
                   <td className="min-w-40 px-2 py-1.5 text-secondary">{value.measured}</td>
                 </tr>
               ))}

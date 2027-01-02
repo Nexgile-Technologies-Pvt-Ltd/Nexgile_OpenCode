@@ -33,6 +33,7 @@ import {
   changeCheck, countsOf, courseFor, endRequirements, isOver, keepRequirements, knownOf, keepShared, notesOf, readCheck, requirementsOf, turnToRead, turnToShare, writeNotes,
   type CheckedPage, type CheckedRequirementRow, type DepthCheckRow,
 } from './check-store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface CheckJob {
   orgId: string
@@ -201,7 +202,7 @@ async function peopleOf(tx: OrgTx, project: Parameters<typeof projectPeople>[1],
   return [...(await projectPeople(tx, project)).values()]
     .filter((p) => p.name && p.actions.has('document.edit'))
     .map((p) => ({ p, own: brought.filter((b) => b.userId === p.id).map((b) => nameOf.get(b.id)!) }))
-    .sort((a, b) => b.own.length - a.own.length || a.p.name!.localeCompare(b.p.name!, 'en') || (a.p.id < b.p.id ? -1 : 1))
+    .sort((a, b) => b.own.length - a.own.length || compareNames(a.p.name, b.p.name) || (a.p.id < b.p.id ? -1 : 1))
     .slice(0, PEOPLE)
     .map(({ p, own }) => ({ id: p.id, name: p.name!, role: [`${p.role} of the project`, ...(own.length > 0 ? [`added ${own.slice(0, FILES_OF_PERSON).join(', ')}`] : [])].join('; ') }))
 }

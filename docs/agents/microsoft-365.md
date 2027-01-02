@@ -228,7 +228,7 @@ triggers:
     kind: app
     connection: invoices
     start: mail-came
-    version: "2"
+    version: "3"
     with: { mailbox: invoices@example.com, from: example.org, subject: Invoice, hasFile: true }
     input: { mail: "${output.mail}", from: "${output.from}", text: "${output.text}" }
 ```
@@ -236,6 +236,8 @@ triggers:
 `from` takes one address or a whole domain. The domain has to be the same: `example.org` does not mean `shop.example.org` or `my-example.org`. `subject` looks for these words anywhere in the subject, and capital letters do not count. The workflow gets the text as Markdown, at most 20,000 characters, and the names of the files. The files themselves come with `read-mail`.
 
 **`isAutomatic`** says that a program has written the mail: an answer from somebody who is away, a receipt, a report that a mail did not arrive, a mail to many. It is read from the lines that [RFC 3834](https://www.rfc-editor.org/rfc/rfc3834.html) and Exchange name for that, such as `Auto-Submitted`. Do not answer such a mail: nobody reads it, and two programs that answer each other [do not stop by themselves](starts.md#runs-in-a-row). A mail of a customer that came through a group or a list is no such mail. It is there since version `"2"` of the start.
+
+**`sender`** says whether the mail really comes from the address in `from`: `proven`, `not_proven` or `failed`. Anybody can write any address into a mail, so look at it before something is given to this person or changed for them. With `onlyProven: true` only mails of proven senders start a run. `answersTo` has the addresses that want the answer, when they are others. Both are there since version `"3"` of the start, and since version `"2"` of `read-mail` and `read-conversation`. [An email says that it comes from Anna. Does it?](who-sent-it.md) has all of it.
 
 What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.
 

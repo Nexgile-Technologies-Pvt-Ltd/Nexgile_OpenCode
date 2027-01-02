@@ -136,7 +136,7 @@ function Busy({ workspace, acts, now, locale }: { workspace: BusyWorkspace; acts
     <li className={ROW} data-line-busy={workspace.workspaceId} data-line-state={workspace.state} data-line-of={workspace.of}>
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/65" />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
+        <div id={`busy-${workspace.workspaceId}`} className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
           {hasHead && (
             <div className="min-w-0">
               <p className="wrap-anywhere"><span className="font-medium" {...(workspace.of === 'person' && workspace.name ? nameProps(workspace.name, 300) : { children: words })} /></p>
@@ -153,7 +153,7 @@ function Busy({ workspace, acts, now, locale }: { workspace: BusyWorkspace; acts
         {acts.done[workspace.workspaceId] === 'asked' ? (
           <span className="shrink-0 text-foreground/70" data-line-asked="">{t('cloud.line.ask.done')}</span>
         ) : workspace.canAsk ? (
-          <SecondaryButton className={SMALL} disabled={acts.under !== null} aria-busy={acts.under === workspace.workspaceId || undefined} onClick={() => acts.ask(workspace.workspaceId)} data-line-ask="">{t('cloud.line.ask.button')}</SecondaryButton>
+          <SecondaryButton className={SMALL} disabled={acts.under !== null} aria-busy={acts.under === workspace.workspaceId || undefined} aria-describedby={`busy-${workspace.workspaceId}`} onClick={() => acts.ask(workspace.workspaceId)} data-line-ask="">{t('cloud.line.ask.button')}</SecondaryButton>
         ) : null}
         <RowProblem acts={acts} at={workspace.workspaceId} />
       </div>

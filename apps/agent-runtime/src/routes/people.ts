@@ -128,6 +128,8 @@ export const peopleRoutes = [
       next: Id.nullable(),
     }),
     handle: async ({ runtime, area, query }) => {
+      // another copy of this program may have taken the change of whether people are counted
+      await runtime.areaSettings.look()
       const found = await runtime.store.inArea(area, (tx) => listAreaPeople(tx, { ...query, limit: query.limit + 1 }), 'people.list')
       const [page, more] = [found.slice(0, query.limit), found.length > query.limit]
       const absences = await runtime.store.inArea(area, (tx) => listAbsences(tx, page.map(({ id }) => id), runtime.clock.now()), 'people.absences')
@@ -163,6 +165,7 @@ export const peopleRoutes = [
     query: z.object({ email: z.string().trim().min(3).max(320) }),
     answer: z.object({ people: z.array(z.object({ id: Id, name: z.string(), shownName: z.string(), email: z.string().nullable(), ...LastSeen })) }),
     async handle({ runtime, area, query }) {
+      await runtime.areaSettings.look()
       return { people: (await runtime.store.asAdministrator((tx) => findPeople(tx, query.email))).map((person) => ({ ...person, ...lastSeen(runtime, area, person) })) }
     },
   }),

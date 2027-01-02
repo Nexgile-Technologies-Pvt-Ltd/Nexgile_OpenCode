@@ -42,6 +42,15 @@ describe('a query about a number over several sources', () => {
     expect([keys, isGrouped, tables.map(({ id }) => id), used.numbers, order]).toEqual([[{ kind: 'field', field: 't0.region' }], true, ['customer'], ['claims-per-thousand', 'turnover', 'orders'], [{ by: { key: 0 }, isDescending: false }]])
   })
 
+  test('is split by the days of the week, and by what comes again every year, each number by its own day', () => {
+    for (const [query, day, title] of [
+      ['SELECT weekday(), claims_per_thousand GROUP BY 1', 'weekday', 'Weekday'], ['SELECT weekday(ordered_on), orders, turnover FROM order GROUP BY 1', 'weekday', 'Weekday'], ["SELECT to_char(ordered_on, 'Day'), orders FROM order GROUP BY 1", 'weekday', 'Weekday'],
+      ['SELECT month(), claims_per_thousand GROUP BY month()', 'month_of_year', 'Month'], ['SELECT extract(month FROM ordered_on), orders FROM order GROUP BY 1', 'month_of_year', 'Month'], ['SELECT quarter(), orders GROUP BY 1', 'quarter_of_year', 'Quarter'], ['SELECT day(), orders GROUP BY 1', 'day_of_month', 'Day'],
+    ] as const) {
+      const { columns, keys } = asked(query)
+      expect([query, wanted(query).every((one) => one.day === day), columns[0], keys]).toMatchObject([query, true, { title, kind: day, isPersonal: false }, [{ kind: 'part', part: day, field: OWN_DAY }]])
+    }
+  })
   test('an amount whose currency stands in another table needs this table in the query', () => {
     const over = askable()
     const alone = refused('SELECT sum(net_amount) FROM order_line', over)
@@ -265,7 +274,7 @@ describe('refused, with the reason', () => {
     'the day of one of the sums for all of them': ["SELECT date_trunc('month', o.ordered_on), claims_per_thousand FROM order o GROUP BY 1", 'two_meanings: "ordered_on" is the day of "Orders", and "Claims" has another one. Write date_trunc(\'month\') without a column'],
     'a condition over the day of one of the sums': ["SELECT claims_per_thousand FROM order o WHERE o.ordered_on >= '2026-01-01'", 'Write during(\'last month\') without a column'],
     'two spans of time in one line': ["SELECT date_trunc('year'), date_trunc('month'), orders GROUP BY 1, 2", 'One line stands for one span of time here.'],
-    'the same month of several years': ['SELECT month(o.ordered_on), orders FROM order o GROUP BY 1', 'The same month of several years cannot be brought together here.'],
+    'a part of a day that nobody has': ['SELECT hour(), orders GROUP BY 1', 'or for a part of a day such as date_trunc(\'month\')'],
     'times that exclude each other': ["SELECT orders FROM order WHERE during('2025') AND during('2026')", 'never_equal: No day lies in all of these times.'],
     'days inside of OR': ["SELECT orders FROM order WHERE during('2025') OR channel = 'web'", "For a number at two times give each of them its own FILTER: turnover FILTER (WHERE during('2026-12')) AS now"],
     'a sum of its own beside it': ['SELECT sum(shipping), orders FROM order', 'not_allowed: "sum" goes through the rows of a table, and "Orders" has brought its own rows'],
@@ -319,6 +328,10 @@ describe('refused, with the reason', () => {
     map.numbers['weight'] = number('weight', { title: 'Weight of all parcels', thing: 'order', formula: 'sum(weight)' })
     expect(refused('SELECT weight FROM order', askable(map))).toContain('"weight" is a column and a number of the company. Write weight() for the number')
     expect(wanted('SELECT weight() FROM order', askable(map))).toEqual([{ id: 'weight' }])
+    // beside GROUP BY a column that is in no group would have another value in each row of it
+    const split = wanted('SELECT c.region, weight() FROM order o JOIN customer c GROUP BY c.region', askable(map))
+    expect(split).toEqual([expect.objectContaining({ id: 'weight' })])
+    expect(wanted('SELECT c.region, weight FROM order o JOIN customer c GROUP BY c.region', askable(map))).toEqual(split)
   })
 })
 
@@ -396,6 +409,11 @@ describe('a number that looks back from a day', () => {
     expect(refused("SELECT active_buyers FILTER (WHERE ordered_on = '2026-12-31') AS now FROM order", over())).toContain('take the condition about "ordered_on" out.')
     // another day than its own chooses rows like any other column
     expect(asked("SELECT active_buyers FROM order WHERE sent_on <= '2026-12-31'", over()).notes).toHaveLength(1)
+  })
+  test('has no day of the week', () => {
+    for (const [query, says] of [['SELECT weekday(), active_buyers GROUP BY 1', 'day of the week'], ['SELECT month(ordered_on), active_buyers FROM order GROUP BY 1', 'month of every year'], ['SELECT day(), active_buyers GROUP BY 1', 'day of every year'], ['SELECT quarter(), orders, active_buyers GROUP BY 1', 'quarter of every year']] as const) {
+      expect([query, refused(query, over())]).toEqual([query, `not_allowed: "Active buyers" counts over the 90 days up to the day that is asked for, so nothing of it belongs to one ${says}. Ask for it with date_trunc('month').`])
+    }
   })
   test('is told with the day that it wants, and with its months', () => {
     const { text } = tellTables(over(), ['How many active buyers are there?'])

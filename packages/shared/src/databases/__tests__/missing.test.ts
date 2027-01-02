@@ -1,6 +1,6 @@
 /** What is said of rows without a partner (ACR-6): the share in the language of whoever reads, a sentence for one and for many, and nothing that a file made up. */
 import { describe, expect, it } from 'bun:test';
-import { type AnswerMissing, insteadInWords, isFrom, isMissing, isNotCounted, keysWords, missingText, missingWords, notCountedInWords, notCountedText, shareInWords, withoutText } from '../missing.ts';
+import { type AnswerMissing, insteadInWords, isFrom, isMissing, isNotCounted, keysWords, missingText, missingWords, notCountedInWords, notCountedText, shareInWords, sourceInWords, sourcesIn, withoutText } from '../missing.ts';
 
 const one: AnswerMissing = { kind: 'lost', of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 1204, without: 3, keys: 3, level: 'below' };
 
@@ -57,5 +57,16 @@ describe('what a file says', () => {
     expect([isFrom([from]), isFrom([{ ...from, behind: 'unknown' }]), isFrom([{ ...from, rows: -1 }]), isFrom([{ ...from, at: 'soon' }]), isFrom([{ ...from, behind: 'much' }]), isFrom({}), isFrom(Array(21).fill(from))]).toEqual([true, true, false, false, false, false, false]);
     expect([isMissing([one]), isMissing([{ ...one, level: 'none' }]), isMissing([{ ...one, rows: '3' }]), isMissing([null])]).toEqual([true, false, false, false]);
     expect([isNotCounted([{ ...one, why: 'rights' }]), isNotCounted([{ ...one, why: 'toString' }])]).toEqual([true, false]);
+  });
+});
+
+describe('the sources by their names', () => {
+  it('has each once, and a copy is as old as the oldest of what came out of it', () => {
+    const from = (source: string, behind?: number | 'unknown') => ({ source, about: 'x', rows: 1, at: '2027-01-01T10:00:00.000Z', ...(behind !== undefined && { behind }) });
+    const all = sourcesIn([from('CRM', 'unknown'), from('ERP'), from('CRM', 60), from('CRM', 7200), from('Support', 'unknown')]);
+    expect(all).toEqual([{ source: 'CRM', behind: 7200 }, { source: 'ERP' }, { source: 'Support', behind: 'unknown' }]);
+    const t = (key: string, values: Record<string, string | number>) => `${key}${values.time === undefined ? '' : ` ${values.time}`}`;
+    expect(all.map((one) => sourceInWords(one, 'de', t))).toEqual(['CRM dataAnswer.from.behind 2 Stunden', 'ERP', 'Support dataAnswer.from.copy']);
+    expect(sourcesIn([])).toEqual([]);
   });
 });

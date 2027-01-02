@@ -6,17 +6,29 @@ import { monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
 import { countriesIn, hasCountry } from './countries.ts'
 
+/** A letter of a code. Japanese, Chinese and Korean write a number between their words without a space: "過去90日の売上" is none. */
+const LETTER = '(?:(?![\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}ー])\\p{L})'
 /** `L-20`, `C4711`, `INV-2026-001`. Not the quarter, the half, the week or the year of somebody who counts in such, and no "B2B". */
-const A_CODE = /(?<![\p{L}\p{N}._-])(?!(?:[qhtsw]|[kcs]w|[fgc][yj])[-_]?\d)\p{L}{1,6}(?:[-_]\d|\d\d)[\p{L}\p{N}]*(?:[-_][\p{L}\p{N}]+)*/giu
+const A_CODE = new RegExp(`(?<!${LETTER}|[\\p{N}._-])(?!(?:[qhtsw]|[kcs]w|[fgc][yj])[-_]?\\d)${LETTER}{1,6}(?:[-_]\\d|\\d\\d)(?:${LETTER}|\\p{N})*(?:[-_](?:${LETTER}|\\p{N})+)*`, 'giu')
 /** `10,000`, `10.000`, `10 000` and `4711`. Not a year, a day or a part of one. */
-const A_LONG_NUMBER = /(?<![\p{L}\p{N}.,/_-]|\d )(?:\d{1,3}(?:[.,’' ]\d{3})+|(?!(?:19|20)\d\d(?!\d))\d{4,})(?![\p{L}\p{N}/_-]|[.,]\d)/gu
+const A_LONG_NUMBER = new RegExp(`(?<!${LETTER}|[\\p{N}.,/_-]|\\d )(?:\\d{1,3}(?:[.,’' ]\\d{3})+|(?!(?:19|20)\\d\\d(?!\\d))\\d{4,})(?!${LETTER}|[\\p{N}/_-]|[.,]\\d)`, 'gu')
+/** `joined`: how Japanese, Chinese and Korean write it, without a space. "31日" alone is a day of a month, and "14日以内" is how long something lasts. */
 const UNITS = [
-  { days: [1 / 24, 1 / 24], each: null, words: 'hours?|stunden?|heures?|horas?|or[ae]' }, { days: [1, 1], each: null, words: 'days?|tag(?:en?)?|jours?|d[ií]as?|giorn[io]' },
-  { days: [7, 7], each: null, words: 'weeks?|wochen?|semaines?|semanas?|settiman[ae]' }, { days: [28, 31], each: /\b\d{4}-\d\d/g, words: 'months?|monaten?|mois|mes(?:es)?|mes[ei]' }, { days: [365, 366], each: /\b(?:19|20)\d\d/g, words: 'years?|jahren?|ans?|années?|años?|anos?|ann[io]' },
+  { days: [1 / 24, 1 / 24], each: null, words: 'hours?|stunden?|heures?|horas?|or[ae]|घं?ण?ट(?:ा|े|ों)|ساع(?:ة|ات)', joined: '時間|小[时時]|시간' },
+  { days: [1, 1], each: null, words: 'days?|tag(?:en?)?|jours?|d[ií]as?|giorn[io]|दिन(?:ों)?|يوم(?:[ًا]{1,2})?|[أا]يام', joined: '日(?:間|以内|以上|未満|後|前|を超|以?内|之内)|天|일(?:간| ?이내| ?안에| ?이상| ?동안| ?넘)' },
+  { days: [7, 7], each: null, words: 'weeks?|wochen?|semaines?|semanas?|settiman[ae]|हफ़?़?्त(?:ा|े|ों)|सप्ताह(?:ों)?|[أا]سبوع(?:[ًا]{1,2})?|[أا]سابيع', joined: '週間?|个?(?:周|星期|礼拜)|個?(?:星期|禮拜)|주(?:간|일)?(?![가-힣])|주 ?(?:이내|안에|이상|동안)' },
+  { days: [28, 31], each: /\b\d{4}-\d\d/g, words: 'months?|monaten?|mois|mes(?:es)?|mes[ei]|महीन(?:ा|े|ों)|माह|شهر(?:[ًا]{1,2})?|[أا]شهر|شهور', joined: '[かカヶケヵ箇]月|[个個]月|개월' },
+  { days: [365, 366], each: /\b(?:19|20)\d\d/g, words: 'years?|jahren?|ans?|années?|años?|anos?|ann[io]|साल(?:ों)?|वर्ष(?:ों)?|سن(?:ة|وات|ين)|عام(?:[ًا]{1,2})?|[أا]عوام', joined: '年(?:間|间|以内|以上|内|之内)|년(?:간| ?이내| ?이상| ?동안)' },
 ] as const
 /** From two on, as one language after the other says it. */
-const IN_WORDS = ['two zwei deux dos due dois duas', 'three drei trois tres tre três', 'four vier quatre cuatro quattro quatro', 'five fünf cinq cinco cinque', 'six sechs seis sei', 'seven sieben sept siete sette sete', 'eight acht huit ocho otto oito', 'nine neun neuf nueve nove', 'ten zehn dix diez dieci dez'].map((words) => words.split(' '))
-const A_SPAN = new RegExp(`(?<![\\p{L}\\p{N}.,-])(\\d{1,3}|${IN_WORDS.flat().join('|')})[ -](?:${UNITS.map(({ words }) => `(${words})`).join('|')})(?![\\p{L}\\p{N}])`, 'giu')
+const IN_WORDS = ['two zwei deux dos due dois duas दो 二 两 兩 두', 'three drei trois tres tre três तीन ثلاثة ثلاث 三 세', 'four vier quatre cuatro quattro quatro चार أربعة أربع 四 네', 'five fünf cinq cinco cinque पाँच पांच خمسة خمس 五 다섯', 'six sechs seis sei छह छः ستة ست 六 여섯', 'seven sieben sept siete sette sete सात سبعة سبع 七 일곱', 'eight acht huit ocho otto oito आठ ثمانية ثماني 八 여덟', 'nine neun neuf nueve nove नौ تسعة تسع 九 아홉', 'ten zehn dix diez dieci dez दस عشرة عشر 十 열'].map((words) => words.split(' '))
+const COUNT = `\\d{1,3}|${IN_WORDS.flat().join('|')}`
+/** The unit that stands there is the group of it in both of them. */
+const SPANS = [
+  new RegExp(`(?<![\\p{L}\\p{N}.,-])(${COUNT})[ -](?:${UNITS.map(({ words }) => `(${words})`).join('|')})(?![\\p{L}\\p{N}])`, 'giu'),
+  // "第3週" is the third week, and 二十日間 are more than ten days
+  new RegExp(`(?<![\\d.,第제二三四五六七八九十])(${COUNT}) ?(?:${UNITS.map(({ joined }) => `(${joined})`).join('|')})`, 'giu'),
+]
 
 /** The digits in a text, each group without what stands between thousands and without the zeros before it: `'000020'` is the 20 of L-20, and 2026 has none. */
 const digitsIn = (text: string): Set<string> => new Set((text.replace(/(?<=\d)[.,’' ](?=\d{3}(?!\d))/g, '').match(/\d+/g) ?? []).map((one) => one.replace(/^0+(?=\d)/, '')))
@@ -41,8 +53,45 @@ function monthLeftOut(question: string, query: string, days: string): string | n
   return named.find(({ month }) => !alone.has(month) && !isBetween(month))?.said ?? null
 }
 
+const PERCENT = '[%％٪]|per ?cent|prozent|procent|pour ?cent|por ?ciento|por ?cento|percento|パーセント|퍼센트|प्रतिशत|بالمئة|بالمائة|في المئة|في المائة'
+/** `78 percent`, `7,5 %`. */
+const A_SHARE = new RegExp(`(?<![\\p{L}\\p{N}.,])(\\d{1,2}(?:[.,]\\d+)?)\\s?(?:${PERCENT})(?!\\p{Script=Latin})`, 'giu')
+/** The line of the map about a number that is in percent, or what the map says of it, as it is kept. */
+const IN_PERCENT = new RegExp(`^- ([\\w-]+) \\(in (?:${PERCENT})[,)]|"unit":"(?:${PERCENT})"`, 'iu')
+/** `1.0` and `.78`, and no part of a day. */
+const A_NUMBER = /(?<![\p{L}\p{N}_.-])\d*\.?\d+(?![\p{L}\p{N}_-]|\.\d)/gu
+/**
+ * "In which months did less than 78 percent leave on time?" came back with all twelve months, and 78 stood nowhere (#2481). 0.78 says the same of a column, and "10 % more than" is 1.1. A number of the
+ * company that is in percent is 78 and not 0.78, so one that is held against 0.78 takes every line or none.
+ */
+function shareLeftOut(question: string, query: string, lines: readonly string[]): string | null {
+  const numbers = [...query.matchAll(A_NUMBER)].map(([one]) => Number(one))
+  const isThere = (wanted: number): boolean => numbers.some((one) => Math.abs(one - wanted) < 1e-9)
+  const known = digitsIn(lines.join('\n'))
+  const isInPercent = lines.some((line) => IN_PERCENT.test(line))
+  for (const [said, written] of question.matchAll(A_SHARE)) {
+    const share = Number(written!.replace(',', '.'))
+    if (share === 0 || known.has(String(share)) || [share, 100 - share, 100 + share].some(isThere)) continue
+    if (isInPercent || ![share / 100, 1 - share / 100, 1 + share / 100].some(isThere)) return said
+  }
+  return null
+}
+
+const TOO_LATE = /(?<!\p{L})(?:too late|late|delayed|behind time|unpünktlich\p{L}*|zu spät|verspätet\p{L}*|en retard|trop tard|con retraso|tarde|in ritardo|atrasad\p{L}*|com atraso)(?!\p{L})|遅れ|遅延|늦|지연|迟|晚|延误|देर|متأخر/iu
+const ON_TIME = /(?<!\p{L})(?:on[ _-]time|punctual\p{L}*|pünktlich\p{L}*|rechtzeitig\p{L}*|à temps|à l['’]heure|a tiempo|puntual\p{L}*|in tempo|no prazo)(?!\p{L})|期日どおり|定刻|제때|정시|准时|按时/iu
+/**
+ * "How many of a hundred left too late?" was answered with the 80 that left on time (#2481): the number of the company is the other part of the whole. `said`: the word of the question, `name`: the number, when
+ * its line names it. Null: query takes the rest already, or the number counts what is late.
+ */
+export function restAsked(question: string, query: string, lines: readonly string[]): { said: string; name: string | null } | null {
+  const said = TOO_LATE.exec(question)?.[0]
+  if (said === undefined || /(?<![\d.])100(?:\.0+)?\s*-/.test(query) || ON_TIME.test(question)) return null
+  const line = lines.find((one) => IN_PERCENT.test(one) && ON_TIME.test(one) && !TOO_LATE.test(one))
+  return line === undefined ? null : { said, name: IN_PERCENT.exec(line)?.[1] ?? null }
+}
+
 /** What the question says and the query does not, as it was said. `lines`: what the map says of the numbers of the company that the query uses, `days`: the days that the words of a time in it stand for. Null: nothing. */
-export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'month' } | { said: string; is: 'country'; code: string } | null {
+export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'share' | 'month' } | { said: string; is: 'country'; code: string } | null {
   const question = plainDigits(asked).replace(/\s+/g, ' ')
   const written = digitsIn([query, ...lines].join('\n'))
   for (const [is, pattern] of [['code', A_CODE], ['number', A_LONG_NUMBER]] as const) {
@@ -55,14 +104,16 @@ export function notWritten(asked: string, query: string, lines: readonly string[
   // the days of a query can be worked out already: `during('2026-07-05 to 2026-12-31')` are the last 180 days
   const days = [today, ...(query.match(/\d{4}-\d\d-\d\d/g) ?? [])].map(dayOf).filter(Number.isFinite)
   const spans = days.flatMap((one, at) => days.slice(at + 1).map((other) => Math.abs(one - other)))
-  for (const [said, count, ...units] of question.matchAll(A_SPAN)) {
+  for (const [said, count, ...units] of SPANS.flatMap((span) => [...question.matchAll(span)])) {
     const many = /\d/.test(count!) ? Number(count) : IN_WORDS.findIndex((words) => words.includes(count!.toLowerCase())) + 2
     const { days: [least, most], each } = UNITS[units.findIndex((unit) => unit !== undefined)]!
-    // "in each of the three years" has each year written by itself
-    const isWritten = many < 2 || written.has(String(many)) || (least === most && written.has(String(many * least))) || (least === 365 && written.has(String(many * 12))) || new Set(each && query.match(each)).size >= many
+    // three months are 84 to 93 days. "In each of the three years" has each year written by itself
+    const isWritten = many < 2 || written.has(String(many)) || [...written].some((one) => Number(one) >= many * least && Number(one) <= many * most) || (least === 365 && written.has(String(many * 12))) || new Set(each && query.match(each)).size >= many
       || spans.some((span) => span >= many * least - 1 && span <= many * most + 1)
     if (!isWritten) return { said, is: 'span' }
   }
+  const share = shareLeftOut(question, query, lines)
+  if (share !== null) return { said: share, is: 'share' }
   const country = countriesIn(asked).find(({ code }) => !hasCountry(code, query, lines))
   if (country) return { said: country.name, is: 'country', code: country.code }
   const month = monthLeftOut(asked, query, daysOfQuery)

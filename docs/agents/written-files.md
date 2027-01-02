@@ -152,6 +152,10 @@ A file belongs to its case, with the name of the step and the ending of its kind
 
 So a yes to a file holds for exactly this file. The input of an action names it by its number, the page of the approval shows the input, and an approval counts only for [the input that a person has seen](approvals.md). Whoever changes the letter afterwards has a new version with another number, and that one needs a yes of its own.
 
+### The mark of an AI
+
+When a text of an agent stands in the file, its properties say so, for programs: [A program can see that an agent wrote it](written-by-ai.md). Nothing of it is seen in the text, and a table of numbers has none.
+
 ### When no file is written
 
 | Code | Why |
@@ -409,7 +413,7 @@ Places can stand in the texts and tables of the slides and in the notes for the 
 
 ### A text that somebody writes freely
 
-A model knows nothing of Word. It writes Markdown, and seldom as its rules want it. So a free text is read as it was meant, in `{{free letter}}` of a template, in the tool **Write a file** of an agent, and in a page of HTML:
+A model knows nothing of Word. It writes Markdown, and seldom as its rules want it. So a free text is read as it was meant, in `{{free letter}}` of a template, in the tool **Write a file** of an agent, and in a page of HTML. The same holds for what an agent says in the Console, in Studio and in the [window for visitors](public-agents.md):
 
 | What somebody writes | What stands in the file |
 | --- | --- |

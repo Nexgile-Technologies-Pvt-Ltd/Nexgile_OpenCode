@@ -37,6 +37,24 @@ describe('HAVING where nothing is grouped', () => {
   })
 })
 
+describe('the largest one of a single line', () => {
+  const refused = (query: string, overLines?: number): string => { const found = checkQuestion(query, ALL, { today: '2026-12-31', limit: 500, ...(overLines && { overLines }) }); return found.ok ? 'asked' : found.problems.map(({ code, message }) => `${code}: ${message}`).join('\n') }
+  test('is the sum of everything, so it is refused with the way to the largest one', () => {
+    for (const query of ['SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1', "SELECT claims_per_thousand WHERE during('2026') ORDER BY 1 DESC LIMIT 1"]) expect([query, refused(query)]).toEqual([query, expect.stringContaining('without GROUP BY there is only one')])
+    // the way is told where somebody may go it
+    const WAY = 'SELECT max(turnover) FROM (SELECT order_no, turnover FROM order GROUP BY order_no), with the WHERE inside.'
+    expect([refused('SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1', 500).includes(WAY), refused('SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1').includes('SELECT max(')]).toEqual([true, false])
+    expect(said('select sum(net_amount) from order order by sum(net_amount) desc limit 1')).toEqual([expect.stringContaining('without GROUP BY there is only one, with the number of all rows together')])
+  })
+  test('an order that chooses nothing is no mistake, and the smallest one is refused as the largest one is', () => {
+    for (const query of ['SELECT turnover FROM order ORDER BY 1', 'SELECT count(*) AS n FROM order ORDER BY n LIMIT 7']) expect([query, refused(query)]).toEqual([query, 'asked'])
+    expect(refused('SELECT turnover FROM order ORDER BY turnover LIMIT 1')).toContain('without GROUP BY there is only one')
+  })
+  test('with lines to choose from it is as it was', () => {
+    for (const query of ['select region, turnover from order group by region order by turnover desc limit 1', 'select order_day, net_amount from order order by net_amount desc limit 1', 'select turnover from order limit 1']) expect([query, said(query)]).toEqual([query, []])
+  })
+})
+
 describe('a time that stands only where rows are looked for', () => {
   const always = starting(COUNTED_ALWAYS)
   test('is said, because the number beside it is then of all days', () => {

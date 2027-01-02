@@ -28,6 +28,7 @@ import { agreementOf, FINGERPRINT_VERSION } from './fingerprint.ts'
 import { groupsOf, isNearCopy, type SimilarPair } from './groups.ts'
 import { copiesOn } from './switch.ts'
 import { sourcesDue } from '../version-texts.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** The closest pairs of a place that its groups are made of. */
 export const PAIRS_READ = 5_000
@@ -97,7 +98,7 @@ async function membersOf(tx: OrgTx, fileIds: readonly string[]): Promise<Map<str
   return new Map(rows.map((r) => [r.id, { ...r, sizeBytes: Number(r.sizeBytes), replacedBy: replacements.get(r.id) ?? null }]))
 }
 
-const newestFirst = (a: Member, b: Member) => b.changedAt.getTime() - a.changedAt.getTime() || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+const newestFirst = (a: Member, b: Member) => b.changedAt.getTime() - a.changedAt.getTime() || compareNames(a.name, b.name) || a.id.localeCompare(b.id)
 
 /** The members in the order they are shown, and when a person said that the first one counts (null: nobody did). */
 export function orderMembers(members: readonly Member[]): { files: Member[]; counting: number; decidedAt: Date | null } {

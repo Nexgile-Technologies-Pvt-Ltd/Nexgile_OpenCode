@@ -304,7 +304,7 @@ Never because an answer is bad: the [tests](test-report.md) are for that. When a
 
 **Within a step** the change happens at the beginning of a call of a model, and never in the middle of an answer. The next call of the same step begins at the top of the list again. When nobody can step in, the step [waits](agent-step.md#a-model-that-is-away) as it does with one model.
 
-**Who answered and why** stands in the story of the run, in its [traces](telemetry.md#traces) (`nexgile.model.passed_over`) and in the event `model.called` of the [record](record.md), with the models before it, the reason of each one and since when it has not answered. The page **Runs** shows cost and calls by model. When a model has been away for five minutes, the operators get an entry (`model.away`), which says who does its work.
+**Who answered and why** stands in the story of the run, in its [traces](telemetry.md#traces) (`nexgile.model.passed_over`) and in the event `model.called` of the [record](record.md), with the models before it, the reason of each one and since when it has not answered. The page **Runs** shows cost and calls by model. When a model has been away for five minutes, the operators get an entry (`model.away`), which says who does its work. It goes away by itself when the model answers again.
 
 **The names in the settings.** `next` holds at most nine models, and no two of them on the same connection with the same name. They get the `thinking`, `temperature` and `topP` of the first one. Where `main` has a `next`, the role `reserve` is not asked any more. A package cannot make the list longer: it names roles, and the list stands in the settings of the area. An administrator can change it [in the Console](#the-page-models), and a run goes on with the settings that it began with.
 
@@ -318,6 +318,7 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - **Choose a model** beside them has the first models of the [catalogue](#choose-a-model), and the way to all of them. A model that is in use and ends soon stands above the roles, with the days that are left.
+- **Which model answers** behind a name stands below it, as its maker calls it: since when, which one it was before, and [whether another one can come there](#another-model-behind-the-same-name) without a change here.
 - **How long the models take** stands below the roles, for each model and each day ([what is measured](#how-long-a-model-takes)).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
@@ -520,6 +521,35 @@ Vendors switch models off on a day that they say months before. From then on the
 - **"Works at least until"** is a promise of the vendor and no end. The catalogue shows it, and nobody is warned.
 - **Another model needs its tests first:** [whose tests have to run again](#whose-tests-have-to-run-again).
 
+### Another model behind the same name
+
+Nobody here has changed a setting, and still another model answers: its maker has put a newer one behind the name, or the cloud has put another version behind a deployment. The answers can be different from one hour to the next, and the tests of your releases say nothing about it.
+
+**Each answer says which model wrote it**, and the record of the run has that name (`version`). The Runtime compares it with the one that answered before. When it is another one:
+
+- **The operators get an entry** (`model.other_version`) on the page Problems: the name in the settings, since when, what answered before and what answers now, and which active releases ran their tests with the one before. It goes away by itself when no role has the name any more. Whoever wants to hear of it by email or in a chat makes [an alert](alerts.md) of the kind `model_changed`.
+- **The page “Models”** shows it below the name, for a role and for its models for easy and hard requests. Below the role stands **Used by**, and there [the tests have to run again](#whose-tests-have-to-run-again).
+- **The page “Quality”** marks the day in the chart. When the work of an agent became worse since then, [the warning](quality.md#when-the-model-changes-by-itself) names the model and no release.
+- **Nothing stops.** What is active goes on working with the model that answers now.
+
+While a maker changes over, two versions can answer in turns for some hours. Then it is told once, and the page names both. A server that gives every answer another name tells nothing with it: no more than six new ones a day are kept for a model. A server that only says the name that was asked for, as most programs in your own network do, says nothing either, and nobody can see a change there. In the table `model_versions` stand the names and the times, and no word of a case. They are deleted 400 days after the last answer.
+
+#### Which names move on
+
+Beside a name that can move on, the page says so. Where the maker has a name that always means the model that answers now, **Use …** puts it into the list, and it holds when you save. The price, the limits and the tests of your releases go on counting: a report that was made under the short name says which version it was. A name that stays can [end earlier](#when-a-model-ends) than the short one, so look at its day.
+
+What the makers write themselves (read on 2 January 2027):
+
+| Maker | Names that move on | Names that stay |
+| --- | --- | --- |
+| OpenAI | A name without a day, such as `chat-latest`, which was moved six times from May to November 2026 ([changelog](https://developers.openai.com/api/docs/changelog.md)) | A snapshot, with its day at the end ([models](https://developers.openai.com/api/docs/models/gpt-5.4)) |
+| Azure | A deployment whose “Version update policy” (`versionUpgradeOption`) is not `NoAutoUpgrade`: it goes to the next version when that becomes the default, or when its own ends ([deployments](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models)) | There is no such name. Choose the policy at the deployment |
+| Anthropic | The short names of the models 4.5, such as `claude-sonnet-4-5` ([names](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md)) | Every other name, and those with a day |
+| Google (Gemini) | A name that ends in `-latest` ([models](https://ai.google.dev/gemini-api/docs/models)) | A stable name, as a rule |
+| Mistral | `…-latest`, and a name with only its first number ([models](https://docs.mistral.ai/inference/model-lifecycle.md)) | A name with both numbers |
+
+The Runtime asks none of these pages. It goes by what a model calls itself in its answers, so it says that a name can move on only after the first answer, or at once when it ends in `latest`.
+
 ### The test of a model
 
 A model steps in only when its last test was good. What counts for that is one small question, "Call the tool “note” with the word “ready”", with the connection, the key and the values that the model has in its role. No word of a case and nothing of a package is in it, and it costs what a few hundred tokens cost.
@@ -566,7 +596,7 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 
 ### Whose tests have to run again
 
-A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. So they do when the role has a [cheaper model for easy requests](#easy-requests-go-to-a-cheaper-model) that was not in these tests: until then it answers nothing. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
+A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. So they do when [another model answers behind the same name](#another-model-behind-the-same-name) than in the tests. So they do when the role has a [cheaper model for easy requests](#easy-requests-go-to-a-cheaper-model) that was not in these tests: until then it answers nothing. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
 
 An operator or an administrator starts them there with **Run the tests again**:
 

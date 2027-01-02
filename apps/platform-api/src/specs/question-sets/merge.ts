@@ -12,6 +12,7 @@ import { QUESTION_SET_LIMITS, type AnswerVerdict, type AskState, type MergedQues
 import { givenOf } from './answers.ts'
 import { comparable, sha256Hex, type Said } from './same.ts'
 import { mayAnswer, WHO_KNOWS } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface AnswerRow extends Said {
   key: string
@@ -204,4 +205,4 @@ export function mergedJson(m: Merged): MergedQuestion {
 /** The requirements documents of the project that a requirement can be suggested in. */
 export const requirementDocuments = (tx: OrgTx, projectId: string) => tx.named('specs.question_answers.documents')<{ id: string; title: string; specSlug: string | null }>`
   select d.id, case when s.title is null or s.title = d.title then d.title else left(s.title || ': ' || d.title, 4000) end as title, s.slug as "specSlug" from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'requirements' and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) order by s.updated_at desc nulls last, d.title, d.id limit 1000`
+  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'requirements' and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) order by s.updated_at desc nulls last, ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit 1000`

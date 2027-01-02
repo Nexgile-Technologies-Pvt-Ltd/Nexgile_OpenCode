@@ -175,8 +175,9 @@ describe('with other models', () => {
   })
 })
 
-test('the operators hear of a line that lasts, once in an hour', async () => {
-  const { client, notices, passes } = await withLine(90)
+test('the operators hear of a line that lasts, once in an hour, and read no more of it when nobody waits', async () => {
+  const over: string[][] = []
+  const { client, notices, passes } = await withLine(90, { main }, { isOver: async (_area, all) => void over.push(all.map(({ code }) => code)) })
   const comes = () => client.comesBackIn!(inArea({ runId: 'run-9' }))
   for (let minute = 0; minute < 12; minute++) {
     vendors.plan(TAKEN, tooMany(90))
@@ -187,6 +188,11 @@ test('the operators hear of a line that lasts, once in an hour', async () => {
   }
   expect(notices.map(({ code, about }) => [code, about])).toEqual([['takes_turns', { connection: 'anthropic', model: 'made-up-main' }]])
   expect(notices[0]!.message).toMatch(/^The account of the connection "anthropic" takes about \d+ questions in a minute to the model "made-up-main", and more come\. Since 2027-/)
+  // the last answer came while others were in the line, so it is still so
+  expect(over.at(-1)).not.toContain('takes_turns')
+  await passes(30 * MINUTE)
+  expect((await client.call(inArea({ runId: 'run-2' }))).kind).toBe('answer')
+  expect(over.at(-1)).toContain('takes_turns')
 })
 
 test('where the clock of the work is not that of the maker, it waits until it has its answer', async () => {

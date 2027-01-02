@@ -5,6 +5,7 @@
 import type { SkillCategoryName, SkillSummary, SkillUseList, SkillUseMonth, SkillUseRow } from '@nexgile/platform-client'
 import { holdsWords } from '../../shell/find-words'
 import { isLibraryCopy } from './skills-model'
+import { compareNames } from '../by-name'
 
 export const SKILL_AREAS = ['requirements', 'design', 'work_items', 'tests', 'feedback', 'knowledge', 'old_systems', 'coding_agents', 'general'] as const
 export type SkillArea = (typeof SKILL_AREAS)[number]
@@ -91,7 +92,7 @@ export function usedMost(uses: SkillUseList, count = 3): { month: string; isNow:
     const items = uses.items
       .map((row) => ({ row, uses: row.uses.at(-back) ?? 0 }))
       .filter(({ row, uses }) => uses > 0 && !row.skill.deleted)
-      .sort((a, b) => b.uses - a.uses || (a.row.skill.title ?? '').localeCompare(b.row.skill.title ?? '', 'en'))
+      .sort((a, b) => b.uses - a.uses || compareNames(a.row.skill.title, b.row.skill.title))
       .slice(0, count)
     if (items.length > 0) return { month: uses.months.at(-back)!, isNow: back === 1, items }
   }
@@ -117,7 +118,7 @@ export interface SkillGroup {
 }
 
 export function shownSkills(items: readonly SkillSummary[], { words, order, only }: SkillsShown, uses: UseOf | null): SkillGroup[] {
-  const byName = (a: SkillSummary, b: SkillSummary) => a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : 1)
+  const byName = (a: SkillSummary, b: SkillSummary) => compareNames(a.title, b.title) || (a.name < b.name ? -1 : 1)
   const byUse = (a: SkillSummary, b: SkillSummary) => usedNow(uses?.get(b.id)) - usedNow(uses?.get(a.id)) || usedInYear(uses?.get(b.id)) - usedInYear(uses?.get(a.id)) || byName(a, b)
   const by: Record<SkillOrder, (a: SkillSummary, b: SkillSummary) => number> = {
     area: byUse,

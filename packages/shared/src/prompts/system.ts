@@ -7,7 +7,7 @@ import { CO_AUTHOR_TRAILER, formatPreferencesForPrompt, getCoAuthorPreference } 
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
+import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, getTerminalCommandTimeoutSeconds, isBrowserToolAvailable } from '../config/storage.ts';
 import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { computerUsePlace, isComputerUseOffered } from '../computer-use/settings.ts';
@@ -657,6 +657,7 @@ export function getSystemPrompt(
     version: os.version(),
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
+    commandSeconds: getTerminalCommandTimeoutSeconds(),
     ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024, cloudMachine: workspaceMachine(), ownSystem: ownSystem() ?? undefined } : {}),
     // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
     ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),

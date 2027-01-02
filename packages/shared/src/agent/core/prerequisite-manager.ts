@@ -14,6 +14,7 @@ import { parseBash } from '../bash-parse.ts';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, resolve, join } from 'node:path';
 import { expandPath } from './path-processor.ts';
+import type { SeenSettings } from './seen-settings.ts';
 import { getBrowserToolEnabled } from '../../config/storage.ts';
 import { CONFIG_DIR } from '../../config/paths.ts';
 
@@ -44,6 +45,8 @@ export interface PrerequisiteManagerConfig {
    * (the one that tries a change out) could never read the guide and would get no page at all.
    */
   browserGuideInInstructions?: () => boolean;
+  /** Hears of each file that is read. */
+  settings?: SeenSettings;
   onDebug?: (message: string) => void;
 }
 
@@ -323,12 +326,15 @@ export class PrerequisiteManager {
   private readFiles: Set<string> = new Set();
   private rejectionCounts: Map<string, number> = new Map();
   private pendingSkillPaths: Set<string> = new Set();
+  /** What the session last saw of the lists that people change too. */
+  readonly settings?: SeenSettings;
   private workspaceRootPath: string;
   private browserGuideInInstructions?: () => boolean;
   private onDebug?: (message: string) => void;
 
   constructor(config: PrerequisiteManagerConfig) {
     this.workspaceRootPath = config.workspaceRootPath;
+    this.settings = config.settings;
     this.browserGuideInInstructions = config.browserGuideInInstructions;
     this.onDebug = config.onDebug;
   }
@@ -443,6 +449,7 @@ export class PrerequisiteManager {
   /** Add a file to the read set and clear its skill prerequisite. */
   private markRead(path: string, via: 'Read' | 'Bash'): void {
     this.readFiles.add(path);
+    this.settings?.noteRead(path);
     // The same file by its real place: a cloud runner's ~/.nexgile-opencode is a link to its config folder
     const real = realPath(path);
     if (real !== path) {
@@ -466,6 +473,7 @@ export class PrerequisiteManager {
     this.readFiles.clear();
     this.rejectionCounts.clear();
     this.pendingSkillPaths.clear();
+    this.settings?.forget();
     this.onDebug?.(`Prerequisite: reset read state (cleared ${count} reads, ${skillCount} skill prerequisites)`);
   }
 

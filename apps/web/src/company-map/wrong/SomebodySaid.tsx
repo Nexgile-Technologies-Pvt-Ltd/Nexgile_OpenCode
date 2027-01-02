@@ -150,7 +150,7 @@ function One({ client, org: { orgId, slug }, wrong, isWanted, mayWrite, onDecide
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">{voices.slice(0, 5).map((voice) => <Voice key={voice.id} voice={voice} />)}</ul>
       {people > 5 && <p className="text-label-sm text-secondary" data-wrong-people={people}>{t('companyMap.wrong.card.people', { count: people, number: formatNumber(people) })}</p>}
       {differs && <p className="text-label-sm font-medium" data-wrong-differs="">{t('companyMap.wrong.card.differs')}</p>}
-      <p className="text-label-sm text-secondary wrap-anywhere" data-wrong-of="">{t('companyMap.wrong.card.question')} <bdi>{question}</bdi></p>
+      <p id={`wrong-${id}`} className="text-label-sm text-secondary wrap-anywhere" data-wrong-of="">{t('companyMap.wrong.card.question')} <bdi>{question}</bdi></p>
       <div ref={told} tabIndex={-1} role="status" className="rounded-sm text-label wrap-anywhere outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-wrong-told="">
         {state === 'looking' ? <><LoaderCircle aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom text-accent motion-safe:animate-spin" />{triesAgainAt === null ? t('companyMap.wrong.card.looking') : t('companyMap.wrong.card.triesAgain', { time: formatDateTime(triesAgainAt) })}</>
           : state === 'found' ? null : t(`companyMap.wrong.card.state.${state}`)}
@@ -159,7 +159,7 @@ function One({ client, org: { orgId, slug }, wrong, isWanted, mayWrite, onDecide
       {wrong.sentence !== null && change === null && <p dir="auto" className="text-label wrap-anywhere" data-wrong-sentence="">{wrong.sentence}</p>}
       {change && <Proposed client={client} orgId={orgId} change={change} sentence={wrong.sentence} />}
       {error !== null && <div data-refused=""><RequestError problem={wrongProblem(error)} /></div>}
-      <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+      <div role="group" aria-labelledby={`wrong-${id}`} className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
         {may.propose && <PrimaryButton className="max-sm:min-h-11" disabled={busy} onClick={look} data-wrong-look="">{t('companyMap.wrong.card.look')}</PrimaryButton>}
         {(state === 'in_map' || state === 'better') && first && <ShellLink href={state === 'in_map' ? proposalPath(slug, first) : entryPath(slug, first)} className={`${LINK} text-label max-sm:inline-flex max-sm:min-h-11 max-sm:items-center`} data-wrong-entry="">{t('companyMap.wrong.card.look')}</ShellLink>}
         {may.refuse && <SecondaryButton className="max-sm:min-h-11" disabled={busy} onClick={() => act('refuse')} data-wrong-no="">{t('companyMap.wrong.card.no')}</SecondaryButton>}

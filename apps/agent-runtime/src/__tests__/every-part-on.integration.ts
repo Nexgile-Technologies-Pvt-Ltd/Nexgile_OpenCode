@@ -48,7 +48,7 @@ test('with no model, no box and no other service the program is ready, and the p
   expect(await isReady(program)).toBe(200)
   expect(await missing(program, olga)).toEqual({
     computers: ['computer_box?'], files: ['office?'], knowledge: ['model?', 'browser_box?'], knowledge_facts: ['model'], memory: ['model?'], organization_rules: ['model?'], quality: ['model?'], run_questions: ['model'],
-    sealed_box: ['box?'], web: ['browser_box?'], workbench: ['workbench_box'],
+    sealed_box: ['box?'], translations: ['model'], web: ['browser_box?'], workbench: ['workbench_box'],
   })
   expect(t.lines.filter(({ level }) => level === 'error')).toEqual([])
 })

@@ -47,6 +47,7 @@ static class Host
                 case "signed-in": Console.Out.WriteLine(Starter.SessionOf(args[1]) >= 0 ? "yes" : "no"); return 0;
                 case "give": Give(args[2], SidOf(args[1]), FileSystemRights.FullControl); return 0;
                 case "lock": MustKeepRights(args[1]); Give(args[1], null, FileSystemRights.Read); return 0;
+                case "lock-file": LockFile(args[1]); return 0;
                 case "share": Give(args[1], new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute); return 0;
                 case "network": Network(args[1], args[2] == "on" ? args[3] : null); return 0;
                 case "remove-account": RemoveAccount(args[1]); return 0;
@@ -279,12 +280,23 @@ static class Host
         if (format != "NTFS" && format != "ReFS") throw new Exception("The disk of " + folder + " has " + format + ", which keeps no rights of files. The folder has to be on one with NTFS or ReFS.");
     }
 
+    static readonly WellKnownSidType[] Administrators = { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid };
+
+    static void LockFile(string file)
+    {
+        FileSecurity security = new FileSecurity();
+        security.SetAccessRuleProtection(true, false);
+        foreach (WellKnownSidType type in Administrators)
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(type, null), FileSystemRights.FullControl, AccessControlType.Allow));
+        File.SetAccessControl(file, security);
+    }
+
     static void Give(string folder, SecurityIdentifier who, FileSystemRights rights)
     {
         InheritanceFlags below = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         DirectorySecurity security = new DirectorySecurity();
         security.SetAccessRuleProtection(true, false);
-        foreach (WellKnownSidType type in new WellKnownSidType[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
+        foreach (WellKnownSidType type in Administrators)
             security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(type, null), FileSystemRights.FullControl, below, PropagationFlags.None, AccessControlType.Allow));
         // whoever looks for where a path leads asks each folder above it, and may not list what is in it
         if (who == null) security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAttributes | FileSystemRights.Traverse, InheritanceFlags.None, PropagationFlags.None, AccessControlType.Allow));

@@ -60,6 +60,7 @@ import {
   type HeadingSourceRow,
   type ItemRow,
 } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export const FOLDERS_FLAG = 'specs.folders'
 
@@ -86,7 +87,7 @@ export async function progressOf(tx: OrgTx, projectId: string): Promise<Map<stri
 /** The product, steering and system design documents of the project, by title. */
 export async function contentsDocuments(tx: OrgTx, projectId: string) {
   const rows = await readProjectDocuments(tx, projectId)
-  return rows.map((d) => ({ ...d, updatedAt: d.updatedAt.toISOString() })).sort((a, b) => a.title.localeCompare(b.title, 'en') || (a.id < b.id ? -1 : 1))
+  return rows.map((d) => ({ ...d, updatedAt: d.updatedAt.toISOString() })).sort((a, b) => compareNames(a.title, b.title) || (a.id < b.id ? -1 : 1))
 }
 
 export type SpecWithProgress = SpecView & { workItems: { total: number; done: number }; finished: boolean }

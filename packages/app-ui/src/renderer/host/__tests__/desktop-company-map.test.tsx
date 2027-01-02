@@ -45,8 +45,8 @@ describe('the card of a question', () => {
   })
 
   it.each([
-    ['one of several meanings', { answer: { ...ANSWER, result: 'which', card: null, which: { question: 'Active how?', options: ['bought lately', 'signed in lately'] } } }, ['Active how?', 'bought lately', 'signed in lately']],
-    ['none, with what fits', { answer: { ...ANSWER, result: 'none', card: null, reasons: [{ why: 'meaning', of: 'active' }], closest: [{ kind: 'term', text: 'net revenue', connection: 'c' }] } }, ['There is no answer to this here.', 'Nobody has said what “active” means here.', 'net revenue', 'This question has no number here.']],
+    ['one of several meanings', { answer: { ...ANSWER, result: 'which', card: null, which: { question: 'Active how?', options: ['bought lately', 'signed in lately'] } } }, ['Active how?', 'bought lately', 'signed in lately', 'data-asked-said="">Active how? You can choose: bought lately or signed in lately.']],
+    ['none, with what fits', { answer: { ...ANSWER, result: 'none', card: null, reasons: [{ why: 'meaning', of: 'active' }], closest: [{ kind: 'term', text: 'net revenue', connection: 'c' }] } }, ['There is no answer to this here.', 'Nobody has said what “active” means here.', 'net revenue', 'data-asked-said="">There is no answer to this here. Nobody has said what “active” means here.']],
     ['a source that is away', { answer: { ...ANSWER, result: 'no', card: null, no: { why: 'away', message: 'ECONNREFUSED 10.0.0.1', source: 'ERP' } } }, ['“ERP” does not answer now.', 'data-try-again']],
     ['stopped', { stopped: true }, ['You stopped this question.', 'data-try-again']],
     ['refused by a rule', { refused: { ruled: 'refused', rules: ['Names'], contact: 'Olivia' } }, ['The rule “Names” does not let this go to a model', 'Whom to ask: Olivia']],

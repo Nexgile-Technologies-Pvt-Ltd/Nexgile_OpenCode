@@ -4,7 +4,7 @@
  */
 import { type AskedExpr, checkQuestion, type CheckedQuestion, parseQuery } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { allOf } from '@nexgile/agent-spec/meanings'
+import { allOf, partsOf as allParts } from '@nexgile/agent-spec/meanings'
 import { neverLeftOut, neverThere as sayNeverThere, noLineFor } from '@nexgile/shared/databases/answer-notes'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -26,6 +26,21 @@ function textOf(one: Expr, op: '==' | '!=', ids: ReadonlyMap<string, string>): C
   return { object: ids.get(table) ?? table, field, text: text.value }
 }
 const idsIn = ({ tables, chosen = [] }: CheckedQuestion): Map<string, string> => new Map([...tables, ...chosen.flatMap((one) => one.tables)].map(({ as, id }) => [as, id]))
+
+const isDifference = (formula: Expr): boolean => [...allParts(formula)].some((one) => one.kind === 'math' && (one.op === '+' || one.op === '-'))
+/** What each row fulfils that a sum or a count of a formula goes through: `count(state == "open")`. */
+const insideOf = (formula: Expr): Expr[] => [...allParts(formula)].flatMap((one) => (one.kind === 'call' ? one.args[one.name === 'count' ? 0 : 1] ?? [] : []))
+/**
+ * The texts by which an approved number chooses its rows. They are the company's, and a source that writes its words in another way since makes the number 0 (../watch/words.ts). Of a difference nobody
+ * knows which side makes it 0.
+ */
+function comparedInNumbers(question: CheckedQuestion): Compared[] {
+  const formulas = question.columns.flatMap(({ from }) => ('formula' in from && !isDifference(from.formula) ? [from.formula] : []))
+  const parts = (question.across?.asked ?? []).flatMap(({ number }) => (number.values.some(({ formula }) => isDifference(formula)) ? [] : number.parts))
+  const conditions = [...formulas.flatMap(insideOf), ...parts.flatMap(({ calls, where }) => [...calls.flatMap(insideOf), ...(where ? [where] : [])])]
+  const ids = idsIn(question)
+  return conditions.flatMap(allOf).flatMap((one) => textOf(one, '==', ids) ?? [])
+}
 
 /** The texts of which a row has to have one exactly. One of several (`IN`, `OR`) can be missing without a loss. */
 function comparedIn(question: CheckedQuestion): Compared[] {
@@ -99,9 +114,12 @@ async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: st
   const found = await Promise.all(one.map(async ({ query }) => (await ask(query)).answer?.rows[0]?.[0]))
   return one.map(({ of, title, text, column }, n) => ({ column, isThere: Number(found[n] ?? NaN) !== 0, says: say(of, text, title) }))
 }
-/** For whoever reads the 0. */
-export const neverThere = async (env: DataEnv, asking: AskingMap, question: string, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<string[]> =>
-  (await notFound(env, asking, question, { textsIn: comparedIn, say: sayNeverThere, ask })).flatMap(({ isThere, says }) => (isThere ? [] : [says]))
+/** For whoever reads the 0. `inNumbers`: because of a condition of the company, which no other query of a model repairs. */
+export async function neverThere(env: DataEnv, asking: AskingMap, question: string, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<{ inQuery: string[]; inNumbers: string[] }> {
+  const look = async (textsIn: (question: CheckedQuestion) => Compared[]): Promise<string[]> => (await notFound(env, asking, question, { textsIn, say: sayNeverThere, ask })).flatMap(({ isThere, says }) => (isThere ? [] : [says]))
+  const inQuery = await look(comparedIn)
+  return { inQuery, inNumbers: inQuery.length > 0 ? [] : await look(comparedInNumbers) }
+}
 
 /**
  * "Without the cancelled orders", asked as `status <> 'cancelled'` of a source that writes the word in Arabic: nothing is left out, the cancelled ones are in the number, and it looks right. Only what

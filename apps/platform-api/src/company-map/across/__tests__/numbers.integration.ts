@@ -122,6 +122,16 @@ describe('an answer', () => {
     const within = (region: string) => (n: number, month: number) => regionOf(n) === region && month >= 3 && month <= 6
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, regions.map((region) => { const calls = callsOf(within(region)); return [region, String(calls), euros(centsOf(within(region))), perHundred(calls, invoicesOf(within(region)))] })])
   })
+  test('by the days of the week, the months and the quarters of every year, each number by its own day and with the rate of its own month', async () => {
+    const part = { weekday: (month: number) => new Date(`${day(month)}T00:00:00Z`).getUTCDay() || 7, month: (month: number) => month, quarter: (month: number) => Math.ceil(month / 3), day: () => 15 }
+    for (const [by, of] of Object.entries(part)) {
+      const asked = await a.ask(`SELECT ${by}() AS by_time, calls, turnover, abroad GROUP BY 1`)
+      // in ten-thousandths of a cent, so that nothing is rounded before the end
+      const abroad = (at: number) => SALES.filter(({ month }) => of(month) === at).reduce((sum, { cents, currency, month }) => sum + cents * (currency === 'USD' ? rateOf(month) : 10_000), 0)
+      const all = [...new Set(Array.from({ length: 12 }, (_, at) => of(at + 1)))].sort((one, other) => one - other)
+      expect([by, asked.question.message, asked.answer?.rows]).toEqual([by, null, all.map((at) => [String(at), String(callsOf((_, month) => of(month) === at)), euros(centsOf((_, month) => of(month) === at)), expect.stringMatching(new RegExp(`^${shown(abroad(at) / 1e6, 2).replace('.', '\\.')}0?$`))])])
+    }
+  })
   test('with a condition that only the other source knows, without a split', async () => {
     const north = (n: number) => regionOf(n) === 'North'
     const asked = await a.ask('SELECT turnover_north, north_per_call')

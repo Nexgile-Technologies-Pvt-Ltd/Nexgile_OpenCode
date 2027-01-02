@@ -88,7 +88,7 @@ function usePageLease(workspaceId: string, page: LoadedPage | null): { lease: Pa
       .createPageLease(workspaceId, slug)
       .then(result => {
         if (stale) {
-          void window.electronAPI.releasePageLease(workspaceId, result.lease.leaseId)
+          void window.electronAPI.releasePageLease(workspaceId, result.lease.leaseId).catch(() => { /* it runs out by itself */ })
           return
         }
         held = result.lease.leaseId
@@ -97,7 +97,7 @@ function usePageLease(workspaceId: string, page: LoadedPage | null): { lease: Pa
       .catch(() => { if (!stale) setState('failed') })
     return () => {
       stale = true
-      if (held) void window.electronAPI.releasePageLease(workspaceId, held)
+      if (held) void window.electronAPI.releasePageLease(workspaceId, held).catch(() => { /* it runs out by itself */ })
     }
   }, [workspaceId, slug, digest])
   return state

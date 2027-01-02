@@ -7,6 +7,8 @@ import { resolveBackendRuntimePaths } from '@nexgile/shared/agent/backend/intern
 
 // Keep this test independent of image/native-service initialization.
 mock.module('@nexgile/server-core/services', () => ({ ensureDecodableImage: async (value: unknown) => value }))
+// what opens an address asks with a window of Electron, and there is none here
+mock.module('electron', () => ({ dialog: {}, shell: {} }))
 const { createElectronPlatform } = await import('../platform')
 
 describe('Electron backend runtime location', () => {

@@ -127,7 +127,8 @@ Linux exists for x86-64 only: the arm64 image has none of this, and `docker` say
 | `/usr/share/doc/nexgile/docker` | the licences and notices, and for Linux (GPL-2.0) the changes, the settings and where the source is |
 
 `engine/linux` holds the settings and the changes to Linux, each with its reason and what was measured. Two of them are
-repairs of User-mode Linux itself (`0005`); `engine/memory-test.c` shows what goes wrong without them.
+repairs of User-mode Linux itself (`0005`); `engine/memory-test.c` shows what goes wrong without them. Two make each system
+call and page fault cheaper (`0001`, `0006`): a database starts in a container within seconds because of them.
 
 **A new version.** Docker's packages: the versions and SHA-256 values are in
 `https://download.docker.com/linux/debian/dists/trixie/stable/binary-amd64/Packages`, which the signed `InRelease` beside it

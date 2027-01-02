@@ -137,7 +137,7 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await page.keyboard.press('F5')
     await expect(editor.locator('.debug-top-stack-frame-line')).toHaveCount(0)
 
-    // The change, its tests in a terminal of the editor, and the commit
+    // The change, its tests in a terminal of the editor, and the commit. Node.js 24 colours also what goes to a file, when a terminal is there
     await editor.getByRole('tab', { name: /voucher\.js/ }).click()
     await editor.locator('.view-line', { hasText: 'const left' }).click()
     await page.keyboard.press('End')
@@ -146,7 +146,7 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await page.keyboard.press('Control+s')
     await command(page, 'Terminal: Create New Terminal')
     await expect(editor.locator('.terminal-wrapper .xterm').first()).toBeVisible()
-    await page.keyboard.type('node --test > /tmp/said.txt; cp /tmp/said.txt SAID.txt\n')
+    await page.keyboard.type('NO_COLOR=1 node --test > /tmp/said.txt; cp /tmp/said.txt SAID.txt\n')
     await expect.poll(() => inContainer(workspace.id, `cat ${copy}/SAID.txt 2> /dev/null || true`), { timeout: 60_000 }).toMatch(/pass 1\n/)
     await shot(page, '2-tests')
     await page.keyboard.type('rm SAID.txt\n')

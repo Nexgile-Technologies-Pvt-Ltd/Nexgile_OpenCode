@@ -10,6 +10,8 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
 import { asHtml, inAnswer, isText } from '../common.ts'
+import { DISCLOSURE } from '../disclosure.ts'
+import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
@@ -25,6 +27,7 @@ export interface Mail {
   from?: Somebody
   toRecipients?: Somebody[]
   ccRecipients?: Somebody[]
+  replyTo?: Somebody[]
   receivedDateTime?: string
   isRead?: boolean
   isDraft?: boolean
@@ -49,8 +52,18 @@ export const SHOWN = 'id,conversationId,subject,bodyPreview,from,toRecipients,cc
 const ATTACHED = 'id,name,contentType,size,isInline'
 /** Only programs see it: https://learn.microsoft.com/en-us/graph/api/resources/extended-properties-overview */
 const MARK = 'String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall'
+/** Graph refuses every name of a line that does not begin with x-. */
+const SAYS = `x-${DISCLOSURE.name.toLowerCase()}`
 
 export const mailsOf = (all: readonly Somebody[] | undefined): string[] => (all ?? []).flatMap(({ emailAddress }) => (isText(emailAddress?.address) ? [emailAddress.address] : []))
+
+/** What has to be asked for beside `SHOWN`, so that `proofOf` can say something. */
+export const PROOF = 'replyTo,internetMessageHeaders'
+/** Whether it comes from the address in it. Exchange keeps no lines of a mail that this mailbox has sent itself. */
+export function proofOf(mail: Mail, before: string | undefined): { sender: SenderIs | null; answersTo: string[] } {
+  const from = mail.from?.emailAddress?.address ?? ''
+  return { sender: senderOf({ head: mail.internetMessageHeaders, from, by: 'microsoft', before }), answersTo: answersElsewhere(mailsOf(mail.replyTo), from) }
+}
 
 export function shown(mail: Mail): JsonObject {
   const from = mail.from?.emailAddress
@@ -213,10 +226,10 @@ function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string,
 const MOST_FILES = 20
 /** With its page in it a mail can be longer than other answers. */
 export const MOST_PAGE = 40 * MB
-const readMail: AppFunction = async (parts) => {
+const readMail = (withSender: boolean): AppFunction => async (parts) => {
   const { input } = parts
   const box = boxOf(input)
-  const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
+  const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body${withSender ? `,${PROOF}` : ''}` } }, { ...box.values, mail: input.mail! }, { asFile: MOST_PAGE })) as unknown as Mail
   const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
   const only = textsIn(input.onlyFiles).map((name) => name.trim().toLowerCase())
   const wanted = files.filter(({ about }) => !about.isLink && input.withFiles !== false && (only.length === 0 || only.includes(about.name.toLowerCase())))
@@ -237,7 +250,9 @@ const readMail: AppFunction = async (parts) => {
     kept.push({ ...about, file: parts.keep({ name: about.name, type: about.type, bytes }) })
   }
   if (count < wanted.length) parts.note(`This mail has ${files.length} files, and ${count} of them came with it. Name the others in "onlyFiles" to get them.`)
-  return { ...shown(mail), text: shortened(parts, mail, text, MOST_TEXT), files: kept }
+  const proof = withSender && proofOf(mail, parts.settings.mail_checked_by)
+  if (proof) noteSenders(parts, [proof])
+  return { ...shown(mail), ...proof, text: shortened(parts, mail, text, MOST_TEXT), files: kept }
 }
 /** Graph says only that something of Outlook is attached. What it is stands at its beginning: https://learn.microsoft.com/en-us/graph/api/attachment-get */
 function itemIn(bytes: Uint8Array, name: string): { name: string; type: string } | null {
@@ -247,22 +262,23 @@ function itemIn(bytes: Uint8Array, name: string): { name: string; type: string }
 }
 
 const MOST_READ = 100
-const readConversation: AppFunction = async (parts) => {
+const readConversation = (withSender: boolean): AppFunction => async (parts) => {
   const { input } = parts
   const box = boxOf(input)
   // together with an order Graph calls this filter too complex, so they are sorted here
   const { all } = await listed<Mail>(parts, `${box.path}/messages`, MOST_SEARCHED, {
-    values: box.values, query: { $select: `${SHOWN},body`, $filter: `conversationId eq ${quoted(String(input.conversation))}`, $expand: `attachments($select=${ATTACHED})` }, page: 20, asFile: MOST_PAGE,
+    values: box.values, query: { $select: `${SHOWN},body${withSender ? `,${PROOF}` : ''}`, $filter: `conversationId eq ${quoted(String(input.conversation))}`, $expand: `attachments($select=${ATTACHED})` }, page: 20, asFile: MOST_PAGE,
   }, (mails) => mails.filter(({ isDraft }) => isDraft !== true))
   all.sort((a, b) => Date.parse(a.receivedDateTime!) - Date.parse(b.receivedDateTime!))
   const last = all.slice(-Math.min(parts.limit, MOST_READ))
   if (last.length < all.length) parts.note(`This conversation has ${all.length} mails. These are the last ${last.length}.`)
   const most = Math.max(2_000, Math.floor((3 * MOST_TEXT) / Math.max(last.length, 1)))
-  const mails: Json[] = []
+  const mails: JsonObject[] = []
   for (const mail of last) {
     const { text, files } = await contentOf(parts, box, mail, await attachedTo(parts, box, mail))
-    mails.push({ ...shown(mail), text: shortened(parts, mail, text, most), files: files.map(({ about }) => about.name) })
+    mails.push({ ...shown(mail), ...(withSender && proofOf(mail, parts.settings.mail_checked_by)), text: shortened(parts, mail, text, most), files: files.map(({ about }) => about.name) })
   }
+  noteSenders(parts, mails)
   return { mails }
 }
 
@@ -307,11 +323,16 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
     body: { contentType: 'text', content: String(input.text ?? '') }, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
     ...(isText(input.mailbox) && { from: somebody(input.mailbox) }), ...marks,
   }
+  // Graph takes only names with x-, and only in a new mail. An answer has it as the property that Exchange makes such a line from.
+  const [inNew, inAnswered] = !parts.aiWords ? [{}, {}] : [
+    { internetMessageHeaders: [{ name: SAYS, value: DISCLOSURE.value }] },
+    { singleValueExtendedProperties: [...marks.singleValueExtendedProperties, { id: `String {00020386-0000-0000-C000-000000000046} Name ${SAYS}`, value: DISCLOSURE.value }] },
+  ]
   const how = { prepares: true } as const
   // Graph writes the old mail below its answer. Only what somebody has seen before goes out, so our text takes the place of all of it.
   const asked = from !== null
     ? sent(parts, 'POST', `${box.path}/messages/{from}/${from.as}`, { values: { ...box.values, from: from.mail }, body: { message: marks }, how: { ...how, asFile: MOST_PAGE } })
-    : sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content }, how })
+    : sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content, ...inNew }, how })
   const answer = await asked.catch(async (error: unknown) => {
     // perhaps only the answer was lost, and the next try is another call that does not know of this draft
     if (refusalIn(error) === null) await cleared(parts, box).catch(() => undefined)
@@ -322,7 +343,7 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   if (!isText(id)) throw new TypeError('This is no draft.')
   try {
     // only a mail that goes on as a whole keeps the old one below
-    const body = from?.as === 'createForward' ? { ...content, body: above(String(input.text ?? ''), old) as Json } : content
+    const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(String(input.text ?? ''), old) as Json }) }
     if (from !== null) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body, how: { ...how, mayRepeat: true } })
     for (const file of files) await attach(parts, box, id, file)
   } catch (error) {
@@ -441,6 +462,6 @@ const markMail: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail, 'read-conversation': readConversation, 'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
+  'find-mails': findMails, 'read-mail': readMail(false), 'read-mail-and-sender': readMail(true), 'read-conversation': readConversation(false), 'read-conversation-and-sender': readConversation(true), 'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
   'move-mail': moveMail, 'mark-mail': markMail,
 }

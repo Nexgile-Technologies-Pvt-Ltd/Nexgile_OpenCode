@@ -218,6 +218,17 @@ describe('what stands on a card', () => {
     expect(['Version 5.0 jetzt', 'Everybody', 'Nichts ändert sich für'].map((name) => rowOf(german, name))).toEqual([expect.stringContaining('Eddie Editor'), 'darf lesen → nichts', '3'])
   })
 
+  test('whoever is asked reads on the card, and in what is kept with the yes, that nothing proves the sender of the email behind it', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const cardOf = async (mailSender?: 'not_proven' | 'failed', language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program, { ...(mailSender && { mailSender }) }), role }), { language }))
+    expect((await cardOf('not_proven')).card.notes).toContain('Nothing proves that the email behind this comes from the address in it. Ask the person another way before you say yes.')
+    expect((await cardOf('failed')).card.notes).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it.')
+    expect((await cardOf('not_proven', 'de')).saw).toContain('Nichts belegt, dass die E-Mail dahinter von der Adresse darin kommt.')
+    expect((await cardOf()).saw).not.toContain('email')
+  })
+
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

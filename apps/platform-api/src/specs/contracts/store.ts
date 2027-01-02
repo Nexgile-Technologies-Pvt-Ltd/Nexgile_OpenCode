@@ -30,6 +30,7 @@ import { documentWasExported } from '../project-docs.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { carryTo } from '../restricted/carry.ts'
 import { getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** The start of a text in which its standard is looked for (`openapi: 3.1.0`), so a list reads no whole contract. */
 const FORMAT_HEAD_CHARS = 4096
@@ -87,7 +88,7 @@ export async function listContracts(tx: OrgTx, specId: string): Promise<Contract
   return tx.named('specs.contracts.list')<ContractRow>`
     select ${CONTRACT_COLUMNS(tx)} from ${CONTRACT_FROM(tx)}
     where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = 'contract' and d.deleted_at is null and s.deleted_at is null
-    order by lower(d.name)`
+    order by ${nameOrder(tx, tx.fragment`d.name`)}`
 }
 
 /** One live contract; null for another document, a deleted one, or one of a deleted spec. */
@@ -113,7 +114,7 @@ export async function listProjectContracts(tx: OrgTx, projectId: string): Promis
     select d.id, d.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", d.name, d.revision::float8 as revision
     from spec_documents d join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'contract' and d.deleted_at is null and s.deleted_at is null
-    order by s.slug, lower(d.name)`
+    order by s.slug, ${nameOrder(tx, tx.fragment`d.name`)}`
 }
 
 // ---- changes ----

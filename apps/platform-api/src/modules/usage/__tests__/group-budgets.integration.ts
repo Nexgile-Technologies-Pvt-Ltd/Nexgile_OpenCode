@@ -398,7 +398,7 @@ describe('the report', () => {
     await s.use(mia, 2)
     await s.use(victor, 1.5)
     const res = await s.app.fetch(`http://localhost:8080${s.path('/report.csv?by=group&separator=semicolon')}`, { headers: { cookie: admin.cookie } })
-    expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, expect.stringContaining('text/csv') as never, 'attachment; filename="spending-by-group-2026-10.csv"'])
+    expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, expect.stringContaining('text/csv') as never, expect.stringMatching(/^attachment; filename="[a-z0-9-]+-spending-by-group-2026-10\.csv"$/) as never])
     const lines = (await res.text()).replace('\uFEFF', '').trim().split('\r\n')
     expect(lines[0]).toBe('group;kind;used_usd_2026-10;used_usd_2026-09')
     expect(lines.find((l) => l.includes('HYPERLINK'))!).not.toMatch(/^"?=/)

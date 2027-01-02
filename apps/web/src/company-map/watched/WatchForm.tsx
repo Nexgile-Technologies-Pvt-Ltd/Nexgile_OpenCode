@@ -2,7 +2,7 @@
  * "Watch this number" (USE-6): when its value is not good, when it is looked at, and what happens then. The three lines say what is chosen, and open what can be chosen. A try asks the sources
  * once and tells nobody.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { NUMBER_WATCH_IS, NUMBER_WATCH_LIMITS, type NumberWatch, type NumberWatchTried } from '@nexgile/platform-client'
 import { notesInWords } from '@nexgile/shared/databases/answer-notes'
@@ -54,13 +54,16 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
   const saved = useRef<NumberWatch | null>(before)
   /** The one that the fields began with. */
   const first = useRef(before)
-  useEffect(() => {
-    if (!before || !first.current || before.version <= first.current.version) return
-    const [was, now] = [first.current, before].map((one) => draftOf(one, { noDays: false }))
-    first.current = before
-    if (before.version > (saved.current?.version ?? 0)) saved.current = before
-    setDraft((last) => { const next = mergedWith(last, was!, now!); keepWatch(orgId, keptAt, { id: before.id, version: before.version, draft: next }); return next })
-  }, [before, orgId, keptAt])
+  /** What others changed in it stands in the fields too, except where somebody typed here. */
+  const take = useCallback((now: NumberWatch) => {
+    if (!first.current) return
+    const [was, is] = [first.current, now].map((one) => draftOf(one, { noDays: false }))
+    first.current = now
+    if (now.version > (saved.current?.version ?? 0)) saved.current = now
+    setDraft((last) => { const next = mergedWith(last, was!, is!); keepWatch(orgId, keptAt, { id: now.id, version: now.version, draft: next }); return next })
+  }, [orgId, keptAt])
+  // a list that was asked for before the last press comes with an older one: that is not taken
+  useEffect(() => { if (before && before.version > (first.current?.version ?? Infinity)) take(before) }, [before, take])
   const [open, setOpen] = useState<PartName | null>(null)
   const [wrong, setWrong] = useState<{ what: Wrong } | null>(null)
   const [tried, setTried] = useState<{ of: string; answer: NumberWatchTried } | null>(null)
@@ -88,6 +91,8 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
         onSaved(watch)
       } catch (error) {
         const { isOld, gone } = watchProblem(error)
+        // the one of now has a lower number when the platform came back from a backup, so it is asked for and not awaited
+        if (isOld && !gone && first.current) await client.call('companyMapWatched.one', { params: { orgId, watchId } }).then(({ watch }) => { saved.current = watch; take(watch) }, () => undefined)
         if (isOld) onOld(gone === true)
         throw error
       }

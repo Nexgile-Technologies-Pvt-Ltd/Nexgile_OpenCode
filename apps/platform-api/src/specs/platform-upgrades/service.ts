@@ -283,7 +283,7 @@ async function objectsJson(tx: OrgTx, projectId: string, upgradeId: string | nul
   })
 }
 
-const cursorOf = (r: store.ObjectRow): string => Buffer.from(JSON.stringify([r.rank, r.name.toLowerCase().slice(0, 300), r.id]), 'utf8').toString('base64url')
+const cursorOf = (r: store.ObjectRow): string => Buffer.from(JSON.stringify([r.rank, r.name, r.id]), 'utf8').toString('base64url')
 function readCursor(cursor: string | undefined): store.ObjectCursor | null {
   if (cursor === undefined) return null
   try {

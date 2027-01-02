@@ -137,6 +137,7 @@ describe('the events of a run', () => {
       case 'case.classed':
       case 'case.class_asked':
       case 'case.class_decided':
+      case 'text.translated':
       case 'plan.made':
       case 'job.asked':
       case 'job.stopped':

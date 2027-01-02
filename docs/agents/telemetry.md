@@ -172,7 +172,7 @@ The page of the run in the [Console](console.md) has a link to it. The first she
 The Runtime tries again after a second, then after two, and so on up to once a minute. It says it at once and then once an hour:
 
 - in the log: `receiver_away` with a `code`, and `receiver_back` when it works again;
-- in the problems of each area that has something waiting: `telemetry.away`.
+- in the problems of each area that has something waiting: `telemetry.away`. It goes away by itself when the receiver takes something again.
 
 | `code` | Meaning |
 | --- | --- |

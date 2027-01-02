@@ -3,8 +3,8 @@
  * from GitHub where they are not, which a runner behind the egress gateway cannot do: the agent's Find tool then answered
  * "fd is not available and could not be downloaded".
  */
-import { describe, expect, test } from 'bun:test'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RUNNER_HEAP_GROWTH_ENV, RUNNER_HEAP_ROOM_ENV, TOOL_ENV_UNSET } from '../tool-env.ts'
@@ -93,6 +93,30 @@ describe.skipIf(process.platform === 'win32')('the package managers of a workspa
   test('npm and yarn, which do not know the setting, do not get it', () => {
     expect(run('npm')).toBe('--silent --package npm@11 npm install||')
     expect(run('yarn')).toBe('--silent --package corepack@0 yarn install||')
+  })
+})
+
+/** Tests and a developer's computer have no /opt/node: on GitHub's Mac no terminal opened, since the runner starts its helper for them with the first `node` on PATH. */
+describe.skipIf(process.platform === 'win32' || existsSync('/opt/node/bin/node'))('the Node.js of a runner that works from its source code', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'image-node-'))
+  const [ours, theirs, empty] = ['ours', "it's theirs", 'empty'].map((name) => (mkdirSync(join(dir, name)), join(dir, name))) as [string, string, string]
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  copyFileSync(join(ROOT, 'infra/runner/bin/node'), join(ours, 'node'))
+  writeFileSync(join(theirs, 'node'), '#!/bin/sh\necho "$@"\nexit 3\n', { mode: 0o755 })
+  const run = (path: string) => {
+    const { stdout, stderr, exitCode } = Bun.spawnSync([join(ours, 'node'), '-e', 'a  b'], { env: { PATH: path } })
+    return [stdout.toString().trim(), stderr.toString().trim(), exitCode]
+  }
+
+  test('is the one of the computer', () => {
+    expect(run(`${ours}:${empty}::${theirs}:/usr/bin:/bin`)).toEqual(['--disable-warning=UNDICI-EHPA -e a  b', '', 3])
+  })
+
+  test('is missed in words where there is none, and the helper does not start itself', () => {
+    // `dirname` comes from a folder without a Node.js
+    symlinkSync(Bun.which('dirname')!, join(empty, 'dirname'))
+    symlinkSync('/bin/sh', join(empty, 'sh'))
+    expect(run(`${ours}:${ours}/:${empty}`)).toEqual(['', 'node: there is no Node.js on this computer', 127])
   })
 })
 

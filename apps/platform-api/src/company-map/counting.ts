@@ -254,7 +254,7 @@ export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly Comp
   // what only the whole map says against one, such as another entry with its name, keeps it from going with the others too, as its own page says (view.ts)
   const against = await warnedAmong(tx, open, rows.filter(({ proposal }) => proposal?.keeps === null), keys === null ? there.map(({ entry }) => entry) : null)
   const here = rows.map((row) => (row.proposal && against.has(nameOf({ kind: row.kind, id: row.content.id })) ? { ...row, proposal: { ...row.proposal, keeps: 'against' as const } } : row))
-  const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
+  const cut = [...(await withoutClosedParts(tx, open, 'entries', there.map(({ entry }) => entry))), ...(await withoutClosedParts(tx, open, 'texts', texts))]
   // of a thing that somebody sees in part they are not told how sure the rest of it is
   const of = ({ proposal }: { proposal?: Proposal | undefined }, { more }: { more: boolean }) => (proposal ? { proposal: more ? { sure: null, keys: null, keeps: proposal.keeps === 'yours' ? proposal.keeps : 'more' as const } : proposal } : {})
   return [...here, ...texts.map(ofText)].map(({ proposal, ...row }, index) => ({ ...row, ...cut[index]!, ...of({ proposal }, cut[index]!), id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))

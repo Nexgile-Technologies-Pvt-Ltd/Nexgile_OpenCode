@@ -203,7 +203,7 @@ function Proposal({ proposal: p, isOpen, onToggle, onChanged, onStale, onAgain, 
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <button ref={toggle} type="button" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined} onClick={onToggle} className="flex min-w-0 flex-1 basis-48 items-start gap-2 rounded-sm text-left text-label-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-tertiary" />
-          <span className="min-w-0 [overflow-wrap:anywhere]" {...nameProps(proposalName(p), 300)} />
+          <span id={`${id}-name`} className="min-w-0 [overflow-wrap:anywhere]" {...nameProps(proposalName(p), 300)} />
         </button>
         <span className={`${TONE_PILL} ${TONES[state.tone]}`} data-proposal-pill={state.tone}>{t(state.key)}</span>
         <time className="text-caption text-tertiary" dateTime={p.endedAt ?? p.askedAt} title={formatShortDateTime(p.endedAt ?? p.askedAt, locale) ?? undefined}>{builtText(p.endedAt ?? p.askedAt, serverNow(), locale)}</time>
@@ -229,7 +229,7 @@ function Proposal({ proposal: p, isOpen, onToggle, onChanged, onStale, onAgain, 
               p.questions > 0 ? t('web.settings.environments.write.cost', { count: p.questions, model: p.model ?? '', cost: formatDollars(p.usd, { locale }) }) : null,
             ].filter(Boolean).join(' · ')}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-labelledby={`${id}-name`} className="flex flex-wrap items-center gap-2">
             {p.pullRequest && (
               <a href={p.pullRequest.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border px-3 font-medium hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-proposal-pull-request={p.pullRequest.number}>
                 {t('web.settings.environments.write.openPullRequest', { number: p.pullRequest.number })}
@@ -271,7 +271,7 @@ function Tries({ proposal: p }: { proposal: EnvironmentProposalView }) {
     return (
       <li key={one.number} className="flex min-w-0 flex-col gap-1 border-b border-border py-2 last:border-b-0" data-try={index + 1} data-try-result={one.result}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-medium">{t('web.settings.environments.write.try.number', { number: index + 1 })}</span>
+          <span id={`${id}-try-${one.number}`} className="font-medium">{t('web.settings.environments.write.try.number', { number: index + 1 })}</span>
           <span className={`${TONE_PILL} ${TONES[result.tone]}`}>{t(result.key)}</span>
           {one.seconds !== null && <span className="text-secondary">{tookText(one.seconds, locale)}</span>}
           {p.environmentId && (
@@ -284,7 +284,7 @@ function Tries({ proposal: p }: { proposal: EnvironmentProposalView }) {
         {one.failure && <p className="text-secondary [overflow-wrap:anywhere]">{t(failureKey(one.failure))}{one.message && <> {one.message}</>}</p>}
         {one.text !== p.text && (
           <details>
-            <summary className="cursor-pointer text-secondary">{t('web.settings.environments.write.try.text')}</summary>
+            <summary aria-describedby={`${id}-try-${one.number}`} className="cursor-pointer text-secondary">{t('web.settings.environments.write.try.text')}</summary>
             <Text text={one.text} label={t('web.settings.environments.write.try.textOf', { number: index + 1 })} />
           </details>
         )}

@@ -9,6 +9,7 @@ import type { AuditDetailsOf } from '../../../audit/catalogue.ts'
 import { ApiError, isApiError } from '../../../http/errors.ts'
 import type { ConnectionCaller } from '../../../knowledge/connections/service.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { thoseWithout } from '../../../modules/runners/access.ts'
 import { isUnreachableForGood } from '../../../specs/agent-jobs/runner-workspace.ts'
 import { mayWork } from '../../threads/service.ts'
 import type { ChatEnv } from '../env.ts'
@@ -17,7 +18,7 @@ import { invalid, type Run } from '../settings.ts'
 import { namesOf, readRoom } from '../store.ts'
 import { nextSummaryAt } from './report.ts'
 import { callWorkstream, pushLives } from './runner.ts'
-import { heldOf, type HomeRow, homesWhere, insertHome, readHome, removeHomeRow, saveHome } from './store.ts'
+import { heldAs, type HomeRow, homesWhere, insertHome, readHome, removeHomeRow, saveHome } from './store.ts'
 
 const notFound = () => new ApiError('not_found')
 const conflict = (reason: string, message: string) => new ApiError('conflict', message, { details: { reason } })
@@ -30,16 +31,14 @@ const record = <A extends HomeAction>(tx: OrgTx, env: ChatEnv, caller: Connectio
 
 async function homesJson(tx: OrgTx, env: ChatEnv, rows: readonly HomeRow[]): Promise<ChatHome[]> {
   const names = await namesOf(tx, [...new Set(rows.flatMap(({ ownerId }) => ownerId ?? []))])
-  const items: ChatHome[] = []
-  for (const h of rows) {
-    items.push({
-      id: h.id, programId: h.programId, title: env.kinds.get(h.kind)?.title ?? h.kind, room: { id: h.roomId, name: h.room.name, isPrivate: h.room.isPrivate },
-      workspace: { id: h.workspaceId, name: h.workspaceName }, workstream: { projectId: h.projectId, name: h.name, isPaused: h.now?.isPaused === true },
-      every: h.every, day: h.day, at: h.at, timeZone: h.timeZone, nextAt: h.nextAt.toISOString(), held: await heldOf(tx, h),
-      owner: h.ownerId ? { userId: h.ownerId, displayName: names.get(h.ownerId) ?? null } : null, lastAt: h.last?.report?.at ?? null, version: h.version,
-    })
-  }
-  return items
+  const owned = rows.flatMap(({ workspaceId, ownerId }) => (ownerId === null ? [] : [{ workspaceId, userId: ownerId }]))
+  const without = new Set((await thoseWithout(tx, owned, 'cowork.threads.start')).map(({ workspaceId, userId }) => `${workspaceId} ${userId}`))
+  return rows.map((h) => ({
+    id: h.id, programId: h.programId, title: env.kinds.get(h.kind)?.title ?? h.kind, room: { id: h.roomId, name: h.room.name, isPrivate: h.room.isPrivate },
+    workspace: { id: h.workspaceId, name: h.workspaceName }, workstream: { projectId: h.projectId, name: h.name, isPaused: h.now?.isPaused === true },
+    every: h.every, day: h.day, at: h.at, timeZone: h.timeZone, nextAt: h.nextAt.toISOString(), held: heldAs(h, !without.has(`${h.workspaceId} ${h.ownerId}`)),
+    owner: h.ownerId ? { userId: h.ownerId, displayName: names.get(h.ownerId) ?? null } : null, lastAt: h.last?.report?.at ?? null, version: h.version,
+  }))
 }
 export const chatHomes = async (tx: OrgTx, env: ChatEnv): Promise<ChatHomeList> => ({ items: await homesJson(tx, env, await homesWhere(tx, null, { limit: L.all })) })
 const homeJson = async (tx: OrgTx, env: ChatEnv, id: string): Promise<ChatHome> => {

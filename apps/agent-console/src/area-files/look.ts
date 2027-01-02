@@ -24,6 +24,9 @@ export interface Looked {
   /** Older than so many days. */
   age: string
   only: keyof typeof ONLY | ''
+  /** The SHA-256 of a file that somebody has in their hand, and the number that stands in one (`in-hand.ts`). */
+  sha256: string
+  mark: string
 }
 
 const oneOf = <Words extends object>(words: Words, value: string | null): (keyof Words & string) | '' => (value !== null && Object.hasOwn(words, value) ? (value as keyof Words & string) : '')
@@ -38,14 +41,16 @@ export function lookedIn(query: URLSearchParams): Looked {
     // somebody may write another number into the address
     age: /^[1-9]\d{0,3}$/.test(age) ? age : '',
     only: oneOf(ONLY, query.get('only')),
+    sha256: /^[0-9a-f]{64}$/.test(query.get('sha256') ?? '') ? query.get('sha256')! : '', mark: /^[\w-]{1,100}$/.test(query.get('mark') ?? '') ? query.get('mark')! : '',
   }
 }
+export const LOOKS_FOR_NOTHING: Looked = { search: '', kind: '', origin: '', age: '', only: '', sha256: '', mark: '' }
 
 export const isLooking = (looked: Looked): boolean => Object.values(looked).some((value) => value !== '')
 
 /** For the Runtime. */
-export const queryOf = ({ search, kind, origin, age, only }: Looked): Pick<Query, 'search' | 'kind' | 'origin' | 'olderThanDays' | 'only'> => ({
-  ...(search !== '' && { search }), ...(kind !== '' && { kind }), ...(origin !== '' && { origin }), ...(age !== '' && { olderThanDays: Number(age) }), ...(only !== '' && { only }),
+export const queryOf = ({ search, kind, origin, age, only, sha256, mark }: Looked): Pick<Query, 'search' | 'kind' | 'origin' | 'olderThanDays' | 'only' | 'sha256' | 'mark'> => ({
+  ...(search !== '' && { search }), ...(kind !== '' && { kind }), ...(origin !== '' && { origin }), ...(age !== '' && { olderThanDays: Number(age) }), ...(only !== '' && { only }), ...(sha256 !== '' && { sha256 }), ...(mark !== '' && { mark }),
 })
 
 /** For the address: what is not asked for does not stand in it. */

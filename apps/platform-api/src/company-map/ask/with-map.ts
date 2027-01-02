@@ -4,13 +4,13 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type CheckedColumn, CHOSEN_BY, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, EVERY_TIME, GONE_SINCE, inWords, LOOKED_IN_MORE, LOOKS_PAST, ONE_CURRENCY, OVER_TOO, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, CHOSEN_BY, type ChosenWords, COUNT_TOO, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, EVERY_TIME, GONE_SINCE, inWords, LOOKED_IN_MORE, LOOKS_PAST, NOT_TAKEN_OFF, ONE_CURRENCY, OVER_TOO, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
 import { isInCurrency } from '@nexgile/agent-spec/names'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
-import { judged, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
+import { judged, leadsElsewhere, notKnownBefore, notNamed, notOfTime, onlyOne, onlyYes } from '@nexgile/shared/databases/answer-notes'
 import { isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
@@ -28,7 +28,7 @@ import { type Asker, notesMark, type Source } from './sources.ts'
 import { isOfSomeTime, isOneAtTimes } from './its-time.ts'
 import { neverLeft, neverThere, withoutLine } from './never-there.ts'
 import { hasWords, type SeenThere, type StandsThere, whatStandsThere } from './what-stands-there.ts'
-import { type Counted, firstDayOfAll, lastDayOf, notKnownBefore } from './since.ts'
+import { type Counted, firstDayOfAll, lastDayOf } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
@@ -129,23 +129,27 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const inRows = (one: AnswerSource): AnswerSource => (beside === null ? one : besideEachOther(one, columns.length, beside.map((at) => ({ at, name: called(columns[at]!) }))))
   const [source, again] = [inRows(sources[0]), sources[1] && inRows(sources[1])]
   const made = makeAnswer({ look: checked === null ? { ...wanted, checkColumn: null, checkedHow: null, because: wanted.because ?? '' } : wanted, asked: source, checked: again, notes, isAgain })
+  const days = daysOf(asked.answer)
+  const beginsAt = (): Promise<string | null> => beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
+  // the sum of a year before the first row is empty, and a count of it 0: both say nothing about that year
+  if ('problem' in made && made.code) { const begins = await beginsAt(); if (begins !== null) return { no: { why: 'no_rows', message: notKnownBefore(begins) }, isForModel: false, days } }
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: [made.problem, made.problem.startsWith('The two ways') ? (noted(asked, COUNTED_MORE) ?? (checked && noted(checked, COUNTED_MORE))) : null].filter(Boolean).join(' ').slice(0, 2_000) }, isForModel: true }
   const part = partOf(asked)
   const shownOne = made.card.look?.valueColumn ?? null
   const at = isCount || beside !== null || shownOne === null ? -1 : columns.findIndex(({ title }) => title === shownOne)
   const others = at < 0 ? [] : columns.filter(({ from, title, kind }) => !('key' in from) && (kind === 'number' || kind === 'whole') && title !== shownOne)
-  const days = daysOf(asked.answer)
   const isZero = made.card.kind === 'number' && Number(made.card.value) === 0
   if (isZero) {
-    const begins = await beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
+    const begins = await beginsAt()
     if (begins !== null) return { no: { why: 'no_rows', message: notKnownBefore(begins) }, isForModel: false, days }
   }
   const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
-  const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
+  const { inQuery, inNumbers } = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : { inQuery: [], inNumbers: [] }
+  const never = [...inQuery, ...inNumbers]
   const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal))
   const isOfYear = asked.question.uses.some(({ kind }) => kind === 'word')
   const ofYear = await saysByCalendar(env, asking, look.question, { query, days, isOfYear })
-  const says = [...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed]
+  const says = [...ofYear, ...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...(stands.own === null ? [] : [`${OWN_NUMBER}: ${stands.own.name} (${stands.own.title}).`]), ...(stands.led === null ? [] : [leadsElsewhere(stands.led.title, stands.led.of, stands.led.from)]), ...(stands.judged === null || notes.some(({ about, note }) => hasWords(`${about} ${note}`, stands.judged!)) ? [] : [judged(stands.judged)]), ...stands.flags.map(({ title, of }) => onlyYes(title, of)), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...(stands.inPlace === null ? [] : [stands.inPlace.says]), ...stands.named.map((one) => one.says), ...stands.guessed]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...(isCount || beside !== null ? made.card : withTheRest(made.card, columns, source.rows.rows)), ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   // a page that asks again finds the same row, and puts its numbers below each other again
@@ -154,7 +158,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const isEach = isCount || asked.answer.rows.length < 2 || (look.labelColumn !== null && look.row !== 'last') ? [] : eachIn(query, names, look.row === 'last')
   const isTimed = beside === null ? isOfSomeTime(query, at < 0 ? null : at) : beside.every((one) => isOfSomeTime(query, one))
   const reads = asked.question.uses.flatMap(({ kind, id }) => (kind === 'object' || kind === 'thing' ? [queryName(id)] : []))
-  return { card, part, hasNoCheck, reads, numbers: names, besides: others.map(called), days, isTimed, isOfYear, question: asked.question, isMore: allNoted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isChosenBy: noted(asked, CHOSEN_BY), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), ownNumber: fewerThan(asked.answer.notes), isGone: asked.answer.notes.find((note) => note.endsWith(GONE_SINCE)) ?? null, isEveryTime: noted(asked, EVERY_TIME), isElsewhere: asked.answer.notes.find((note) => note.includes(OWN_NAMES)) ?? null, isUnclear: asked.answer.notes.filter((note) => note.startsWith(UNEXPLAINED) || note.endsWith(OVER_TOO)), isPast: asked.answer.notes.filter((note) => note.includes(LOOKS_PAST)), never, stands, leftIn }
+  return { card, part, hasNoCheck, reads, numbers: names, besides: others.map(called), days, isTimed, isOfYear, question: asked.question, isMore: allNoted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isChosenBy: noted(asked, CHOSEN_BY), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), ownNumber: fewerThan(asked.answer.notes), isGone: asked.answer.notes.find((note) => note.endsWith(GONE_SINCE)) ?? null, isEveryTime: noted(asked, EVERY_TIME), isElsewhere: asked.answer.notes.find((note) => note.includes(OWN_NAMES)) ?? null, isUnclear: asked.answer.notes.filter((note) => note.startsWith(UNEXPLAINED) || note.endsWith(OVER_TOO)), isPast: asked.answer.notes.filter((note) => [LOOKS_PAST, COUNT_TOO, NOT_TAKEN_OFF].some((one) => note.includes(one))), never: inQuery, stands, leftIn }
 }
 
 /** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */

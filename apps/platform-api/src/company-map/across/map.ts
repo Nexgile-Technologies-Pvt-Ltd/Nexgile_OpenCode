@@ -13,8 +13,8 @@ import { type MatchEntry, MatchEntrySchema } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { mayWrite, type Viewer } from '../access.ts'
-import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
-import { nameOf } from '../needs.ts'
+import { countingEntries, type CountingEntry, stoppedEntries, type StoppedEntry } from '../counting.ts'
+import { isGroup, nameOf, partsIn } from '../needs.ts'
 import { newWordsIn, withNewWords, type NewWords } from '../new-words.ts'
 import { IN_WORDS } from '../papers/hide.ts'
 import type { MapAt } from '../tried.ts'
@@ -82,9 +82,27 @@ export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries' | 'match
   /** Why each of them gives no answer, by the names of the entries. */
   why: ReadonlyMap<string, string>
 }
+/**
+ * Things that say of a part that it lies in one source, while its table is in another one since: the CRM was replaced, and somebody has moved the table and not the thing. Without its part nobody can ask
+ * it, and nobody had stopped it. Given as it would be with the source of its table, so that a question can be understood.
+ */
+function apartFromTables(counting: readonly CountingEntry[]): StoppedEntry[] {
+  const lies = new Map(counting.flatMap(({ kind, id, title, content: { questions } }) => (kind === 'object' && isGroup(questions) && typeof questions.connection === 'string' ? [[id, { title, source: questions.connection }] as const] : [])))
+  return counting.flatMap((one) => {
+    const others = one.kind !== 'thing' ? [] : partsIn(one.content).flatMap((part) => { const at = lies.get(part.object); return at === undefined || at.source === part.source ? [] : [{ ...part, at }] })
+    if (others.length === 0) return []
+    const all = one.content.in as Record<string, object>
+    const why = others.map(({ name, source, at }) => `It says that its part "${name}" is in the source "${source}", and the table of "${at.title}" is in "${at.source}".`).join(' ')
+    // what was read of a text is kept by its digest
+    return [{ ...one, digest: `${one.digest} ${others.map(({ name, at }) => `${name}:${at.source}`).join(' ')}`, content: { ...one.content, in: { ...all, ...Object.fromEntries(others.map(({ name, at }) => [name, { ...all[name], source: at.source }])) } }, why: `${why} Whoever looks after the map can correct it in "${one.title}".` }]
+  })
+}
+
 /** Null: nothing that they see is stopped. */
 export async function stoppedIn(tx: OrgTx, viewer: Viewer, { counting }: Pick<OpenMap, 'counting'>): Promise<StoppedMap | null> {
-  const stopped = await stoppedEntries(tx, viewer, counting, ASKED_KINDS)
+  const byHand = await stoppedEntries(tx, viewer, counting, ASKED_KINDS)
+  const known = new Set(byHand.map(nameOf))
+  const stopped = [...byHand, ...apartFromTables(counting).filter((one) => !known.has(nameOf(one)))]
   if (stopped.length === 0) return null
   const why = new Map(stopped.map((one) => [nameOf(one), one.why || 'Something that it needs has changed or was stopped.']))
   return { ...askableFrom([...counting.filter((one) => !why.has(nameOf(one))), ...stopped]), why }

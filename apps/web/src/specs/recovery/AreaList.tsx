@@ -22,6 +22,7 @@ import type { AreaChange } from './dialogs'
 import { AREA_FILTERS, areaErrorKey, BRANCH_NOW_KEYS, canChange, canReview, commitKey, filterKey, isOver, PAGE_KIND_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
 import { useRunWords } from './tree-words'
+import { compareNames } from '../by-name'
 
 export const AREAS_SHOWN = 100
 
@@ -160,7 +161,7 @@ export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreat
   const [ofCode, pages] = [first.filter((a) => !a.page), first.filter((a) => a.page)]
   const countOf = (filter: AreaFilter) => shownAreas(run, areas, { show: filter, repository, owner }).length
   const mayPlan = run.allowed.includes('plan')
-  const byOwner = [...owners.values()].sort((a, b) => b.areas - a.areas || (a.name < b.name ? -1 : 1))
+  const byOwner = [...owners.values()].sort((a, b) => b.areas - a.areas || compareNames(a.name, b.name))
   const ofNobody = areas.filter((a) => isOwnedBy(a, NO_OWNER)).length
   const row = (a: RecoveryArea) => <AreaRow key={a.id} area={a} runState={run.state} withRepository={several && a.page?.kind !== 'overview'} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} designHref={designHref} isBranch={run.way === 'tree' && !a.page} onAsk={onAsk} />
   return (

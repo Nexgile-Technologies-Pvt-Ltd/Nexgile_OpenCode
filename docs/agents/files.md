@@ -743,6 +743,8 @@ An agent that [calculates with code](calculate.md#charts-and-tables) can draw a 
 
 A workflow [writes files from its data](written-files.md) with a step: a letter from a template of the package, a table, a note. The pages say "written by the workflow from the template".
 
+Where words of an agent stand in a file, [the file says so itself](written-by-ai.md), in its properties.
+
 ## Who can open a file
 
 - Until a run begins with it: who handed it in.
@@ -765,7 +767,7 @@ A file with which a run began stays as long as the record of the run, or for the
 
 | Column | What it says |
 | --- | --- |
-| Name | What it is called. Marks beside it: written by an agent, held for a legal case, personal data was found in it, the same file is in other cases too |
+| Name | What it is called. Marks beside it: written by an agent, or by a workflow with words of an agent, held for a legal case, personal data was found in it, the same file is in other cases too |
 | Case | The case that has it, with a link to its run |
 | Who | The person, the access key, the system, the agent or the workflow |
 | Size, Age | How large it is, and since when it is here |
@@ -773,6 +775,7 @@ A file with which a run began stays as long as the record of the run, or for the
 
 - **Look for** letters of a name, the beginning of the key of a case, or the name of a person. **Filter** by kind, by "came in" or "written", by age, and by what is held or has personal data.
 - **Personal data** is what the [content checks](content-checks.md) found when an agent read the file, by its kind and never the value. A file that no agent has read has no mark, and that does not mean that nothing is in it. Of the kinds, it knows those for which the rules of the area, the package or the organization look.
+- **"Did one of our agents write a file that you have?"** Choose the file, and the page says whether and where it was written. The file stays on your computer: [Did one of our agents write this?](written-by-ai.md#did-one-of-our-agents-write-this)
 - **As a list** (CSV) it holds every file that fits, not only the page, written as [your spreadsheet](console.md#a-file-in-your-spreadsheet) takes it. A name that begins with `=` starts no formula in a spreadsheet.
 - **Names and sizes, not more.** Whoever may not [open a file](#who-can-open-a-file), such as one that somebody sent to an agent in a conversation, sees that it is there and cannot open it.
 
@@ -812,7 +815,7 @@ The page says how many files there are and how large they are together. With `fi
 
 | Route | What it does | Who |
 | --- | --- | --- |
-| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, or some files by their numbers with `ids`, page by page with `before`, or all as `format=csv` | Operator, auditor |
+| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, a file that you have by its `sha256` or its [`mark`](written-by-ai.md), or some files by their numbers with `ids`, page by page with `before`, or all as `format=csv` | Operator, auditor |
 | `GET …/files-space` | How many there are, their size, the limit, and for how long they stay | Operator, auditor, administrator |
 | `POST …/files/deletions` | Deletes up to 200 of them: `{ files, reason }` | Operator, as a person |
 | `GET …/holds`, `POST …/holds`, `POST …/holds/<hold>/end` | The holds: what there is, put one on a case, end one | Operator, auditor to read |

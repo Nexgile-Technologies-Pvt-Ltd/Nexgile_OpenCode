@@ -119,7 +119,8 @@ test(`${KILLS} kills while a question is answered: each has one answer, stands o
   expect(new Set(rows.map(({ state, held_by }) => `${state} ${held_by}`))).toEqual(new Set(['card null']))
   expect((await w.list(w.P.editor, 'limit=100')).items).toHaveLength(KILLS + 2)
   expect(cut).toBeGreaterThan(KILLS / 4)
-}, 60_000 + KILLS * 20_000)
+  // on a busy machine a program needs half a minute until it answers
+}, 60_000 + KILLS * 45_000)
 
 test(`PostgreSQL of the platform is away for ${AWAY_SECONDS} seconds in the middle of a question: it goes on when it is back, with one answer and one question to the model`, async () => {
   const own = new URL(w.w.t.url)

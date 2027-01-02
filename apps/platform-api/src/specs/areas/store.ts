@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_AREA_LIMITS, type SpecArea, type SpecAreaMember, type SpecProjectPartPerson, type SpecsAreaRole } from '@nexgile/platform-client'
 import { uuidArray } from '../guests/store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 interface MemberRow {
   userId: string
@@ -18,7 +19,7 @@ interface MemberRow {
 
 const MEMBER = (tx: OrgTx) => tx.fragment`
   select a.user_id as "userId", left(u.display_name, 200) as "displayName", a.role, a.added_by as "addedBy", a.created_at as "addedAt", a.updated_at as "updatedAt",
-    coalesce((select jsonb_agg(jsonb_build_object('documentId', d.id, 'title', d.title) order by lower(d.title), d.id)
+    coalesce((select jsonb_agg(jsonb_build_object('documentId', d.id, 'title', d.title) order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id)
       from spec_project_area_features f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null
       where f.org_id = a.org_id and f.project_id = a.project_id and f.user_id = a.user_id), '[]') as areas
   from spec_project_area_members a join users u on u.id = a.user_id`
@@ -27,7 +28,7 @@ const memberJson = (r: MemberRow): SpecAreaMember => ({ ...r, addedAt: r.addedAt
 
 /** Everybody with a role on parts of the project, by name. */
 export async function listAreaMembers(tx: OrgTx, projectId: string): Promise<SpecAreaMember[]> {
-  const rows = await tx.named('specs.areas.list')<MemberRow>`${MEMBER(tx)} where a.org_id = ${tx.orgId} and a.project_id = ${projectId} order by lower(u.display_name) nulls last, a.user_id`
+  const rows = await tx.named('specs.areas.list')<MemberRow>`${MEMBER(tx)} where a.org_id = ${tx.orgId} and a.project_id = ${projectId} order by ${nameOrder(tx, tx.fragment`u.display_name`)} nulls last, a.user_id`
   return rows.map(memberJson)
 }
 
@@ -36,7 +37,7 @@ export async function peopleWithParts(tx: OrgTx, projectId: string): Promise<Spe
   const rows = await tx.named('specs.areas.people')<SpecProjectPartPerson & { gone: boolean }>`
     select a.user_id as "userId", left(u.display_name, 200) as "displayName", a.role, u.deleted_at is not null as gone
     from spec_project_area_members a join spec_projects p on p.org_id = a.org_id and p.id = a.project_id and p.visibility = 'private' join users u on u.id = a.user_id
-    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} order by lower(u.display_name) nulls last, a.user_id limit ${SPECS_AREA_LIMITS.membersPerProject}`
+    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} order by ${nameOrder(tx, tx.fragment`u.display_name`)} nulls last, a.user_id limit ${SPECS_AREA_LIMITS.membersPerProject}`
   return rows.map(({ gone, ...one }) => (gone ? { ...one, accountDeleted: true } : one))
 }
 
@@ -49,7 +50,7 @@ export async function readAreaMember(tx: OrgTx, projectId: string, userId: strin
 export async function areasOf(tx: OrgTx, projectId: string, userId: string): Promise<SpecArea[]> {
   return tx.named('specs.areas.of')<SpecArea>`
     select d.id as "documentId", d.title from spec_project_area_features f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null
-    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.user_id = ${userId} order by lower(d.title), d.id`
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.user_id = ${userId} order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
 }
 
 /** Which of `ids` are live features of the project. */
@@ -99,7 +100,7 @@ export async function areaReaders(tx: OrgTx, projectId: string, documentIds: rea
     from area_readers_of(${uuidArray(documentIds)}::uuid[]) r
     join spec_documents a on a.org_id = ${tx.orgId} and a.id = r.area_id and a.project_id = ${projectId}
     join users u on u.id = r.user_id
-    order by r.document_id, lower(u.display_name) nulls last, r.user_id, lower(a.title), a.id`
+    order by r.document_id, ${nameOrder(tx, tx.fragment`u.display_name`)} nulls last, r.user_id, ${nameOrder(tx, tx.fragment`a.title`)}, a.id`
 }
 
 /** Whether anybody has a role on a part of the project only: a member, or a guest with everything under a feature. */

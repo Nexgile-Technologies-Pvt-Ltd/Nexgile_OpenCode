@@ -65,6 +65,7 @@ const ABOUT_THEMSELVES: Record<string, string> = {
   'guest.orgs': 'the name and address of each organisation they are a guest of',
   'me.notificationPreferences.put': 'which emails of the organisation they want: they get those about their documents',
   'me.notificationPreferences.reset': 'the same, back to the usual',
+  'me.notificationPreferences.emailAgain': 'their own address takes emails again after one came back: nothing of the organisation is in it',
   'oauth.device.open': 'that signing in from a terminal is not turned on for them: said before the code is looked at, so it is the same for every code (CLI-1; the test below)',
   'threads.places': 'that there is no place where they could start a thread (CLI-2; the test below)',
   'companyMap.places': 'that there is no organisation whose company map they could ask (USE-2; the test below)',

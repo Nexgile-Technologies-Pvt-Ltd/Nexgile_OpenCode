@@ -38,6 +38,8 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Somebody types a 31 February, or a day without its year, and saves | Nothing is sent. The field says what it needs: for the browser such a day is an empty field, and a secret would never end (`installHalfDates` in `@nexgile/ui/half-dates`). What is saved without a form around the field asks `saysHalfDate` first |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | **Sign out**, with more than one tab open, and then the button Back | Every tab goes to the first page, and Back shows nothing of what was there. Only a tab in which something is not saved asks first. When the person stays there, it says within a minute that they are signed out |
+| Somebody else signs in at the same computer, after a sign-out or after a session that ended by itself | They begin anew: the names of files that were half sent, the last areas and what was typed into a search are gone, also behind the button Back. The language of the computer stays. Nothing that the Runtime answers about your work is written to the disk of the computer, pictures included. The browser does not offer them either what was typed into a field (`installFieldHistory` in `@nexgile/ui/field-history`). It does keep the addresses of the pages, with the words of a search in them, and downloaded files: only a guest window of the browser forgets those |
+| A session ends by itself while a page is open | **You are signed out** stands on an empty page: whoever passes by sees nothing of what stood there. After the sign-in in another tab everything is there again, also what was being written |
 | Conversations stand open in many tabs, and the way to the Runtime speaks only HTTP/1.1 | Each tab opens. A browser has six lines to such a server, for all its tabs together, so a conversation in a tab that nobody sees gives its line back after three seconds. In front again, it shows at once what has come |
 | Something was done, or the page changes by itself, and the person does not see it | The screen reader reads out one sentence about it, once, after the place where the keyboard is then. It is not said again because time goes by or the language changes |
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
@@ -497,10 +499,10 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, and those that will be tried again by themselves: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
-| What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
+| What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays. Most entries go away by themselves as soon as the matter is over: [which do, and when](problems.md) |
 | Changed tools, changed sources | How many entries of packages are not as they were approved | [Their pages](#changed-tools) |
 
-A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in each language, else the page shows the code.
+A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in each language, else the page shows the code, and its row in [problems.md](problems.md).
 
 ## Inbox
 
@@ -911,7 +913,7 @@ Run it when you change `src/ui/Voice.tsx`, `src/state/voice.ts`, `ReasonDialog`,
 
 ### Where the routes come from
 
-The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
+The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json). The table of all of them would be 5 KB of every start, so `bun run build` lets each file bring the lines of the routes that it names (`scripts/late-routes.ts`). Write the name of a route in one piece, `'runs.list'`, in the file that gives it to `client` or `useAnswer`.
 
 The description also says every error that a route answers with, because customers write their programs after it. A new error stands in `errors` of its route. An answer that the description does not have leaves the line `answer_not_described` in the log, with the route and the status.
 

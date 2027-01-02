@@ -88,14 +88,14 @@ export function MatchFields({ content, disabled, calls, named, read, onPick, onC
             {lines.map(({ as, ...line }) => (
               <li key={as} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3" data-match-line={as}>
                 <div className="flex min-w-0 items-start justify-between gap-2">
-                  <p className="min-w-0 text-label font-medium first-letter:uppercase">{t(`studio.map.match.field.${as}`)}</p>
+                  <p id={`match-line-${as}`} className="min-w-0 text-label font-medium first-letter:uppercase">{t(`studio.map.match.field.${as}`)}</p>
                   <button type="button" aria-label={t('companyMap.match.write.remove', { field: t(`studio.map.match.field.${as}`) })} disabled={disabled} onClick={() => setLines(lines.filter((one) => one.as !== as))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-match-remove={as}><X aria-hidden="true" className="size-4" /></button>
                 </div>
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div role="group" aria-labelledby={`match-line-${as}`} className="grid min-w-0 gap-3 sm:grid-cols-2">
                   {SIDES.map((side, at) => {
                     const names = line[side].length === 0 ? [''] : line[side]
                     return (
-                      <div key={side} className="flex min-w-0 flex-col gap-1.5">
+                      <div key={side} role="group" aria-label={nameOf(side)} className="flex min-w-0 flex-col gap-1.5">
                         {names.map((name, index) => (
                           <FieldSelect
                             key={index} label={t(index === 0 ? 'companyMap.match.write.fieldOf' : 'companyMap.match.write.andField', { name: nameOf(side) })} fields={fieldsOf(objectsRead[at]?.fields)} value={name} disabled={disabled} at={`${as}.${side}.${index}`}

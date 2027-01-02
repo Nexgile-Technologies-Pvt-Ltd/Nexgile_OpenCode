@@ -1,6 +1,6 @@
 /** What the tests of files in ServiceNow, SharePoint and over SFTP share: a file, what an attempt has written down, and calls. */
 import { createHash } from 'node:crypto'
-import type { CallMemory, JsonObject, SentFile, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import type { CallMemory, JsonObject, LastMet, SentFile, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 
 export const ID = 'file-018f0000-0000-7000-8000-0000000000f1'
 export const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex')
@@ -28,4 +28,19 @@ export function done(outcome: ToolOutcome): Extract<ToolOutcome, { kind: 'done' 
 export async function named(outcome: Promise<ToolOutcome>): Promise<readonly [name: unknown, isNew: unknown, notes: readonly string[]]> {
   const { output, notes } = done(await outcome)
   return [output.name, output.is_new, notes]
+}
+
+/** What the Runtime remembers of the files that one run has met, as `StoredObservations` does in the database. `heard` is given what each call says. */
+export function oneRun(): { heard(outcome: Promise<ToolOutcome>, observationId?: string | null): Promise<ToolOutcome>; lastMet: Required<ToolCall>['lastMet'] } {
+  const known = new Map<string, LastMet>()
+  return {
+    async heard(outcome, observationId = 'obs-1') {
+      const said = await outcome
+      for (const { at, ...file } of (said.kind === 'done' && said.met ? [...said.met] : []).reverse()) {
+        for (const called of at) if (file.digest !== null || !known.get(called)?.digest) known.set(called, { ...file, observationId })
+      }
+      return said
+    },
+    lastMet: async (called) => known.get(called) ?? null,
+  }
 }

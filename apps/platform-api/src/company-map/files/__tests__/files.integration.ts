@@ -44,7 +44,7 @@ valid: { from: ${(await m.entry('number/turnover')).content.valid ? ((await m.en
   expect(Object.values(out).filter((text) => /state:|approved:|draft/.test(text))).toEqual([])
   expect(await audit('company_map.files_given')).toMatchObject({ actor_type: 'user', actor_id: m.admin.userId, details: { entries: 8 } })
   const packed = await m.request(m.admin, 'GET', m.path('?as=tar.gz'))
-  expect([packed.headers.get('content-type'), packed.headers.get('content-disposition')]).toEqual(['application/gzip', expect.stringContaining('company-map.tar.gz')])
+  expect([packed.headers.get('content-type'), packed.headers.get('content-disposition')]).toEqual(['application/gzip', expect.stringMatching(/filename="[a-z0-9-]+-company-map\.tar\.gz"/)])
   expect(gunzipSync(packed.bytes).length).toBeGreaterThan(0)
   expect(Object.fromEntries(entriesIn(packed.bytes)!.map((one) => [one.name, new TextDecoder().decode(one.read())]))).toEqual(out)
 })

@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { withDesk } from './answering-desk.ts'
-import { addPerson, call, type TestCaller } from './callers.ts'
+import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { killAll, killProcess, startProcess } from './own-process.ts'
 import { lettersIn, peopleOf, QualityWorld } from './quality-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -24,6 +24,8 @@ let t: TestInstallation
 let [wrong, repaired, stop] = ['', '', '']
 let olga: TestCaller
 let mia: TestCaller
+/** A program that waits for the cases. */
+let erp: TestCaller
 const talks: string[] = []
 const rows = async <T>(query: Promise<unknown>): Promise<T[]> => (await query) as T[]
 
@@ -36,6 +38,7 @@ beforeAll(async () => {
   const program = await t.start()
   ;({ olga } = await peopleOf(program))
   mia = await addPerson(program, 'Mia', { finance: ['clerk'] })
+  erp = await addKey(program, 'finance', 'operator')
   const ask = async (method: string, path: string, body?: unknown, who = olga): Promise<any> => {
     const answer = await call(program, who, method, `/api/v1/areas/finance${path}`, body)
     if (answer.status >= 300) throw new Error(`${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`)
@@ -77,6 +80,10 @@ test(`${CASES} cases and ${TALKS} messages go on with the repaired version, each
   const last = await startProcess(t, settings)
   await until('every case is done', async () => (await rows<{ n: number }>(t.owner`select count(*)::int as n from runs where state = 'done'`))[0]!.n === CASES + TALKS, 120_000)
   await until('the stop holds nothing any more', async () => (await rows(t.owner`select 1 from stops where old_releases is not null`)).length === 0)
+  // a program has the numbers of the runs that ended, and each of them leads to the end of its case
+  const ended = await rows<{ id: string }>(t.owner`select id from runs where state = 'canceled' and workflow = 'letter'`)
+  const ends = await Promise.all(ended.map(async ({ id }) => ((await (await fetch(`${last.url}/api/v1/areas/finance/runs/${id}`, { headers: erp.headers })).json()) as { state: string }).state))
+  expect(ends).toEqual(ended.map(() => 'done'))
   await killProcess(last, 'SIGTERM')
 
   // each case has its old run, which ended and did nothing, and one new run with the repaired version

@@ -108,6 +108,11 @@ test('a pause that holds: the connection and a run say until when, somebody move
   // like every stop that holds: on the clock of the person, which the field names
   await expect(dialog(page)).toContainText('On the clock in UTC.')
   await expect(dialog(page).getByLabel('It ends on')).toHaveValue(wall(began + 60 * MINUTE, 0))
+  // a 31 February: the page says so in its own language, also after another page of the same person was put into German
+  await dialog(page).getByLabel('It ends on').focus()
+  await page.keyboard.type('02312027')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByLabel('It ends on')).toHaveAccessibleDescription(/This is not complete, or there is no such day\./)
   await dialog(page).getByLabel('It ends on').fill(wall(began, 0))
   await dialog(page).getByLabel('Why does it end at another time?').fill('They are nearly done')
   await dialog(page).getByRole('button', { name: 'Change it' }).click()

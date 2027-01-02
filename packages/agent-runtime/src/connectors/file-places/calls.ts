@@ -42,7 +42,7 @@ export function fileCallsOf<System>({ run, keeperOf, now }: FileCallsOptions<Sys
       return run('write', call, async (system) => {
         const work = workOf(asked, call)
         if (work.do === 'list' || work.do === 'fetch') throw new TypeError('This call changes nothing, and it is none of an action.')
-        return changeFiles(work, { keeper: await beforehand(() => keeperOf(call, system, { changes: true })), schema, now }, memory)
+        return changeFiles(work, { keeper: await beforehand(() => keeperOf(call, system, { changes: true })), schema, now, lastMet: call.lastMet }, memory)
       }, signal)
     },
     findWrite(call, signal) {
@@ -52,7 +52,7 @@ export function fileCallsOf<System>({ run, keeperOf, now }: FileCallsOptions<Sys
       return (async () => {
         let found: FoundWrite | null = null
         const outcome = await run('read', call, async (system) => {
-          found = await findDone(workOf(asked, call), { keeper: await keeperOf(call, system, { changes: false }), schema, now }, call.memory)
+          found = await findDone(workOf(asked, call), { keeper: await keeperOf(call, system, { changes: false }), schema, now, lastMet: call.lastMet }, call.memory)
           return { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         }, signal)
         return outcome.kind === 'done' ? found : { kind: 'not_known', code: outcome.code, message: outcome.message, cannotTell: true }

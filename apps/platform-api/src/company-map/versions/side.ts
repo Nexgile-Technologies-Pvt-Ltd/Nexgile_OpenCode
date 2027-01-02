@@ -11,6 +11,7 @@ import { checkQuestion, type Days, objectsOfNumber } from '@nexgile/agent-spec/a
 import { type AcrossNumber, checkAcross, type MapForNumbers, partsOf } from '@nexgile/agent-spec/meanings'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapNoValue, CompanyMapValueOf, DataAcrossReason } from '@nexgile/platform-client'
+import { notReady } from '../../data-connections/ask.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { digestOf } from '../../studio/ontology/store.ts'
 import { type AskedAcross, askAcross, placeFor } from '../across/ask.ts'
@@ -135,7 +136,7 @@ export async function sideOf(env: NumberEnv, tx: OrgTx, { reader, viewer }: { re
     if (row === null) throw new NoNumber('other', name)
     const table = await tableOf(tx, row, { table: place })
     const described = table && describeTable({ ...table, hidden: {} }, row.system)
-    if (!described) throw new NoNumber('not_complete', NO_TABLE(row.name, place))
+    if (!described) throw new NoNumber('not_complete', notReady(row) ?? NO_TABLE(row.name, place))
     tables.set(object, described)
     places.push({ id: row.id, isOwn: !seesWhole(row.rowRules, table, reader) })
   }

@@ -145,7 +145,7 @@ describe('a form that is filled in is right', () => {
   })
   test('a server for files, with a password and with a key', () => {
     const [form] = formsOf('sftp')
-    const values = { host: 'files.acme.test', port: 2222, user: 'agents', host_key: `SHA256:${'A'.repeat(43)}`, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: '/claims' }
+    const values = { host: 'files.acme.test', port: 2222, user: 'agents', host_key: `SHA256:${'A'.repeat(43)}`, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: '/claims', done_sign: '{stem}.ok', unfinished: ['.part', '.writing'], quiet_seconds: 120 }
     for (const way of form!.signIn) {
       for (const isWhole of [true, false]) {
         const settings = some(form!, values, way, isWhole)

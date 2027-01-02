@@ -1,4 +1,5 @@
 /** Makes one file out of data (FIL-4). It runs in a process of its own (`child.ts`), and it is no model: the same order gives the same bytes. */
+import type { AiMark } from '@nexgile/agent-spec/ai-mark'
 import { startOf } from '@nexgile/agent-spec/cut'
 import type { ExprType } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
@@ -43,6 +44,8 @@ export interface FileOrder {
   timeZone: string
   /** The pictures of the case that a page has asked for (`needs`), by their numbers, each as a `data:` address. */
   pictures?: Writing['pictures']
+  /** Words of a model stand in the data, and the file says so. */
+  mark?: AiMark
 }
 
 /** What was taken out of a page, by its kind. */
@@ -68,8 +71,8 @@ export type FileMade = { ok: true; bytes: string; holds: Held[] } | { ok: false;
 /** Of a value that does not fit. A person looks at it, and no program reads it. */
 const MOST_OF_A_DRAFT = 1_000_000
 
-export function makeFile({ source, data, type, language, timeZone, pictures }: FileOrder): FileMade {
-  const writing: Writing = { timeZone, ...(language !== undefined && { language }), ...(pictures && { pictures }), ...('html' in source && source.html && { html: source.html }) }
+export function makeFile({ source, data, type, language, timeZone, pictures, mark }: FileOrder): FileMade {
+  const writing: Writing = { timeZone, ...(language !== undefined && { language }), ...(pictures && { pictures }), ...(mark && { mark }), ...('html' in source && source.html && { html: source.html }) }
   if (source.way === 'template') return answerOf(source.kind, data, readTemplate(source.kind, bytesOfWords(source.words), source.name).fill(data, type, writing))
   if (source.way === 'value') {
     const written = writeJson(source.as, data, source.shape, source.how)

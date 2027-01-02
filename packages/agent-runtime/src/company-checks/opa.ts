@@ -12,6 +12,7 @@ export interface OpaParts extends AskParts {
   servers: readonly OpaServer[]
   checksOf(areaId: string): AreaChecks
   onAway(areaId: string, server: OpaServer, why: NoAnswer): void
+  onAnswer?(areaId: string, server: OpaServer): void
   whyNotTo?: WhyNotTo | undefined
 }
 
@@ -27,7 +28,7 @@ export function opaInputOf({ areaId, principal, tool, object, input, mode, perso
   }
 }
 
-export function besideOpa(decider: PolicyDecider, { servers, checksOf, onAway, whyNotTo, ...ask }: OpaParts): PolicyDecider {
+export function besideOpa(decider: PolicyDecider, { servers, checksOf, onAway, onAnswer, whyNotTo, ...ask }: OpaParts): PolicyDecider {
   if (servers.length === 0) return decider
 
   async function decisionOf(server: OpaServer, question: PolicyQuestion, signal: AbortSignal): Promise<OpaAnswer | null> {
@@ -37,6 +38,7 @@ export function besideOpa(decider: PolicyDecider, { servers, checksOf, onAway, w
       url.search = 'provenance=true'
       const given = readOpaAnswer(await askServer(ask, server, { url: url.href, body: JSON.stringify({ input: opaInputOf(question) }), signal }), server.path)
       if (!given.ok) throw new NoAnswer('wrong_answer', given.problem)
+      onAnswer?.(question.areaId, server)
       return given.answer
     } catch (err) {
       if (!(err instanceof NoAnswer)) throw err

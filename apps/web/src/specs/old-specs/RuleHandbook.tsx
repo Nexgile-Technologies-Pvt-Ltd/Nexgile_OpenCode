@@ -16,6 +16,7 @@ import { Said } from './Differences'
 import { oldSpecsProblem, oldSpecsSearch } from './model'
 import type { Place } from './parts'
 import { HandbookSide, KindChip, TwoSides } from './TwoSides'
+import { KIND_CHIP_KEYS } from './differences-model'
 
 export interface RuleHandbookSource {
   client: Pick<SpecsClient, 'call'>
@@ -35,7 +36,7 @@ export function HandbookOfRule({ said, at, handbookOnly = false }: { said: OldSp
         <div key={d.id} className="flex min-w-0 flex-col gap-1.5">
           {handbookOnly ? <HandbookSide handbook={d.handbook} kind={d.kind} at={at} /> : <TwoSides difference={d} at={at} />}
           <Said difference={d} at={at} />
-          <p><ShellLink href={`${oldSpecsPlanPath(at.orgSlug, at.projectKey, planId)}${oldSpecsSearch({ show: 'differs', kind: d.kind, state: d.state })}`} className={SPECS_LINK}>{t('specs.oldSpecs.difference.ofRule.all')}</ShellLink></p>
+          <p><ShellLink href={`${oldSpecsPlanPath(at.orgSlug, at.projectKey, planId)}${oldSpecsSearch({ show: 'differs', kind: d.kind, state: d.state })}`} aria-description={t(KIND_CHIP_KEYS[d.kind])} className={SPECS_LINK}>{t('specs.oldSpecs.difference.ofRule.all')}</ShellLink></p>
         </div>
       ))}
       {said.same.map((side, i) => <HandbookSide key={i} handbook={side} kind="same" at={at} />)}

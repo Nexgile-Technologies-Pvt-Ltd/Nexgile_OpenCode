@@ -41,7 +41,7 @@ import { newestRelease, NoWay, pairWith, Refused } from './way.ts'
 import { factsOf, selfOf } from './linux.ts'
 import { ACCOUNT } from './native/account.ts'
 import { stopKeeper } from './native/keeper.ts'
-import { accountFor, closeFolder, keepHere, mustBeOurs, nativeFacts, removeNative } from './native/native.ts'
+import { accountFor, closeFiles, closeFolder, keepHere, mustBeOurs, nativeFacts, removeNative } from './native/native.ts'
 import { installService, INSTALLED, logOf, removeService } from './native/service.ts'
 import { foldersIn, systemHere, type NativeSystem } from './native/system.ts'
 import { namedProxy, NOT_PAIRED, untilPaired, wayOf, work } from './worker.ts'
@@ -165,6 +165,7 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   say('So use a machine that has no other task, and give it only to people whom you trust.')
   if (!switches.has('yes') && !(await saysWord('yes'))) return null
   await closeFolder(settings.folder, system)
+  await closeFiles(settings, system)
   if (!(await account.isThere())) await account.ready()
   return nativeFacts(settings, system)
 }

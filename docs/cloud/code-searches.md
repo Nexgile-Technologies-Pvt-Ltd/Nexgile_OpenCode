@@ -9,7 +9,7 @@ that is where the results go.
 
 ## For the person who uses it
 
-Open **Searches** in Cowork, choose a repository and one of the five searches, and press **Start**. The page says before that what the search will probably cost, and offers a limit that has room
+Open **Cowork**, **Overviews**, **Searches**, choose a repository and one of the five searches, and press **Start**. The page says before that what the search will probably cost, and offers a limit that has room
 for it. Nothing of your code changes: a search only reads.
 
 ### The five steps of the search for weaknesses

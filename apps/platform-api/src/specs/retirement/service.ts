@@ -48,6 +48,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import * as store from './store.ts'
 import type { RetirementRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** What telling people of a plan needs. */
 export interface RetirementTelling {
@@ -113,7 +114,7 @@ export async function approversOf(tx: OrgTx, projectId: string): Promise<Approve
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.actions.has('phase.approve'))
-  return people.map((p) => ({ userId: p.id, name: p.name })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'en') || a.userId.localeCompare(b.userId))
+  return people.map((p) => ({ userId: p.id, name: p.name })).sort((a, b) => compareNames(a.name, b.name) || a.userId.localeCompare(b.userId))
 }
 
 /** Whether `userId` may approve what they asked for: in a personal space, or when nobody else may approve. */

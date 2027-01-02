@@ -12,6 +12,8 @@ import { wholeOf } from '../files.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
 import { isByProgram } from '../automatic.ts'
 import { inAnswer, isText, withId } from '../common.ts'
+import { DISCLOSURE } from '../disclosure.ts'
+import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { listed } from './common.ts'
 import { textFrom } from '../texts/mime.ts'
 import { textOfPage, withoutNames } from '../texts/page.ts'
@@ -58,6 +60,14 @@ function shown(mail: Mail, names: ReadonlyMap<string, string>): JsonObject {
     mail: mail.id, conversation: mail.threadId, from: from?.mail ?? headOf(mail, 'From') ?? '', fromName: from?.name ?? null,
     to: peopleIn(headOf(mail, 'To')).map((one) => one.mail), cc: peopleIn(headOf(mail, 'Cc')).map((one) => one.mail), subject: headOf(mail, 'Subject') ?? '', at: instant(Number(mail.internalDate ?? 0)),
     about: withoutNames(mail.snippet ?? ''), isUnread: (mail.labelIds ?? []).includes('UNREAD'), labels: (mail.labelIds ?? []).map((id) => names.get(id) ?? id),
+  }
+}
+/** Whether it comes from the address in it. What this mailbox has sent itself, nobody has to prove. */
+function proofOf(mail: Mail, before: string | undefined): { sender: SenderIs | null; answersTo: string[] } {
+  const from = peopleIn(headOf(mail, 'From'))[0]?.mail ?? ''
+  return {
+    sender: (mail.labelIds ?? []).includes('SENT') ? 'proven' : senderOf({ head: mail.payload?.headers, from, by: 'google', before }),
+    answersTo: answersElsewhere(peopleIn(headOf(mail, 'Reply-To')).map((one) => one.mail), from),
   }
 }
 /** The names are asked for only when a label of the person is among them. */
@@ -127,7 +137,7 @@ async function textIn(parts: Pick<FunctionParts, 'ask' | 'note'>, mail: Mail, mo
 }
 
 const MOST_FILES = 20
-const readMail: AppFunction = async (parts) => {
+const readMail = (withSender: boolean): AppFunction => async (parts) => {
   const mail = (await got(parts, '/users/me/messages/{mail}', { values: { mail: parts.input.mail! }, query: { format: 'full' } })) as unknown as Mail
   const text = await textIn(parts, mail)
   const files = filesIn(mail)
@@ -140,10 +150,12 @@ const readMail: AppFunction = async (parts) => {
     kept.push(isRead ? { ...about, file: parts.keep({ name: about.name, type: about.type, bytes: await bytesOf(parts, mail.id, part, MOST_SENT * 2) }) } : about)
   }
   if (parts.input.withFiles !== false && kept.some((one) => (one as JsonObject).file === undefined)) parts.note(`This mail has ${files.length} files. Only the first ones came with it.`)
-  return { ...shown(mail, await namesFor(parts, [mail])), text, files: kept }
+  const proof = withSender && proofOf(mail, parts.settings.mail_checked_by)
+  if (proof) noteSenders(parts, [proof])
+  return { ...shown(mail, await namesFor(parts, [mail])), ...proof, text, files: kept }
 }
 
-const readConversation: AppFunction = async (parts) => {
+const readConversation = (withSender: boolean): AppFunction => async (parts) => {
   const { messages } = jsonIn(await parts.ask({ method: 'GET', path: '/users/me/threads/{conversation}', query: { format: 'full' } }, { conversation: parts.input.conversation! }, { asFile: 50 * MB })) as unknown as { messages: Mail[] }
   // a draft is nothing that somebody has said
   const all = messages.filter(({ labelIds = [] }) => !labelIds.includes('DRAFT'))
@@ -151,8 +163,9 @@ const readConversation: AppFunction = async (parts) => {
   if (last.length < all.length) parts.note(`This conversation has ${all.length} mails. These are the last ${last.length}.`)
   const names = await namesFor(parts, last)
   const most = Math.max(2_000, Math.floor((3 * MOST_TEXT) / last.length))
-  const mails: Json[] = []
-  for (const mail of last) mails.push({ ...shown(mail, names), text: await textIn(parts, mail, most), files: filesIn(mail).map(nameOf) })
+  const mails: JsonObject[] = []
+  for (const mail of last) mails.push({ ...shown(mail, names), ...(withSender && proofOf(mail, parts.settings.mail_checked_by)), text: await textIn(parts, mail, most), files: filesIn(mail).map(nameOf) })
+  noteSenders(parts, mails)
   return { mails }
 }
 
@@ -187,7 +200,7 @@ async function makeDraft(parts: FunctionParts, mark: string, answered: unknown, 
   const files = await filesFor(parts)
   const answer = isText(answered as Json) ? await answerTo(parts, answered as string) : null
   const line = `nexgile_${mark}`
-  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), text: String(input.text ?? ''), head: [[MARK, mark], ...(answer?.head ?? [])], files }, line)
+  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), text: String(input.text ?? ''), head: [[MARK, mark], ...(parts.aiWords ? [[DISCLOSURE.name, DISCLOSURE.value] as const] : []), ...(answer?.head ?? [])], files }, line)
   const { value } = await parts.ask({ method: 'POST', at: 'mail-upload', path: '/users/me/drafts', query: { uploadType: 'multipart' } }, {}, {
     bytes: { data: describedMail(JSON.stringify({ message: answer === null ? {} : { threadId: answer.thread } }), mail, `upload_${line}`), type: `multipart/related; boundary="upload_${line}"` }, ...(isOnWay && { prepares: true }),
   })
@@ -282,12 +295,18 @@ const mailsSince: AppFunction = async (parts) => {
   const labels = await labelsNamed(parts, [isText(parts.input.label) ? parts.input.label : 'INBOX'])
   const { all } = await numbersOf(parts, `after:${seconds(since)} before:${seconds(until + 1000)}`, labels, parts.limit + 1)
   if (all.length > parts.limit) return { mails: all.map(({ id }) => ({ mail: id })) }
-  const mails = there(await each(all, ({ id }) => mailWith(parts, id, 'full'))).filter(({ labelIds = [] }) => !labelIds.includes('DRAFT'))
+  const proofs = new Map<string, ReturnType<typeof proofOf>>()
+  const mails = there(await each(all, ({ id }) => mailWith(parts, id, 'full'))).filter((mail) => {
+    if ((mail.labelIds ?? []).includes('DRAFT')) return false
+    const proof = proofOf(mail, parts.settings.mail_checked_by)
+    proofs.set(mail.id, proof)
+    return parts.input.onlyProven !== true || proof.sender === 'proven'
+  })
   const names = await namesFor(parts, mails)
-  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), isAutomatic: isByProgram((name) => headOf(mail, name)), text: await textIn({ ...parts, note: () => undefined }, mail, 20_000), files: filesIn(mail).map(nameOf) }), 1) }
+  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), ...proofs.get(mail.id), isAutomatic: isByProgram((name) => headOf(mail, name)), text: await textIn({ ...parts, note: () => undefined }, mail, 20_000), files: filesIn(mail).map(nameOf) }), 1) }
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail, 'read-conversation': readConversation, 'draft-mail': draftMail, drafted, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
+  'find-mails': findMails, 'read-mail': readMail(false), 'read-mail-and-sender': readMail(true), 'read-conversation': readConversation(false), 'read-conversation-and-sender': readConversation(true), 'draft-mail': draftMail, drafted, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
   'find-labels': findLabels, 'add-labels': relabel(true), 'take-labels-off': relabel(false), 'mail-came': mailsSince,
 }

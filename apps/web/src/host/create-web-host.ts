@@ -72,6 +72,7 @@ import { getPathBasename } from '@/lib/platform'
 import { isForbiddenRole } from '@/lib/feature-disabled'
 import { isConnectionLoss, wordConnectionLoss, wordFullDisk } from '@/lib/file-error'
 import { callNeeds } from '@nexgile/shared/protocol/cloud-rights'
+import { askOverBreaks, mayAskAgain } from './reads-again'
 import { refusedForRole, roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
 import { createIdempotencyKey, type PlatformClient } from '@nexgile/platform-client'
@@ -164,6 +165,8 @@ export interface CreateWebHostDeps {
   windowConfirm?: (message: string) => boolean
   /** The clock `pageLeaving` is measured with (a test passes its own). */
   now?: () => number
+  /** For how long a read waits for a connection that broke (reads-again.ts) */
+  readPatienceMs?: number
   /** Saves downloaded bytes (a test passes its own; `downloadBytes` in the page) */
   download?: (bytes: Uint8Array, fileName: string) => void
   /** WEB-14's download of a file over the read limit (default: through storage when `conn.platform` is set) */
@@ -250,7 +253,9 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // (`build/guards.ts` fails a build that has it).
   const send = (channel: string, args: unknown[]): Promise<unknown> => {
     const refused = refusedForRole(channel, conn, args)
-    return refused ? Promise.reject(refused) : client.invoke(channel, ...args)
+    if (refused) return Promise.reject(refused)
+    const ask = () => client.invoke(channel, ...args)
+    return mayAskAgain(channel) ? askOverBreaks(ask, client, deps.readPatienceMs) : ask()
   }
   // The page is not loaded again in the middle of a call that does something (leavePageKeeping)
   const held = (channel: string, args: unknown[], call: Promise<unknown>) => (callNeeds(channel, args).length > 0 ? holdPageFor(call) : call)

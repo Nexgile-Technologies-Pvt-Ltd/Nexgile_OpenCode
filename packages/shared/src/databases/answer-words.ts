@@ -2,7 +2,8 @@
  * How the numbers of an answer to a question about data are written (WIS-5), in the card, in a message and in an email. `changeOf` gives a key of `en.json` with its
  * values. Browser-safe: no Node imports.
  */
-import { ANSWER_LIMITS, type AnswerCard, type AnswerPoints } from './answer.ts';
+import { APP_LANGUAGES } from '../i18n/app-languages.ts';
+import { ANSWER_LIMITS, type AnswerCard, type AnswerPoints, type LineCycle } from './answer.ts';
 
 /** A program keeps this many digits of a number. One with more is written from its text. */
 const SAFE_DIGITS = 15
@@ -19,6 +20,29 @@ export function lengthInWords(length: string, language: string): string {
 /** What stands at a line whose value is empty in the source, such as the region of a customer whom the other source does not know. Without a word nobody knows what its number is of. */
 export const EMPTY_LINE = '(empty)';
 export const lineName = (label: string, t: (key: string) => string): string => (label.trim() === '' ? t('dataAnswer.emptyLine') : label);
+
+/** `Monday` for the 1 of a weekday, `January` for that of a month. What is no such number stays as it is. */
+export function cycleName(cell: string, of: LineCycle, language: string, width: 'long' | 'short' = 'long'): string {
+  const number = /^\d{1,2}$/.test(cell.trim()) ? Number(cell) : 0;
+  if (number < 1 || number > { weekday: 7, month_of_year: 12, quarter_of_year: 4 }[of]) return cell;
+  if (of === 'quarter_of_year') return `Q${number}`;
+  // the first of January 2001 was a Monday
+  return new Intl.DateTimeFormat(language, { ...(of === 'weekday' ? { weekday: width } : { month: width }), timeZone: 'UTC' }).format(Date.UTC(2001, of === 'weekday' ? 0 : number - 1, of === 'weekday' ? number : 1));
+}
+/** The card as somebody reads it: its rows have the names of the days and months. Whatever shows, writes or sends a card takes it through this. The number stays in what is kept. */
+export function withNames<T extends Partial<Pick<AnswerCard, 'points' | 'change' | 'period'>>>(card: T, language: string): T {
+  const { points, change, period } = card;
+  if (!points || (!points.of && !points.seriesOf)) return card;
+  const { of, seriesOf, ...rest } = points;
+  const name = (label: string): string => (of ? cycleName(label, of, language) : label);
+  return {
+    ...card, points: { ...rest, labels: points.labels.map(name), series: points.series.map((one) => (seriesOf ? { ...one, name: cycleName(one.name, seriesOf, language) } : one)) },
+    ...(change && { change: { ...change, label: name(change.label) } }), ...(period != null && points.labels.includes(period) && { period: name(period) }),
+  };
+}
+/** A label in every way in which somebody can have written it down: the number, or the name in a language of the app. */
+export const namesOfLine = (label: string, of: LineCycle | undefined): string[] =>
+  (of ? [...new Set([label, ...['en', ...Object.keys(APP_LANGUAGES)].flatMap((language) => [cycleName(label, of, language), cycleName(label, of, language, 'short')])])] : [label]);
 
 /** What counted, for whoever reads the card: a word that is called like the number or the thing that it stands for is not named a second time. One that is new since the page was kept is. */
 export const countedOnce = <T extends { kind: string; title: string; isNew?: true }>(counted: readonly T[]): T[] => {
@@ -82,6 +106,11 @@ export function otherOf({ check: { state, value, sources = [] }, unit }: Pick<An
   if (state !== 'differs' || value === null) return null
   const values = { value: numberInWords(value, unit, language) }
   return sources.length === 0 ? { key: 'dataAnswer.other', values } : { key: 'dataAnswer.otherIn', values: { ...values, sources: listed(sources, language) } }
+}
+/** The company has approved numbers for this question, and the agent took none of them. */
+export function notTakenInWords({ numbers, why }: NonNullable<AnswerCard['notTaken']>, language: string, t: (key: string, values: Record<string, unknown>) => string): string {
+  const said = t('dataAnswer.notTaken', { count: numbers.length, titles: listed(numbers.map(({ title }) => title), language) })
+  return why === null ? said : `${said} ${t('dataAnswer.notTakenWhy', { why })}`
 }
 /** `W 52` and what stands behind it, or how many points between two percentages. */
 export function changeOf({ change, unit, value }: Pick<AnswerCard, 'change' | 'unit' | 'value'>, language: string): { key: string; values: Record<string, string> } | null {

@@ -528,7 +528,8 @@
       "subject": [15,"string"],
       "is_test": [16,"bool"],
       "is_talk": [17,"bool"],
-      "is_far_above": [18,"bool"]
+      "is_far_above": [18,"bool"],
+      "mail_sender": [19,"string"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -817,7 +818,8 @@
       "clock": [60,"string"],
       "not_reached": [61,"list .Question.NotReached"],
       "passed_on": [62,"bool"],
-      "far_above": [63,"list .Approval.FarAbove"]
+      "far_above": [63,"list .Approval.FarAbove"],
+      "mail_sender": [64,"string"]
     },
     "Approval.Limit": {
       "name": [1,"string"],

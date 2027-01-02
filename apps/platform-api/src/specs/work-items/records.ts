@@ -34,6 +34,7 @@ import { HAS_LEFT } from '../guests/former.ts'
 import { bareId, rulesNamed, STABLE_ID } from './lines.ts'
 import { isUuid, textArray, uuidArray } from './rules.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 // ---- the resolver ----
 
@@ -167,7 +168,7 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.priority, w.type, w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
   (w.assignee_user_id is not null and ${HAS_LEFT(tx, tx.fragment`w.assignee_user_id`)}) as "assigneeFormer",
   w.parent_id as "parentId", wp.number as "parentNumber", w.phase_id as "phaseId", w.start_date::text as "startDate", w.due_date::text as "dueDate",
-  coalesce((select json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour) order by lower(l.name), l.id)
+  coalesce((select json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour) order by ${nameOrder(tx, tx.fragment`l.name`)}, l.id)
             from work_item_label_links ll join work_item_labels l on l.id = ll.label_id and l.org_id = ll.org_id
             where ll.org_id = w.org_id and ll.item_id = w.id), '[]'::json) as labels,
   w.purpose, w.acceptance, w.out_of_scope as "outOfScope", w.requirement_ids::text[] as "requirementIds", w.blocked_reason as "blockedReason",
@@ -483,7 +484,7 @@ export async function specInfo(tx: OrgTx, specId: string): Promise<SpecInfo | nu
     select kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind <> 'contract' and deleted_at is null order by kind`
   // DSI-1: its API contracts by name (the brief names their files; a cloud run gets the texts as files)
   const contracts = await tx.named('specs.work_items.spec_contracts')<{ name: string }>`
-    select name from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind = 'contract' and deleted_at is null order by lower(name)`
+    select name from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind = 'contract' and deleted_at is null order by ${nameOrder(tx, tx.fragment`name`)}`
   return { id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, specsRoot: spec.specsRoot ?? '.nexgile/specs', documents, contracts: contracts.map((c) => c.name) }
 }
 

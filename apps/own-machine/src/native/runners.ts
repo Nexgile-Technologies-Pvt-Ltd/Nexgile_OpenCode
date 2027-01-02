@@ -25,6 +25,7 @@ import { endedIn, keeperState, prepareKeeper, startFileIn, stopKeeper, type Star
 import { isId } from './names.ts'
 import type { RunnerPackage } from './packages.ts'
 import { foldersIn, type NativeSystem } from './system.ts'
+import { endStrays } from './tree.ts'
 
 const instanceOf = (ref: string): string | null => {
   const id = ref.startsWith(CONTAINER_PREFIX) ? ref.slice(CONTAINER_PREFIX.length) : ''
@@ -191,7 +192,11 @@ export class NativeRunners implements RunnerProvider {
     await this.end(folder, 0)
     this.takeGiven(what.runnerInstanceId)
     const others = (await this.listManaged()).some((r) => r.workspaceId === what.workspaceId && r.providerRef !== ref)
-    if (!others) this.o.doors.close(what.workspaceId)
+    if (!others) {
+      this.o.doors.close(what.workspaceId)
+      // the keeper was killed, and there may never be another one of this workspace that ends what it left behind
+      if (hasKeeperBegun(folder) && !endedIn(folder)) await endStrays(foldersIn(this.o.folder).disk(what.workspaceId), what.workspaceId, this.o.account.facts())
+    }
     await removeFolder(folder, 5_000)
   }
 

@@ -828,6 +828,8 @@ message Inbox {
     bool is_test = 16;
     bool is_talk = 17;
     bool is_far_above = 18;
+    // One of: not_proven, failed.
+    optional string mail_sender = 19;
 
     message Amount {
       string value = 1;
@@ -1190,6 +1192,8 @@ message Approval {
   repeated .nexgile.runtime.v1.Question.NotReached not_reached = 61;
   bool passed_on = 62;
   repeated FarAbove far_above = 63;
+  // One of: not_proven, failed.
+  optional string mail_sender = 64;
 
   message Limit {
     string name = 1;

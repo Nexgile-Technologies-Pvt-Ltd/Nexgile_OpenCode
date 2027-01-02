@@ -20,6 +20,7 @@ import { hostIn, projectRepositories, readProject, type ProjectLinks } from '../
 import type { SpecsChangeActor } from '../store.ts'
 import { keptOwners } from './files.ts'
 import { forgetPerson, readChosen, readFiles, writeChosen, type OwnersFileRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export type People = ReadonlyMap<string, ProjectPerson>
 type Repositories = ProjectLinks['repositories']
@@ -92,7 +93,7 @@ export async function projectOwners(db: Db, tx: OrgTx, project: SpecsProjectRef,
 // ---- answers ----
 
 const personJson = ({ id, name }: Pick<ProjectPerson, 'id' | 'name'>) => ({ id, name })
-const byPersonName = (a: Pick<ProjectPerson, 'id' | 'name'>, b: Pick<ProjectPerson, 'id' | 'name'>) => (a.name ?? '\uffff').localeCompare(b.name ?? '\uffff', 'en') || (a.id < b.id ? -1 : 1)
+const byPersonName = (a: Pick<ProjectPerson, 'id' | 'name'>, b: Pick<ProjectPerson, 'id' | 'name'>) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1)
 
 export function repositoryJson(repo: Repositories[number], file: OwnersFileRow | undefined, said: CodeOwners | undefined): CodeOwnerRepository {
   return {
@@ -191,7 +192,7 @@ export function ownersOfDocuments(said: ProjectOwners['said'], links: ProjectLin
       else of.set(codeOwnerKey(name), { name, links: 1 })
     }
   }
-  return new Map([...counts].map(([id, of]) => [id, [...of.values()].sort((a, b) => b.links - a.links || (a.name < b.name ? -1 : 1))]))
+  return new Map([...counts].map(([id, of]) => [id, [...of.values()].sort((a, b) => b.links - a.links || compareNames(a.name, b.name))]))
 }
 
 /**

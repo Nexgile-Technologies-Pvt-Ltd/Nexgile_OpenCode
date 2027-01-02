@@ -33,6 +33,9 @@ const LOG_MINUTES = 10
 const CRASH_LINES = 14
 /** A picture comes at most this often while somebody watches: each one is made by a program of its own. */
 const PICTURE_MS = 250
+/** A phone that has just started does not take anything into its clipboard for a while. */
+const CLIPBOARD_WITHIN_MS = 90_000
+const CLIPBOARD_AGAIN_MS = 1_000
 
 export const KEYS: ReadonlySet<string> = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
 /** The shortcuts of the simulator's own menu "Device". */
@@ -251,8 +254,22 @@ export class Iphone implements PhoneDevice {
   /** Through the clipboard of the phone: so every letter arrives as it is, whatever language its keyboard has, and nothing is put right by it. */
   async type(text: string): Promise<void> {
     if (text === '') return
-    await this.o.simctl(['pbcopy', this.o.udid], { input: text })
+    await this.keep(text)
     await this.press(symbolOfCharacter('v'), ['meta'])
+  }
+
+  /** Into the clipboard of the phone. */
+  private async keep(text: string): Promise<void> {
+    for (const until = Date.now() + CLIPBOARD_WITHIN_MS * this.scale; ;) {
+      try {
+        await this.o.simctl(['pbcopy', this.o.udid], { input: text })
+        return
+      } catch (error) {
+        if (!/timed out|in time/i.test(String(error))) throw error
+        if (Date.now() > until) throw new Error('The clipboard of the phone does not answer, so nothing was typed. Try again in a minute, or start the phone again.')
+      }
+      await pause(CLIPBOARD_AGAIN_MS * this.scale)
+    }
   }
 
   async clearField(chars: number): Promise<void> {

@@ -121,7 +121,7 @@ export function Numbers({ part, filter, onFilter }: FormProps & { part: OfNumber
     const example = new Intl.NumberFormat(language).format(unit.example)
     if (wrong.length > 0) {
       const isUnsure = written.some(({ text }) => isTwoWays(text))
-      setProblem({ fields: wrong, words: isUnsure ? t('inbox.field.unclear') : t(part === 'score' ? 'runs.find.score.noScore' : 'runs.find.noNumber', { example }) })
+      setProblem({ fields: wrong, words: isUnsure ? t('unsure.number') : t(part === 'score' ? 'runs.find.score.noScore' : 'runs.find.noNumber', { example }) })
       return event.currentTarget.querySelector<HTMLInputElement>(`[name="${wrong[0]}"]`)?.focus()
     }
     const values = written.map(({ text }) => (text === '' ? undefined : unit.read(text)!))

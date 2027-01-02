@@ -18,6 +18,7 @@ import { isHandledBySession, requestIdOf } from '../shell/errors'
 import { useOwnTranslation } from '../shell/own-installation'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
+import { useChatsHere } from '../shell/chats-here'
 import { sessionStore, useSession } from '../shell/session'
 import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
@@ -116,6 +117,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
   }
 
   const user = session?.user
+  const hasChatsHere = useChatsHere(user?.id)
   const items = sessions.status === 'done' ? sessions.items : []
   const Column = embedded ? EmbeddedColumn : PageColumn
   return (
@@ -176,7 +178,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
               return (
                 <li key={item.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 p-3 data-[current=true]:bg-accent-tint/60 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-4" data-session-id={item.id} data-current={item.current ? 'true' : undefined}>
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sunken text-muted-foreground"><Monitor aria-hidden="true" className="size-4" /></span>
-                  <div className="flex min-w-0 flex-col gap-0.5 text-label-sm">
+                  <div id={`session-${item.id}`} className="flex min-w-0 flex-col gap-0.5 text-label-sm">
                     <span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
                       {device}
                       {item.current && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{t('web.account.sessions.thisSession')}</span>}
@@ -189,7 +191,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
                     </span>
                   </div>
                   {!item.current && (
-                    <SecondaryButton onClick={() => void revoke(item)} disabled={busy !== null} className="col-start-2 justify-self-start sm:col-start-3 sm:justify-self-end">
+                    <SecondaryButton aria-describedby={`session-${item.id}`} onClick={() => void revoke(item)} disabled={busy !== null} className="col-start-2 justify-self-start sm:col-start-3 sm:justify-self-end">
                       {t('web.account.sessions.revoke')}
                     </SecondaryButton>
                   )}
@@ -214,7 +216,12 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       </SettingsCard>
 
       <SettingsCard id="account-sign-out" title={t('web.signOut.heading')} icon={LogOut} action={<DangerButton className="min-h-9 max-sm:w-full" onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>}>
-        {null}
+        {hasChatsHere ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-64 text-secondary">{t('web.signOut.chats.description')}</p>
+            <DangerButton className="min-h-9 max-sm:w-full" onClick={() => void sessionStore.signOut({ forgetsChats: true })}>{t('web.signOut.chats.action')}</DangerButton>
+          </div>
+        ) : null}
       </SettingsCard>
     </Column>
   )
