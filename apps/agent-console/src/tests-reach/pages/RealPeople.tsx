@@ -53,7 +53,7 @@ function Fields({ form, connections }: { form: SettingDraft<TestsReachDraft>; co
     <div ref={box}>
       <div className="space-y-5">
         <Field field="people" label={t('testsReach.people')} hint={t('testsReach.people.hint')} error={tries > 0 && problem ? t(problem.text, { line: visible(problem.line) }) : null}>
-          {(shared) => <textarea {...shared} rows={3} value={draft.people} autoComplete="off" spellCheck={false} placeholder="tester@agency.com" onChange={(event) => form.change({ ...draft, people: event.target.value })} />}
+          {(shared) => <textarea {...shared} rows={3} value={draft.people} autoComplete="off" spellCheck={false} onChange={(event) => form.change({ ...draft, people: event.target.value })} />}
         </Field>
         {connections !== null && <Ticks all={connectionsToTick(connections, [...new Set([...form.now.connections, ...draft.connections])])} draft={draft} change={form.change} />}
       </div>

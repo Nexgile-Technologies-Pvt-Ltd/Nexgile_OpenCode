@@ -47,6 +47,8 @@ const MODELS = `models:
 const lines = (...more: string[]) => (text: string) => text.replace(/^( {4})timeZone: /m, `${['features: [settings]', 'observationDays: 90 # as the works council asked', ...more].map((line) => `$1${line}\n`).join('')}$1timeZone: `) + MODELS
 const RELEASES = 'releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n'
 const FINANCE = '/api/v1/areas/finance/settings'
+/** An area for tests, beside it. */
+const TRIALS = '/api/v1/areas/trials/settings'
 
 const ALL_PARTS = undefined
 const ONLY_SETTINGS = ({ areaSettingsPart }: PartsBase): Part[] => [areaSettingsPart]
@@ -70,11 +72,11 @@ afterAll(async () => {
   for (const t of installed) await t.drop()
 })
 
-const list = async (program: Program, who: TestCaller): Promise<Record<string, any>> => Object.fromEntries((await call(program, who, 'GET', FINANCE)).body.settings.map((one: { name: string }) => [one.name, one]))
-const numberOf = async (program: Program, who: TestCaller, name: string): Promise<number | null> => (await list(program, who))[name]?.change?.number ?? null
+const list = async (program: Program, who: TestCaller, of = FINANCE): Promise<Record<string, any>> => Object.fromEntries((await call(program, who, 'GET', of)).body.settings.map((one: { name: string }) => [one.name, one]))
+const numberOf = async (program: Program, who: TestCaller, name: string, of = FINANCE): Promise<number | null> => (await list(program, who, of))[name]?.change?.number ?? null
 /** Changes it, as somebody who has seen the newest change. */
-async function set(program: Program, who: TestCaller, name: string, value: unknown, reason = 'For a test') {
-  return call(program, who, 'PUT', `${FINANCE}/${name}`, { value, replaces: await numberOf(program, who, name), reason })
+async function set(program: Program, who: TestCaller, name: string, value: unknown, reason = 'For a test', of = FINANCE) {
+  return call(program, who, 'PUT', `${of}/${name}`, { value, replaces: await numberOf(program, who, name, of), reason })
 }
 const refusal = ({ status, body: { error } }: { status: number; body: any }) => ({ status, code: error?.code, reason: error?.reason, fields: error?.fields?.map(({ field }: { field: string }) => field) })
 
@@ -355,7 +357,7 @@ describe('a value that this program cannot use', () => {
 })
 
 /** One value of each setting that a page can change, with the name under which it is saved. A new setting has a line here. */
-const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
+const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown; /** Where not every area has it. */ of?: string }> = {
   alerts: { key: 'failed', value: { when: { kind: 'runs_failed', percent: 5 }, tell: [{ by: 'email', roles: ['administrator'] }] } },
   budgets: { key: 'day', value: { for: 'area', per: 'day', money: '20.00', atEnd: 'wait' } },
   channels: { key: 'telegram', value: { agents: ['help-desk.clerk'] } },
@@ -378,7 +380,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
   nightRest: { value: { hours: '08:00-20:00', freeDays: ['sun'] } },
   telephones: { value: { home: 'DE', countries: ['DE', 'AT'] } },
-  testsReach: { value: { people: ['agency.com'], connections: ['shop'] } },
+  testsReach: { of: TRIALS, value: { people: ['agency.com'], connections: ['shop'] } },
   filePasswords: { value: { ask: 'finance-lead', hours: 8 } },
   observationDays: { value: 30 },
   callMakers: { value: ['finance-lead'] },
@@ -412,8 +414,9 @@ describe('each setting of a page', () => {
       lines('connectionHosts: [shop.example.com, more.example.com]')(text)
         // one is left to the page: what the file names stays as it is
         .replace('features: [settings]', `features: [${AREA_FEATURES.filter((name) => name !== 'outside_index').join(', ')}]`)
-        .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
+        .replace('  sales:\n', '  trials:\n    name: Trials\n    timeZone: Europe/Berlin\n    forTests: true\n    features: [settings]\n    roles:\n      administrator: { people: [owner@acme.test] }\n  sales:\n')
         .concat('checks:\n  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }\n'), ALL_PARTS)
+    w = { ...w, ada: await addPerson(w.program, 'Ada', { finance: ['administrator'], trials: ['administrator'] }) }
     await activate(w.program, { ...nightly(), ...workflow({ id: 'letters', triggers: '- { id: shop, kind: event, proof: signature }' }) }, 'finance', 'nights')
     // what can be chosen from has to be there before
     for (const name of ['shop-north', 'shop-south']) await agreed(w, await set(w.program, w.ada, `connections.${name}`, { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' }))
@@ -426,20 +429,20 @@ describe('each setting of a page', () => {
     expect((await call(program, max, 'POST', `${FINANCE}/proposals/${body.proposal}/approve`, { digest: proposals.find((one: { id: string }) => one.id === body.proposal).digest })).status).toBe(200)
   }
 
-  test.each(Object.entries(SAMPLES))('%s: is changed, stands in the list and in the record with who and why, and goes back', async (id, { key, value }) => {
+  test.each(Object.entries(SAMPLES))('%s: is changed, stands in the list and in the record with who and why, and goes back', async (id, { key, value, of = FINANCE }) => {
     const { program, ada } = w
     const name = key ? `${id}.${key}` : id
     const agree = (answer: { status: number; body: any }): Promise<void> => agreed(w, answer)
-    const before = (await list(program, ada))[name]
-    await agree(await set(program, ada, name, value, `Set ${name}`))
-    const now = (await list(program, ada))[name]
+    const before = (await list(program, ada, of))[name]
+    await agree(await set(program, ada, name, value, `Set ${name}`, of))
+    const now = (await list(program, ada, of))[name]
     expect(now).toMatchObject({ change: { by: { name: 'Ada' }, reason: `Set ${name}`, backTo: null }, problem: null })
     expect(now.value).not.toEqual(before?.value ?? null)
-    await agree(await call(program, ada, 'POST', `${FINANCE}/${name}/back`, { to: 0, replaces: now.change.number, reason: `Not ${name}` }))
-    const after = (await list(program, ada))[name]
+    await agree(await call(program, ada, 'POST', `${of}/${name}/back`, { to: 0, replaces: now.change.number, reason: `Not ${name}` }))
+    const after = (await list(program, ada, of))[name]
     expect([after.value, after.from]).toEqual([before?.value ?? null, before?.from ?? 'nothing'])
     // both are in the record, and nothing that is newer took the older one away
-    const { changes } = (await call(program, ada, 'GET', `${FINANCE}/changes?name=${name}`)).body
+    const { changes } = (await call(program, ada, 'GET', `${of}/changes?name=${name}`)).body
     expect(changes.map(({ reason, backTo, by }: any) => [reason, backTo, by.name])).toEqual([[`Not ${name}`, 0, 'Ada'], [`Set ${name}`, null, 'Ada']])
     const events = await w.t.owner`select details->>'reason' as reason from area_events where type = 'setting.changed' and details->>'name' = ${name} order by number`
     expect(events.map(({ reason }: { reason: string }) => reason)).toEqual([`Set ${name}`, `Not ${name}`])
