@@ -8591,6 +8591,8 @@
   "companyMap.sources.ways.tables_other": "{{number}} Tabellen",
   "companyMap.sources.ways.title": "Wie eine Frage dorthin kommt",
   "companyMap.start.about": "Ein Eintrag sagt, was etwas bedeutet: ein Ding, eine Beziehung, eine Zahl oder ein Wort. Nur freigegebene Einträge zählen.",
+  "companyMap.start.gone_one": "Wer für {{number}} Eintrag zuständig war, ist nicht mehr hier. Gib ihn jemand anderem.",
+  "companyMap.start.gone_other": "Wer für {{number}} Einträge zuständig war, ist nicht mehr hier. Gib sie jemand anderem.",
   "companyMap.start.title": "Eintrag suchen oder den nächsten öffnen, der wartet",
   "companyMap.start.waitingView_one": "{{number}} Eintrag wartet auf eine Person, die freigeben darf.",
   "companyMap.start.waitingView_other": "{{number}} Einträge warten auf eine Person, die freigeben darf.",

@@ -8159,6 +8159,7 @@
   "companyMap.sources.ways.tables_other": "{{number}} 个表格",
   "companyMap.sources.ways.title": "问题如何到达那里",
   "companyMap.start.about": "条目说明某个东西的含义：一个事物、一个链接、一个数字或一个词。只有已批准的条目才算数。",
+  "companyMap.start.gone_other": "{{number}} 个条目的负责人已不在这里。请将其交给其他人。",
   "companyMap.start.title": "查找条目，或打开下一个等待处理的条目",
   "companyMap.start.waitingView_other": "{{number}} 个条目等待有批准权限的人。",
   "companyMap.start.waiting_other": "{{number}} 个条目等待决定。风险最高的排在最前。",

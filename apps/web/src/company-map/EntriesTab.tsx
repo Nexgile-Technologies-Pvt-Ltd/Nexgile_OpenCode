@@ -5,7 +5,7 @@
 import { Map as MapIcon } from 'lucide-react'
 import { isLoadFailure, lazyPart, PartNotLoaded } from '@nexgile/ui/lazy-part'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { memberAllows } from '@nexgile/platform-client'
+import { COMPANY_MAP_OWNER_GONE, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
@@ -185,6 +185,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? waitingOf(about) : 0
+  const gone = about?.facets.owners.find(({ value }) => value === COMPANY_MAP_OWNER_GONE)?.count ?? 0
   useSayFacts(about && { entries: entriesOf(about), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   /** Somebody came for a group of a draft, and nothing of it waits any more. */
   const isDraftDecided = filters.draft !== null && filters.state === 'open' && filters.search === ''
@@ -317,6 +318,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('companyMap.start.title')}</h2>
             <p className="max-w-md text-label text-secondary">{waiting === 0 ? t('studio.map.start.nothing') : isFinished && isDraftDecided ? t('companyMap.agent.only.rest', { count: waiting, number: formatNumber(waiting) }) : t(may.approve ? 'companyMap.start.waiting' : 'companyMap.start.waitingView', { count: waiting, number: formatNumber(waiting) })}</p>
             {!done && <p className="max-w-md text-label-sm text-secondary">{t('companyMap.start.about')}</p>}
+            {!done && may.write && gone > 0 && filters.state === 'all' && filters.owner === null && <p className="max-w-md text-label-sm"><ShellLink href={path({ filters: { ...ALL, owner: COMPANY_MAP_OWNER_GONE } })} className={LINK} data-map-gone={gone}>{t('companyMap.start.gone', { count: gone, number: formatNumber(gone) })}</ShellLink></p>}
             {first && <PrimaryButton onClick={() => { go.current(); navigateShell(hrefOf(first)) }} data-map-begin="">{t(may.approve && waiting > 0 ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && filters.draft !== null && <p><ShellLink href={mapPath(org.slug, `drafts/run/${filters.draft}`)} className={`${LINK} ${THUMB}`} data-to-draft="">{t('companyMap.agent.toDraft')}</ShellLink></p>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}

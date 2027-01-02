@@ -8637,6 +8637,8 @@
   "companyMap.sources.ways.tables_other": "{{number}} tables",
   "companyMap.sources.ways.title": "How a question gets there",
   "companyMap.start.about": "An entry says what something means: a thing, a link, a number or a word. Only approved entries count.",
+  "companyMap.start.gone_one": "Whoever was responsible for {{number}} entry is no longer here. Give it to somebody else.",
+  "companyMap.start.gone_other": "Whoever was responsible for {{number}} entries is no longer here. Give them to somebody else.",
   "companyMap.start.title": "Find an entry, or open the next one that waits",
   "companyMap.start.waitingView_one": "{{number}} entry waits for a person who may approve.",
   "companyMap.start.waitingView_other": "{{number}} entries wait for a person who may approve.",

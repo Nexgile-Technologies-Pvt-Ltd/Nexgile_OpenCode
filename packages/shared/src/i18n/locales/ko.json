@@ -8159,6 +8159,7 @@
   "companyMap.sources.ways.tables_other": "테이블 {{number}}개",
   "companyMap.sources.ways.title": "질문이 전달되는 방식",
   "companyMap.start.about": "항목은 어떤 대상, 링크, 숫자 또는 단어의 의미를 정의합니다. 승인된 항목만 반영됩니다.",
+  "companyMap.start.gone_other": "항목 {{number}}개의 담당자가 더 이상 없습니다. 다른 사람에게 지정하세요.",
   "companyMap.start.title": "항목을 찾거나, 결정을 기다리는 다음 항목을 여세요",
   "companyMap.start.waitingView_other": "승인 권한이 있는 사람을 기다리는 항목이 {{number}}개 있습니다.",
   "companyMap.start.waiting_other": "결정을 기다리는 항목이 {{number}}개 있습니다. 위험도가 가장 높은 항목이 먼저 표시됩니다.",

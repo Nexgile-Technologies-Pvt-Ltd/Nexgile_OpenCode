@@ -8159,6 +8159,7 @@
   "companyMap.sources.ways.tables_other": "{{number}} 個のテーブル",
   "companyMap.sources.ways.title": "質問が届く経路",
   "companyMap.start.about": "項目は、もの・リンク・数値・言葉の意味を表します。承認済みの項目のみ有効です。",
+  "companyMap.start.gone_other": "{{number}} 件の項目の担当者がもうここにいません。別の担当者に割り当ててください。",
   "companyMap.start.title": "項目を検索するか、次の待機中の項目を開く",
   "companyMap.start.waitingView_other": "{{number}} 件の項目が承認できる担当者を待っています。",
   "companyMap.start.waiting_other": "{{number}} 件の項目が判断待ちです。リスクが最も高いものから表示します。",
