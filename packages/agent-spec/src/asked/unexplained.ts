@@ -50,7 +50,8 @@ const KNOWN = word(
   'country', 'land', 'pays', 'pa(?:i|í)s', 'paese', 'nation(?:ality)?', 'currency', 'waehr(?:ung)?', 'waers', 'währung', 'devise', 'moneda', 'valuta', 'moeda', 'language', 'sprache', 'spras', 'langue', 'idioma', 'lingua', 'locale',
   'unit', 'uom', 'einheit', 'meins', 'unit(?:e|é)', 'unidad(?:e)?', 'unit(?:a|à)', 'region', 'province', 'bundesland', 'month', 'monat', 'mois', 'mes', 'mese', 'year', 'jahr', 'quarter', 'week', 'woche', 'day', 'weekday', 'size', 'gr(?:oe|ö)(?:ss|ß)e', 'gender', 'geschlecht', 'salutation', 'anrede', 'initials',
 )
-/** The state of an address is the other kind of state. */
+/** The state of an address is the other kind of state. These words never say it: a customer has a town and a status. */
+const NO_PLACE = word('status', 'stage', 'phase', 'zustand', 'statut', 'situacao', 'situação')
 const ADDRESS = word('zip', 'zip_?code', 'postcode', 'postal(?:_?code)?', 'plz', 'city', 'ort', 'town', 'stadt')
 
 /** `orderState` has the word "state" in it. */
@@ -75,10 +76,10 @@ export function isUnexplained(name: string, field: ObjectField, table: Pick<Aska
   if (field.description !== undefined || (values !== undefined && !areCodes(values)) || ('value_words' in field && (field.value_words?.length ?? 0) > 0)) return false
   return isSeen(name, field, table) && (isDay(field) || field.type === 'integer' ? isEnd(name, field) : saysWhichCount(name, field, table))
 }
-/** A state, a mark or a short code. `is_test` says by its name what it is, and holds no code. */
-export function saysWhichCount(name: string, field: ObjectField, table: Pick<AskableTable, 'fields'>): boolean {
+/** A state, a mark or a short code. `is_test` says by its name what it is, and holds no code. `isAgainst`: somebody has written down that some of its rows are cancelled or a mistake, and no address is. */
+export function saysWhichCount(name: string, field: ObjectField, table: Pick<AskableTable, 'fields'>, isAgainst = false): boolean {
   if (field.type !== 'string' || field.format !== undefined || says(KNOWN, name, field)) return false
-  if (says(STATE, name, field)) return !Object.entries(table.fields).some(([other, one]) => says(ADDRESS, other, one))
+  if (says(STATE, name, field)) return isAgainst || says(NO_PLACE, name, field) || !Object.entries(table.fields).some(([other, one]) => says(ADDRESS, other, one))
   const values = (field as { enum?: readonly unknown[] }).enum
   return says(MARK, name, field) || (values !== undefined && values.length > 1 && areCodes(values)) || (field.maxLength !== undefined && field.maxLength <= CODE)
 }

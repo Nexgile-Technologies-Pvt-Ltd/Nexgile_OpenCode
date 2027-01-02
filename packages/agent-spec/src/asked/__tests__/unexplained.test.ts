@@ -144,6 +144,9 @@ describe('a column is named', () => {
     expect(isNamed('state', code('State'))).toBe(true)
     expect(said('select count(*) from machine', world({ machine: { state: code('State'), zip: text('Zip') } }))).toEqual([])
     expect(said('select count(*) from machine', world({ machine: { state: code('State'), 'ort': text('Site') } }))).toEqual([])
+    // nearly every table of customers has a town and a status
+    for (const name of ['status', 'statut', 'zustand', 'stage']) expect([name, said('select count(*) from machine', world({ machine: { [name]: code('Cust. st.'), town: text('Town'), zip: text('Zip') } }))]).toEqual([name, [note('"Cust. st."', 'Machines')]])
+    expect(said('select count(*) from machine', world({ machine: { state: code('Status'), town: text('Town') } }))).toEqual([note('"Status"', 'Machines')])
   })
   test('and not when it leads to another table, is the key, is about a person, or may not be seen', () => {
     expect(isNamed('art', code('Art', { agents_may: ['show', 'group', 'join'] }))).toBe(false)
@@ -210,6 +213,10 @@ describe('a code that somebody explained, and nobody looked there', () => {
     for (const query of ['select count(*) from rental', "select count(*) from rental where during(begda, '2026')", 'select sum(price) from rental', 'select m.typ, count(*) from rental r join machine m on r.eqnr = m.eqnr group by m.typ', 'select count(*) from machine m where exists (select 1 from rental r where r.eqnr = m.eqnr)']) {
       expect([query, past(query)]).toEqual([query, [NOTE]])
     }
+    // also beside an address: no state of an address is cancelled, and "SP: São Paulo" is one
+    expect(past('select count(*) from rental', { rental: { ...STATE, town: text('Town') } })).toEqual([NOTE])
+    expect(past('select count(*) from rental', { rental: { status: text('x', { agents_may: 'never' }), state: text('State', { description: 'ST: cancelled.' }), town: text('Town') } })).toEqual([`The map says of "State" of "Rentals": "ST: cancelled." ${LOOKS_PAST}.`])
+    expect(past('select count(*) from rental', { rental: { status: text('x', { agents_may: 'never' }), state: text('State', { description: 'SP: São Paulo, RJ: Rio de Janeiro.' }), town: text('Town') } })).toEqual([])
     // somebody can also have given words to its values
     const words = { value_words: [{ word: 'active', values: ['AK', 'AL'] }, { word: 'cancelled', values: ['ST'] }] }
     expect(past('select count(*) from rental', { rental: { status: text('Status', words) } })).toEqual([NOTE.replace(/"AK.*out\."/, '"AK, AL: active; ST: cancelled."')])

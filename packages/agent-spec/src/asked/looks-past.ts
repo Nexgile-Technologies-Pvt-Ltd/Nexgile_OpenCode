@@ -74,7 +74,7 @@ export function passedIn(text: string, question: CheckedQuestion, askable: Askab
 /** `also`: the other names of a table. */
 export type Table = Rows & Partial<Pick<AskableTable, 'also'>>
 /** Whether a column says which rows count, and somebody has explained that some of them do not. */
-const isPassable = (name: string, field: ObjectField, table: Table): boolean => isAgainst(name, field, table) && isSeen(name, field, table) && saysWhichCount(name, field, table)
+const isPassable = (name: string, field: ObjectField, table: Table): boolean => isAgainst(name, field, table) && isSeen(name, field, table) && saysWhichCount(name, field, table, true)
 /** Whether a table has such a column at all. */
 export const canBePassedBy = (table: Table): boolean => Object.entries(table.fields).some(([name, field]) => isPassable(name, field, table))
 /** What a person wrote of it, and the words that somebody gave to its values: "X: cancelled". */

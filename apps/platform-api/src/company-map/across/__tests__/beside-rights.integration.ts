@@ -14,7 +14,7 @@ const FIELDS = {
   no: { type: 'integer', title: 'Number', description: 'Its number.', ...may('show', 'group') }, region: text('Region'), buyer: text('Buyer'), phone: text('Phone'),
   net: decimal('Net'), waehr: text('Currency', { maxLength: 3 }), kind: text('Kind'), status: text('Status', { description: 'AK: active. ST: cancelled, it never went out. VD: void, entered by mistake.' }),
   menge: decimal('Quantity'), meins: text('Unit', { maxLength: 3 }), price: decimal('Price'), per: { type: 'integer', title: 'Price per', description: 'Price for so many.', ...may('show', 'group') },
-  ends_on: text('Ends on', { format: 'date' }),
+  ends_on: text('Ends on', { format: 'date' }), town: text('Town'),
 }
 type Row = Readonly<Record<keyof typeof FIELDS, string>>
 /** What is in the South alone is nowhere in the North. */
@@ -24,7 +24,7 @@ const row = (no: number, region: 'North' | 'South', at: number): Row => {
   return {
     no: String(no), region, buyer: isNorth ? one('Kranbau', 'Seilwerk', 'Kranbau', 'Hafenbau') : one('Kranbau', 'Turmbau', 'Turmbau', 'Gleisbau', 'Gleisbau'), phone: isNorth ? one('+49 1', 'n/a', `+49 ${no}`) : one('+49 2', 'unknown', 'n/a'),
     net: String(no * 10 + 0.5), waehr: isNorth ? one('EUR', 'USD') : one('EUR', 'CHF', 'GBP'), kind: isNorth ? one('invoice', 'invoice', 'credit_note') : one('invoice', 'refund', 'reversal'), status: isNorth ? one('AK', 'AK', 'ST') : one('AK', 'VD', 'ST', 'VD'),
-    menge: String(no), meins: isNorth ? one('KG', 'ST') : one('KG', 'L', 'M'), price: String(no), per: isNorth ? one('1', '100') : one('1', '1000', '10000'), ends_on: isNorth ? one('2027-03-01', '9999-12-31') : one('2027-04-01', '2999-12-31', '9999-12-31'),
+    menge: String(no), meins: isNorth ? one('KG', 'ST') : one('KG', 'L', 'M'), price: String(no), per: isNorth ? one('1', '100') : one('1', '1000', '10000'), ends_on: isNorth ? one('2027-03-01', '9999-12-31') : one('2027-04-01', '2999-12-31', '9999-12-31'), town: isNorth ? one('Hamburg', 'HAMBURG', 'Kiel') : one('Hamburg', 'hamburg', 'ULM', 'Ulm'),
   }
 }
 const ROWS: readonly Row[] = [...Array.from({ length: 24 }, (_, at) => row(at + 1, 'North', at)), ...Array.from({ length: 31 }, (_, at) => row(at + 101, 'South', at))]
@@ -32,7 +32,7 @@ const ROWS: readonly Row[] = [...Array.from({ length: 24 }, (_, at) => row(at + 
 let a: AcrossWorld
 beforeAll(async () => {
   a = await acrossWorld(async ({ erpShop }) => {
-    await erpShop.admin.query(`create table sales.orders_made (no int primary key, region text, buyer text, phone text, net numeric(20, 2), waehr text, kind text, status text, menge numeric(20, 2), meins text, price numeric(20, 2), per int, ends_on date); grant select on sales.orders_made to ${erpShop.reader}`)
+    await erpShop.admin.query(`create table sales.orders_made (no int primary key, region text, buyer text, phone text, net numeric(20, 2), waehr text, kind text, status text, menge numeric(20, 2), meins text, price numeric(20, 2), per int, ends_on date, town text); grant select on sales.orders_made to ${erpShop.reader}`)
     await erpShop.admin.query('insert into sales.orders_made select * from json_populate_recordset(null::sales.orders_made, $1)', [JSON.stringify(ROWS)])
   }, undefined, { entries: { ...ENTRIES, 'object/order': { title: 'Order', table: 'sales.orders_made', key: ['no'], ...HEAD, fields: FIELDS } } })
   await a.fields(a.editor, { region: ['North'] })
@@ -52,18 +52,23 @@ const QUESTIONS: ReadonlyArray<readonly [query: string, saysOf: ReadonlyArray<ke
   ['SELECT max(ends_on) AS n FROM order', ['ends_on', 'status']],
   ["SELECT count(*) AS n FROM order WHERE ends_on > '2027-06-01'", ['status'], ({ ends_on }) => ends_on > '2027-06-01'],
   ['SELECT buyer, count(*) AS n FROM order GROUP BY buyer ORDER BY n DESC LIMIT 2', ['status']],
+  ["SELECT count(*) AS n FROM order WHERE town = 'Hamburg'", ['town', 'status'], ({ town }) => town === 'Hamburg'],
+  ["SELECT count(*) AS n FROM order WHERE town <> 'Hamburg'", ['town', 'status'], ({ town }) => town !== 'Hamburg'],
+  ['SELECT count(DISTINCT town) AS n FROM order', ['status']],
+  ['SELECT town, count(*) AS n FROM order GROUP BY town ORDER BY n DESC', ['status']],
 ]
 const OWN_ROWS = { rows: { by: 'column', tables: [{ schema: 'sales', name: 'orders_made', sees: 'own', column: 'region', is: 'field', field: 'region' }] } } as const
 /** `"KG" 12 and "ST" 12`. */
 const valuesIn = (notes: readonly string[]): string[] => notes.flatMap((note) => [...note.matchAll(/"([^"]*)" (\d+)(?=, "| and "|\.|, and )/g)].map(([, value, many]) => `${value} ${many}`))
-/** How many of these rows have each value of this column. Of a phone number and a day only what stands there for nothing is said. */
-const countsOf = (rows: readonly Row[], column: keyof Row): string[] => [...Map.groupBy(rows, (one) => one[column])].filter(([value]) => (column === 'phone' ? /^[a-z]/.test(value) : column === 'ends_on' ? /^[29]999/.test(value) : true)).map(([value, all]) => `${value} ${all.length}`)
-const held = (rows: readonly Row[], saysOf: ReadonlyArray<keyof Row>, takes: (row: Row) => boolean = () => true): string[] => saysOf.flatMap((column) => countsOf(rows.filter(takes), column)).toSorted()
+/** How many of these rows have each value of this column. Of a phone number and a day only what stands there for nothing is said, and of a town the other ways of writing the one that was asked for. */
+const SAID: Partial<Record<keyof Row, RegExp>> = { phone: /^[a-z]/, ends_on: /^[29]999/, town: /^(?:HAMBURG|hamburg)$/ }
+const countsOf = (rows: readonly Row[], column: keyof Row): string[] => [...Map.groupBy(rows, (one) => one[column])].filter(([value]) => SAID[column]?.test(value) ?? true).map(([value, all]) => `${value} ${all.length}`)
+const held = (rows: readonly Row[], saysOf: ReadonlyArray<keyof Row>, takes: (row: Row) => boolean = () => true): string[] => saysOf.flatMap((column) => countsOf(column === 'town' ? rows : rows.filter(takes), column)).toSorted()
 
 test('whoever gets only some rows hears the values and the numbers of these, and who reads along hears no more', async () => {
   const north = ROWS.filter(({ region }) => region === 'North')
   const only = [...new Set(ROWS.flatMap((one) => Object.values(one)))].filter((value) => !north.some((one) => Object.values(one).includes(value)))
-  expect(only).toEqual(expect.arrayContaining(['CHF', 'refund', 'VD', 'L', 'unknown', '2999-12-31', '10000', 'Turmbau']))
+  expect(only).toEqual(expect.arrayContaining(['CHF', 'refund', 'VD', 'L', 'unknown', '2999-12-31', '10000', 'Turmbau', 'hamburg', 'ULM']))
   await a.set(a.erp, OWN_ROWS as never)
   await a.fields(a.admin, { region: ['North', 'South'] })
   for (const [query, saysOf, takes] of QUESTIONS) {
@@ -74,6 +79,10 @@ test('whoever gets only some rows hears the values and the numbers of these, and
       // the words of the map name the code of the South too, and they are no row of it
       const texts = [...notes, ...answer!.differs, ...answer!.facts].map((text) => text.replace(FIELDS.status.description, ''))
       if (rows === north) expect([who, query, only.filter((value) => texts.some((text) => text.includes(`"${value}"`)))]).toEqual([who, query, []])
+      // the lines and how many there are when they are written alike, too
+      if (rows === north) expect([who, query, answer!.rows.flat().filter((value) => value !== null && only.includes(value))]).toEqual([who, query, []])
+      const alike = notes.flatMap((note) => /Written alike, there are (\d+)/.exec(note)?.[1] ?? [])
+      expect([who, query, alike]).toEqual([who, query, query.includes('DISTINCT town') ? [String(new Set(rows.map(({ town }) => town.toLowerCase())).size)] : []])
       // each of them is a question of this person, in the record of the source
       const sent = await a.sent(question.id)
       expect([who, query, sent.length > 1, new Set(sent.map(({ state }) => state)), new Set(sent.map(({ userId }) => userId))]).toEqual([who, query, true, new Set(['ok']), new Set([('who' in more ? a.admin : a.editor).userId])])
@@ -90,8 +99,9 @@ test('no value of a hidden column is said, and nobody is written down as refused
   for (const shown of ['nothing', 'whether', 'last_four'] as const) {
     await a.set(a.erp, { hidden: hidden.map((column) => ({ schema: 'sales', table: 'orders_made', column, shown })) })
     const before = await denied()
-    for (const [query, saysOf] of QUESTIONS.filter(([one]) => !one.includes('phone'))) {
-      const { question, answer } = await a.ask(query)
+    // a person, and a program with a token that asks a number of the company
+    for (const more of [{}, { isForOthers: true, isProgram: true }]) for (const [query, saysOf] of QUESTIONS.filter(([one]) => !one.includes('phone'))) {
+      const { question, answer } = await a.ask(query, more)
       const says = saysOf.filter((column) => !hidden.some((one) => one === column))
       expect([shown, query, question.message, valuesIn(answer?.notes ?? []).toSorted()]).toEqual([shown, query, null, held(ROWS, says)])
       // that nobody looked is said all the same
