@@ -129,7 +129,7 @@ export const DraftCard = memo(function DraftCard({ store, id, name, host, startR
         : <div className="px-1" data-draft-body=""><Marks text={body} /></div>}
       <Other store={store} text={text} />
       <RepairLine repair={known?.repair ?? null} />
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div role="group" aria-labelledby={label} className="flex min-w-0 flex-wrap items-center gap-2">
         {isAsking
           ? (
             <>

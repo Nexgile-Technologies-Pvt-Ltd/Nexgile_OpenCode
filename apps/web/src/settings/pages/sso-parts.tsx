@@ -1,5 +1,5 @@
 /** What the cards of the single sign-on page share: a value to copy, and one write with its refusal's words. */
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { SettingsProblem } from '../settings-errors'
@@ -8,6 +8,7 @@ import { ssoProblem } from './sso-model'
 /** A value to give someone else (a DNS record, an address for the identity provider), with a Copy button. */
 export function CopyValue({ label, hint, value, name }: { label: string; hint?: string; value: string; name: string }) {
   const { t } = useTranslation()
+  const id = useId()
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   useEffect(() => {
     if (state !== 'copied') return
@@ -16,10 +17,11 @@ export function CopyValue({ label, hint, value, name }: { label: string; hint?: 
   }, [state])
   return (
     <div className="flex flex-col gap-1" data-sso-copy={name}>
-      <span className="text-label-sm font-medium">{label}</span>
+      <span id={id} className="text-label-sm font-medium">{label}</span>
       <div className="flex flex-wrap items-center gap-2">
         <code className="min-w-0 flex-1 break-all rounded-md border border-border bg-foreground/[0.03] px-2 py-1 font-mono text-label-sm">{value}</code>
         <SecondaryButton
+          aria-describedby={id}
           onClick={() => {
             Promise.resolve()
               .then(() => navigator.clipboard.writeText(value))

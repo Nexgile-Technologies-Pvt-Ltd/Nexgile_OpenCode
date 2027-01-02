@@ -694,8 +694,8 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                     {entry.role === 'owner' ? (
                       <span>{roleLabel('owner')}</span>
                     ) : removing === entry.userId ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span>{t('web.settings.workspaces.removeAsk', { name })}</span>
+                      <div role="group" aria-labelledby={`remove-${entry.userId}`} className="flex flex-wrap items-center gap-2">
+                        <span id={`remove-${entry.userId}`}>{t('web.settings.workspaces.removeAsk', { name })}</span>
                         <SecondaryButton disabled={busy} onClick={() => remove(entry)}>{t('web.settings.workspaces.remove')}</SecondaryButton>
                         <SecondaryButton disabled={busy} onClick={() => setRemoving(null)}>{t('cloud.common.cancel')}</SecondaryButton>
                       </div>
