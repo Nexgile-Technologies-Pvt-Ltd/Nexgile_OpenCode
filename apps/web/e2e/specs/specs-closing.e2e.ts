@@ -9,7 +9,7 @@
  *   an Editor cannot close, a Viewer has no button; the kill switch; axe on the page and its dialogs; 320 px.
  *
  * - **The pages** while it is switched off: a document that is open says so at once, as the map and Knowledge do; nothing waits for
- *   anybody, and nothing is offered that is refused.
+ *   anybody, and nothing is offered that is refused. Whoever types on for a moment is not taken to another page by their letters (#2554).
  *
  * - **What other systems bring in**: its projects of Jira and its files in Figma are shown with the one button that is not refused, which
  *   removes them, and nothing is added; a source of its knowledge rests, and an Admin still says who reads what was copied; opened again
@@ -327,8 +327,22 @@ test('an open document says at once that its project can only be read; the map a
   await client.call('specs.closing.reopen', { params, body: { version: (await client.call('specs.closing.get', { params })).list!.version } })
   await expect(page.locator('[data-switched-off]')).toHaveCount(0)
   await expect(page.locator('[data-rights-note="more"]')).toContainText(en('specs.project.rights.canChange'))
-  await openShown(page, team, `${base}/features/kassa`, page.locator('[data-spec-editor] [contenteditable="true"]'))
   await openShown(page, team, base, waits.locator('[data-wait]').first())
+
+  // #2554: it closes again in the middle of a sentence. Nobody takes the letters after it: no G and H that open Home, no "?" that opens the list of the keys
+  const text = page.locator('[data-spec-editor] [contenteditable="true"]')
+  await openShown(page, team, `${base}/features/kassa`, text)
+  await text.click()
+  await page.keyboard.type('eight ')
+  await close()
+  await expect(async () => {
+    await page.keyboard.type('eight ', { delay: 40 })
+    expect(await text.count()).toBe(0)
+  }).toPass({ intervals: [0], timeout: 30_000 })
+  await page.keyboard.type('eight?')
+  await expect(line).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${base}/features/kassa$`))
+  await expect(dialog(page)).toHaveCount(0)
 })
 
 test('the tickets and the files in Figma of a closed project are shown, none is added or read, and each can be removed', async ({ browser, specsTeam }) => {
