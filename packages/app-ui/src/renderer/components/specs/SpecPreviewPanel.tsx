@@ -9,6 +9,7 @@ import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/c
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
 import { MarkdownPreviewFileActions } from '@/components/markdown-review/MarkdownReview'
 import { fileErrorText } from '@/lib/file-error'
+import { placed } from '@/lib/local-storage'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const OPEN_SPEC_PREVIEW = 'nexgile:open-spec-preview'
@@ -47,7 +48,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
   const [displayCheckpoint, setDisplayCheckpoint] = React.useState(checkpoint)
   React.useEffect(() => { if (checkpoint) setDisplayCheckpoint(checkpoint) }, [checkpoint])
   const removeQuestion = useSetAtom(removePendingUserQuestionAtom)
-  const storageKey = `nexgile:spec-review:${sessionId}:${filePath}`
+  const storageKey = `nexgile:spec-review:${placed(`${sessionId}:${filePath}`)}`
   const [annotations, setAnnotations] = React.useState<AnnotationV1[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]')

@@ -11,17 +11,18 @@
 import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { SHARED_APP_WORDS } from '../clear-browser-data'
 
 const SOURCES = join(import.meta.dir, '../..')
 
 const WITH_ORG = [
   'cowork-code-depth/', 'cowork-workspace/', 'nexgile.home.setup-hidden.', 'nexgile.specs.agentChat.answers.', 'nexgile.specs.agentTabs.', 'nexgile.specs.featureTools.',
   'nexgile.specs.firstSteps.', 'nexgile.specs.lastTool.', 'nexgile.specs.newChange.', 'nexgile.specs.pins.', 'nexgile.specs.recent.', 'nexgile.specs.ruleGrade.',
-  'nexgile.starters.dismissed.', 'nexgile.web.places.',
+  'nexgile.markdownReview.comments:', 'nexgile.starters.dismissed.', 'nexgile.web.places.',
 ]
 
 const NOTHING_OF_IT: Record<string, string> = {
-  'craft-': 'the shared app’s own, by its `local-storage.ts`: a workspace’s have the organisation in the name (`sessionScope`), the others are how the app looks',
+  'craft-': 'the shared app’s own, by its `local-storage.ts`: a workspace’s have the organisation in the name (`placed`), the others are how the app looks',
   'craft-theme': 'light or dark',
   'nexgile.': 'a card that somebody put away (`put-away.ts`)',
   'nexgile.approve-left': 'ids of documents',
@@ -116,4 +117,16 @@ test('every database too', () => {
   expect(opened).toEqual(['cloud/agents/direct-chat.ts', 'host/files/kept-uploads.ts', 'push/worker-language.ts', 'security/left-organisation.ts', 'studio/code/kept-drafts.ts'])
   const named = namesLike(/_(?:DATABASE|COPY_PREFIX) = (['`])(nexgile-[^'`\n]*)\1/g)
   expect([...named.keys()].sort()).toEqual(Object.keys(DATABASES).sort())
+})
+
+/** The part that the web app shares with the desktop app: a path or a chat alone says nothing of whose it is, because every workspace in the cloud has the same paths. */
+test('what the shared app keeps of a file or a chat is named by the workspace too', () => {
+  const root = join(SOURCES, '../../../packages')
+  const shared = ['app-ui/src/renderer', 'ui/src'].flatMap((folder) =>
+    readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' }).filter((path) => /\.tsx?$/.test(path) && !path.includes('__tests__')).map((path) => readFileSync(join(root, folder, path), 'utf8')))
+  // the drafts of projects are one list, whose entries are named so (`withDraft`)
+  for (const words of SHARED_APP_WORDS.filter((one) => one !== 'nexgile-project-drafts')) {
+    const used = shared.flatMap((text) => text.split(words).slice(1).map((rest) => rest.slice(0, 9)))
+    expect([words, used]).toEqual([words, ['${placed(']])
+  }
 })

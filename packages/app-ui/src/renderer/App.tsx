@@ -130,6 +130,7 @@ import {
 import { attachmentsNotSentText } from '@/lib/attachments-not-sent'
 import { askSetupNeeds, rememberAiSetupSkipped, stateAtStart } from '@/lib/ai-setup-skip'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
+import { placed } from '@/lib/local-storage'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
@@ -2460,6 +2461,7 @@ export default function App() {
   const { sendMessageKey } = useInputSettings()
   const platformActions = useMemo(() => ({
     sendMessageKey,
+    placed,
     onOpenFile: handleOpenFile,
     onOpenImages: linkInterceptor.handleOpenImages,
     onOpenUrl: handleOpenUrl,
