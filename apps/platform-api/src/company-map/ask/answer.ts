@@ -487,6 +487,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfOthers = false
     let isToldOfMoney = false
     let isToldOfThrough = false
+    let isToldOfStopped = false
     let isToldOfInside = false
     let isToldOfJoin = false
     /** The number of the company whose name the question says, and whose rows alone were meant. They heard that once. */
@@ -831,6 +832,12 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       }
       const named = new Set((Array.isArray(args.notes) ? args.notes : []).flatMap((one) => (typeof one === 'string' ? [shortId(one)] : [])))
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
+      // a small model credits whatever it has read last, and a right number was refused because of it
+      const ended = isLast || isToldOfStopped ? undefined : [...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].find((note) => note.stopped !== undefined && noteIds.includes(note.id))
+      if (ended) {
+        isToldOfStopped = true
+        return { tell: `notes names ${ended.term === null ? 'one' : `"${ended.term}"`} that does not count any more: ${ended.stopped!.slice(0, 300)} When query takes nothing from it, send the same again and leave it out of notes. When it does, no number can rest on it: call cannot_answer with stopped "${shortId(ended.id)}".` }
+      }
       const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
       const alike = goesOn(question) ? earlier.flatMap((one) => (one.plan?.statement != null && countsTheSame(map!.text, [query, one.plan.statement]) ? [one.plan.look.question] : [])) : []

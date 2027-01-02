@@ -157,6 +157,21 @@ test('the kind stands in a table that the query does not use: the source says th
   expect([other.told[0]!.includes('Look which column of the map says it'), other.rounds, other.card.says ?? []]).toEqual([true, 2, []])
   await w.change('object/contract', { fields: { ...fields, sort: field('Machine') } })
 })
+test('a share of the whole, as most models write it: (SELECT sum(…) …) in a column, also where HAVING leaves a group out', async () => {
+  await contracts()
+  const rows = 'FROM invoice i JOIN contract k ON i.contract = k.contract'
+  const cents = (is: (no: number) => boolean): number => INVOICES.filter(({ no }) => is(no)).reduce((sum, { cents: one }) => sum + one, 0)
+  const [lifts, all] = [cents((no) => no % 4 === 0), cents(() => true)]
+  // the same question is answered out of what was kept
+  const shares = async (question: string, query: string): Promise<Array<[string, string]>> => {
+    const { card } = await ask(question, count(query, { row: 'all', label_column: 'sort', value_column: 'share' }), count(query, { row: 'all', label_column: 'sort', value_column: 'share' }))
+    return card.points!.labels.map((label, at): [string, string] => [label, Number(card.points!.series[0]!.values[at]).toFixed(4)]).sort()
+  }
+  const [crane, lift] = [['crane', (100 * (all - lifts) / all).toFixed(4)], ['lift', (100 * lifts / all).toFixed(4)]] as Array<[string, string]>
+  expect(await shares('Which share of what we invoiced is for which machine, in percent?', `SELECT k.sort, 100 * sum(i.amount) / (SELECT sum(i.amount) ${rows}) AS share ${rows} GROUP BY k.sort`)).toEqual([crane!, lift!])
+  expect(await shares('What share of our invoices has each machine, in percent?', `SELECT k.sort, 100 * sum(i.amount) / sum(i.amount) OVER () AS share ${rows} GROUP BY k.sort`)).toEqual([crane!, lift!])
+  expect(await shares(`What share of our invoices has each machine with more than ${INVOICES.length / 2} of them, in percent?`, `WITH whole AS (SELECT sum(i.amount) AS w ${rows}) SELECT k.sort, 100 * sum(i.amount) / (SELECT w FROM whole) AS share ${rows} GROUP BY k.sort HAVING count(*) > ${INVOICES.length / 2}`)).toEqual([crane!])
+})
 test('"with lifts only" counts every invoice of each customer with a lift: the model hears what leads there, and the card says it when it stays so', async () => {
   await contracts()
   const theirs = "SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND k.sort = 'lift')"

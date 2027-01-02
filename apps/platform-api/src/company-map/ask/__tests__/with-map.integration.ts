@@ -1859,6 +1859,16 @@ test('what somebody stopped gives no number, and the person reads why: by its na
     expect(JSON.stringify(model.asked[0])).toContain('The ERP is being moved.')
     const again = await countAgain(env, { orgId: w.x.A, userId: w.owner.userId, manages: true }, { connectionId: null, plan }, new AbortController().signal)
     expect(again).toMatchObject({ no })
+    // a model that credits it for a number which has nothing of it hears that once
+    const id = /\[([0-9a-f]{12})\] .{0,3}Turnover/.exec(JSON.stringify(model.asked[0]))?.[1]
+    expect(id).toBeString()
+    const all = { query: 'SELECT count(*) AS n FROM debtor', row: 'last', no_check: 'No other table has them.' }
+    model.reset(first([['count_with_map', { ...all, notes: [id] }] as Call], [['count_with_map', all] as Call]))
+    expect((await ask('How many debtors are in the books?')).answer).toMatchObject({ result: 'card' })
+    expect(model.asked[1]!.talk.join(' ')).toContain('that does not count any more: ')
+    model.reset(first([['count_with_map', { ...all, notes: [id] }] as Call], [['count_with_map', { ...all, notes: [id] }] as Call]))
+    expect((await ask('How many debtors stand in the books?')).answer).toMatchObject({ result: 'no', no })
+    expect(model.asked).toHaveLength(2)
   } finally {
     await w.approve('number/turnover')
   }

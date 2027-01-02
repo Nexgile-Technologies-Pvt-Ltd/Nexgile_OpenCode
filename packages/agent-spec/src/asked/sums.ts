@@ -27,6 +27,13 @@ const tablesOf = ({ from, joins }: AskedQuery, { tables }: Askable): Array<{ cal
 /** A column that is called like the number is the column. */
 const isColumnOf = (tables: ReadonlyArray<{ table: AskableTable }>, name: string): boolean => tables.some(({ table: { fields } }) => Object.keys(fields).some((one) => wordOf(one) === wordOf(name)))
 
+/** Whether a name in the query is a column of one of its tables. One that a number of the company has too is the number, unless its table stands in front. */
+export function columnsAsked(query: AskedQuery, askable: Askable): (name: Name) => boolean {
+  const tables = tablesOf(query, askable)
+  const numbers = new Set([...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ name }) => wordOf(name)))
+  return ({ table, name }) => (table !== null || !numbers.has(wordOf(name))) && isColumnOf(table === null ? tables : tables.filter(({ called }) => wordOf(called) === wordOf(table)), name)
+}
+
 /** The query with another thing in the place of some of its functions over rows, or of names outside of them. `change` and `named` say null for one that stays. */
 function changed(query: AskedQuery, change: (call: Call) => AskedExpr | null, named: (name: Name) => AskedExpr | null = () => null): AskedQuery {
   const made = (expr: AskedExpr): AskedExpr => {
