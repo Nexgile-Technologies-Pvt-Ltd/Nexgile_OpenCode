@@ -8,9 +8,9 @@
 import { type Expr, parseDay, referencesOf, type Spot, writeDay } from '../expr/index.ts'
 import { partsOf } from '../meanings/index.ts'
 import { DAYS_OF_LINE, numberOfWorkingDay } from '../working-days/index.ts'
-import type { CheckedQuestion, DayPart } from './check.ts'
+import type { AskedAcross, CheckedQuestion, DayPart } from './check.ts'
 import type { AnswerLine } from './facts.ts'
-import { endsOf } from './no-lines.ts'
+import { type Ends, endsOf } from './no-lines.ts'
 import { OWN_DAY } from './outside.ts'
 import type { AskedExpr } from './parse.ts'
 import { type Days, PERIOD_UNITS, periodOf } from './periods.ts'
@@ -39,20 +39,38 @@ function fieldsWithDays(where: Expr | null): string[] {
   const found = where === null ? [] : [...partsOf(where)].flatMap((part) => (part.kind === 'compare' && [...partsOf(part.right)].some((one) => one.kind === 'literal' && one.type === 'date') ? columnsOf(part.left) : []))
   return [...new Set(found)]
 }
+/**
+ * The days by which a number over several systems is asked for: its own one, and another one of the same rows. "How many jobs do we finish per working day in December?" takes the day on which they were
+ * finished, where the number goes by the day of the plan. That query was sent back with "say the time in WHERE", where it stood, and with both days in it 7.35 jobs became 7 (#2432). A day of other rows,
+ * such as since when somebody is a customer, chooses which rows count and not when, unless it is the only one.
+ */
+function fieldsOfNumber({ number, wanted }: AskedAcross['asked'][number], where: Expr | null): string[] {
+  const all = [where, wanted.where?.expr ?? null].flatMap(fieldsWithDays)
+  const own = all.filter((field) => number.parts.some(({ object }) => field.startsWith(`${object}.`)))
+  return wanted.days === null ? (own.length > 0 ? own : all) : [OWN_DAY, ...own]
+}
+/** The time of a day, where each of the numbers has the same one. */
+function endsOfAll(question: Pick<CheckedQuestion, 'isGrouped' | 'keys' | 'columns' | 'where' | 'across' | 'having' | 'today'>, field: string): Ends | null {
+  const { across } = question
+  if (!across || field === OWN_DAY) return endsOf(question, field)
+  const each = across.asked.map((one) => endsOf({ ...question, across: { ...across, asked: [one] } }, field))
+  return new Set(each.map((ends) => JSON.stringify(ends))).size === 1 ? each[0]! : null
+}
 /** Throws what is wrong where nobody knows which time it is. */
 export function timeOfLines({ isGrouped, keys, columns, where, across, having, today }: CheckedQuestion, spot: Spot): LineDays {
   const fail = (message: string): never => { throw new QueryError('not_allowed', message, spot.from, spot.to) }
   if (!isGrouped) return fail("Each line is one row here, and working_days() says how many working days there are in the time of a line. Group the rows: SELECT date_trunc('month', order_day) AS month, count(*) / working_days() AS per_day … GROUP BY 1.")
   const parts = keys.flatMap((key, index) => (key.kind === 'part' ? [{ part: key.part, field: key.field, at: columns.findIndex(({ from }) => 'key' in from && from.key === index) }] : []))
-  const fields = new Set(parts.length > 0 ? parts.map(({ field }) => field) : across ? [OWN_DAY] : fieldsWithDays(where))
-  const [field] = fields
+  const fields = new Set(parts.length > 0 ? parts.map(({ field }) => field) : across ? across.asked.flatMap((one) => fieldsOfNumber(one, where)) : fieldsWithDays(where))
+  const field = [...fields][0] ?? (across ? OWN_DAY : undefined)
   if (field === undefined) return fail(`working_days() has to know which time is meant. ${HOW_TO_SAY_IT}`)
+  if (fields.size > 1 && across && parts.length === 0) return fail("WHERE speaks of two different days of the same rows, and working_days() counts the time of one. Keep the one that the question means, such as during(order_day, 'last month'), and take the other one out of WHERE.")
   if (fields.size > 1) return fail(`${parts.length > 0 ? 'The lines are grouped by two different days' : 'WHERE speaks of two different days'}, and working_days() counts the time of one. ${parts.length > 0 ? "Group by one of them alone: GROUP BY date_trunc('month', order_day)." : "Group by the one that is meant: GROUP BY date_trunc('month', order_day)."}`)
   for (const key of keys) {
     if (key.kind === 'field' && key.field === field) return fail("Each line stands for one single day here. For how much there is per working day, take longer times: GROUP BY date_trunc('month', order_day).")
     if (key.kind === 'choice' && key.cases.some(({ when }) => isAbout(when, field))) return fail("A CASE about the day gives no time whose working days could be counted. GROUP BY date_trunc('month', order_day) does.")
   }
-  const ends = endsOf({ isGrouped, keys, columns, where, across, having, today }, field)
+  const ends = endsOfAll({ isGrouped, keys, columns, where, across, having, today }, field)
   if (ends === null) return fail(across ? "The numbers here are of different times, or of single days in them, so there is not one number of working days for all of them. Ask for one time, such as WHERE during('last 2 months'), with a line for each part of it: GROUP BY date_trunc('month')."
     : "WHERE takes single days out of the time here, or says it in a way from which its days cannot be read, and working_days() counts every working day in it. Say the time alone: during(order_day, 'last month'), or order_day BETWEEN '2026-01-01' AND '2026-03-31'.")
   // `sum(net) FILTER (WHERE during(order_day, 'last month'))`, and a number of the company that looks at some days alone

@@ -204,6 +204,21 @@ describe('numbers of the company over several sources', () => {
     expect(no("SELECT orders FILTER (WHERE during('2026-05')) / working_days() AS a, orders FILTER (WHERE during('2026-07')) AS b", ALL)).toContain('The numbers here are of different times')
     expect(no('SELECT orders / working_days() AS a', ALL)).toContain('has to know since when it counts')
   })
+  test('go by another day of the same rows too, which the query names', () => {
+    const sent = (where: string) => `SELECT orders / working_days() AS per_day FROM order WHERE ${where}`
+    for (const where of ["during(sent_on, '2026-07')", "sent_on >= '2026-07-01' AND sent_on < '2026-08-01'", "during(ordered_on, '2026-07')"]) {
+      expect([where, worked(sent(where), [['46']], ALL)]).toMatchObject([where, { rows: [['2']], notes: ['There are 23 working days from 2026-07-01 to 2026-07-31.'] }])
+    }
+    expect(rows("SELECT date_trunc('month', sent_on) AS month, orders / working_days() AS per_day FROM order WHERE during(sent_on, '2026') GROUP BY 1", [['2026-07', '46'], ['2026-08', '42']], ALL)).toEqual([['2026-07', '2'], ['2026-08', '2']])
+    // ordered and sent in July are other orders than those that were sent in July
+    for (const where of ["during(sent_on, '2026-07') AND during('2026-07')", "during('2026-07') AND sent_on >= '2026-06-01'"]) expect([where, no(sent(where), ALL)]).toEqual([where, expect.stringContaining('WHERE speaks of two different days of the same rows')])
+    expect(no("SELECT orders FILTER (WHERE during(sent_on, '2026-05')) / working_days() AS a, orders FILTER (WHERE during(sent_on, '2026-07')) AS b FROM order", ALL)).toContain('The numbers here are of different times')
+    expect(no(sent("during(sent_on, '2026-07') AND weekday(sent_on) < 6"), ALL)).toContain('The numbers here are of different times, or of single days in them')
+  })
+  test('the day of other rows says which ones count, and not when', () => {
+    const since = (where: string) => `SELECT orders / working_days() AS per_day FROM order WHERE ${where}`
+    expect(worked(since("during('2026-07') AND during(customer.since, '2025')"), [['46']], ALL)).toMatchObject({ rows: [['2']], notes: ['There are 23 working days from 2026-07-01 to 2026-07-31.'] })
+  })
 })
 
 describe('only the first lines', () => {
