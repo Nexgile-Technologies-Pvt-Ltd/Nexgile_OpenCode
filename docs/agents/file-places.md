@@ -184,7 +184,34 @@ A bank, a cash register or an old system for orders often writes a file part by 
 
 **A file that is put there** gets its sign too, after its own name, and it is an empty file. So the other side can wait for it in the same way, and a package needs no action of its own for that.
 
-Three things stay open. Without any of the settings, a program that stands still for longer than three seconds while the Runtime looks, and that writes nothing until the last byte was fetched, is not noticed. Neither is one that has died in the middle. And `remove_file` takes away what has the name then, also when the other side has just put a new file there: let it give each file a name of its own.
+Two things stay open. Without any of the settings, a program that stands still for longer than three seconds while the Runtime looks, and that writes nothing until the last byte was fetched, is not noticed. Neither is one that has died in the middle.
+
+## A file that has changed since
+
+A workflow fetches `payments.csv`, books what is in it, and takes the file away. Meanwhile the bank has put the next `payments.csv` there, or a colleague has written one line more into the document. Nobody has read that, and with the removal it would be gone. So the Runtime remembers what was in each file when the run read it or put it there, and looks again before it does anything that loses a content:
+
+| Call | Before it, the Runtime looks | When something else is there now |
+| --- | --- | --- |
+| `remove_file` | Always | Nothing is taken away |
+| `put` with `when_there: replace` | When a file with this name is there | Nothing is put there, and the file stays as it is |
+| `put` with `rename`, `both` or `stop` | Not needed: these lose nothing | |
+
+**How a package names the file makes no difference**: by the `id` of a list, or by its path from the input. The read needs no `object`, and there is nothing to set. What counts is the content: a file with the same bytes and another date is the same file. It goes by what the run has read or put there, and only when it has done neither by what a list has shown.
+
+**The step is refused with `data_changed`.** After it, the workflow goes on as after [any other change](observations.md): when the run has changed nothing outside since the read, it reads again by itself and decides anew. Otherwise `on_failure` is asked. When the removal is the last step, and everything is booked already, `on_failure: continue` is right: the file that is there now stays for the next run.
+
+```yaml
+# the end of a workflow that collects files, shortened
+- { id: take, title: Take it away, kind: action, action: take-payment, with: { name: "${input.name}" }, on_failure: continue }
+```
+
+- **When an action is taken back** (`undo`), the same holds. A document that the run has put there, and in which somebody has written since, stays. The record of the run says why.
+- **After a lost answer** the Runtime looks whether the removal has happened. When another file has the name now, it has, and a note says that the other file stays.
+- **SharePoint** looks once more itself: the removal carries the version of the file ([`if-match`](https://learn.microsoft.com/en-us/graph/api/driveitem-delete?view=graph-rest-1.0), read on 1 January 2027), so there is no moment in between. What counts as a change is the [`cTag`](https://learn.microsoft.com/en-us/graph/api/resources/driveitem?view=graph-rest-1.0) of the file. A new column or a new right does not change it. In a file of Word, Excel or PowerPoint it can: SharePoint writes some columns into the file itself. Then its bytes are others, and the step reads again.
+- **ServiceNow** never changes a file beside a record: one with the same name is another file with another number. So a removal by the number means exactly this file, and a removal by the name is refused when a newer one has come.
+- **A server for SFTP** knows no version. The Runtime goes by the size and the time of the file, and reads its bytes again when only the time is different. Two things stay open there: the time has whole seconds, so another file of the same size in the same second looks the same. And between the last look and the removal there are some milliseconds in which nobody notices a change, because the protocol has no removal under a condition. Whoever must rule that out lets the other side give each file a name of its own.
+
+The Runtime keeps this with the run, for as long as the run is there, and it goes with the [personal data of the case](personal-data.md). It is a digest of the name, and of the bytes or the version, never the name or the content itself. A file that the run has never met is taken away as the package says: then nobody claims to have read it. What another run has read does not count, unless one has started the other.
 
 ## In the kits
 

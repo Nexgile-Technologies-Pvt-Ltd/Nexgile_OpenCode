@@ -144,6 +144,15 @@ export interface ToolCall {
   records?: RecordsOfCall | NoRecordsHere
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
+  /**
+   * For a write about files, and for the look for it: how the run has met the file last that the action calls so (one of `MetFile.at`). One that it has
+   * read or put there counts before one that only stood in a list. Null: it has met none. It waits while the database is away.
+   *
+   * - Repeat: the same, unless the run has met it again.
+   * - Restart: call it again.
+   * - Cancel: rejects while it waits.
+   */
+  lastMet?(at: string): Promise<LastMet | null>
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
   agreed?: ShownBefore
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
@@ -434,6 +443,26 @@ export interface PlacedFile {
   isNew: boolean
 }
 
+/**
+ * A file over there as a call has met it. So whoever takes it away later, or writes over it, can tell whether it is still that one. Nothing of its
+ * content is in here.
+ */
+export interface MetFile {
+  /** What the system calls it by, and where it stands with its name, when that is something else. An action can name it in either way. */
+  at: readonly string[]
+  /** What the system says of its content, such as a version, or its size and its time. Two marks that are the same mean the same content. */
+  mark: string
+  /** In bytes. Null: the system does not say it. */
+  size: number | null
+  /** SHA-256 of its bytes, when they came or went with this call. Null: it only stood in a list. */
+  digest: string | null
+}
+/** How this run has met a file last, or a run that belongs together with it. */
+export interface LastMet extends Omit<MetFile, 'at'> {
+  /** The read that showed it. Null: the run has put it there itself. */
+  observationId: string | null
+}
+
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome = (
   | {
@@ -464,11 +493,16 @@ export type ToolOutcome = (
       placed?: PlacedFile
       /** From an action that took a file away over there: what the system called it by. */
       takenAway?: string
+      /** From a call about files over there: those that it has shown, fetched or put there. */
+      met?: readonly MetFile[]
       /** From an action: what it has worked on. With it a start sees that what begins a run is the answer to it. */
       things?: readonly DoneThere[]
     }
-  /** The system answered no, so nothing was changed. */
-  | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
+  /**
+   * The system answered no, so nothing was changed. `restsOn`, with the code `version_changed`: the reads that do not hold any more, and none when what
+   * the run itself has made there is another thing now.
+   */
+  | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack; restsOn?: readonly string[] } & AboutAttempt)
   /** Proven: the call never reached the system (no address, no connection). Nothing was changed. */
   | ({ kind: 'not_sent'; code: string; message: string } & AboutAttempt)
   /**
@@ -529,7 +563,7 @@ export type DocumentOutcome =
 /** What a look for the work of one attempt shows. */
 export type FoundWrite =
   /** `times` above 1: the system did it more than once. The rest is as in the answer to the write. */
-  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string; things?: readonly DoneThere[] }
+  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string; met?: readonly MetFile[]; things?: readonly DoneThere[] }
   /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */

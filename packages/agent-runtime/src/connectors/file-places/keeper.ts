@@ -1,6 +1,6 @@
 /** A system that keeps files, during one call. The work itself is the same for all of them (`work.ts`). */
 import { createHash } from 'node:crypto'
-import type { SentFile } from '../../contracts/index.ts'
+import type { MetFile, SentFile } from '../../contracts/index.ts'
 import type { ComingBytes } from '../coming-files.ts'
 import { STILL_AT_WORK } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
@@ -20,6 +20,10 @@ export interface There {
   address: string | null
   changedAt: string | null
   version: string | null
+  /** As `MetFile.mark`. */
+  mark: string
+  /** Where it stands, with its name, when that is not its `id`: another file can stand there later. */
+  place?: string
   /** What a person has to know about it, such as that nobody else sees it yet. */
   note?: string
   /** Why it is not there as a whole, in words for a person. Without it, nothing speaks against that. */
@@ -28,6 +32,12 @@ export interface There {
 
 /** Somebody over there still writes the file. The case asks again later. */
 export const stillWritten = (why: string): CallFailure => new CallFailure('refused', STILL_AT_WORK, why)
+
+/** `digest`: of its bytes, when they came or went. */
+export const metAs = ({ id, place, mark, size }: There, digest: string | null): MetFile => ({ at: place === undefined ? [id] : [id, place], mark, size, digest })
+
+/** The same file has the same place in whatever letters a package writes it. */
+export const placeOfName = (...parts: readonly string[]): string => `/${parts.join('/')}`.normalize('NFC').toLowerCase()
 
 /** Two names are the same for these systems when only small and capital letters differ. */
 export const isSameName = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
@@ -43,7 +53,7 @@ export async function* wholeOf(body: AsyncIterable<Uint8Array> | null, file: Pic
 }
 
 /** Whether these bytes are those of the file: for a system that says no digest. */
-export async function areBytesOf(file: SentFile, bytes: AsyncIterable<Uint8Array>): Promise<boolean> {
+export async function areBytesOf(file: Pick<SentFile, 'size' | 'digest'>, bytes: AsyncIterable<Uint8Array>): Promise<boolean> {
   const digest = createHash('sha256')
   let size = 0
   for await (const part of bytes) {
@@ -90,12 +100,12 @@ export interface Keeper {
   /** Its bytes, while they come. Rejects with `stillWritten` when it changes meanwhile. */
   open<T>(file: There, take: (coming: ComingBytes) => Promise<T>): Promise<T>
   /** Whether what is there has the bytes of `file`. It is asked only when that is possible by their sizes. */
-  hasBytesOf(there: There, file: SentFile): Promise<boolean>
+  hasBytesOf(there: There, file: Pick<SentFile, 'size' | 'digest'>): Promise<boolean>
   /** Whether the system writes into files of this kind when they come, so that they have other bytes afterwards. */
   mayWriteInto(file: SentFile): boolean
   /**
-   * Puts a file there, whole or not at all. `inPlaceOf`: the file that it takes the place of. Without it, `NameTaken` when one with this name is there,
-   * unless the system allows twins. A folder that is not there is made.
+   * Puts a file there, whole or not at all. `inPlaceOf`: the file that it takes the place of, and `NameTaken` when another one stands there by then. Without
+   * it, `NameTaken` when one with this name is there, unless the system allows twins. A folder that is not there is made.
    */
   send(place: Place, name: string, file: SentFile, inPlaceOf: There | null): Promise<There>
   /** For a place where a second file says that the first one is whole: whether it is there, and puts it there. */
@@ -104,7 +114,7 @@ export interface Keeper {
   folder(folder: readonly string[]): Promise<There | null>
   /** `isNew` is false when it was there. Rejects for a system without folders. */
   makeFolder(folder: readonly string[]): Promise<{ folder: There; isNew: boolean }>
-  /** What a person has to know about it: that something else went with it. */
+  /** What a person has to know about it: that something else went with it. `NameTaken` when the system says that it is another file now. */
   remove(file: There): Promise<string[]>
   /** What a person knows the place by: the number of a ticket, "INC0012". */
   labelOf(place: Place): Promise<string>

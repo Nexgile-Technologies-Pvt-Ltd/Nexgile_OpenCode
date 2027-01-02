@@ -18,7 +18,7 @@ import { z } from 'zod'
 import type { SentFile } from '../../contracts/index.ts'
 import type { ComingBytes } from '../coming-files.ts'
 import { CallFailure } from '../failure.ts'
-import { areBytesOf, type Keeper, type NameRules, NameTaken, nameThere, type Place, type There, wholeOf } from '../file-places/index.ts'
+import { areBytesOf, type Keeper, type NameRules, NameTaken, nameThere, type Place, placeOfName, type There, wholeOf } from '../file-places/index.ts'
 import { valueIn } from '../http/answer.ts'
 import { readFile } from '../http/file-body.ts'
 import type { HttpRequest } from '../http/request.ts'
@@ -45,11 +45,11 @@ const ITEM_ID = /^01[A-Z2-7]{32}$/
 const text = z.string().nullish()
 const facet = z.record(z.string(), z.unknown()).nullish()
 const ItemSchema = z.object({
-  id: z.string(), name: z.string(), webUrl: text, size: z.number().nullish(), lastModifiedDateTime: text, eTag: text, folder: facet, package: facet, remoteItem: facet, file: z.object({ mimeType: text }).nullish(),
+  id: z.string(), name: z.string(), webUrl: text, size: z.number().nullish(), lastModifiedDateTime: text, eTag: text, cTag: text, folder: facet, package: facet, remoteItem: facet, file: z.object({ mimeType: text }).nullish(),
   parentReference: z.object({ path: text }).nullish(), publication: z.object({ level: text, versionId: text }).nullish(),
 })
 type Item = z.infer<typeof ItemSchema>
-const SELECT = '$select=id,name,webUrl,size,lastModifiedDateTime,eTag,folder,package,remoteItem,file,parentReference,publication'
+const SELECT = '$select=id,name,webUrl,size,lastModifiedDateTime,eTag,cTag,folder,package,remoteItem,file,parentReference,publication'
 const ListSchema = z.object({ value: z.array(ItemSchema), '@odata.nextLink': text })
 const SiteSchema = z.object({ id: z.string() })
 const DrivesSchema = z.object({ value: z.array(z.object({ id: z.string(), webUrl: z.string() })) })
@@ -161,7 +161,7 @@ export class FolderFiles implements Keeper {
   }
 
   /** Graph names a sum of its own (`quickXorHash`), which two different files can share. So the bytes are compared. */
-  async hasBytesOf(there: There, file: SentFile): Promise<boolean> {
+  async hasBytesOf(there: There, file: Pick<SentFile, 'size' | 'digest'>): Promise<boolean> {
     return (there.size === null || there.size === file.size) && this.open(there, ({ bytes }) => areBytesOf(file, bytes))
   }
 
@@ -198,7 +198,13 @@ export class FolderFiles implements Keeper {
   }
 
   async remove(file: There): Promise<string[]> {
-    await this.at.ask({ ...this.graph.get(`${this.drive}/items/${file.id}`), method: 'DELETE' }, async (response) => void (await response.body?.cancel()), { mayRepeat: true, takesStatus: [404] })
+    const request: HttpRequest = { ...this.graph.get(`${this.drive}/items/${file.id}`), method: 'DELETE' }
+    const etag = this.etags.get(file.id)
+    if (etag) request.headers.set('if-match', etag)
+    await this.at.ask(request, async (response) => {
+      await response.body?.cancel()
+      if (response.status === 412) throw new NameTaken()
+    }, { mayRepeat: true, takesStatus: [404, 412] })
     return []
   }
 
@@ -308,14 +314,16 @@ export class FolderFiles implements Keeper {
 
   // --- Small things -----------------------------------------------------------------------------------------------------------------------
 
-  /** Those of the items that this call has seen: a file is replaced only as it was then. */
+  /** Those of the items that this call has seen: a file is replaced and taken away only as it was then. */
   private readonly etags = new Map<string, string>()
 
   private thereOf(item: Item, folder: readonly string[]): There {
     if (item.eTag) this.etags.set(item.id, item.eTag)
     return {
       id: item.id, name: item.name, mediaType: item.file?.mimeType ?? null, size: item.size ?? null, folder: folder.join('/') || '/', address: item.webUrl ?? null,
-      changedAt: item.lastModifiedDateTime ?? null, version: item.publication?.versionId ?? null,
+      changedAt: item.lastModifiedDateTime ?? null, version: item.publication?.versionId ?? null, place: placeOfName(...folder, item.name),
+      // the first one stays when somebody only fills in a field of the library
+      mark: JSON.stringify([item.id, item.cTag ?? item.eTag ?? [item.size ?? null, item.lastModifiedDateTime ?? null]]),
     }
   }
 

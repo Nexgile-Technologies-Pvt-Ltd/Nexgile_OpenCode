@@ -140,7 +140,7 @@ export class RemoteFiles implements Keeper {
     if (why !== null) throw stillWritten(why)
   }
 
-  async hasBytesOf(there: There, file: SentFile): Promise<boolean> {
+  async hasBytesOf(there: There, file: Pick<SentFile, 'size' | 'digest'>): Promise<boolean> {
     return (there.size === null || there.size === file.size) && this.open(there, ({ bytes }) => areBytesOf(file, bytes))
   }
 
@@ -159,7 +159,7 @@ export class RemoteFiles implements Keeper {
         const there = await this.no(this.session.entry(draft, name))
         if (there?.size !== null && there?.size !== file.size) throw new CallFailure('not_sent', 'cut_off', `${this.system} has kept only a part of the file.`, true)
       })
-      if (inPlaceOf) await this.replace(draft, target)
+      if (inPlaceOf) await this.replace(draft, target, inPlaceOf)
       else await this.take(draft, target)
     } catch (error) {
       if (!this.at.signal.aborted) await this.session.remove(draft).catch(() => undefined)
@@ -182,7 +182,10 @@ export class RemoteFiles implements Keeper {
     }
   }
 
-  private async replace(draft: string, target: string): Promise<void> {
+  private async replace(draft: string, target: string, inPlaceOf: There): Promise<void> {
+    // the bytes can take minutes, and somebody may have put another one there meanwhile
+    const now = await this.no(this.session.entry(target, ''))
+    if (now && markOf(now) !== inPlaceOf.mark) throw new NameTaken()
     this.at.leaves()
     if (await this.no(this.session.replace(draft, target))) return
     // without a step that replaces, the old one gets another name first: so one of the two is there at any time
@@ -317,8 +320,10 @@ export class RemoteFiles implements Keeper {
 async function* nothing(): AsyncGenerator<Uint8Array> {}
 
 const thereOf = ({ name, size, changedAt }: Entry, folder: readonly string[]): There => ({
-  id: [...folder, name].join('/'), name, mediaType: null, size, folder: folder.join('/') || '/', address: null, changedAt, version: null,
+  id: [...folder, name].join('/'), name, mediaType: null, size, folder: folder.join('/') || '/', address: null, changedAt, version: null, mark: markOf({ size, changedAt }),
 })
+/** It is all that a server says of the content. Its time has whole seconds. */
+const markOf = ({ size, changedAt }: Pick<Entry, 'size' | 'changedAt'>): string => JSON.stringify([size, changedAt])
 
 /** What the numbers of the protocol mean. For all but a few of them it has only one: "failure". */
 export function saidNo({ status, message, isMissing }: Refusal, system: string): CallFailure {

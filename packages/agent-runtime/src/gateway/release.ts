@@ -200,6 +200,11 @@ export class PreparedRelease {
     return Object.entries(this.pkg.actions).flatMap(([id, action]) => (action.connection === connection ? [id] : []))
   }
 
+  /** Whether an action takes files away over this connection, or puts others in their place. */
+  takesFilesOf(connection: string): boolean {
+    return Object.values(this.pkg.actions).some(({ connection: own, call }) => own === connection && ('remove_file' in call || ('put' in call && call.when_there === 'replace')))
+  }
+
   /** Null: the package has no such tool. */
   tool(ref: ToolRef): PreparedTool | null {
     const name = nameOf(ref.kind, ref.id)

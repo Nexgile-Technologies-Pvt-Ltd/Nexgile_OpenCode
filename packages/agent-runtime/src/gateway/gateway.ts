@@ -70,7 +70,7 @@ import { plainAmounts } from './amounts.ts'
 import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
 import { askableFor, askedOperation, BAD_QUERY, entriesOf, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { moneyIn } from './said-amounts.ts'
-import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
@@ -453,6 +453,9 @@ export class Gateway implements ActionGateway {
     const output = seen.shown.value
     await gate?.noteRead(seen.output)
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use) }) })
+    // a list is noted only for a package that takes files away there, or writes over them: such a list can come every few minutes
+    const met = (seen.met ?? []).filter(({ digest }) => digest !== null || p.release.takesFilesOf(tool.connection.name))
+    if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
     const { sources, notes, used = null, leaves = null } = seen
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
@@ -1621,10 +1624,12 @@ export class Gateway implements ActionGateway {
     const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
     const work: AskedAbout = { scope, requestKey, retries }
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ isNeeded: true, scope, requestKey, package: release.name, accounts: known, onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, sent: attempt.input, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one, attempt.input), ...this.hears(scope) })
+    const asking = (signal: AbortSignal): Asking => ({ isNeeded: true, scope, requestKey, package: release.name, accounts: known, onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, sent: attempt.input, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one, attempt.input),
+      meets: (connection, files) => this.parts.observations.noteFiles({ scope, connection, files, observationId: null, at: this.parts.clock.now().toISOString() }), ...this.hears(scope) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
-    const callOf = (a: LedgerAttempt) => ({
+    const callOf = (a: LedgerAttempt, signal: AbortSignal) => ({
       input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version, ...(aiWords && { aiWords }),
+      lastMet: (called: string) => untilItAnswers({ clock: this.parts.clock, signal }, () => this.parts.observations.lastFile(scope, accounts[tool.connection.name] ?? tool.connection.name, called)),
       memory: {
         known: noteOf(a).memory ?? null,
         write: (value: JsonObject) => this.parts.ledger.writeDown(scope.areaId, a.attemptId, value),
@@ -1651,7 +1656,7 @@ export class Gateway implements ActionGateway {
         const isIts = p !== null && isOwn(p, attempt)
         const agreed = isIts && p.agreed ? p.agreed : agreedIn === undefined ? undefined : await untilItAnswers({ clock: this.parts.clock, signal }, () => this.agreedIn(scope, agreedIn))
         if (agreed === null) return { saw: 'unclear', code: 'cannot_look', message: 'What a person has said yes to is not here any more, so the Runtime cannot do exactly that.' }
-        return this.systems.write({ ...asking(signal), back: await backFor(signal) }, tool, { ...callOf(a), ...(agreed && { agreed }) })
+        return this.systems.write({ ...asking(signal), back: await backFor(signal) }, tool, { ...callOf(a, signal), ...(agreed && { agreed }) })
       },
       look: async (a, signal) => {
         const { read } = tool.check
@@ -1664,7 +1669,7 @@ export class Gateway implements ActionGateway {
         // a second look at what has an end already: it comes again later, and shows nobody the wrong key
         if (a.state !== 'sent' && isShared && account !== undefined && this.parts.repairs?.isRefusedNow(scope.areaId, account)) return { saw: 'unclear', code: SIGN_IN_NEEDED, message: 'The system does not take the sign-in of the connection now, so nobody has looked.' }
         // an agent of another platform can ask something back days after the call, and then it is a look that finds the question
-        const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a))
+        const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a, signal))
         // an answer that came late is taken once, as if it had come in time. Then the check has to show it
         if (found && found.saw !== 'unclear' && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
         const isPart = found?.saw === 'unclear' && found.mayBeAPart === true
@@ -1740,8 +1745,10 @@ export class Gateway implements ActionGateway {
     // that is no answer about this action, and the same request makes a new attempt
     if (code === SETTINGS_AWAY && saidBy(attempt.problem) === null) throw notNow(message)
     const { versionOf = [] } = noteOf(attempt)
+    // of a file over there the connector knows itself which read has shown it, also when the action rests on none
+    const changed = versionOf.length > 0 ? versionOf : restsOnOf(attempt.problem?.details)
     // somebody was faster than our call, in the moment after the second read. What rests on the read is to be decided again
-    if (code === VERSION_CHANGED && versionOf.length > 0) return { kind: 'refused', code: 'data_changed', message: `${message} Read it again and decide again.`, changed: versionOf, ...bySystem(saidBy(attempt.problem) === 'system' ? message : undefined) }
+    if (code === VERSION_CHANGED && changed !== null) return { kind: 'refused', code: 'data_changed', message: `${message} Read it again and decide again.`, changed, ...bySystem(saidBy(attempt.problem) === 'system' ? message : undefined) }
     const isSaid = saidBy(attempt.problem) !== null
     if (isOwn(p, attempt) && (isSaid || code === 'not_there')) {
       const declined = declinedBy(p.back, message)

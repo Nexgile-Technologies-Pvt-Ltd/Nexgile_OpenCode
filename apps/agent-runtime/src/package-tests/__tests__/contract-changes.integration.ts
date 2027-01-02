@@ -10,6 +10,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { DEV_SERVICELY } from '../../../../../infra/dev/fake-business.ts'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
+import { paymentFiles } from '../../__tests__/payments-package.ts'
 
 let world: BenchWorld
 let bench: ProgramBench
@@ -69,4 +70,28 @@ expect:
   if (!changed.ok) throw new Error(JSON.stringify(changed.problems))
   const { results } = await runTests(bench, { ...changed.package.model, tests: { 'still-written': changed.package.model.tests['still-written']! } })
   expect(results.map(({ result, problem, failures }) => [result, problem?.message ?? null, failures.map(({ message }) => message)])).toEqual([['passed', null, []]])
+}, 90_000)
+
+test('the next file with the same name comes while the workflow still works with the last one: a test of a package can show that it stays', async () => {
+  const [first, second] = ['%PDF-1.7\nMonday.\n%%EOF\n', '%PDF-1.7\nTuesday, and nobody has read it.\n%%EOF\n']
+  const document = (id: string, file: string, there: number) => `id: ${id}
+title: What is there at the end
+workflow: collect
+person: { account: lea.legal, roles: [role:legal-desk] }
+start:
+  archive:
+    files: [{ folder: in, name: payments.pdf, text: ${JSON.stringify(first)}${file} }]
+input: { name: payments.pdf }
+expect:
+  result: collected
+  actions: [{ action: keep-payment, times: 1 }, { action: take-payment, times: ${1 - there} }]
+  systems:
+    - { read: payments-in, with: { folder: kept }, expect: "len(\${output}) == 1 and len(where(\${output}, 'size', '==', ${first.length})) == 1" }
+    - { read: payments-in, with: { folder: in }, expect: "len(\${output}) == ${there} and len(where(\${output}, 'size', '==', ${second.length})) == ${there}" }
+`
+  const read = readPackage(paymentFiles({ 'tests/taken.yaml': document('taken', '', 0), 'tests/replaced.yaml': document('replaced', `, replaced_by: ${JSON.stringify(second)}`, 1) }))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  const { taken, replaced } = read.package.model.tests
+  const { results } = await runTests(bench, { ...read.package.model, tests: { taken: taken!, replaced: replaced! } })
+  expect(results.map(({ test: id, result, problem, failures }) => [id, result, problem?.message ?? null, failures.map(({ message }) => message)])).toEqual([['taken', 'passed', null, []], ['replaced', 'passed', null, []]])
 }, 90_000)

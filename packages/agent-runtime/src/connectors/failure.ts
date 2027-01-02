@@ -48,6 +48,8 @@ export class CallFailure extends Error {
     readonly mayPass = false,
     /** How long the system asks to wait before that. */
     readonly waitMs: number | null = null,
+    /** `restsOn` of the outcome, with the code `VERSION_CHANGED`. */
+    readonly restsOn: readonly string[] | null = null,
   ) {
     // it may begin with the name of the system, which stands in the middle of other sentences
     super(message.charAt(0).toUpperCase() + message.slice(1))
@@ -62,10 +64,10 @@ export class CallFailure extends Error {
  */
 export const mayWriteAgain = ({ kind, code }: CallFailure, hasKey: boolean): boolean => hasKey && (isBusy(code) || kind === 'not_sent')
 
-export function outcomeOf({ kind, code, message, waitMs }: CallFailure, call: 'read' | 'write'): ToolOutcome {
+export function outcomeOf({ kind, code, message, waitMs, restsOn }: CallFailure, call: 'read' | 'write'): ToolOutcome {
   // only a function that has looked says so of a call that went out in time
   if (kind === 'not_known' && code === 'timeout' && waitMs !== null) return { kind, code, message, clearInMs: waitMs }
-  if (kind !== 'unusable') return { kind, code, message }
+  if (kind !== 'unusable') return { kind, code, message, ...(kind === 'refused' && restsOn !== null && { restsOn }) }
   return { kind: call === 'read' ? 'refused' : 'not_known', code, message }
 }
 

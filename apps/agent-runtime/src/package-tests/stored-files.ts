@@ -4,7 +4,7 @@
  * (`packages/agent-runtime/src/connectors/file-places`), with its rules for names and for a file that is there already. Only the bytes go nowhere.
  */
 import { createHash } from 'node:crypto'
-import { CallFailure, type ComingBytes, fileCallsOf, isSameName, type Keeper, type NameRules, NameTaken, nameThere, outcomeOf, type Place, stillWritten, type There, wholeOf } from '@nexgile/agent-runtime/connectors/file-places'
+import { CallFailure, type ComingBytes, fileCallsOf, isSameName, type Keeper, type NameRules, NameTaken, nameThere, outcomeOf, type Place, placeOfName, stillWritten, type There, wholeOf } from '@nexgile/agent-runtime/connectors/file-places'
 import { NAMES_ON_A_SERVER } from '@nexgile/agent-runtime/connectors/sftp'
 import { NAMES_IN_SHAREPOINT } from '@nexgile/agent-runtime/connectors/sharepoint'
 import type { Json, JsonObject, SentFile, ToolCall, ToolConnector, ToolOutcome } from '@nexgile/agent-runtime/contracts'
@@ -20,6 +20,10 @@ interface Stored {
   version: number
   /** Until then somebody still writes it. */
   wholeFrom: number | null
+  /** What somebody puts in its place as soon as it was fetched. */
+  next: Uint8Array | null
+  /** What the run has fetched, when somebody has put something else in its place since: that change is the test's own, and no action's. */
+  before?: Uint8Array
 }
 
 const refused = (code: string, message: string) => new CallFailure('refused', code, message)
@@ -46,13 +50,16 @@ export class StoredFiles {
 
   constructor(private readonly options: StoredFilesOptions) {
     const { files, now } = options
-    for (const { name, folder = '', text, changed_at: changedAt = now().toISOString(), whole_from: wholeFrom } of files) this.add(partsOf(folder), name, new TextEncoder().encode(text), changedAt, wholeFrom)
+    for (const { name, folder = '', text, changed_at: changedAt = now().toISOString(), whole_from: wholeFrom, replaced_by: next } of files) {
+      const file = this.add(partsOf(folder), name, new TextEncoder().encode(text), changedAt, wholeFrom)
+      if (next !== undefined) file.next = new TextEncoder().encode(next)
+    }
   }
 
-  /** What a test compares: a file that comes, goes or gets other bytes is a change. */
+  /** What a test compares: a file that comes, goes or gets other bytes is a change, and what `replaced_by` has done is none. */
   state(): JsonObject {
     return {
-      files: this.all.map(({ id, folder, name, bytes }) => ({ id, folder: folder.join('/') || '/', name, size: bytes.length, sha256: digestOf(bytes) })),
+      files: this.all.map(({ id, folder, name, bytes: now, before: bytes = now }) => ({ id, folder: folder.join('/') || '/', name, size: bytes.length, sha256: digestOf(bytes) })),
       folders: this.made.map((id): Json => ({ id })),
     }
   }
@@ -93,7 +100,7 @@ export class StoredFiles {
     }
     const path = [...folder, name].join('/')
     // the two systems know a file by another thing, and a package that takes the one for the other fails here too
-    const file = { id: this.options.kind === 'sftp' ? path : `01${'FILE'.padEnd(26, 'A')}${numberIn(++this.count)}`, folder, name, bytes, changedAt, version: 1, wholeFrom: wholeFrom === undefined ? null : Date.parse(wholeFrom) }
+    const file = { id: this.options.kind === 'sftp' ? path : `01${'FILE'.padEnd(26, 'A')}${numberIn(++this.count)}`, folder, name, bytes, changedAt, version: 1, wholeFrom: wholeFrom === undefined ? null : Date.parse(wholeFrom), next: null }
     this.all.push(file)
     return file
   }
@@ -118,13 +125,13 @@ export class StoredFiles {
     const address = (parts: readonly string[]): string | null => (at === null ? null : `${at}/${parts.map(encodeURIComponent).join('/')}`)
     const thereOf = (file: Stored): There => {
       const { id, folder, name, bytes, changedAt, version, wholeFrom } = file
-      const known = { id, name, mediaType: null, folder: folder.join('/') || '/', address: address([...folder, name]), version: kind === 'sftp' ? null : `${version}.0` }
+      const known = { id, name, mediaType: null, folder: folder.join('/') || '/', address: address([...folder, name]), version: kind === 'sftp' ? null : `${version}.0`, mark: `${id} ${version}`, place: placeOfName(...folder, name) }
       if (wholeFrom === null) return { ...known, size: bytes.length, changedAt }
       // what is written now was changed now, and its last byte comes at the time of the test
       if (this.isWhole(file)) return { ...known, size: bytes.length, changedAt: new Date(wholeFrom).toISOString() }
       return { ...known, size: Math.floor(bytes.length / 2), changedAt: now().toISOString(), unfinished: `"${name}" is still being written.` }
     }
-    const folderThere = (parts: readonly string[]): There => ({ id: parts.join('/') || '/', name: parts.at(-1) ?? '/', mediaType: null, size: null, folder: parts.slice(0, -1).join('/') || '/', address: address(parts), changedAt: null, version: null })
+    const folderThere = (parts: readonly string[]): There => ({ id: parts.join('/') || '/', name: parts.at(-1) ?? '/', mediaType: null, size: null, folder: parts.slice(0, -1).join('/') || '/', address: address(parts), changedAt: null, version: null, mark: '' })
     const stored = (id: string): Stored | undefined => this.all.find((file) => file.id === id && this.isSeen(file))
     const called = (folder: readonly string[], name: string): Stored[] => this.filesIn(folder).filter((file) => this.isSame(file.name, name))
     return {
@@ -142,7 +149,10 @@ export class StoredFiles {
       },
       open: async (file, take) => {
         if (file.unfinished !== undefined) throw stillWritten(file.unfinished)
-        return take({ name: file.name, mediaType: null, size: file.size, bytes: wholeOf(inParts(stored(file.id)!.bytes), file, system) } satisfies ComingBytes)
+        const from = stored(file.id)!
+        const came = await take({ name: file.name, mediaType: null, size: file.size, bytes: wholeOf(inParts(from.bytes), file, system) } satisfies ComingBytes)
+        if (from.next) Object.assign(from, { bytes: from.next, changedAt: now().toISOString(), version: from.version + 1, next: null, before: from.bytes })
+        return came
       },
       hasBytesOf: async (there, file) => digestOf(stored(there.id)!.bytes) === file.digest,
       mayWriteInto: () => false,
@@ -152,7 +162,7 @@ export class StoredFiles {
         const before = inPlaceOf && stored(inPlaceOf.id)
         if (!before && called(folder, name).length > 0) throw new NameTaken()
         if (!before) return thereOf(this.add(this.folderAt(folder) ?? folder, name, bytes, now().toISOString()))
-        Object.assign(before, { bytes, changedAt: now().toISOString(), version: before.version + 1, wholeFrom: null })
+        Object.assign(before, { bytes, changedAt: now().toISOString(), version: before.version + 1, wholeFrom: null, next: null, before: undefined })
         return thereOf(before)
       },
       folder: async (folder) => {

@@ -2,6 +2,7 @@ import type { SeenBy } from './gateway.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 import type { SeenPage } from './documents.ts'
 import type { RunScope, SeenThrough, ToolRef } from './scope.ts'
+import type { LastMet, MetFile } from './tools.ts'
 
 /** What was read, for whom and when. A decision rests on observations, and before a write they are compared with what is there now. */
 export interface Observation {
@@ -77,6 +78,24 @@ export interface Observations {
    * - Cancel: stays for the record.
    */
   keep(input: { /** Without it a new number. With it, the same observation again is the one that is there. */ observationId?: string; scope: RunScope; tool: SeenThrough; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json; documents?: SeenPage[] }): Promise<Observation>
+
+  /**
+   * Notes which files over there a call has shown, fetched or put there. `observationId`: the read that showed them, and null for an action.
+   *
+   * - Repeat: the last one counts, and one that was only in a list does not count before one that was read or put there.
+   * - Restart: what was noted is there.
+   * - Cancel: stays.
+   */
+  noteFiles(input: { scope: RunScope; /** Of the area. */ connection: string; files: readonly MetFile[]; observationId: string | null; at: Time }): Promise<void>
+
+  /**
+   * How this run has met a file last, or one that belongs together with it. Null: it has met none that is called so.
+   *
+   * - Repeat: the same, until the run meets it again.
+   * - Restart: call it again.
+   * - Cancel: it only reads.
+   */
+  lastFile(scope: RunScope, connection: string, called: string): Promise<LastMet | null>
 
   /**
    * The answers themselves, for each number that this run or one that belongs together with it has. Null: it is not kept any more, or there is

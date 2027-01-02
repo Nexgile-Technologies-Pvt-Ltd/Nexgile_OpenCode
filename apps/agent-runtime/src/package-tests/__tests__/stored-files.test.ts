@@ -1,4 +1,7 @@
-/** A file in a test that somebody still writes (END-5, #2215): on a server it is there with a part of its bytes, and SharePoint does not show it. */
+/**
+ * A file in a test that somebody still writes (END-5, #2215): on a server it is there with a part of its bytes, and SharePoint does not show it. And one that
+ * somebody replaces as soon as it was fetched.
+ */
 import { expect, test } from 'bun:test'
 import type { JsonObject, ToolCall, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { TestStoredFileSchema } from '@nexgile/agent-spec/schema'
@@ -32,5 +35,18 @@ for (const kind of ['sftp', 'sharepoint'] as const) {
     now = new Date('2027-01-04T08:05:00Z')
     expect(await names({ name: text })).toEqual([['old.csv', 'payments.csv'], []])
     expect(await fetched()).toMatchObject({ kind: 'done', output: { size: 20 } })
+  })
+  test(`over ${kind}: another one stands in its place as soon as it was fetched, once`, async () => {
+    const file = { name: 'payments.csv', text: 'the first ones', replaced_by: 'the next ones' }
+    expect(TestStoredFileSchema.safeParse(file).error).toBeUndefined()
+    const system = new StoredFiles({ kind, connection: 'bank', files: [file], at: null, faults: new FaultLine(), now: () => new Date('2027-01-04T08:00:00Z') }).around(nobody)
+    const size = async () => {
+      const outcome = await system.read(call({ fetch: 'payments.csv' }, FILE))
+      return outcome.kind === 'done' ? [(outcome.output as JsonObject).size, outcome.met?.map(({ mark }) => mark)] : outcome
+    }
+    const listed = await system.read(call({ files_in: '/', limit: 10 }, list({ size: { type: 'integer' } })))
+    const [first, second, third] = [await size(), await size(), await size()] as Array<[number, string[]]>
+    expect([listed.kind === 'done' && listed.output, first![0], second![0], third![0]]).toEqual([[{ size: 14 }], 14, 13, 13])
+    expect([first![1].length, first![1][0] === second![1][0], second![1]]).toEqual([1, false, third![1]])
   })
 }

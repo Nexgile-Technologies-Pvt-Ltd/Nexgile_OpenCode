@@ -1,5 +1,5 @@
 export { type FileCalls, fileCallsOf } from './calls.ts'
-export { areBytesOf, isSameName, type Keeper, NameTaken, stillWritten, type There, wholeOf } from './keeper.ts'
+export { areBytesOf, isSameName, type Keeper, NameTaken, placeOfName, stillWritten, type There, wholeOf } from './keeper.ts'
 export { isCalled, nameThere, type NameRules, numbered, partsOfName } from './names.ts'
 export { fileCallIn, type Place } from './operation.ts'
 export { beforehand } from './work.ts'
