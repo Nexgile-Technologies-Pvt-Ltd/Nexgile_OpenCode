@@ -485,6 +485,12 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       if (stopped || source !== es) return
       isAsking = false
       waitToAsk()
+      if (isOlder && !olderServers.has(server) && es.readyState !== CLOSED) {
+        // a newer server answered meanwhile, and the browser would open this one again as it was, without the page's name
+        es.close()
+        missed = true
+        return connect()
+      }
       if (es.readyState === CLOSED) {
         // the browser gave up on this one (an error answer): a new one, later, from the last event seen
         es.close()

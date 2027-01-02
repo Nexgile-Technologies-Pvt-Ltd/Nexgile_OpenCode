@@ -933,6 +933,54 @@ describe('a stream that is dead, refused or held back (#2563: the page stood sti
       p.sub.close()
     })
 
+    test('the newer server is back and the line drops: the next stream has its name again, and the page reads what it may have missed', async () => {
+      const p = page({ baseUrl: 'http://back.test' })
+      p.made()[0]!.fail()
+      ;(await nextAsked(p)).fail()
+      const plain = streams(p).at(-1)!
+      plain.open()
+      plain.send(JSON.stringify(event('7')))
+      // the older one is still there: the browser opens the stream again by itself
+      const all = p.made().length
+      plain.drop()
+      plain.open()
+      expect(p.made()).toHaveLength(all)
+      expect(plain.closed).toBe(false)
+      plain.alive()
+      p.statuses.splice(0)
+      plain.drop()
+      expect(plain.closed).toBe(true)
+      const named = streams(p).at(-1)!
+      expect(named).not.toBe(plain)
+      expect(named.window).toBe(p.made()[0]!.window!)
+      expect(named.url).toContain('lastEventId=7')
+      named.open()
+      expect([...new Set(p.statuses)]).toEqual(['reconnecting', 'open'])
+      // with its name it is the browser's again
+      named.alive()
+      const then = p.made().length
+      named.drop()
+      expect(p.made()).toHaveLength(then)
+      p.sub.close()
+    })
+
+    test('the newer server is back and refuses the stream: the next one waits its turn, as after every refusal', async () => {
+      const p = page({ baseUrl: 'http://full.test', backoff: { minMs: 1, maxMs: 1 } })
+      p.made()[0]!.fail()
+      const question = await nextAsked(p)
+      streams(p).at(-1)!.fail()
+      question.fail()
+      const plain = streams(p).at(-1)!
+      plain.open()
+      plain.alive()
+      const before = streams(p).length
+      plain.fail()
+      expect(streams(p)).toHaveLength(before)
+      for (let i = 0; i < 100 && streams(p).length === before; i++) await tick(2)
+      expect(streams(p).at(-1)!.window).toBeDefined()
+      p.sub.close()
+    })
+
     test('refused without these words too: they come back with the next stream', async () => {
       const p = page({ baseUrl: 'http://out.test', backoff: { minMs: 1, maxMs: 1 } })
       p.made()[0]!.fail()
