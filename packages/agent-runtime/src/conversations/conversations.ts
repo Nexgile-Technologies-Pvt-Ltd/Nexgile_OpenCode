@@ -397,7 +397,7 @@ export class Conversations {
    */
   async answerAnew(areaId: string, runId: string, reason: string): Promise<'anew' | 'as_it_began' | 'later'> {
     const { store, clock, keys, cancel } = this.options
-    const end = () => cancel({ areaId, runId, parentRunId: null, reason: `${ANSWERED_ANEW} ${reason}` })
+    const end = () => cancel({ areaId, runId, parentRunId: null, reason: `${ANSWERED_ANEW} ${reason}`, goesOn: true })
     const found = await store.inArea(areaId, async (tx) => {
       const [run, start, turn] = [await getRun(tx, runId), await startOfRun(tx, runId), await getTurnOfRun(tx, runId)]
       if (!run || !start || !turn) return null

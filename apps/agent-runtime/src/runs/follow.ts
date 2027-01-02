@@ -5,7 +5,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { PageEvent } from '@nexgile/agent-runtime/record'
 import { saidBy } from '@nexgile/agent-runtime/programs'
-import { FINAL_RUN_STATES, getNewsState, isDown, listRunNews, listRuns, type News, type NewsFilter, type NewsState, openAccessKeys, rolesInAreas, type RunState } from '@nexgile/agent-runtime/store'
+import { FINAL_RUN_STATES, getNewsState, isDown, listRunNews, type News, type NewsFilter, type NewsState, openAccessKeys, rolesInAreas, type RunState } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { Caller, KeyCaller, PersonCaller } from '../http/caller.ts'
 import type { StreamEvent, StreamOut } from '../http/event-streams.ts'
@@ -13,6 +13,7 @@ import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { rolesOf, runsOf } from './may-see.ts'
 import { EVENTS_PAGE, type Told, toldOf } from './told.ts'
+import { nextOfRun } from './work-of.ts'
 
 /** What is read at once for somebody who follows. */
 const PAGE = { limit: 200, size: { ofOne: EVENTS_PAGE.ofOne, ofAll: 1_000_000 } }
@@ -27,8 +28,8 @@ type Follower = PersonCaller | KeyCaller
 /** `more`: there may be more at once. `wait`: until there is something new. */
 type Step = 'more' | 'wait' | 'end'
 
-/** Calls `step` until there is nothing more, and again when there may be something new. */
-function follow(runtime: Runtime, { area, run }: { area: string; run: string | null }, out: StreamOut, step: () => Promise<Step>): { close(): void } {
+/** Calls `step` until there is nothing more, and again when there may be something new. `of`: in this run, from now on. */
+function follow(runtime: Runtime, { area, run }: { area: string; run: string | null }, out: StreamOut, step: (of: (run: string) => void) => Promise<Step>): { close(): void } {
   const { programs: { news, closing }, clock, log } = runtime
   const closed = new AbortController()
   let isAtIt = false
@@ -41,7 +42,7 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
     while (isMore && !closed.signal.aborted) {
       isMore = false
       try {
-        const next = await step()
+        const next = await step(follower.of)
         isAway = false
         if (next === 'end') out.end()
         isMore ||= next === 'more'
@@ -99,12 +100,12 @@ const eyesOf = (caller: Caller, area: string): unknown[] => [caller.kind, 'id' i
 type EventData = { at: string } & Record<string, unknown>
 type ToldEvent = z.input<typeof Told>['events'][number]
 /** What a program looks at first stands in front: `{"for":"approval","role":"finance-lead","run":…}`. Behind it stands the event as a page of events has it. */
-async function told(runtime: Runtime, { area, run }: { area: string; run: string }, kept: readonly PageEvent[], caller: Caller): Promise<Array<{ number: number; type: string; data: EventData }>> {
+async function told(runtime: Runtime, { area, run, firstRun, goesOn }: { area: string; run: string } & Pick<News, 'firstRun' | 'goesOn'>, kept: readonly PageEvent[], caller: Caller): Promise<Array<{ number: number; type: string; data: EventData }>> {
   const { events, people, keys } = await toldOf(runtime, { area, runId: run }, kept, caller)
   return kept.map(({ number, event }, index) => {
-    const { name, says } = saidBy(event)
+    const { name, says } = saidBy(event, { goesOn })
     const own: ToldEvent = events[index]!
-    return { number, type: name, data: { ...says, run, ...own, people: namedIn(own, people), keys: namedIn(own, keys) } }
+    return { number, type: name, data: { ...says, run, ...(firstRun !== null && { firstRun }), ...own, people: namedIn(own, people), keys: namedIn(own, keys) } }
   })
 }
 /** Of the names on a page of events, those of this one. */
@@ -115,30 +116,33 @@ function namedIn(event: ToldEvent, names: Record<string, string>): Record<string
   return Object.fromEntries(all.filter(([id]) => text.includes(JSON.stringify(id).slice(1, -1))))
 }
 
-const stateOfRun = async ({ store }: Runtime, area: string, run: string, caller: Caller): Promise<RunState | null> => (await store.inArea(area, (tx) => listRuns(tx, { ids: [run], limit: 1, ...runsOf(caller, area) }), 'runs.events'))[0]?.state ?? null
-
-/** One run, from the event after `after` to its end. Null: there is no such run for this caller. */
+/** One run, from the event after `after` to its end. A program follows its work, also when a new run goes on with it. Null: there is no such run for this caller. */
 export async function followRun(runtime: Runtime, { area, run, after }: { area: string; run: string; after: number }, caller: Follower, out: StreamOut): Promise<{ close(): void } | null> {
-  if ((await stateOfRun(runtime, area, run, caller)) === null) return null
+  if ((await nextOfRun(runtime, { area, run, after, ...PAGE, limit: 1 }, caller)) === null) return null
   const now = callerNow(runtime, area, caller)
   let last = after
+  let isAt = run
   let lane: 'old' | 'new' = 'old'
-  return follow(runtime, { area, run }, out, async () => {
+  return follow(runtime, { area, run }, out, async (of) => {
     const reader = await now()
     if (!reader) return 'end'
-    const { state, events, isCut } = await runtime.programs.reads.read(JSON.stringify(['run', area, run, last, ...eyesOf(reader, area)]), lane, async () => {
-      // the state first: a run that ends in between has more events than its state says
-      const state = await stateOfRun(runtime, area, run, reader)
-      if (!state) return { state, events: [], isCut: false }
-      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run, after: last, ...PAGE })
-      return { state, events: await told(runtime, { area, run }, events, reader), isCut }
+    const next = await runtime.programs.reads.read(JSON.stringify(['run', area, run, last, ...eyesOf(reader, area)]), lane, async () => {
+      const page = await nextOfRun(runtime, { area, run, after: last, ...PAGE }, reader)
+      if (!page) return null
+      const { run: at, before, goesOn, events, isCut } = page
+      const all = await told(runtime, { area, run: at.id, firstRun: at.repeats?.origin.runId ?? null, goesOn }, events, reader)
+      return { at: at.id, state: at.state, isCut, events: all.map(({ number, type, data }) => ({ id: before + number, type, data: { ...data, number: before + number } })) }
     })
-    if (!state) return 'end'
-    await out.write(events.map(({ number, ...event }) => ({ id: number, ...event })))
-    last = events.at(-1)?.number ?? last
-    if (isCut) return 'more'
+    if (!next) return 'end'
+    await out.write(next.events)
+    last = next.events.at(-1)?.id ?? last
+    const isOther = next.at !== isAt
+    if (isOther) of((isAt = next.at))
+    if (next.isCut) return 'more'
     lane = 'new'
-    return isOver(state) ? 'end' : 'wait'
+    if (isOver(next.state)) return 'end'
+    // what the other run has said before this line listened to it
+    return isOther ? 'more' : 'wait'
   })
 }
 
@@ -176,7 +180,8 @@ export async function nextInArea(runtime: Runtime, { area, filter, names }: Area
       if (events.length === 0) break
       kept.push(...events)
     }
-    for (const { number, type, data } of await told(runtime, { area, run }, kept, caller)) {
+    const { firstRun, goesOn } = ofRun[0]!
+    for (const { number, type, data } of await told(runtime, { area, run, firstRun, goesOn }, kept, caller)) {
       const { position, package: pack, workflow } = byNumber.get(number)!
       if (names === null || names.has(type)) all.set(position, { place: placeOf(state, position), type, data: { ...data, package: pack, workflow } })
     }

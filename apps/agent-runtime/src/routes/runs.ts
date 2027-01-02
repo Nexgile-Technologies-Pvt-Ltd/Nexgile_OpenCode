@@ -34,6 +34,7 @@ import { KeptInBase, keptByRun } from '../runs/kept-in-bases.ts'
 import { searchesFor } from '../runs/search-of-run.ts'
 import { packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE, Told, toldOf, WHOLE_EVENT } from '../runs/told.ts'
+import { followsWork, nextOfRun, placeOfWork } from '../runs/work-of.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { hasDecisionRecord } from './decision.ts'
 
@@ -145,6 +146,8 @@ export const isThere = async (tx: AreaTx, runId: string, caller: Caller, area: s
 
 const RunEvents = z.object({
   ...Told.shape,
+  /** The run of these events, when it is the new one that goes on with the work of the run that was asked for. */
+  run: Id.optional(),
   /** The state of the run when it was asked: when it is over and there are no more events, nothing comes any more. */
   state: State,
   more: z.boolean(),
@@ -258,7 +261,7 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run',
     who: { kind: 'any_role', programKey: ['start'] },
-    summary: 'One run: its state, its release, the names of what is in it, and how many events it has.',
+    summary: 'One run: its state, its release, the names of what is in it, and how many events it has. Asked with an access key for a run whose work goes on as a new run, it is the one that does the work now (docs/agents/programs.md).',
     params: RunPath,
     answer: Run.extend({
       release: z.object({ version: z.string(), digest: z.string(), state: z.enum(['installed', 'retired', 'revoked']) }),
@@ -320,7 +323,9 @@ export const runRoutes = [
       const packages = isFound ? await packagesForTitles(runtime, area) : []
       const choices = choicesNow(runtime.settings, runtime.areaSettings)(area)
       const found = await runtime.store.inArea(area, async (tx) => {
-        const [run] = await listRuns(tx, { ids: [params.run], limit: 1, ...runsOf(caller, area) })
+        const who = runsOf(caller, area)
+        const place = followsWork(caller) ? await placeOfWork(tx, params.run, 'all', who) : null
+        const run = place?.run ?? (await listRuns(tx, { ids: [params.run], limit: 1, ...who }))[0]
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
@@ -329,7 +334,7 @@ export const runRoutes = [
         const through = run.startedBy.kind === 'person' ? ((await startOfRun(tx, run.id))?.accessKey ?? null) : null
         const throughKey = through === null ? undefined : { id: through, name: (await namesOfIds(tx, { people: [], keys: [through] })).keys[through] ?? null }
         const hasTries = hasFeature(runtime.settings, area, 'schedules') ? (await findSeriesOf(tx, run.id)) !== null : undefined
-        return { run, facts, repeatedBy, hasTries, throughKey, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
+        return { run, before: place?.before ?? 0, facts, repeatedBy, hasTries, throughKey, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area), choices))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
       const { run, facts, repeatedBy, hasTries, throughKey, stop } = found
@@ -352,7 +357,7 @@ export const runRoutes = [
         repeatedBy: repeatedBy.map(({ id, state, createdAt, startedBy }) => ({ id, state, createdAt, by: startedBy.name })),
         ...(hasTries !== undefined && { hasTries }),
         ...(throughKey && { throughKey }),
-        events: facts.events,
+        events: found.before + facts.events,
         lastEventAt: facts.lastEventAt,
         values,
         conversation: talk !== null && talk.personId === readerOf(caller, area).person ? talk.id : null,
@@ -370,7 +375,7 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/events',
     who: { kind: 'any_role', programKey: ['start'] },
-    summary: 'What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over.',
+    summary: 'What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers.',
     params: RunPath,
     /** `after`: for an answer that stays open, the header Last-Event-ID counts before it. */
     query: z.object({ after: z.coerce.number().int().min(0).max(MOST_EVENTS).default(0), limit: z.coerce.number().int().min(1).max(500).default(500) }),
@@ -385,18 +390,18 @@ export const runRoutes = [
     async handle({ runtime, request, requestId, area, caller, params: { run: id }, query: { after, limit } }) {
       if (wantsStream(request) && caller.kind !== 'nobody' && hasFeature(runtime.settings, area, 'programs')) {
         const from = lastNumber(request) ?? after
-        const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
-        if (!run) throw noSuchRun()
-        if (isOver(run.state) && (await runtime.record.page({ areaId: area, runId: id, after: from, limit: 1, size: EVENTS_PAGE })).events.length === 0) return new Response(null, { status: 204 })
+        const next = await nextOfRun(runtime, { area, run: id, after: from, limit: 1, size: EVENTS_PAGE }, caller)
+        if (!next) throw noSuchRun()
+        if (isOver(next.run.state) && next.events.length === 0 && !next.isCut) return new Response(null, { status: 204 })
         const stream = await runtime.streams.answer(request, caller, (out) => followRun(runtime, { area, run: id, after: from }, caller, out), { isOn: () => hasFeature(runtime.settings, area, 'programs') })
         if (!stream) throw noSuchRun()
         return stream
       }
-      // the state first: a run that ends in between has more events than its state says, and is asked once more
-      const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
-      if (!run) throw noSuchRun()
-      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after, limit, size: limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
-      return Response.json(await inForm(RunEvents, { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }, runtime, { route: 'runs.events', request: requestId }))
+      const page = await nextOfRun(runtime, { area, run: id, after, limit, size: limit === 1 ? WHOLE_EVENT : EVENTS_PAGE }, caller)
+      if (!page) throw noSuchRun()
+      const { run, before, isCut } = page
+      const { events, ...names } = await toldOf(runtime, { area, runId: run.id }, page.events, caller)
+      return Response.json(await inForm(RunEvents, { events: events.map((event) => ({ ...event, number: before + event.number })), ...names, ...(run.id !== id && { run: run.id }), state: run.state, more: isCut }, runtime, { route: 'runs.events', request: requestId }))
     },
   }),
   route({

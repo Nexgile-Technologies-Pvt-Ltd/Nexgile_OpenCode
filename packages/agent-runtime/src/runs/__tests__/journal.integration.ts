@@ -108,7 +108,7 @@ test('after the end of the run nothing begins, waits or ends any more, and it is
   await w.journal.runEnds(scope, runEnding({ result: 'failed', problem: { code: 'refused', message: 'No.', details: { step: 'open' } } }))
   const before = await types()
   for (const late of [() => stepBegins('late'), () => w.journal.stepWaits(scope, name('open')), () => w.journal.stepEnds(scope, ending('open')), () => begin()]) await expect(late()).rejects.toBeInstanceOf(RunIsOver)
-  expect(await w.journal.runIsCanceled('finance', scope.runId, 'Late.')).toBe(false)
+  expect(await w.journal.runIsCanceled('finance', scope.runId, { code: 'canceled', message: 'Late.' })).toBe(false)
   expect(await types()).toEqual(before)
   expect(await w.sql`select * from event_waits where run_id = ${scope.runId}`).toHaveLength(0)
   expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'failed', output: null, problem: { code: 'refused', message: 'No.', details: { step: 'open' } }, observationIds: [] })
@@ -121,7 +121,7 @@ test('a cancel ends every open step, and no step that is over', async () => {
   await stepBegins('at-work')
   await stepBegins('waits')
   await w.journal.stepWaits(scope, name('waits'))
-  expect(await w.journal.runIsCanceled('finance', scope.runId, 'The customer has called.')).toBe(true)
+  expect(await w.journal.runIsCanceled('finance', scope.runId, { code: 'canceled', message: 'The customer has called.' })).toBe(true)
   expect(await w.states(scope.runId)).toEqual({ 'done': 'done', 'at-work': 'canceled', 'waits': 'canceled' })
   // The step that was at work comes to its end afterwards: it is told that it was canceled, and nothing is written
   expect(await w.journal.stepEnds(scope, ending('at-work', { output: 'late' }))).toEqual({ output: null, observationIds: [] })
@@ -131,7 +131,7 @@ test('a cancel ends every open step, and no step that is over', async () => {
 })
 
 test('a run that never began is canceled too', async () => {
-  expect(await w.journal.runIsCanceled('finance', scope.runId, 'Not needed.')).toBe(true)
+  expect(await w.journal.runIsCanceled('finance', scope.runId, { code: 'canceled', message: 'Not needed.' })).toBe(true)
   await expect(begin()).rejects.toBeInstanceOf(RunIsOver)
   expect(await types()).toEqual(['run.finished'])
 })
@@ -183,7 +183,7 @@ test('another area sees nothing of it and changes nothing', async () => {
   await begin()
   const other = { ...scope, areaId: 'sales' }
   expect(await w.journal.resultOf('sales', scope.runId)).toBeNull()
-  await expect(w.journal.runIsCanceled('sales', scope.runId, 'Mine.')).rejects.toThrow('There is no run')
+  await expect(w.journal.runIsCanceled('sales', scope.runId, { code: 'canceled', message: 'Mine.' })).rejects.toThrow('There is no run')
   await expect(w.journal.stepBegins(other, { ...name('look'), input: null })).rejects.toThrow('There is no run')
   expect(await state()).toBe('running')
   expect(await types()).toEqual(['run.started'])
@@ -224,7 +224,7 @@ test('an event goes to every step that waits, also when the engine has forgotten
   // Any other error is no answer: whoever has the event brings it again
   const away = new StoredEventWaits({ store: w.t.store, engine: { signal: () => Promise.reject(new Error('The database is away')) }, clock: w.clock, content: w.services.content, keys: KEYS })
   await expect(away.tell(event)).rejects.toThrow('away')
-  await w.journal.runIsCanceled('finance', scope.runId, 'Over.')
+  await w.journal.runIsCanceled('finance', scope.runId, { code: 'canceled', message: 'Over.' })
   expect(await waits.tell({ ...event, eventId: 'e-3' })).toBe(0)
 })
 

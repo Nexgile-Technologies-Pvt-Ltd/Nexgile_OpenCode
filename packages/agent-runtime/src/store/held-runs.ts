@@ -2,6 +2,7 @@
  * The cases that wait at a stop, or that ended there because their time was over, and what a person has said about each of them (`../stops/moves.ts`). A case is the
  * outermost run: when a step of it has started the run that waits, both are one line here.
  */
+import { isBetween } from './goes-on.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { countOldTalks } from './moving-talks.ts'
 import type { StopRow } from './stops.ts'
@@ -44,7 +45,7 @@ export async function endOldStops(tx: AreaTx): Promise<void> {
   await sqlOf(tx)`
     update stops s set old_releases = null where s.area_id = ${tx.area} and s.old_releases is not null
       and not exists (select 1 from runs r where r.area_id = s.area_id and r.ended_at is null and r.parent_run_id is null and r.release_id = any(s.old_releases) and r.created_at < s.ended_at)
-      and not exists (select 1 from held_runs h where h.area_id = s.area_id and h.stop_id = s.id and h.next_at is not null)`
+      and not exists (select 1 from held_runs h join runs r on r.area_id = h.area_id and r.id = h.run_id where h.area_id = s.area_id and h.stop_id = s.id and (h.next_at is not null or ${isBetween(tx)}))`
 }
 
 /** A case that waits at a stop. */
@@ -61,6 +62,8 @@ export interface HeldCase {
   isOld: boolean
   /** Of a conversation: it is a message of somebody, and no case that a person here looks after. */
   isTalk: boolean
+  /** Its run has ended for a new one, which is not there yet, such as until there is budget again. */
+  isBetween: boolean
 }
 
 /** The cases that wait at this stop now, the oldest first. */
@@ -71,11 +74,15 @@ export async function listHeldCases(tx: AreaTx, stopId: string, page: { after?: 
       select w.run_id as place, w.step, w.since, r.id, r.parent_run_id, 1 as level from stopped_runs w join runs r on r.area_id = w.area_id and r.id = w.run_id where w.area_id = ${tx.area} and w.stop_id = ${stopId} and w.told_at is null
       union all
       select u.place, u.step, u.since, p.id, p.parent_run_id, u.level + 1 from up u join runs p on p.area_id = ${tx.area} and p.id = u.parent_run_id where u.level < 100
-    ), held as (select distinct on (id) id, place, step, since from up where parent_run_id is null order by id, since, place, step)
-    select r.id as "runId", h.place as "waitsIn", h.step, h.since, r.created_at as "createdAt", r.deadline_at as "deadlineAt", r.release_id as "releaseId", l.version, coalesce(a.release_id <> r.release_id, false) as "isOld",
-      r.workflow like 'chat:%' as "isTalk"
+    ), held as (
+      (select distinct on (id) id, place, step, since from up where parent_run_id is null order by id, since, place, step)
+      union all
+      select r.id, r.id, '', r.ended_at from held_runs o join runs r on r.area_id = o.area_id and r.id = o.run_id where o.area_id = ${tx.area} and o.stop_id = ${stopId} and o.done_at is null and ${isBetween(tx)}
+    )
+    select r.id as "runId", h.place as "waitsIn", h.step, h.since, r.created_at as "createdAt", case when r.ended_at is null then r.deadline_at end as "deadlineAt", r.release_id as "releaseId", l.version, coalesce(a.release_id <> r.release_id, false) as "isOld",
+      r.workflow like 'chat:%' as "isTalk", r.ended_at is not null as "isBetween"
     from held h join runs r on r.area_id = ${tx.area} and r.id = h.id join releases l on l.area_id = r.area_id and l.id = r.release_id left join active_releases a on a.area_id = r.area_id and a.package = r.package
-    where r.ended_at is null and (${page.runs === undefined} or r.id = any(${[...(page.runs ?? [])]})) and (${after === undefined} or (r.created_at, r.id) > (${after?.at ?? null}::timestamptz, ${after?.runId ?? null}::text))
+    where (r.ended_at is null or h.step = '') and (${page.runs === undefined} or r.id = any(${[...(page.runs ?? [])]})) and (${after === undefined} or (r.created_at, r.id) > (${after?.at ?? null}::timestamptz, ${after?.runId ?? null}::text))
     order by r.created_at, r.id limit ${pageSize(page.limit, 10_001)}`).map(({ waitsIn, step, ...row }) => ({ ...row, waits: { runId: waitsIn, step } }))
 }
 

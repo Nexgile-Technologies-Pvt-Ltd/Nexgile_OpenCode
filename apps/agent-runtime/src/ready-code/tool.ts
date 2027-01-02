@@ -5,7 +5,7 @@
 import { CHOICES_HEADER, choicesInHeader, type NamedChoices, NO_CHOICES_IN_HEADER } from '@nexgile/agent-runtime/connection-choices'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type ReadyServer, type ReadyTool, type ToolAnswer } from '@nexgile/agent-runtime/ready-tool'
-import { listEndsOfRuns, listRuns, type RunSummary } from '@nexgile/agent-runtime/store'
+import { listEndsOfRuns, type RunSummary } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, jsonSchemaOf } from '@nexgile/agent-spec/schema'
 import { answerIn, partsOf, WAITS_FOR, waitsOf } from '../asked/tasks.ts'
 import type { Caller, KeyCaller, PersonCaller } from '../http/caller.ts'
@@ -16,6 +16,7 @@ import { readEnd } from '../runs/end-of-run.ts'
 import { isOver } from '../runs/follow.ts'
 import { whenEnough } from '../runs/following.ts'
 import { rolesOf, runsOf } from '../runs/may-see.ts'
+import { placeOfWork } from '../runs/work-of.ts'
 import { startByHand } from './grant.ts'
 
 /** The tools beside the one that does the work. An id of a package has no underscore, so no workflow and no agent is called like this. */
@@ -46,28 +47,36 @@ const wordsOf = (own: string | undefined, pkg: AgentPackage): string => (own ?? 
 
 // ── a workflow ────────────────────────────────────────────────────────────
 
-/** The run as this caller sees it. Null: it is none of theirs. */
-async function lookAt({ runtime, area }: Context, caller: Caller, { pkg, id }: ToolPlace, run: string): Promise<{ run: RunSummary; waits: string | null } | null> {
-  const [found] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [run], package: pkg.manifest.name, workflow: id, limit: 1, ...runsOf(caller, area) }), 'ready_tool.run')
-  if (!found) return null
-  const [first] = isOver(found.state) ? [] : ((await waitsOf(runtime, area, [{ worksIn: run, state: found.state }])).get(run) ?? [])
-  return { run: found, waits: first ? WAITS_FOR[first.about] : null }
+/** `number`: of the run that they have asked for. `run`: the one that does its work now. */
+interface Seen {
+  number: string
+  run: RunSummary
+  waits: string | null
 }
 
-async function saidOfRun(ctx: Context, caller: Caller, { run, waits }: { run: RunSummary; waits: string | null }): Promise<ToolAnswer> {
+/** The run as this caller sees it. Null: it is none of theirs. */
+async function lookAt({ runtime, area }: Context, caller: Caller, { pkg, id }: ToolPlace, run: string): Promise<Seen | null> {
+  // after a stop, another run can go on with its work: whoever asks has this number, and no other
+  const found = (await runtime.store.inArea(area, (tx) => placeOfWork(tx, run, 'all', runsOf(caller, area)), 'ready_tool.run'))?.run
+  if (!found || found.package !== pkg.manifest.name || found.workflow !== id) return null
+  const [first] = isOver(found.state) ? [] : ((await waitsOf(runtime, area, [{ worksIn: found.id, state: found.state }])).get(found.id) ?? [])
+  return { number: run, run: found, waits: first ? WAITS_FOR[first.about] : null }
+}
+
+async function saidOfRun(ctx: Context, caller: Caller, { number, run, waits }: Seen): Promise<ToolAnswer> {
   const { runtime, area } = ctx
   const { id, state, error } = run
   if (!isOver(state)) {
-    return done({ state: 'working', run: id, ...(waits !== null && { waitsFor: waits }), message: `This is not done yet${waits === null ? '' : `: it waits ${waits}`}. Ask with ${RUN_TOOL} later, not more often than once a minute, and do not begin it again.` })
+    return done({ state: 'working', run: number, ...(waits !== null && { waitsFor: waits }), message: `This is not done yet${waits === null ? '' : `: it waits ${waits}`}. Ask with ${RUN_TOOL} later, not more often than once a minute, and do not begin it again.` })
   }
   const end = (await runtime.store.inArea(area, (tx) => listEndsOfRuns(tx, [id]), 'ready_tool.end')).get(id)
   // it is a run of this caller: a program reads of it what a caller over A2A reads of its task
   const reader: Caller = caller.kind === 'access_key' ? ({ ...caller, role: 'operator', program: null } satisfies KeyCaller) : caller
   const read = end && (await readEnd(runtime, { area, run: id, end, reader, mostBytes: LARGEST_RESULT }))
   const said = read?.said ?? null
-  if (state !== 'done') return { answer: { state: state === 'canceled' ? 'canceled' : 'failed', run: id, ...(error && { code: error.code }), message: said?.message ?? 'The work ended without a result. The people who look after it here can see why.' }, isError: true }
+  if (state !== 'done') return { answer: { state: state === 'canceled' ? 'canceled' : 'failed', run: number, ...(error && { code: error.code }), message: said?.message ?? 'The work ended without a result. The people who look after it here can see why.' }, isError: true }
   return done({
-    state: 'done', run: id, ...(said && { result: said.result, ...(said.message !== null && { message: said.message }) }),
+    state: 'done', run: number, ...(said && { result: said.result, ...(said.message !== null && { message: said.message }) }),
     ...(read?.values === 'shown' ? { output: read.output } : read?.hasOutput && { withoutOutput: read.values }),
   })
 }

@@ -23409,6 +23409,7 @@ export interface ApiRoutes {
         id: string
         type: string
         run: string
+        firstRun?: string
         number: number
         at: string
         package: string
@@ -28878,7 +28879,7 @@ export interface ApiRoutes {
       timeZone?: string
     }
   }
-  /** One run: its state, its release, the names of what is in it, and how many events it has. */
+  /** One run: its state, its release, the names of what is in it, and how many events it has. Asked with an access key for a run whose work goes on as a new run, it is the one that does the work now (docs/agents/programs.md). */
   'runs.get': {
     params: {
       area: string
@@ -29090,7 +29091,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. */
+  /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers. */
   'runs.events': {
     params: {
       area: string
@@ -29121,6 +29122,7 @@ export interface ApiRoutes {
       }>
       people: Record<string, string>
       keys: Record<string, string>
+      run?: string
       state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
       more: boolean
     }

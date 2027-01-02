@@ -2,6 +2,7 @@
  * The runs that agents of other platforms see as their tasks (OPN-4): whose each of them is, which conversation goes with a context of theirs, and
  * where they want to hear of a task. What was said stands in the record of the run.
  */
+import { isBetween } from './goes-on.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { RunState } from './runs.ts'
 
@@ -42,12 +43,11 @@ type Raw = Omit<AskedTaskRow, 'answers'> & { answers: string }
 const read = (row: Raw): AskedTaskRow => ({ ...row, answers: JSON.parse(row.answers) as AskedTask['answers'] })
 const columns = (tx: AreaTx) => partOf(tx)`
   t.run_id as "runId", t.address, t.access_key as key, t.person_id as "personId", t.context_id as "contextId", t.message_id as "messageId", t.answers::text as answers, t.conversation_id as "conversationId", t.turn_id as "turnId",
-  t.begun_at as "begunAt", t.changed_at as "changedAt", r.id as "worksIn", ${stateOf(tx)} as state, r.created_at as "createdAt", case when ${isMoving(tx)} then null else r.ended_at end as "endedAt"`
+  t.begun_at as "begunAt", t.changed_at as "changedAt", r.id as "worksIn", ${stateOf(tx)} as state, r.created_at as "createdAt", case when ${isBetween(tx)} then null else r.ended_at end as "endedAt"`
 /** Each task with the run that does its work now. */
 const tasks = (tx: AreaTx) => partOf(tx)`a2a_tasks t join runs r on r.area_id = t.area_id and r.id = case when t.works_in is null then t.run_id else t.works_in end`
-/** Its run has ended only for a new one to go on with its work, which is there in a moment. Whoever asked has not canceled anything, and hears nothing of it. */
-const isMoving = (tx: AreaTx) => partOf(tx)`(r.state = 'canceled' and exists (select 1 from held_runs h where h.area_id = r.area_id and h.run_id = r.id and h.done_at is null))`
-const stateOf = (tx: AreaTx) => partOf(tx)`case when ${isMoving(tx)} then 'paused' else r.state end`
+/** Between two runs, whoever asked has canceled nothing, and hears nothing of it. */
+const stateOf = (tx: AreaTx) => partOf(tx)`case when ${isBetween(tx)} then 'paused' else r.state end`
 const ownedBy = (tx: AreaTx, { address, key, personId }: TaskOwner) => partOf(tx)`t.address = ${address} and t.access_key = ${key} and t.person_id is not distinct from ${personId}`
 
 /** False: the run is a task already, of whomever. */

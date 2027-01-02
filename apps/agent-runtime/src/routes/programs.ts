@@ -120,6 +120,8 @@ const AreaEvent = z.looseObject({
   id: z.string(),
   type: z.string(),
   run: Id,
+  /** The run with which its work began, when this one goes on with it, repeats it, or is its next try. Left out: it is that one. */
+  firstRun: Id.optional(),
   number: z.int(),
   at: Time,
   package: z.string(),

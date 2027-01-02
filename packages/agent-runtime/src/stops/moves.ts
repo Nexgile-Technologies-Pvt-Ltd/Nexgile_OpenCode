@@ -14,8 +14,8 @@ import { type Clock, continueSignal, type DurableEngine, UnknownRun } from '../c
 import { addAreaEvent } from '../record/index.ts'
 import type { Repeats } from '../repeats/index.ts'
 import {
-  type AreaTx, countHeldCases, endHeldRun, endOldStops, failHeldRun, getHeldRuns, getStop, hasDoneNothing, type HeldCase, type SaidOfCase, lastStepOf, letPass, type LateCase, listHeldCases, listHeldRunsDue, listHoldingStops, listLateCases,
-  listPlacesOfCase, listRunsAround, lockStops, markToldRun, moveAskedTask, putHeldRuns, type StoppedPlace, type StopRow, type Store,
+  type AreaTx, countHeldCases, endHeldRun, endOldStops, endWorkOf, failHeldRun, getHeldRuns, getStop, hasDoneNothing, type HeldCase, type SaidOfCase, lastStepOf, letPass, type LateCase, listHeldCases, listHeldRunsDue, listHoldingStops, listLateCases,
+  listPlacesOfCase, listRunsAround, listStagesOfWork, lockStops, markToldRun, moveAskedTask, putHeldRuns, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { isHeldForOld } from './covering.ts'
 import { readName, type WaitingGoOn } from './switches.ts'
@@ -27,6 +27,8 @@ const AT_ONCE = 5
 const PAGE = 200
 /** What can be otherwise in a while, such as a budget of the day, is tried again after this time. */
 const AGAIN_MS = 10 * 60_000
+/** A moment without the database, or somebody else at the same run, is over soon: it waits as long as it has waited, and no longer than that. */
+const SOON_MS = 5_000
 const PASSES_BY_ITSELF: ReadonlySet<string> = new Set(['budget_over', 'runtime_full', 'release_changed', 'repeat_open', 'run_open'])
 
 export interface HeldCasesOptions {
@@ -37,7 +39,7 @@ export interface HeldCasesOptions {
   repeats?: Pick<Repeats, 'takeOver'>
   /** Left out: what waits in conversations is answered by the release with which it was asked. */
   talks?: { answerAnew(areaId: string, runId: string, reason: string): Promise<'anew' | 'as_it_began' | 'later'> }
-  cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
+  cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string; goesOn?: true }): Promise<boolean>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Somebody has said something: this program carries it out at once. */
   onChange?(): void
@@ -114,7 +116,11 @@ export class HeldCases {
     if (held === null) return 'not_found'
     let ended = 0
     for (let at = 0; at < held.length; at += AT_ONCE) {
-      const done = await Promise.all(held.slice(at, at + AT_ONCE).map(({ runId }) => cancel({ areaId, runId, parentRunId: null, reason: `${DONE_BY_HAND}: ${reason}` })))
+      const done = await Promise.all(held.slice(at, at + AT_ONCE).map(({ runId, isBetween }) => {
+        // its run has ended already: no new one begins, and those who wait for the work hear it now
+        if (isBetween) return store.inArea(areaId, (tx) => endWorkOf(tx, runId, clock.now()), 'stops.by-hand')
+        return cancel({ areaId, runId, parentRunId: null, reason: `${DONE_BY_HAND}: ${reason}` })
+      }))
       ended += done.filter(Boolean).length
     }
     if (ended > 0) await store.inArea(areaId, (tx) => addAreaEvent(tx, clock, { type: 'stop.cases_by_hand', v: 1, actor: { kind: 'person', id: by }, details: { stopId, cases: ended, why: reason } }), 'stops.by-hand')
@@ -192,15 +198,17 @@ export class HeldCases {
         const stop = (await getStop(tx, stopId))!
         return [(await listHeldCases(tx, stopId, { runs: [runId] }))[0], (await listLateCases(tx, stop, { runs: [runId] }))[0]] as const
       }, 'stops.held')
-      // the run had ended for its work to go on, and the program stopped before the new one was there: it is none of both
+      // somebody has repeated it from its own page meanwhile: its work is done once
+      const next = waiting?.isBetween === false || late ? undefined : (await store.inArea(areaId, (tx) => listStagesOfWork(tx, runId), 'stops.goes-on')).at(1)
+      if (next) return await store.inArea(areaId, (tx) => endHeldRun(tx, one, { at: clock.now(), asRunId: next.id }), 'stops.goes-on')
       const at = await store.inArea(areaId, async (tx) => {
-        const place = waiting ? { runId: waiting.waits.runId, step: stepOf(waiting.waits.step) } : { runId, step: late?.step ?? (await lastStepOf(tx, runId)) }
+        const place = waiting && !waiting.isBetween ? { runId: waiting.waits.runId, step: stepOf(waiting.waits.step) } : { runId, step: late?.step ?? (await lastStepOf(tx, runId)) }
         // nothing was done yet: it begins at the beginning, whatever the release of today does there
         return (await hasDoneNothing(tx, runId)) ? { runId, step: null } : place
       }, 'stops.stands-at')
       const result = await repeats.takeOver({
         areaId, ...at, release, by, reason,
-        end: ({ runId: outer }) => cancel({ areaId, runId: outer, parentRunId: null, reason: `${GOES_ON_AS_NEW}: ${reason}` }),
+        end: ({ runId: outer }) => cancel({ areaId, runId: outer, parentRunId: null, reason: `${AS_NEW}: ${reason}`, goesOn: true }),
         alsoWrite: async (tx, { from, to }) => {
           if (!(await endHeldRun(tx, one, { at: clock.now(), asRunId: to }))) return false
           // whoever asked for it over A2A goes on with the same task. What had ended stays so for them: their program may have done something else since
@@ -221,7 +229,9 @@ export class HeldCases {
 
   private async fails(areaId: string, one: SaidOfCase, { problem, step, isForNow }: { problem: string; step: string | null; isForNow: boolean }): Promise<void> {
     const { store, clock } = this.options
-    await store.inArea(areaId, (tx) => failHeldRun(tx, one, { problem, step, nextAt: isForNow ? new Date(clock.now().getTime() + AGAIN_MS) : null }), 'stops.not-moved')
+    const now = clock.now().getTime()
+    const pause = problem === 'budget_over' ? AGAIN_MS : Math.min(Math.max(now - one.askedAt.getTime(), SOON_MS), AGAIN_MS)
+    await store.inArea(areaId, (tx) => failHeldRun(tx, one, { problem, step, nextAt: isForNow ? new Date(now + pause) : null }), 'stops.not-moved')
   }
 
   private async tell(areaId: string, { runId, step, stopId }: StoppedPlace): Promise<void> {
@@ -252,4 +262,4 @@ function whoOf({ endedBy }: Pick<StopRow, 'endedBy'>): string {
 
 /** What stands in the run that ended. People read it, and a program that waits for the run. */
 const DONE_BY_HAND = 'Somebody has done this by hand'
-const GOES_ON_AS_NEW = 'It goes on as a new run'
+const AS_NEW = 'It goes on as a new run'

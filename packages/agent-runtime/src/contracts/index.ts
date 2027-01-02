@@ -6,7 +6,7 @@
  * restart and on a cancel. Change this folder only in a commit of its own that repairs every use, and say it in a comment on #1356.
  */
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
-export { type Actor, asHelper, asHelperOf, type AskedAsHelper, callersOf, type Problem, type RunScope, type SeenThrough, type ToolRef, type UsedTool } from './scope.ts'
+export { type Actor, asHelper, asHelperOf, type AskedAsHelper, callersOf, GOES_ON_AS_NEW, type Problem, type RunScope, type SeenThrough, type ToolRef, type UsedTool } from './scope.ts'
 export type { Clock } from './clock.ts'
 export type { AppEntry, AppStartWanted, DoneThere, ThingHere, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'

@@ -183798,6 +183798,11 @@
                             "minLength": 1,
                             "maxLength": 200
                           },
+                          "firstRun": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
                           "number": {
                             "type": "integer",
                             "format": "int64"
@@ -225759,7 +225764,7 @@
           "runs"
         ],
         "operationId": "runs.get",
-        "summary": "One run: its state, its release, the names of what is in it, and how many events it has.",
+        "summary": "One run: its state, its release, the names of what is in it, and how many events it has. Asked with an access key for a run whose work goes on as a new run, it is the one that does the work now (docs/agents/programs.md).",
         "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
@@ -227020,7 +227025,7 @@
           "runs"
         ],
         "operationId": "runs.events",
-        "summary": "What happened in a run, in its order, after the event with the number `after`. With \"Accept: text/event-stream\" the answer stays open and says what happens from then on, until the run is over.",
+        "summary": "What happened in a run, in its order, after the event with the number `after`. With \"Accept: text/event-stream\" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers.",
         "description": "Needs a role in the area, also one that only a package names. Also with an access key of the role program that has the right start, for its own workflow or agent.",
         "parameters": [
           {
@@ -227169,6 +227174,11 @@
                       "additionalProperties": {
                         "type": "string"
                       }
+                    },
+                    "run": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
                     },
                     "state": {
                       "type": "string",

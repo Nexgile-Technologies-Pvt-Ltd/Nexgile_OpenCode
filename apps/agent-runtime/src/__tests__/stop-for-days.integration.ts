@@ -172,9 +172,15 @@ describe('an agent that is stopped for four days', () => {
     expect((await d.cases(stop)).counts.waiting).toBe(4)
   })
 
-  test('a case can have its whole time again, and waits on', async () => {
+  test('a case can have its whole time again, and waits on. When the database refuses for a moment, it is tried again after seconds', async () => {
     const before = (await d.runs([runs[4]!])).get(runs[4]!)!
+    await d.t.owner.unsafe(`create function not_now() returns trigger language plpgsql as $$ begin raise exception 'not now'; end $$; create trigger not_now before insert on runs for each row when (new.repeats_run_id is not null) execute function not_now()`)
     expect(await d.asOlga('POST', `/stops/${stop}/cases/go`, { list: 'waiting', runs: [runs[4]], release: 'same', passes: false, reason: 'It waits for the repair.' })).toEqual({ asked: 1 })
+    const said = async () => (await d.cases(stop)).cases.find(({ run }: { run: string }) => run === runs[4])?.said
+    await until('it could not begin', async () => (await said())?.problem === 'failed')
+    const { again } = await said()
+    expect(Date.parse(again) - d.clock.now().getTime()).toBeLessThan(20_000)
+    await d.t.owner.unsafe('drop trigger not_now on runs; drop function not_now()')
     await until('the new one waits', async () => (await d.cases(stop)).cases.some(({ run }: { run: string }) => run !== runs[4] && !runs.includes(run)))
     const [next] = await d.after([runs[4]!])
     const after = (await d.runs([next!])).get(next!)!

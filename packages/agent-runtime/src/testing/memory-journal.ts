@@ -1,4 +1,4 @@
-import { type Json, recordedProblem, type RunScope } from '../contracts/index.ts'
+import { type Json, type Problem, recordedProblem, type RunScope } from '../contracts/index.ts'
 import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import { sum } from '../models/decimal.ts'
 import { toldUse } from '../runs/journal.ts'
@@ -47,11 +47,10 @@ export class MemoryJournal implements Journal {
     return run.result!
   }
 
-  async runIsCanceled(_areaId: string, runId: string, reason: string): Promise<boolean> {
+  async runIsCanceled(_areaId: string, runId: string, problem: Problem): Promise<boolean> {
     const run = this.runs.get(runId)
     if (!run || run.result) return false
     const { scope } = run.start
-    const problem = { code: 'canceled', message: reason }
     for (const step of this.steps.values()) {
       if (step.runId === runId && (step.state === 'running' || step.state === 'waiting')) await this.stepEnds(scope, { ...step, result: 'canceled', output: null, problem, observationIds: [] })
     }
