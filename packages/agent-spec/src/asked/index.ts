@@ -32,7 +32,7 @@ export { type FlagColumn, flagsUnsaid, type KindColumn, kindsBehind, kindsCounte
 export { type LedElsewhere, ledElsewhere, numberOfRows } from './of-the-company.ts'
 export { type InPlaceOf, inPlaceOfNames } from './closed-names.ts'
 export { type CodeChosen, codesChosen } from './codes-chosen.ts'
-export { type OtherDay, otherDayIn } from './other-days.ts'
+export { type OtherDay, otherDayIn, type TwoDays, twoDaysIn } from './other-days.ts'
 export { AS_IT_STANDS, asItStandsIn, OVER_TOO, explainsCodes, UNEXPLAINED, type AsItStands } from './unexplained.ts'
 export { codesOf, COUNT_TOO, forgottenCodes, NOT_TAKEN_OFF } from './forgotten-codes.ts'
 export { canBePassedBy, LOOKS_PAST, type LooksPast, looksPast, withValues } from './looks-past.ts'
