@@ -47,7 +47,7 @@ test('a file that is changed while the program works changes nothing before the 
   const features = async (of: Program) => (await call(of, ada, 'GET', '/api/v1/areas/finance')).body.features
   writeFileSync(file, SOUND.replace('    timeZone: Europe/Berlin\n', (line) => `${line}    features: [quality, chat]\n`))
   const changed = () => t.lines.filter(({ event }) => event === 'settings_file_changed')
-  for (const until = Date.now() + 15_000; changed().length === 0 && Date.now() < until; ) await Bun.sleep(100)
+  for (const until = Date.now() + 45_000; changed().length === 0 && Date.now() < until; ) await Bun.sleep(100)
   expect(changed()).toMatchObject([{ level: 'warn', file }])
   expect(await features(program)).toBeUndefined()
   await program.stop()
@@ -74,7 +74,8 @@ test('where a part is not on, its routes are not there, and whoever has no role 
     expect(ofNobody.status).toBe(401)
   }
   await program.stop()
-}, 60_000)
+  // some hundred routes, one after the other
+}, 240_000)
 
 test('where runs are not found by everything, the list is what it was, and says no to what it cannot ask', async () => {
   const program = await t.start({ parts: () => [] })

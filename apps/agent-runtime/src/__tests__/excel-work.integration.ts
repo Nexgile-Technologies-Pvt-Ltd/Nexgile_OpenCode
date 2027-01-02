@@ -119,8 +119,9 @@ const says = (did: string): ScriptAnswer => ({ says: { did } })
 const use = (tool: string, input: JsonObject): ScriptAnswer => ({ tool, input })
 const answerOf = (text: string): any => { try { return dataIn(text) } catch { return text } }
 const inTurn = (...steps: Step[]): Script => ({ answers }) => { const next = steps[answers.length]; return next === undefined ? says('It is done.') : typeof next === 'function' ? next(answers.map(answerOf)) : next }
-async function work(name: string, ...steps: Step[]): Promise<{ id: string; said: string[] }> {
-  const id = await start(name, inTurn(...steps))
+async function work(what: string | readonly [name: string, order: string], ...steps: Step[]): Promise<{ id: string; said: string[] }> {
+  const [name, order] = typeof what === 'string' ? [what] : what
+  const id = await start(name, inTurn(...steps), order)
   const run = await done(id)
   expect([name, run.state, run.error]).toEqual([name, 'done', null])
   return { id, said: [...heard.get(name)!.answers] }
@@ -166,7 +167,8 @@ test('a workbook from a template: 200 cells with formulas, a table that is sorte
   const months = Array.from({ length: 50 }, (_, n) => ({ row: n + 2, name: `M-${String((n * 7) % 50).padStart(2, '0')}`, income: 1_000 + n * 3, costs: 900 - n }))
   const cells: JsonObject[] = months.flatMap(({ row, name, income, costs }): JsonObject[] => [{ cell: `A${row}`, text: name }, { cell: `B${row}`, number: String(income) }, { cell: `C${row}`, number: String(costs) }, { cell: `D${row}`, formula: `=B${row}-C${row}` }, { cell: `E${row}`, formula: `=D${row}/B${row}` }])
   const at = 'Finance/2027/Plan 2027.xlsx'
-  const { id, said } = await work('a new plan',
+  // the address stands in the order: an agent takes none that it has read nowhere
+  const { id, said } = await work(['a new plan', `Make the plan, and share it with ${EDDIE}.`],
     use('new-book', { name: 'Plan 2027.xlsx', folder: 'Finance/2027', template: TEMPLATE }),
     use('fill', { file: at, sheet: 'Plan', formulas: true, cells }),
     use('sort', { file: at, table: 'Months', by: [{ column: 'Month' }] }),
@@ -192,7 +194,8 @@ test('a workbook from a template: 200 cells with formulas, a table that is sorte
 
 test('a text of a case that is a formula, a number with zeros in front or a day stays the text that it is', async () => {
   const texts = ['=HYPERLINK("https://elsewhere.test/"&A1,"Click")', '=1+1', '007', '3/4', '+49 30 1234', '-5', '@SUM(A1:A3)', "'quoted", '1E5', 'TRUE', '  ']
-  const { said } = await work('texts', use('next-sheet', { file: BUDGET, name: 'Texts' }), use('change', { file: BUDGET, sheet: 'Texts', cells: texts.map((text, n) => ({ cell: `A${n + 1}`, text })) }),
+  // and so does the link
+  const { said } = await work(['texts', 'Write each text as it is: the link to https://elsewhere.test/ and the others.'], use('next-sheet', { file: BUDGET, name: 'Texts' }), use('change', { file: BUDGET, sheet: 'Texts', cells: texts.map((text, n) => ({ cell: `A${n + 1}`, text })) }),
     // this action has no word for formulas: the package has not given it to anybody
     use('change', { file: BUDGET, sheet: 'Texts', cells: [{ cell: 'B1', formula: '=1+1' }] }))
   const found = await book()
