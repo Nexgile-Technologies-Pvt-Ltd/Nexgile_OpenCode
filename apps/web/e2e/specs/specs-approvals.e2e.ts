@@ -365,6 +365,16 @@ test('headings that were never on the screen are named before the approval, a pr
   page.on('request', (request) => void sent.push(`${request.url()} ${request.postData() ?? ''}`))
   await openSpec(page, team, target.project.key, target.spec.slug)
   await expect(part(8)).toBeAttached()
+  // the end of the text rushes by: that is not to have seen it
+  await part(8).evaluate((element) => new Promise<void>((done) => {
+    const first = [...element.parentElement!.querySelectorAll('h2')].find((heading) => heading.textContent === 'Part 1')!
+    element.scrollIntoView()
+    setTimeout(() => {
+      first.scrollIntoView({ block: 'center' })
+      done()
+    }, 200)
+  }))
+  await holds(async () => await part(1).isVisible(), true, 700, 'part 1')
 
   await pressStep(page, 'requirements', 'approve')
   await expect(away).toContainText(/^[67] of 9 headings have not been on your screen since you opened this page\. That does not hold up the approval, and nobody else is told\. The first:/)
