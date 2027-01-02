@@ -4,7 +4,7 @@ import { parseDay, parseExpression, type Expr, writeDay } from '@nexgile/agent-s
 import { numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
 import { table } from '../../from-sql/__tests__/memory-database.ts'
-import { beginOf, minuteInYear, rulesOf, type Shift, shiftsApart, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
+import { beginOf, minuteInYear, rulesOf, type Shift, shiftAt, shiftsApart, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
 import { exactOf, isAsWritten, minus, NotWritten, QUESTION_SQL, RowsWriter, written, writeNumber, writtenWith, type AskedRows, type Asking } from '../index.ts'
 
 const fields = {
@@ -234,6 +234,17 @@ describe('the clock of the company', () => {
           if (minutesAt(company, time) - minutesAt(database, time) !== minutesAt(all, time)) throw new Error(`${from}, ${to}: ${time} is ${minutesAt(company, time)} less ${minutesAt(database, time)}, and together ${minutesAt(all, time)}`)
         }
       }
+    }
+  })
+  test('a time that came back from its source changes its clock in the same minute, and never on the last day there is or on the first one', () => {
+    const minuteOf = (text: string): number => (Date.parse(`${text.slice(0, 16).replace(' ', 'T')}Z`) - Date.parse('1900-01-01T00:00:00Z')) / 60_000
+    for (const [from, to] of [['UTC', 'Europe/Berlin'], ['UTC', 'Europe/Amsterdam'], ['America/New_York', 'Europe/Berlin'], ['Europe/Berlin', 'Australia/Sydney']] as const) {
+      const shifts = shiftsOf({ from, to }, '2027-03-31')
+      const later = shiftAt(shifts, '1900-01-01')
+      for (const [at, { since, minutes }] of shifts.entries()) if (since !== null) expect([since, later(minuteOf(since) - 1), later(minuteOf(since))]).toEqual([since, shifts[at + 1]!.minutes, minutes])
+      expect(['9999-12-31 00:00', '0001-01-01 23:59'].map((text) => later(minuteOf(text)))).toEqual([0, 0])
+      // what comes after the years that are counted one by one goes by its month
+      for (const month of [1, 3, 7, 10]) expect(later(minuteOf(`2050-${String(month).padStart(2, '0')}-15 12:00`))).toBe(shifts[0]!.months![month - 1]!)
     }
   })
   test('a midnight that somebody kept as a moment stays on its day, whenever and wherever it was', () => {

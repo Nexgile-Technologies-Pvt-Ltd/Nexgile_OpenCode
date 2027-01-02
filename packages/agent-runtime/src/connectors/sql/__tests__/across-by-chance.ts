@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
-import { answersOfOne, askThree, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
+import { answersOfOne, askThree, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, pairsSeen, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import { isAcross } from '@nexgile/data-across/numbers'
 import type { JsonObject, ToolConnector, ToolOutcome } from '../../../contracts/index.ts'
 import { columnIn, type FigureRow, endlessStatements, tableStatements } from '../../../testing/figures.ts'
@@ -68,13 +68,13 @@ class Company {
   readonly rows: Record<string, Array<Array<string | null>>> = {}
   /** The connections to which `Open` and `open` are one state. */
   readonly anyCapitals: string[]
-  private constructor(private readonly sources: Record<string, ChanceSource>, private readonly map: MapEntries) {
+  private constructor(private readonly sources: Record<string, ChanceSource>, private readonly map: MapEntries, private readonly matches: MatchedCompany['matches']) {
     this.anyCapitals = Object.keys(sources).filter((name) => sources[name]!.ignoresCase)
   }
 
   /** Writes into the map where each table lies. */
-  static async open(open: Open, map: MapEntries, given: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string | null>>>>): Promise<Company> {
-    const company = new Company(await open(), map)
+  static async open(open: Open, map: MapEntries, given: Readonly<Record<string, ReadonlyArray<ReadonlyArray<string | null>>>>, matches: MatchedCompany['matches'] = []): Promise<Company> {
+    const company = new Company(await open(), map, matches)
     // rows without a partner are everywhere here, and how many of them are too many is tried elsewhere
     const missing = { beside: 100, no_number: 100 }
     for (const link of Object.values(map.links)) Object.assign(link, { missing })
@@ -98,7 +98,7 @@ class Company {
   }
   /** As the gateway asks it (`across` in `gateway.ts`). */
   async ask(question: CheckedQuestion, { tables, overThings }: Askable, role: string): Promise<Answered | { refused: string }> {
-    const all = { question, tables, matches: {}, asker: { ...MIA, roles: [role] }, limit: LIMIT, others: () => ({}), seesAll: () => true, outputSchema: null }
+    const all = { question, tables, matches: Object.fromEntries(this.matches.map((match) => [match.id, match])) as never, asker: { ...MIA, roles: [role] }, limit: LIMIT, others: () => ({}), seesAll: () => true, outputSchema: null }
     const sources: Sources = {
       about: (connection, of, signal) => this.sources[connection]!.connector.forParts!({ areaId: 'sales', connection: 'warehouse', timeoutMs: 30_000, tables: of as unknown as JsonObject[] }, signal),
       ask: (connection, _part, operation, rowsInto, signal) =>
@@ -118,14 +118,15 @@ async function forEach<T>(all: readonly T[], work: (one: T, at: number) => Promi
 }
 
 /** `open`: the sources of the CRM, the ERP and the support. `odd`: with values on which programs stumble. So many questions are asked for each of two people. */
-export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null }: { kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null } = {}, questions = QUESTIONS): void {
+export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null, matched }: { kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind } = {}, questions = QUESTIONS): void {
   describe(`questions by chance of an agent over ${title}`, () => {
-    const map: MapEntries = structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
+    const known = matched ? matchedCompany(matched, threeSources(SEED + 4, 80), SEED) : null
+    const map: MapEntries = known?.map ?? structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
     let company: Company
     beforeAll(async () => {
       const plain = odd ? withOddValues(threeSources(SEED + 4, isSmall ? 6 : 80), SEED, { kind: odd }) : threeSources(SEED + 4, isSmall ? 6 : 80)
       const given = kind === 'plain' ? plain : withMoves(plain, SEED)
-      company = await Company.open(open, map, { ...given, person: given.contact! })
+      company = await Company.open(open, map, known?.rows ?? { ...given, person: given.contact! }, known?.matches)
     }, 300_000)
     afterAll(() => company?.close(), 60_000)
 
@@ -141,10 +142,13 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: LIMIT })
           if (checked.ok) found.push({ text, question: checked.question })
         }
-        const right = await answersOfOne(found.map(({ question }) => question), askable.tables, rows, role, anyCapitals)
+        // nobody gets a pair out of a list that they may not see as a whole (docs/agents/matching.md), and the answer says so
+        const isWhole = ({ from, to }: MatchedCompany['matches'][number]): boolean => [from, to].every(({ object }) => askable.tables.find(({ id }) => id === object)!.seen?.where === null)
+        const open = known?.matches.filter(isWhole) ?? []
+        const right = await answersOfOne(found.map(({ question }) => question), askable.tables, rows, role, anyCapitals, known ? pairsSeen(known.pairs, open, askable.tables, rows, role) : {})
         const wrong: unknown[] = []
         const refused = new Map<string, number>()
-        let [several, unkept] = [0, 0]
+        let [several, unkept, byMatch] = [0, 0, 0]
         await forEach(found, async ({ text, question }, at) => {
           const [answered, one] = [await company.ask(question, askable, role), right[at]]
           // with more digits than can be kept exactly in the one database. A source that keeps more of them may have an answer
@@ -156,6 +160,8 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           if (outcome.kind !== 'done') { wrong.push({ text, why: `${outcome.code}: ${outcome.message}` }); return }
           const isOne = new Set(told.parts.map(({ connection }) => connection)).size === 1
           if (!isOne) several++
+          if (told.matches.length > 0) byMatch++
+          if (told.matches.some((id) => !open.some((one) => one.id === id)) && !outcome.notes.some((note) => note.includes('may not see all records'))) wrong.push({ text, why: 'It does not say that a match gave no pair.' })
           // where capitals and accents stand in the order of a text, says the database, when one of them has all that the question needs (docs/agents/questions.md)
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
@@ -165,9 +171,10 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           const first = got.findIndex((line, place) => line !== wanted[place])
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         })
-        console.log(`[chance] ${title} (${role}): ${found.length} questions, ${several} of several sources, ${unkept > 0 ? `${unkept} with too many digits, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 5)))
+        console.log(`[chance] ${title} (${role}): ${found.length} questions, ${several} of several sources, ${known ? `${byMatch} by a match, ` : ''}${unkept > 0 ? `${unkept} with too many digits, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 5)))
         expect(wrong.slice(0, 6)).toEqual([])
         expect(several).toBeGreaterThan(questions / 2)
+        if (known) expect(byMatch).toBeGreaterThan(questions / 10)
         expect([...refused.values()].reduce((sum, one) => sum + one, 0)).toBeLessThan(questions / 10)
       }, Math.max(120_000, questions * 2_000))
     }

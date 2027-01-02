@@ -88,20 +88,38 @@ describe('the query of a question', () => {
     expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
   })
 
-  test('the times at which a clock changes stand in groups, and a time that is shown brings them once', () => {
+  test('the times at which a clock changes stand in groups, and a time by which a list is sorted brings them once', () => {
     for (const engine of SQL_ENGINES) {
-      const text = textOf(write('select order_no, order_day from order', { engine, clock: 'America/New_York' }))
+      const text = textOf(write('select order_no, order_day from order order by order_day', { engine, clock: 'America/New_York' }))
       // as many conditions as stand beside each other in one "case". The years of one rule are numbers in a list or a rule, and no conditions
       const beside = (inside: string): number => (inside.match(/ >= [^()]* then /g) ?? []).length
       expect([engine, Math.max(...text.split('(case ').map(beside)) <= 6, tangleOf(text) < 100_000]).toEqual([engine, true, true])
       // PostgreSQL knows the clock itself. The others know when the summer begins, and when it ends
       expect([engine, (text.match(/ between 2007 and 203\d then/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 2])
+      // nothing in the source needs the clock of a time that only stands in the list
+      expect([engine, textOf(write('select order_no, order_day from order order by order_no', { engine, clock: 'America/New_York' })).length < 1_300]).toEqual([engine, true])
+    }
+  })
+
+  test('a portion of a part begins behind the row before it by the names of what stands in a row, however long it takes to make one of them', () => {
+    const found = checkQuestion("select state, region, date_trunc('month', order_day) as month, count(*) as n from order group by 1, 2, 3", ASKABLE, { today: TODAY, limit: 9 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    for (const engine of SQL_ENGINES) {
+      const { fields } = ASKABLE.tables.find((one) => one.id === 'order')!
+      const tables = new Map([['t0', { alias: 't0', fields, table: described('order'), clocks: { from: 'America/New_York', to: 'Europe/Berlin' }, seen: null }]])
+      const portion = (behind?: Array<string | null>) => writeQuestion(CHECKED_SQL[engine], { ...found.question, isPart: true }, tables, { today: TODAY, portion: { lines: 7, ...(behind && { behind }) } })
+      const [first, next] = [portion(), portion(['A-17', null, '1519'])]
+      const more = textOf(next).length - textOf(first).length
+      expect([engine, more > 20, more < 600]).toEqual([engine, true, true])
+      // the record has no value of a row in it, and the places of the values are those of this text
+      expect([engine, first.shown, next.shown!.values, textOf(next as never).includes('A-17')]).toEqual([engine, undefined, first.values, false])
+      expect([engine, next.parts.filter((part) => typeof part === 'number')]).toEqual([engine, next.values.map((_, at) => at)])
     }
   })
 
   test('the last day there is and the first one are the same by every clock, and nobody looks for them where the condition leaves them out', () => {
     for (const engine of SQL_ENGINES) {
-      const far = (where: string): string => textOf(write(`select order_no, order_day from order${where}`, { engine, clock: 'America/New_York' }))
+      const far = (where: string): string => textOf(write(`select order_no, order_day from order${where} order by order_day`, { engine, clock: 'America/New_York' }))
       expect([engine, far('').includes('9999-12-31'), far('').includes('0001-01-02')]).toEqual([engine, true, true])
       expect([engine, far(" where order_day >= '2026-01-01' and order_day < '2026-02-01'")]).toEqual([engine, expect.not.stringMatching(/9999-12-31|0001-01-02/)])
       // nothing comes after the last day
