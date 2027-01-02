@@ -59,7 +59,7 @@ const isKept = (kept: unknown): boolean => isGroup(kept) && isGroup(kept.spots) 
 function store(): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify([...entries()].slice(-MOST)))
-    window.sessionStorage.setItem(LAST, JSON.stringify([current, window.location.pathname, window.history.length]))
+    window.sessionStorage.setItem(LAST, JSON.stringify([current, address(), window.history.length]))
   } catch {
     // A browser that keeps nothing: a reload begins at the top
   }
@@ -74,19 +74,21 @@ let made = 0
 /** The entry of the history that the page belongs to, its path, and how many sheets are open in it. */
 let [current, path, sheets] = ['', '', 0]
 
-/** The entry of the history that this tab showed last, its path, and how long the history was. */
+/** The entry of the history that this tab showed last, its address, and how long the history was. */
 const LAST = 'nexgile.studio.place-last'
+const address = (): string => `${window.location.pathname}${window.location.search}`
 /** From here on a browser takes the oldest entry away for each new one, and the length says nothing any more. */
 const LONGEST = 50
 /**
  * A reload without a connection ends at a page of the browser, and the entry of its history loses its state there. The reload after it is
- * still the same visit, so it gets its name again, before the first list asks. Whoever comes by a link has a history that is longer.
+ * still the same visit, so it gets its name again, before the first list asks. Whoever comes by a link has a history that is longer, or another
+ * address: after Back the new entry takes the place of the one that was left, and the history stays as long as it was.
  */
 function nameAgain(): void {
   if (inState() !== null || window.history.length >= LONGEST) return
   try {
     const [name, where, length] = JSON.parse(window.sessionStorage.getItem(LAST) ?? '[]') as unknown[]
-    if (typeof name === 'string' && where === window.location.pathname && length === window.history.length) nameEntry(name)
+    if (typeof name === 'string' && where === address() && length === window.history.length) nameEntry(name)
   } catch {
     // Nothing was kept: the visit begins at the top
   }
