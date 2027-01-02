@@ -1020,7 +1020,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           }
           testData={seesLess(project) ? null : <CaseTestData orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} place="case" client={client} onChanged={() => void eventList.refresh()} />}
           // SGN-7: test runs are of no part of a project, so there is nothing to read for somebody who has only one
-          runs={onPartsOnly(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
+          runs={onPartsOnly(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
           variants={variants}
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}

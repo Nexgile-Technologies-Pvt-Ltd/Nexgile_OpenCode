@@ -13,9 +13,11 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { datesApart } from '../by-name'
 import { ShellLink } from '../components/parts'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testRunPath } from '../paths'
 import { oneName } from '../variants/model'
+import { isTestEvent } from './model'
 import { ResultBadge, RunStatusBadge } from './parts'
 import { SystemTag } from './run-system'
 
@@ -76,10 +78,13 @@ export function CaseRunsView(props: CaseRunsViewProps) {
   )
 }
 
-export function CaseRuns({ orgId, orgSlug, projectKey, caseId, variants = [], client }: { orgId: string; orgSlug: string; projectKey: string; caseId: string; variants?: ProjectVariants; client: SpecsClient }) {
+export function CaseRuns({ orgId, orgSlug, projectId, projectKey, caseId, variants = [], client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; caseId: string; variants?: ProjectVariants; client: SpecsClient }) {
   const [runs, list] = usePagedList<TestCaseExecution>(`test-case-runs:${orgId}:${caseId}`, (cursor) =>
     client.call('specs.testCases.executions', { params: { orgId, caseId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }),
+    { quiet: true },
   )
+  // somebody records a result in a run, or starts one with this case
+  useProjectEventsOf(orgId, projectId, isTestEvent, () => void list.refresh())
   return (
     <CaseRunsView
       orgSlug={orgSlug}

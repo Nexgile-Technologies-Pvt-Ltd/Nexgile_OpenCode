@@ -29,6 +29,7 @@ import { byTitle, compareNames } from '../by-name'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
 import { lookSoon } from './looks-in-a-row'
+import { changesSpecs, useChoicesRound } from './use-choices'
 import { useComesBack } from './use-comes-back'
 import { useListNotRead } from './use-list-not-read'
 import { useSpecsNotices } from './use-notices'
@@ -104,10 +105,14 @@ export function useProjectSpecs(orgId: string, projectId: string, client?: Specs
   return { snapshot: useListStore(store), store }
 }
 
-/** The project's specs for a list to choose from: by name. A form says in the place of the choice when they could not be read (`SpecsNotRead`). */
+/** The project's specs for a list to choose from: by name, and as they are called now. A form says in the place of the choice when they could not be read (`SpecsNotRead`). */
 export function useSpecsByName(orgId: string, projectId: string, client?: SpecsClient): Spec[] {
   const { snapshot: { items }, store } = useProjectSpecs(orgId, projectId, client)
   useListNotRead(store, 'specs')
+  const round = useChoicesRound(orgId, projectId, changesSpecs)
+  useEffect(() => {
+    if (round > 0) void store.refresh()
+  }, [round, store])
   return useMemo(() => byTitle(items), [items])
 }
 
