@@ -52,6 +52,6 @@ test('only the first one was looked at', () => {
 
 test('a sign that turns the text around does nothing here, and nobody says yes before it stands there', () => {
   expect(read('en', { name: 'Anna\u202e', took: { ...one.took, key: 'K\u202e1', values: { 'city\u202e': '\u202emaH' } } })).not.toContain('\u202e')
-  const view = { danger: [], farAbove: [], elsewhere: null, mailSender: null, notNow: null, readsAlike: null, putsBack: null, cameAgain: null, wanted: null, twoWays: [], promised: null, otherDay: null, notAttached: null, cameIn: null, unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open' } as unknown as Parameters<typeof standsOut>[0]
+  const view = { danger: [], farAbove: [], elsewhere: null, mailSender: null, notNow: null, readsAlike: null, putsBack: null, cameAgain: null, wanted: null, twoWays: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, unfinished: [], unread: [], answered: [], isAnswer: false, state: 'open' } as unknown as Parameters<typeof standsOut>[0]
   expect([standsOut({ ...view, oneOf: [one] }), standsOut({ ...view, oneOf: [] })]).toEqual([true, false])
 })

@@ -5,7 +5,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitAnswer, sentData } from '@nexgile/agent-spec/schema'
-import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type CameBackThen, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentBefore, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type AnsweredBack, type AnsweredSince, type AppointmentTimes, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type CameBackThen, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type OwnWrite, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentBefore, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type Time, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
@@ -689,20 +689,45 @@ export class Systems {
     return !('code' in found) && found.connector.answered?.isFor(tool.operation) === true
   }
 
-  /** Who has answered them since (`ToolConnector.answered`). `shown`: with signs in place of what the area hides; what a check refuses to show says only that it is there. */
-  async answered(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { since: Time; ours: () => Promise<readonly SentBefore[]> }): Promise<{ kind: 'done'; output: AnsweredSince; shown: AnsweredSince } | NotSeen | null> {
+  /** Whether this action takes a time in a calendar, and its system can say who is busy then. Under which account: two of ours can write into the same one. */
+  async takesTime(asking: Asking, tool: PreparedAction): Promise<{ account: string } | null> {
+    if (tool.connection.kind !== 'app') return null
+    const found = await this.connectorFor(asking, tool)
+    return !('code' in found) && found.connector.appointment?.isFor(tool.operation) === true ? { account: found.account } : null
+  }
+
+  /**
+   * When an appointment would be, and who is busy then (`ToolConnector.appointment`). `shown`: whose calendars these are, with signs in place of what the area
+   * hides. `times: null`: it takes no time that it does not have already.
+   */
+  async appointment(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { ours: () => Promise<readonly SentBefore[]> }): Promise<{ kind: 'done'; times: AppointmentTimes | null; shown: ReadonlyMap<string, string | null> } | NotSeen | null> {
+    const seen = await this.before(asking, tool, input, forPerson, (connector, call) => (connector.appointment?.isFor(tool.operation) ? () => connector.appointment!.look(call, asked, asking.signal) : null))
+    if (seen === null || seen.kind !== 'done') return seen
+    const times = seen.output as unknown as AppointmentTimes | null
+    const names = [...new Set((times?.calendars ?? []).flatMap(({ of }) => (of === null ? [] : [of])))]
+    const shown = names.length === 0 ? [] : ((await this.shown(asking, names))?.value as string[] | undefined)
+    return { kind: 'done', times, shown: new Map(names.map((name, index) => [name, shown?.[index] ?? null])) }
+  }
+
+  /** What a system says right before an action, for a check of ours. Like every call it ends in its time. Null: it has nothing to say about this one. */
+  private async before(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, lookOf: (connector: ToolConnector, call: ToolCall) => (() => Promise<ToolOutcome>) | null): Promise<Extract<ToolOutcome, { kind: 'done' }> | NotSeen | null> {
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
     if ('code' in to) return to
     const told = await this.told(asking, to.connector, to.call)
     if ('code' in told) return told
-    const { answered } = to.connector
-    if (!answered?.isFor(tool.operation)) return null
-    const look = () => answered.since(told, asked, asking.signal)
+    const look = lookOf(to.connector, told)
+    if (look === null) return null
     const { aroundCalls } = this.parts
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, look) : look())))
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
-    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
+    return outcome.kind === 'done' ? outcome : this.saidNo(asking, outcome)
+  }
+
+  /** Who has answered them since (`ToolConnector.answered`). `shown`: with signs in place of what the area hides; what a check refuses to show says only that it is there. */
+  async answered(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, asked: { since: Time; ours: () => Promise<readonly OwnWrite[]> }): Promise<{ kind: 'done'; output: AnsweredSince; shown: AnsweredSince } | NotSeen | null> {
+    const outcome = await this.before(asking, tool, input, forPerson, (connector, call) => (connector.answered?.isFor(tool.operation) ? () => connector.answered!.since(call, asked, asking.signal) : null))
+    if (outcome === null || outcome.kind !== 'done') return outcome
     const output = outcome.output as unknown as AnsweredSince
     const shown = (await this.shown(asking, outcome.output))?.value as unknown as AnsweredSince | undefined
     return { kind: 'done', output, shown: shown ?? { ...output, answers: output.answers.map((one) => ({ ...one, by: null, text: '' })) } }

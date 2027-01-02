@@ -41,7 +41,7 @@ import { asksPerson } from '@nexgile/agent-spec/unfinished'
 import { isAcross } from '@nexgile/data-across/numbers'
 import {
   isWaitedFor, KINDS_FOR_WORK, waitsUntilThen,
-  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type InTurns, type ActionResult, type Actor, type AnsweredBack, type AnsweredMeanwhile, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, IN_USE, isBusy, isUndoKey, type Json, type JsonObject, type LeftUse, type LimitUse, type SameLeft, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type PartUse, type PlaceUse, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
+  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type InTurns, type ActionResult, type Actor, type AnsweredBack, type AnsweredMeanwhile, type AppointmentTimes, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, IN_USE, isBusy, isUndoKey, type Json, type JsonObject, type LeftUse, type LimitUse, type SameLeft, type OddAppointment, type SentBefore, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type PartUse, type PlaceUse, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
   type FoundInFile,
@@ -99,6 +99,7 @@ import { detailsOf, ONE_OF_SEVERAL, type SeveralFit, tellAgent } from './several
 import { dayIn, momentsIn, type Taken, takenIn } from './taken.ts'
 import { PROMISED_THERE } from './told-of-promises.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
+import { calendarsOf, marksOf, ODD_TIME, type OddTime, takenBy, tellOddTime, timeDetails, unreadOf } from './appointments.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
 import type { CountedMessages } from '../messages-to-one/index.ts'
 import { PHONES_CHECK } from '@nexgile/agent-spec/telephones'
@@ -121,7 +122,7 @@ import { addressesRefused, asMeant } from './recipients.ts'
 import { languageRefused } from './their-language.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
-import { type AsksFirst, type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, type SentLetter, Systems, writeWithinMs } from './systems.ts'
+import { type AsksFirst, type Asking, type Back, errorName, NO_SUCH_FILE, type NotSeen, personOf, type Seen, type SentLetter, Systems, writeWithinMs } from './systems.ts'
 import { givenToUndo } from './undo-input.ts'
 import { assertPublic, gateOfVisitor, SILENT } from './of-visitor.ts'
 import { ANOTHER_DAY, detailsOfOtherDay, type OfAnotherDay, tellOtherDay, type WhichDayCounts } from './which-day.ts'
@@ -265,6 +266,17 @@ const isPinned = ({ request: { pinned } }: Pick<Passage, 'request'>, tool: Prepa
 /** Whose input or answer it is, for a server of the company. */
 const aboutOf = ({ scope, agentId, tool }: Pick<ActionRequest, 'scope' | 'agentId' | 'tool'>, { workflowId }: Pick<RunFacts, 'workflowId'>): ContentAbout => ({ run: scope.runId, workflow: workflowId, ...(agentId !== null && { agent: agentId }), tool })
 
+/** An appointment that this action makes or moves. `odd`: why it cannot be then, or why somebody has to be asked. Null: nothing is odd about its time. */
+interface AskedAppointment {
+  times: AppointmentTimes
+  lookedAt: Date
+  /** The name of the calendar of whoever has signed in, the same for everybody who writes there. */
+  own: string
+  odd: OddTime | null
+  /** Who has decided has read all of it, or the agent has heard it. */
+  isKnown: boolean
+}
+
 /** What is odd about an action in a way that the agent behind it can put right most often. `told`: what that agent hears now, before a person is asked. */
 interface Odd {
   several: SeveralFit | null
@@ -276,6 +288,7 @@ interface Odd {
   promised: PromisedFit | null
   otherDay: OfAnotherDay | null
   cameIn: CameInFit | null
+  appointment: AskedAppointment | null
   asksFirst: AskReason[]
   inLanguage: UnfinishedText[]
   told: Refused[]
@@ -816,7 +829,7 @@ export class Gateway implements ActionGateway {
     // a text that nobody has finished. Whoever was asked has read the same
     const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, dayOf(this.parts.clock.now(), who.timeZone), request.nowhere)) ?? []) : []
     // what an agent hears before a person is asked, all of it at once. Whoever was asked has the last word about the same
-    const { several, ofOthers, inside, confirmed, seenNothing, papers, promised, otherDay, cameIn, asksFirst, inLanguage, told } = await this.odd(p, tool, input, who, documents, phones.unread)
+    const { several, ofOthers, inside, confirmed, seenNothing, papers, promised, otherDay, cameIn, appointment, asksFirst, inLanguage, told } = await this.odd(p, tool, input, who, documents, phones.unread, own)
     if (told.length > 0) throw allAtOnce(told)
     const asksSeveral = several !== null && (several.asks || request.approvalId !== undefined)
     const asksPromised = promised !== null && (promised.asks || request.approvalId !== undefined)
@@ -830,7 +843,11 @@ export class Gateway implements ActionGateway {
     const { unread } = phones
     unfinished.push(...inLanguage)
     const danger = await this.danger(p, tool, input)
-    let isHeld = isLarge || inParts !== null || elsewhere !== null || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated || asksChosen || unfinished.some(asksPerson) || unread.length > 0 || asksSeveral || papers?.isMixed === true || asksPromised || otherDay !== null || cameIn?.asks === true || danger.length > 0
+    /** Why a person has to say yes to the time of this appointment, or what they have read before they did. */
+    let atItsTime = appointment?.odd?.asks ? appointment.odd.shown : null
+    /** Other actions that take the same time in this moment, as far as somebody has heard of them here. */
+    const atTheSameTime: string[] = []
+    let isHeld = isLarge || inParts !== null || elsewhere !== null || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated || asksChosen || unfinished.some(asksPerson) || unread.length > 0 || asksSeveral || papers?.isMixed === true || asksPromised || otherDay !== null || cameIn?.asks === true || atItsTime !== null || danger.length > 0
     let takenBack: LedgerAttempt | null = null
     let doneBefore: LedgerAttempt | null = null
     let alike: LedgerAttempt | null = null
@@ -912,7 +929,7 @@ export class Gateway implements ActionGateway {
       // whoever says yes sees what would come of it, and whoever takes something back has seen what it did
       const shows = isHeld && p.undoes === null ? await this.shows(p, tool, input.value) : null
       if (shows && 'kind' in shows) return shows
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, phones, danger, several, papers: papers && standsIn(papers), promised, otherDay, cameIn, moving, takenBack, alike, back: back ?? null, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, phones, danger, several, papers: papers && standsIn(papers), promised, otherDay, cameIn, appointment: atItsTime, moving, takenBack, alike, back: back ?? null, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) {
         if (back?.inTurns && request.approvalId === undefined) await this.tellQuarrel(p, tool, left!.turns!)
         return { kind: 'waiting', approvalId: approval.approvalId }
@@ -924,7 +941,7 @@ export class Gateway implements ActionGateway {
 
       const makesUpFor = this.madeUpFor(p, tool, own.key, earlier, who.timeZone)
       // what somebody has said yes to is not added up, and may go where nothing went before
-      const now: Claim = { ...claim, ...(leaves && { leaves: { ...leaves, isSeen: left !== undefined, agreedAt: approval && back?.inTurns ? this.parts.clock.now() : (left?.turns?.agreedAt ?? null) } }) }
+      const now: Claim = { ...claim, ...(appointment && { hours: { of: calendarsOf(appointment.times, appointment.own), dates: appointment.times.dates, ...(appointment.times.before && { before: appointment.times.before }), lookedAt: appointment.lookedAt, known: atTheSameTime } }), ...(leaves && { leaves: { ...leaves, isSeen: left !== undefined, agreedAt: approval && back?.inTurns ? this.parts.clock.now() : (left?.turns?.agreedAt ?? null) } }) }
       const { part: _, readsAlike, place, ...rest } = now
       const others: Claim = { ...rest, ...(readsAlike && { readsAlike: { ...readsAlike, agreed: alike?.attemptId ?? null } }), ...(place && { place: { ...place, isAgreed: true } }) }
       const agreed = counted?.rule.over === 'refuse' ? others : withoutMost(others) // and what does not go out does not go out with a yes for something else
@@ -951,6 +968,17 @@ export class Gateway implements ActionGateway {
         input.checks.push(tooMany)
         isHeld = true
         await this.noteAsked(p)
+        continue
+      }
+      if (taken.kind === 'hour_taken') { // somebody else was faster, and no calendar shows it yet
+        atTheSameTime.push(...taken.before.map(({ attemptId }) => attemptId))
+        const { times, own: ofAccount } = appointment!
+        const odd = this.parts.appointments!.odd({ areaId: request.scope.areaId, times, timeZone: who.timeZone, others: takenBy(taken.before, times, ofAccount) })
+        if (!unreadOf(odd, atItsTime)) continue
+        await this.noteAsked(p)
+        if (request.agentId !== null && request.approvalId === undefined && !(await this.parts.appointments!.isHeard(request, odd!))) throw new Refused(ODD_TIME, tellOddTime(odd!), timeDetails(odd!))
+        atItsTime = odd!.shown
+        isHeld = true
         continue
       }
       if (taken.kind === 'left_before') { // whether it still stands there, the system says
@@ -1552,7 +1580,7 @@ export class Gateway implements ActionGateway {
       const { value, unknown } = await this.parts.content.reveal({ areaId, caseId, value: input, kinds: KINDS_FOR_WORK })
       if (unknown.length > 0) return []
       const given = { value: value as JsonObject, shown: input }
-      const { told } = await this.odd(passage, tool, given, who, await this.documentReads(passage), this.phones(passage, tool, given).unread)
+      const { told } = await this.odd(passage, tool, given, who, await this.documentReads(passage), this.phones(passage, tool, given).unread, null)
       return told.map(({ code, message, details }) => ({ code, message, ...(details && { details }) }))
     } catch (err) {
       if (!(err instanceof Refused)) this.parts.log.warn('not_looked_before', { tool: request.tool.id, problem: errorName(err) })
@@ -1564,9 +1592,9 @@ export class Gateway implements ActionGateway {
    * What is odd about an action in a way that its agent can put right most often. `told`: what it has not heard of yet. It hears all of it in one answer, because a letter
    * that is wrong in one way is often wrong in another one too, and for each it would write the whole letter again (`heard-first.ts`).
    */
-  private async odd(p: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'value' | 'shown'>, who: Pick<Who, 'person' | 'timeZone'>, documents: DocumentReads, unread: readonly UnreadAddress[]): Promise<Odd> {
+  private async odd(p: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'value' | 'shown'>, who: Pick<Who, 'person' | 'timeZone'>, documents: DocumentReads, unread: readonly UnreadAddress[], claim: Claim | null): Promise<Odd> {
     const { request, run } = p
-    if (p.undoes !== null) return { several: null, ofOthers: null, inside: null, confirmed: null, seenNothing: null, papers: null, promised: null, otherDay: null, cameIn: null, asksFirst: [], inLanguage: [], told: [] }
+    if (p.undoes !== null) return { several: null, ofOthers: null, inside: null, confirmed: null, seenNothing: null, papers: null, promised: null, otherDay: null, cameIn: null, appointment: null, asksFirst: [], inLanguage: [], told: [] }
     const mayHear = request.agentId !== null && request.approvalId === undefined
     const first = new HeardFirst()
     const meant = { value: asMeant(input.value, unread), shown: asMeant(input.shown, unread) }
@@ -1598,9 +1626,46 @@ export class Gateway implements ActionGateway {
     // the day on which something came in, and it has written the one on which it works
     const cameIn = await this.cameIn(p, tool, input, who.timeZone)
     if (cameIn && mayHear && !cameIn.isHeard) first.add(new Refused(CAME_EARLIER, tellCameIn(cameIn.shown, dayOf(this.parts.clock.now(), who.timeZone)), detailsOfCameIn(cameIn.shown)))
+    // an appointment at a time at which something else stands in the calendar, and one that is over
+    const appointment = await this.appointment(p, tool, input.value, claim, who.timeZone)
+    if (appointment?.odd && mayHear && !appointment.isKnown) first.add(new Refused(ODD_TIME, tellOddTime(appointment.odd), timeDetails(appointment.odd)))
     const asksFirst = await first.of(this.systems.asksFirst(this.asking(p), tool, input.value).then((asks) => this.whoGets(p, input, unread, asks)), [])
     const inLanguage = await first.of(this.inTheirLanguage(p, tool, meant), [])
-    return { several, ofOthers, inside, confirmed, seenNothing, papers, promised, otherDay, cameIn, asksFirst, inLanguage, told: first.told }
+    return { several, ofOthers, inside, confirmed, seenNothing, papers, promised, otherDay, cameIn, appointment, asksFirst, inLanguage, told: first.told }
+  }
+
+  /**
+   * Whether the time of an appointment is free, right before it is made or moved (`appointments.ts`). Null: this action takes no time in a calendar, it is done already, or
+   * nobody can say anything about it. Who was asked has the last word about what they have read, and about nothing else.
+   */
+  private async appointment(p: Passage, tool: PreparedAction, input: JsonObject, claim: Claim | null, timeZone: string): Promise<AskedAppointment | null> {
+    const { request } = p
+    const { scope, forPerson, approvalId } = request
+    const calendar = this.parts.appointments && p.undoes === null && p.by.kind !== 'person' ? await this.systems.takesTime(this.asking(p), tool) : null
+    // what stands there can be this one, when the process stopped after it was made
+    if (calendar === null || (claim !== null && (await this.parts.ledger.find(claim)) !== null)) return null
+    if (!p.isLook) await this.noteAsked(p)
+    const person = personOf(tool, forPerson)
+    const lookedAt = this.parts.clock.now()
+    const ours = async (): Promise<SentBefore[]> =>
+      (await this.parts.ledger.writtenSince(scope, p.release.actionsOf(tool.connection.name), new Date(p.run.startedAt))).map(({ attemptId, actionId, sentKey, claimedAt, input: wrote, output }) =>
+        ({ attemptId, key: sentKey, at: claimedAt, operation: p.release.tool({ kind: 'action', id: actionId })!.operation, input: wrote, output }))
+    const seen = await this.systems.appointment(this.asking(p), tool, input, person, { ours })
+    p.signal?.throwIfAborted()
+    if (seen === null || seen.kind !== 'done') {
+      if (seen !== null) await this.notLooked(p, tool, seen, 'hours_not_known')
+      return null
+    }
+    if (seen.times === null) return null
+    const times: AppointmentTimes = seen.times
+    const named = { ...times, calendars: times.calendars.map((one) => ({ ...one, of: one.of === null ? null : (seen.shown.get(one.of) ?? null) })) }
+    const odd = this.parts.appointments!.odd({ areaId: scope.areaId, times: named, timeZone, others: [] })
+    const about = { times, lookedAt, own: `${calendar.account}/${person ?? ''}` }
+    if (approvalId === undefined) return { ...about, odd, isKnown: odd === null || request.agentId === null || (await this.parts.appointments!.isHeard(request, odd)) }
+    // what has come there since somebody was asked, they have to read too. And when it is free again, their yes holds as it was given
+    const read = (await this.parts.approvals.get(scope.areaId, approvalId))?.request.appointment ?? null
+    if (unreadOf(odd, read)) return { ...about, odd, isKnown: false }
+    return { ...about, odd: read && { shown: read, what: [], asks: true }, isKnown: true }
   }
 
   /**
@@ -1644,7 +1709,7 @@ export class Gateway implements ActionGateway {
    * A person has to say yes. `isLarge`, `inParts` or `elsewhere`: because of the package, and not only of a check of the content, of the system (`asksFirst`), of the documents behind it, of an amount that a program has worked out, of a text that nobody has finished, or because
    * somebody has taken the same back before.
    */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, phones, danger, several, papers, promised, otherDay, cameIn, moving, takenBack, alike, back, answered, shows, timeZone }: { isLarge: boolean; inParts: ApprovalRequest['inParts'] | null; elsewhere: ApprovalRequest['elsewhere'] | null; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; chosen: Taken | null; unfinished: UnfinishedText[]; phones: PhonesLooked; danger: NonNullable<ApprovalRequest['danger']>; several: SeveralFit | null; papers: OutOfPapers | null; promised: PromisedFit | null; otherDay: OfAnotherDay | null; cameIn: CameInFit | null; moving: Moving | null; takenBack: LedgerAttempt | null; alike: LedgerAttempt | null; back: PutsBack | null; answered: AnsweredMeanwhile[]; shows: ShownBefore | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, phones, danger, several, papers, promised, otherDay, cameIn, appointment, moving, takenBack, alike, back, answered, shows, timeZone }: { isLarge: boolean; inParts: ApprovalRequest['inParts'] | null; elsewhere: ApprovalRequest['elsewhere'] | null; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; chosen: Taken | null; unfinished: UnfinishedText[]; phones: PhonesLooked; danger: NonNullable<ApprovalRequest['danger']>; several: SeveralFit | null; papers: OutOfPapers | null; promised: PromisedFit | null; otherDay: OfAnotherDay | null; cameIn: CameInFit | null; appointment: OddAppointment | null; moving: Moving | null; takenBack: LedgerAttempt | null; alike: LedgerAttempt | null; back: PutsBack | null; answered: AnsweredMeanwhile[]; shows: ShownBefore | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { unread } = phones
     const { request } = p
     const isAsked = isLarge || inParts != null || elsewhere != null
@@ -1656,7 +1721,7 @@ export class Gateway implements ActionGateway {
     // With the signs: the same value has the same sign in a case, and nobody has to see it to decide about it
     const readsAlike = alike && asReadAlike(tool.input, claim.readsAlike?.key ?? claim.key, alike)
     const askedFor = moving?.asks?.at.day ?? moving?.askedFor ?? null
-    const digestWith = (shown: ShownBefore | null, like: string | null, written: readonly AnsweredMeanwhile[], changed: PutsBack | null, day = askedFor) => approvalDigest({ scope: request.scope, actionId: tool.id, input: input.shown, amount, seen: [...(seen as string[]), ...(takenBack ? [`taken back by ${takenBack.attemptId}`] : []), ...(like === null ? [] : [`reads like ${like}`]), ...(shown ? [`shows ${digestOf(shown as unknown as Json)}`] : []), ...(written.length > 0 ? [`answered ${digestOf(written as unknown as Json)}`] : []), ...(day === null ? [] : [`read on ${day}`]), ...(changed ? [`puts back ${changed.attemptId} where ${digestOf(changed.fields as unknown as Json)} stands`] : [])] })
+    const digestWith = (shown: ShownBefore | null, like: string | null, written: readonly AnsweredMeanwhile[], changed: PutsBack | null, day = askedFor, then = appointment) => approvalDigest({ scope: request.scope, actionId: tool.id, input: input.shown, amount, seen: [...(seen as string[]), ...(takenBack ? [`taken back by ${takenBack.attemptId}`] : []), ...(like === null ? [] : [`reads like ${like}`]), ...(shown ? [`shows ${digestOf(shown as unknown as Json)}`] : []), ...(written.length > 0 ? [`answered ${digestOf(written as unknown as Json)}`] : []), ...(day === null ? [] : [`read on ${day}`]), ...(then === null ? [] : [`at a time when ${digestOf(marksOf(then))} stands there`]), ...(changed ? [`puts back ${changed.attemptId} where ${digestOf(changed.fields as unknown as Json)} stands`] : [])] })
     let digest = digestWith(shows, readsAlike?.attemptId ?? null, answered, back)
 
     if (request.approvalId !== undefined) {
@@ -1673,7 +1738,7 @@ export class Gateway implements ActionGateway {
       const isMissed = given.asksAgain === true
       // The yes that was given stays with what it was given for. When only what would come of it is another one now, such as a changed template, or a colleague
       // has answered the customer meanwhile, something that reads alike was done, or the record was changed once more, the people see that and are asked again: nobody has asked for something else
-      const isShownAnew = given.state === 'given' && given.request.digest !== digest && given.request.requestKey === request.requestKey && (shows !== null || !given.request.shows) && digestWith(given.request.shows ?? null, agreedAlike, given.request.answered ?? [], agreedBack, given.request.moving?.askedFor ?? null) === given.request.digest
+      const isShownAnew = given.state === 'given' && given.request.digest !== digest && given.request.requestKey === request.requestKey && (shows !== null || !given.request.shows) && digestWith(given.request.shows ?? null, agreedAlike, given.request.answered ?? [], agreedBack, given.request.moving?.askedFor ?? null, given.request.appointment ?? null) === given.request.digest
       if (given.state === 'open' && (readsAlike !== null || back !== null) && digestWith(shows, agreedAlike, answered, agreedBack) === given.request.digest) return { approvalId: given.approvalId, digest: given.request.digest, isWaiting: true }
       if (given.request.digest !== digest && !isShownAnew && !isMissed) throw new Refused('approval_refused', 'This approval was given for another input, or for other facts. This needs one of its own.', { approvalId: given.approvalId })
       // their no holds for the next run too, as long as there stands what they have seen
@@ -1688,7 +1753,7 @@ export class Gateway implements ActionGateway {
     // whoever is outside, or asks for themselves, is asked for what the package says, and never for what a check of ours has found. A page that the agent has
     // read is no such finding for whoever asks for themselves: they read the words of their own request, and that these rest on a page nobody has approved
     const isAboutChange = back !== null && asksAboutChange(tool, back)
-    const isAsAsked = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !isCalculated && !several?.asks && !promised?.asks && !otherDay && !cameIn?.asks && !takenBack && !readsAlike && danger.length === 0 && !isAboutChange
+    const isAsAsked = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !isCalculated && !several?.asks && !promised?.asks && !otherDay && !cameIn?.asks && !appointment && !takenBack && !readsAlike && danger.length === 0 && !isAboutChange
     // and which of two days is meant, nobody knows better than whoever has written it. Somebody outside would not read both, and gets no letter with a gap to look at
     const isOwn = isAsAsked && !hasOpenDocuments && !chosen?.asks && !unfinished.some(asksPerson) && unread.length === 0 && !papers?.isMixed && answered.length === 0 && !moving?.asks
     // what nobody can ever bring back is no one person's to decide, whatever the package says
@@ -1708,15 +1773,15 @@ export class Gateway implements ActionGateway {
     const [askedBy = 'answered-check', ...alsoBy] = ([
       [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('phone-check'), 'phone-check'], [ofServers.includes('many-messages'), 'many-messages'], [ofServers.includes('came-back'), 'came-back'],
       [input.checks.length > ofServers.length || (ofServers.length === 0 && input.raisesApproval), 'content-check'], [asksFirst.length > 0, 'system-check'], [hasOpenDocuments, 'documents-check'], [isCalculated, 'calculation-check'],
-      [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [otherDay, 'day-check'], [cameIn?.asks, 'received-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [moving?.asks, 'days-check'], [unread.some(({ phone }) => !phone), 'address-check'], [unread.some(({ phone }) => phone) && !ofServers.includes('phone-check'), 'phone-check'],
+      [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [otherDay, 'day-check'], [cameIn?.asks, 'received-check'], [appointment, 'time-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [moving?.asks, 'days-check'], [unread.some(({ phone }) => !phone), 'address-check'], [unread.some(({ phone }) => phone) && !ofServers.includes('phone-check'), 'phone-check'],
       [papers?.isMixed, 'papers-check'], [danger.length > 0, 'danger-check'], [takenBack, 'taken-back-check'], [readsAlike, 'reads-alike-check'], [isAboutChange, 'changed-back-check'], [answered.length > 0, 'answered-check'],
     ] as const).flatMap(([asks, name]) => (asks ? [name] : []))
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy, ...(alsoBy.length > 0 && { alsoBy }), ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(reached.length > 0 && { phones: reached }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(otherDay && isForOthers && { otherDay: otherDay.shown }), ...(notAttached && { notAttached }), ...(cameIn && isForOthers && { cameIn: cameIn.shown }), ...(moving && { moving: { words: moving.words, timeZone: moving.timeZone, ...(askedFor !== null && { askedFor }) } }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy, ...(alsoBy.length > 0 && { alsoBy }), ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(reached.length > 0 && { phones: reached }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(otherDay && isForOthers && { otherDay: otherDay.shown }), ...(notAttached && { notAttached }), ...(cameIn && isForOthers && { cameIn: cameIn.shown }), ...(appointment && { appointment }), ...(moving && { moving: { words: moving.words, timeZone: moving.timeZone, ...(askedFor !== null && { askedFor }) } }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }), ...(back && { putsBack: back }),
-      together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && danger.length === 0 && !several && !papers?.isMixed && !said && !otherDay && !cameIn && !moving?.asks && answered.length === 0 && !takenBack && !readsAlike && !back && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && danger.length === 0 && !several && !papers?.isMixed && !said && !otherDay && !cameIn && !appointment && !moving?.asks && answered.length === 0 && !takenBack && !readsAlike && !back && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: (isForGood ? null : asks?.own?.reason) ?? null, twoPeople: asks?.people === 2,
       people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }), ...(never.shown.length > 0 && { never: never.shown }) },
@@ -1900,16 +1965,19 @@ export class Gateway implements ActionGateway {
     const asked = approvalId === undefined ? null : await this.parts.approvals.get(scope.areaId, approvalId)
     const known = asked?.request.answered ?? []
     const seen = await this.others.look({ scope, release: p.release, asking: this.asking(p), tool, input, forPerson: personOf(tool, forPerson), observationIds, isTalk: p.run.isTalk, holder: agentId === null ? null : holder, pinned, known })
-    if (seen && 'kind' in seen) {
-      if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, forPerson!)
-      await this.repaired(p, tool, seen.code)
-      if (seen.code === HELD_BACK) await this.stop(p, tool)
-      if (seen.code === SETTINGS_AWAY || isBusy(seen.code)) throw notNow(seen.message)
-      if (isSignInRefused(seen.code) || NOBODY_ANSWERED.has(seen.code)) throw this.noAnswer(tool.id, seen.code)
-      this.parts.log.warn('answered_not_known', { action: tool.id, connection: tool.connection.name, code: seen.code })
-    }
+    if (seen && 'kind' in seen) await this.notLooked(p, tool, seen, 'answered_not_known')
     if (seen === null || 'kind' in seen) return { answers: [...known], receipts: [], reads: [], system: tool.connection.name, isNew: false, isKnown: seen === null }
     return { ...seen, answers: [...seen.answers, ...known], isNew: true, isKnown: true }
+  }
+
+  /** A system was asked something right before this action, and did not say it. What passes is asked again later. Comes back when it says no: that holds nothing back, and its no to the action itself counts. */
+  private async notLooked(p: Passage, tool: PreparedAction, seen: NotSeen, line: 'answered_not_known' | 'hours_not_known'): Promise<void> {
+    if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, p.request.forPerson!)
+    await this.repaired(p, tool, seen.code)
+    if (seen.code === HELD_BACK) await this.stop(p, tool)
+    if (seen.code === SETTINGS_AWAY || isBusy(seen.code)) throw notNow(seen.message)
+    if (isSignInRefused(seen.code) || NOBODY_ANSWERED.has(seen.code)) throw this.noAnswer(tool.id, seen.code)
+    this.parts.log.warn(line, { action: tool.id, connection: tool.connection.name, code: seen.code })
   }
 
   /** The same for whoever has the page of an approval open. Null: nobody can tell it, also when the values of its input are not here any more. */
@@ -2264,7 +2332,7 @@ export class Gateway implements ActionGateway {
     const { ledger } = this.parts
     const taken = await ledger.claim({ ...withoutMost(claim), limits: claim.limits.map((limit) => ({ ...limit, max: NO_MAXIMUM })), ...(claim.part && { part: { ...claim.part, over: NO_MAXIMUM } }), ...(claim.place && { place: { ...claim.place, isAgreed: true } }), ...(claim.leaves && { leaves: { ...claim.leaves, isSeen: true } }) }, beside)
     if (taken.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: taken.attempt.attemptId })
-    if (taken.kind === 'over_limit' || taken.kind === 'adds_up' || taken.kind === 'elsewhere' || taken.kind === 'many_messages' || taken.kind === 'left_before' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
+    if (taken.kind === 'over_limit' || taken.kind === 'adds_up' || taken.kind === 'elsewhere' || taken.kind === 'many_messages' || taken.kind === 'hour_taken' || taken.kind === 'left_before' || taken.kind === 'refused') throw new Refused('bad_input', taken.kind === 'refused' ? taken.message : 'The amount of this action cannot be counted.')
     const attempt = taken.attempt as LedgerAttempt
     if (attempt.state === 'claimed') await ledger.send(scope.areaId, attempt.attemptId, { answerWithinMs: 0, seen: 0 })
     else if (attempt.state !== 'sent') return attempt

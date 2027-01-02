@@ -868,7 +868,8 @@
       "phones": [87,"list .Approval.Phone"],
       "also_by": [88,"list string"],
       "not_attached": [89,".Approval.NotAttached"],
-      "came_in": [90,".Approval.CameIn"]
+      "came_in": [90,".Approval.CameIn"],
+      "appointment": [91,".Approval.Appointment"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1858,6 +1859,27 @@
       "path": [1,"list string"],
       "written": [2,"string"],
       "day": [3,"string"]
+    },
+    "Approval.Appointment": {
+      "from_where": [1,"string"],
+      "until": [2,"string"],
+      "is_series": [3,"bool"],
+      "time_zone": [4,"string"],
+      "taken": [5,"list .Approval.Appointment.Taken"],
+      "more": [6,"int64"],
+      "is_past": [7,"bool"],
+      "free": [8,"list .Approval.Appointment.Free"]
+    },
+    "Approval.Appointment.Taken": {
+      "of": [1,"string"],
+      "kind": [2,"string"],
+      "from_where": [3,"string"],
+      "until": [4,"string"],
+      "is_ours": [5,"bool"]
+    },
+    "Approval.Appointment.Free": {
+      "from_where": [1,"string"],
+      "until": [2,"string"]
     }
   },
   "calls": {

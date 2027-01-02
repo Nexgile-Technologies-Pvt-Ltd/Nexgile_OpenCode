@@ -263104,6 +263104,105 @@
                         "why"
                       ]
                     },
+                    "appointment": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "isSeries": {
+                          "type": "boolean"
+                        },
+                        "timeZone": {
+                          "type": "string"
+                        },
+                        "taken": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "of": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "calendar",
+                                  "guest",
+                                  "room"
+                                ]
+                              },
+                              "from": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "until": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "isOurs": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "of",
+                              "kind",
+                              "from",
+                              "until",
+                              "isOurs"
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isPast": {
+                          "type": "boolean"
+                        },
+                        "free": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "until": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "until"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "until",
+                        "isSeries",
+                        "timeZone",
+                        "taken",
+                        "more",
+                        "isPast",
+                        "free"
+                      ]
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -264806,6 +264905,7 @@
                     "cameIn",
                     "otherDay",
                     "notAttached",
+                    "appointment",
                     "unfinished",
                     "papers",
                     "phones",
@@ -269017,6 +269117,105 @@
                             "why"
                           ]
                         },
+                        "appointment": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "isSeries": {
+                              "type": "boolean"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "taken": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "calendar",
+                                      "guest",
+                                      "room"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "isOurs": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "of",
+                                  "kind",
+                                  "from",
+                                  "until",
+                                  "isOurs"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isPast": {
+                              "type": "boolean"
+                            },
+                            "free": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "until",
+                            "isSeries",
+                            "timeZone",
+                            "taken",
+                            "more",
+                            "isPast",
+                            "free"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -270719,6 +270918,7 @@
                         "cameIn",
                         "otherDay",
                         "notAttached",
+                        "appointment",
                         "unfinished",
                         "papers",
                         "phones",
@@ -273916,6 +274116,105 @@
                             "why"
                           ]
                         },
+                        "appointment": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "isSeries": {
+                              "type": "boolean"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "taken": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "calendar",
+                                      "guest",
+                                      "room"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "isOurs": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "of",
+                                  "kind",
+                                  "from",
+                                  "until",
+                                  "isOurs"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isPast": {
+                              "type": "boolean"
+                            },
+                            "free": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "until",
+                            "isSeries",
+                            "timeZone",
+                            "taken",
+                            "more",
+                            "isPast",
+                            "free"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -275618,6 +275917,7 @@
                         "cameIn",
                         "otherDay",
                         "notAttached",
+                        "appointment",
                         "unfinished",
                         "papers",
                         "phones",
@@ -278814,6 +279114,105 @@
                             "why"
                           ]
                         },
+                        "appointment": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "isSeries": {
+                              "type": "boolean"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "taken": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "calendar",
+                                      "guest",
+                                      "room"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "isOurs": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "of",
+                                  "kind",
+                                  "from",
+                                  "until",
+                                  "isOurs"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isPast": {
+                              "type": "boolean"
+                            },
+                            "free": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "until",
+                            "isSeries",
+                            "timeZone",
+                            "taken",
+                            "more",
+                            "isPast",
+                            "free"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -280516,6 +280915,7 @@
                         "cameIn",
                         "otherDay",
                         "notAttached",
+                        "appointment",
                         "unfinished",
                         "papers",
                         "phones",
@@ -283713,6 +284113,105 @@
                             "why"
                           ]
                         },
+                        "appointment": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "from": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "isSeries": {
+                              "type": "boolean"
+                            },
+                            "timeZone": {
+                              "type": "string"
+                            },
+                            "taken": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "of": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "calendar",
+                                      "guest",
+                                      "room"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "isOurs": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "of",
+                                  "kind",
+                                  "from",
+                                  "until",
+                                  "isOurs"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isPast": {
+                              "type": "boolean"
+                            },
+                            "free": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "until": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "until",
+                            "isSeries",
+                            "timeZone",
+                            "taken",
+                            "more",
+                            "isPast",
+                            "free"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -285415,6 +285914,7 @@
                         "cameIn",
                         "otherDay",
                         "notAttached",
+                        "appointment",
                         "unfinished",
                         "papers",
                         "phones",
