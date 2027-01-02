@@ -243,7 +243,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
     <UseSign orgId={orgId} slug={slug} works={['chat']} isWorking={busy} />
     <button type="button" className="direct-action shrink-0 !text-accent" disabled={busy} aria-expanded={panel === 'mode'}
       onClick={() => toggle('mode')}><ShieldCheck />{t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.auto')}</button>
-    {!repository && <button type="button" className="direct-action max-w-[46%]" disabled={busy} onClick={() => toggle('model')}
+    {!repository && <button type="button" className="direct-action max-w-[46%] max-[16rem]:max-w-full" disabled={busy} onClick={() => toggle('model')}
       aria-expanded={panel === 'model'} aria-label={model ? t('cloud.cowork.direct.modelNow', { name: model }) : t('cloud.cowork.direct.models')}>
       <span className="truncate">{model ?? t('cloud.cowork.direct.models')}</span><ChevronDown />
     </button>}

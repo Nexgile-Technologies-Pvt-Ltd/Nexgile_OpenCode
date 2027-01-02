@@ -37,7 +37,7 @@ export function Sums({ repositories, month, isNow }: { repositories: readonly Re
   const sums = useMemo(() => monthSums(repositories), [repositories])
   const number = (n: number) => formatNumber(n, { locale })
   return (
-    <dl className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4" data-review-sums={month}>
+    <dl className="grid min-w-0 grid-cols-2 gap-3 max-[16rem]:grid-cols-1 xl:grid-cols-4" data-review-sums={month}>
       <Tile name="pullRequests" label={isNow ? t('web.settings.review.sum.thisMonth') : t('web.settings.review.sum.inMonth', { month: formatMonth(month, { locale }) })} value={number(sums.pullRequests)}>
         {t('web.settings.review.sum.repositories', { count: sums.repositories, number: number(sums.repositories) })}
       </Tile>

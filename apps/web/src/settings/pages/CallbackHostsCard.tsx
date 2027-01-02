@@ -44,7 +44,7 @@ export function HostCalls({ host, calls, now }: { host: string; calls: readonly 
   const isToday = (iso: string) => new Date(iso).toDateString() === new Date(now).toDateString()
   const time = (iso: string) => (isToday(iso) ? dateTimeFormat(locale, { timeStyle: 'medium' }).format(new Date(iso)) : formatShortDateTime(iso, locale) ?? '')
   return (
-    <div className="min-w-0 overflow-x-auto">
+    <div className="relative min-w-0 overflow-x-auto">
       <table className="w-full min-w-[26rem] text-label-sm" data-callback-calls={calls.length}>
         <caption className="sr-only">{t('web.settings.apiTokens.hosts.sentTo', { host })}</caption>
         <thead>

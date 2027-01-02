@@ -425,7 +425,7 @@ export default function AuditPage() {
         >
           <SettingsTable
             name="audit"
-            className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2"
+            className="[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover [&_td]:py-3 max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:p-1 max-lg:[&_td:first-child]:col-start-1 max-lg:[&_td:last-child]:col-start-2 max-[16rem]:[&_tbody_tr]:grid-cols-1 max-[16rem]:[&_td]:col-start-1! max-[16rem]:[&_td]:row-auto max-[16rem]:[&_td]:justify-self-start"
             caption={t('web.settings.audit.caption')}
             columns={columns}
             snapshot={snapshot}

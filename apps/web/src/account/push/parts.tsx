@@ -16,7 +16,7 @@ export function KindSwitch({ value, label, name, describedBy, onPress }: { value
     >
       <span
         aria-hidden="true"
-        className={`inline-block rounded-full shadow transition-transform motion-reduce:transition-none forced-colors:bg-[CanvasText] ${value === 'some' ? 'h-1 w-3 translate-x-2.5 bg-accent-solid' : `size-3.5 bg-background ${value === 'on' ? 'translate-x-4' : 'translate-x-0.5'}`}`}
+        className={`inline-block rounded-full shadow transition-transform motion-reduce:transition-none ${value === 'some' ? 'h-1 w-3 translate-x-2.5 bg-accent-solid' : `size-3.5 bg-background ${value === 'on' ? 'translate-x-4' : 'translate-x-0.5'}`}`}
       />
     </button>
   )

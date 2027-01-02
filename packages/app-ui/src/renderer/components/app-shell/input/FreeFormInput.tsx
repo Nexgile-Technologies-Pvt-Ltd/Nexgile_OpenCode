@@ -2454,12 +2454,12 @@ export function FreeFormInput({
               ("Work in a folder": nothing chosen yet), so the chips that carry a choice keep their
               names. When the row is short of room the folder's name gives way first (shrink-[10])
               and the model keeps its name. overflow-hidden is safe — popovers/drawers portal, and the
-              4px inset keeps focus rings visible inside it. */}
+              4px inset keeps focus rings visible inside it. On a phone with letters of twice the size they have a row of their own. */}
           <div className={cn(
             "flex items-center gap-1",
             compactMode
               ? cn("shrink-0 pointer-coarse:gap-0 [&_[data-badge-label]]:hidden", isCollapsedInCompact && "pointer-coarse:[&>[data-composer-folder],&>[data-composer-sources]]:hidden")
-              : "-m-1 min-w-[clamp(0px,calc(100%-10.5rem),6.5rem)] shrink-[10] overflow-hidden p-1 @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
+              : "-m-1 min-w-[clamp(0px,calc(100%-10.5rem),6.5rem)] max-[16rem]:w-full shrink-[10] overflow-hidden p-1 @max-[28rem]/composer-toolbar:[&_[data-badge-placeholder]]:hidden @max-[26rem]/panel:[&_[data-badge-label]]:hidden"
           )}>
           {!detachedToolbar && attachButton}
 

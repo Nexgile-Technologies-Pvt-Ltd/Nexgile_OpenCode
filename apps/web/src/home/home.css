@@ -319,6 +319,11 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
   .home-setup li > span:nth-child(2) { flex-basis: calc(100% - 3.5rem); }
   .home-setup > ul .home-act { max-width: calc(100% - 3rem); margin-inline-start: 2.875rem; }
 }
+/* A phone with letters of twice the size: a long word has no room beside the icon and the arrow */
+@media (max-width: 16rem) {
+  .home-product-intro { grid-template-columns: minmax(0, 1fr); }
+  .home-product-arrow { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .home-product { transition: none; }
 }

@@ -205,11 +205,13 @@
     }
   }
   .switch-thumb,
+  [data-push-switch] > span,
   [role="switch"] span:empty {
     forced-color-adjust: none;
     background-color: ButtonText;
   }
   .switch-thumb[data-state="checked"],
+  [data-push-switch][aria-checked="true"] > span,
   [role="switch"][aria-checked="true"] span:empty {
     background-color: HighlightText;
   }

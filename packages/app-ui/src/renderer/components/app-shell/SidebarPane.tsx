@@ -83,6 +83,22 @@ const NAV_ROW_CLASS =
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
   "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
 
+/**
+ * The keys of an entry, shown under the pointer and with the focus. The name comes first: where the two do not fit beside each
+ * other (larger letters, a narrow sidebar), the keys fall into a second line that is out of sight.
+ */
+function RowKeys({ hotkey }: { hotkey?: string | null }) {
+  return (
+    <span className="-ms-2.5 flex h-full min-w-0 flex-1 flex-wrap justify-end overflow-hidden">
+      <span aria-hidden="true" className="h-full" />
+      <HotkeyKeycaps
+        hotkey={hotkey}
+        className="ms-2.5 self-center opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
+      />
+    </span>
+  )
+}
+
 export function SidebarPane({
   paneRef,
   side,
@@ -150,11 +166,8 @@ export function SidebarPane({
                 className={cn(NAV_ROW_CLASS, collapsed && "justify-center px-0")}
               >
                 <PlusGlyph />
-                <span className={collapsed ? "sr-only" : "flex-1 min-w-0 truncate text-left"}>{newSessionLabel}</span>
-                {!collapsed && <HotkeyKeycaps
-                  hotkey={newSessionHotkey}
-                  className="opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
-                />}
+                <span className={collapsed ? "sr-only" : "min-w-0 truncate text-left"}>{newSessionLabel}</span>
+                {!collapsed && <RowKeys hotkey={newSessionHotkey} />}
               </button>
             </ContextMenuTrigger>
             <StyledContextMenuContent>
@@ -198,13 +211,7 @@ export function SidebarPane({
                   <span aria-hidden="true">{row.count > 99 ? '99+' : row.count}</span><span className="sr-only">{row.countLabel}</span>
                 </span>
               )}
-              {!collapsed && <span className="flex-1" />}
-              {!collapsed && row.hotkey && (
-                <HotkeyKeycaps
-                  hotkey={row.hotkey}
-                  className="opacity-0 transition-opacity duration-micro group-hover:opacity-100 group-hover:duration-instant group-focus-visible:opacity-100"
-                />
-              )}
+              {!collapsed && <RowKeys hotkey={row.hotkey} />}
             </button>
           ))}
         </nav>

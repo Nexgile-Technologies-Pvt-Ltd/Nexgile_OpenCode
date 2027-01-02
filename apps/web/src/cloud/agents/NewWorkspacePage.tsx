@@ -84,7 +84,7 @@ const FIELD_SIZE = 'min-h-11 w-full rounded-[0.625rem] [&:not([aria-invalid=true
 function StepHeading({ id, title, icon: Icon }: { id: string; title: string; icon: LucideIcon }) {
   return (
     <h2 id={id} className="flex items-center gap-3 text-lg font-semibold tracking-tight">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent" aria-hidden="true">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent max-[16rem]:hidden" aria-hidden="true">
         <Icon className="size-[18px]" />
       </span>
       <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>

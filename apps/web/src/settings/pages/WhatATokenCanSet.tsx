@@ -45,7 +45,7 @@ export function CanSetTable({ catalogue, personal }: { catalogue: SettingsCatalo
   const { not } = catalogue
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="min-w-0 overflow-x-auto">
+      <div className="relative min-w-0 overflow-x-auto">
         <table className="w-full text-label" data-can-set="">
           <caption className="sr-only">{t('web.settings.apiTokens.canSet.title')}</caption>
           <thead>
