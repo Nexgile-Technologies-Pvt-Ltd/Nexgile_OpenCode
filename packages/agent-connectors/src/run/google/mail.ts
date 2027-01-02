@@ -17,6 +17,7 @@ import { isByProgram } from '../automatic.ts'
 import { type CameBack, type MailReport, reportedOf, reportIn } from '../came-back.ts'
 import { inAnswer, isText, withId } from '../common.ts'
 import { DISCLOSURE } from '../disclosure.ts'
+import { isInCopy, noteInCopy } from '../in-copy.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { listed } from './common.ts'
 import { letterOf, pageOf } from '../texts/letter.ts'
@@ -77,6 +78,20 @@ function proofOf(mail: Mail, before: string | undefined): { sender: SenderIs | n
     sender: (mail.labelIds ?? []).includes('SENT') ? 'proven' : senderOf({ head: mail.payload?.headers, from, by: 'google', before }),
     answersTo: answersElsewhere(peopleIn(headOf(mail, 'Reply-To')).map((one) => one.mail), from),
   }
+}
+/**
+ * The addresses over which this mail has come into the mailbox, also another name of it. Google writes both lines when it takes the mail in: "the address that was
+ * used by the service to reach the recipient" (https://www.rfc-editor.org/rfc/rfc9228#section-4), and for whom it was handed over
+ * (https://www.rfc-editor.org/rfc/rfc5321#section-4.4).
+ */
+function ownIn({ payload }: Mail): string[] {
+  const lines = (name: string): string[] => (payload?.headers ?? []).flatMap((one) => (one.name.toLowerCase() === name ? [one.value] : []))
+  const handed = lines('received').flatMap((line) => (/\bby mx\.google\.com\b/i.test(line) ? [/\bfor <([^<>\s]+)>/i.exec(line)?.[1]] : []))
+  return [...lines('delivered-to').flatMap((line) => peopleIn(line).map((one) => one.mail)), ...handed].filter(isText)
+}
+const copyOf = (mail: Mail): { inCopy: boolean | null } => {
+  const [from, to, cc] = ['From', 'To', 'Cc'].map((name) => peopleIn(headOf(mail, name)).map((one) => one.mail)) as [string[], string[], string[]]
+  return { inCopy: isInCopy({ from: from[0] ?? '', to, cc }, ownIn(mail)) }
 }
 /** The names are asked for only when a label of the person is among them. */
 async function namesFor(parts: Asks, mails: readonly Mail[]): Promise<Map<string, string>> {
@@ -157,7 +172,7 @@ function saidIn(says: Pick<Says, 'parts'>, { note }: Pick<FunctionParts, 'note'>
   return { text: text.slice(0, most).toWellFormed() }
 }
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
-interface Says { sender: boolean; parts: boolean }
+interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean }
 
 const readMail = (says: Says & { pictures: boolean }): AppFunction => async (parts) => {
   const mail = (await got(parts, '/users/me/messages/{mail}', { values: { mail: parts.input.mail! }, query: { format: 'full' } })) as unknown as Mail
@@ -165,8 +180,10 @@ const readMail = (says: Says & { pictures: boolean }): AppFunction => async (par
   const said = await withAll({ parts, all, pictures: says.pictures ? pictures : null, most: MOST_SENT * 2, isNamed: says.pictures }, (note) => saidIn(says, { note }, mail, written))
   const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
+  const copy = says.copy && copyOf(mail)
+  if (copy) noteInCopy(parts, copy)
   noteOlder(parts, [said])
-  return { ...shown(mail, await namesFor(parts, [mail])), ...proof, ...said }
+  return { ...shown(mail, await namesFor(parts, [mail])), ...proof, ...copy, ...said }
 }
 
 const readConversation = (says: Says): AppFunction => async (parts) => {
@@ -371,7 +388,7 @@ const relabel = (add: boolean): AppFunction => async (parts) => {
 // ── A new mail ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Only the numbers when there are more than fit: then a shorter time is asked about. */
-const mailsSince = (says: Pick<Says, 'parts'>): AppFunction => async (parts) => {
+const mailsSince = (says: Pick<Says, 'parts' | 'copy'>): AppFunction => async (parts) => {
   const [since, until] = [timeIn(parts.run.since, 'since'), timeIn(parts.run.until, 'until')]
   const labels = await labelsNamed(parts, [isText(parts.input.label) ? parts.input.label : 'INBOX'])
   const { all } = await numbersOf(parts, `after:${seconds(since)} before:${seconds(until + 1000)}`, labels, parts.limit + 1)
@@ -381,16 +398,16 @@ const mailsSince = (says: Pick<Says, 'parts'>): AppFunction => async (parts) => 
     if ((mail.labelIds ?? []).includes('DRAFT')) return false
     const proof = proofOf(mail, parts.settings.mail_checked_by)
     proofs.set(mail.id, proof)
-    return parts.input.onlyProven !== true || proof.sender === 'proven'
+    return (parts.input.onlyProven !== true || proof.sender === 'proven') && (parts.input.onlyToUs !== true || copyOf(mail).inCopy !== true)
   })
   const names = await namesFor(parts, mails)
   const quiet = { ...parts, note: () => undefined }
-  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), ...proofs.get(mail.id), isAutomatic: isByProgram((name) => headOf(mail, name)), ...saidIn(says, quiet, mail, (await contentOf(quiet, mail)).written, MOST_CAME), files: filesIn(mail).map(nameOf) }), 1) }
+  return { mails: await each(mails, async (mail) => ({ ...shown(mail, names), ...proofs.get(mail.id), ...(says.copy && copyOf(mail)), isAutomatic: isByProgram((name) => headOf(mail, name)), ...saidIn(says, quiet, mail, (await contentOf(quiet, mail)).written, MOST_CAME), files: filesIn(mail).map(nameOf) }), 1) }
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }),
+  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }), 'read-mail-to-whom': readMail({ sender: true, parts: true, pictures: true, copy: true }),
   'read-conversation': readConversation({ sender: false, parts: false }), 'read-conversation-and-sender': readConversation({ sender: true, parts: false }), 'read-conversation-in-parts': readConversation({ sender: true, parts: true }),
   'draft-mail': draftMail, drafted, 'delete-draft': deleteDraft, 'send-mail': sendMail(false), 'answer-mail': sendMail(true),
-  'find-labels': findLabels, 'add-labels': relabel(true), 'take-labels-off': relabel(false), 'mail-came': mailsSince({ parts: false }), 'mail-came-in-parts': mailsSince({ parts: true }),
+  'find-labels': findLabels, 'add-labels': relabel(true), 'take-labels-off': relabel(false), 'mail-came': mailsSince({ parts: false }), 'mail-came-in-parts': mailsSince({ parts: true }), 'mail-came-to-whom': mailsSince({ parts: true, copy: true }),
 }

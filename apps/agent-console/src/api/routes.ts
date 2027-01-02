@@ -33365,6 +33365,7 @@ export interface ApiRoutes {
         countsAt: string | null
         isFarAbove: boolean
         mailSender: "not_proven" | "failed" | null
+        mailInCopy: boolean
         hasCameAgain: boolean
         run: string
         caseKey: string
@@ -33793,6 +33794,7 @@ export interface ApiRoutes {
         since: string
       }>
       mailSender: "not_proven" | "failed" | null
+      mailInCopy: boolean
       notNow: {
         until: string
         because: "early" | "late" | "day" | "holiday"
@@ -34773,6 +34775,7 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        mailInCopy: boolean
         notNow: {
           until: string
           because: "early" | "late" | "day" | "holiday"
@@ -35618,6 +35621,7 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        mailInCopy: boolean
         notNow: {
           until: string
           because: "early" | "late" | "day" | "holiday"
@@ -36465,6 +36469,7 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        mailInCopy: boolean
         notNow: {
           until: string
           because: "early" | "late" | "day" | "holiday"
@@ -37310,6 +37315,7 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        mailInCopy: boolean
         notNow: {
           until: string
           because: "early" | "late" | "day" | "holiday"

@@ -313,6 +313,8 @@ The decision keeps what stood there. [When somebody else has answered the custom
 
 Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
 
+A mail can also be written to somebody else, with this mailbox only in its copy. When such a mail began the run, the page, the list and the cards say that too: what it asks for may be done already, or is for its receiver to do. [An email is written to somebody else, and we stand in the copy](only-in-copy.md).
+
 ## It goes to an address that the agent has read nowhere, or to people who do not know each other
 
 An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.

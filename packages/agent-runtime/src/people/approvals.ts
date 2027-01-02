@@ -103,11 +103,12 @@ export class PostgresApprovals implements Approvals {
       const above = run.isTry || isOver || isUndoKey(request.requestKey) ? [] : await farAbove(tx, { runId, ...asks, ...sizes, at: now })
       // who takes something back needs no email for it
       const mailSender = isOver || isUndoKey(request.requestKey) ? null : await senderDoubtOf(tx, runId)
+      const mailInCopy = !isOver && !isUndoKey(request.requestKey) && run.mailInCopy
       await addApproval(
         tx,
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, title: request.title,
-          ...asks, ...sizes, farAbove: above, mailSender, request: kept, standIn,
+          ...asks, ...sizes, farAbove: above, mailSender, mailInCopy, request: kept, standIn,
           peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, neverBy: run.isTry ? [] : await keptOutBy(tx, never), retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null, clock,
         },
@@ -195,7 +196,7 @@ export class PostgresApprovals implements Approvals {
       if (wrongTime) return wrongTime
       const person = request.named ? await personIn(tx, input.person) : null
       const isAboutThem = person !== null && isNamedIn(request, person)
-      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender, isAboutThem, cameLater, goesAt ?? now)
+      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender, isAboutThem, cameLater, goesAt ?? now, row.mailInCopy)
       const turn = turnOf(said, input.person)
       const word = `${input.person}${turn === 0 ? '' : `:${turn}`}`
       await addDecision(tx, {

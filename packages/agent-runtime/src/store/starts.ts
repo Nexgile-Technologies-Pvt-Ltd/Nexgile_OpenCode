@@ -207,6 +207,8 @@ export interface StartToGive {
   createdAt: Date
   /** As in `NewStart`. */
   happenedAt: Date | null
+  /** As in `NewRun`. */
+  mailInCopy: boolean
   passOn: Record<string, string> | null
   connections: RunConnections | null
   repeats: RepeatOf | null
@@ -232,7 +234,7 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
   const { before, limit, without = [] } = 'before' in which ? which : { before: null, limit: null }
   const rows = await sqlOf(tx)<Raw>`
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
-      r.created_at as "createdAt", s.happened_at as "happenedAt", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.connections::text as connections, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
+      r.created_at as "createdAt", s.happened_at as "happenedAt", r.mail_in_copy as "mailInCopy", r.input::text as input, r.input_digest, r.input_size, r.passed_on::text as passed_on, r.connections::text as connections, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
       and (${without.length === 0} or r.workflow <> all(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb))))

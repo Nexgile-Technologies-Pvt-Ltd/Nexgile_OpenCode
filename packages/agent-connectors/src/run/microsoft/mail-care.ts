@@ -13,7 +13,7 @@ import { filesAt } from '../mail-files.ts'
 import type { Show } from '../shown.ts'
 import { wholeText } from '../texts/mail.ts'
 import { boxOf, listed, quoted, timeOf } from './common.ts'
-import { attachedTo, type Box, contentOf, type Folder, folderNamed, foldersOf, type Mail, mailsOf, MB, MOST_PAGE, moveMail, OF_OUTLOOK, sameName, sendMail, SHOWN, shown, type Somebody } from './mail.ts'
+import { attachedTo, type Box, contentOf, type Folder, folderNamed, foldersOf, type Mail, mailsOf, MB, MOST_PAGE, moveMail, OF_OUTLOOK, ownAddresses, sameName, sendMail, SHOWN, shown, type Somebody } from './mail.ts'
 
 const BIN = 'deleteditems'
 
@@ -43,10 +43,6 @@ async function allOf(parts: Asks, box: Box, input: JsonObject): Promise<string[]
   const names = new Map([...mailsOf(answers), ...mailsOf(toRecipients), ...mailsOf(ccRecipients)].map((one) => [one.toLowerCase(), one]))
   for (const one of own) names.delete(one.toLowerCase())
   return [...names.values()]
-}
-async function ownAddresses(parts: Asks): Promise<string[]> {
-  const { mail, userPrincipalName, proxyAddresses } = await got(parts, '/me', { query: { $select: 'mail,userPrincipalName,proxyAddresses' } }) as JsonObject
-  return [mail, userPrincipalName, ...textsIn(proxyAddresses).map((one) => one.replace(/^smtp:/i, ''))].filter(isText)
 }
 /** To whom it goes stands in the input, so that the limits of the area and whoever says yes see each address. Here nobody is forgotten. */
 const answerAll: AppFunction = async (parts) => {

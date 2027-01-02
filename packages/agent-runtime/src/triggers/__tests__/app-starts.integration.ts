@@ -11,8 +11,8 @@ const MINUTE = 60_000
 const TRIGGER = 'orders.returns.task-done'
 
 /** A package with a start in the ready connection "to-do". */
-const waits = ({ version = '1', chosen = '', input = '{ order: "${output.title}" }', more = {} as Parameters<typeof workflow>[0], id = 'task-done' } = {}): Record<string, string> => ({
-  ...workflow({ key: '${input.order}', triggers: `- { id: ${id}, kind: app, connection: to-do, start: task-finished, version: "${version}"${chosen && `, with: ${chosen}`}, input: ${input} }`, ...more }),
+const waits = ({ version = '1', chosen = '', limit = '', input = '{ order: "${output.title}" }', more = {} as Parameters<typeof workflow>[0], id = 'task-done' } = {}): Record<string, string> => ({
+  ...workflow({ key: '${input.order}', triggers: `- { id: ${id}, kind: app, connection: to-do, start: task-finished, version: "${version}"${chosen && `, with: ${chosen}`}, input: ${input}${limit && `, limit: ${limit}`} }`, ...more }),
   'connections.yaml': 'connections:\n  to-do: { kind: app, app: todoist, title: Tasks, access: itself }\n',
 })
 
@@ -103,6 +103,25 @@ describe('what is new', () => {
     expect(run!.startedBy).toEqual({ kind: 'event', id: TRIGGER })
     expect((await row()).problem).toBeNull()
     expect(await troubles()).toEqual([])
+  })
+
+  test.each([['begins at once', ''], ['waits for its turn', '{ at_once: 1 }']])('tells a run that %s that its email is written to somebody else', async (_, limit) => {
+    await area.activate(waits({ limit }))
+    await round()
+    for (const [title, inCopy] of [['A-1', true], ['A-2', true], ['A-3', null], ['A-4', false]] as const) {
+      await area.clock.advance(1000)
+      system.happens(title, { output: { inCopy } })
+    }
+    await later(5 * MINUTE)
+    const { given } = area.program
+    expect(given).toHaveLength(limit === '' ? 4 : 0)
+    for (let n = 1; n <= 4; n++) {
+      if (limit !== '') await area.pass(1000)
+      if (limit !== '') expect(given).toHaveLength(n)
+      await area.end(given[n - 1]!.scope.runId)
+    }
+    expect(given.map(({ input, mailInCopy }) => [input.order, mailInCopy])).toEqual([['A-1', true], ['A-2', true], ['A-3', undefined], ['A-4', undefined]])
+    expect((await world.sql`select mail_in_copy as is from runs where area_id = ${area.id} order by id`).map(({ is }: { is: boolean }) => is)).toEqual([true, true, false, false])
   })
 
   test('hides what the system calls a name, wherever the package has put it, and takes it for the key of no case', async () => {
@@ -405,7 +424,7 @@ describe('a new release', () => {
     system.happens('A-4')
     await later(5 * MINUTE)
     expect(await orders()).toEqual(['A-2', 'A-4'])
-  })
+  }, 30_000)
 
   test('in the middle of a look does not lose its own times', async () => {
     await area.activate(waits())

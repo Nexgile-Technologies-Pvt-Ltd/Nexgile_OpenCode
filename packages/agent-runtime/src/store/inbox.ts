@@ -185,6 +185,8 @@ export interface NewApproval extends InboxTimes {
   farAbove?: readonly FarAbove[]
   /** An email stands behind it, and nothing proves who has sent that. */
   mailSender?: SenderDoubt | null
+  /** The email that it began with is written to somebody else, and our mailbox stands only in its copy. */
+  mailInCopy?: boolean
 }
 
 /** What the record needs beside the run: read with every row, so that the clockwork does not need the request. */
@@ -235,13 +237,13 @@ function toApproval(row: RawApproval): ApprovalRow {
 }
 
 /** Two workers that ask for the same run, or ask and withdraw, go one after the other until their transaction ends. */
-export async function lockInboxOfRun(tx: AreaTx, runId: string): Promise<{ isOver: boolean; /** It tries a draft. */ isTry: boolean }> {
+export async function lockInboxOfRun(tx: AreaTx, runId: string): Promise<{ isOver: boolean; /** It tries a draft. */ isTry: boolean; /** `NewApproval.mailInCopy` */ mailInCopy: boolean }> {
   const sql = sqlOf(tx)
   await sql`select pg_advisory_xact_lock(hashtextextended(${`inbox:${tx.area}:${runId}`}, 0))`
   // read after the lock: a cancel that was first is seen, one that comes later finds what is asked now
-  const [run] = await sql<{ state: RunState; isTry: boolean }>`
-    select r.state, c.is_try as "isTry" from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`
-  return { isOver: run !== undefined && (FINAL_RUN_STATES as readonly RunState[]).includes(run.state), isTry: run?.isTry ?? false }
+  const [run] = await sql<{ state: RunState; isTry: boolean; mailInCopy: boolean }>`
+    select r.state, c.is_try as "isTry", r.mail_in_copy as "mailInCopy" from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`
+  return { isOver: run !== undefined && (FINAL_RUN_STATES as readonly RunState[]).includes(run.state), isTry: run?.isTry ?? false, mailInCopy: run?.mailInCopy ?? false }
 }
 
 /** Null for nobody: nearly every request keeps nobody out, and the lists need not look. */
@@ -252,12 +254,12 @@ export async function addApproval(tx: AreaTx, a: NewApproval, ended?: { state: '
   const request = toColumns(a.request, `runs/${a.runId}`)
   await sqlOf(tx)`
     insert into approvals (area_id, id, run_id, request_key, digest, rule, title, effect, amount, currency, request, request_digest, request_size, role, stand_in_role,
-      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, clock, people, records, far_above, mail_sender, never_by)
+      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason, clock, people, records, far_above, mail_sender, mail_in_copy, never_by)
     values (${tx.area}, ${a.id}, ${a.runId}, ${a.requestKey}, ${a.digest}, ${oneText(a.rule)}, ${oneText(a.title)}, ${a.effect}, ${a.amount?.value ?? null}, ${a.amount?.currency ?? null},
       ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${a.role}, ${a.standIn},
       array(select jsonb_array_elements_text(${JSON.stringify(a.notBy)}::text::jsonb)), ${a.ownAllowed}, array(select jsonb_array_elements_text(${JSON.stringify(a.wantedBy)}::text::jsonb)),
       ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null}, ${a.clock ?? null},
-      ${a.people ?? null}, ${a.records ?? null}, ${a.farAbove?.length ? JSON.stringify(a.farAbove) : null}::text::jsonb, ${a.mailSender ?? null}, ${keptOut(tx, a.neverBy)})`
+      ${a.people ?? null}, ${a.records ?? null}, ${a.farAbove?.length ? JSON.stringify(a.farAbove) : null}::text::jsonb, ${a.mailSender ?? null}, ${a.mailInCopy ?? false}, ${keptOut(tx, a.neverBy)})`
   await tellOfRun(tx, a.runId)
 }
 
@@ -269,7 +271,7 @@ async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<Ap
       a.own_allowed as "ownAllowed", a.wanted_by as "wantedBy", a.retries, a.people_needed as "peopleNeeded", a.state, a.created_at as "askedAt", a.remind_at as "remindAt",
       a.due_at as "deadlineAt", a.remind_stand_in_at as "remindStandInAt", a.ends_at as "endsAt", a.last_step as "lastStep", a.stand_in_asked_at as "standInAskedAt",
       a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue", a.goes_at as "goesAt", a.counts_at as "countsAt", a.clock, a.passed_on as "passedOn",
-      a.people, a.records, a.far_above::text as "farAbove", a.mail_sender as "mailSender", a.never_by as "neverBy"
+      a.people, a.records, a.far_above::text as "farAbove", a.mail_sender as "mailSender", a.mail_in_copy as "mailInCopy", a.never_by as "neverBy"
     from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join releases rel on rel.area_id = r.area_id and rel.id = r.release_id
     where a.area_id = ${tx.area} and a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))
     order by a.created_at desc, a.id desc`
@@ -892,6 +894,8 @@ export interface InboxEntry {
   isFarAbove: boolean
   /** An email stands behind it, and nothing proves who has sent that. */
   mailSender: SenderDoubt | null
+  /** The email that it began with is written to somebody else, and our mailbox stands only in its copy. */
+  mailInCopy: boolean
   /** Something else came for the case since its run began. */
   hasCameAgain: boolean
 }
@@ -953,7 +957,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       ${until} as until, ${orderedBy} as "orderedBy", ${wantedColumns}, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked",
       ${q.personId} = any(wanted_by) or (own_allowed is null and ${q.personId} = any(not_by)) as "isOwn",
       coalesce((select true from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes' and ${isLastWord(part)} limit 1), false) as "hasSaidYes", goes_at as "goesAt", counts_at as "countsAt",
-      far_above is not null as "isFarAbove", mail_sender as "mailSender", ${hasCame(part`a.run_id`)} as "hasCameAgain"
+      far_above is not null as "isFarAbove", mail_sender as "mailSender", mail_in_copy as "mailInCopy", ${hasCame(part`a.run_id`)} as "hasCameAgain"
     from approvals a left join wanted w on w.run_id = a.run_id
     where area_id = ${tx.area} and state = 'open' and (goes_at is not null or counts_at is not null) = ${q.goesOut === true}
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
@@ -964,7 +968,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
     order by "orderedBy", id collate "C" limit ${limit}`
   const questions = q.goesOut || (q.kinds !== undefined && !q.kinds.includes('question')) ? [] : await sql<RawEntry>`
     ${wanted} select 'question' as kind, id, title, q.run_id as "runId", role, stand_in_role as "standIn", null as effect, null as amount, null as currency, created_at as "askedAt",
-      ${questionUntil} as until, ${questionBy} as "orderedBy", ${wantedColumns}, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes", null::timestamptz as "goesAt", null::timestamptz as "countsAt", false as "isFarAbove", null as "mailSender", ${hasCame(part`q.run_id`)} as "hasCameAgain"
+      ${questionUntil} as until, ${questionBy} as "orderedBy", ${wantedColumns}, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes", null::timestamptz as "goesAt", null::timestamptz as "countsAt", false as "isFarAbove", null as "mailSender", false as "mailInCopy", ${hasCame(part`q.run_id`)} as "hasCameAgain"
     from questions q left join wanted w on w.run_id = q.run_id
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)

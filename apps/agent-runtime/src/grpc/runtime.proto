@@ -869,6 +869,7 @@ message Inbox {
     bool has_came_again = 20;
     optional string counts_at = 21;
     WantedDay wanted = 22;
+    bool mail_in_copy = 23;
 
     message Amount {
       string value = 1;
@@ -1345,6 +1346,7 @@ message Approval {
   SpeaksFor speaks_for = 92;
   repeated KeepsOtherwise keeps_otherwise = 93;
   Appointment appointment = 94;
+  bool mail_in_copy = 95;
 
   message InputFields {
     map<string, string> titles = 1;

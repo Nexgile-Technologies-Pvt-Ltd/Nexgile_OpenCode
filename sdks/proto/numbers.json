@@ -542,7 +542,8 @@
       "mail_sender": [19,"string"],
       "has_came_again": [20,"bool"],
       "counts_at": [21,"string"],
-      "wanted": [22,".WantedDay"]
+      "wanted": [22,".WantedDay"],
+      "mail_in_copy": [23,"bool"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -872,7 +873,8 @@
       "died": [91,"list .Approval.Died"],
       "speaks_for": [92,".Approval.SpeaksFor"],
       "keeps_otherwise": [93,"list .Approval.KeepsOtherwise"],
-      "appointment": [94,".Approval.Appointment"]
+      "appointment": [94,".Approval.Appointment"],
+      "mail_in_copy": [95,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],

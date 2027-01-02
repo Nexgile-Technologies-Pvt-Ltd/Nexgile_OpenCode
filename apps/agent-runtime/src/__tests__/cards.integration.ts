@@ -247,6 +247,15 @@ describe('what stands on a card', () => {
     expect((await cardOf()).saw).not.toContain('email')
   })
 
+  test('whoever is asked reads on the card, and in what is kept with the yes, that the email behind it is written to somebody else', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const cardOf = async (mailInCopy: boolean, language: 'en' | 'de' = 'en') => open(await look(mia, await askApproval(program, { run: await openRun(program, { mailInCopy }), role }), { language }))
+    expect((await cardOf(true)).card.notes).toContain('The email behind this is written to somebody else, and this mailbox stands only in its copy. Ask whether they do it already.')
+    expect((await cardOf(true, 'de')).saw).toContain('Die E-Mail dahinter ist an jemand anderen gerichtet, und dieses Postfach steht nur in Kopie.')
+    expect((await cardOf(false)).saw).not.toContain('email')
+  })
+
   test('whoever is asked reads on the card, and in what is kept with the yes, what came later for the case and says something else', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

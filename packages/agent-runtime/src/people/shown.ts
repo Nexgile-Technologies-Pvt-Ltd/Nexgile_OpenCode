@@ -296,13 +296,14 @@ function movedLines({ words, timeZone, askedFor }: NonNullable<ApprovalRequest['
 }
 const WEEK_OR_MONTH: Partial<Record<MovingWord['says'], string>> = { week: 'the week from ', month: 'the month from ' }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null, goesOut: Date | null = null): string {
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false, news: News | null = null, goesOut: Date | null = null, mailInCopy = false): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
   for (const { what, before, highest, half, since } of farAbove) {
     lines.push(`${FAR_WORDS[what]} the ${before} before it that got a yes since ${since}: ${what === 'currency' ? line(highest) : `the highest was ${highest}, and half were not above ${half}`}`)
   }
   if (mailSender !== null) lines.push(SENDER_WORDS[mailSender])
+  if (mailInCopy) lines.push('The email behind this is written to somebody else. Our mailbox stands only in its copy.')
   if (news !== null) lines.push(...newsLines(news))
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)

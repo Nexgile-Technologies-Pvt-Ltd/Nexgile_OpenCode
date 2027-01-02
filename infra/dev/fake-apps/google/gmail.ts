@@ -100,6 +100,9 @@ function checked(from: string, proof: Proof): Header {
     : `spf=fail (google.com: domain of ${from} does not designate 203.0.113.9 as permitted sender) smtp.mailfrom=${from}; dmarc=fail (p=REJECT sp=REJECT dis=NONE) header.from=${domain}`
   return { name: 'Authentication-Results', value: `mx.google.com; ${said}` }
 }
+/** What Google writes above that when it puts the mail into a mailbox: into which one, and for which address it came (https://www.rfc-editor.org/rfc/rfc9228). */
+const takenIn = (mailbox: string, address: string, raw: Buffer): Buffer =>
+  Buffer.concat([Buffer.from(`Delivered-To: ${mailbox}\r\nReceived: from mail.example.test (mail.example.test. [192.0.2.10]) by mx.google.com with ESMTPS id ${randomBytes(8).toString('hex')} for <${address}> (version=TLS1_3)\r\n`, 'latin1'), raw])
 /** Without `Re:` and `Fwd:`: "The Subject headers must match." */
 const subjectOf = (mail: Part) => (headerOf(mail, 'Subject') ?? '').replace(/^\s*((re|aw|fwd?|wg)\s*:\s*)+/i, '').trim().toLowerCase()
 const idsIn = (text: string | undefined): string[] => text?.match(/<[^<>\s]+>/g) ?? []
@@ -342,18 +345,20 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     const by = checked(from.mail, 'good')
     const open = Buffer.from(`${by.name}: ${by.value}\r\n` + text.slice(0, cut).replace(/(^|\r\n)bcc:.*(\r\n[ \t].*)*/gi, '') + text.slice(cut), 'latin1')
     const about = { at: around.now().toISOString(), from: from.mail, subject: headerOf(read, 'Subject') ?? '', text: bodyText(read), message_id: headerOf(read, 'Message-ID') ?? '', files: everyPart(read).filter(isFile).map(p => p.filename) }
-    const mails = [...new Set(to.flatMap(t => {
+    const ways = to.flatMap(t => {
       const account = accountOf(t.mail)
-      return account?.kind === 'group' ? account.members : [t.mail.toLowerCase()]
-    }))]
+      return (account?.kind === 'group' ? account.members : [t.mail.toLowerCase()]).map(mail => [mail, t.mail] as const)
+    })
+    const mails = [...new Set(ways.map(([mail]) => mail))]
     const away = mails.filter(m => !ofCompany(m))
     if (away.length > 0) outside.push({ ...about, to: away })
     for (const mail of mails) {
       const account = accountOf(mail)
       if (ofCompany(mail) && account && ['person', 'mailbox'].includes(account.kind) && identity.isThere(account)) {
         const box = boxOf(account)
-        const spread = readMail(open)
-        put(box, open, spread, threadFor(box, spread) ?? id16(), ['UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'INBOX'])
+        const came = takenIn(account.mail, ways.find(([one]) => one === mail)![1], open)
+        const spread = readMail(came)
+        put(box, came, spread, threadFor(box, spread) ?? id16(), ['UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'INBOX'])
         continue
       }
       const why = ofCompany(mail) ? 'nobody' : undeliveredAt(mail)
@@ -373,8 +378,9 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     })
     const account = accountOf(to)
     for (const box of account?.kind === 'group' ? account.members.map(m => boxOf(accountOf(m)!)) : account && ['person', 'mailbox'].includes(account.kind) ? [boxOf(account)] : []) {
-      const read = readMail(raw)
-      put(box, raw, read, threadFor(box, read) ?? id16(), ['UNREAD', 'CATEGORY_PERSONAL', 'INBOX'])
+      const came = takenIn(box.account.mail, to, raw)
+      const read = readMail(came)
+      put(box, came, read, threadFor(box, read) ?? id16(), ['UNREAD', 'CATEGORY_PERSONAL', 'INBOX'])
     }
   }
 
@@ -691,9 +697,9 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     },
     commands: {
       mail: {
-        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"?, "cid"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" | "none" | "bad", "sealed"?: "signed" | "encrypted" }: a mail arrives',
+        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "written_to"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"?, "cid"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" | "none" | "bad", "sealed"?: "signed" | "encrypted" }: a mail arrives',
         run(input) {
-          onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'cc', 'files', 'answers', 'spam', 'headers', 'proof', 'sealed')
+          onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'written_to', 'cc', 'files', 'answers', 'spam', 'headers', 'proof', 'sealed')
           if (input.proof !== undefined && !['good', 'none', 'bad'].includes(String(input.proof))) throw new BadCommand('proof is good, none or bad')
           const target = accountIn(input.to)
           const sender = typeof input.from === 'string' && input.from.includes('@') && !accountOf(input.from) ? { name: '', mail: input.from } : accountIn(input.from ?? 'otto')
@@ -705,7 +711,7 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
           const id = before ? (headerOf(before.read, 'Message-ID') ?? '') : ''
           const headers: Header[] = [
             checked(sender.mail, (input.proof ?? 'good') as Proof),
-            { name: 'From', value: sender.name ? `"${sender.name}" <${sender.mail}>` : sender.mail }, { name: 'To', value: target.name ? `"${target.name}" <${target.mail}>` : target.mail }, ...(input.cc === undefined ? [] : [{ name: 'Cc', value: textIn(input, 'cc') }]),
+            { name: 'From', value: sender.name ? `"${sender.name}" <${sender.mail}>` : sender.mail }, { name: 'To', value: input.written_to !== undefined ? textIn(input, 'written_to') : target.name ? `"${target.name}" <${target.mail}>` : target.mail }, ...(input.cc === undefined ? [] : [{ name: 'Cc', value: textIn(input, 'cc') }]),
             { name: 'Subject', value: textIn(input, 'subject', before ? `Re: ${(headerOf(before.read, 'Subject') ?? '').replace(/^re:\s*/i, '')}` : 'Invoice 4711') }, { name: 'Date', value: around.now().toUTCString().replace('GMT', '+0000') }, { name: 'Message-ID', value: `<${randomBytes(12).toString('hex')}@${sender.mail.split('@')[1]}>` },
             ...(before ? [{ name: 'In-Reply-To', value: id }, { name: 'References', value: [headerOf(before.read, 'References'), id].filter(Boolean).join(' ') }] : []),
             ...(input.headers === undefined ? [] : Object.entries(input.headers as object).map(([name, value]) => ({ name, value: String(value) }))),
@@ -723,8 +729,9 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
             })
           }
           const made = boxes.map(box => {
-            const read = readMail(raw)
-            const mail = put(box, raw, read, before?.thread ?? threadFor(box, read) ?? id16(), input.spam === true ? ['UNREAD', 'SPAM'] : ['UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'INBOX'])
+            const came = takenIn(box.account.mail, target.mail, raw)
+            const read = readMail(came)
+            const mail = put(box, came, read, before?.thread ?? threadFor(box, read) ?? id16(), input.spam === true ? ['UNREAD', 'SPAM'] : ['UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'INBOX'])
             return { mailbox: box.account.mail, id: mail.id, threadId: mail.thread, message_id: headerOf(read, 'Message-ID') }
           })
           return target.kind === 'group' ? { mails: made } : made[0]

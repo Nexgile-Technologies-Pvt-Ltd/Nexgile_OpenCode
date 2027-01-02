@@ -243,6 +243,8 @@ triggers:
 
 **`sender`** says whether the mail really comes from the address in `from`: `proven`, `not_proven` or `failed`. Anybody can write any address into a mail, so look at it before something is given to this person or changed for them. With `onlyProven: true` only mails of proven senders start a run. `answersTo` has the addresses that want the answer, when they are others. Both are there since version `"3"` of the start, and since version `"2"` of `read-mail` and `read-conversation`. [An email says that it comes from Anna. Does it?](who-sent-it.md) has all of it.
 
+**`inCopy`** says that the mail is written to somebody else and this mailbox stands only in its copy. What it asks for is then theirs to do, and an agent hears that. With `onlyToUs: true` such a mail starts no run. It is there since version `"5"` of the start and of `read-mail`. [An email is written to somebody else, and we stand in the copy](only-in-copy.md) has all of it.
+
 **`text` and `older`.** `text` is what the sender has written now, as a person sees it who opens the mail: [the page comes first](old-mails.md#the-page-comes-first), and what it hides is left out. The old mails below an answer stand in `older`, so a workflow that looks for a word, and an agent that looks for an amount, does not find the one of last month. The sender can have changed them. It is so since version `"4"` of the start, and since version `"3"` of `read-mail` and `read-conversation`. [Below the answer stands the old mail](old-mails.md) has all of it.
 
 What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.

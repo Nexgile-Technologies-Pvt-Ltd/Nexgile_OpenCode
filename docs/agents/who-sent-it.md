@@ -22,6 +22,8 @@ When a run was begun by such a mail or has read one, everybody who is asked for 
 
 It is a help for whoever reads, and no limit. What must never happen because of such a mail belongs into the package.
 
+Whether the mail is written to you at all is another question: [An email is written to somebody else, and we stand in the copy](only-in-copy.md).
+
 ## In a package
 
 **Start only with proven senders.** Then all other mails stay in the mailbox and start nothing. Nobody is told about them, so use it where a person looks into the mailbox too:

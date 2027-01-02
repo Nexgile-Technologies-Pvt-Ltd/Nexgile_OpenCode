@@ -873,7 +873,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     ],
     commands: {
       mail: {
-        takes: '`{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?: [{ name, text or base64, type?, cid? }], mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address',
+        takes: '`{ to, from, subject, text? or html?, name?, written_to?, cc?, reply_to?, files?: [{ name, text or base64, type?, cid? }], mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address',
         run(input) {
           const owner = ownerIn(input.to)
           const mail = incoming(owner, input)
@@ -925,7 +925,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   }
 
   function incoming(owner: Owner, input: Input): Mail {
-    onlyFields(input, 'to', 'from', 'name', 'subject', 'text', 'html', 'cc', 'reply_to', 'files', 'mail_inside', 'answers', 'headers', 'proof', 'sealed', 'importance', 'received')
+    onlyFields(input, 'to', 'from', 'name', 'subject', 'text', 'html', 'written_to', 'cc', 'reply_to', 'files', 'mail_inside', 'answers', 'headers', 'proof', 'sealed', 'importance', 'received')
     if (input.proof !== undefined && !['good', 'none', 'bad'].includes(String(input.proof))) throw new BadCommand('proof is good, none or bad')
     const who = (value: unknown, name?: unknown): Address => {
       const person = PEOPLE.find(p => p.key === value) ?? OWNERS.find(o => o.mail === value)
@@ -943,7 +943,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
       body: html ? { contentType: 'html', content: input.html as string } : { contentType: 'text', content: textIn(input, 'text', '') },
       from,
       sender: from,
-      to: [addressOf(owner)],
+      to: input.written_to === undefined ? [addressOf(owner)] : (Array.isArray(input.written_to) ? input.written_to : [input.written_to]).map(a => who(a)),
       cc: (Array.isArray(input.cc) ? input.cc : []).map(a => who(a)),
       replyTo: input.reply_to === undefined ? [] : [who(input.reply_to)],
       attachments: filesIn(input).map(f => file(f.name, f.bytes, f.type, f.cid !== undefined, f.cid ?? null)),

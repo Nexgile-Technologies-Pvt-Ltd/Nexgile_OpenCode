@@ -188,13 +188,14 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, wanted, isTest } = entry
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, mailInCopy, hasCameAgain, wanted, isTest } = entry
   const isDecided = goesAt !== null || countsAt !== null
   const marks = [
     isGone && t('inbox.list.gone'),
     wanted !== null && t(wanted.isOver ? 'inbox.list.wanted.over' : `inbox.list.wanted.${wanted.what}`, { day: nearDayIn(language, wanted.day) }),
     hasCameAgain && t('inbox.list.came'),
     mailSender !== null && t(`inbox.list.mail.${mailSender}`),
+    mailInCopy && t('inbox.list.mail.copy'),
     isFarAbove && t('inbox.list.far'),
     isOwn && !isDecided && t('inbox.list.own'),
     hasSaidYes && t(isDecided ? 'inbox.list.yoursLater' : 'inbox.list.saidYes'),

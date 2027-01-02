@@ -78,6 +78,8 @@ const Entry = z.object({
   isFarAbove: z.boolean(),
   /** An email stands behind it, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. */
   mailSender: z.enum(SENDER_DOUBTS).nullable(),
+  /** The email that it began with is written to somebody else, and the mailbox that it came into stands only in its copy. */
+  mailInCopy: z.boolean(),
   /** Something else came for its case since the run began, such as a second letter about the same invoice. What, the approval or the question itself says. */
   hasCameAgain: z.boolean(),
   run: Id,
@@ -561,6 +563,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, hasCameAgain, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, mailInCopy, hasCameAgain, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, countsAt, isFarAbove, mailSender, mailInCopy, hasCameAgain, run: runId,
 })

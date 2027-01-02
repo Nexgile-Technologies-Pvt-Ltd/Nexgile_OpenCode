@@ -182,6 +182,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(now?.answered?.length ? [say('answered_since')] : []),
       ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
       ...(view.mailSender === null ? [] : [say(`mail_${view.mailSender}`)]),
+      ...(view.mailInCopy ? [say('mail_in_copy')] : []),
       ...(view.notNow === null ? [] : [say(`not_now_${view.notNow.because}`, { place: written(view.notNow.zone.split('/').at(-1)!.replaceAll('_', ' ')), at: writer.moment(view.notNow.until) })]),
       ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
       ...(view.putsBack === null ? [] : changedBackOnCard(view.putsBack, view.inputFields, writer)),

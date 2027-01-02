@@ -303,6 +303,12 @@ test('an approval that another program shows to the person says when nothing pro
   expect(asked('failed')[1]!.data).toMatchObject({ mailSender: 'failed' })
 })
 
+test('an approval that another program shows to the person says when the email behind it is written to somebody else', () => {
+  const [words, data] = approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Cancel the order', about: { action: 'cancel-order', effect: 'final', mailInCopy: true } })
+  expect(words!.text).toContain('Cancel the order\n\nThe email behind this is written to somebody else, and the mailbox that it came into stands only in its copy, so ask whether they do it already. This needs your yes.')
+  expect(data!.data).toMatchObject({ mailInCopy: true })
+})
+
 test('an approval for whose case something else came says it before it asks, with what is different, and that the yes has to name how many things came', () => {
   const cameAgain = { came: 2, at: '2027-01-02T09:00:00.000Z', differs: [{ path: ['amount'], before: '800.00', now: '80.00' }] }
   const [words, data] = approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Book the refund', about: { action: 'book-refund', effect: 'final', cameAgain } })

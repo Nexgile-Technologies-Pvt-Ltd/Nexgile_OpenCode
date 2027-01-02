@@ -299,6 +299,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   promised?: PromisedInWork
   /** What says that somebody was hurt, or can be, in what the agent works on, and people of the company look after it (`../danger/reports.ts`). Left out: nothing. */
   danger?: readonly Danger[]
+  /** The email that began the work is written to somebody else, and our mailbox stands only in its copy (docs/agents/only-in-copy.md). Left out: nobody says so. */
+  mailInCopy?: true
   /** The letter with which the run began says nothing but thanks (`../came-again/only-thanks.ts`). Left out: it says more, or nobody has written one. */
   onlyThanks?: true
   /** It was looked at before, and only this part of it is for the agent. */

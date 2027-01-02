@@ -49,6 +49,19 @@ describe('which mails it means', () => {
     expect((await found('1')).map((mail) => 'isAutomatic' in mail)).toEqual([false, false])
   })
 
+  test('each says whether the mailbox stands only in the copy, and such a one stays where it is when the workflow wants that', async () => {
+    await comes('To Mia', { cc: ['eddie'] })
+    await comes('To Eddie', { written_to: 'eddie', cc: ['mia'] })
+    const found = async (chosen: JsonObject = {}, version = '5'): Promise<unknown[]> => {
+      const answer = await w.connector.happened({ areaId: 'office', connection: 'desk', app: APP, start: 'mail-came', version, since: new Date(w.now().getTime() - 10 * MINUTE), until: w.now(), chosen })
+      if (!answer.ok) throw new Error(answer.message)
+      return answer.entries.map(({ output }) => [output.subject, output.inCopy]).sort()
+    }
+    expect(await found()).toEqual([['To Eddie', true], ['To Mia', false]])
+    expect(await found({ onlyToUs: true })).toEqual([['To Mia', false]])
+    expect(await found({}, '4')).toEqual([['To Eddie', undefined], ['To Mia', undefined]])
+  })
+
   test('each says whether its sender is proven and where an answer is wanted, and only those of a proven one come when the workflow wants that', async () => {
     await comes('Good')
     await comes('Open', { proof: 'none', reply_to: 'otto.northwind@mail.test' })

@@ -74,9 +74,9 @@ export const askedByRules = async ({ services: { content, ownData: desk, promise
 /** What an agent of this run works on. `key`: its place in the run. */
 export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], { sourcesRule, fitRules = null, ownData, promised, danger, onlyThanks }: AskedByRules): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
-  const { workflow: workflowId, forPerson, startedAt, happenedAt, repeats, trial } = start
+  const { workflow: workflowId, forPerson, startedAt, happenedAt, mailInCopy, repeats, trial } = start
   return services.agents.requestFor({
-    pkg, agentId, key, stepTitle: title, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt, ...(happenedAt !== undefined && { happenedAt }), ...(run.run.person && { person: run.run.person }),
+    pkg, agentId, key, stepTitle: title, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt, ...(happenedAt !== undefined && { happenedAt }), ...(mailInCopy && { mailInCopy }), ...(run.run.person && { person: run.run.person }),
     ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule, fitRules: fitRules as unknown as FitRules | null, ...(ownData && { ownData }), ...(promised && { promised }), ...(danger && { danger }), ...(onlyThanks && { onlyThanks }),
   })
 }

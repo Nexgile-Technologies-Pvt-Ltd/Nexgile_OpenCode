@@ -288,6 +288,26 @@ describe('a picture that somebody has pasted into the text', () => {
   })
 })
 
+describe('whether the mailbox stands only in the copy', () => {
+  const read = async (mail: string, version = '5', more: JsonObject = {}): Promise<any> => {
+    const { output, notes } = (await w.done('read-mail', { mail, ...more }, { operation: { app: 'microsoft-365', action: 'read-mail', version, limit: 100 } })) as any
+    return [output.inCopy, notes]
+  }
+  const NOTE = 'This mailbox stands only in the copy of this mail: it is written to somebody else, and what it asks for is theirs to do. Do only what it asks of this mailbox itself.'
+  test('stands beside who it is from, and an agent hears that the mail is written to somebody else', async () => {
+    const mails = [await mailTo({ written_to: EDDIE, cc: [MIA] }), await mailTo({ cc: [EDDIE] }), await mailTo({ written_to: [EDDIE, MIA], cc: [OTTO] }), await mailTo({ written_to: EDDIE, cc: ['everybody@customer.test'] })]
+    const seen = []
+    for (const { id } of mails) seen.push(await read(id))
+    expect(seen).toEqual([[true, [NOTE]], [false, []], [false, []], [false, []]])
+    // a release from before hears nothing of it, as when it was tested
+    expect(await read(mails[0]!.id, '4')).toEqual([undefined, []])
+  })
+  test('of a shared mailbox too', async () => {
+    const mail = await mailTo({ to: INVOICES, written_to: EDDIE, cc: [INVOICES] })
+    expect(await read(mail.id, '5', { mailbox: INVOICES })).toEqual([true, [NOTE]])
+  })
+})
+
 describe('whether the sender is proven', () => {
   const as = (version: string, action: string) => ({ operation: { app: 'microsoft-365', action, version, limit: 100 } })
   const read = async (mail: string): Promise<any> => {

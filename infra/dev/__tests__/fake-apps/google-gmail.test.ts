@@ -139,6 +139,19 @@ describe('reading', () => {
     expect(Buffer.from(payload.parts[0].body.data, 'base64url').toString()).toBe(LONG_TEXT)
     expect(Buffer.from((await get(`/messages/${id}/attachments/${payload.parts[1].body.attachmentId}`)).body.data, 'base64url').equals(big)).toBe(true)
   })
+
+  it('writes above each mail that comes in which mailbox it went into and for which address, as Google does, and a mail can be written to somebody else', async () => {
+    const { id } = await arrives({ written_to: 'Eddie <editor@acme.test>', cc: 'member@acme.test' })
+    const { body } = await get(`/messages/${id}?format=full`)
+    expect(['To', 'Cc', 'Delivered-To'].map((name) => headerIn(body, name))).toEqual(['Eddie <editor@acme.test>', 'member@acme.test', 'member@acme.test'])
+    expect(headerIn(body, 'Received')).toMatch(/ by mx\.google\.com with ESMTPS id [0-9a-f]{16} for <member@acme\.test> /)
+    // one that somebody sends to a group: it came for the address of the group
+    const sent = await post('/messages/send', { raw: letter('accounting@fabrikam.test', 'For all of you') })
+    expect(sent.status).toBe(200)
+    const eddie = await asPerson('eddie', 'gmail.modify')
+    const [{ id: came }] = (await get('/messages?q=subject:"For all of you"', eddie)).body.messages
+    expect(headerIn((await get(`/messages/${came}?format=full`, eddie)).body, 'Received')).toContain(' for <accounting@fabrikam.test> ')
+  })
 })
 
 describe('writing', () => {

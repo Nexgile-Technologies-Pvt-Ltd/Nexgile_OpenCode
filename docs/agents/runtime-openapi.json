@@ -260301,6 +260301,9 @@
                               null
                             ]
                           },
+                          "mailInCopy": {
+                            "type": "boolean"
+                          },
                           "hasCameAgain": {
                             "type": "boolean"
                           },
@@ -260342,6 +260345,7 @@
                           "countsAt",
                           "isFarAbove",
                           "mailSender",
+                          "mailInCopy",
                           "hasCameAgain",
                           "run",
                           "caseKey",
@@ -262945,6 +262949,9 @@
                         "failed",
                         null
                       ]
+                    },
+                    "mailInCopy": {
+                      "type": "boolean"
                     },
                     "notNow": {
                       "type": [
@@ -265619,6 +265626,7 @@
                     "handedOverBy",
                     "farAbove",
                     "mailSender",
+                    "mailInCopy",
                     "notNow",
                     "twoWays",
                     "cameAgain",
@@ -269157,6 +269165,9 @@
                             null
                           ]
                         },
+                        "mailInCopy": {
+                          "type": "boolean"
+                        },
                         "notNow": {
                           "type": [
                             "object",
@@ -271830,6 +271841,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "mailInCopy",
                         "notNow",
                         "twoWays",
                         "cameAgain",
@@ -274354,6 +274366,9 @@
                             null
                           ]
                         },
+                        "mailInCopy": {
+                          "type": "boolean"
+                        },
                         "notNow": {
                           "type": [
                             "object",
@@ -277027,6 +277042,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "mailInCopy",
                         "notNow",
                         "twoWays",
                         "cameAgain",
@@ -279550,6 +279566,9 @@
                             null
                           ]
                         },
+                        "mailInCopy": {
+                          "type": "boolean"
+                        },
                         "notNow": {
                           "type": [
                             "object",
@@ -282223,6 +282242,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "mailInCopy",
                         "notNow",
                         "twoWays",
                         "cameAgain",
@@ -284747,6 +284767,9 @@
                             null
                           ]
                         },
+                        "mailInCopy": {
+                          "type": "boolean"
+                        },
                         "notNow": {
                           "type": [
                             "object",
@@ -287420,6 +287443,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "mailInCopy",
                         "notNow",
                         "twoWays",
                         "cameAgain",

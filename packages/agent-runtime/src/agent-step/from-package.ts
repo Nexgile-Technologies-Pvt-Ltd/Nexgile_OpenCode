@@ -127,6 +127,8 @@ export interface AgentRequestInput {
   danger?: readonly Danger[]
   /** `AgentStepRequest.onlyThanks`. Not for helpers. */
   onlyThanks?: true
+  /** `AgentStepRequest.mailInCopy`. Not for helpers. */
+  mailInCopy?: true
 }
 
 export interface AgentRequestOptions {
@@ -172,6 +174,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.ownData && { ownData: input.ownData }),
     ...(input.promised && { promised: input.promised }),
     ...(input.danger && { danger: input.danger }),
+    ...(input.mailInCopy && { mailInCopy: input.mailInCopy }),
     ...(input.onlyThanks && { onlyThanks: input.onlyThanks }),
     input: input.input,
     about,
@@ -219,7 +222,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, onlyThanks: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, onlyThanks: undefined, mailInCopy: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },

@@ -17,6 +17,7 @@ import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
+import { type Addressed, hasCopy, isInCopy, noteInCopy } from '../in-copy.ts'
 import { filesAt, type Piece, withAll } from '../mail-files.ts'
 import { letterOf } from '../texts/letter.ts'
 import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
@@ -72,6 +73,30 @@ export const PROOF = 'replyTo,internetMessageHeaders'
 export function proofOf(mail: Mail, before: string | undefined): { sender: SenderIs | null; answersTo: string[] } {
   const from = mail.from?.emailAddress?.address ?? ''
   return { sender: senderOf({ head: mail.internetMessageHeaders, from, by: 'microsoft', before }), answersTo: answersElsewhere(mailsOf(mail.replyTo), from) }
+}
+
+/** Every address of the account that is signed in. */
+export async function ownAddresses(parts: Asks): Promise<string[]> {
+  const { mail, userPrincipalName, proxyAddresses } = await got(parts, '/me', { query: { $select: 'mail,userPrincipalName,proxyAddresses' } }) as JsonObject
+  return [mail, userPrincipalName, ...textsIn(proxyAddresses).map((one) => one.replace(/^smtp:/i, ''))].filter(isText)
+}
+/** Whether this mailbox stands only in the copy of a mail. Its addresses are asked for once, and only when a mail has a copy. */
+export function copiesIn(parts: Asks & Pick<FunctionParts, 'input'>): (mail: Mail) => Promise<{ inCopy: boolean | null }> {
+  const { mailbox } = parts.input
+  const find = async (): Promise<string[] | null> => {
+    if (isText(mailbox)) return mailbox.includes('@') ? [mailbox] : null
+    try {
+      return await ownAddresses(parts)
+    } catch (error) {
+      if (refusalIn(error) === 'not_allowed') return null
+      throw error
+    }
+  }
+  let own: ReturnType<typeof find> | undefined
+  return async (mail) => {
+    const who: Addressed = { from: mail.from?.emailAddress?.address ?? '', to: mailsOf(mail.toRecipients), cc: mailsOf(mail.ccRecipients) }
+    return { inCopy: isInCopy(who, hasCopy(who) ? await (own ??= find()) : null) }
+  }
 }
 
 export function shown(mail: Mail): JsonObject {
@@ -247,7 +272,7 @@ function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string,
 /** What the sender has written now, and what stood in the mails before. */
 export const partsIn = (parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): InParts => inParts(written, mail.subject ?? '', most, parts.note, nameIn(mail))
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
-interface Says { sender: boolean; parts: boolean }
+interface Says { sender: boolean; parts: boolean; /** Whether the mailbox stands only in the copy. */ copy?: boolean }
 function saidIn(says: Says, parts: Pick<FunctionParts, 'note'>, mail: Mail, written: Written, most: number): JsonObject & { text: string } {
   if (says.parts) return { ...partsIn(parts, mail, written, most) }
   const { text, ...hidden } = wholeText(written)
@@ -266,8 +291,10 @@ const readMail = (says: Says & { pictures: boolean }): AppFunction => async (par
   const said = await withAll({ parts, all: says.pictures ? all : filesAt(all), pictures: says.pictures ? pictures : null, most: MOST_SENT * 2 }, read, ({ name, type }, bytes) => (type === 'message/rfc822' ? itemIn(bytes, name) : null))
   const proof = says.sender && proofOf(mail, parts.settings.mail_checked_by)
   if (proof) noteSenders(parts, [proof])
+  const copy = says.copy && (await copiesIn(parts)(mail))
+  if (copy) noteInCopy(parts, copy)
   noteOlder(parts, [said])
-  return { ...shown(mail), ...proof, ...said }
+  return { ...shown(mail), ...proof, ...copy, ...said }
 }
 /** Graph says only that something of Outlook is attached. What it is stands at its beginning: https://learn.microsoft.com/en-us/graph/api/attachment-get */
 function itemIn(bytes: Uint8Array, name: string): { name: string; type: string } | null {
@@ -542,7 +569,7 @@ const markMail: AppFunction = async (parts) => {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }),
+  'find-mails': findMails, 'read-mail': readMail({ sender: false, parts: false, pictures: false }), 'read-mail-and-sender': readMail({ sender: true, parts: false, pictures: false }), 'read-mail-in-parts': readMail({ sender: true, parts: true, pictures: false }), 'read-mail-and-pictures': readMail({ sender: true, parts: true, pictures: true }), 'read-mail-to-whom': readMail({ sender: true, parts: true, pictures: true, copy: true }),
   'read-conversation': readConversation({ sender: false, parts: false }), 'read-conversation-and-sender': readConversation({ sender: true, parts: false }), 'read-conversation-in-parts': readConversation({ sender: true, parts: true }),
   'find-folders': findFolders, 'draft-mail': draftMail, 'delete-draft': deleteDraft, 'send-mail': sendMail(null), 'answer-mail': sendMail('createReply'),
   'move-mail': moveMail, 'mark-mail': markMail,

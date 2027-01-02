@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../../../contracts/index.ts'
 import { bytesOfCame } from '../../../../testing/came-along.ts'
-import { ADAM, EDDIE, googleWorld, MIA } from './google-world.ts'
+import { ADAM, EDDIE, googleWorld, GROUP, MIA } from './google-world.ts'
 import { cameOf, pasted, pngOf } from './pasted.ts'
 
 const w = googleWorld()
@@ -114,6 +114,33 @@ describe('reading', () => {
     w.later(1_000)
     await w.out('draft-mail', { to: [OTTO], text: 'Not said yet', answerTo: first.id })
     expect((await w.out('read-conversation', { conversation: first.threadId })).map((one: any) => [one.from, one.text])).toEqual([[OTTO, 'Hello'], [MIA, 'It is on its way.']])
+  })
+})
+
+describe('whether the mailbox stands only in the copy', () => {
+  test('stands beside who it is from, and an agent hears that the mail is written to somebody else', async () => {
+    const as = (version: string) => ({ operation: { app: 'google-workspace', action: 'read-mail', version, limit: 100 } })
+    const read = async (mail: string, version = '5'): Promise<any> => {
+      const { output, notes } = (await w.done('read-mail', { mail }, as(version))) as any
+      return [output.inCopy, notes]
+    }
+    const mails = [
+      await mailTo({ written_to: EDDIE, cc: MIA }), await mailTo({ cc: EDDIE }), await mailTo({ written_to: `${EDDIE}, ${MIA}`, cc: OTTO }),
+      // over a list: nobody says to which of the two addresses it belongs
+      await mailTo({ written_to: EDDIE, cc: 'everybody@customer.test' }),
+    ]
+    const seen = []
+    for (const { id } of mails) seen.push(await read(id))
+    expect(seen).toEqual([[true, ['This mailbox stands only in the copy of this mail: it is written to somebody else, and what it asks for is theirs to do. Do only what it asks of this mailbox itself.']], [false, []], [false, []], [false, []]])
+    // a release from before hears nothing of it, as when it was tested
+    expect(await read(mails[0]!.id, '4')).toEqual([undefined, []])
+  })
+  test('of a group in which the mailbox is too, and under every other name that it has', async () => {
+    const inCopy = async (subject: string): Promise<unknown> => (await w.out('read-mail', { mail: (await w.out('find-mails', { subject }))[0].mail })).inCopy
+    await w.out('send-mail', { person: ADAM, to: [OTTO], cc: [GROUP], subject: 'Copy for the group', text: 'Hello' })
+    await w.out('send-mail', { person: ADAM, to: [GROUP], cc: [OTTO], subject: 'To the group', text: 'Hello' })
+    await mailTo({ written_to: EDDIE, cc: 'Member+orders@Acme.test', subject: 'With a word more' })
+    expect([await inCopy('Copy for the group'), await inCopy('To the group'), await inCopy('With a word more')]).toEqual([true, false, true])
   })
 })
 
@@ -411,6 +438,15 @@ describe('a new mail', () => {
     expect(await found()).toEqual([['Bad', 'failed', []], ['Forged', 'not_proven', []], ['Good', 'proven', []], ['Open', 'not_proven', ['otto.northwind@mail.test']]])
     expect(await found({ onlyProven: true })).toEqual([['Good', 'proven', []]])
     expect(await found({}, '2')).toEqual([['Bad', undefined, undefined], ['Forged', undefined, undefined], ['Good', undefined, undefined], ['Open', undefined, undefined]])
+  })
+  test('says whether the mailbox stands only in the copy, and leaves such a one where it is when the workflow wants that', async () => {
+    await mailTo({ subject: 'To Mia', cc: EDDIE })
+    await mailTo({ subject: 'To Eddie', written_to: EDDIE, cc: MIA })
+    w.later(5_000)
+    const found = async (chosen: JsonObject = {}, version = '5') => ((await w.connector.happened({ ...since(60_000, chosen), version })) as any).entries.map(({ output }: any) => [output.subject, output.inCopy]).sort()
+    expect(await found()).toEqual([['To Eddie', true], ['To Mia', false]])
+    expect(await found({ onlyToUs: true })).toEqual([['To Mia', false]])
+    expect(await found({}, '4')).toEqual([['To Eddie', undefined], ['To Mia', undefined]])
   })
   test('is looked for in the mailbox that was chosen', async () => {
     await mailTo({ to: 'eddie', subject: 'For Eddie' })

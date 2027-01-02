@@ -102,7 +102,7 @@ class Plain {
       effect: isApproval(row) ? row.effect : null, amount: isApproval(row) ? row.amount?.value ?? null : null, currency: isApproval(row) ? row.amount?.currency ?? null : null,
       askedAt: row.askedAt, until: untilOf(row), orderedBy: orderedBy(row), wanted: wantedOf(row) && { what: 'answer' as const, dueOn: wantedOf(row)!.dueOn, inTalk: false, isLast: wantedOf(row)!.isLast }, endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
       isOwn: isApproval(row) && (row.wantedBy.includes(personId) || (row.ownAllowed === null && row.notBy.includes(personId))),
-      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), countsAt: countsAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null, hasCameAgain: hasCame(row.runId),
+      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), countsAt: countsAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0, mailSender: (isApproval(row) && row.mailSender) || null, mailInCopy: isApproval(row) && row.mailInCopy === true, hasCameAgain: hasCame(row.runId),
     }))
   }
 }
@@ -143,6 +143,7 @@ class World {
         notBy: random.shuffle(PEOPLE).slice(random.below(3)), ownAllowed: this.maybe('They work alone.'), wantedBy: random.shuffle(PEOPLE).slice(1 + random.below(2)), retries: random.below(3),
         people: this.maybe(random.below(50)), records: this.maybe(random.below(50)),
         mailSender: this.maybe(random.pick(['not_proven', 'failed'] as const)),
+        mailInCopy: random.pick([true, false]),
         neverBy: [],
         farAbove: this.maybe([{ what: random.pick(['amount', 'people'] as const), before: 10 + random.below(9), highest: '900.00', half: '48.00', since: this.time().toISOString() }]) ?? [],
       }

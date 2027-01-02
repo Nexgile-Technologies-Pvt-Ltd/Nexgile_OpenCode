@@ -54,6 +54,8 @@ export interface RunStart {
   startedAt: Time
   /** When that happened which began the work, such as the mail of a customer that was fetched days later (`NewStart.happenedAt`). Left out: nobody knows it. */
   happenedAt?: Time
+  /** The email that began the work is written to somebody else, and our mailbox stands only in its copy (`NewRun.mailInCopy`). Left out: nobody says so. */
+  mailInCopy?: true
   /** Of a run that repeats another one: when it began itself. Its deadline counts from here, and `startedAt` is still the time of the first run. */
   begunAt?: Time
   /** The run that this one repeats (`../repeats`). Left out: it repeats none. */

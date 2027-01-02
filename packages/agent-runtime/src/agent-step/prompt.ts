@@ -307,6 +307,12 @@ export const ABOUT_THANKS = `# Nobody asks for anything
 
 What this work began with says nothing but thanks. Nobody waits for an answer, and nothing has to be done because of it: change nothing in any system, ask nobody, and promise nothing. Write no answer, unless your instructions say that you answer such a letter too. Where your result needs a text all the same, one short and friendly sentence is enough.`
 
+/** What a mail asks of somebody else, an agent would do beside them. */
+export const ONLY_IN_COPY = [
+  '# To whom the email is written',
+  'The email that this work began with is written to somebody else, and the mailbox that it came into stands only in its copy. What it asks for is theirs to do, and they may be at it already. Do only what it asks of this mailbox itself, and what your instructions want done with such an email. Where nothing is left to do, do nothing, and say so.',
+].join('\n\n')
+
 /** Somebody writes that we have promised something. */
 export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`
 

@@ -41,6 +41,7 @@ export interface RecordedOptions {
   input?: JsonObject
   /** It was begun by an email, and nothing proves who has sent that. */
   mailSender?: 'not_proven' | 'failed'
+  mailInCopy?: boolean
   /** A release of `installed-release.ts`, with the workflow `refund`. Without it, one that only has a row. */
   release?: { id: string; package: string }
   /** It is over: its state is that of its last event. */
@@ -71,7 +72,7 @@ export async function recordedRun(program: Program, options: RecordedOptions = {
   const { caseId, digest } = await store.inArea(area, async (tx) => {
     const caseId = options.subject === undefined ? undefined : (await getRun(tx, options.parentRunId!))!.caseId
     const taken = caseId === undefined ? await takeCase(tx, { package: name, workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at }) : { caseId }
-    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: options.input ?? { customer: 'Ada Example' } }, at, ...(options.parentRunId && { parentRunId: options.parentRunId }), ...(options.mailSender && { mailSender: options.mailSender }), ...(options.subject && { subject: options.subject }) })
+    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: options.input ?? { customer: 'Ada Example' } }, at, ...(options.parentRunId && { parentRunId: options.parentRunId }), ...(options.mailSender && { mailSender: options.mailSender }), ...(options.mailInCopy && { mailInCopy: options.mailInCopy }), ...(options.subject && { subject: options.subject }) })
     return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
   })
   await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events, options.isWrittenThen ? new StoredRunRecord({ store, clock: { now: () => at }, keys: program.runtime.settings.encryptionKeys }) : undefined)

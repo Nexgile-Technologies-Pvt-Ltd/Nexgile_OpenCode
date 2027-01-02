@@ -157,6 +157,8 @@ export interface NewRun {
   repeats?: RepeatOf
   /** Of the email that begins it: nothing proves who has sent it (`mail-sender.ts`). */
   mailSender?: SenderDoubt | null
+  /** The email that begins it is written to somebody else, and our mailbox stands only in its copy (docs/agents/only-in-copy.md). A run that this one starts, and one that repeats it, have it too. */
+  mailInCopy?: boolean
 }
 
 /** Which run another one repeats, and from where (`../repeats`). */
@@ -184,7 +186,7 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const says = saveableJson(shortValuesOf('inline' in run.input ? run.input.inline : (run.whole ?? null)))
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked_by, settings_number, passed_on, connections, mail_sender, cost_centre)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked_by, settings_number, passed_on, connections, mail_sender, mail_in_copy, cost_centre)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
       ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
       ${run.subject ?? null}, lower(${run.subject ?? null}::text),
@@ -194,6 +196,7 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
       coalesce((select settings_number from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}), (select settings_number from areas where id = ${tx.area})),
       coalesce(${run.passOn ? JSON.stringify(run.passOn) : null}::text::jsonb, (select passed_on from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null})),
       ${run.connections ? JSON.stringify(run.connections) : null}::text::jsonb, ${run.mailSender ?? null},
+      ${run.mailInCopy ?? false} or coalesce((select mail_in_copy from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? run.repeats?.runId ?? null}), false),
       -- and counts for the cost centre of that one
       case when ${run.parentRunId ?? null}::text is null then cost_centre_of(${tx.area}, ${run.forPerson ?? (run.startedBy.kind === 'person' ? run.startedBy.id : null)}, ${says}::text::jsonb)
         else (select cost_centre from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}) end)`
@@ -231,6 +234,8 @@ export interface RunRow extends RunSummary {
   input: Kept
   /** `NewRun.passOn` */
   passOn: Record<string, string> | null
+  /** `NewRun.mailInCopy` */
+  mailInCopy: boolean
   output: Kept | undefined
 }
 
@@ -304,18 +309,19 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
     output_digest: string | null
     output_size: string | null
     passed_on: string | null
+    mail_in_copy: boolean
   }
   const row = one(
     await sqlOf(tx)<Raw>`
       select r.id, r.case_id, c.key as case_key, r.subject, r.release_id, r.package, r.workflow, r.parent_run_id, r.repeats_run_id, r.repeats_from::text as repeats_from, r.origin_run_id, r.origin_at, r.state, r.started_by_kind, r.started_by, r.is_test, c.is_try, r.connections::text as connections, r.error::text as error,
         trim_scale(r.cost_usd + r.cost_rest)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
-        r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size, r.passed_on::text as passed_on
+        r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size, r.passed_on::text as passed_on, r.mail_in_copy
       from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
       where r.area_id = ${tx.area} and r.id = ${runId}`,
   )
   if (!row) return null
   const owner = `runs/${row.id}` as const
-  return { ...toSummary(row), passOn: readPassedOn(row.passed_on), input: fromColumns(owner, row.input, row.input_digest, row.input_size)!, output: fromColumns(owner, row.output, row.output_digest, row.output_size) }
+  return { ...toSummary(row), passOn: readPassedOn(row.passed_on), mailInCopy: row.mail_in_copy, input: fromColumns(owner, row.input, row.input_digest, row.input_size)!, output: fromColumns(owner, row.output, row.output_digest, row.output_size) }
 }
 
 export interface RunFilter {

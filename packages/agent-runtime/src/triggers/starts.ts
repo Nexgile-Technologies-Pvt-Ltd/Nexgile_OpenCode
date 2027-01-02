@@ -73,7 +73,7 @@ interface Asked {
   /** `AppEntry.personal`: the input may hold these words in any of its fields. */
   personalWords?: AppEntry['personal']
   /** What has happened there is about these things, and when it happened. */
-  happened?: { things: readonly ThingHere[]; at: Date | undefined; /** The system says that a program has written it. */ isAutomatic: boolean; /** It is an email, and nothing proves who has sent it. */ mailSender: SenderDoubt | null }
+  happened?: { things: readonly ThingHere[]; at: Date | undefined; /** The system says that a program has written it. */ isAutomatic: boolean; /** It is an email, and nothing proves who has sent it. */ mailSender: SenderDoubt | null; /** It is an email to somebody else, and our mailbox stands only in its copy. */ mailInCopy: boolean }
   /** Gets what the operators have to read. Without it, that is written down at once. */
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
@@ -279,7 +279,7 @@ export class Starts {
   async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
     const troubles: NewTrouble[] = []
     const result = await this.untilDone({
-      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true, mailSender: senderDoubtIn(entry.output) }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true, mailSender: senderDoubtIn(entry.output), mailInCopy: entry.output.inCopy === true }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
     })
     const trouble = troubles.at(-1) ?? null
     if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
@@ -623,7 +623,7 @@ export class Starts {
     // a person lets it go on, or cancels it (`SenderDesk`)
     if (isHeld) return result
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, happenedAt: asked.happened?.at, passOn: asked.passOn, connections }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, happenedAt: asked.happened?.at, mailInCopy: asked.happened?.mailInCopy, passOn: asked.passOn, connections }))
     return result
   }
 
@@ -745,7 +745,7 @@ export class Starts {
   ): Promise<void> {
     const { by, forPerson, accessKey, passOn } = asked
     const { id: runId } = run
-    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, mailSender: asked.happened?.mailSender ?? null, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, mailSender: asked.happened?.mailSender ?? null, mailInCopy: asked.happened?.mailInCopy ?? false, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits, placeAt: inLine?.placeAt, heldFrom: inLine && inLine.over !== null ? inLine.from : undefined, ...(asked.happened?.at && { happenedAt: asked.happened.at }) })
     await this.options.classes?.stateIn(tx, { caseId, runId }, classOfCase(start, whole, run), 'workflow')
     await this.options.classes?.stateIn(tx, { caseId, runId }, asked.class, 'person', by.kind === 'person' ? by.id : undefined)
@@ -986,10 +986,11 @@ export function runStart(from: {
   areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null; connections?: RunConnections | null
   repeats?: RepeatOf | null
   happenedAt?: Date | null | undefined
+  mailInCopy?: boolean | undefined
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, happenedAt, passOn, connections, repeats, ...rest } = from
+  const { areaId, runId, caseId, releaseDigest, createdAt, happenedAt, mailInCopy, passOn, connections, repeats, ...rest } = from
   return {
-    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: null,
+    ...rest, ...(passOn && { passOn }), ...(connections && { connections: keysOf(connections) }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), ...(mailInCopy && { mailInCopy }), level: 1, parentRunId: null,
     ...(repeats && { begunAt: createdAt.toISOString(), repeats: { runId: repeats.runId, origin: repeats.origin.runId, askedIn: runId, ...(repeats.from && { from: repeats.from }) } }),
   }
 }

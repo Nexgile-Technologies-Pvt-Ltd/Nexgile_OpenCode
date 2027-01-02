@@ -618,7 +618,7 @@ describe('the limits', () => {
       const { model } = await play('1', about)
       return Math.max(...(await Promise.all(model.requests.map(async (one) => moneyToBillionths((await model.highestCost(one)).usd)))))
     }
-    const aboutDanger = { danger: ['hurt'] as const, ownData: ['copy'] as const }
+    const aboutDanger = { danger: ['hurt'] as const, ownData: ['copy'] as const, mailInCopy: true as const }
     const [normal, more] = [await longest({}), await longest(aboutDanger)]
     expect(more).toBeGreaterThan(normal * 1.2)
     // the limit of an author who has measured normal letters, with a tenth on top

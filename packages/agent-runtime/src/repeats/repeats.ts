@@ -388,7 +388,7 @@ export class Repeats {
     if (waits) this.options.onWaits()
     else {
       this.options.onReady(runStart({
-        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at, happenedAt: start.happenedAt,
+        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at, happenedAt: start.happenedAt, mailInCopy: outer.mailInCopy,
         passOn: outer.passOn, connections: outer.connections, repeats,
       }))
     }

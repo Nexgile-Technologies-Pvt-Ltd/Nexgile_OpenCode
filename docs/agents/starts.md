@@ -237,6 +237,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
 
 - **Whether an email comes from the address in it** says `sender` of a mail, and `onlyProven` leaves all others out. See [An email says that it comes from Anna. Does it?](who-sent-it.md)
+- **Whether an email is written to somebody else**, and this mailbox stands only in its copy, says `inCopy`, and `onlyToUs` leaves these out. See [An email is written to somebody else, and we stand in the copy](only-in-copy.md)
 - **What is new in an email** stands in `text`, and the old mails below an answer in `older`. See [Below the answer stands the old mail](old-mails.md)
 
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.
