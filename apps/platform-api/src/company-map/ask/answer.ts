@@ -1240,7 +1240,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfLine = true
           hints.push(`value_column names "${isOfLine}", and that says which line it is: query groups by it. Name ${besides.slice(0, 3).map((one) => `"${one}"`).join(' or ')} there, and "${isOfLine}" in label_column. When "${isOfLine}" alone was asked for, count again as it is.`)
         }
-        if (!isToldOfNot && takesThoseThatHave(question, query)) {
+        if (!isToldOfNot && (stands.none !== null || takesThoseThatHave(question, query))) {
           isToldOfNot = true
           hints.push('The question asks for those that have none or did not, and query shows those that have or did. Choose the others from their own table: WHERE NOT EXISTS (SELECT 1 FROM … WHERE …), with the link to that table and the time of the question inside. When no line comes back, there is none, and the same query with row: how_many gives 0. When query says it in other words, such as a state that means it, count again as it is.')
         }

@@ -211,6 +211,15 @@ test('the time of the question stands at another number, or the last month stand
   expect([card.points?.labels.length, card.value, card.says]).toEqual([12, card.points!.series[0]!.values.at(-1)!, [last]])
   expect((await ask('How did the number of invoices develop in 2026, month by month?', months, months)).card.says ?? []).toEqual([])
 })
+test('who asks for those that got nothing does not get those that got something, without a word (#2481)', async () => {
+  const some = (more: string): string => `SELECT count(*) AS n FROM debtor d WHERE ${more}EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = d.customer_no AND during(i.sent_on, '2026-12'))`
+  const said = 'The question says "nothing", and what was counted never names it.'
+  const right = await ask('How many debtors got nothing in December 2026?', some(''), some('NOT '))
+  expect([right.told.some((one) => one.includes('The question asks for those that have none or did not, and query shows those that have or did.')), right.card.says ?? []]).toEqual([true, expect.not.arrayContaining([said])])
+  const wrong = await ask('How many debtors got nothing at all in December 2026?', some(''), some(''), some(''))
+  expect(wrong.card.says).toContain(said)
+  expect(Number(wrong.card.value)).not.toBe(Number(right.card.value))
+})
 test('one number under two names: the model hears it, and the card says that the two are the same (#2556)', async () => {
   const same = (late: string): Call => count(`SELECT count(*) AS in_june, count(*)${late} AS in_may FROM invoice WHERE during(sent_on, '2026-06')`, { row: 'all' })
   const each = count("SELECT count(*) FILTER (WHERE during(sent_on, '2026-06')) AS in_june, count(*) FILTER (WHERE during(sent_on, '2026-05')) AS in_may FROM invoice", { row: 'all' })
