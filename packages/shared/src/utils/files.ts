@@ -35,16 +35,16 @@ export function readJsonFileSync<T = unknown>(filePath: string): T {
 /**
  * Atomically write a file by writing to a temp file then renaming.
  * This prevents partial writes from corrupting the file on crash/interrupt.
- * Uses write-to-temp-then-rename pattern which is atomic on POSIX systems.
+ * Uses write-to-temp-then-rename pattern which is atomic on POSIX systems. `flag`: how the temp file is opened.
  */
-export function atomicWriteFileSync(filePath: string, data: string | Uint8Array): void {
+export function atomicWriteFileSync(filePath: string, data: string | Uint8Array, flag?: string): void {
   // Unique temp name per write: a fixed `${filePath}.tmp` lets two concurrent
   // writers to the same target (e.g. a page's refresh script and a host one-shot
   // both regenerating snapshot.json) clobber each other's temp mid-rename,
   // producing a torn/empty file or ENOENT. pid + random keeps them disjoint.
   const tmpPath = `${filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    writeFileSync(tmpPath, data);
+    writeFileSync(tmpPath, data, flag === undefined ? undefined : { flag });
     renameSync(tmpPath, filePath);
   } catch (error) {
     // Clean up temp file if rename failed

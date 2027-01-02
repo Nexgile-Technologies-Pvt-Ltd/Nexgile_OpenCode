@@ -12,6 +12,7 @@ import { type FileHandle, lstat, mkdir, open, opendir, readdir, readlink, realpa
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { COMPUTER_LIMITS } from '@nexgile/platform-client/schemas/computers'
 import type { ComputerDo, ComputerNo, ComputerSaid } from '@nexgile/platform-client/computer-line'
+import { isAt, isSameFile, isSameWay, NO_LINKS, placeOnLinux, wayTo } from '@nexgile/shared/utils/open-place'
 import { isIn, liesIn, readAsked } from './paths'
 
 /** The computer says no, and why. */
@@ -49,13 +50,9 @@ const LIST_MOST = 1_000
 const SEARCH = { files: 20_000, matches: 200, textBytes: 2 * 1024 * 1024, ms: 20_000, textChars: 300, skip: new Set(['.git', 'node_modules', '.hg', '.svn']) }
 /** As many letters of a text come at once. */
 const LINES_BYTES = 2 * 1024 * 1024
-/** No link at the end of the path; on macOS (`O_NOFOLLOW_ANY`) none anywhere on it. */
-const NOT_FOLLOWED = process.platform === 'darwin' ? 0x2000_0000 : (constants.O_NOFOLLOW ?? 0)
 const NOT_WAITED = constants.O_NONBLOCK ?? 0
 
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException | null)?.code ?? ''
-/** The same file, whether its path was asked or it was open. Windows has the number of a disk in 32 and in 64 bits, and which one comes depends on how it is asked. */
-const isSame = (a: BigIntStats, b: BigIntStats): boolean => a.ino === b.ino && (process.platform === 'win32' ? BigInt.asUintN(32, a.dev) === BigInt.asUintN(32, b.dev) : a.dev === b.dev)
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 /** What the system said, as a reason. */
@@ -175,12 +172,12 @@ export class LocalFiles {
     const { stats: before, real } = found
     if (!before) throw no('not_there')
     if (!before.isFile()) throw no('not_a_file', before.isDirectory() ? 'It is a folder.' : undefined)
-    const file = await open(real, constants.O_RDONLY | NOT_FOLLOWED | NOT_WAITED).catch((error: unknown) => { throw reasonOf(error) })
+    const file = await open(real, constants.O_RDONLY | NO_LINKS | NOT_WAITED).catch((error: unknown) => { throw reasonOf(error) })
     try {
       const stats = await file.stat({ bigint: true })
       if (!stats.isFile()) throw no('not_a_file')
       if (stats.nlink > 1n) throw no('linked', 'The file has a second name (a hard link), which may be outside of the picked folder.')
-      if (!isSame(stats, before) || (await placeOf(file, real, stats)) !== real) throw no('changed')
+      if (!isSameFile(stats, before) || placeOf(file, real, stats) !== real) throw no('changed')
       return { file, stats }
     } catch (error) {
       await file.close()
@@ -192,33 +189,31 @@ export class LocalFiles {
     const found = await this.find(path)
     if (!found.stats) throw no('not_there')
     if (!found.stats.isDirectory()) throw no('not_a_folder')
-    const names: Dirent[] = []
-    let isMore = false
-    const held = await holdFolder(found.real)
     try {
-      for await (const one of await opendir(held.path)) {
-        signal.throwIfAborted()
-        // enough to sort; the rest is said to be there
-        if (names.length >= LIST_MOST * 20) {
-          isMore = true
-          break
+      return await inFolder(found.real, async (at) => {
+        const names: Dirent[] = []
+        let isMore = false
+        for await (const one of await opendir(at)) {
+          signal.throwIfAborted()
+          // enough to sort; the rest is said to be there
+          if (names.length >= LIST_MOST * 20) {
+            isMore = true
+            break
+          }
+          names.push(one)
         }
-        names.push(one)
-      }
-      names.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || (a.name < b.name ? -1 : 1))
-      const shown = names.slice(0, LIST_MOST)
-      const entries = await Promise.all(shown.map(async (one) => {
-        const kind = one.isDirectory() ? 'folder' as const : one.isFile() ? 'file' as const : one.isSymbolicLink() ? 'link' as const : 'other' as const
-        const stats = kind === 'file' || kind === 'folder' ? await lstat(join(held.path, one.name)).catch(() => null) : null
-        return { name: one.name, kind, ...(stats && kind === 'file' ? { bytes: stats.size } : {}), ...(stats ? { changedAt: new Date(Math.round(stats.mtimeMs)).toISOString() } : {}) }
-      }))
-      await held.isStill()
-      return { did: 'list', path: found.path, entries, isMore: isMore || names.length > shown.length }
+        names.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || (a.name < b.name ? -1 : 1))
+        const shown = names.slice(0, LIST_MOST)
+        const entries = await Promise.all(shown.map(async (one) => {
+          const kind = one.isDirectory() ? 'folder' as const : one.isFile() ? 'file' as const : one.isSymbolicLink() ? 'link' as const : 'other' as const
+          const stats = kind === 'file' || kind === 'folder' ? await lstat(join(at, one.name)).catch(() => null) : null
+          return { name: one.name, kind, ...(stats && kind === 'file' ? { bytes: stats.size } : {}), ...(stats ? { changedAt: new Date(Math.round(stats.mtimeMs)).toISOString() } : {}) }
+        }))
+        return { did: 'list', path: found.path, entries, isMore: isMore || names.length > shown.length }
+      })
     } catch (error) {
       signal.throwIfAborted()
       throw reasonOf(error)
-    } finally {
-      await held.close()
     }
   }
 
@@ -268,17 +263,11 @@ export class LocalFiles {
         // one picked folder can lie in another
         if (seen.has(real)) continue
         seen.add(real)
-        const held = await holdFolder(real).catch(() => null)
-        if (!held) continue
-        const found: Dirent[] = []
-        try {
-          for await (const one of await opendir(held.path)) found.push(one)
-          await held.isStill()
-        } catch {
-          continue
-        } finally {
-          await held.close()
-        }
+        const found = await inFolder(real, async (at) => {
+          const names: Dirent[] = []
+          for await (const one of await opendir(at)) names.push(one)
+          return names
+        }).catch(() => [])
         found.sort((a, b) => (a.name < b.name ? -1 : 1))
         for (const one of found) {
           signal.throwIfAborted()
@@ -305,13 +294,13 @@ export class LocalFiles {
   private async searchIn(real: string, shown: string, wanted: string, matches: Did<'search'>['matches']): Promise<void> {
     let file: FileHandle
     try {
-      file = await open(real, constants.O_RDONLY | NOT_FOLLOWED | NOT_WAITED)
+      file = await open(real, constants.O_RDONLY | NO_LINKS | NOT_WAITED)
     } catch {
       return
     }
     try {
       const stats = await file.stat({ bigint: true })
-      if (!stats.isFile() || stats.nlink > 1n || stats.size > SEARCH.textBytes || stats.size === 0n || (await placeOf(file, real, stats)) !== real) return
+      if (!stats.isFile() || stats.nlink > 1n || stats.size > SEARCH.textBytes || stats.size === 0n || placeOf(file, real, stats) !== real) return
       const bytes = await file.readFile()
       if (!isText(bytes)) return
       const text = bytes.toString('utf8')
@@ -371,9 +360,9 @@ export class LocalFiles {
     const said: Did<'write'> = { did: 'write', path: found.path, bytes: content.length, version: sha256(content), isNew: before === null }
     await noted({ temp, real: found.real, said })
     try {
-      const file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOT_FOLLOWED, before ? Number(before.mode & 0o777n) : 0o666)
+      const file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_LINKS, before ? Number(before.mode & 0o777n) : 0o666)
       try {
-        if ((await placeOf(file, temp, await file.stat({ bigint: true }))) !== temp) throw no('changed')
+        if (placeOf(file, temp, await file.stat({ bigint: true })) !== temp) throw no('changed')
         // the mask of the program does not count for a file that was there before
         if (before && this.platform !== 'win32') await file.chmod(Number(before.mode & 0o777n)).catch(() => {})
         await file.writeFile(content)
@@ -436,39 +425,51 @@ export class LocalFiles {
   }
 }
 
-/**
- * Where a file that is open really is: between the look at its path and its opening somebody may have put a link on the way, and taken it away again. Linux says it. macOS
- * opened no path with a link on it. On Windows the path is asked once more, and has to be the same file.
- */
-async function placeOf(file: FileHandle, path: string, stats: BigIntStats): Promise<string | null> {
+/** Where a file that is open really is: between the look at its path and its opening somebody may have put a link on the way, and taken it away again (`open-place.ts`). */
+function placeOf(file: FileHandle, path: string, stats: BigIntStats): string | null {
   if (process.platform === 'linux') {
-    const place = await readlink(`/proc/self/fd/${file.fd}`).catch(() => null)
-    if (place) return place
+    try {
+      return placeOnLinux(file.fd)
+    } catch {
+      // no `/proc` here
+    }
   }
-  const [now, real] = [await lstat(path, { bigint: true }), await realpath(path)]
-  return isSame(now, stats) ? real : null
+  return process.platform === 'darwin' || isAt(path, stats) ? path : null
 }
 
-interface HeldFolder { /** Under this name it stays the same folder. */ path: string; isStill(): Promise<void>; close(): Promise<void> }
+interface HeldFolder { /** Under this name it stays the same folder. */ path: string; isStill(): boolean; close(): Promise<void> }
 
 /** As `placeOf`, for reading what is in a folder. */
 async function holdFolder(real: string): Promise<HeldFolder> {
   if (process.platform === 'linux') {
-    const file = await open(real, constants.O_RDONLY | constants.O_DIRECTORY | NOT_FOLLOWED)
+    const file = await open(real, constants.O_RDONLY | constants.O_DIRECTORY | NO_LINKS)
     const path = `/proc/self/fd/${file.fd}`
     const place = await readlink(path).catch(() => null)
-    if (place === real) return { path, isStill: async () => {}, close: () => file.close() }
+    if (place === real) return { path, isStill: () => true, close: () => file.close() }
     await file.close()
     if (place) throw no('changed')
   }
-  const before = await lstat(real, { bigint: true })
-  return {
-    path: real, close: async () => {},
-    async isStill() {
-      const now = await lstat(real, { bigint: true })
-      if (!isSame(now, before) || (await realpath(real)) !== real) throw no('changed')
-    },
+  const way = wayTo(real)
+  return { path: real, isStill: () => isSameWay(real, way), close: async () => {} }
+}
+
+/** How often a folder is read again while the folders above it change all the time. */
+const TURNS = 10
+
+/** What `read` finds in the folder, and in no other one that somebody puts in its place for a moment. */
+async function inFolder<T>(real: string, read: (path: string) => Promise<T>): Promise<T> {
+  for (let turn = 0; turn < TURNS; turn++) {
+    const held = await holdFolder(real)
+    try {
+      const found = await read(held.path)
+      if (held.isStill()) return found
+    } catch (error) {
+      if (held.isStill()) throw error
+    } finally {
+      await held.close()
+    }
   }
+  throw no('changed')
 }
 
 async function syncFolder(folder: string): Promise<void> {
@@ -525,7 +526,7 @@ const wholeLines = (bytes: Buffer): Buffer => bytes.subarray(0, bytes.lastIndexO
 /** Of a change that the app began before it ended: whether the new content is there. What was left beside the file goes; only names that this file makes. */
 export async function whatBecame({ temp, real, said }: BegunWrite): Promise<BegunWrite['said'] | null> {
   if (/[\\/]\.nexgile-[0-9a-f]{16}\.tmp$/.test(temp)) await rm(temp, { force: true }).catch(() => {})
-  const file = await open(real, constants.O_RDONLY | NOT_FOLLOWED | NOT_WAITED).catch(() => null)
+  const file = await open(real, constants.O_RDONLY | NO_LINKS | NOT_WAITED).catch(() => null)
   if (!file) return null
   try {
     const stats = await file.stat()
