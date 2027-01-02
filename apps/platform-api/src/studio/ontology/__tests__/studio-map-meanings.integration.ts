@@ -120,7 +120,7 @@ describe('an example of a right answer', () => {
     expect(await problemsOf(id, EXAMPLE)).toEqual([])
     // somebody closes the column by which it groups, and later the number is gone
     await m.save(id, [edited(ORDER_FILE, 'agents_may: [show, group]\n    examples: [DE', 'agents_may: [show]\n    examples: [DE')])
-    expect(await problemsOf(id, EXAMPLE)).toEqual(['query: Nothing may be grouped by "region". It may only be shown.'])
+    expect(await problemsOf(id, EXAMPLE)).toEqual(['query: Nothing may be grouped by "region". It may only be shown. For one number out of all of them it may: SELECT max(turnover) FROM (SELECT order.region, turnover FROM … GROUP BY order.region), also avg, median and count(*).'])
     await m.save(id, [edited(ORDER_FILE, 'region', 'region')])
     const turnover = await m.entry(id, TURNOVER)
     await m.decide(id, TURNOVER, { decision: 'reject', means: turnover.rejectMeans, note: 'Not yet.', revision: turnover.revision })
