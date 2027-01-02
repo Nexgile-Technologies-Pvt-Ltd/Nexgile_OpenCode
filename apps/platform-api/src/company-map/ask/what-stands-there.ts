@@ -10,7 +10,7 @@ import type { DataEnv } from '../../data-connections/env.ts'
 import type { AcrossAnswer } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
 import { type CountingEntry, countingEntries } from '../counting.ts'
-import { notWritten } from './not-written.ts'
+import { notWritten, restAsked } from './not-written.ts'
 import type { AskingMap } from './with-map.ts'
 
 /** So many columns are looked at for one answer, and no more: each is a question to a source. */
@@ -81,7 +81,8 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     if (!standing) return null
     const { askable, counting } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
     const today = new Date(env.now()).toISOString().slice(0, 10)
-    const unsaid = notWritten(asking, query, counting.filter(({ kind, id }) => kind === 'number' && numbers.includes(id)).map(({ content }) => JSON.stringify(content)), today)?.said ?? null
+    const ofNumbers = counting.filter(({ kind, id }) => kind === 'number' && numbers.includes(id)).map(({ content }) => JSON.stringify(content))
+    const unsaid = (notWritten(asking, query, ofNumbers, today) ?? restAsked(asking, query, ofNumbers))?.said ?? null
     const checked = checkQuestion(query, askable, { today, limit: 1, overLines: 1 })
     if (!checked.ok) return null
     const left = wordsLeft(asking, query, checked.question, askable)

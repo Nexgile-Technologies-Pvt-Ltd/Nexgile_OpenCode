@@ -48,7 +48,7 @@ import { notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countryInMap, countryOfNobody } from './countries.ts'
 import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
-import { noneFits, notWritten } from './not-written.ts'
+import { noneFits, notWritten, restAsked } from './not-written.ts'
 import * as asked from './store.ts'
 import { hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
@@ -435,6 +435,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfChosen = false
     let isToldOfMissing = false
     let isToldOfSaid = false
+    let isToldOfRest = false
     let isToldOfChosenBy = false
     let isToldOfOther = false
     let isToldOfYear = false
@@ -848,10 +849,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(through.by === null ? `No link of the map says which ${through.looked} belongs to which ${through.counted}. Both belong to ${through.through}, so query takes every ${through.counted} of each ${through.through} that has any ${through.looked}. When the question means those that came out of one, or belong to one, nothing in the sources holds that, and a number near it would be wrong: end with cannot_answer, missing. When it means all of theirs, count again as it is.`
             : `query takes every ${through.counted} of each ${through.through} that has any ${through.looked}. Both lead to ${through.by}: hold them together by it, inside of EXISTS too. When all of theirs are meant, count again as it is.`)
         }
-        const said = isToldOfSaid ? null : notWritten(look.question, query, numbers.flatMap((number) => lineOf(map!.text, number) ?? []), dayIn(now(), q.timeZone), days)
+        const linesOfNumbers = numbers.flatMap((number) => lineOf(map!.text, number) ?? [])
+        const said = isToldOfSaid ? null : notWritten(look.question, query, linesOfNumbers, dayIn(now(), q.timeZone), days)
         if (said !== null) {
           isToldOfSaid = true
           hints.push(`The question says "${said.said}", and query never uses it: it counts everything, also what is outside of "${said.said}". Write it into WHERE too${said.is === 'country' ? writtenAsCountry(said) : WRITTEN_AS[said.is]}. When query has it in other words, count again as it is.`)
+        }
+        const rest = isToldOfRest ? null : restAsked(look.question, query, linesOfNumbers)
+        if (rest !== null) {
+          isToldOfRest = true
+          hints.push(`The question says "${rest.said}", and ${rest.name} is the share of those that are not. For the others write 100 - ${rest.name}, and call it so in the title. When the question means ${rest.name} after all, count again as it is.`)
         }
         const foreign = isToldOfForeign ? null : countryOfNobody(query, chain, earlier.flatMap(({ plan }) => plan?.statement ?? []))
         if (foreign !== null) {
@@ -1043,7 +1050,7 @@ const WORKED: Readonly<Record<WorkedOut, string>> = {
 /** How a query says what the question says in digits. */
 const WRITTEN_AS = {
   month: ", such as during('2026-12') for a month and during('2026-Q4') for a quarter. When the question names no year, take the last one of them that there was",
-  code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: ', or into HAVING when a number of each line is held against it', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
+  code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: ', or into HAVING when a number of each line is held against it', share: ', or into HAVING when a share of each line is held against it. A number in % is 78 there, and not 0.78', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
 /** `100 * orders FILTER (…) / orders`: a share, also when nobody says its unit. */
 const OUT_OF_A_HUNDRED = /(?<![\d.])100(?:\.0+)?\s*\*[^,]*\//
 const writtenAsCountry = ({ said, code }: { said: string; code: string }): string =>

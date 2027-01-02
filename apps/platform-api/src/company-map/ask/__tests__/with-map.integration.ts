@@ -782,6 +782,10 @@ describe('a model that gives up before it has tried', () => {
     expect(stays).toMatchObject({ value: ALL })
     expect(stays.says![0]).toBe('The question says "14 days", and what was counted never names it.')
     expect(told()).toContain('The question says "14 days", and query never uses it: it counts everything, also what is outside of "14 days". Write it into WHERE too: between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during(\'last 14 days\'). When query has it in other words')
+    model.reset(first([all!], [all!]))
+    expect((await ask('What is the turnover of customers with more than 20 percent off?')).answer!.card!.says![0]).toBe('The question says "20 percent", and what was counted never names it.')
+    expect(told()).toContain('The question says "20 percent", and query never uses it')
+    expect(told()).toContain('A number in % is 78 there, and not 0.78')
     // the same words again cost no model, and the card still says it
     model.reset()
     expect((await ask('What is the turnover of complaints that came within 14 days?')).answer).toMatchObject({ isAgain: true, card: { value: ALL, says: [stays.says![0]] } })

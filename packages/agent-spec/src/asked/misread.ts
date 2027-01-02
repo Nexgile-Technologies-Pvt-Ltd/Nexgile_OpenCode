@@ -1,9 +1,10 @@
 /**
- * Two queries that are understood, count something, and show it as what it is not (#2481). `turnover_of_products AS margin` was the turnover with "margin" above it, and
+ * Queries that are understood, count something, and show it as what it is not (#2481). `turnover_of_products AS margin` was the turnover with "margin" above it, and
  * `100 * turnover FILTER (WHERE channel = '10') / turnover … GROUP BY channel` said that the web has 100 per cent of the turnover and everything else nothing. Pure.
  */
 import type { Askable, AskableAcross } from './askable.ts'
 import { MEASURES } from './functions.ts'
+import { shareTakenWrong } from './of-hundred.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { wordOf } from './scope.ts'
@@ -66,8 +67,9 @@ function everyRowOf(expr: AskedExpr): AskedExpr | null {
 }
 
 /** `mayWorkOn`: the question may also ask for what comes out of its lines (over-lines.ts). */
-export function misreadIn(text: string, { items, groupBy }: AskedQuery, { numbers, overThings }: Pick<Askable, 'numbers' | 'overThings'>, mayWorkOn = false): QueryProblem[] {
-  const all: Named[] = [...numbers, ...(overThings?.numbers ?? [])]
+export function misreadIn(text: string, query: AskedQuery, { numbers, overThings }: Pick<Askable, 'numbers' | 'overThings'>, mayWorkOn = false): QueryProblem[] {
+  const { items, groupBy } = query
+  const all: Array<Named & Pick<AskableAcross, 'unit' | 'written'>> = [...numbers, ...(overThings?.numbers ?? [])]
   const written = ({ from, to }: { from: number; to: number }): string => text.slice(from, to).replace(/\s+/g, ' ')
   // without GROUP BY the query groups by each column that stands beside its sums
   const groups = (groupBy.length > 0 ? groupBy : items.map(({ expr }) => expr)).flatMap((one): Name[] => {
@@ -84,5 +86,6 @@ export function misreadIn(text: string, { items, groupBy }: AskedQuery, { number
     const one = oneLineOf(expr, groups)
     if (one) return [{ code: 'not_allowed', message: `Each line has one ${written(one.by)} already, so FILTER (WHERE ${written(one.filter)}) gives everything in one line and nothing in the others. For a line each, leave FILTER out. For each of them out of the whole, ${mayWorkOn ? 'divide by the sum of all lines: 100 * turnover / sum(turnover) OVER ().' : `take ${written(one.by)} out of SELECT and of GROUP BY: then they stand in one line, each in a column of its own.`}`, from, to }]
   }
-  return []
+  const wrong = shareTakenWrong(query, all)
+  return wrong === null ? [] : [wrong]
 }

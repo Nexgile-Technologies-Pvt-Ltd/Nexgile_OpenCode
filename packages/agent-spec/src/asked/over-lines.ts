@@ -12,6 +12,7 @@ import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
 import type { AnswerLine } from './facts.ts'
 import { FUNCTIONS } from './functions.ts'
 import { insideAll } from './numbers.ts'
+import { isOfHundred, notOfHundred, type Part } from './of-hundred.ts'
 import { digitsOf, isZero } from './outside.ts'
 import { type AskedExpr, type AskedItem, type AskedQuery, MAX_ITEMS } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
@@ -135,10 +136,10 @@ function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind
 }
 
 /** Of a column of the lines what has to be known before something is made of it. `mayAdd` throws when the map says that a sum of it means nothing. */
-interface Cell { column: CheckedColumn; adds: boolean; isMixed: boolean; tax: TaxOf | null; mayAdd(isSum: boolean): void }
+interface Cell { column: CheckedColumn; part: Part<LineFormula>; adds: boolean; isMixed: boolean; tax: TaxOf | null; mayAdd(isSum: boolean): void }
 /** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. `notes`: what whoever reads the answer has to know of it. */
 export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Askable, limit: number, mayAdd: (at: number, isSum: boolean) => void, notes: Set<string>): OverLines {
-  const cells = question.columns.map((column, at): Cell => ({ column, adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
+  const cells = question.columns.map((column, at): Cell => ({ column, part: partIn(column, askable), adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
   const ofEach = question.used.numbers[0] === undefined ? '' : outOfEach(askable, question.used.numbers[0], 'median')
   const lines = (spot: Spot): void => {
     if (question.isGrouped && question.keys.length === 0) fail('not_allowed', `The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for${ofEach === '' ? '.' : `, such as ${ofEach}, with the WHERE inside.`}`, spot)
@@ -154,7 +155,7 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
   }
   if (one === null) return { isOfAll: true, each: beside, one: null }
   // what stands beside each line can be added up too: the shares of the ten largest
-  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? cells[from.at]! : { column, adds: isAdded(from, cells), isMixed: false, tax: taxIn(column, question), mayAdd: () => undefined }))
+  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? cells[from.at]! : { column, part: partIn(column, askable), adds: isAdded(from, cells), isMixed: false, tax: taxIn(column, question), mayAdd: () => undefined }))
   lines(one[0]!)
   return {
     isOfAll: each !== null || query.limit === null,
@@ -289,12 +290,29 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
     return tax
   }
   const numbered = (made: Made): Made => (NUMBERS.has(made.kind) ? made : fail('wrong_type', 'Only numbers are worked out here, and no days or texts.', spot))
+  const wrong = notOfHundred(formula, (one) => partOf(one, cells))
+  if (wrong !== null) return fail('not_allowed', wrong, spot)
   const made = madeOf(formula)
   const named = everyFormula(formula).flatMap((part) => (part.is === 'cell' ? [cells[part.at]!.column] : []))
   return {
     title, isOwnTitle: true, how: null, kind: digits !== null && made.kind === 'whole' ? 'number' : made.kind, unit: made.unit, digits, ...saysTax(made.tax),
     isPersonal: everyFormula(formula).some((part) => part.is === 'over' && (part.how === 'min' || part.how === 'max' || part.how === 'median')) && named.some(({ isPersonal }) => isPersonal),
     number: null, from: named.find(({ from }) => 'formula' in from)?.from ?? { formula: { kind: 'literal', type: 'whole', value: '1', from: spot.from, to: spot.to } },
+  }
+}
+function partIn({ title, unit, how, number }: CheckedColumn, { numbers, overThings }: Pick<Askable, 'numbers' | 'overThings'>): Part<LineFormula> {
+  const own = [...numbers, ...(overThings?.numbers ?? [])].find(({ id }) => id === number)
+  if (own) return { is: isOfHundred(own) ? 'share' : 'count', name: own.name }
+  return unit === '%' ? { is: 'share', name: title } : { is: unit !== null || how === 'count' || how === 'count_different' ? 'count' : 'other', name: title }
+}
+/** What a part of a formula is for whoever looks for a share that is taken for a part of one. Of all lines together it is what it is of each. */
+function partOf(formula: LineFormula, cells: readonly Cell[]): Part<LineFormula> {
+  switch (formula.is) {
+    case 'number': return { is: 'literal', value: Number(formula.value) }
+    case 'math': return formula
+    case 'minus': return { is: 'same', of: formula.of }
+    case 'over': return formula.of === null || formula.how === 'count' || formula.how === 'count_different' ? { is: 'count', name: 'count(*)' } : { is: 'same', of: formula.of }
+    case 'cell': return cells[formula.at]!.part
   }
 }
 /** `100 * a / b` of two amounts, or of two counts, is a share in percent. */

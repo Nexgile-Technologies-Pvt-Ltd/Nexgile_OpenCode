@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { noneFits, notWritten } from '../not-written.ts'
+import { noneFits, notWritten, restAsked } from '../not-written.ts'
 
 const TODAY = '2026-12-31'
 const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
@@ -130,5 +130,42 @@ describe('a country and a month that the query leaves out', () => {
       ['How much rent is unpaid on 31 December 2026?', 'SELECT unpaid FROM rent', ''], ['orders in December 2026', 'SELECT orders FROM order', ''],
       ['May we see all orders?', 'SELECT orders FROM order', ''], ['orders of the last 3 months', "SELECT orders FROM order WHERE during('last 3 months')", ''],
     ] as const) expect([question, is(question, query, days)]).toEqual([question, null])
+  })
+})
+
+describe('a share that the question says (#2481)', () => {
+  const ON_TIME = '- orders_on_time (in %): Orders on time. Left the house on the promised day or before. It is 100 * count(state is "shipped") / count(), by promised_on.'
+  const by = (having: string): string => `SELECT date_trunc('month') AS month, orders_on_time FROM order WHERE during('2026') GROUP BY 1${having}`
+  test('and the query does not: every month came back for "less than 78 percent"', () => {
+    for (const [question, share] of [
+      ['In which months did less than 78 percent leave on time?', '78 percent'], ['Months below 78%', '78%'], ['Monate unter 78 Prozent', '78 Prozent'], ['Mois en dessous de 78 %', '78 %'], ['Meses por debajo del 78 por ciento', '78 por ciento'], ['Mesi sotto il 7,5 percento', '7,5 percento'],
+      ['78パーセント未満の月', '78パーセント'], ['78퍼센트 미만인 달', '78퍼센트'], ['किन महीनों में 78 प्रतिशत से कम', '78 प्रतिशत'], ['الأشهر التي تقل عن ٧٨ في المئة', '78 في المئة'],
+    ] as const) expect([question, notWritten(question, by(''), [ON_TIME], TODAY)]).toEqual([question, { said: share, is: 'share' }])
+    expect(said('Months below 78%', by(' HAVING orders_on_time < 78'), [ON_TIME])).toBeNull()
+    expect(said('Months in which more than 22% were late', by(' HAVING orders_on_time < 78'), [ON_TIME])).toBeNull()
+    expect(said('Mesi sotto il 7,5 percento', by(' HAVING orders_on_time < 7.50'), [ON_TIME])).toBeNull()
+  })
+  test('is 78 of a number in percent, and may be 0.78 of everything else', () => {
+    expect(said('Months below 78%', by(' HAVING orders_on_time < 0.78'), [ON_TIME])).toBe('78%')
+    expect(said('Months below 78%', by(' HAVING orders_on_time < 0.78'), [JSON.stringify({ title: 'Orders on time', unit: '%' })])).toBe('78%')
+    for (const query of ['SELECT name FROM product WHERE discount >= 0.1', 'SELECT name FROM product WHERE discount >= .10', 'SELECT name FROM product WHERE discount >= 10', 'SELECT month FROM order GROUP BY 1 HAVING now > 1.1 * before', 'SELECT month FROM order GROUP BY 1 HAVING now < 0.9 * before', 'SELECT 100 * now / before AS x FROM order HAVING x > 110'])
+      expect([query, said('Products and months with 10 % more or less', query, ['- turnover (in EUR): Turnover.'])]).toEqual([query, null])
+    expect(said('Products with 10 % off', 'SELECT name FROM product')).toBe('10 %')
+  })
+  test('is none where it is the whole, where the map says it, or where no share is said', () => {
+    for (const question of ['How many out of 100 % were late?', 'What percentage left on time?', 'How many percent?', 'Turnover of 2026', 'Line 78 percentiles']) expect([question, said(question, by(''), [ON_TIME])]).toEqual([question, null])
+    expect(said('Customers with more than 20 % off', 'SELECT good_customers FROM customer', ['- good_customers (in customers): Good customers. More than 20 % off.'])).toBeNull()
+  })
+  test('is the rest of a number that counts the others: "too late" was answered with those on time', () => {
+    const query = "SELECT orders_on_time AS share FROM order WHERE during('2026-12')"
+    for (const [question, late] of [
+      ['How many of a hundred left too late?', 'too late'], ['Share of delayed orders', 'delayed'], ['Wie viel Prozent gingen zu spät raus?', 'zu spät'], ['Anteil verspäteter Aufträge', 'verspäteter'], ['Part des commandes parties en retard', 'en retard'],
+      ['Porcentaje de pedidos con retraso', 'con retraso'], ['Quanti ordini in ritardo, in percento?', 'in ritardo'], ['Percentual de pedidos atrasados', 'atrasados'], ['遅れた注文の割合', '遅れ'], ['늦게 나간 주문의 비율', '늦'], ['晚发货的订单比例', '晚'],
+    ] as const) expect([question, restAsked(question, query, [ON_TIME])]).toEqual([question, { said: late, name: 'orders_on_time' }])
+    expect(restAsked('Share of late orders', query, [JSON.stringify({ title: 'Pünktliche Aufträge', unit: '%' })])).toEqual({ said: 'late', name: null })
+    // the rest is there already, the question says both, and a number of what is late is no rest
+    expect(restAsked('How many left too late?', "SELECT 100 - orders_on_time AS late FROM order", [ON_TIME])).toBeNull()
+    for (const question of ['How many left on time, and how many too late?', 'How many left the house on time?', 'Share of orders by plate', 'Latest orders']) expect([question, restAsked(question, query, [ON_TIME])]).toEqual([question, null])
+    for (const line of ['- late_parcels (in %): Late parcels. Arrived after the promised day, and not on time.', '- orders_on_time (in orders): Orders on time.', '- returns (in %): Returns.']) expect([line, restAsked('How many were too late?', query, [line])]).toEqual([line, null])
   })
 })
