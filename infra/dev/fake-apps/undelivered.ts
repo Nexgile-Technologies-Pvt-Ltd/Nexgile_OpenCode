@@ -1,12 +1,14 @@
 /**
  * The report that a mail did not arrive, as mail systems write it (RFC 3464), for the made-up Gmail and Outlook. Outside of the made-up company nobody has a mailbox, so the address
- * says what becomes of a mail: `nobody@…` is not there, the mailbox of `full@…` is full, and at `slow@…` it waits for now and is tried again.
+ * says what becomes of a mail: `nobody@…` and `gone@…` are not there, the mailbox of `full@…` is full, and at `slow@…` it waits for now and is tried again.
  */
 import { randomBytes } from 'node:crypto'
 
 interface Why { action: 'failed' | 'delayed'; status: string; said: string; words: (address: string) => string }
+const NO_ADDRESS: Why = { action: 'failed', status: '5.1.1', said: 'The email account that you tried to reach does not exist. Please try double-checking the address.', words: address => `** Address not found **\r\n\r\nYour message wasn't delivered to ${address} because the address couldn't be found, or is unable to receive mail.` }
 const WHYS = {
-  nobody: { action: 'failed', status: '5.1.1', said: 'The email account that you tried to reach does not exist. Please try double-checking the address.', words: address => `** Address not found **\r\n\r\nYour message wasn't delivered to ${address} because the address couldn't be found, or is unable to receive mail.` },
+  nobody: NO_ADDRESS,
+  gone: NO_ADDRESS,
   full: { action: 'failed', status: '5.2.2', said: 'The recipient\'s mailbox is full and can\'t accept messages now.', words: address => `** Recipient inbox full **\r\n\r\nYour message couldn't be delivered to ${address}. Their inbox is full, or it's getting too much mail right now.` },
   slow: { action: 'delayed', status: '4.4.1', said: 'The recipient server did not accept our requests to connect.', words: address => `** Delivery incomplete **\r\n\r\nThere was a temporary problem delivering your message to ${address}. It will be tried again for 45 more hours.` },
 } satisfies Record<string, Why>

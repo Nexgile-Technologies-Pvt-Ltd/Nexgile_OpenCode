@@ -16,7 +16,8 @@ setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
 const BACK = `${AREA}/came-back`
 const TEXT = { type: 'string', maxLength: 400 }
-const [NOBODY, OTTO, SLOW] = ['nobody@northwind.test', 'otto@northwind.test', 'slow@northwind.test']
+/** An address such as `nobody@…` counts as one that nobody reads (docs/agents/nobody-reads-it.md), and then a person is asked before the first mail. */
+const [NOBODY, OTTO, SLOW] = ['gone@northwind.test', 'otto@northwind.test', 'slow@northwind.test']
 const fields = { order: TEXT, to: { type: 'array', items: TEXT, maxItems: 5 }, subject: TEXT }
 const given = { to: '${input.to}', subject: '${input.subject}', text: 'It is on its way.' }
 const mail = (id: string, title: string) => entry(id, { action: 'send-mail', title, takes: ['to', 'subject', 'text'], decides: { key: ['${input.subject}'], check: { read: 'mails', with: { subject: '${input.subject}', label: 'SENT' }, expect: 'len(${output}) > 0' }, ...FREE } })
@@ -138,7 +139,7 @@ test('somebody says that the address takes mail after all: then the next one goe
 })
 
 test('a package that calls the address by a name of its own is held to the same', async () => {
-  const other = 'nobody@example.test'
+  const other = 'gone@example.test'
   const run = await written('Order 8', [other], 'tell')
   await looked()
   expect((await get(BACK)).letters.filter((one: any) => one.run.workflow === 'tell')).toMatchObject([{ who: [other], run: { id: run } }])
