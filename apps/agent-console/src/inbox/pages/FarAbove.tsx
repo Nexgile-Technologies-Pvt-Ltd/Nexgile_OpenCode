@@ -2,8 +2,10 @@
  * What of a request somebody does not see by themselves: what else came for its case since the run began, that the same was done for a number that reads like
  * this one, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
- * because it would wake somebody now, what in its text nobody has finished or belongs to somebody else, which address of it the agent has read nowhere, and
- * what of it is far above the ones before it that got their yes.
+ * because it would wake somebody now, what
+ * somebody writes that we have promised, what in its text nobody has finished or belongs to somebody else, which address of it the agent has read nowhere, and
+ * what of it is far above the
+ * ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { CameNotice } from '../../came/pages/CameNotice.tsx'
@@ -22,14 +24,14 @@ import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'papers' | 'files' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'promised' | 'unfinished' | 'papers' | 'files' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
 }
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, notNow, readsAlike, twoWays, oneOf, cameAgain, run, unread } = view
+  const { farAbove, amount, inputFields, mailSender, notNow, readsAlike, twoWays, oneOf, promised, cameAgain, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -62,6 +64,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       ))}
       {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
       <MixedPapers view={view} />
+      {promised !== null && <SaidToBePromised promised={promised} />}
       <OpenTexts view={view} />
       {unread.map(({ path, address, near }) => (
         <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>
@@ -72,6 +75,20 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       ))}
       {far}
     </>
+  )
+}
+
+/** "Your colleague promised me 200 euros back": whoever decides reads that it is the word of whoever wants it, and whether anybody else has said the amount. */
+function SaidToBePromised({ promised: { sentences, more, isTheirs, amounts } }: { promised: NonNullable<Approval['promised']> }) {
+  const { t, language } = useTexts()
+  const money = amounts.map(({ value, currency }) => (currency === null ? decimalIn(language, value) : moneyIn(language, { value, currency })))
+  return (
+    <Notice title={t('inbox.far.promised')}>
+      {sentences.map((one) => <blockquote key={one} className="my-1 border-s-2 border-strong ps-3 break-words"><bdi>{visible(one)}</bdi></blockquote>)}
+      {more > 0 && <p>{t('inbox.far.promised.more', { count: more })}</p>}
+      {isTheirs && <p>{t('inbox.far.promised.theirs')}</p>}
+      <p className="break-words">{money.length > 0 ? t('inbox.far.promised.amount', { amounts: new Intl.ListFormat(language).format(money) }) : t('inbox.far.promised.look')}</p>
+    </Notice>
   )
 }
 

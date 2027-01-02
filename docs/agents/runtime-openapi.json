@@ -254828,6 +254828,54 @@
                         ]
                       }
                     },
+                    "promised": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isTheirs": {
+                          "type": "boolean"
+                        },
+                        "amounts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "value": {
+                                "type": "string"
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "currency"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "sentences",
+                        "more",
+                        "isTheirs",
+                        "amounts"
+                      ]
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -256205,6 +256253,7 @@
                     "twoWays",
                     "cameAgain",
                     "oneOf",
+                    "promised",
                     "unfinished",
                     "papers",
                     "answered",
@@ -259900,6 +259949,54 @@
                             ]
                           }
                         },
+                        "promised": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "amounts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "currency"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "amounts"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -261277,6 +261374,7 @@
                         "twoWays",
                         "cameAgain",
                         "oneOf",
+                        "promised",
                         "unfinished",
                         "papers",
                         "answered",
@@ -263985,6 +264083,54 @@
                             ]
                           }
                         },
+                        "promised": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "amounts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "currency"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "amounts"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -265362,6 +265508,7 @@
                         "twoWays",
                         "cameAgain",
                         "oneOf",
+                        "promised",
                         "unfinished",
                         "papers",
                         "answered",
@@ -268051,6 +268198,54 @@
                             ]
                           }
                         },
+                        "promised": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "amounts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "currency"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "amounts"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -269428,6 +269623,7 @@
                         "twoWays",
                         "cameAgain",
                         "oneOf",
+                        "promised",
                         "unfinished",
                         "papers",
                         "answered",

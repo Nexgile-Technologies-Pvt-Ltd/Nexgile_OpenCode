@@ -32745,6 +32745,15 @@ export interface ApiRoutes {
           people?: Record<string, string>
         }
       }>
+      promised: {
+        sentences: Array<string>
+        more: number
+        isTheirs: boolean
+        amounts: Array<{
+          value: string
+          currency: string | null
+        }>
+      } | null
       unfinished: Array<{
         path: Array<string>
         kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
@@ -33544,6 +33553,15 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         }>
+        promised: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          amounts: Array<{
+            value: string
+            currency: string | null
+          }>
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
@@ -34212,6 +34230,15 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         }>
+        promised: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          amounts: Array<{
+            value: string
+            currency: string | null
+          }>
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
@@ -34878,6 +34905,15 @@ export interface ApiRoutes {
             people?: Record<string, string>
           }
         }>
+        promised: {
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          amounts: Array<{
+            value: string
+            currency: string | null
+          }>
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"

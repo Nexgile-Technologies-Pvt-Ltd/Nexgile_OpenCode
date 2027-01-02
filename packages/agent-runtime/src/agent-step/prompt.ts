@@ -10,6 +10,7 @@ import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { PROMISED_THERE } from '../gateway/told-of-promises.ts'
 import { toldToAgent } from '../person-requests/told.ts'
 import { promisesForAgent, type PromisedInWork } from '../promises/told.ts'
 import type { TalkSheets } from '../sheets/types.ts'
@@ -273,6 +274,8 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
 
 /** Somebody asks about their own data in the middle of something else, and people of the company have it before them. */
 export const aboutOwnData = (asked: readonly OwnDataAsk[]): string => `# What people of the company look after\n\n${toldToAgent(asked)}`
+/** Somebody writes that we have promised something. */
+export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`
 
 /** The company has promised something to this person, and nobody has done it yet. */
 export const aboutPromises = ({ promised, today }: PromisedInWork): string => `# What was promised before\n\n${promisesForAgent(promised, today)}`

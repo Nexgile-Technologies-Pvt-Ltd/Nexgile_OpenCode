@@ -210,6 +210,21 @@ test('one of several that fit just as well stands there beside the others', () =
   expect(shownText({ ...request, oneOf: [] })).toBe(shownText(request))
 })
 
+test('what somebody writes that we have promised stands there with its words, and what nobody else has said', () => {
+  const said = { sentences: ['Your colleague promised me\n200 euros back.', 'Ben said that I get 15%.'], more: 2, isTheirs: true, amounts: [{ value: '200.00', currency: 'EUR' }, { value: '15', currency: null }] }
+  expect(shownText({ ...request, askedBy: 'promise-check', promised: said }).split('\n').slice(3, 11)).toEqual([
+    'Asked for by: promise-check',
+    'Said to be promised by this company: “Your colleague promised me\\n200 euros back.”',
+    'Said to be promised by this company: “Ben said that I get 15%.”',
+    '  2 more such sentences',
+    'Said to be promised by this company: it was read with the access of a person, so what was written is not shown',
+    '  No system, no rule and no colleague has said 200.00 EUR in this case',
+    '  No system, no rule and no colleague has said 15 in this case',
+    'Case: case-1',
+  ])
+  expect(shownText({ ...request, promised: null } as never)).toBe(shownText(request))
+})
+
 test('small ones are added up, and this one is too much with those that went out before', () => {
   const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
   const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]

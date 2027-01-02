@@ -42,6 +42,7 @@ import { TrueValues, withTrueValues } from './true-values.ts'
 import { Answered, answeredView, answersCustomer } from './answered.ts'
 import { OneOf, oneOfView } from './one-of.ts'
 import { OutOfPapers, papersView } from './papers.ts'
+import { Promised, promisedView } from './promised.ts'
 import { TwoWays, twoWaysView } from './two-ways.ts'
 import { Unfinished, unfinishedView } from './unfinished.ts'
 import { UnreadAddress, unreadView } from './unread-addresses.ts'
@@ -200,6 +201,8 @@ export const ApprovalView = z.object({
   cameAgain: CameAgain.nullable(),
   /** Its records that stood beside others that fit just as well. Empty too when whoever reads this does not see the values. */
   oneOf: z.array(OneOf),
+  /** What somebody in the case writes that this company has promised. Null too when whoever reads this does not see the values. */
+  promised: Promised.nullable(),
   /** What in its texts nobody has finished, such as “[Customer Name]”. Empty too when whoever reads this does not see the values. */
   unfinished: z.array(Unfinished),
   /** Where its values stand in a scan that holds several papers. Null: in none, or whoever reads this does not see the values. */
@@ -355,7 +358,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, beside, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), beside: (beside ?? []).map(({ inside, ...one }) => ({ ...one, inside: inside ?? null })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, notNow: shows && request ? await notNowFor(runtime, area, row, request, pack, found.isRunOver) : null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], unfinished: shows && request ? unfinishedView(request) : [], papers: shows && request ? papersView(request) : null, unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
+    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, notNow: shows && request ? await notNowFor(runtime, area, row, request, pack, found.isRunOver) : null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], promised: shows && request ? promisedView(request) : null, unfinished: shows && request ? unfinishedView(request) : [], papers: shows && request ? papersView(request) : null, unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),

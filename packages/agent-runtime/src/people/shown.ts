@@ -135,6 +135,16 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   of_another: () => 'It belongs to somebody who does not get this',
 }
 
+function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
+  const size = ({ value, currency }: (typeof amounts)[number]): string => (currency === null ? line(value) : `${line(value)} ${line(currency)}`)
+  return [
+    ...sentences.map((one) => `Said to be promised by this company: “${line(one)}”`),
+    ...(more > 0 ? [`  ${more} more such sentences`] : []),
+    ...(isTheirs ? [`Said to be promised by this company: it was read with the access of a person, so what was written is not shown`] : []),
+    ...amounts.map((one) => `  No system, no rule and no colleague has said ${size(one)} in this case`),
+  ]
+}
+
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
   const where = paths.map((path) => line(path.slice(1))).join(', ')
   const of = ({ key, name: its, values }: typeof took): string => `${line(key)}${its === null ? '' : `, ${line(its)}`}${values.length === 0 ? '' : ` (${values.map(({ field, value }) => `${line(field)}: ${valueLine(value)}`).join(', ')})`}`
@@ -194,6 +204,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
+  if (request.promised) lines.push(...promisedLines(request.promised))
   for (const { kind, path, written, read, is } of request.unfinished ?? []) {
     lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }

@@ -14,6 +14,7 @@ export { type AskIs, type AskLine, askLinesOf, type CheckedTexts, linesOf, type 
 export { canHoldOthers, type LetterTo, ofSomebodyElse, type OfSomebodyElse, OTHERS_KINDS, type OthersKind, type ReadForLetter } from './of-others.ts'
 export { canBeOneOf, type ChosenFrom, isNameField, type OneOfSeveral, oneOfSeveral, type OtherRecord, type RecordFound, type SearchedAnswer, standsBesideOthers } from './one-of-several.ts'
 export { markOf, type Passage, passagesOf, type ReadText } from './passages.ts'
+export { isAboutMoney, promisesSaid, type SaidPromise } from './promised.ts'
 export { isEnough, percentOf, type Share } from './score.ts'
 export { type Sentence, sentencesOf } from './sentences.ts'
 export { type AnswerText, type StretchOfField, textsIn, withoutSentences } from './texts.ts'
