@@ -91,6 +91,41 @@ systemTests('sqlserver', async () => {
     expect(await x.ask(id, 'select id from sales.customers')).toMatchObject({ state: 'failed', answer: null })
   }, 60_000)
 
+  test('a value behind a mask is in no number, and rows that a policy keeps back are said beside the number', async () => {
+    const { x, body } = world()
+    await sql.run('create schema fees')
+    await sql.run(`create table fees.visits (id int primary key, place nvarchar(50), fee decimal(10, 2) masked with (function = 'default()'), email nvarchar(100) masked with (function = 'email()'))`)
+    await sql.run(`insert into fees.visits select n, case when n % 5 = 0 then N'North' else N'South' end, 10, concat(N'guest', n, N'@acme.test') from (select top (50) row_number() over (order by (select null)) as n from sys.all_objects) n`)
+    await sql.run("create function fees.north(@place nvarchar(50)) returns table with schemabinding as return select 1 as is_north where @place = N'North'")
+    await sql.run('create table fees.places (id int primary key, place nvarchar(50)); insert into fees.places values (1, N\'North\'), (2, N\'South\')')
+    await sql.run('create security policy fees.only_north add filter predicate fees.north(place) on fees.places with (state = on)')
+    // one view takes the columns as they are. The other one would say so if somebody ran it
+    await sql.run('create view fees.prices as select id, fee as price, fee * 2 as twice, place from fees.visits'); await sql.run('create view fees.broken as select 1 / (id - id) as n from fees.visits'); await sql.run(`grant select on fees.prices to ${sql.reader}; grant select on fees.broken to ${sql.reader}`)
+    await sql.run(`grant select on fees.visits to ${sql.reader}; grant select on fees.places to ${sql.reader}; grant view definition on object::fees.only_north to ${sql.reader}`)
+    const { id, limits } = await x.connected(body(), { seen: { schemas: ['fees'], tables: [] } })
+    await x.change(id, { limits: { ...limits, asksWithoutEstimate: true } })
+    const asked = async (statement: string) => { const { state, reason, answer } = await x.ask(id, statement); return answer ? [answer.rows, answer.notes] : [state, reason] }
+    const shows = 'The database shows this connection only some rows of fees.places, by a rule of its own. There can be others, and nothing here counts them.'
+    expect(await asked('select count(*) as n from fees.visits')).toEqual([[['50']], []])
+    expect(await asked('select count(*) as n from fees.places')).toEqual([[['1']], [shows]])
+    // the sum would be a plain 0
+    for (const statement of ['select sum(fee) as total from fees.visits', 'select place, avg(v.fee) as fee from fees.visits v group by place', 'select id, fee from fees.visits', 'select * from fees.visits']) expect([statement, await asked(statement)]).toEqual([statement, ['refused', 'hidden_column']])
+    expect(await asked('select sum(price) as total from fees.prices')).toEqual(['refused', 'hidden_column'])
+    expect(await asked('select count(*) as n from fees.prices')).toEqual([[['50']], []])
+    expect(await asked('select sum(twice) as total from fees.prices')).toEqual([[['0']], ['The database can give this connection something else than what stands in prices.twice, such as 0 or "xxxx", and does not say whether it did.']])
+    // the server works with the real value in a condition
+    expect(await asked('select count(*) as n from fees.visits where fee = 10')).toEqual([[['50']], []])
+    expect(await asked('select top (1) email from fees.visits order by id')).toEqual([[['gXXX@XXXX.com']], ['The database does not show this connection what stands in visits.email, and gives something else in its place, such as "xxxx".']])
+    // at first it was any table, and after the choice only those that may be asked
+    await x.call(x.P.admin, 'POST', `${x.at(id)}/check`, undefined, 202)
+    await x.work()
+    expect((await x.get(id)).proof!.warnings.filter((line) => line.startsWith('The database'))).toEqual([
+      'The database shows this account only some rows of fees.places, by a rule of its own. A number counts only those.',
+      'The database does not show this account what stands in prices.price, visits.fee and visits.email, and gives something else in its place, such as 0 or "xxxx". No number is made of it.',
+      'The database can give this account something else than what stands in prices.twice, such as 0 or "xxxx", and does not say whether it does.',
+    ])
+  }, 60_000)
+
   test('as an application of Microsoft Entra, with a secret and with a certificate whose key is locked', async () => {
     const [one, other] = [await application(), await application()]
     const secret = `Client-${randomBytes(9).toString('hex')}`

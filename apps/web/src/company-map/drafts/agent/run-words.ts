@@ -156,6 +156,8 @@ export function pointWords(t: TFunction, { why, source, of, count, said }: Compa
   if (why === 'said') return name === null ? written(said ?? '') : t('companyMap.agent.point.said', { text: written(said ?? ''), source: name })
   // of documents that were too many: they belong to no source
   if (why === 'later' && name === null) return t('companyMap.agent.point.papersLater', { count: count ?? 0, number: formatNumber(count ?? 0) })
+  const isMany = of === null && (why === 'some_rows' || why === 'masked' || why === 'maybe_masked')
+  if (isMany) return t(`companyMap.agent.point.${why}Many`, { source: name ?? '', number: formatNumber(count ?? 0) })
   return t(`companyMap.agent.point.${why}`, { source: name ?? '', of: written(of ?? ''), count: count ?? 0, number: formatNumber(count ?? 0) })
 }
 

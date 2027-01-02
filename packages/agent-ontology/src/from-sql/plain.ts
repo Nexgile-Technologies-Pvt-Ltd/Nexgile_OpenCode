@@ -62,6 +62,7 @@ export interface Catalogue {
   list(): Promise<TableListing[]>
   find(names: ReadonlyArray<readonly string[]>): Promise<(Found | null)[]>
   describe(tables: readonly TableName[]): Promise<{ tables: TableDescription[]; notRead: NotRead[] }>
+  hides?: DatabaseReader['hides']
   /** What a person reads about a view that the database itself cannot read, or null when nothing is wrong with the view. */
   brokenView(error: SqlFailed): string | null
 }
@@ -124,6 +125,7 @@ export function plainReader(connection: SqlConnection, name: string, engine: Ask
     account: () => catalogue.account(),
     list: () => catalogue.list(),
     find: (names) => (names.length === 0 ? Promise.resolve([]) : catalogue.find(names)),
+    ...(catalogue.hides && { hides: catalogue.hides }),
     async describe(wanted) {
       if (wanted.length === 0) return { tables: [], notRead: [] }
       // every column is read, so that each of them has to work

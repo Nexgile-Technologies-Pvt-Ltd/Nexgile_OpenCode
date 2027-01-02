@@ -91,6 +91,12 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
   await erpShop.admin.query(`insert into sales.invoices select * from unnest($1::int[], $2::text[], $3::numeric[], $4::date[])`, [INVOICES.map(({ no }) => no), INVOICES.map(({ customer }) => debtorNo(customer)), INVOICES.map(({ cents }) => euros(cents)), INVOICES.map(({ no }) => `2026-${String(1 + (no % 12)).padStart(2, '0')}-15`)])
   await more({ crmShop, erpShop })
   await Promise.all([crmShop.admin.query('analyze'), erpShop.admin.query('analyze')])
+  // `waits` is the handle of a test and keeps no row from anybody, which the database cannot know: of a table that has no other rule nothing is said
+  const hides = x.env.sessions.hides.bind(x.env.sessions)
+  x.env.sessions.hides = async (open, tables, signal) => {
+    const only = new Set((await Promise.all([crmShop, erpShop].map(({ admin }) => admin.query(`select tablename from pg_policies group by 1 having bool_and(policyname = 'waits')`)))).flatMap(({ rows }) => rows.map(({ tablename }) => String(tablename))))
+    return (await hides(open, tables, signal)).map((there, at) => (only.has(tables[at]!.at(-1)!) ? { ...there, someRows: false } : there))
+  }
   const crm = await x.connected(crmShop.body({ name: 'CRM' }))
   const erp = await x.connected(erpShop.body({ name: 'ERP' }))
   const sql = x.w.t.admin

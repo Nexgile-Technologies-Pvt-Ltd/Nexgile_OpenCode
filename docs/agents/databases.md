@@ -520,7 +520,8 @@ SQL Server compares in its own way in a rule or a query, and can take a letter f
 
 A database can hide something from a login, and its answer does not say so. A **rule for rows** lets only some of them through, so a sum is the sum of those. A **mask** puts something else in the place of
 a value: the sum of hidden amounts is a plain 0 on SQL Server and Oracle, and their newest day is one of the year 1900 or 2001. The Runtime therefore asks the database what it hides before an agent uses
-a table, and [the check of the business map](map-checks.md) and [a draft](questions.md#draft-from-the-database) say it too.
+a table, and [the check of the business map](map-checks.md) and [a draft](questions.md#draft-from-the-database) say it too. Questions in Cowork and over the company map
+[say the same](../cloud/data-rows.md#what-the-database-itself-hides-from-the-connection).
 
 - **Rows are missing:** the question is answered, and the agent is told of which table only some rows count, and says so. The rules are the decision of whoever looks after the database.
 - **A value is hidden:** nobody gets a number or a group that is made of it, and no hidden number or day is shown. The question is refused with the name of the column (`bad_query`, or `values_hidden` when the database says it only

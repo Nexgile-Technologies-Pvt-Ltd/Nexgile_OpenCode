@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
+import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { type AnswerMissing, type AnswerNotCounted, missingText, missingWords, notCountedInWords, notCountedText, restsInWords } from '../missing.ts';
 
@@ -29,6 +29,10 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Order" stands here only for the rows of "Orders of the North" that the person who asks may see. Say so.', '“Order” stands here only for the rows of “Orders of the North” that you may see.'],
   ['What "Invoice" says about customer stands here only for the rows that the person who asks may see there. For the others it is empty. Say so.', 'What “Invoice” says about customer stands here only for the rows that you may see there. For the others it is empty.'],
   ['ERP: Hidden in customer: "email", "phone".', 'Hidden for you in ERP, customer: "email", "phone".'],
+  [databaseShows(['crm.deals']), 'The database shows this connection only some of the rows of crm.deals, by a rule of its own. There can be others, and they are not counted here.'],
+  [`Sales: ${databaseShows(['deals', 'tickets', 'calls'])}`, 'The database shows this connection only some of the rows of deals, tickets, and calls (Sales), by a rule of its own. There can be others, and they are not counted here.'],
+  [databaseHides(['customer.email']), 'The database does not show this connection what stands in customer.email. It puts something else in its place, such as “xxxx”.'],
+  [`ERP: ${databaseMayHide(['orders.amount', 'orders.cost'])}`, 'The database can put something else, such as 0 or “xxxx”, in the place of what stands in orders.amount and orders.cost (ERP). It does not say whether it did so here.'],
   ['Shown only in part in customer: "iban".', 'Shown to you only in part in customer: "iban".'],
   ['For 3 records without a number in common, or with a wrong one, the match "Customers" says which one of the other source it is. Say so.', 'Records without a number in common, or with a wrong one: 3. The match “Customers” says which one of the other system each of them is.'],
   ['1,204 rows of "Customer" have a key that another row there has too, and only one row of each key counts here. Say so.', 'Rows of “Customer” with a key that another row has too: 1,204. Only one row of each key counts here.'],
