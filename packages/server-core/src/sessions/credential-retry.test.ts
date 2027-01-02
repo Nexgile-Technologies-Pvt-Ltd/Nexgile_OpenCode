@@ -28,7 +28,7 @@ describe('the second attempt after refused credentials', () => {
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
-  async function refusedChat(authType: string) {
+  async function refusedChat(authType: string, options: Record<string, unknown> = {}, until = () => events.some(e => e.type === 'typed_error')) {
     const workspace = { id: 'ws-test', name: 'Test Workspace', rootPath: folder, createdAt: Date.now() }
     const managed = createManagedSession({ id: `chat-${authType}`, name: 'Services' }, workspace as never, { messagesLoaded: true })
     ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(managed.id, managed)
@@ -46,9 +46,9 @@ describe('the second attempt after refused credentials', () => {
         yield { type: 'complete' }
       },
     })
-    await sm.sendMessage(managed.id, 'Which services make up Spinnaker?')
+    await sm.sendMessage(managed.id, 'Which services make up Spinnaker?', undefined, undefined, options)
     const end = Date.now() + 5_000
-    while (!events.some(e => e.type === 'typed_error') && Date.now() < end) await Bun.sleep(5)
+    while (!until() && Date.now() < end) await Bun.sleep(5)
     return managed
   }
 
@@ -89,6 +89,36 @@ describe('the second attempt after refused credentials', () => {
     while (heard.length === 0 && Date.now() < end) await Bun.sleep(5)
     await Bun.sleep(20)
     expect(heard).toEqual([{ reason: 'error', errorText: expect.stringContaining('API key was rejected') }])
+  })
+
+  it('keeps the message that it was, for every page that shows the chat: no second one with the same words', async () => {
+    const managed = await refusedChat('api_key', { optimisticMessageId: 'own-1', sentAs: 'sent-1' })
+    expect(turns).toBe(2)
+    const said = events.filter(e => e.type === 'user_message').map(e => (e.message as { id: string }).id)
+    expect(new Set(said)).toEqual(new Set([managed.messages[0]!.id]))
+    expect(managed.messages[0]).toMatchObject({ role: 'user', content: 'Which services make up Spinnaker?', sentAs: 'sent-1' })
+  })
+
+  it('goes behind a message that took the turn in between, as the one that it was', async () => {
+    const attempt = (sm as any).attemptAuthRetry.bind(sm)
+    ;(sm as any).attemptAuthRetry = (...args: unknown[]) => {
+      const begun = attempt(...args)
+      // The second attempt finds the chat at work
+      const send = sm.sendMessage.bind(sm)
+      ;(sm as any).sendMessage = async (...sent: Parameters<typeof send>) => {
+        ;(sm as any).sendMessage = send
+        const managed = (sm as any).sessions.get(sent[0])
+        managed.isProcessing = true
+        await send(...sent)
+        managed.isProcessing = false
+      }
+      return begun
+    }
+    const managed = await refusedChat('api_key', {}, () => events.filter(e => e.type === 'user_message').length > 1)
+    const [said, waits] = events.filter(e => e.type === 'user_message')
+    expect(waits).toMatchObject({ status: 'queued', message: { id: (said!.message as { id: string }).id, content: 'Which services make up Spinnaker?' } })
+    expect(managed.messages.filter(m => m.role === 'user')).toHaveLength(1)
+    expect(managed.messageQueue.map(({ messageId }) => messageId)).toEqual([managed.messages.find(m => m.role === 'user')!.id])
   })
 
   it('names the sign-in where the connection has one', async () => {

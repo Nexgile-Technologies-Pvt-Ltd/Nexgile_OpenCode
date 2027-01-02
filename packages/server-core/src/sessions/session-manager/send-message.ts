@@ -262,6 +262,15 @@ export async function sendInSlot(slot: AdmissionSlot, send: (endAdmission: () =>
   }
 }
 
+/** Takes the message with this id out of the chat, with those that went to the agent as one with it: what they say together. */
+function takeOutAgain(managed: ManagedSession, id: string): Message | undefined {
+  const ids = managed.replayMergedIds?.get(id) ?? [id]
+  managed.replayMergedIds?.delete(id)
+  const taken = managed.messages.filter(m => ids.includes(m.id))
+  managed.messages = managed.messages.filter(m => !ids.includes(m.id))
+  return taken[0] && { ...taken[0], content: taken.map(m => m.content).join('\n\n') }
+}
+
 /** `sendMessage` once admitted; calls `endAdmission` as soon as the message is admitted. */
 export async function sendAdmittedMessage(
   this: SessionManager,
@@ -402,11 +411,13 @@ export async function sendAdmittedMessage(
   const behindQueuedMessages = !managed.isProcessing && !existingMessageId && !_isAuthRetry
     && (managed.pendingQueueReplays ?? 0) > 0
   if (managed.isProcessing || behindQueuedMessages) {
-    if (existingMessageId) {
+    if (existingMessageId && !_isAuthRetry) {
       // A replay checks for an idle session in its admission slot (processNextQueuedMessage), and
       // only a send holding the slot claims the session.
       throw new Error(`Replay of ${existingMessageId} found session ${sessionId} busy`)
     }
+    // An auth retry may find that another message took the turn meanwhile: its own goes behind that one
+    const again = existingMessageId ? takeOutAgain(managed, existingMessageId) : undefined
     const connection = resolveSessionConnection(managed.llmConnection, undefined)
     // Fallback to 'steer' when no connection is resolvable — preserves
     // today's exact behavior (call redirect, take whatever it returns).
@@ -422,7 +433,7 @@ export async function sendAdmittedMessage(
     const behavior = decideDelivery || waits ? 'queue' : configured
 
     // Create user message for UI
-    const userMessage: Message = {
+    const userMessage: Message = again ? { ...again, timestamp: this.monotonic() } : {
       id: messageId,
       role: 'user',
       content: message,

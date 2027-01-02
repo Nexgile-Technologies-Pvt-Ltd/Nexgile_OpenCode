@@ -368,11 +368,14 @@ export function attemptAuthRetry(
         sessionLog.info(`[auth-retry] Retrying message for session ${sessionId}`)
         this.setProcessing(managed, false)
 
-        // Remove the user message(s) that were added for this failed attempt
-        // so we don't get duplicate messages when retrying (a merged replay has several)
-        const failedIds = new Set(managed.lastSentMessageIds ?? [])
-        if (failedIds.size > 0 && managed.messages.some(m => failedIds.has(m.id))) {
-          managed.messages = managed.messages.filter(m => !failedIds.has(m.id))
+        // The messages of the failed attempt stay as they are (a merged replay has several). Written anew they had other ids:
+        // every other page that showed the chat said them twice, and what hung on them, such as a note, lost them.
+        const failedIds = managed.lastSentMessageIds ?? []
+        const stands = failedIds.length > 0 && failedIds.every(id => managed.messages.some(m => m.id === id))
+        if (stands) {
+          ;(managed.replayMergedIds ??= new Map()).set(failedIds[0]!, failedIds)
+        } else if (managed.messages.some(m => failedIds.includes(m.id))) {
+          managed.messages = managed.messages.filter(m => !failedIds.includes(m.id))
         } else {
           const lastUserMsgIndex = managed.messages.findLastIndex(m => m.role === 'user')
           if (lastUserMsgIndex !== -1) {
@@ -388,7 +391,7 @@ export function attemptAuthRetry(
           retryAttachments,
           retryStoredAttachments,
           retryOptions,
-          undefined,  // existingMessageId
+          stands ? failedIds[0] : undefined,  // existingMessageId
           true        // _isAuthRetry - prevents infinite retry loop
         )
         sessionLog.info(`[auth-retry] Retry completed for session ${sessionId}`)
