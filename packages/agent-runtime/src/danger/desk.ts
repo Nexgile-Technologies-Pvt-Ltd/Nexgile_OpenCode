@@ -1,0 +1,72 @@
+/** What people do with the letters that may say that somebody was hurt, or can be (docs/agents/danger-in-a-letter.md). */
+import type { Clock } from '../contracts/index.ts'
+import { addAreaEvent, type RuntimeKeys, unwrapUnlessLost } from '../record/index.ts'
+import {
+  type AreaActor, type AreaTx, countOpenDangers, type DangerNotReadRow, type DangerReportRow, type DangerState, decideDangerReport, deleteTrouble, getDangerReport, isDangerRead, leaveOutOfDanger, listCaseKeys, listDangerNotRead, listDangerReports, listDangerReportsOf, readForDangerAgain, type Store,
+} from '../store/index.ts'
+import { DANGER_MAY_HAVE_COME } from './reports.ts'
+import { openSaid, placeOfDanger, type SaidOfDanger } from './said.ts'
+
+export interface ShownDanger extends Omit<DangerReportRow, 'said'> {
+  /** Null: the data of its case is deleted, or nobody can open it. */
+  said: SaidOfDanger | null
+}
+type Person = AreaActor & { id: string }
+
+export class DangerDesk {
+  constructor(private readonly options: { store: Store; clock: Pick<Clock, 'now'>; keys: RuntimeKeys }) {}
+
+  async list(areaId: string, asked: { state: DangerState; after: { at: Date; id: string } | null; limit: number }): Promise<{ reports: ShownDanger[]; open: number; notRead: DangerNotReadRow[] }> {
+    return this.options.store.inArea(areaId, async (tx) => {
+      const rows = await listDangerReports(tx, { ...asked, limit: asked.limit + 1 })
+      return { reports: await this.show(tx, areaId, rows), open: await countOpenDangers(tx), notRead: await listDangerNotRead(tx) }
+    }, 'danger.list')
+  }
+
+  async get(areaId: string, id: string): Promise<ShownDanger | null> {
+    return (await this.of(areaId, [id]))[0] ?? null
+  }
+
+  /** For whoever decides about an action that rests on them. The oldest letter first. */
+  of(areaId: string, ids: readonly string[]): Promise<ShownDanger[]> {
+    return ids.length === 0 ? Promise.resolve([]) : this.options.store.inArea(areaId, async (tx) => this.show(tx, areaId, await listDangerReportsOf(tx, ids)), 'danger.of')
+  }
+
+  private async show(tx: AreaTx, areaId: string, rows: readonly DangerReportRow[]): Promise<ShownDanger[]> {
+    const cases = [...new Set(rows.map(({ caseId }) => caseId))].toSorted()
+    const kept = cases.length === 0 ? new Map<string, Uint8Array>() : await listCaseKeys(tx, cases)
+    const opened = new Map([...kept].map(([caseId, key]) => [caseId, unwrapUnlessLost(this.options.keys, { areaId, caseId }, key)]))
+    return rows.map(({ said, ...row }) => {
+      const key = opened.get(row.caseId)
+      return { ...row, said: said && key ? openSaid(key, placeOfDanger(areaId, row.id), said) : null }
+    })
+  }
+
+  /** `same`: it stands so, with the same words. */
+  decide(areaId: string, id: string, { state, note }: { state: DangerState; note: string | null }, actor: Person): Promise<'done' | 'same' | 'not_there'> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => {
+      const row = await getDangerReport(tx, id, { hold: true })
+      if (!row) return 'not_there'
+      if (row.state === state && row.note === note) return 'same'
+      await decideDangerReport(tx, id, { state, note, by: actor.id }, clock.now())
+      await addAreaEvent(tx, clock, { type: 'danger.decided', v: 1, actor, details: { report: id, kinds: row.kinds, was: row.state, is: state } })
+      if ((await countOpenDangers(tx)) === 0) await deleteTrouble(tx, { code: DANGER_MAY_HAVE_COME, about: {} })
+      return 'done'
+    }, 'danger.decide')
+  }
+
+  /** The letters of this package are read for it no more, or again (`reason` null). False: it is so already. What stands before people already stays there. */
+  read(areaId: string, pkg: string, reason: string | null, actor: Person): Promise<boolean> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => {
+      const isNew = reason === null ? await readForDangerAgain(tx, pkg) : await leaveOutOfDanger(tx, { package: pkg, reason, by: actor.id, at: clock.now() })
+      if (isNew) await addAreaEvent(tx, clock, { type: reason === null ? 'danger.read_again' : 'danger.not_read', v: 1, actor, details: { package: pkg, ...(reason !== null && { reason }) } })
+      return isNew
+    }, 'danger.read')
+  }
+
+  isRead(areaId: string, pkg: string): Promise<boolean> {
+    return this.options.store.inArea(areaId, (tx) => isDangerRead(tx, pkg), 'danger.is_read')
+  }
+}

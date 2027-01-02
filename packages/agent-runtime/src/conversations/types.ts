@@ -8,6 +8,7 @@ import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HarmDesk } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, ContentKind, Decimal, SeenThrough } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
+import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
@@ -455,6 +456,8 @@ export interface ConversationsOptions {
   harm?: HarmDesk
   /** Reads each message for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
   ownData?: Pick<LetterAsks, 'find' | 'write'>
+  /** And for what says that somebody was hurt, or can be (`../danger/reports.ts`). Left out: nobody does. */
+  dangers?: Pick<LetterDangers, 'find' | 'write'>
   keys: RuntimeKeys
   clock: Clock
   /** Without it, no message brings a file. */

@@ -29,7 +29,7 @@ import { againOf, CAME_TOO_OFTEN, type CaseNow, caseNow, changedFields, isOver, 
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
-import { lettersOfInput } from '../person-requests/letters.ts'
+import { lettersOfInput, namedLettersOfInput } from '../person-requests/letters.ts'
 import { readStoppedForNow } from '../stops/for-new.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
@@ -474,7 +474,9 @@ export class Starts {
     }
     const kept = checked && !isJoined ? await store.keep(areaId, `runs/${runId}`, checked.input) : null
     // what a clock or a program has written asks nothing, and nobody has written what somebody tries
-    const asksOwn = !checked || asked.isTrial || asked.schedule || asked.happened?.isAutomatic ? [] : (this.options.ownData?.find(areaId, () => lettersOfInput(checked.input, input, asked.happened?.at ?? null)) ?? [])
+    const isNobodys = !checked || asked.isTrial || asked.schedule || asked.happened?.isAutomatic
+    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => lettersOfInput(checked.input, input, asked.happened?.at ?? null)) ?? [])
+    const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, asked.happened?.at ?? null)) ?? [])
     const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))
     const { budgets } = this.options
     const budgetsNow = await budgets?.ready(areaId)
@@ -509,6 +511,7 @@ export class Starts {
         if (!checked || taken.caseId !== caseId) throw new Again()
         await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         await this.options.ownData?.write(tx, { areaId, caseId, runId }, asksOwn)
+        await this.options.dangers?.write(tx, { areaId, caseId, runId }, dangers)
         if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: (this.options.harm ?? harmDesk()).tells(areaId), at })
         if (standing) await this.keepStanding(tx, row, { runId, at }, standing)
         await asked.alsoWrite?.(tx, runId)
@@ -520,7 +523,10 @@ export class Starts {
       // its time was over just now, or somebody has repeated its run
       if (isJoined && news && (taken.isTaken || taken.runId !== there!.runId)) throw new Again()
       // a second letter of the case can ask it too, and nobody works on that one
-      if (isJoined && news) await this.options.ownData?.write(tx, { areaId, caseId, runId: taken.runId }, asksOwn)
+      if (isJoined && news) {
+        await this.options.ownData?.write(tx, { areaId, caseId, runId: taken.runId }, asksOwn)
+        await this.options.dangers?.write(tx, { areaId, caseId, runId: taken.runId }, dangers)
+      }
       const cameAs = isJoined && news && checked ? await this.keepNews(tx, asked, { row, start, run: { ...run, id: taken.runId }, caseId, at, news, files, checked }) : null
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
       // the last thing: all starts of the area come through here one after the other

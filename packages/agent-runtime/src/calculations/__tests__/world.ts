@@ -11,6 +11,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { createPolicyDecider } from '../../policy/index.ts'
+import { LetterDangers } from '../../danger/index.ts'
 import { KEYS, type Outside, RunsWorld } from '../../runs/__tests__/world.ts'
 import type { FileRow } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
@@ -44,6 +45,8 @@ export class CalculatingWorld {
   /** How people write to this area. */
   written: WrittenInArea = {}
   readonly papers: Array<{ name: string; type: string; begin: string }> = []
+  /** Whether letters are read for what says that somebody was hurt. */
+  readsDangers = false
 
   private constructor(readonly w: RunsWorld) {
     this.unchecked = { ...w.outside }
@@ -79,6 +82,7 @@ export class CalculatingWorld {
     this.ticket = {}
     this.changed.length = 0
     this.written = {}
+    this.readsDangers = false
     this.connect()
   }
 
@@ -88,9 +92,11 @@ export class CalculatingWorld {
     const { clock, record, approvals, packageSource: packages } = this.w
     const { content, stops, files } = this.w.services
     const observations = new StoredObservations({ store, keys: KEYS })
+    const dangers = new LetterDangers({ store, clock, keys: KEYS, isOn: () => this.readsDangers })
+    this.w.services.dangers = dangers
     const saidAmounts = new SaidAmounts({ store, keys: KEYS, observations, files: files! })
     this.w.outside.gateway = new Gateway({
-      packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
+      packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
       saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),

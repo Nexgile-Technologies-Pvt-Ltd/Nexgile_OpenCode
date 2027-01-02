@@ -27,7 +27,7 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, type ConversationToDelete, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
-  getTurnOfRun, giveFilesToRun, giveTurnTo, givePersonAsksTo, hasChangedSomething, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listOpenStops, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  getTurnOfRun, giveDangerReportsTo, giveFilesToRun, giveTurnTo, givePersonAsksTo, hasChangedSomething, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listOpenStops, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, startOfRun, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { readStoppedForNow, talkWith } from '../stops/for-new.ts'
@@ -182,8 +182,9 @@ export class Conversations {
       await forget()
       return checked.refusal
     }
-    const { ownData } = this.options
+    const { ownData, dangers } = this.options
     const asks = ownData?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
+    const hurts = dangers?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
@@ -204,6 +205,7 @@ export class Conversations {
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId, sign: null })
       await ownData?.write(tx, { areaId, caseId, runId }, asks)
+      await dangers?.write(tx, { areaId, caseId, runId }, hurts)
       const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
       await request.atLast?.(tx)
       return begins
@@ -257,8 +259,9 @@ export class Conversations {
     const sheet = request.sheet && (await this.sheets.looks(areaId, row, request.sheet, (one) => eyes.read(one)))
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn, isVisitor: request.isVisitor })
     if ('refusal' in checked) return checked.refusal
-    const { ownData } = this.options
+    const { ownData, dangers } = this.options
     const asks = ownData?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
+    const hurts = dangers?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
     const looksAtWork = this.options.looksAtWork?.(areaId) ?? false
     const saidOfBefore = looksAtWork || request.isVisitor ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
     const sign = looksAtWork ? saidOfBefore : null
@@ -283,6 +286,7 @@ export class Conversations {
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId, sign: saidOfBefore })
       await ownData?.write(tx, { areaId, caseId, runId }, asks)
+      await dangers?.write(tx, { areaId, caseId, runId }, hurts)
       const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine)
       await request.atLast?.(tx)
       return { turn, input, begins }
@@ -440,6 +444,7 @@ export class Conversations {
       await this.addRunOf(tx, { runId: next, caseId, answering, workflow, person: row.personId, forPerson, accessKey, input: await store.keep(areaId, `runs/${next}`, input), passOn, connections, note, at, isInLine: false })
       if (!(await giveTurnTo(tx, { from: runId, to: next, said: closed, release: { id: answering.releaseId, keepMs: answering.keepMs }, at }))) throw new Again()
       await givePersonAsksTo(tx, { from: runId, to: next })
+      await giveDangerReportsTo(tx, { from: runId, to: next })
       return this.mayBegin(tx, { runId: next, answering, workflow, person: row.personId, accessKey, at }, false)
     }, 'conversations.anew').catch((error: unknown) => {
       if (error instanceof OverBudget || error instanceof Again) return null

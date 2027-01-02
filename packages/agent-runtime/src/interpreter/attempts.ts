@@ -1,4 +1,5 @@
 /** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
+import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
@@ -50,23 +51,25 @@ export type AskedByRules = {
   fitRules?: JsonObject | null
   /** What in this work is asked about somebody's own data, and people have it before them. Left out: nothing. */
   ownData?: OwnDataAsk[]
+  /** What in this work says that somebody was hurt, or can be, and people have it before them. Left out: nothing. */
+  danger?: Danger[]
 }
 /**
  * What the rules ask now. Ask in the durable step in which an attempt begins, and hand the answer to `agentRequest`: a program that goes on with the run
  * then holds the text and the answer to the same, whatever has changed meanwhile.
  */
-export const askedByRules = async ({ services: { content, ownData: desk }, scope: { areaId, caseId, runId }, start: { workflow } }: WorkflowRun, input?: Json): Promise<AskedByRules> => {
+export const askedByRules = async ({ services: { content, ownData: desk, dangers }, scope: { areaId, caseId, runId }, start: { workflow } }: WorkflowRun, input?: Json): Promise<AskedByRules> => {
   const of = { areaId, caseId, about: { run: runId, workflow } }
-  const [sourcesRule, fitRules, ownData = []] = await Promise.all([content.sourcesRule?.(of), content.fitRules?.(of), desk?.inWork({ areaId, runId }, input)])
-  return { sourcesRule: sourcesRule ?? null, ...(fitRules && { fitRules: fitRules as unknown as JsonObject }), ...(ownData.length > 0 && { ownData }) }
+  const [sourcesRule, fitRules, ownData = [], danger = []] = await Promise.all([content.sourcesRule?.(of), content.fitRules?.(of), desk?.inWork({ areaId, runId }, input), dangers?.inWork({ areaId, caseId, runId }, input)])
+  return { sourcesRule: sourcesRule ?? null, ...(fitRules && { fitRules: fitRules as unknown as JsonObject }), ...(ownData.length > 0 && { ownData }), ...(danger.length > 0 && { danger }) }
 }
 
 /** What an agent of this run works on. `key`: its place in the run. */
-export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], { sourcesRule, fitRules = null, ownData }: AskedByRules): AgentStepRequest {
+export function agentRequest(run: WorkflowRun, { id: stepId, title, agent: agentId, sources }: { id: string; title: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], { sourcesRule, fitRules = null, ownData, danger }: AskedByRules): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, happenedAt, repeats, trial } = start
   return services.agents.requestFor({
     pkg, agentId, key, stepTitle: title, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt, ...(happenedAt !== undefined && { happenedAt }), ...(run.run.person && { person: run.run.person }),
-    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule, fitRules: fitRules as unknown as FitRules | null, ...(ownData && { ownData }),
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule, fitRules: fitRules as unknown as FitRules | null, ...(ownData && { ownData }), ...(danger && { danger }),
   })
 }

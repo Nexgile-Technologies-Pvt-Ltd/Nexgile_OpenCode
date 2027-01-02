@@ -12,7 +12,7 @@ create table danger_reports (
   case_id text not null,
   run_id text not null,                            -- the first one that was given the letter
   said bytea,                                      -- the sentences and the sender, encrypted with the key of the case. Null: the data of the case is deleted
-  state text not null default 'open' check (state in ('open', 'looked_after', 'none')), -- none: a person says that nobody is in danger
+  state text not null default 'open' check (state in ('open', 'looked_after', 'done', 'none')), -- none: a person says that nobody is in danger
   note text check (length(note) between 1 and 500), -- what whoever looks after it has done
   decided_by text,
   decided_at timestamptz,
@@ -21,7 +21,7 @@ create table danger_reports (
   foreign key (area_id, run_id) references runs (area_id, id),
   check ((state = 'open') = (decided_by is null)),
   check ((decided_by is null) = (decided_at is null)),
-  check (note is null or state = 'looked_after')
+  check (note is null or state in ('looked_after', 'done'))
 );
 create index danger_reports_words_idx on danger_reports (area_id, words);
 create index danger_reports_state_idx on danger_reports (area_id, state, came_at, id);
@@ -35,8 +35,10 @@ create table danger_places (
   run_id text not null,
   case_id text not null,
   read_in text not null default '',                -- the answer of a system in which the letter stood. Empty: the run began with it, or it was said in a conversation
-  names text[],                                    -- where other letters stood beside it: digests of whoever wrote it, and of its numbers there. Only what names one of them is about it. Null: everything is
+  names text[],                                    -- where letters of others stood beside it: digests of whoever wrote it, and of its numbers. Null: nothing else stood there, and whatever rests on it is about it
+  others text[],                                   -- the same of those others. What names one of them, and nothing of this one, is not about it
   primary key (area_id, report, run_id, read_in),
+  check ((names is null) = (others is null)),
   foreign key (area_id, report) references danger_reports (area_id, id) on delete cascade,
   foreign key (area_id, run_id) references runs (area_id, id)
 );
