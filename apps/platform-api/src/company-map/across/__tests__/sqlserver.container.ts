@@ -2,7 +2,8 @@
 import { openSqlServerShop } from '../../../../../../packages/agent-runtime/src/connectors/sql/__tests__/sqlserver-world.ts'
 import { startSqlServer, type TestSqlServer } from '../../../../../../packages/agent-runtime/src/testing/sqlserver.ts'
 import type { AnyShop } from '../../../data-connections/__tests__/systems-tests.ts'
-import { chanceTests, shopOf } from './by-chance.ts'
+import { chanceTests, type OpenShops, shopOf } from './by-chance.ts'
+import { numberTests } from './numbers-by-chance.ts'
 import { acrossTests } from './systems-across.ts'
 
 const q = (name: string) => `[${name}]`
@@ -16,7 +17,9 @@ acrossTests('sqlserver', async () => {
   return { shop: await open(machine), close: () => machine.stop() }
 })
 
-chanceTests('two SQL Server databases and a PostgreSQL', async () => {
+const two: OpenShops = async () => {
   const machine = await startSqlServer()
   return { crm: await shopOf('sqlserver', await open(machine)), support: await shopOf('sqlserver', await open(machine)), close: () => machine.stop() }
-}, Number(process.env.TEST_CHANCE_QUESTIONS ?? 150))
+}
+chanceTests('two SQL Server databases and a PostgreSQL', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 150))
+numberTests('two SQL Server databases and a PostgreSQL', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 40), { ignoresCase: true })
