@@ -24,7 +24,7 @@ describe('what is known of a request that ended', () => {
   it('later work counts for the requests that the thread has now, of all its repositories', () => {
     const th = thread({ pr: pr(github), endedPrs: [{ url: gitlab, later: 'pushed' }] })
     expect(laterWork(th)).toBeUndefined()
-    th.repos = [{ folder: '/r', worktree: '/w', branch: 'b', base: 'main', pr: pr(gitlab) }] as never
+    th.repos = [{ folder: '/r', worktree: '/w', branch: 'b', base: 'main', pr: pr(gitlab) }] as unknown as NonNullable<typeof th.repos>
     expect(laterWork(th)).toBe('pushed')
     expect(laterWork(th, th.pr)).toBeUndefined()
     // open again, so what was pushed is in it
