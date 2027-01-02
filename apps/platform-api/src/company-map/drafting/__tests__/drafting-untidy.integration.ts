@@ -48,7 +48,7 @@ test('each column is there as what it holds, each link and number is found, and 
   // a day that is kept as a number is found, whatever the column beside it is called
   expect(entries.get('object/kind')!.fields).toMatchObject({ made_on: { format: 'date', written: 'yyyymmdd' }, Umsatz_EUR: { column: 'Umsatz [EUR]' } })
   expect([...entries].filter(([key]) => key.startsWith('link/')).map(([, { source }]) => source.place).toSorted()).toEqual([
-    'grown.order.kind = grown.kinds.code', 'grown.positions.order_no = grown.order.Order No', 'grown.shipments.order_ref = grown.orders.order_ref',
+    'grown.from_file.order_no = grown.order.Order No', 'grown.order.kind = grown.kinds.code', 'grown.positions.order_no = grown.order.Order No', 'grown.shipments.order_ref = grown.orders.order_ref',
   ])
   expect(entries.get('thing/order-as-one')!.in).toEqual({ crm: { object: 'crm-order', key: 'Order_No' }, erp: { object: 'order', key: 'order_ref' } })
   expect([...entries].filter(([key]) => key.startsWith('number/')).map(([, { formula }]) => formula).toSorted()).toEqual(['count()', 'sum(net)'])
