@@ -9594,6 +9594,7 @@
   "dataAnswer.says.sameName.counted": "Several of “{{of}}” have the same “{{field}}”, and each name counts here only once.",
   "dataAnswer.says.sameName.lines": "Several of “{{of}}” have the same “{{field}}”: {{values}}. Each of these names stands here in one line, with everything of all who have it.",
   "dataAnswer.says.sameWeight": "Each of these values counts the same in this average, although each is a share or an average itself. So the number for everything together can be different.",
+  "dataAnswer.says.shareOfAllDays": "Held against all days: {{numbers}}. Only the upper part of this share has the period of the question, and the whole below it counts every day.",
   "dataAnswer.says.sharedPlace": "Others have the same value as the last one here and are not in this answer. So which of them stands here is by chance.",
   "dataAnswer.says.splitByQuarters": "The rows are split by quarters of the calendar. The business year begins in {{month}}, so these are not its quarters.",
   "dataAnswer.says.splitByYears": "The rows are split by years of the calendar. The business year begins in {{month}}, so these are not business years.",

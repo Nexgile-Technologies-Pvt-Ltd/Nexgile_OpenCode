@@ -53,7 +53,7 @@ import * as asked from './store.ts'
 import { ADDS_UP, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
-import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
 
 /** Questions to the model, and how long it may look before it has to end. */
@@ -65,6 +65,8 @@ const CALLS_AT_ONCE = 6
 const MOST_TOKENS = 4_000
 /** Of the list of what can be answered, for the model. */
 const OFFERED = 60
+/** So many names somebody still reads, where a question asks which ones there are. */
+const NAMED_AT_MOST = 30
 /** So long a copy of the service has a question without a sign of life. */
 export const HOLD_MS = 20_000
 const BEAT_MS = 4_000
@@ -481,6 +483,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfForeign = false
     let isToldOfPlace = false
     let isToldOfPercent = false
+    let isToldOfWhich = false
     let isToldOfLast = false
     /** So many second ways were not understood, where the question itself was. */
     let wrongChecks = 0
@@ -823,7 +826,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           const ofDays = asksForSingleDays(query) ? numbers.flatMap((number) => { const many = daysMeant(map!.text, number); return many === null ? [] : [{ number, many }] })[0] : undefined
           const ofTime = !isTimed && meant !== null ? `The question names a time ("${meant}"), and the number that the card would show counts everything that there ever was: only another one in query is of these days. Choose its days too, with FILTER over a day of its table, such as FILTER (WHERE during(opened_on, 'last month')). When it has no day, or its time was not asked for, count again as it is.`
             : !isOfYear && isOfOtherYear(look.question, `${daysIn(query)} ${days}`) ? otherYear(days)
-            : isAlways !== null ? `${isAlways} ${isAlways.includes('only among') ? 'A time inside of EXISTS says only which rows are looked for.' : isAlways.endsWith('has a time.') ? 'A time behind a number in SELECT holds for that one alone.' : 'A time behind a number in ORDER BY or HAVING holds for that one alone.'} Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.`
+            : isAlways !== null ? `${isAlways} ${isAlways.includes('only among') ? 'A time inside of EXISTS says only which rows are looked for.' : isAlways.endsWith('has a time.') || isAlways.endsWith('all days together.') ? 'A time behind a number in SELECT holds for that one alone.' : 'A time behind a number in ORDER BY or HAVING holds for that one alone.'} Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.`
             : ofDays !== undefined ? `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` : null
           if (ofTime !== null) { isToldOfTime = true; hints.push(ofTime) }
         }
@@ -1084,6 +1087,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfPercent && (card.unit === '%' || OUT_OF_A_HUNDRED.test(query)) && asksHowMany(question)) {
           isToldOfPercent = true
           hints.push('The question asks how many or how much, and query gives a part of a hundred. Count them themselves, with the same conditions in WHERE. By how many or how much something changed is a difference: turnover FILTER (WHERE during(\'2026\')) - turnover FILTER (WHERE during(\'2025\')). When a share is what was asked for, count again as it is.')
+        }
+        // "Which product groups make more than 10 percent?" is not answered by "6 product groups". Nobody reads a list of hundreds, and then their number says more.
+        if (!isToldOfWhich && plan.isCount === true && Number(card.value) > 0 && Number(card.value) <= NAMED_AT_MOST && asksWhichOnes(question) && !asksWho(look.question)) {
+          isToldOfWhich = true
+          hints.push(`The question asks which ones, and this answer says only that there are ${card.value}. Show them: count the same query with row: all, its name in label_column and its number in value_column. When only how many there are was asked for, count again as it is.`)
         }
         if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
           isToldOfShare = true

@@ -10026,6 +10026,7 @@
   "dataAnswer.says.sameName.counted": "Plusieurs éléments de « {{of}} » ont la même valeur dans « {{field}} », et chaque nom ne compte ici qu’une fois.",
   "dataAnswer.says.sameName.lines": "Plusieurs éléments de « {{of}} » ont la même valeur dans « {{field}} » : {{values}}. Chacun de ces noms figure ici sur une seule ligne, avec tout ce qui concerne ceux qui le portent.",
   "dataAnswer.says.sameWeight": "Chacune de ces valeurs compte autant dans cette moyenne, alors que chacune est elle-même une part ou une moyenne. Le chiffre pour l’ensemble peut donc être différent.",
+  "dataAnswer.says.shareOfAllDays": "Rapporté à tous les jours : {{numbers}}. Seule la partie supérieure de cette part suit la période de la question ; le total en dessous compte tous les jours.",
   "dataAnswer.says.sharedPlace": "D’autres ont la même valeur que le dernier affiché ici et ne figurent pas dans cette réponse. C’est donc le hasard qui détermine lequel apparaît ici.",
   "dataAnswer.says.splitByQuarters": "Les lignes sont réparties par trimestres civils. L’exercice commence en {{month}}, ce ne sont donc pas ses trimestres.",
   "dataAnswer.says.splitByYears": "Les lignes sont réparties par années civiles. L’exercice commence en {{month}}, ce ne sont donc pas des exercices.",

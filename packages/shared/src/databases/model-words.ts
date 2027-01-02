@@ -155,6 +155,14 @@ const HOW_MANY_ANYWHERE = /何[件個社人枚本台回点箱]|いくつ|いく�
 /** Whether a question asks for a count or an amount, and for no part of a hundred: "how many of them came over the web?". */
 export const asksHowMany = (question: string): boolean => (HOW_MANY.test(question) || HOW_MANY_ANYWHERE.test(question)) && !asksForShare(question)
 
+const WHICH_ONES = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e|en)\s+)?(?:(?:for|from|with|of|in|at|by|für|von|mit|bei|aus|pour|dans|avec|de|chez|para|con|per|di|da|com|em|voor|van|met)\s+)?(?:${[
+  'which|who|whose', 'welche[rnsm]?|wer|wem|wessen', 'quel(?:le)?s|qui', 'cu[aá]les|qu[eé](?= \\p{L}+s )|qui[eé]n(?:es)?', 'quali|chi', 'quais|quem', 'welke',
+].join('|')})(?!\p{L})`, 'iu')
+/** In these languages the word for it stands wherever its noun does. */
+const WHICH_ONES_ANYWHERE = /どの(?!くらい|ぐらい|程度)|どれ(?!くらい|ぐらい|だけ|ほど)|どちら|誰|哪|谁|誰|어느|어떤|누구|누가|(?<![\p{L}\p{M}])(?:कौन|किन|किस)|(?<!\p{L})[أا]ي(?!\p{L})|^[^\p{L}]*من هم(?!\p{L})/u
+/** Whether a question asks which ones there are, and not how many: "which product groups make more than ten percent?". "6" is no answer to it. */
+export const asksWhichOnes = (question: string): boolean => (WHICH_ONES.test(question) || WHICH_ONES_ANYWHERE.test(question)) && !asksHowMany(question)
+
 /** "More lamps than chairs": up to four words stand in between. */
 const WHAT = String.raw`(?: [\p{L}\p{M}\p{N}-]+){0,4}`
 const COMPARES = new RegExp([

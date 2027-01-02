@@ -264,6 +264,11 @@ describe('a card', () => {
     expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['The order of the rows goes by all days: Turnover and Claims. Only what is shown is of the period in the question.', lines]);
     expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
   });
+  it('has beside the number that a share of one time was held against all days', () => {
+    const note = 'Counted over all days: "Turnover" of one time is held here against "Turnover" of all days together.';
+    expect([note, note.replace('against "Turnover"', 'against "Claims"')].map(isKnownNote)).toEqual([true, false]);
+    expect(restsInWords(cardOf([note]), 'en', t).beside).toEqual(['Held against all days: Turnover. Only the upper part of this share has the period of the question, and the whole below it counts every day.']);
+  });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');
     expect(cardOf([])).not.toHaveProperty('says');

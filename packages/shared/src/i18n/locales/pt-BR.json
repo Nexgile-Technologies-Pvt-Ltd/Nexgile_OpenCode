@@ -10026,6 +10026,7 @@
   "dataAnswer.says.sameName.counted": "Vários itens de “{{of}}” têm o mesmo valor em “{{field}}”, e cada nome conta aqui apenas uma vez.",
   "dataAnswer.says.sameName.lines": "Vários itens de “{{of}}” têm o mesmo valor em “{{field}}”: {{values}}. Cada um desses nomes aparece aqui em uma única linha, com tudo o que é de quem o tem.",
   "dataAnswer.says.sameWeight": "Cada um destes valores conta o mesmo nesta média, embora cada um seja, por sua vez, uma parcela ou uma média. Por isso, o número do conjunto pode ser diferente.",
+  "dataAnswer.says.shareOfAllDays": "Comparado com todos os dias: {{numbers}}. Só a parte de cima desta proporção tem o período da pergunta; o total abaixo conta todos os dias.",
   "dataAnswer.says.sharedPlace": "Outros têm o mesmo valor que o último mostrado aqui e não estão nesta resposta. Portanto, qual deles aparece aqui é por acaso.",
   "dataAnswer.says.splitByQuarters": "As linhas estão divididas por trimestres do calendário. O exercício começa em {{month}}, portanto estes não são os seus trimestres.",
   "dataAnswer.says.splitByYears": "As linhas estão divididas por anos do calendário. O exercício começa em {{month}}, portanto estes não são exercícios.",

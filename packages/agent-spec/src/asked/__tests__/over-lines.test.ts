@@ -65,6 +65,27 @@ describe('the share of each line in all of them', () => {
     const across = 'SELECT c.region, 100 * turnover / sum(turnover) OVER () AS share FROM customer c GROUP BY c.region ORDER BY share DESC'
     expect([of(across, ALL).used.numbers, rows(across, [['North', '1'], ['South', '4']], ALL), heads(worked(across, [], ALL))[1]]).toEqual([['turnover'], [['South', '80'], ['North', '20']], ['share', 'number', '%']])
   })
+  // a correct query was refused with the advice to write what it was, and a model then took the sum of all years (#2481)
+  test('of one time, with the time behind the number above and below', () => {
+    const then = "turnover FILTER (WHERE during('2025'))"
+    const share = (below: string, more = '') => `SELECT c.region, 100 * ${then} / ${below} AS share FROM customer c GROUP BY c.region${more}`
+    const both = share(`sum(${then}) OVER ()`, ' QUALIFY share > 30 ORDER BY share DESC')
+    expect([titles(both, ALL).length, of(both, ALL).notes.filter((note) => note.startsWith('Counted over all days'))]).toEqual([2, []])
+    expect(rows(both, [['East', '2'], ['North', '5'], ['South', '3']], ALL)).toEqual([['North', '50']])
+    expect(rows(share(`sum(${then}) OVER (PARTITION BY c.region)`), [['East', '2'], ['North', '5']], ALL)).toEqual([['East', '100'], ['North', '100']])
+    // one bracket too early, in the sum inside of the one over all lines
+    const sums = "sum(net_amount FILTER (WHERE region = 'DE'))"
+    expect(titles(`SELECT date_trunc('month', order_day) AS m, 100 * ${sums} / sum(${sums}) OVER () AS share FROM order GROUP BY 1`).length).toBe(2)
+    // and against all days it is said
+    const said = ['Counted over all days: "Turnover" of one time is held here against "Turnover" of all days together.']
+    const always = (query: string) => of(query, ALL).notes.filter((note) => note.startsWith('Counted over all days'))
+    for (const below of ['sum(turnover) OVER ()', 'nullif(sum(turnover) OVER (), 0)', 'sum(turnover) OVER (PARTITION BY c.region)']) expect([below, always(share(below))]).toEqual([below, said])
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region QUALIFY 100 * ${then} / sum(turnover) OVER () > 10`)).toEqual(said)
+    for (const query of [
+      "SELECT c.region, 100 * turnover / sum(turnover) OVER () AS share FROM customer c WHERE during('2025') GROUP BY c.region", 'SELECT c.region, 100 * turnover / sum(turnover) OVER () AS share FROM customer c GROUP BY c.region',
+      share('sum(orders) OVER ()'), `SELECT c.region, ${then} AS before, 100 * turnover / sum(turnover) OVER () AS share FROM customer c GROUP BY c.region`,
+    ]) expect([query, always(query)]).toEqual([query, []])
+  })
 })
 
 describe('which lines stay, by what is worked out of all of them', () => {

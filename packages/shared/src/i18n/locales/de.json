@@ -9556,6 +9556,7 @@
   "dataAnswer.says.sameName.counted": "Mehrere aus „{{of}}“ haben in „{{field}}“ dasselbe, und jeder Name zählt hier nur einmal.",
   "dataAnswer.says.sameName.lines": "Mehrere aus „{{of}}“ haben in „{{field}}“ dasselbe: {{values}}. Jeder dieser Namen steht hier in einer einzigen Zeile, mit allem zusammen, was zu ihnen gehört.",
   "dataAnswer.says.sameWeight": "Jeder dieser Werte zählt in diesem Durchschnitt gleich viel, obwohl jeder selbst ein Anteil oder ein Durchschnitt ist. Für alles zusammen kann die Zahl deshalb anders sein.",
+  "dataAnswer.says.shareOfAllDays": "An allen Tagen gemessen: {{numbers}}. Nur der obere Teil dieses Anteils hat den Zeitraum der Frage, das Ganze darunter zählt jeden Tag.",
   "dataAnswer.says.sharedPlace": "Andere haben denselben Wert wie der letzte hier und stehen nicht in dieser Antwort. Welcher von ihnen hier steht, ist also Zufall.",
   "dataAnswer.says.splitByQuarters": "Die Zeilen sind nach Quartalen des Kalenders geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das nicht seine Quartale.",
   "dataAnswer.says.splitByYears": "Die Zeilen sind nach Kalenderjahren geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das keine Geschäftsjahre.",

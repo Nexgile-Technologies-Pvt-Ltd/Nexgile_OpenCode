@@ -9086,6 +9086,7 @@
   "dataAnswer.says.sameName.counted": "“{{of}}”中有多个对象的“{{field}}”相同，而这里每个名称只计一次。",
   "dataAnswer.says.sameName.lines": "“{{of}}”中有多个对象的“{{field}}”相同：{{values}}。这里每个名称只占一行，包含所有同名对象的全部数据。",
   "dataAnswer.says.sameWeight": "在这个平均值中，每个值的权重相同，而每个值本身就是一个占比或平均值。因此，把所有数据放在一起计算的数字可能会不同。",
+  "dataAnswer.says.shareOfAllDays": "与所有天数相比：{{numbers}}。只有该占比的分子采用问题中的时间范围，分母统计的是所有天数。",
   "dataAnswer.says.sharedPlace": "还有其他项目与此处最后一项的值相同，但不在此回答中。因此，此处显示的是其中哪一项纯属偶然。",
   "dataAnswer.says.splitByQuarters": "这些行按日历季度划分。财年从{{month}}开始，因此这些不是财年的季度。",
   "dataAnswer.says.splitByYears": "这些行按日历年划分。财年从{{month}}开始，因此这些不是财年。",

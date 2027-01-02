@@ -9086,6 +9086,7 @@
   "dataAnswer.says.sameName.counted": "「{{of}}」の複数の項目で「{{field}}」が同じで、ここではそれぞれの名前を1回だけ数えています。",
   "dataAnswer.says.sameName.lines": "「{{of}}」の複数の項目で「{{field}}」が同じです：{{values}}。これらの名前はここではそれぞれ1行にまとめられ、同じ名前のものすべての分が含まれています。",
   "dataAnswer.says.sameWeight": "この平均では、どの値も同じ重みで数えています。それぞれの値自体が割合または平均なので、全体をまとめた数値は異なることがあります。",
+  "dataAnswer.says.shareOfAllDays": "全期間に対する割合: {{numbers}}。質問の期間が使われているのは割合の分子だけで、分母はすべての日を数えています。",
   "dataAnswer.says.sharedPlace": "ここに表示されている最後の項目と同じ値のものがほかにもありますが、この回答には含まれていません。そのため、どれがここに表示されるかは偶然です。",
   "dataAnswer.says.splitByQuarters": "行は暦の四半期で分けられています。事業年度は{{month}}に始まるため、これらは事業年度の四半期ではありません。",
   "dataAnswer.says.splitByYears": "行は暦年で分けられています。事業年度は{{month}}に始まるため、これらは事業年度ではありません。",

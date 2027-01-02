@@ -371,6 +371,21 @@ describe('a question over two systems', () => {
     model.reset(first([how()]))
     const { answer } = await ask('How many customers were sent more than 50 euros?')
     expect(answer!.card).toMatchObject({ kind: 'number', value: right, unit: 'customers', points: null, check: { state: 'none' } })
+    // "which" is not answered by how many there are, where somebody can read their names: told once, and then the number is taken
+    const most = [...owes.values()].sort((a, b) => b - a)
+    const few = most.findIndex((cents, at) => at > 1 && cents > most[at + 1]!) + 1
+    expect(few).toBeLessThan(30)
+    const than = most[few]! / 100
+    const ofFew = query.replace('> 50', `> ${than}`)
+    const named = { query: ofFew.replace('SELECT c.name', 'SELECT c.name, sum(i.amount) AS sent'), row: 'all', label_column: 'name', value_column: 'sent', unit: 'EUR' }
+    model.reset(first([how({ query: ofFew })], [how(named)]))
+    expect((await ask(`Which customers were sent more than ${than} euros?`)).answer!.card).toMatchObject({ kind: 'rows', unit: 'EUR' })
+    expect(told()).toContain(`The question asks which ones, and this answer says only that there are ${few}.`)
+    model.reset(first([how({ query: ofFew })], [how({ query: ofFew })]))
+    expect((await ask(`Which of our customers were sent more than ${than} euros?`)).answer!.card).toMatchObject({ kind: 'number', value: String(few) })
+    // nobody reads 400 names
+    model.reset(first([how()]))
+    expect((await ask('Which customers were sent more than 50 euros?')).answer!.card).toMatchObject({ kind: 'number', value: right })
     // the same question, without a model
     model.reset()
     expect((await ask('How many customers were sent more than 50 euros?')).answer).toMatchObject({ isAgain: true, card: { value: right } })

@@ -69,6 +69,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^Counted over all days: (".+") decides? (the order of the lines|which lines there are|the order of the lines and which lines there are) by all days, and what is shown has a time\.$/,
     read: ([, numbers], language) => ({ numbers: quotedList(numbers!, language) }),
   },
+  {
+    key: 'dataAnswer.says.shareOfAllDays', isBeside: true, is: /^Counted over all days: "(.+)" of one time is held here against "\1" of all days together\.$/,
+    read: ([, number], language) => ({ numbers: quotedList(`"${number}"`, language) }),
+  },
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
   { key: 'dataAnswer.says.moreRows', isBeside: true, is: /^There are more rows than the (\d+) of this answer\.$/, read: ([, rows], language) => ({ number: number(rows!, language) }) },
   // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
