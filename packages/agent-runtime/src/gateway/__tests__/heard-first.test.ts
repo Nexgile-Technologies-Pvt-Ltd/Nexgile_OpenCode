@@ -72,20 +72,20 @@ describe('what was said is found again', () => {
 describe('an address with a slip of the pen', () => {
   const input = { to: ['ana@hill.test', 'bo@two.test'], 'a/b': { 'c~d': 'ana@hill.test' }, text: 'Write to ana@hill.test, please.', count: 3, none: null }
 
-  test('the other checks look at whom it means, in its own field alone', () => {
-    expect(asMeant(input, [{ path: '/to/0', address: 'ana@hill.test', near: ['anna@hill.test', 'anne@hill.test'] }])).toEqual({
+  test('the other checks look at whom it means, in each field of an address', () => {
+    expect(asMeant(input, [{ address: 'ana@hill.test', near: ['anna@hill.test', 'anne@hill.test'] }])).toEqual({
       ...input, to: ['anna@hill.test', 'bo@two.test'], 'a/b': { 'c~d': 'anna@hill.test' },
     })
   })
 
   test('the others in the same text stay', () => {
-    const near = [{ path: '/to', address: 'ana@hill.test', near: ['anna@hill.test'] }]
+    const near = [{ address: 'ana@hill.test', near: ['anna@hill.test'] }]
     expect(asMeant({ to: 'bo@two.test, Ana <ana@hill.test>; am@three.test' }, near)).toEqual({ to: 'bo@two.test, anna@hill.test; am@three.test' })
   })
 
   test('without one that is near, nothing is another one', () => {
     expect(asMeant(input, [])).toBe(input)
-    expect(asMeant(input, [{ path: '/to/0', address: 'ana@hill.test', near: [] }])).toBe(input)
+    expect(asMeant(input, [{ address: 'ana@hill.test', near: [] }])).toBe(input)
   })
 })
 
