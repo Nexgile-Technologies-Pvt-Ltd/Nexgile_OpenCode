@@ -44,7 +44,7 @@ function modelSays(messages: Array<{ role: string }>): object {
 beforeAll(async () => {
   business = await startFakeBusiness({ port: 0 })
   const world = business.openWorld({
-    ledgerly: { customers: ['1', '2', '3'].map((n) => ({ id: `cus-${n}` })), invoices: ['1', '2', '3'].map((n) => ({ id: `inv-${n}`, customerId: `cus-${n}`, total: '900.00', description: 'Sofa' })) },
+    ledgerly: { customers: ['1', '2', '3', '4'].map((n) => ({ id: `cus-${n}` })), invoices: ['1', '2', '3', '4'].map((n) => ({ id: `inv-${n}`, customerId: `cus-${n}`, total: '900.00', description: 'Sofa' })) },
   })
   outside = Bun.serve({
     port: 0,
@@ -222,7 +222,7 @@ test('Ledgerly is down as it was planned: killed before this time begins and bef
   expect(await held(second)).toMatchObject([{ covers: 'connection', id: 'ledgerly', form: 'pause', reason, until: to.toISOString(), plan: planned.body.plan.planId, by: operator.id, byName: 'Olga' }])
   let runId = ''
   const meanwhile = await reachedBy(async () => {
-    runId = await startRun(second, 'letter-4', 1)
+    runId = await startRun(second, 'letter-4', 4)
     // the agent wants to look at the invoices. It waits for the end of this time, so nothing is refused
     expect((await comesTo(second, runId, 'paused')).waitsFor).toMatchObject([{ about: 'stop', name: 'ledgerly', key: 'connection', until: to.toISOString() }])
   })
@@ -243,7 +243,7 @@ test('Ledgerly is down as it was planned: killed before this time begins and bef
     await kill(third)
   })
   // the question that the model had answered is not asked again, and nobody came to Ledgerly before its time was over
-  expect(then).toEqual(['GET /ledgerly/invoices', 'model', 'GET /ledgerly/invoices/inv-1'])
+  expect(then).toEqual(['GET /ledgerly/invoices', 'model', 'GET /ledgerly/invoices/inv-4'])
 })
 
 test('killed at any place while 50 runs work: what people find of them is what their records say, and nothing counts twice or is lost', async () => {
