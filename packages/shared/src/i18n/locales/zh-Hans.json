@@ -8973,6 +8973,7 @@
   "dataAnswer.says.addedAlike": "无论“{{place}}”的“{{by}}”写的是什么，“{{of}}”的“{{amount}}”都未加负号直接相加。",
   "dataAnswer.says.addedAlikeSome": "无论“{{place}}”的“{{by}}”写的是什么，“{{of}}”的“{{amount}}”都未加负号直接相加。这里计入的行：{{values}}。",
   "dataAnswer.says.allOfTheirs": "这里计入了“{{counted}}”中所有其“{{of}}”在“{{looked}}”中有条目的行，包括与该条目无关的行。",
+  "dataAnswer.says.allOfTheirsSame": "“{{of}}”中的条目只要在“{{counted}}”中有一行符合，其所有行都会计入，包括不符合的行。",
   "dataAnswer.says.asItStands": "“{{of}}”的“{{amount}}”按原值相加，无论“{{where}}”的“{{currency}}”写的是哪种货币。",
   "dataAnswer.says.asItStandsUnit": "“{{of}}”的“{{amount}}”按原值相加，无论“{{where}}”的“{{unit}}”写的是哪种单位。",
   "dataAnswer.says.asItStandsUnitSome": "“{{of}}”的“{{amount}}”按原值相加，无论“{{where}}”的“{{unit}}”写的是哪种单位。这里计入的行：{{values}}。",

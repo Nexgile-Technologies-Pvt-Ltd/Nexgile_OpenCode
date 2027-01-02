@@ -9913,6 +9913,7 @@
   "dataAnswer.says.addedAlike": "«{{amount}}» di «{{of}}» è stato sommato senza segno meno, qualunque cosa dica «{{by}}» di «{{place}}».",
   "dataAnswer.says.addedAlikeSome": "«{{amount}}» di «{{of}}» è stato sommato senza segno meno, qualunque cosa dica «{{by}}» di «{{place}}». Le righe contate qui: {{values}}.",
   "dataAnswer.says.allOfTheirs": "Qui contano tutte le righe di «{{counted}}» il cui «{{of}}» ha una voce in «{{looked}}», anche quelle che non c’entrano nulla.",
+  "dataAnswer.says.allOfTheirsSame": "Ogni voce di «{{of}}» con almeno una riga corrispondente in «{{counted}}» conta qui con tutte le sue righe, anche quelle che non corrispondono.",
   "dataAnswer.says.asItStands": "«{{amount}}» di «{{of}}» è sommato così com’è, qualunque valuta indichi «{{currency}}» di «{{where}}».",
   "dataAnswer.says.asItStandsUnit": "«{{amount}}» di «{{of}}» è sommato così com’è, qualunque unità indichi «{{unit}}» di «{{where}}».",
   "dataAnswer.says.asItStandsUnitSome": "«{{amount}}» di «{{of}}» è sommato così com’è, qualunque unità indichi «{{unit}}» di «{{where}}». Le righe contate qui: {{values}}.",

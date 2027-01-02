@@ -220,6 +220,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),
   },
   { key: 'dataAnswer.says.allOfTheirs', isBeside: true, is: /^Every row of "(.+?)" counts here whose "(.+?)" has one of "(.+)", also those that have nothing to do with it\.$/, read: ([, counted, of, looked]) => ({ counted: counted!, of: of!, looked: looked! }) },
+  { key: 'dataAnswer.says.allOfTheirsSame', isBeside: true, is: /^Each "(.+?)" with one "(.+)" that matches counts here with all of them, also those that do not match\.$/, read: ([, of, counted]) => ({ of: of!, counted: counted! }) },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
   {
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
@@ -400,7 +401,10 @@ export const ASKS_MORE = 'The question asks for more than this one number, and t
 /** "740 credit notes, over 114,142": the amount is of the credit notes, and 740 are all invoices. */
 export const ofOtherRows = (all: string, some: string): string => `"${all}" also counts rows that "${some}" leaves out.`
 /** "Turnover of the customers with a lift", where the question only speaks of lifts: each of them buys other things too. */
-export const allOfTheirRows = (counted: string, of: string, looked: string): string => `Every row of "${counted}" counts here whose "${of}" has one of "${looked}", also those that have nothing to do with it.`
+/** What was looked for can be one of the counted rows itself: "whose customer has an invoice" would say nothing then. */
+export const allOfTheirRows = (counted: string, of: string, looked: string): string => (looked === counted
+  ? `Each "${of}" with one "${counted}" that matches counts here with all of them, also those that do not match.`
+  : `Every row of "${counted}" counts here whose "${of}" has one of "${looked}", also those that have nothing to do with it.`)
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */

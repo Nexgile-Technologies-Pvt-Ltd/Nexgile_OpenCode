@@ -169,6 +169,7 @@ test('"with lifts only" counts every invoice of each customer with a lift: the m
   const same = await ask('What did we charge, only with lifts?', again, own)
   expect(same.told[0]).toContain('query takes every invoice of each debtor that has one such in EXISTS, also those that have nothing to do with it. Hold the one inside against the one that is counted by the key of invoice, not by debtor, and it is the same row. Keep all the rest')
   expect([same.rounds, Number(same.card.value).toFixed(2)]).toEqual([2, euros((no) => no % 4 === 0)])
+  expect((await ask('What was charged only with lifts?', again, again)).card.says).toContain('Each "Debtor" with one "Invoice" that matches counts here with all of them, also those that do not match.')
   const stays = await ask('What was charged, with lifts only?', theirs, theirs)
   expect([stays.rounds, Number(stays.card.value).toFixed(2), stays.card.says?.includes('Every row of "Invoice" counts here whose "Debtor" has one of "Contract", also those that have nothing to do with it.')]).toEqual([2, euros((no) => withLift.has(INVOICES[no - 1]!.customer)), true])
   // whoever speaks of them means all that is theirs, in other words and in another language too

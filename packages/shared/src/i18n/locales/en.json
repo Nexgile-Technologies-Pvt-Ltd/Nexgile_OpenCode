@@ -9481,6 +9481,7 @@
   "dataAnswer.says.addedAlike": "“{{amount}}” of “{{of}}” was added up without a minus, whatever “{{by}}” of “{{place}}” says.",
   "dataAnswer.says.addedAlikeSome": "“{{amount}}” of “{{of}}” was added up without a minus, whatever “{{by}}” of “{{place}}” says. The rows counted here: {{values}}.",
   "dataAnswer.says.allOfTheirs": "All rows of “{{counted}}” count here whose “{{of}}” has an entry in “{{looked}}”, also those that have nothing to do with it.",
+  "dataAnswer.says.allOfTheirsSame": "Each entry of “{{of}}” with at least one matching row in “{{counted}}” counts here with all of its rows there, also those that do not match.",
   "dataAnswer.says.asItStands": "“{{amount}}” of “{{of}}” is added up as it stands, whatever currency “{{currency}}” of “{{where}}” names.",
   "dataAnswer.says.asItStandsUnit": "“{{amount}}” of “{{of}}” is added up as it stands, whatever unit “{{unit}}” of “{{where}}” names.",
   "dataAnswer.says.asItStandsUnitSome": "“{{amount}}” of “{{of}}” is added up as it stands, whatever unit “{{unit}}” of “{{where}}” names. The rows counted here: {{values}}.",
