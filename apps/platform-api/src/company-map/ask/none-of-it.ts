@@ -18,6 +18,8 @@ const LEFT = /^(?:left|gone|merged)(?:_(?:on|at|date|into|day))?$/i
 /** As the map writes it. */
 const A_TEXT = /"(?:[^"\\]|\\.)*"/g
 
+/** What is asked for being empty, as SQL says it and as the map does. Null: nothing is. */
+export const emptyIn = (expr: AskedExpr): AskedExpr | null => (expr.kind === 'missing' ? expr.of : expr.kind === 'call' && /^is_missing$/i.test(expr.name) ? (expr.args[0] ?? null) : null)
 const isNumber = (expr: AskedExpr, value: number): boolean => expr.kind === 'number' && Number(expr.value) === value
 function partsOf(expr: AskedExpr): AskedExpr[] {
   switch (expr.kind) {
@@ -36,11 +38,12 @@ const namesIn = (expr: AskedExpr): string[] => (expr.kind === 'name' ? [expr.nam
 function saysNone(query: AskedQuery, isUsual: (name: string) => boolean): boolean {
   const isOfMore = (expr: AskedExpr): boolean => namesIn(expr).some((name) => !isUsual(name))
   const says = (expr: AskedExpr, beside: readonly string[] = []): boolean => {
+    const empty = emptyIn(expr)
+    if (empty !== null) return namesIn(empty).some((name) => !isUsual(name) && !beside.includes(name))
     switch (expr.kind) {
       // "no end, or one that is still to come": a contract that runs
       case 'logic': return expr.op === 'and' ? says(expr.left) || says(expr.right) : says(expr.left, namesIn(expr.right)) || says(expr.right, namesIn(expr.left))
-      case 'not': return expr.of.kind === 'missing' ? false : expr.of.kind === 'rows' || isOfMore(expr.of)
-      case 'missing': return namesIn(expr.of).some((name) => !isUsual(name) && !beside.includes(name))
+      case 'not': return emptyIn(expr.of) === null && (expr.of.kind === 'rows' || isOfMore(expr.of))
       case 'compare': {
         const [left, right] = [expr.left, expr.right]
         if (['=', '<='].includes(expr.op) ? isNumber(right, 0) : expr.op === '<' && isNumber(right, 1)) return true

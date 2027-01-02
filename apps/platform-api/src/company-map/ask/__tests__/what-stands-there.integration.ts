@@ -36,6 +36,9 @@ beforeAll(async () => {
       create table sales.contracts (contract int primary key, customer_no text, sort text);
       insert into sales.contracts select no, customer_no, case when no % 4 = 0 then 'lift' else 'crane' end from sales.invoices;
       grant select on sales.contracts to ${erpShop.reader};
+      create table sales.rents (no int primary key, customer_no text, begins_on date, ends_on date);
+      insert into sales.rents select no, customer_no, case when no % 5 = 0 then current_date + 400 else sent_on end, case when no % 2 = 0 then current_date + 800 end from sales.invoices;
+      grant select on sales.rents to ${erpShop.reader};
       create table sales.articles (article text primary key, name text, base_unit text);
       insert into sales.articles values ('A1', 'Cable', 'M'), ('A2', 'Lamp', 'ST'), ('A3', 'Oil', 'L');
       create table sales.deliveries (no int primary key, article text, land text, qty numeric(12, 3), uom text, ordered numeric(12, 3), one text, price numeric(12, 2), price_unit int, per_one int, kind text, movement text, signed numeric(12, 2));
@@ -225,6 +228,17 @@ test('who asks for those that got nothing does not get those that got something,
   const wrong = await ask('How many debtors got nothing at all in December 2026?', some(''), some(''), some(''))
   expect(wrong.card.says).toContain(said)
   expect(Number(wrong.card.value)).not.toBe(Number(right.card.value))
+})
+test('a rent that begins next year does not run today: the model hears that it forgot the first day, and the card says it when it stays (#2481)', async () => {
+  const day = (title: string) => field(title, { format: 'date', agents_may: ['show', 'group'] })
+  await w.write('object/rent', { title: 'Rents', table: 'sales.rents', key: ['no'], fields: { no: { type: 'integer', title: 'Number', agents_may: ['show'] }, customer_no: field('Customer', { agents_may: ['show', 'group', 'join'] }), begins_on: day('First day'), ends_on: day('Last day') }, questions: { connection: 'erp', rows: [{ who: 'role:sales', all: true }] } })
+  await w.approve('object/rent')
+  const runs = (more: string) => count(`SELECT count(*) AS n FROM rent WHERE ${more}(ends_on IS NULL OR ends_on >= today())`)
+  const right = await ask('How many rents run today?', runs(''), runs('begins_on <= today() AND '))
+  const said = '"First day" of "Rents" is not looked at here, so what only begins later counts too.'
+  expect([right.told.some((one) => one.includes('never looks at begins_on (First day), so what only begins later counts too.')), (right.card.says ?? []).includes(said), right.rounds]).toEqual([true, false, 2])
+  const wrong = await ask('How many of the rents run at the moment?', runs(''), runs(''))
+  expect([wrong.card.says, Number(wrong.card.value) > Number(right.card.value)]).toEqual([[said], true])
 })
 test('one number under two names: the model hears it, and the card says that the two are the same (#2556)', async () => {
   const same = (late: string): Call => count(`SELECT count(*) AS in_june, count(*)${late} AS in_may FROM invoice WHERE during(sent_on, '2026-06')`, { row: 'all' })

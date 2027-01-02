@@ -8981,6 +8981,7 @@
   "dataAnswer.says.asOfToday": "“{{of}}”以“{{by}}”今天的内容为准。只有本题所问的时间段以“{{time}}”为准，因此此后发生变化的内容不在其中。",
   "dataAnswer.says.asksMore": "这个问题问的不止这一个数字，其余的不在这里。",
   "dataAnswer.says.begins": "“{{of}}”始于 {{day}}。在此之前一无所知，因此这个数字缺少一段时间。",
+  "dataAnswer.says.beginsLaterToo": "此处未考虑“{{of}}”的“{{field}}”，因此以后才开始的也计算在内。",
   "dataAnswer.says.byCalendar": "问题问的是财年，而这里是按日历计算的。公司地图没有写明财年从何时开始。",
   "dataAnswer.says.byWayOf": "“{{of}}”中在“{{by}}”里没有条目的行未计入此处，因为查找时要经过后者。",
   "dataAnswer.says.calendarQuarter": "这里的季度是日历季度。财年从{{month}}开始，按财年算应为{{from}}至{{to}}。",

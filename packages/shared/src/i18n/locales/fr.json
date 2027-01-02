@@ -9921,6 +9921,7 @@
   "dataAnswer.says.asOfToday": "« {{of}} » se fonde sur ce que « {{by}} » indique aujourd’hui. Seule la période de cette question se fonde sur « {{time}} ». Ce qui a changé depuis n’est donc pas compté.",
   "dataAnswer.says.asksMore": "La question demande plus que ce seul chiffre, et le reste n’est pas ici.",
   "dataAnswer.says.begins": "« {{of}} » commence le {{day}}. On ne sait rien de lui avant ce jour, une partie du temps manque donc dans ce nombre.",
+  "dataAnswer.says.beginsLaterToo": "« {{field}} » de « {{of}} » n’est pas pris en compte ici. Ce qui ne commence que plus tard est donc compté aussi.",
   "dataAnswer.says.byCalendar": "La question parle d’un exercice, et ici le calcul suit le calendrier. La carte de l’entreprise ne dit pas quand l’exercice commence.",
   "dataAnswer.says.byWayOf": "Non comptées ici : les lignes de « {{of}} » sans entrée dans « {{by}} », car elles sont cherchées en passant par elle.",
   "dataAnswer.says.calendarQuarter": "Le trimestre est ici celui du calendrier. L’exercice commence en {{month}}, et ce serait alors du {{from}} au {{to}}.",

@@ -8981,6 +8981,7 @@
   "dataAnswer.says.asOfToday": "「{{of}}」は、今日時点の「{{by}}」をもとにしています。「{{time}}」をもとにしているのはこの質問の期間だけなので、その後に変わったものは含まれません。",
   "dataAnswer.says.asksMore": "質問はこの数値のほかにも尋ねていますが、それはここにはありません。",
   "dataAnswer.says.begins": "「{{of}}」は {{day}} に始まります。それ以前は不明なため、この数値では期間の一部が欠けています。",
+  "dataAnswer.says.beginsLaterToo": "「{{of}}」の「{{field}}」は、ここでは確認していません。そのため、これから始まるものも数えています。",
   "dataAnswer.says.byCalendar": "質問は事業年度についてですが、ここでは暦に従って数えています。会社マップには、事業年度がいつ始まるか書かれていません。",
   "dataAnswer.says.byWayOf": "「{{of}}」のうち「{{by}}」に登録がない行は、そこを経由して探しているため、ここでは数えていません。",
   "dataAnswer.says.calendarQuarter": "ここでの四半期は暦の四半期です。事業年度は{{month}}に始まるため、それに従うと{{from}}から{{to}}までになります。",

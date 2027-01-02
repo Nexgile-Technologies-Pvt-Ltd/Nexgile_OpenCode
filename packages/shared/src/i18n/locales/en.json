@@ -9489,6 +9489,7 @@
   "dataAnswer.says.asOfToday": "“{{of}}” goes by what “{{by}}” says today. Only the time in this question goes by “{{time}}”, so what has changed since then is missing.",
   "dataAnswer.says.asksMore": "The question asks for more than this one number, and the rest is not here.",
   "dataAnswer.says.begins": "“{{of}}” begins on {{day}}. Nothing is known of it before that day, so a part of the time is missing in this number.",
+  "dataAnswer.says.beginsLaterToo": "“{{field}}” of “{{of}}” is not looked at here. What only begins later counts too.",
   "dataAnswer.says.byCalendar": "The question speaks of a business year, and this is counted by the calendar. The company map does not say when the business year begins.",
   "dataAnswer.says.byWayOf": "Not counted here: rows of “{{of}}” without an entry in “{{by}}”, because they are looked for by way of it.",
   "dataAnswer.says.calendarQuarter": "The quarter here is one of the calendar. The business year begins in {{month}}, and by that it would be {{from}} to {{to}}.",

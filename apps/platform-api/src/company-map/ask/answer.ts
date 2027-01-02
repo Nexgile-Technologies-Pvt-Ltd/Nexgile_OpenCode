@@ -510,6 +510,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfTwo = false
     /** That a way round about leaves some out (#2556). */
     let isToldOfRound = false
+    /** That what has not begun yet counts as running (#2481). */
+    let isToldOfBegun = false
     /** That one number stands there under two names. */
     let isToldOfSame = false
     let isToldOfNot = false
@@ -1187,6 +1189,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (same !== undefined) {
           isToldOfSame = true
           hints.push(`${same} Each column of query has the time and the conditions of WHERE, whatever its name says. When the two are meant to be of two times, or of two kinds, take that out of WHERE and give each column its own, behind it: FILTER (WHERE …), with during of its own day or period. A number that looks back by itself takes one day there, also that of a year before.`)
+        }
+        if (!isToldOfBegun && stands.begun !== null) {
+          isToldOfBegun = true
+          const { table, ends, begins } = stands.begun
+          hints.push(`query takes what ${ends} of ${table.name} says has not ended, and never looks at ${begins.name} (${begins.title}), so what only begins later counts too. What runs on a day has begun by then: add ${begins.name} <= the same day there, also in check_query. When what begins later is meant as well, count again as it is.`)
         }
         if (!isToldOfRound && stands.round !== null) {
           isToldOfRound = true

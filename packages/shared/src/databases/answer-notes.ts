@@ -226,6 +226,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),
   },
+  { key: 'dataAnswer.says.beginsLaterToo', isBeside: true, is: /^"(.+?)" of "(.+?)" is not looked at here, so what only begins later counts too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.allOfTheirs', isBeside: true, is: /^Every row of "(.+?)" counts here whose "(.+?)" has one of "(.+)", also those that have nothing to do with it\.$/, read: ([, counted, of, looked]) => ({ counted: counted!, of: of!, looked: looked! }) },
   { key: 'dataAnswer.says.allOfTheirsSame', isBeside: true, is: /^Each "(.+?)" with one "(.+)" that matches counts here with all of them, also those that do not match\.$/, read: ([, of, counted]) => ({ of: of!, counted: counted! }) },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
@@ -422,6 +423,8 @@ export const allOfTheirRows = (counted: string, of: string, looked: string): str
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** What runs until today counts, and the day on which it begins is not looked at (`company-map/ask/not-yet-begun.ts`). Both are titles of the map. */
+export const beginsLaterToo = (field: string, of: string): string => `"${field}" of "${of}" is not looked at here, so what only begins later counts too.`
 /** "How many active contracts do we have?", and the card shows how many customers have one. */
 export const countsOther = (counted: string, said: string): string => `This is how many ${counted} there are, and the question asks for ${said}.`
 /** "How much is still not paid?", and the card shows what is overdue. */

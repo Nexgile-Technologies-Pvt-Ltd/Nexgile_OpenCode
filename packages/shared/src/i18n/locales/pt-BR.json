@@ -9921,6 +9921,7 @@
   "dataAnswer.says.asOfToday": "“{{of}}” se baseia no que “{{by}}” indica hoje. Só o período desta pergunta se baseia em “{{time}}”, então falta o que mudou desde então.",
   "dataAnswer.says.asksMore": "A pergunta pede mais do que este único número, e o resto não está aqui.",
   "dataAnswer.says.begins": "“{{of}}” começa em {{day}}. Nada se sabe dele antes desse dia, então falta uma parte do tempo neste número.",
+  "dataAnswer.says.beginsLaterToo": "“{{field}}” de “{{of}}” não é considerado aqui. Por isso, o que só começa mais tarde também conta.",
   "dataAnswer.says.byCalendar": "A pergunta fala de um exercício, e aqui a contagem seguiu o calendário. O mapa da empresa não diz quando o exercício começa.",
   "dataAnswer.says.byWayOf": "Não contadas aqui: as linhas de “{{of}}” sem uma entrada em “{{by}}”, porque são procuradas passando por ela.",
   "dataAnswer.says.calendarQuarter": "O trimestre aqui é o do calendário. O exercício começa em {{month}}, e por isso seria de {{from}} a {{to}}.",

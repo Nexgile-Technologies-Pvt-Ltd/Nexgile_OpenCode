@@ -31,6 +31,8 @@ test.each([
   [of("EXISTS (SELECT 1 FROM bill o WHERE o.buyer = b.id AND o.state <> 'X' AND o.sent_on < '2026-07-01')")],
   [of("b.left_at IS NULL AND EXISTS (SELECT 1 FROM bill o WHERE o.buyer = b.id AND NOT (o.state = 'X') AND o.sent_on < '2026-07-01')")],
   [of('b.is_key')],
+  [of('b.is_key').replace('d.ends_on IS NULL', 'is_missing(d.ends_on)')],
+  [of('EXISTS (SELECT 1 FROM bill o WHERE o.buyer = b.id AND NOT is_missing(o.paid_on))')],
   ["SELECT count(DISTINCT buyer) AS n FROM bill WHERE state != 'X' AND sent_on < '2026-07-01'"],
   ['SELECT bills FROM bill'],
 ])('nothing says "nothing": %s', (query) => { expect(left(NOTHING, query)).toBe('nothing') })
@@ -44,6 +46,7 @@ test.each([
   ["SELECT buyer, max(sent_on) AS last_one FROM bill GROUP BY buyer HAVING max(sent_on) < '2026-07-01'"],
   // each of them never paid one of its bills
   [of('EXISTS (SELECT 1 FROM bill o WHERE o.buyer = b.id AND o.paid_on IS NULL)')],
+  [of('EXISTS (SELECT 1 FROM bill o WHERE o.buyer = b.id AND is_missing(o.paid_on))')],
   [of('NOT b.is_key')],
   [of('b.is_key = false')],
   // the number of the company says it

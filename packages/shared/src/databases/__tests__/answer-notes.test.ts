@@ -188,6 +188,7 @@ const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
 ];
 /** One number under two names, and a way round about (packages/agent-spec/src/asked/same-twice.ts, round-about.ts): beside the number too. */
 const OF_QUERY: ReadonlyArray<[note: string, says: string]> = [
+  ['"First day" of "Contracts" is not looked at here, so what only begins later counts too.', '“First day” of “Contracts” is not looked at here. What only begins later counts too.'],
   ['"claims 2026" counts all days here: only another number of this answer has the time of the question.', '“claims 2026” counts all days here. Only another number of this answer has the period of the question.'],
   ['The number here is of "2026-12" alone, the last of these lines, and the question asks for one number of all.', 'The number here is of “2026-12” alone, the last of these rows. The question asks for one number of all of them.'],
   ['Not counted here: rows of "Letters about claims" without an entry in "Orders", because they are looked for by way of it.', 'Not counted here: rows of “Letters about claims” without an entry in “Orders”, because they are looked for by way of it.'],

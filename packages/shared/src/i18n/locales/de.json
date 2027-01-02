@@ -9451,6 +9451,7 @@
   "dataAnswer.says.asOfToday": "„{{of}}“ richtet sich danach, was heute bei „{{by}}“ steht. Nur der Zeitraum dieser Frage richtet sich nach „{{time}}“. Was sich seitdem geändert hat, fehlt also.",
   "dataAnswer.says.asksMore": "Die Frage fragt nach mehr als dieser einen Zahl, und der Rest steht hier nicht.",
   "dataAnswer.says.begins": "„{{of}}“ beginnt am {{day}}. Davor ist nichts darüber bekannt, deshalb fehlt in dieser Zahl ein Teil der Zeit.",
+  "dataAnswer.says.beginsLaterToo": "„{{field}}“ von „{{of}}“ wird hier nicht beachtet. Was erst später beginnt, zählt deshalb mit.",
   "dataAnswer.says.byCalendar": "Die Frage spricht von einem Geschäftsjahr, und hier wurde nach dem Kalender gezählt. In der Unternehmenskarte steht nicht, wann das Geschäftsjahr beginnt.",
   "dataAnswer.says.byWayOf": "Hier nicht gezählt: Zeilen von „{{of}}“ ohne Eintrag in „{{by}}“, weil sie auf dem Weg darüber gesucht werden.",
   "dataAnswer.says.calendarQuarter": "Das Quartal ist hier eines des Kalenders. Das Geschäftsjahr beginnt im {{month}}, und danach wäre es {{from}} bis {{to}}.",
