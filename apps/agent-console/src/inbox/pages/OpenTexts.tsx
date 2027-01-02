@@ -1,13 +1,13 @@
 /**
  * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
  * customer, something for colleagues, a link that whoever gets it cannot open, an amount without the tax, another language, a promise that nobody has made, a writer who does not exist,
- * a discount that nobody has allowed, thanks for a file that did not come, "du" where "Sie" belongs, a day that its reader takes for another one.
+ * a discount that nobody has allowed, thanks for a file that did not come, "du" where "Sie" belongs, a day that its reader takes for another one, the time of Greenwich.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { longDayIn, weekdayIn } from '../../ui/time.ts'
+import { asWrittenIn, longDayIn, weekdayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
 
 type Open = Approval['unfinished'][number]
@@ -49,7 +49,7 @@ const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'w
 
 function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.amounts' | 'inbox.far.gives' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.closed' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
-  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('other_day', 'other_number') ? 'inbox.far.otherwise' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
+  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('other_day', 'other_number', 'other_clock') ? 'inbox.far.otherwise' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
@@ -81,6 +81,7 @@ function wordsOf({ kind, read, is, inField, amountIs = 'without_tax' }: Open) {
   if (kind === 'closed_link') return 'inbox.far.open.closed_link.read'
   if (kind === 'other_day') return is === null ? 'inbox.far.open.other_day.either' : 'inbox.far.open.other_day.read'
   if (kind === 'other_number') return 'inbox.far.open.other_number.read'
+  if (kind === 'other_clock') return 'inbox.far.open.other_clock.read'
   return kind === 'of_another' ? 'inbox.far.open.of_another.read' : kind === 'known' ? 'inbox.far.open.known.read' : kind === 'signed' ? 'inbox.far.open.signed.read' : 'inbox.far.open.salutation.read'
 }
 
@@ -109,8 +110,8 @@ function Together({ all, says, view: { inputFields, agent } }: { all: readonly O
         {all.map((one) => (
           <li key={`${one.kind} ${one.path.join('/')} ${one.written}`} className="break-words">
             {t(wordsOf(one), {
-              field: visible(nameOf(wayOf(one.path), inputFields)), written: visible(one.written), read: visible(one.read ?? ''),
-              is: one.is === null ? '' : one.kind === 'weekday' ? weekdayIn(language, `2024-01-0${one.is}`) : one.kind === 'other_day' ? longDayIn(language, one.is) : one.kind === 'other_number' ? decimalIn(language, one.is) : visible(one.is),
+              field: visible(nameOf(wayOf(one.path), inputFields)), written: visible(one.written), read: visible(one.read ?? ''), zone: visible(/\[(.+)\]/u.exec(one.is ?? '')?.[1] ?? ''),
+              is: one.is === null ? '' : one.kind === 'weekday' ? weekdayIn(language, `2024-01-0${one.is}`) : one.kind === 'other_day' ? longDayIn(language, one.is) : one.kind === 'other_clock' ? (one.is.includes('T') ? asWrittenIn(language, one.is) : longDayIn(language, one.is.slice(0, 10))) : one.kind === 'other_number' ? decimalIn(language, one.is) : visible(one.is),
               language: languageOf(one.language ?? 'und'), theirs: new Intl.ListFormat(language, { type: 'disjunction' }).format((one.theirs ?? []).map(languageOf)),
             })}
             {one.kind === 'wrong_amount' && <MoreOfAmount one={one} />}

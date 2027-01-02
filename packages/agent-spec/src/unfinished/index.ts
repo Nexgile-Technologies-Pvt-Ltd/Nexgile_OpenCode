@@ -26,7 +26,7 @@ export { salutationBeginsAt } from './salutations.ts'
 export { signedBeginsAt } from './signed.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount', 'closed_link', 'other_day', 'other_number'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount', 'closed_link', 'other_day', 'other_number', 'other_clock'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -47,12 +47,13 @@ export interface Unfinished {
    * For `known`: what they have written already, and the text asks them for it. For `signed`: how the text greets whoever gets it, when it is signed by the same name.
    * For `form_of_you`: what says the other of the two words for "you". For `closed_link`, which `closedLinksIn` of `../claims` finds: the system whose page it is.
    * For `wrong_amount`, which `AmountsRead` finds there: the field in which the agent has read it.
-   * For `other_day` and `other_number`: as it stands in what the writer was given: `2027-04-03`, `1250.00`. Left out: nothing there says which one is meant.
+   * For `other_day`, `other_number` and `other_clock`: as it stands in what the writer was given: `2027-04-03`, `1250.00`, `2027-01-08T14:00:00Z`. Left out: nothing there says which one is meant.
    */
   read?: string
   /**
    * Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Of a `wrong_amount` how much it is. Null: nobody can say. Of `other_day`
-   * and `other_number` what whoever gets the text takes it for: `2027-03-04`, `1.25`. Null: it can be read in two ways.
+   * and `other_number` what whoever gets the text takes it for: `2027-03-04`, `1.25`. Null: it can be read in two ways. Of `other_clock` what the clock shows here, with the place behind it:
+   * `2027-01-08T15:00:00+01:00[Europe/Berlin]`, and of a day without a time `2027-04-03[Europe/Berlin]`.
    */
   is?: string | null
   /** For `form_of_you`: `read` stands in the same text. Left out: in what its writer has read. */
@@ -218,10 +219,12 @@ const THEIRS = new WeakMap<readonly string[], TheirReading>()
 export interface Reader {
   here?: WrittenHere
   today?: string
+  /** By whose clock everybody here reads a time that names no other one. Left out: no time is looked at. */
+  timeZone?: string
 }
-function theirReading({ texts, ofCase }: Pick<Given, 'texts' | 'ofCase'>, here: WrittenHere | undefined): TheirReading {
+function theirReading({ texts, ofCase }: Pick<Given, 'texts' | 'ofCase'>, { here, timeZone }: Reader): TheirReading {
   let theirs = THEIRS.get(texts)
-  if (!theirs) THEIRS.set(texts, (theirs = new TheirReading({ texts, ofCase }, here)))
+  if (theirs?.timeZone !== timeZone || !theirs) THEIRS.set(texts, (theirs = new TheirReading({ texts, ofCase }, here, timeZone)))
   return theirs
 }
 /** The values of an action without its texts: what a letter says itself is no proof of it. */
@@ -234,24 +237,24 @@ function besideTexts(value: unknown, texts: ReadonlySet<string>): unknown {
  * "Your technician comes on 04/03/2027", and the calendar says 3 April (docs/agents/unfinished-letters.md#another-day-another-amount). `input`: all that the
  * action is asked for with, so that the day in the field beside the letter counts too.
  */
-export function otherwiseOfTexts(texts: readonly WrittenText[], given: Pick<Given, 'texts' | 'ofCase'>, { here, today }: Reader = {}, input?: unknown): Unfinished[] {
+export function otherwiseOfTexts(texts: readonly WrittenText[], given: Pick<Given, 'texts' | 'ofCase'>, reader: Reader = {}, input?: unknown): Unfinished[] {
   const all: Unfinished[] = []
-  let theirs = theirReading(given, here)
+  let theirs = theirReading(given, reader)
   if (input !== undefined) theirs = theirs.beside(besideTexts(input, new Set(texts.map(({ text }) => text))))
   for (const { path, text, isTemplate } of texts) {
     const own = withoutOlder(text)
     // a field that holds nothing else is no letter: a day in a form
     if (isTemplate || !/\p{L}\p{M}*\s+\p{L}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}\p{Script=Thai}]{4}/u.test(own)) continue
-    for (const { kind, written, read, is } of readsOtherwise(own, theirs, today)) {
+    for (const { kind, written, read, is } of readsOtherwise(own, theirs, reader.today)) {
       if (!all.some((one) => one.kind === kind && one.path === path && one.written === written)) all.push({ kind, path, written: cut(written), ...(read !== undefined && { read: cut(read) }), is })
     }
   }
   return all.slice(0, MOST_UNFINISHED)
 }
 /** From where on nobody reads a text yet that is still being written. Not for good: "1,2" can become "1,250 EUR". */
-export function otherwiseWaitsFrom(text: string, given: Pick<Given, 'texts' | 'ofCase'>, { here, today }: Reader = {}): { at: number; isForGood: boolean } | null {
+export function otherwiseWaitsFrom(text: string, given: Pick<Given, 'texts' | 'ofCase'>, reader: Reader = {}): { at: number; isForGood: boolean } | null {
   const at = numberBeginsAt(text)
-  const [found] = readsOtherwise(at === null ? text : text.slice(0, at), theirReading(given, here), today)
+  const [found] = readsOtherwise(at === null ? text : text.slice(0, at), theirReading(given, reader), reader.today)
   return found ? { at: found.start, isForGood: true } : at === null ? null : { at, isForGood: false }
 }
 

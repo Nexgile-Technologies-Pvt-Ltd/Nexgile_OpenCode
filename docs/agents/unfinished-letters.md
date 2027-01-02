@@ -17,6 +17,7 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **Who has written it** | "Kind regards, Sarah Miller", and nobody has named a Sarah Miller, or she is the customer. "I am a real person, not a bot": see [below](#who-has-written-it) |
 | **"du" and "Sie"** for one person | "Sehr geehrte Frau Weber, schick uns bitte ein Foto von deiner Lampe", or "du" where your company says "Sie": see [below](#du-and-sie) |
 | **A day or an amount that is read as another one** | `04/03/2027` for 3 April in a letter to London, `1.250 EUR` in English: see [below](#another-day-another-amount) |
+| **The time of Greenwich** | "He comes at 14:00", and the calendar says `2027-01-08T14:00:00Z`, which is 15:00 in Berlin: see [below](#the-time-of-greenwich) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
 Whether the letter is [in the language of whoever reads it](their-language.md), and whether a word in other letters stands in the middle of it, is looked at in the same way.
@@ -209,7 +210,40 @@ Nothing is said where it can be right:
 
 **In the answer to a person in a conversation** it is the same: the agent hears of it once, and nobody reads the day while it is written.
 
-**What it does not see:** a day without a year (`04/03`), a time without a zone for somebody in another country, and units such as miles and kilometres. An amount that is the right number in the wrong currency, in cents or without its tax [is looked at too](right-amounts.md).
+**What it does not see:** a day without a year (`04/03`), and units such as miles and kilometres. An amount that is the right number in the wrong currency, in cents or without its tax [is looked at too](right-amounts.md).
+
+## The time of Greenwich
+
+"Your technician comes on Friday at 14:00." The calendar says `2027-01-08T14:00:00Z`, and the `Z` is the clock of Greenwich: in Berlin that is three o'clock. Anna is at home at two, and has left at three. Most systems write a moment like that, and a model copies the digits.
+
+With a day nobody sees any time at all. Many systems keep a day as the moment at which it begins: 3 April in Berlin is `2027-04-02T22:00:00.000Z`. The letter says "2 April", and the customer pays a day too early, or hears that she is late.
+
+So the program holds each time and each day of a letter against the moments that the agent was given:
+
+| The agent has read | The letter says | By the clock of the workflow |
+| --- | --- | --- |
+| `2027-01-08T14:00:00Z` | "on Friday at 14:00", "at 2 pm", "um 14 Uhr" | Friday, 8 January 2027 at 15:00 |
+| `"dateTime": "2027-01-08T14:00:00", "timeZone": "UTC"`, or a field such as `start_utc`, or `DTSTART:20270108T140000Z` in an invitation | The same | The same |
+| `2027-04-02T22:00:00.000Z` | "by 2 April" | 3 April 2027 |
+
+**The clock** is the `time_zone` that the [package](package-format.md) gives the workflow, and in a conversation the one of its `chat`.
+
+**The agent hears it first**, with the moment as it has read it and with what the clock shows here. Somebody can also live by another clock, so it may say which one it means: "14:00 UTC", "9:00 in New York". When it stays with the bare time, a person reads both, because Anna would stand in front of a closed door.
+
+Nothing is said where it can be right:
+
+- the letter names its clock, or says the time here as well: "14:00 UTC (15:00 in Berlin)";
+- another moment that the agent has read is at this time here, or on this day. Of several times in one letter it counts how many fit: "from 14:00 to 15:00" is wrong for an appointment from 15:00 to 16:00, although one of the two fits;
+- a person has written this time or this day, or a system gives it without a clock: "We are here until 14:00";
+- it holds for every week: "every Friday until 14:00";
+- the place whose clock it is stands beside it, such as `"timeZone": "Europe/London"`;
+- the moment is midnight in Greenwich, or the last minute of a day there. That is how many systems keep a day, wherever they are.
+
+**In the answer to a person in a conversation** it is the same: the agent hears of it once, and nobody reads the time while it is written.
+
+**What it does not see:** a moment that is only a number, such as `1799416800`; a wrong time that the customer has asked for herself ("Does he come at 14:00?"); and somebody in another country to whom the agent writes the time of your own clock without saying so. Times are read in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish.
+
+The other direction, a customer who writes "at 3 pm" and an agent that books it by the clock of Greenwich, [is looked at too](approvals.md#at-three-by-another-clock).
 
 ## What happens then
 
@@ -243,7 +277,7 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 - `asksAgain(text, letters)` finds what a text asks for although it stands in what people have written. Its words stand in `asks-again-words.ts`, one list for each language: what has a number, how somebody asks for it, and the words with which it is no question, such as "ready" or "correct". `new Given(texts, ofCase)` has both: all that the agent was given, and only what belongs to this case, without the examples in its instructions.
 - `signedBy(text)` finds as whom a text signs, `greetingOf(text)` whom it greets, and `saysHuman(text)` the sentences that say a human being has written it. `signedOfTexts(texts, given)` holds them against what the agent was given. The words stand in `signed-words.ts`.
 - `formsOfTexts(texts, given)` finds "du" where "Sie" belongs, `ruleOfForm(instructions, language)` what a company has written down, and `formWaitsFrom(text, given)` from where on nobody reads an answer yet that is still being written. Words that are nothing else stand in `forms-of-you-words.ts`, for each language: both words, how a rule names them, and what turns a rule around, such as "never" and "instead of".
-- `otherwiseOfTexts(texts, given, reader, input)` finds the days and the numbers that are read as others, and `otherwiseWaitsFrom(text, given, reader)` from where on nobody reads an answer yet. `reader` has what the area says (`here`) and the day on which the letter is written (`today`). What stands in what the agent was given, and how whoever gets the letter reads, is in `read-otherwise.ts`.
+- `otherwiseOfTexts(texts, given, reader, input)` finds the days and the numbers that are read as others, and `otherwiseWaitsFrom(text, given, reader)` from where on nobody reads an answer yet. `reader` has what the area says (`here`), the day on which the letter is written (`today`) and by whose clock people read a time here (`timeZone`). What stands in what the agent was given is in `said-there.ts`, how whoever gets the letter reads in `read-otherwise.ts`, and the time of Greenwich in `by-the-clock.ts`.
 - `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open. `workedOutWrongly(text, today)` finds the sums and the days of the week, each with `is`, what comes out.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.
 - A new word for a gap, or another language, belongs into the lists in `packages/agent-spec/src/unfinished`, with one example that is found and one honest letter that is not.

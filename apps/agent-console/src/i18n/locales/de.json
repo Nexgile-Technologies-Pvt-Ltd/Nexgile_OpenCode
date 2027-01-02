@@ -10908,6 +10908,8 @@
   "inbox.far.open.nowhere": "{{field}} nennt „{{written}}“, und der Agent hat das nirgends gelesen.",
   "inbox.far.open.of_another": "{{field}} nennt „{{written}}“. Der Agent hat das im Datensatz von jemandem gelesen, der diesen Text nicht bekommt.",
   "inbox.far.open.of_another.read": "{{field}} nennt „{{written}}“. Der Agent hat das im Datensatz von {{read}} gelesen, und der Text geht an jemand anderen.",
+  "inbox.far.open.other_clock": "{{field}} sagt „{{written}}“, und das ist die Zeit von Greenwich.",
+  "inbox.far.open.other_clock.read": "{{field}} sagt „{{written}}“. Der Agent hat „{{read}}“ gelesen, und das ist die Zeit von Greenwich. Nach der Uhr von {{zone}} ist es {{is}}.",
   "inbox.far.open.other_day": "{{field}} sagt „{{written}}“, und das können zwei verschiedene Tage sein.",
   "inbox.far.open.other_day.either": "{{field}} sagt „{{written}}“, und das können zwei verschiedene Tage sein. Der Agent hat „{{read}}“ gelesen.",
   "inbox.far.open.other_day.read": "{{field}} sagt „{{written}}“. Wer das bekommt, versteht den {{is}}, und der Agent hat „{{read}}“ gelesen.",

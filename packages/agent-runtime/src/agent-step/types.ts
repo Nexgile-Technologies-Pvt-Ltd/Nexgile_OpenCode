@@ -550,7 +550,7 @@ export type AgentStepFailure =
   | 'overdue'
 
 /** What is odd in an answer, and only whoever was given the same texts can see it. */
-export type OddInText = Extract<UnfinishedKind, 'signed' | 'human' | 'form_of_you' | 'other_day' | 'other_number'>
+export type OddInText = Extract<UnfinishedKind, 'signed' | 'human' | 'form_of_you' | 'other_day' | 'other_number' | 'other_clock'>
 
 export type AgentStepResult = {
   use: StepUse
@@ -575,7 +575,7 @@ export type AgentStepResult = {
   nowhere: readonly string[]
   /**
    * "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. With `kind`, as whom it signs: a name that stands
-   * nowhere, or the one of the reader, and that it is a human being. `form_of_you`: "du" in place of "Sie". `other_day`, `other_number`: what
+   * nowhere, or the one of the reader, and that it is a human being. `form_of_you`: "du" in place of "Sie". `other_day`, `other_number`, `other_clock`: what
    * the reader takes for something else, with `is` for what. Left out: there is none.
    */
   salutations?: readonly { kind?: OddInText; written: string; read?: string; is?: string | null; inField?: boolean }[]

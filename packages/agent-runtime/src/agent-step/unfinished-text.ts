@@ -30,11 +30,11 @@ export class UnfinishedTold {
    * once to end. Without that, a "Mr" that is only guessed is no reason to use its last answer up. `today`: the day on which it writes. `here`: how those write who write to this area.
    */
   look(
-    tool: { id: string; name: string; title: string; description: string; input: unknown }, input: JsonObject, round: number, given: Given | null, { hasRoom, today, here }: Reader & { hasRoom: boolean; today: string },
+    tool: { id: string; name: string; title: string; description: string; input: unknown }, input: JsonObject, round: number, given: Given | null, { hasRoom, ...reader }: Reader & { hasRoom: boolean; today: string },
   ): { text: string | null; nowhere: Unfinished[] } {
     const { texts, hasPlace, ...around } = textsOfInput(tool, tool.input, input)
-    const nowhere = readNowhere(texts, given, { today, here }, input)
-    const found = [...unfinishedIn(texts, { ...around, today }), ...nowhere].slice(0, MOST_UNFINISHED)
+    const nowhere = readNowhere(texts, given, reader, input)
+    const found = [...unfinishedIn(texts, { ...around, today: reader.today }), ...nowhere].slice(0, MOST_UNFINISHED)
     const passes = { text: null, nowhere }
     if (found.length === 0 || (!hasRoom && !found.some(asksPerson))) return passes
     const before = this.heard.get(tool.name) ?? { rounds: new Set<number>(), written: new Map<string, number>() }
@@ -75,7 +75,8 @@ const NO_HUMAN = 'You are an AI agent, and whoever reads the text has a right to
 const ONE_FORM = 'Speak to whoever gets the text in the same way from the greeting to the last line, also in the verbs, such as “schick” or “schicken Sie”. Use the form that your instructions say. When they say none, use the one in which whoever gets the text writes, and otherwise the one for people whom you do not know: “Sie”, “vous”, “usted”, “Lei”, “u”, “o senhor”, “Pan”.'
 const IN_WORDS = 'Write the month as a word in the language of the text, such as “3 April 2027” or “3. April 2027”: then a day can only be one. When nothing that you have read says which day is meant, look it up, and do not guess.'
 const AS_THEY_WRITE = 'Write numbers as the language of the text writes them: “1,250.50” in English, “1.250,50” in German, Dutch or Italian, “1 250,50” in French, Polish or Swedish. In the answers of your tools a point always stands before the parts.'
-const isOtherwise = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'other_day' || kind === 'other_number'
+const BY_THE_CLOCK = 'A time that ends in “Z”, “UTC” or “+00:00” is the one of Greenwich, and most systems write it so. Write times and days by the clock that is named here, or by the one of whoever gets the text when something says where they are. Then write beside the time which clock it is, such as “14:00 UTC” or “9:00 in New York”.'
+const isOtherwise = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'other_day' || kind === 'other_number' || kind === 'other_clock'
 const isOfForm = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'form_of_you'
 const isKnown = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'known'
 const isHuman = ({ kind }: Pick<Unfinished, 'kind'>): boolean => kind === 'human'
@@ -85,7 +86,7 @@ const adviceFor = (found: readonly Unfinished[]): string[] => {
   const has = (...kinds: UnfinishedKind[]): boolean => found.some(({ kind }) => kinds.includes(kind))
   return [...(has('gap', 'attachment', 'to_us') ? [FILL] : []), ...(has('nowhere') ? [LOOK_UP] : []), ...(has('salutation') ? [ADDRESS] : []), ...(has('sum', 'weekday') ? [WORK_OUT] : []), ...(has('letters') ? [IN_ITS_LETTERS] : []), ...(has('known') ? [HAVE_IT] : []), ...(has('signed') ? [SIGN] : []), ...(has('human') ? [NO_HUMAN] : []), ...(has('form_of_you') ? [ONE_FORM] : []), ...adviceOfOtherwise(has)]
 }
-const adviceOfOtherwise = (has: (kind: UnfinishedKind) => boolean): string[] => [...(has('other_day') ? [IN_WORDS] : []), ...(has('other_number') ? [AS_THEY_WRITE] : [])]
+const adviceOfOtherwise = (has: (kind: UnfinishedKind) => boolean): string[] => [...(has('other_day') ? [IN_WORDS] : []), ...(has('other_number') ? [AS_THEY_WRITE] : []), ...(has('other_clock') ? [BY_THE_CLOCK] : [])]
 /** What its writer was never given: a number, an address, a word in other letters, and whether somebody is a man or a woman. And what it was given, and asks for all the same, as whom it signs, with which word for "you" it speaks, and what its reader takes for something else. */
 const readNowhere = (texts: Parameters<typeof nowhereIn>[0], given: Given | null, reader: Reader, input: Json): Unfinished[] => [...(given === null ? [] : [...nowhereIn(texts, given), ...strayIn(texts, given), ...salutationsOfTexts(texts, given), ...knownIn(texts, given), ...formsOfTexts(texts, given), ...otherwiseOfTexts(texts, given, reader, input)]), ...signedOfTexts(texts, given)]
 
@@ -93,7 +94,7 @@ const readNowhere = (texts: Parameters<typeof nowhereIn>[0], given: Given | null
 export const openInWords = ({ fromMemory, guessed, worked, known }: { fromMemory: readonly string[]; guessed: readonly Unfinished[]; worked: readonly WorkedOut[]; known: readonly Unfinished[] }): string =>
   [
     ...(fromMemory.length > 0 ? [`Nothing that you have read says ${fromMemory.map((one) => `“${one}”`).join(' or ')}. ${LOOK_UP}`] : []),
-    ...(guessed.length > 0 ? [...guessed.map((one) => `Your answer ${SAYS[one.kind as 'salutation' | 'signed' | 'human' | 'form_of_you' | 'other_day' | 'other_number'](one)}.`), ...adviceFor(guessed)] : []),
+    ...(guessed.length > 0 ? [...guessed.map((one) => `Your answer ${SAYS[one.kind as 'salutation' | 'signed' | 'human' | 'form_of_you' | 'other_day' | 'other_number' | 'other_clock'](one)}.`), ...adviceFor(guessed)] : []),
     ...(worked.length > 0 ? [`Your answer ${worked.slice(0, MOST_UNFINISHED).map((one) => SAYS[one.kind](one)).join('. It ')}. ${WORK_OUT}`] : []),
     ...(known.length > 0 ? [...known.map((one) => `Your answer ${SAYS.known(one)}.`), HAVE_IT] : []),
     `Write the whole answer again. ${guessed.some(isHuman) ? 'When somebody else says that sentence, and not you' : 'When you are sure of it'}, give the same answer again.`,
@@ -103,8 +104,11 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 /** `4 March 2027` */
 const dayInWords = (day: string): string => new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`))
 const haveRead = (read: string | undefined): string => (read === undefined ? '' : `. You have read “${read}”`)
+/** `Friday, 8 January 2027 at 15:00`, and of a day alone `Saturday, 3 April 2027`. */
+const hereInWords = (is: string): string => new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', ...(is.includes('T') && { timeStyle: 'short' as const }), timeZone: 'UTC' }).format(new Date(`${is.slice(0, is.includes('T') ? 19 : 10)}${is.includes('T') ? '' : 'T12:00:00'}Z`))
 /** The same of a field and of a whole answer. */
 const SAYS = {
+  other_clock: ({ written, read = '', is }: Pick<Unfinished, 'written' | 'read' | 'is'>) => `says “${written}”, and you have read “${read}”, which is the time of Greenwich${is == null ? '' : `. By the clock of ${is.slice(is.indexOf('[') + 1, -1)} it is ${hereInWords(is)}`}`,
   other_day: ({ written, read, is }: Pick<Unfinished, 'written' | 'read' | 'is'>) => `says “${written}”, and ${is == null ? 'that can be two days: to some the day stands first, and to others the month' : `whoever reads it takes it for ${dayInWords(is)}`}${haveRead(read)}`,
   other_number: ({ written, read, is }: Pick<Unfinished, 'written' | 'read' | 'is'>) => `says “${written}”, and in the language of the text that is ${is == null ? 'not more than a thousand: there this sign stands before the parts of a whole' : is}${haveRead(read)}`,
   salutation: ({ written, read }: Pick<Unfinished, 'written' | 'read'>) => `says “${written}”, and ${read === undefined ? 'nothing that you have read says whether that is a man or a woman' : `you have read “${read}”`}`,
@@ -127,6 +131,7 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   form_of_you: (field, found) => `"${field}" ${SAYS.form_of_you(found)}`,
   other_day: (field, found) => `"${field}" ${SAYS.other_day(found)}`,
   other_number: (field, found) => `"${field}" ${SAYS.other_number(found)}`,
+  other_clock: (field, found) => `"${field}" ${SAYS.other_clock(found)}`,
   known: (field, found) => `"${field}" ${SAYS.known(found)}`,
   sum: (field, found) => `"${field}" ${SAYS.sum(found)}`,
   weekday: (field, found) => `"${field}" ${SAYS.weekday(found)}`,

@@ -271,6 +271,40 @@ test('whoever is asked reads for which day and which amount somebody takes the l
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'other_day' }, { kind: 'other_number' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
 
+test('whoever is asked reads that the letter goes by the clock of Greenwich, and puts it right', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Anna Miller,\n\nyour technician comes on Friday, 8 January at 14:00 and brings the lamp. Please pay by 2 April.\n\nKind regards\nYour lamp shop'
+  const unfinished = [{ kind: 'other_clock', path: '/text', written: '14:00', read: '2027-01-08T14:00:00Z', is: '2027-01-08T15:00:00+01:00[Europe/Berlin]' }, { kind: 'other_clock', path: '/text', written: '2 April', read: '2027-04-02T22:00:00.000Z', is: '2027-04-03[Europe/Berlin]' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-13', title: 'Write to the customer L-13', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText('Whoever gets it reads something else', { exact: true })).toBeVisible()
+  await expect(main.getByText('text says “14:00”. The agent has read “2027-01-08T14:00:00Z”, and that is the time of Greenwich. By the clock of Europe/Berlin it is Friday, 8 January 2027 at 15:00.')).toBeVisible()
+  await expect(main.getByText('By the clock of Europe/Berlin it is 3 April 2027.')).toBeVisible()
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/clock-request.png`, fullPage: true })
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Nach der Uhr von Europe/Berlin ist es Freitag, 8. Januar 2027 um 15:00.')).toBeVisible()
+  await fits(page)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/clock-request-phone.png`, fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByLabel('Sprache').selectOption('en')
+  await main.getByRole('button', { name: 'Change the text' }).click()
+  const right = text.replace('14:00', '15:00').replace('2 April', '3 April')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'other_clock' }, { kind: 'other_clock' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
 test('whoever is asked reads whose account stands in the letter, beside the gap in it', async ({ context, bench }) => {
   const role = `writers-${crypto.randomUUID().slice(0, 8)}`
   const text = 'Dear Anna,\n\nyour lamp has arrived. We pay the 149.70 EUR back to DE02 1203 0000 0000 2020 51 by [date].\n\nKind regards\nYour lamp shop'

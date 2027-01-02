@@ -140,6 +140,14 @@ test('a day or an amount that whoever gets the letter takes for another one', ()
   expect(read('en', open(day, { kind: 'sum', path: ['text'], written: '3 × 4 = 13', is: '12' }))).toStartWith('The text is not finished ')
 })
 
+test('a time and a day by the clock of Greenwich', () => {
+  const time = { kind: 'other_clock' as const, path: ['text'], written: '14:00', read: '2027-01-08T14:00:00Z', is: '2027-01-08T15:00:00+01:00[Europe/Berlin]' }
+  const day = { kind: 'other_clock' as const, path: ['text'], written: '2 April', read: '2027-04-02T22:00:00Z', is: '2027-04-03[Europe/Berlin]' }
+  expect(read('en', open(time, day))).toBe('Whoever gets it reads something else The letter says “14:00”. The agent has read “2027-01-08T14:00:00Z”, and that is the time of Greenwich. By the clock of Europe/Berlin it is Friday, 8 January 2027 at 15:00. The letter says “2 April”. The agent has read “2027-04-02T22:00:00Z”, and that is the time of Greenwich. By the clock of Europe/Berlin it is 3 April 2027. Say yes only when it is right as it stands. Otherwise change the text, or say no and write what is right.')
+  expect(read('de', open(time, day))).toContain('The letter sagt „14:00“. Der Agent hat „2027-01-08T14:00:00Z“ gelesen, und das ist die Zeit von Greenwich. Nach der Uhr von Europe/Berlin ist es Freitag, 8. Januar 2027 um 15:00. The letter sagt „2 April“. Der Agent hat „2027-04-02T22:00:00Z“ gelesen, und das ist die Zeit von Greenwich. Nach der Uhr von Europe/Berlin ist es 3. April 2027.')
+  expect(read('en', open({ kind: 'other_clock', path: ['text'], written: '14:00' }))).toContain('The letter says “14:00”, and that is the time of Greenwich.')
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

@@ -105,6 +105,7 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 - **Clocks** are known by their letters (EST, CET, MEZ, GMT+2), and by the names of places: the cities of the list of time zones, and some large ones beside them. "EST" in summer can be the clock of New York or the distance of winter, and each of them is right. "All times in EST" holds for each time of its text.
 - **What does not count:** the line above a mail that says when it was sent, and times with seconds and without a clock, as they stand in the log of a program.
 - **Nobody is asked** where no text says a time of day, where the text says the time that the request takes as well, and where a system says this very moment in full, such as the start of an appointment in a calendar. One of several free hours that a system offers does not say why it was taken.
+- **What an agent writes itself**, such as "He comes at 14:00" in a letter, [is looked at too](unfinished-letters.md#the-time-of-greenwich).
 - **What it does not see:** a customer whose place only stands in another system, such as an address in Texas beside "at 3 pm". The Runtime takes the clock of the workflow there. And a moment in a field without `format: date-time` is a text like every other one.
 
 ## A text that nobody has finished

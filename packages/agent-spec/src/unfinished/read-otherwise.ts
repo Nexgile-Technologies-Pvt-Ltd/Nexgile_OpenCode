@@ -7,104 +7,20 @@
 import { type Fact, factsIn, isCurrency, withOurDigits } from '../claims/facts.ts'
 import type { Stretch } from '../claims/sentences.ts'
 import { byWeekday, type DayOrder, hasFewParts, IN_NUMBERS, MEASURES, orderOf, type PartSign, signOf, type WrittenHere } from '../claims/two-ways.ts'
-import { startOf } from '../cut/index.ts'
 import { languageOf } from '../judges/language.ts'
 import { writtenIn } from '../written-in/language.ts'
 import { lettersIn } from './asks-again.ts'
+import { byGreenwich } from './by-the-clock.ts'
 import { isQuoted, withoutCode } from './gaps.ts'
+import { SaidThere } from './said-there.ts'
 
 export interface ReadOtherwise extends Stretch {
-  kind: 'other_day' | 'other_number'
+  kind: 'other_day' | 'other_number' | 'other_clock'
   written: string
-  /** As it stands in what the writer was given: `2027-04-03`, `1250.00`. Left out: nothing there says which one is meant. */
+  /** As it stands in what the writer was given: `2027-04-03`, `1250.00`, `2027-01-08T14:00:00Z`. Left out: nothing there says which one is meant. */
   read?: string
-  /** What whoever reads the letter takes it for: `2027-03-04`, `1.25`. Null: one of two. */
+  /** What whoever reads the letter takes it for: `2027-03-04`, `1.25`. Null: one of two. Of `other_clock` what the clock shows here: `2027-01-08T15:00:00+01:00[Europe/Berlin]`. */
   is: string | null
-}
-
-// ── what the writer was given ───────────────────────────────────────────────
-
-const EXACT = /^-?(\d{1,15})(?:\.(\d{1,10}))?$/u
-/** What nobody puts into a letter is not read: a record can be as long as a book. */
-const MOST_READ = 400_000
-const DEEPEST = 20
-
-/** `1250.00` and `1250` are one. */
-const plain = (whole: string, part = ''): string => {
-  const rest = part.replace(/0+$/u, '')
-  return `${whole.replace(/^0+(?=\d)/u, '')}${rest === '' ? '' : `.${rest}`}`
-}
-
-/** The days and the numbers that stand in what a writer was given, each in one way only. */
-export class SaidThere {
-  /** By the day, as it stands there. */
-  private readonly days = new Map<string, string>()
-  /** By the number, as it stands there. */
-  private readonly numbers = new Map<string, string>()
-
-  constructor(texts: readonly string[]) {
-    for (const text of texts) {
-      const read = startOf(text, MOST_READ)
-      const from = read.search(/[{[]/u)
-      const to = Math.max(read.lastIndexOf('}'), read.lastIndexOf(']'))
-      const record = from >= 0 && to > from ? recordIn(read.slice(from, to + 1)) : undefined
-      if (record === undefined) this.readText(read)
-      else {
-        this.readText(`${read.slice(0, from)}\n${read.slice(to + 1)}`)
-        this.readRecord(record)
-      }
-    }
-  }
-
-  /** And what stands in the other fields of an action, beside the letter itself. */
-  with(beside: unknown): SaidThere {
-    const both = new SaidThere([])
-    for (const [day, written] of this.days) both.days.set(day, written)
-    for (const [number, written] of this.numbers) both.numbers.set(number, written)
-    both.readRecord(beside)
-    return both
-  }
-
-  day(day: string): string | null {
-    // a letter of theirs says "3 April", and no year
-    return this.days.get(day) ?? this.days.get(day.slice(5)) ?? null
-  }
-  number(value: string): string | null {
-    return this.numbers.get(value) ?? null
-  }
-
-  private readText(text: string): void {
-    for (const fact of factsIn(text, { hasNames: false })) {
-      if (fact.readings.length !== 1) continue
-      const [reading] = fact.readings as [string]
-      // "04/15/2027" is one day only, and so is "03.04.2027"
-      if (fact.kind === 'date') this.add(this.days, fact.year === undefined ? reading : `${fact.year}-${reading}`, fact.text)
-      if (fact.kind === 'number') this.add(this.numbers, reading, fact.text)
-    }
-  }
-
-  private readRecord(value: unknown, depth = 0): void {
-    if (depth > DEEPEST || value === null || value === undefined) return
-    if (typeof value === 'object') return Object.values(value).forEach((one) => this.readRecord(one, depth + 1))
-    const written = String(value)
-    const [, whole, part] = (typeof value === 'number' || typeof value === 'string' ? EXACT.exec(written) : null) ?? []
-    if (whole === undefined) return typeof value === 'string' ? this.readText(written) : undefined
-    this.add(this.numbers, plain(whole, part), written)
-    // 20270403
-    if (/^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/u.test(written)) this.add(this.days, written.replace(/^(\d{4})(\d{2})(\d{2})$/u, '$1-$2-$3'), written)
-  }
-
-  private add(all: Map<string, string>, key: string, written: string): void {
-    if (!all.has(key)) all.set(key, written)
-  }
-}
-/** A record that was cut off is read as a text: then nobody knows what stands beside what. */
-function recordIn(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
-  }
 }
 
 // ── how whoever gets the letter reads ───────────────────────────────────────
@@ -123,18 +39,27 @@ export class TheirReading {
   private said: { given: SaidThere; order: DayOrder | null } | null = null
   private readonly given: { texts: readonly string[]; ofCase: readonly string[] }
   private readonly here: WrittenHere
-  constructor(given: { texts: readonly string[]; ofCase: readonly string[] }, here: WrittenHere = {}) {
+  /** By whose clock everybody here reads a time. */
+  readonly timeZone: string | undefined
+  constructor(given: { texts: readonly string[]; ofCase: readonly string[] }, here: WrittenHere = {}, timeZone?: string) {
     this.given = given
     this.here = here
+    this.timeZone = timeZone
   }
 
   /** For one action, with the values that stand beside its letter. */
   beside(input: unknown): TheirReading {
-    const own = new TheirReading(this.given, this.here)
+    const own = new TheirReading(this.given, this.here, this.timeZone)
+    own.withMoment = this.hasMoment || HAS_MOMENT.test(JSON.stringify(input) ?? '')
     own.said = { ...this.read, given: this.read.given.with(input) }
     return own
   }
 
+  /** A day and a time stand in it somewhere. Most cases have none, and then nobody reads them for it. */
+  get hasMoment(): boolean {
+    return (this.withMoment ??= this.given.texts.some((text) => HAS_MOMENT.test(text)))
+  }
+  private withMoment: boolean | null = null
   get there(): SaidThere {
     return this.read.given
   }
@@ -164,7 +89,7 @@ export class TheirReading {
       return match ? [match[1] === undefined ? 'month_first' : 'day_first'] : []
     })
     const order = orderOf(lettersIn(ofCase)) ?? (new Set(told).size === 1 ? told[0]! : null) ?? this.here.days ?? null
-    return (this.said = { given: new SaidThere(texts), order })
+    return (this.said = { given: new SaidThere(texts, this.timeZone), order })
   }
 
   /** It stands like that in a letter of theirs, or in a record that nobody can read in one way: whoever wrote it knows what it is, and the writer of this letter cannot. */
@@ -173,6 +98,8 @@ export class TheirReading {
   }
 }
 
+/** And it goes by the clock of Greenwich, or can. */
+const HAS_MOMENT = /\d{8}T\d{4,6}Z|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[^]{0,12}?(?:\dZ|UTC|GMT|[+-]00)|\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}[^]*(?:UTC|Utc|utc|GMT|gmt)|(?:UTC|Utc|utc|GMT|gmt)[^]*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/u
 const MAY_BE_ONE = /(?<!\d)\d{1,2}([./-])\s?\d{1,2}\1\s?(?:\d{4}|\d{2})(?!\d)|\d[.,]\d{3}(?!\d)/u
 /** What stands before a day in languages that are not English. */
 const BEFORE_DAY = /(?<!\p{L})(?:am|zum|vom|bis|ab|seit|dem|den|le|du|au|dès|el|del|al|desde|hasta|il|dal|entro|op|vanaf|tot|em|até|dia|día|dnia|dne|d\.)\s+$/iu
@@ -184,16 +111,19 @@ const IN_GROUPS = /^\d{1,3}([.,])\d{3}$/u
 export function readsOtherwise(text: string, theirs: TheirReading, today?: string): ReadOtherwise[] {
   const whole = withoutCode(text)
   const read = withOurDigits(whole)
-  if (!MAY_BE_ONE.test(read)) return []
+  const mayBeOne = MAY_BE_ONE.test(read)
+  const hasMoment = theirs.timeZone !== undefined && today !== undefined && theirs.hasMoment
+  if (!mayBeOne && !hasMoment) return []
   const facts = factsIn(read, { hasNames: false })
+  const all: ReadOtherwise[] = hasMoment ? byGreenwich(read, facts, theirs.there, theirs.timeZone!, today!).map((one) => ({ ...one, written: whole.slice(one.start, one.end) })) : []
+  if (!mayBeOne) return all
   const language = languageIn(read) ?? theirs.language
-  const all: ReadOtherwise[] = []
   for (const fact of facts) {
     if (isQuoted(read, fact.start, fact.end)) continue
     const found = fact.kind === 'date' ? dayOf(read, fact, facts, language, theirs, today) : fact.kind === 'number' ? numberOf(read, fact, facts, language, theirs) : []
     all.push(...found.map((one) => ({ ...one, written: whole.slice(one.start, one.end) })))
   }
-  return all
+  return all.sort((a, b) => a.start - b.start)
 }
 
 function dayOf(text: string, fact: Fact, facts: readonly Fact[], language: string | null, theirs: TheirReading, today: string | undefined): ReadOtherwise[] {
@@ -259,6 +189,6 @@ function withItsUnit(text: string, { start, end, unit }: Fact): Stretch {
 /** Where the last number of a text that is still being written begins: "on 04/0", "1.2", "1,250 E". Null: there is none at its end. */
 export function numberBeginsAt(text: string): number | null {
   const from = Math.max(0, text.length - 60)
-  const at = /(?<![\p{L}\p{N}.,/-])(?:\p{Lu}{1,3}[ \u00a0]?|\p{Lu}{0,3}[€$£¥₹][ \u00a0]?)?\d[\d.,/-]*(?:[ \u00a0]?[\p{L}€$£¥₹]{0,12})?$/u.exec(text.slice(from))
+  const at = /(?<![\p{L}\p{N}.,:/-])(?:\p{Lu}{1,3}[ \u00a0]?|\p{Lu}{0,3}[€$£¥₹][ \u00a0]?)?\d[\d.,:/-]*(?:[ \u00a0]?[\p{L}€$£¥₹]{0,12})?$/u.exec(text.slice(from))
   return at === null ? null : from + at.index
 }

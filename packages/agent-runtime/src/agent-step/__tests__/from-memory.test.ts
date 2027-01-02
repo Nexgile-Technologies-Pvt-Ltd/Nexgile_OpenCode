@@ -256,6 +256,32 @@ describe('an answer in a conversation', () => {
     ])('%s: that is right', async (_what, answer, text, agent) => expect(await talk([says(answer)], { agent, text })).toMatchObject({ said: answer, times: 1 }))
   })
 
+  describe('a time by the clock of Greenwich', () => {
+    const ASKS = 'When does the technician come? The calendar says {"start":"2027-01-08T14:00:00Z"}.'
+    const [OTHER, RIGHT] = ['The technician comes on Friday at 14:00 and brings the lamp.', 'The technician comes on Friday at 15:00 and brings the lamp.']
+    test('the agent hears what the clock shows here, and the person never reads the other one', async () => {
+      const { said, times, shown, model } = await isShown([says(OTHER), says(RIGHT)], ASKS)
+      expect([said, times]).toEqual([RIGHT, 2])
+      expect(lastOf(model)).toStartWith('Your answer says “14:00”, and you have read “2027-01-08T14:00:00Z”, which is the time of Greenwich. By the clock of Europe/Berlin it is Friday, 8 January 2027 at 15:00. A time that ends in “Z”, “UTC” or “+00:00” is the one of Greenwich')
+      expect(shown.some((one) => one.startsWith('The technician comes on Friday'))).toBeTrue()
+      expect(shown.filter((one) => /at 14|at 1$/u.test(one))).toEqual([])
+      // what it says again all the same, the person reads
+      expect(await talk([says(OTHER), says(OTHER)], { text: ASKS })).toMatchObject({ said: OTHER, times: 2 })
+    })
+
+    test('with the clock beside it, it is right', async () => {
+      for (const answer of [RIGHT, 'The technician comes on Friday at 14:00 UTC.', 'The technician comes on Friday at 9:00 New York time.']) expect(await talk([says(answer)], { text: ASKS })).toMatchObject({ said: answer, times: 1 })
+    })
+
+    test('it says to the workflow which day it has written all the same', async () => {
+      const LETTER = { type: 'object', properties: { letter: { type: 'string' } }, required: ['letter'], additionalProperties: false } as unknown as ObjectData
+      const model = new PlayedModel([1, 2].map(() => says(JSON.stringify({ letter: 'Dear Anna, please pay by 2 April 2027.' }))))
+      const result = await runAgentStep({ ...stepRequest({ tools: [], output: LETTER, outputSchema: LETTER as never }), input: { invoice: { due: '2027-04-02T22:00:00.000Z' } } }, services(model, gateway()))
+      expect(lastOf(model)).toContain('- "letter" says “2 April 2027”, and you have read “2027-04-02T22:00:00.000Z”, which is the time of Greenwich. By the clock of Europe/Berlin it is Saturday, 3 April 2027\nA time that ends in')
+      expect(result).toMatchObject({ kind: 'done', salutations: [{ kind: 'other_clock', written: '2 April 2027', read: '2027-04-02T22:00:00.000Z', is: '2027-04-03[Europe/Berlin]' }] })
+    })
+  })
+
   test('where the step has no room for another answer, this one counts', async () => {
     const { limits } = stepRequest().agent
     for (const less of [{ modelCalls: 1 }, { costUsd: '0.00105' }]) {

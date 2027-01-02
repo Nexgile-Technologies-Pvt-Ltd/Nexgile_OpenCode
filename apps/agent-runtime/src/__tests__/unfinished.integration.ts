@@ -219,6 +219,34 @@ test('"1.250 EUR" in an English letter: a person reads it first', async () => {
   expect(world.letters).toEqual([])
 })
 
+test('a time by the clock of Greenwich: the agent hears what the clock shows here, and when it insists a person reads both', async () => {
+  const [other, right] = ['Dear customer,\n\nyour technician comes on 8 January at 14:00, so please be at home.', 'Dear customer,\n\nyour technician comes on 8 January at 15:00, so please be at home.']
+  const told: string[] = []
+  const wants = 'Please tell the customer of INV-3 when the technician comes. The calendar has: {"start":{"dateTime":"2027-01-08T14:00:00.0000000","timeZone":"UTC"}}'
+  writes = [other, (heard) => (told.push(...heard.answers), right)]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([right])
+  expect(told.join('\n')).toMatch(/“14:00”, and you have read “2027-01-08T14:00:00\.0000000”, which is the time of Greenwich\. By the clock of Europe\/Berlin it is Friday, 8 January 2027 at 15:00/u)
+
+  writes = [other, other]
+  const { body } = await hana.ask('GET', `/approvals/${await openOf(await emma.begin(wants))}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'other_clock', path: ['text'], written: '14:00', read: '2027-01-08T14:00:00.0000000', is: '2027-01-08T15:00:00+01:00[Europe/Berlin]' }] })
+  expect(world.letters).toEqual([right])
+})
+
+test('in a conversation nobody reads the day of Greenwich while it is written', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'Your invoice is due on 3 April 2027.' : { pieces: ['Your invoice ', 'is due on 2', ' April 20', '27, and not before.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('When is my invoice due? I see {"due":"2027-04-02T22:00:00.000Z"} there.'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'Your invoice is due on 3 April 2027.' }])
+  expect(asked[1]).toContain('Your answer says “2 April 2027”, and you have read “2027-04-02T22:00:00.000Z”, which is the time of Greenwich. By the clock of Europe/Berlin it is Saturday, 3 April 2027.')
+})
+
 test('in a conversation nobody reads the wrong day while it is written', async () => {
   const script = world.script
   const asked: string[] = []

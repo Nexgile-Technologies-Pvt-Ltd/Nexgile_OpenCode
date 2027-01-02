@@ -2288,7 +2288,7 @@ class AgentStep {
   }
   /** The day on which it writes, and how those write who write to this area. */
   private get reader(): Reader & { today: string } {
-    return { today: this.today, here: this.services.writtenHere?.(this.request.scope.areaId) }
+    return { today: this.today, timeZone: this.request.time.timeZone, here: this.services.writtenHere?.(this.request.scope.areaId) }
   }
 
   /** Where it asks the person for something that they have written already. */

@@ -1878,7 +1878,7 @@ message Approval {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
     // for_colleagues, known, signed, human, not_attached, form_of_you, wrong_amount, granted, closed_link, other_day,
-    // other_number.
+    // other_number, other_clock.
     string kind = 2;
     string written = 3;
     optional string read = 4;

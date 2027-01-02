@@ -697,6 +697,27 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that the letter goes by the clock of Greenwich', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const [time, day] = [{ kind: 'other_clock', path: '/text', written: '14:00' }, { kind: 'other_clock', path: '/text', written: '2 April' }] as const
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text: 'Your technician comes on Friday at 14:00. Please pay by 2 April.' },
+      unfinished: [{ ...time, read: '2027-01-08T14:00:00Z', is: '2027-01-08T15:00:00+01:00[Europe/Berlin]' }, { ...day, read: '2027-04-02T22:00:00Z', is: '2027-04-03[Europe/Berlin]' }, time],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text says “14:00”. The agent has read “2027-01-08T14:00:00Z”, and that is the time of Greenwich. By the clock of Europe/Berlin it is Friday, 8 January 2027 at 15:00.',
+      'text says “2 April”. The agent has read “2027-04-02T22:00:00Z”, and that is the time of Greenwich. By the clock of Europe/Berlin it is 3 April 2027.',
+      'text says “14:00”, and that is the time of Greenwich.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text sagt „14:00“. Der Agent hat „2027-01-08T14:00:00Z“ gelesen, und das ist die Zeit von Greenwich. Nach der Uhr von Europe/Berlin ist es Freitag, 8. Januar 2027 um 15:00.',
+      'text sagt „2 April“. Der Agent hat „2027-04-02T22:00:00Z“ gelesen, und das ist die Zeit von Greenwich. Nach der Uhr von Europe/Berlin ist es 3. April 2027.',
+      'text sagt „14:00“, und das ist die Zeit von Greenwich.',
+    ])
+  })
+
   test('whoever is asked reads on the card that the letter says "du" and "Sie"', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
