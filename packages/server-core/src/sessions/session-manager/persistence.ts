@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { existsSync } from 'fs'
 import { basename } from 'path'
 import { setPermissionMode, hydratePreviousPermissionMode } from '@nexgile/shared/agent'
 import {
@@ -122,7 +123,12 @@ export async function loadSessionsFromDiskAsync(this: SessionManager): Promise<v
     const workspaces = getWorkspaces()
     let totalSessions = 0
     for (const workspace of workspaces) {
-      totalSessions += this.ingestWorkspaceSessions(workspace, await listStoredSessionsAsync(workspace.rootPath))
+      // A workspace whose folder cannot be read has no chats in the list, and the ones after it have theirs (#2305)
+      try {
+        totalSessions += this.ingestWorkspaceSessions(workspace, await listStoredSessionsAsync(workspace.rootPath))
+      } catch (error) {
+        sessionLog.error(`Failed to load the sessions of ${workspace.rootPath} from disk:`, error)
+      }
     }
     sessionLog.info(`Loaded ${totalSessions} sessions from disk (metadata only, async)`)
   } catch (error) {
@@ -243,9 +249,24 @@ export function setMetadataWriteGuard(this: SessionManager, managed: ManagedSess
  */
 export function persistSession(this: SessionManager, managed: ManagedSession): void {
   if (!managed.messagesLoaded) {
-    this.hydrateMessagesForColdPersist(managed)
+    try {
+      this.hydrateMessagesForColdPersist(managed)
+    } catch (error) {
+      sessionLog.error(`Session ${managed.id} was not written, so that its messages stay:`, error)
+      return
+    }
   }
   this.enqueuePersist(managed)
+}
+
+/**
+ * What is kept of a chat; null when nothing is yet. It throws when the file is there and was not read (too many open files, a disk that does not answer):
+ * a chat that went on without its messages then wrote that over all of them (#2305). The next try reads it again.
+ */
+function keptSession(managed: ManagedSession): StoredSession | null {
+  const stored = loadStoredSession(managed.workspace.rootPath, managed.id)
+  if (!stored && existsSync(getSessionFilePath(managed.workspace.rootPath, managed.id))) throw new Error('The messages of this chat cannot be read right now. Nothing of them was changed: try it again.')
+  return stored
 }
 
 // Cold-persist hydration. Mirrors the messages/queue-recovery half of
@@ -255,7 +276,7 @@ export function persistSession(this: SessionManager, managed: ManagedSession): v
 // queue recovery has already run here.
 export function hydrateMessagesForColdPersist(this: SessionManager, managed: ManagedSession): void {
   sessionLog.debug(`Cold-load triggered for persistSession on ${managed.id}`)
-  const stored = loadStoredSession(managed.workspace.rootPath, managed.id)
+  const stored = keptSession(managed)
   if (stored) {
     managed.messages = (stored.messages || []).map(storedToMessage)
     managed.tokenUsage = stored.tokenUsage
@@ -372,7 +393,7 @@ export async function ensureMessagesLoaded(this: SessionManager, managed: Manage
  * Internal: Load messages from disk storage into the managed session.
  */
 export async function loadMessagesFromDisk(this: SessionManager, managed: ManagedSession): Promise<void> {
-  const storedSession = loadStoredSession(managed.workspace.rootPath, managed.id)
+  const storedSession = keptSession(managed)
   if (managed.farThread) {
     // Its queue and its turns are those of another machine
     managed.messages = (storedSession?.messages || []).map(storedToMessage)

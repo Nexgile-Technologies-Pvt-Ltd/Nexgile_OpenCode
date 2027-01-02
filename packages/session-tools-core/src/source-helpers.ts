@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync, openSync, readSync, cl
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { SourceConfig } from './types.ts';
+import { firstLineSync } from './first-line.ts';
 import { isPlainName } from './runtime/path-security.ts';
 
 /** Strip UTF-8 BOM that breaks JSON.parse */
@@ -171,13 +172,10 @@ export function resolveSessionWorkingDirectory(
   try {
     const sessionFile = join(workspacePath, 'sessions', sessionId, 'session.jsonl');
     if (!existsSync(sessionFile)) return undefined;
-    // Read first line only (header) — 8KB buffer is plenty
     const fd = openSync(sessionFile, 'r');
     try {
-      const buffer = Buffer.alloc(8192);
-      const bytesRead = readSync(fd, buffer, 0, 8192, 0);
-      const firstLine = buffer.toString('utf-8', 0, bytesRead).split('\n')[0] ?? '';
-      const header = JSON.parse(firstLine);
+      const { line } = firstLineSync((into, at) => readSync(fd, into, 0, into.length, at));
+      const header = JSON.parse(line.toString('utf-8'));
       return expandStoredPath(header.workingDirectory) || undefined;
     } finally {
       closeSync(fd);
