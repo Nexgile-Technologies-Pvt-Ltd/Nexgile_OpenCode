@@ -62,9 +62,9 @@ export interface NumberInputOptions {
   value: number | null | undefined
   /** Undefined: the field is empty. `UNREADABLE`: what stands there is no number of this kind. A number outside of the range is handed on, for the form to refuse. */
   onChange(value: number | undefined): void
-  isWhole?: boolean
-  least?: number
-  most?: number
+  isWhole?: boolean | undefined
+  least?: number | undefined
+  most?: number | undefined
 }
 
 /** The sentence about it: a key of the locales, and what it takes. `format`: a number as it is written in the language of the page. */
@@ -78,37 +78,47 @@ export function numberProblemWords(problem: NumberProblem, typed: string, { isWh
   return least === -Infinity ? { key: 'common.number.rangeMost', values: { most: format(most) } } : { key: 'common.number.range', values: { least: format(least), most: format(most) } }
 }
 
-const wordsOf = (value: number | null | undefined): string => (value === null || value === undefined || value === UNREADABLE ? '' : String(value))
+/** A number for a field, so that it is read again as the same: `1.125` can be read in two ways, and `1.1250` cannot. */
+export const asTyped = (value: number | string): string => (/^-?[1-9]\d{0,2}\.\d{3}$/.test(String(value)) ? `${value}0` : String(value))
+const wordsOf = (value: number | null | undefined): string => (value === null || value === undefined || value === UNREADABLE ? '' : asTyped(value))
 
-/** What a text field needs so that somebody can type a number into it, and what is wrong with what stands there. The arrows of the keyboard count, as in the number field of a browser. */
+/**
+ * What a text field needs so that somebody can type a number into it, and what is wrong with what stands there. Too little is said when the person leaves the field: `1` is often the begin of `16`.
+ * The arrows of the keyboard count, as in the number field of a browser.
+ */
 export function useNumberInput({ value, onChange, isWhole = false, least = -Infinity, most = Infinity }: NumberInputOptions) {
   const [text, setText] = useState(() => wordsOf(value))
+  const [hasLeft, setLeft] = useState(true)
   const read = (typed: string) => readTypedNumber(typed, { isWhole })
   const meant = (typed: string): number | undefined => { const now = read(typed); return now.is === 'number' ? now.value : now.is === 'empty' ? undefined : UNREADABLE }
-  // somebody else wrote into it, or the form began again
+  // somebody else wrote into it, or the form began again. A form that holds nothing for what it cannot read leaves it in the field
   const known = useRef(value)
   if (known.current !== value) {
     known.current = value
-    if ((value ?? undefined) !== meant(text)) setText(wordsOf(value))
+    const is = meant(text)
+    if (is !== (value ?? undefined) && !(is === UNREADABLE && (value ?? null) === null)) setText(wordsOf(value))
   }
   const change = (typed: string) => {
     setText(typed)
+    setLeft(false)
     known.current = meant(typed)
     onChange(known.current)
   }
   const now = read(text)
-  const problem: NumberProblem | null = now.is === 'empty' ? null : now.is !== 'number' ? now.is : now.value < least || now.value > most ? 'range' : null
+  const problem: NumberProblem | null = now.is === 'empty' ? null : now.is !== 'number' ? now.is : now.value > most || (hasLeft && now.value < least) ? 'range' : null
   return {
     text,
     problem,
     input: {
       type: 'text' as const, inputMode: isWhole ? 'numeric' as const : 'decimal' as const, autoComplete: 'off', value: text, 'aria-invalid': problem !== null || undefined,
       onChange: (event: ChangeEvent<HTMLInputElement>) => change(event.target.value),
+      onBlur: () => setLeft(true),
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter') setLeft(true)
         if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || now.is !== 'number' || event.currentTarget.readOnly) return
         event.preventDefault()
         const next = now.value + (event.key === 'ArrowUp' ? 1 : -1)
-        change(String(Math.min(most, Math.max(least, Number(next.toFixed(10))))))
+        change(asTyped(Math.min(most, Math.max(least, Number(next.toFixed(10))))))
       },
     },
   }

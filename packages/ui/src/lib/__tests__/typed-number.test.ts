@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import en from '../../../../shared/src/i18n/locales/en.json'
-import { bothWays, numberProblemWords, readTypedNumber } from '../typed-number'
+import { asTyped, bothWays, numberProblemWords, readTypedNumber } from '../typed-number'
 
 const is = (typed: string, options?: { isWhole?: boolean }) => { const read = readTypedNumber(typed, options); return read.is === 'number' ? read.text : read.is }
 
@@ -33,6 +33,11 @@ describe('a number that a person types', () => {
       { large: '1500', small: '1,5' }, { large: '1500', small: '1.5' }, { large: '12345', small: '12,3450' }, { large: '1000', small: '1' }, { large: '1500', small: '1,5' },
     ])
     for (const typed of ['1,500', '12.345', '999,001', '1,050']) for (const way of Object.values(bothWays(typed))) expect(readTypedNumber(way).is).toBe('number')
+  })
+
+  test('a number for a field is read again as the same', () => {
+    expect([1.125, 2.5, 1000, 0.125, '12.345', -1.5, -1.125, 1234.567].map(asTyped)).toEqual(['1.1250', '2.5', '1000', '0.125', '12.3450', '-1.5', '-1.1250', '1234.567'])
+    for (const value of [1.125, 999.001, 1000, 0.001, -1.125]) expect(readTypedNumber(asTyped(value))).toMatchObject({ is: 'number', value })
   })
 
   test('the sentence about what is wrong', () => {
