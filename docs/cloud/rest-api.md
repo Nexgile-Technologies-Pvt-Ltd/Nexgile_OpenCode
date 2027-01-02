@@ -134,6 +134,10 @@ what both put in or took out holds.
 Fields that the change leaves out stay as they are, so send only what changes. Without `was` the new words replace the old
 ones. The web app always sends it, keeps what was typed, and says what somebody else wrote.
 
+For whoever adds a route: `packages/platform-client/test/specs-same-words.test.ts` reads every `PATCH` and `PUT` of Specs.
+One that takes words or a list and has nothing that says what the person saw makes it red, until the route has its `was`
+or stands in the test with the reason why it needs none.
+
 ## Settings that two people change
 
 Settings and lists are sent as a whole, so the second of two people who have the same page open would take out what the
