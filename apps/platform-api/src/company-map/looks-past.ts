@@ -5,7 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { OpenPoint } from '@nexgile/agent-ontology/entry'
-import { type Askable, canBePassedBy, type PassedBy, passedBy } from '@nexgile/agent-spec/asked'
+import { type Askable, calledMoney, canBePassedBy, type PassedBy, passedBy } from '@nexgile/agent-spec/asked'
 import type { CompanyMapKey } from '@nexgile/platform-client'
 import type { OpenSources } from './access.ts'
 import { askableFrom, type EntryToAsk } from './across/map.ts'
@@ -61,10 +61,18 @@ export async function looksPastOf(tx: OrgTx, open: OpenSources, row: MapRow, nam
 }
 /** Nothing else is read for a table of which nobody has explained such a column. */
 const canBePassed = (row: MapRow): boolean => askableFrom([asked(row)]).askable.tables.some((table) => table.id === row.entry.content.id && canBePassedBy(table))
-const ofNumber = (askable: Askable, id: string): OpenPoint[] => passedBy(id, askable).map(({ table, field, says }) => ({
+/** And a number that adds up cents and calls them EUR (#2539): it reads a hundred times too large in every answer. */
+const inCents = (askable: Askable, id: string): OpenPoint[] => {
+  const wrong = calledMoney(id, askable)
+  return wrong === null ? [] : [{
+    kind: 'warning', code: 'in_cents', field: 'unit', risk: 'middle',
+    text: `"${wrong.field}" of "${wrong.table}" is kept in cents, and the unit of this number is "${wrong.unit}". So it reads a hundred times too large. Divide the formula by 100, or write "cents" as the unit.`,
+  }]
+}
+const ofNumber = (askable: Askable, id: string): OpenPoint[] => [...inCents(askable, id), ...passedBy(id, askable).map(({ table, field, says }): OpenPoint => ({
   kind: 'warning', code: 'looks_past', field: 'where', risk: 'middle',
   text: `The map says of "${field}" of "${table}": "${says}" This number does not look at that, and counts every row. When some of them do not count, leave them out in its condition. When all of them are meant, say so in its description, and name "${field}" there.`,
-}))
+}))]
 const ofTable = (object: string, all: ReadonlyArray<PassedBy & { number: string }>): OpenPoint[] =>
   [...Map.groupBy(all.filter((one) => one.object === object), ({ name }) => name)].map(([name, numbers]) => ({
     kind: 'warning', code: 'looks_past', field: `fields.${name}`, risk: 'middle',

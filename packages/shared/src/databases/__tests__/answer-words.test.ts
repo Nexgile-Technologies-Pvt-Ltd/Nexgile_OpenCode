@@ -71,6 +71,12 @@ test('days, hours and minutes, which a program writes in English, are in the lan
   expect(beside('ja').slice(0, 3)).toEqual(['日', '時間', '分'])
   expect(beside('pt-BR').slice(0, 3)).toEqual(['dias', 'horas', 'minutos'])
 })
+test('cents that nobody divided by 100 are called so, in the language of whoever reads', () => {
+  expect(['en', 'de', 'fr', 'es', 'it', 'pt-BR', 'ja', 'ko', 'zh-Hans'].map((language) => unitBeside('cents', language))).toEqual(['cents', 'Cent', 'centimes', 'céntimos', 'centesimi', 'centavos', 'セント', '센트', '分'])
+  // "minutes" in Chinese are another word, and a unit that a person wrote stays
+  expect([unitBeside('minutes', 'zh-Hans'), unitBeside('Rappen', 'de'), unitBeside('Cents', 'de')]).toEqual(['分钟', 'Rappen', 'Cents'])
+  expect(plain(numberInWords('11414244', 'cents', 'de'))).toBe('11.414.244')
+})
 describe('the second way of counting', () => {
   const check = (state: 'same' | 'differs' | 'none', value: string | null, sources?: string[]) => ({ state, statement: null, value, how: null, because: null, ...(sources && { sources }) })
   test('says in which other system the same was counted', () => {

@@ -10,6 +10,7 @@ import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
+import { aboutCents, isKeptInCents, unitOr } from './cents.ts'
 import { dayIn } from './days.ts'
 import { parseQuery, type AskedExpr, type AskedQuery, type ParsedQuery } from './parse.ts'
 import { misreadIn } from './misread.ts'
@@ -203,9 +204,10 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const unsaid = new Set<string>()
   const over = orProblem(() => overLinesOf(split, question, askable, options.limit, mayAdd, unsaid))
   if ('problems' in over) return over
+  const made = (over.one ?? over.each?.columns ?? []).map(({ column }) => column)
   // what comes out has other names than the columns of the lines
-  const ofLines = new Set(aboutTax(question.columns))
-  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...aboutTax((over.one ?? over.each?.columns ?? []).map(({ column }) => column))])], over } }
+  const ofLines = new Set([...aboutTax(question.columns), ...aboutCents(question.columns)])
+  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...aboutTax(made), ...aboutCents(made)])], over } }
 }
 function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
   try {
@@ -232,7 +234,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -498,19 +500,21 @@ class Check {
       const { name, field, path, used } = this.mayStand(column, isGroup, expr)
       const type = typeOf(field, used, this.scope) ?? this.fail('not_allowed', `"${name}" holds several values in one row, and a line of an answer has one.`, expr)
       const kind = type.is === 'day' ? (field.type === 'string' && field.format === 'date-time' && !isGroup ? 'time' : 'day') : type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is
-      const unit = type.is === 'number' ? (type.money?.currency ?? (type.money?.holder != null ? (this.fixed.get(type.money.holder) ?? null) : null)) : null
+      const said = type.is === 'number' ? (type.money?.currency ?? (type.money?.holder != null ? (this.fixed.get(type.money.holder) ?? null) : null)) : null
+      const unit = unitOr(said, refTo(column, expr), this.centsAt)
       return { key: kind === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path }, title: field.title ?? name, kind, unit, isPersonal: field.personal === true, ...wordsFor(field), ...saysTax(type.is === 'number' ? type.tax : null) }
     }
     if (isGroup) return this.fail('not_allowed', 'A line stands for a column, for a part of a day such as date_trunc(\'month\', order_day), or for a CASE with texts.', expr)
     const { expr: made, type } = this.rows.numberIn(expr)
     for (const path of columnsIn(made)) this.scope.may(this.columnAt(path), 'show', expr)
     const isPersonal = columnsIn(made).some((path) => this.columnAt(path).field.personal === true)
-    return { key: { kind: 'number', expr: made }, title: '', kind: type.isWhole ? 'whole' : 'number', unit: type.money?.currency ?? null, isPersonal, ...saysTax(type.tax) }
+    return { key: { kind: 'number', expr: made }, title: '', kind: type.isWhole ? 'whole' : 'number', unit: unitOr(type.money?.currency ?? null, made, this.centsAt), isPersonal, ...saysTax(type.tax) }
   }
   /** Without a right to group, one line for each value would show every value. The sentence says what helps. */
   private mayStand(column: UsedColumn, isGroup: boolean, spot: Spot): UsedColumn {
     return this.scope.may(column, isGroup ? 'group' : 'show', spot)
   }
+  private readonly centsAt = ([path]: readonly string[]): number => { const { name, field } = this.columnAt(path!); return isKeptInCents(name, field) ? 1 : 0 }
   private columnAt(path: string): UsedColumn {
     const [as, name] = [path.slice(0, path.indexOf('.')), path.slice(path.indexOf('.') + 1)]
     const used = this.scope.used.find((one) => one.as === as)!
@@ -529,7 +533,7 @@ class Check {
       const made = this.outside(expr)
       this.items.push({ as, asked: expr, made })
       const kind = made.isDay ? 'day' : made.isWhole && made.digits === null ? 'whole' : 'number'
-      return { title: title ?? made.title ?? this.written(expr), isOwnTitle: title !== null, how: made.money?.currency === null ? null : madeBy(made.expr), kind, unit: made.unit, digits: made.digits, ...saysTax(made.tax), isPersonal: this.isPersonal(made.expr), number: made.number?.id ?? null, from: { formula: made.expr } }
+      return { title: title ?? made.title ?? this.written(expr), isOwnTitle: title !== null, how: made.money?.currency === null ? null : madeBy(made.expr), kind, unit: unitOr(made.unit, made.expr, this.centsAt), digits: made.digits, ...saysTax(made.tax), isPersonal: this.isPersonal(made.expr), number: made.number?.id ?? null, from: { formula: made.expr } }
     }
     const before = this.keys.length
     const at = this.key(expr, isGrouped)

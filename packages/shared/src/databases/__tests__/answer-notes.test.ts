@@ -102,6 +102,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have Left us on or Became part of.'],
   ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where Closed, or not is yes.'],
   ['The business year 2025/26 begins in October: 2025-Q4 is its quarter 1, 2026-Q1 is its quarter 2, 2026-Q2 is its quarter 3, 2026-Q3 is its quarter 4.', 'In the business year 2025/26, 2025-Q4 is the 1st quarter, 2026-Q1 the 2nd, 2026-Q2 the 3rd and 2026-Q3 the 4th.'],
+  ['"Net of the year" is an amount in cents.', '“Net of the year” is an amount in cents.'],
   ['Without the tax: "Dealer turnover".', 'Without the tax: Dealer turnover.'],
   ['With the tax in it: "Shop turnover", "Paid" and "Largest order".', 'With the tax in it: Shop turnover, Paid, and Largest order.'],
   ['"Shop turnover" has the tax in it, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Shop turnover” has the tax in it, and nobody has said whether it is in “Shipping” too. So what is worked out of both can be wrong by the tax.'],
